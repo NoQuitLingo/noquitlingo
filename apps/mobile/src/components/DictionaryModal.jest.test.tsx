@@ -109,7 +109,17 @@ describe("DictionaryModal usages", () => {
       <DictionaryModal
         visible={true}
         onClose={jest.fn()}
-        inspectorData={{ found: true, ldoce: { found: true, entries: [] } }}
+        inspectorData={{
+          found: true,
+          sources: [
+            {
+              sourceId: "free_ecdict",
+              displayName: "Free ECDICT",
+              found: true,
+              entries: [{ headword: "tenacious" }],
+            },
+          ],
+        }}
         contextExplanation={null}
         isInspecting={false}
         isExplaining={false}

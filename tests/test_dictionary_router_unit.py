@@ -3,8 +3,6 @@ from pathlib import Path
 import pytest
 from fastapi import HTTPException
 from lumoralingo_dictionary.schemas.artifact import DictionaryLookupResponse
-from lumoralingo_dictionary.schemas.collins import CollinsWord
-from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 from app.api.routers.learning import dictionary as router
 
@@ -178,43 +176,9 @@ async def test_context_image_decision_suppresses_abstract_psychological_states(
 
 def test_dictionary_router_no_longer_exposes_legacy_lookup_adapter():
     assert hasattr(router, "api_dict_lookup") is False
-
-
-@pytest.mark.asyncio
-async def test_dictionary_routes_delegate_to_query_service(monkeypatch):
-    calls: list[tuple[str, str]] = []
-
-    class _Service:
-        async def lookup_collins(self, word):
-            calls.append(("collins", word))
-            return CollinsWord(word=word, found=True)
-
-        async def lookup_ldoce(self, word):
-            calls.append(("ldoce", word))
-            return LDOCEWord(word=word, found=True)
-
-    monkeypatch.setattr(router, "dictionary_query_service", _Service())
-
-    collins = await router.get_collins_word("alpha")
-    ldoce = await router.get_ldoce_word("beta")
-
-    async def _collins(word):
-        return CollinsWord(word=word, found=True)
-
-    async def _ldoce(word):
-        return LDOCEWord(word=word, found=True)
-
-    monkeypatch.setattr(router, "get_collins_word", _collins)
-    monkeypatch.setattr(router, "get_ldoce_word", _ldoce)
-    c = await router.get_dictionary_word("collins", "run")
-    ldoce_result = await router.get_dictionary_word("ldoce", "run")
-    fallback = await router.get_dictionary_word("unknown", "run")  # type: ignore[arg-type]
-    assert collins.found is True
-    assert ldoce.found is True
-    assert calls == [("collins", "alpha"), ("ldoce", "beta")]
-    assert c.found is True
-    assert ldoce_result.found is True
-    assert fallback.found is False
+    assert hasattr(router, "get_collins_word") is False
+    assert hasattr(router, "get_ldoce_word") is False
+    assert hasattr(router, "get_dictionary_word") is False
 
 
 @pytest.mark.asyncio

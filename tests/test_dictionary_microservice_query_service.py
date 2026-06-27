@@ -1,15 +1,13 @@
 from __future__ import annotations
 
-import logging
-
 import pytest
 
 
 def test_dictionary_microservice_query_service_exists():
-    from dictionary_service.services.query_service import LocalDictionaryQueryService
+    from dictionary_service.services.query_service import SourceDictionaryQueryService
     from lumoralingo_dictionary.parsers.collins import collins_parser
 
-    assert LocalDictionaryQueryService is not None
+    assert SourceDictionaryQueryService is not None
     assert collins_parser is not None
 
 
@@ -39,43 +37,20 @@ async def test_dictionary_microservice_backend_loads_source_metadata(monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_shared_runtime_query_service_logs_lookup_outcome(caplog):
-    from lumoralingo_dictionary.runtime.query import LocalDictionaryQueryService
-
-    class _Backend:
-        async def lookup_html(self, source, word):
-            assert source == "collins"
-            assert word == "mucus"
-            return (
-                "<html><head></head><body>"
-                "<div class='word_entry'><span class='word_key'>mucus</span></div>"
-                "<div class='collins_content'><div class='hom'><div class='sense'>"
-                "<div class='def'>sticky liquid</div>"
-                "</div></div></div></body></html>"
-            )
-
-    service = LocalDictionaryQueryService(backend=_Backend())
-
-    with caplog.at_level(logging.INFO):
-        first = await service.lookup_collins("mucus")
-        second = await service.lookup_collins("mucus")
-
-    assert first.found is True
-    assert second.found is True
-    assert any("dictionary_lookup_complete" in message for message in caplog.messages)
-    assert any("dictionary_cache_hit" in message for message in caplog.messages)
-
-
-@pytest.mark.asyncio
-async def test_dictionary_service_logs_lookup_outcome(caplog):
-    from dictionary_service.services.query_service import LocalDictionaryQueryService
+async def test_dictionary_service_delegates_source_lookup():
+    from dictionary_service.services.query_service import SourceDictionaryQueryService
     from lumoralingo_dictionary.schemas.artifact import DictionaryLookupResponse
-    from lumoralingo_dictionary.schemas.entry import DictionaryDefinition, DictionaryEntry
+    from lumoralingo_dictionary.schemas.entry import (
+        DictionaryDefinition,
+        DictionaryEntry,
+    )
 
     class _Registry:
+        def __init__(self):
+            self.calls: list[tuple[str, str]] = []
+
         async def lookup(self, source_id, word):
-            assert source_id == "local_collins"
-            assert word == "mucus"
+            self.calls.append((source_id, word))
             return DictionaryLookupResponse(
                 source_id=source_id,
                 word=word,
@@ -88,17 +63,11 @@ async def test_dictionary_service_logs_lookup_outcome(caplog):
                 ),
             )
 
-    service = LocalDictionaryQueryService(
-        registry=_Registry(),
-        collins_source_id="local_collins",
-        ldoce_source_id="local_ldoce",
-    )
+    registry = _Registry()
+    service = SourceDictionaryQueryService(registry=registry)
 
-    with caplog.at_level(logging.INFO):
-        first = await service.lookup_collins("mucus")
-        second = await service.lookup_collins("mucus")
+    [result] = await service.lookup_sources("mucus", ["free_ecdict"])
 
-    assert first.found is True
-    assert second.found is True
-    assert any("dictionary_lookup_complete" in message for message in caplog.messages)
-    assert any("dictionary_cache_hit" in message for message in caplog.messages)
+    assert result.found is True
+    assert result.source_id == "free_ecdict"
+    assert registry.calls == [("free_ecdict", "mucus")]

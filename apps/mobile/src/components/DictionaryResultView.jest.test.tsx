@@ -4,24 +4,30 @@ import { render, screen } from "@testing-library/react-native";
 import { DictionaryResultView } from "./DictionaryResultView";
 
 describe("DictionaryResultView", () => {
-  it("renders Collins definitions from the lookup entry shape", () => {
+  it("renders definitions from source lookup entries", () => {
     render(
       <DictionaryResultView
         inspectorData={{
           word: "flies",
           found: true,
-          collins: {
-            found: true,
-            entry: {
-              senses: [
+          sources: [
+            {
+              sourceId: "free_ecdict",
+              displayName: "Free ECDICT",
+              found: true,
+              entries: [
                 {
-                  index: 1,
-                  definition: "A fly is a small insect with two wings.",
-                  part_of_speech: "N-COUNT",
+                  senses: [
+                    {
+                      index: 1,
+                      definition: "A fly is a small insect with two wings.",
+                      part_of_speech: "N-COUNT",
+                    },
+                  ],
                 },
               ],
             },
-          },
+          ],
         }}
       />,
     );

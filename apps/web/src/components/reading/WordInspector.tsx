@@ -35,8 +35,6 @@ interface DictionarySourcePayload {
 
 interface InspectorData {
   found?: boolean;
-  ldoce?: DictionarySourcePayload;
-  collins?: DictionarySourcePayload;
   sources?: DictionarySourcePayload[];
 }
 
@@ -159,24 +157,7 @@ const WordInspector = ({
       return explicitSources;
     }
 
-    const fallbackSources = [];
-    if (typedInspectorData?.ldoce?.found) {
-      fallbackSources.push({
-        key: "source:ldoce",
-        label: "Longman",
-        entries: (typedInspectorData.ldoce.entries || []) as never[],
-      });
-    }
-    if (typedInspectorData?.collins?.found) {
-      fallbackSources.push({
-        key: "source:collins",
-        label: "Collins",
-        entries: typedInspectorData.collins.entry
-          ? ([typedInspectorData.collins.entry] as never[])
-          : ([] as never[]),
-      });
-    }
-    return fallbackSources;
+    return [];
   }, [typedInspectorData]);
   // Derive default tab from inspectorData (memoized to avoid recalculation)
   const defaultTab = useMemo(() => {

@@ -8,17 +8,17 @@ def test_shared_dictionary_package_imports_without_repo_prefixed_module_path():
 
 def test_shared_dictionary_package_imports_contracts_and_runtime():
     from lumoralingo_dictionary.contracts import DictionaryQueryService
-    from lumoralingo_dictionary.runtime.query import LocalDictionaryQueryService
+    from lumoralingo_dictionary.runtime.artifact_query import ArtifactDictionaryQueryService
 
     assert DictionaryQueryService is not None
-    assert LocalDictionaryQueryService is not None
+    assert ArtifactDictionaryQueryService is not None
 
 
 def test_dictionary_package_public_api_imports():
-    from lumoralingo_dictionary import create_local_query_service
     from lumoralingo_dictionary import process_dictionary_html
     from lumoralingo_dictionary.contracts import DictionaryQueryService
+    from lumoralingo_dictionary.runtime.artifact_query import ArtifactDictionaryQueryService
 
     assert process_dictionary_html is not None
     assert DictionaryQueryService is not None
-    assert create_local_query_service is not None
+    assert ArtifactDictionaryQueryService is not None

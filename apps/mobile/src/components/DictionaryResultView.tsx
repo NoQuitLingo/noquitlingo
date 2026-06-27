@@ -27,24 +27,7 @@ const getDisplaySources = (inspectorData: any) => {
           entries: source.entries || (source.entry ? [source.entry] : []),
         }))
     : [];
-  if (explicitSources.length > 0) return explicitSources;
-
-  const fallbackSources = [];
-  if (inspectorData?.ldoce?.found) {
-    fallbackSources.push({
-      key: "ldoce",
-      label: "Longman Dictionary",
-      entries: inspectorData.ldoce.entries || [],
-    });
-  }
-  if (inspectorData?.collins?.found) {
-    fallbackSources.push({
-      key: "collins",
-      label: "Collins COBUILD",
-      entries: inspectorData.collins.entry ? [inspectorData.collins.entry] : [],
-    });
-  }
-  return fallbackSources;
+  return explicitSources;
 };
 
 export function DictionaryResultView({

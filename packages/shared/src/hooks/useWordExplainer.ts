@@ -19,8 +19,6 @@ export interface ExtraContext {
 
 export interface InspectorData {
   word: string;
-  ldoce: any;
-  collins: any;
   sources: InspectorSourceData[];
   found: boolean;
 }
@@ -231,19 +229,6 @@ const getPersistedDictionarySourceIds = (): string[] => {
   return [];
 };
 
-const sourceLooksLike = (source: any, pattern: RegExp) => {
-  const values = [
-    source?.source_id,
-    source?.display_name,
-    source?.format,
-    source?.compiler_version,
-    source?.parser_version,
-  ];
-  return values.some((value) =>
-    pattern.test(String(value || "").toLowerCase()),
-  );
-};
-
 const toInspectorSourceData = (
   lookup: any,
   sourceMeta?: any,
@@ -260,48 +245,6 @@ const toInspectorSourceData = (
     entry: displayEntry || undefined,
     entries: displayEntry ? [displayEntry] : [],
     raw: lookup,
-  };
-};
-
-const fetchLegacyDictionaries = async (
-  word: string,
-): Promise<InspectorData> => {
-  const [ldoceData, collinsData] = await Promise.all([
-    apiGet(`/api/dictionary/ldoce/${encodeURIComponent(word)}`).catch(
-      () => null,
-    ),
-    apiGet(`/api/dictionary/collins/${encodeURIComponent(word)}`).catch(
-      () => null,
-    ),
-  ]);
-
-  const sources: InspectorSourceData[] = [];
-  if (ldoceData) {
-    sources.push({
-      sourceId: "ldoce",
-      displayName: "LDOCE",
-      found: Boolean(ldoceData?.found),
-      entries: ldoceData?.entries || [],
-      raw: ldoceData,
-    });
-  }
-  if (collinsData) {
-    sources.push({
-      sourceId: "collins",
-      displayName: "Collins",
-      found: Boolean(collinsData?.found),
-      entry: collinsData?.entry,
-      entries: collinsData?.entry ? [collinsData.entry] : [],
-      raw: collinsData,
-    });
-  }
-
-  return {
-    word,
-    ldoce: ldoceData,
-    collins: collinsData,
-    sources,
-    found: !!(ldoceData?.found || collinsData?.found),
   };
 };
 
@@ -421,8 +364,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         if (hasExplicitSourceSelection && sourceIds.length === 0) {
           return {
             word,
-            ldoce: null,
-            collins: null,
             sources: [],
             found: false,
           };
@@ -446,38 +387,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           toInspectorSourceData(lookup, sourceMetaById.get(lookup?.source_id)),
         );
 
-        const ldoceSource = sourceResults.find((source: InspectorSourceData) =>
-          sourceLooksLike(
-            sourceMetaById.get(source.sourceId) || source,
-            /ldoce|longman/,
-          ),
-        );
-        const collinsSource = sourceResults.find(
-          (source: InspectorSourceData) =>
-            sourceLooksLike(
-              sourceMetaById.get(source.sourceId) || source,
-              /collins|cobuild/,
-            ),
-        );
-        const ldoceData = ldoceSource
-          ? {
-              word,
-              found: ldoceSource.found,
-              entries: ldoceSource.entries,
-            }
-          : null;
-        const collinsData = collinsSource
-          ? {
-              word,
-              found: collinsSource.found,
-              entry: collinsSource.entry,
-            }
-          : null;
-
         return {
           word,
-          ldoce: ldoceData,
-          collins: collinsData,
           sources: sourceResults,
           found: sourceResults.some(
             (source: InspectorSourceData) => source.found,
@@ -492,22 +403,24 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
               : getPersistedDictionarySourceIds();
         if (configuredSourceIds.length > 0) {
           console.warn(
-            "[useWordExplainer] Configured source registry lookup failed; legacy dictionary fallback is suppressed.",
+            "[useWordExplainer] Configured source registry lookup failed.",
             error,
           );
           return {
             word,
-            ldoce: null,
-            collins: null,
             sources: [],
             found: false,
           };
         }
         console.warn(
-          "[useWordExplainer] Source registry lookup failed; falling back to legacy endpoints.",
+          "[useWordExplainer] Source registry lookup failed.",
           error,
         );
-        return fetchLegacyDictionaries(word);
+        return {
+          word,
+          sources: [],
+          found: false,
+        };
       }
     };
 

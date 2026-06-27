@@ -160,9 +160,11 @@ export const sentenceStudyApi = {
   // Fetch dictionary entry
   async getDictionary(word: string) {
     try {
-      return await apiGet(
-        `${BASE_URL}/api/dictionary/ldoce/${encodeURIComponent(word)}`,
+      const response = await apiGet(
+        `${BASE_URL}/api/dictionary/sources/lookup/${encodeURIComponent(word)}`,
       );
+      const results = Array.isArray(response?.results) ? response.results : [];
+      return results.find((result: any) => result?.found && result?.entry) || null;
     } catch {
       return null;
     }

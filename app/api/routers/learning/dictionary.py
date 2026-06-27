@@ -18,9 +18,7 @@ from lumoralingo_dictionary.schemas.artifact import (
     DictionarySourceListResponse,
     is_valid_source_id,
 )
-from lumoralingo_dictionary.schemas.collins import CollinsWord
-from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
-from typing import Any, Literal, Union
+from typing import Any, Literal
 from app.api.deps.auth import get_current_user_id
 from app.services.dictionary.query_service import dictionary_query_service
 from app.services.dictionary.source_registry_service import (
@@ -494,69 +492,6 @@ async def retry_local_dictionary_import_job(
 ) -> LocalDictionaryImportJobResponse:
     payload = await _call_local_import_proxy("retry_local_import_job", job_id)
     return LocalDictionaryImportJobResponse.model_validate(payload)
-
-
-@router.get("/api/dictionary/collins/{word}", response_model=CollinsWord)
-async def get_collins_word(word: str):
-    """
-    Get structured dictionary data for a word from Collins COBUILD.
-
-    Returns parsed data including:
-    - Headword, pronunciations (UK/US IPA), audio URLs
-    - Word frequency (1-5)
-    - Inflections (forms like simmers, simmered, etc.)
-    - Senses with definitions, examples, translations
-    - Synonyms, phrasal verbs
-
-    If the word is a cross-reference (e.g., "unequivocally" -> "unequivocal"),
-    automatically follows the reference and returns the base word's definition.
-
-    Example: GET /api/dictionary/collins/simmer
-    """
-    return await dictionary_query_service.lookup_collins(word)
-
-
-@router.get("/api/dictionary/ldoce/{word}", response_model=LDOCEWord)
-async def get_ldoce_word(word: str):
-    """
-    Get structured dictionary data for a word from Longman LDOCE.
-
-    Returns parsed data including:
-    - Headword, pronunciations (BrE/AmE), audio URLs
-    - Multiple entries (verb, noun, etc.)
-    - Senses with definitions, examples, translations
-    - Collocations, phrasal verbs
-
-    Example: GET /api/dictionary/ldoce/simmer
-    """
-    return await dictionary_query_service.lookup_ldoce(word)
-
-
-@router.get("/api/dictionary/{source}/{word}")
-async def get_dictionary_word(
-    source: Literal["collins", "ldoce"],
-    word: str,
-) -> Union[CollinsWord, LDOCEWord]:
-    """
-    Unified dictionary lookup endpoint.
-
-    Args:
-        source: Dictionary source - "collins" or "ldoce"
-        word: Word to lookup
-    Returns:
-        Structured dictionary data from the specified source.
-
-    Examples:
-        GET /api/dictionary/collins/simmer
-        GET /api/dictionary/ldoce/simmer
-    """
-    if source == "collins":
-        return await get_collins_word(word)
-    elif source == "ldoce":
-        return await get_ldoce_word(word)
-    else:
-        # This shouldn't happen due to Literal type validation
-        return CollinsWord(word=word, found=False)
 
 
 def _validate_source_id_or_422(source_id: str) -> None:

@@ -20,28 +20,11 @@ logger = logging.getLogger(__name__)
 
 
 async def _lookup_first_dictionary_entry(word: str):
-    lookup_sources = _get_lookup_sources_method()
-    if lookup_sources is not None:
-        try:
-            results = await lookup_sources(word)
-            for result in results:
-                if getattr(result, "found", False) and getattr(result, "entry", None):
-                    return getattr(result, "source_id", "dictionary"), result.entry
-            return None, None
-        except Exception:
-            logger.exception("source-driven dictionary lookup failed; falling back")
-
-    parsed = await dictionary_query_service.lookup_collins(word)
-    if getattr(parsed, "found", False) and getattr(parsed, "entry", None):
-        return "collins", parsed.entry
+    results = await dictionary_query_service.lookup_sources(word)
+    for result in results:
+        if getattr(result, "found", False) and getattr(result, "entry", None):
+            return getattr(result, "source_id", "dictionary"), result.entry
     return None, None
-
-
-def _get_lookup_sources_method():
-    try:
-        return object.__getattribute__(dictionary_query_service, "lookup_sources")
-    except AttributeError:
-        return None
 
 
 def _sense_definition(sense) -> str:

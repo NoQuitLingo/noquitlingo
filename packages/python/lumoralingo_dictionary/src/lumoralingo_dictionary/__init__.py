@@ -1,5 +1,4 @@
 from .contracts import DictionaryBackend, DictionaryQueryService, DictionarySource
-from .factories import create_local_query_service
 from .benchmarking import (
     BenchmarkCorpus,
     BenchmarkIntegrityCase,
@@ -20,7 +19,6 @@ __all__ = [
     "BenchmarkIntegrityCase",
     "BenchmarkSourceCorpus",
     "build_benchmark_corpus_diversity_report",
-    "create_local_query_service",
     "get_benchmark_corpus",
     "get_benchmark_word_profiles",
     "get_benchmark_words",

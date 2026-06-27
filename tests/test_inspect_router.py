@@ -8,9 +8,10 @@ from app.models.orm import ReviewItem, VocabLearningLog
 
 
 class _Parsed:
-    def __init__(self, found: bool, payload: dict):
+    def __init__(self, found: bool, payload: dict, source_id: str = "free_ecdict"):
         self.found = found
         self._payload = payload
+        self.source_id = source_id
 
     def model_dump(self):
         return self._payload
@@ -59,11 +60,14 @@ class _FakeDB:
 @pytest.mark.asyncio
 async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
     class _Service:
-        async def lookup_collins(self, word):
-            return _Parsed(True, {"source": "collins", "word": word})
-
-        async def lookup_ldoce(self, word):
-            return _Parsed(True, {"source": "ldoce", "word": word})
+        async def lookup_sources(self, word):
+            return [
+                _Parsed(
+                    True,
+                    {"source_id": "free_ecdict", "word": word},
+                    source_id="free_ecdict",
+                )
+            ]
 
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
 
@@ -81,8 +85,7 @@ async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
     assert result["word"] == "Pivot"
     assert result["logged"] is True
     assert result["review_item_created"] is False
-    assert result["collins"]["source"] == "collins"
-    assert result["ldoce"]["source"] == "ldoce"
+    assert result["sources"][0]["source_id"] == "free_ecdict"
     assert db.commit_calls == 1
     assert isinstance(db.added[0], VocabLearningLog)
 
@@ -90,11 +93,8 @@ async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
 @pytest.mark.asyncio
 async def test_inspect_word_creates_review_item_for_repeated_epub_lookup(monkeypatch):
     class _Service:
-        async def lookup_collins(self, word):
-            return _Parsed(False, {})
-
-        async def lookup_ldoce(self, word):
-            return _Parsed(False, {})
+        async def lookup_sources(self, word):
+            return [_Parsed(False, {}, source_id="free_ecdict")]
 
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
 

@@ -284,7 +284,7 @@ async def test_dictionary_source_registry_loads_child_registry_bundles(
 
 
 @pytest.mark.asyncio
-async def test_artifact_query_service_maps_sources_to_legacy_response_models(
+async def test_artifact_query_service_looks_up_standard_source_responses(
     tmp_path: Path,
 ):
     from lumoralingo_dictionary.runtime.artifact_query import (
@@ -295,19 +295,20 @@ async def test_artifact_query_service_maps_sources_to_legacy_response_models(
     _write_fixture_artifact(tmp_path, source_id="local_ldoce")
     service = ArtifactDictionaryQueryService(
         registry=DictionarySourceRegistry(tmp_path),
-        collins_source_id="local_collins",
-        ldoce_source_id="local_ldoce",
     )
 
-    collins = await service.lookup_collins("run")
-    ldoce = await service.lookup_ldoce("run")
+    collins = await service.lookup_source("local_collins", "run")
+    ldoce = await service.lookup_source("local_ldoce", "run")
+    both = await service.lookup_sources("run", ["local_collins", "local_ldoce"])
 
     assert await service.is_ready() is True
     assert collins.found is True
     assert collins.entry is not None
-    assert collins.entry.senses[0].definition == "to move quickly on foot"
+    assert collins.entry.senses[0].definitions[0].text == "to move quickly on foot"
     assert ldoce.found is True
-    assert ldoce.entries[0].senses[0].definition == "to move quickly on foot"
+    assert ldoce.entry is not None
+    assert ldoce.entry.senses[0].definitions[0].text == "to move quickly on foot"
+    assert [result.source_id for result in both] == ["local_collins", "local_ldoce"]
 
 
 @pytest.mark.asyncio

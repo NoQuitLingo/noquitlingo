@@ -188,33 +188,6 @@ class ContextService:
         # Limit results
         return cleaned_examples[:8]  # Limit to 8 best examples per dictionary
 
-    def _extract_structured_examples(self, word: str, result, source: str) -> List[str]:
-        raw_examples: List[str] = []
-
-        if source == "Collins" and getattr(result, "entry", None):
-            for sense in result.entry.senses:
-                raw_examples.extend(example.text for example in sense.examples)
-                raw_examples.extend(example.text for example in sense.note_examples)
-        elif source == "LDOCE":
-            for entry in getattr(result, "entries", []):
-                for sense in getattr(entry, "senses", []):
-                    raw_examples.extend(example.text for example in sense.examples)
-
-        cleaned_examples = []
-        seen = set()
-        for raw in raw_examples:
-            cleaned = re.sub(r"\s+", " ", (raw or "").strip())
-            if not cleaned or len(cleaned) < 15:
-                continue
-
-            normalized = cleaned.lower().strip(".")
-            if normalized in seen:
-                continue
-            seen.add(normalized)
-            cleaned_examples.append(cleaned)
-
-        return cleaned_examples[:8]
-
     def _extract_entry_examples(self, entry) -> List[str]:
         raw_examples: List[str] = []
         for sense in getattr(entry, "senses", []) or []:
@@ -244,48 +217,14 @@ class ContextService:
         contexts = []
 
         seen_examples = set()
-        lookup_sources = self._get_lookup_sources_method()
-        if lookup_sources is not None:
-            source_results = await lookup_sources(word)
-            for result in source_results:
-                if not getattr(result, "found", False) or not getattr(
-                    result, "entry", None
-                ):
-                    continue
-
-                examples = self._extract_entry_examples(result.entry)
-                for example in examples:
-                    normalized = example.lower().strip(".")
-                    if normalized in seen_examples:
-                        continue
-                    seen_examples.add(normalized)
-                    contexts.append(
-                        ContextResourceSchema(
-                            id=0,
-                            word=word,
-                            sense_label=None,
-                            context_type=ContextType.DICTIONARY_EXAMPLE,
-                            text_content=example,
-                            source=getattr(result, "source_id", "dictionary"),
-                            audio_url=None,
-                        )
-                    )
-            return contexts
-
-        collins = await dictionary_query_service.lookup_collins(word)
-        ldoce = await dictionary_query_service.lookup_ldoce(word)
-
-        results = [
-            ("Collins", collins),
-            ("LDOCE", ldoce),
-        ]
-
-        for dict_name, parsed_result in results:
-            if not getattr(parsed_result, "found", False):
+        source_results = await dictionary_query_service.lookup_sources(word)
+        for result in source_results:
+            if not getattr(result, "found", False) or not getattr(
+                result, "entry", None
+            ):
                 continue
 
-            examples = self._extract_structured_examples(word, parsed_result, dict_name)
-
+            examples = self._extract_entry_examples(result.entry)
             for example in examples:
                 normalized = example.lower().strip(".")
                 if normalized in seen_examples:
@@ -298,18 +237,12 @@ class ContextService:
                     sense_label=None,  # Could be extracted from HTML later
                     context_type=ContextType.DICTIONARY_EXAMPLE,
                     text_content=example,
-                    source=dict_name,
+                    source=getattr(result, "source_id", "dictionary"),
                     audio_url=None,
                 )
                 contexts.append(ctx)
 
         return contexts
-
-    def _get_lookup_sources_method(self):
-        try:
-            return object.__getattribute__(dictionary_query_service, "lookup_sources")
-        except AttributeError:
-            return None
 
     async def save_contexts(
         self, contexts: List[ContextResourceSchema], db: AsyncSession

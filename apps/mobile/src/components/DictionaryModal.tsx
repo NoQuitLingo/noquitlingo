@@ -43,7 +43,6 @@ import { colorTokens, rgbaToken } from "../styles/tokens";
 
 type ActiveTab = string;
 
-const EMPTY_DICTIONARY_ENTRIES: any[] = [];
 const SECONDARY_LOOKUP_DELAY_MS = 450;
 
 const dictionaryTabStyles = StyleSheet.create({
@@ -790,22 +789,7 @@ export function DictionaryModal({
       return explicitSources;
     }
 
-    const fallbackSources: DictionaryDisplayTab[] = [];
-    if (inspectorData?.ldoce?.found) {
-      fallbackSources.push({
-        key: "source:ldoce",
-        label: "LDOCE",
-        entries: inspectorData?.ldoce?.entries || EMPTY_DICTIONARY_ENTRIES,
-      });
-    }
-    if (inspectorData?.collins?.found && inspectorData?.collins?.entry) {
-      fallbackSources.push({
-        key: "source:collins",
-        label: "Collins",
-        entries: [inspectorData.collins.entry],
-      });
-    }
-    return fallbackSources;
+    return [];
   }, [inspectorData]);
 
   const defaultTab = useMemo<ActiveTab>(() => {

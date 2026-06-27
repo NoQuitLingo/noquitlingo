@@ -157,35 +157,30 @@ class TestContextServiceAsync:
         service = ContextService()
 
         with patch("app.services.ai_tools.context_service.dictionary_query_service") as mock_service:
-            mock_service.lookup_collins = AsyncMock(
-                return_value=SimpleNamespace(
-                    found=True,
-                    entry=SimpleNamespace(
-                        senses=[
-                            SimpleNamespace(
-                                examples=[
-                                    SimpleNamespace(
-                                        text="The soup simmered gently on the stove."
-                                    ),
-                                    SimpleNamespace(
-                                        text="Leave the tomatoes to simmer for ten minutes."
-                                    ),
-                                ],
-                                note_examples=[
-                                    SimpleNamespace(
-                                        text="The soup simmered gently on the stove."
-                                    ),
-                                ],
-                            )
-                        ]
+            mock_service.lookup_sources = AsyncMock(
+                return_value=[
+                    SimpleNamespace(
+                        source_id="free_ecdict",
+                        found=True,
+                        entry=SimpleNamespace(
+                            senses=[
+                                SimpleNamespace(
+                                    examples=[
+                                        SimpleNamespace(
+                                            text="The soup simmered gently on the stove."
+                                        ),
+                                        SimpleNamespace(
+                                            text="Leave the tomatoes to simmer for ten minutes."
+                                        ),
+                                    ],
+                                )
+                            ]
+                        ),
                     ),
-                )
-            )
-            mock_service.lookup_ldoce = AsyncMock(
-                return_value=SimpleNamespace(
-                    found=True,
-                    entries=[
-                        SimpleNamespace(
+                    SimpleNamespace(
+                        source_id="free_wiktextract_en",
+                        found=True,
+                        entry=SimpleNamespace(
                             senses=[
                                 SimpleNamespace(
                                     examples=[
@@ -198,9 +193,26 @@ class TestContextServiceAsync:
                                     ]
                                 )
                             ]
-                        )
-                    ],
-                )
+                        ),
+                    ),
+                    SimpleNamespace(
+                        source_id="missing_source",
+                        found=False,
+                        entry=None,
+                    ),
+                    SimpleNamespace(
+                        source_id="entry_level_examples",
+                        found=True,
+                        entry=SimpleNamespace(
+                            senses=[],
+                            examples=[
+                                SimpleNamespace(
+                                    text="The sauce should simmer until it thickens."
+                                )
+                            ],
+                        ),
+                    ),
+                ]
             )
 
             contexts = await service.extract_from_dictionary("simmer")
@@ -209,10 +221,17 @@ class TestContextServiceAsync:
                 "The soup simmered gently on the stove.",
                 "Leave the tomatoes to simmer for ten minutes.",
                 "The anger continued to simmer beneath the surface.",
+                "The sauce should simmer until it thickens.",
             ]
             assert all(c.word == "simmer" for c in contexts)
             assert all(c.context_type == ContextType.DICTIONARY_EXAMPLE for c in contexts)
-            assert [c.source for c in contexts] == ["Collins", "Collins", "LDOCE"]
+            assert [c.source for c in contexts] == [
+                "free_ecdict",
+                "free_ecdict",
+                "free_wiktextract_en",
+                "entry_level_examples",
+            ]
+            mock_service.lookup_sources.assert_awaited_once_with("simmer")
 
     async def test_generate_tts(self):
         """Test TTS generation integration."""

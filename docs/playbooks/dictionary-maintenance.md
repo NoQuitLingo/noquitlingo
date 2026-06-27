@@ -57,18 +57,14 @@ This checks representative Collins and LDOCE words against minimum structure thr
 
 ```bash
 uv run python scripts/benchmark_dictionary.py
-uv run python scripts/benchmark_dictionary.py --layer parser --source collins
-uv run python scripts/benchmark_dictionary.py --layer query --source ldoce
-uv run python scripts/benchmark_dictionary.py --layer api --top 20 --output-json tmp/dictionary-benchmark.json
+uv run python scripts/benchmark_dictionary.py --source collins
+uv run python scripts/benchmark_dictionary.py --source ldoce --top 20 --output-json tmp/dictionary-parser-benchmark.json
 ```
 
 The benchmark reports:
 
 - parser fixture parse timings
-- local query-service cold/hot/repeated timings
-- local API route cold/hot/repeated timings
 - slow-word rankings
-- query concurrency snapshots for inflight/cache behavior
 - p50/p95/p99/max latency summaries
 
 ### Compiled Artifact Benchmark
@@ -399,9 +395,8 @@ optionally keeps `html/resources` for local completeness validation. Runtime
 export strips raw HTML, coverage rows, and semantic supplements while retaining
 the structured `entry` payloads, lookup indexes, and referenced assets needed by
 the product runtime. It creates unlimited parser instances so common words are
-not truncated during compilation. Runtime compatibility endpoints adapt those
-artifact entries back to the old Collins/LDOCE response schemas through
-`ArtifactDictionaryQueryService`.
+not truncated during compilation. Runtime source-registry endpoints return those
+standard artifact entries directly.
 
 Use the generic HTML compiler only when a source has no structured parser yet:
 
@@ -575,15 +570,14 @@ Runtime HTML lookup and artifact-backed assets are local/custom only. Tests must
 ### Benchmark Corpus Rules
 
 - parser benchmark uses fixture-backed words only
-- query, API, and artifact benchmarks use the broader batch word corpus
-- local query and API layers require dictionary SQLite files under `resources/dictionaries`
+- artifact and HTTP service benchmarks use the broader batch word corpus
+- runtime benchmarks require compiled source artifacts under `DICTIONARY_ARTIFACTS_DIR`
 - benchmark corpus must include simple words, high-frequency complex verbs, adjective/adverb cases, multi-sense nouns, homographs, inflection/comparison cases, collocation-dense nouns, misses, case variants, and phrase/hyphenated words where supported
 - use `--word-profile parser-coverage` for the maintained 83-word parser review corpus and `--word-profile parser-stress-500` for broader local MDX parser stress checks
 - artifact and HTTP benchmark reports include `corpus_diversity`; use the `--fail-on-corpus-diversity` flag for release-candidate runs so narrow word lists cannot silently become the benchmark baseline
 
 ### Interpreting Results
 
-- `cold` is measured on a fresh local query service
-- `hot` is measured after warming the same word in that service
-- `repeated` shows cached repeated lookups for distribution analysis
-- when running `--layer all`, cross-layer cache effects can influence later layers; for the cleanest cold numbers, run a single layer at a time
+- parser benchmark timings measure parser fixture parsing only
+- artifact benchmark timings measure read-only source artifact lookup
+- HTTP benchmark timings measure dictionary-service source-registry endpoints

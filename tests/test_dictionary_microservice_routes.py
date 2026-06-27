@@ -4,9 +4,8 @@ import pytest
 import threading
 import time
 
-from lumoralingo_dictionary.schemas.collins import CollinsWord
 from lumoralingo_dictionary.compilers.html_artifact import HtmlArtifactCompileProgress
-from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
+from lumoralingo_dictionary.schemas.artifact import DictionaryLookupResponse
 
 
 @pytest.fixture
@@ -23,24 +22,31 @@ def dictionary_microservice_client(monkeypatch):
         yield client
 
 
-def test_dictionary_microservice_collins_route_returns_schema(
+def test_dictionary_microservice_source_lookup_route_returns_schema(
     dictionary_microservice_client, monkeypatch
 ):
     from dictionary_service.api.routers import dictionary as router
 
     class _Service:
-        async def lookup_collins(self, word):
+        async def lookup_sources(self, word, source_ids=None):
             assert word == "mucus"
-            return CollinsWord(word=word, found=True)
-
-        async def lookup_ldoce(self, word):
-            return LDOCEWord(word=word, found=False)
+            assert source_ids == ["free_ecdict"]
+            return [
+                DictionaryLookupResponse(
+                    source_id="free_ecdict",
+                    word=word,
+                    found=True,
+                )
+            ]
 
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
 
-    response = dictionary_microservice_client.get("/api/dictionary/collins/mucus")
+    response = dictionary_microservice_client.get(
+        "/api/dictionary/sources/lookup/mucus?source_id=free_ecdict"
+    )
     assert response.status_code == 200
     assert response.json()["found"] is True
+    assert response.json()["results"][0]["source_id"] == "free_ecdict"
 
 
 def test_dictionary_microservice_healthz_succeeds(dictionary_microservice_client):
@@ -65,11 +71,13 @@ def test_dictionary_microservice_livez_and_readyz_contract(
 def test_dictionary_microservice_route_rejects_missing_api_key(
     dictionary_microservice_client, monkeypatch
 ):
-    from dictionary_service.api.routers import dictionary as router
+    from dictionary_service import security
 
-    monkeypatch.setattr(router.settings, "DICTIONARY_SERVICE_API_KEY", "secret")
+    monkeypatch.setattr(security.settings, "DICTIONARY_SERVICE_API_KEY", "secret")
 
-    response = dictionary_microservice_client.get("/api/dictionary/collins/mucus")
+    response = dictionary_microservice_client.get(
+        "/api/dictionary/sources/lookup/mucus"
+    )
 
     assert response.status_code == 401
 
@@ -78,19 +86,23 @@ def test_dictionary_microservice_route_allows_correct_api_key(
     dictionary_microservice_client, monkeypatch
 ):
     from dictionary_service.api.routers import dictionary as router
+    from dictionary_service import security
 
     class _Service:
-        async def lookup_collins(self, word):
-            return CollinsWord(word=word, found=True)
-
-        async def lookup_ldoce(self, word):
-            return LDOCEWord(word=word, found=False)
+        async def lookup_sources(self, word, source_ids=None):
+            return [
+                DictionaryLookupResponse(
+                    source_id="free_ecdict",
+                    word=word,
+                    found=True,
+                )
+            ]
 
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
-    monkeypatch.setattr(router.settings, "DICTIONARY_SERVICE_API_KEY", "secret")
+    monkeypatch.setattr(security.settings, "DICTIONARY_SERVICE_API_KEY", "secret")
 
     response = dictionary_microservice_client.get(
-        "/api/dictionary/collins/mucus",
+        "/api/dictionary/sources/lookup/mucus",
         headers={"X-Dictionary-Service-Key": "secret"},
     )
 
@@ -105,11 +117,14 @@ def test_dictionary_microservice_rate_limit_rejects_excess_requests(monkeypatch)
     from dictionary_service import app_factory
 
     class _Service:
-        async def lookup_collins(self, word):
-            return CollinsWord(word=word, found=True)
-
-        async def lookup_ldoce(self, word):
-            return LDOCEWord(word=word, found=False)
+        async def lookup_sources(self, word, source_ids=None):
+            return [
+                DictionaryLookupResponse(
+                    source_id="free_ecdict",
+                    word=word,
+                    found=True,
+                )
+            ]
 
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_RATE_LIMIT_ENABLED", True)
@@ -126,9 +141,9 @@ def test_dictionary_microservice_rate_limit_rejects_excess_requests(monkeypatch)
     )
 
     with TestClient(app_factory.create_app()) as client:
-        first = client.get("/api/dictionary/collins/mucus")
-        second = client.get("/api/dictionary/collins/mucus")
-        limited = client.get("/api/dictionary/collins/mucus")
+        first = client.get("/api/dictionary/sources/lookup/mucus")
+        second = client.get("/api/dictionary/sources/lookup/mucus")
+        limited = client.get("/api/dictionary/sources/lookup/mucus")
 
     assert first.status_code == 200
     assert first.headers["x-ratelimit-limit"] == "2"
@@ -175,11 +190,14 @@ def test_dictionary_microservice_rate_limit_can_use_forwarded_for(monkeypatch):
     from dictionary_service import app_factory
 
     class _Service:
-        async def lookup_collins(self, word):
-            return CollinsWord(word=word, found=True)
-
-        async def lookup_ldoce(self, word):
-            return LDOCEWord(word=word, found=False)
+        async def lookup_sources(self, word, source_ids=None):
+            return [
+                DictionaryLookupResponse(
+                    source_id="free_ecdict",
+                    word=word,
+                    found=True,
+                )
+            ]
 
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_RATE_LIMIT_ENABLED", True)
@@ -195,15 +213,15 @@ def test_dictionary_microservice_rate_limit_can_use_forwarded_for(monkeypatch):
 
     with TestClient(app_factory.create_app()) as client:
         first = client.get(
-            "/api/dictionary/collins/mucus",
+            "/api/dictionary/sources/lookup/mucus",
             headers={"X-Forwarded-For": "203.0.113.10"},
         )
         limited = client.get(
-            "/api/dictionary/collins/mucus",
+            "/api/dictionary/sources/lookup/mucus",
             headers={"X-Forwarded-For": "203.0.113.10"},
         )
         other_client = client.get(
-            "/api/dictionary/collins/mucus",
+            "/api/dictionary/sources/lookup/mucus",
             headers={"X-Forwarded-For": "203.0.113.11"},
         )
 

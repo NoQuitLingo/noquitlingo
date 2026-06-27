@@ -93,9 +93,9 @@ def test_dictionary_microservice_public_profile_ready_uses_source_registry(
 
     from dictionary_service import app_factory
 
-    class _CompatQueryService:
+    class _QueryService:
         async def is_ready(self):
-            raise AssertionError("public-free profile should not use compatibility DB readiness")
+            raise AssertionError("public-free profile should use source registry readiness")
 
     class _Registry:
         async def list_sources(self):
@@ -117,7 +117,7 @@ def test_dictionary_microservice_public_profile_ready_uses_source_registry(
     )
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_LOCAL_IMPORT_ENABLED", False)
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_WARMUP_WORDS", "")
-    monkeypatch.setattr(app_factory, "dictionary_query_service", _CompatQueryService())
+    monkeypatch.setattr(app_factory, "dictionary_query_service", _QueryService())
     monkeypatch.setattr(app_factory, "dictionary_source_registry", _Registry())
 
     with TestClient(app_factory.create_app()) as client:

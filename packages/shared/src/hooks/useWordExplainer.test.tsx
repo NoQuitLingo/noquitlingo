@@ -38,7 +38,25 @@ describe("useWordExplainer lookup logging", () => {
     if (typeof window !== "undefined") {
       window.localStorage.clear();
     }
-    apiGet.mockResolvedValue({ found: false });
+    apiGet.mockImplementation(async (url: string) => {
+      if (url === "/api/dictionary/sources") {
+        return {
+          items: [
+            {
+              source_id: "free_ecdict",
+              display_name: "Free ECDICT",
+              kind: "free",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+          ],
+        };
+      }
+      if (url.includes("/api/dictionary/sources/lookup/")) {
+        return { results: [] };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
     apiPost.mockResolvedValue({ id: 99 });
     authFetch.mockResolvedValue(new Response("", { status: 200 }));
   });
@@ -70,7 +88,9 @@ describe("useWordExplainer lookup logging", () => {
       "/api/vocabulary/log",
       expect.anything(),
     );
-    expect(apiGet).toHaveBeenCalledWith("/api/dictionary/ldoce/sanitized");
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/dictionary/sources/lookup/sanitized?source_id=free_ecdict",
+    );
     expect(onLookupLogged).toHaveBeenCalledWith(
       expect.objectContaining({
         id: undefined,
@@ -167,7 +187,6 @@ describe("useWordExplainer lookup logging", () => {
     expect(apiGet).toHaveBeenCalledWith(
       "/api/dictionary/sources/lookup/clarity?source_id=free_ecdict",
     );
-    expect(apiGet).not.toHaveBeenCalledWith("/api/dictionary/ldoce/clarity");
     expect(hook.inspectorData?.sources[0]?.sourceId).toBe("free_ecdict");
   });
 
@@ -284,12 +303,44 @@ describe("useWordExplainer lookup logging", () => {
       await flushPromises();
     });
 
-    expect(apiGet).toHaveBeenCalledWith("/api/dictionary/ldoce/hello");
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/dictionary/sources/lookup/hello?source_id=free_ecdict",
+    );
   });
 
   it("publishes dictionary data before lookup completion clears inspecting", async () => {
     let finishLog!: (value: { id: number }) => void;
-    apiGet.mockResolvedValue({ found: true, definitions: ["hello"] });
+    apiGet.mockImplementation(async (url: string) => {
+      if (url === "/api/dictionary/sources") {
+        return {
+          items: [
+            {
+              source_id: "free_ecdict",
+              display_name: "Free ECDICT",
+              kind: "free",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+          ],
+        };
+      }
+      if (url === "/api/dictionary/sources/lookup/hello?source_id=free_ecdict") {
+        return {
+          results: [
+            {
+              source_id: "free_ecdict",
+              found: true,
+              entry: {
+                source_id: "free_ecdict",
+                headword: "hello",
+                definitions: [{ text: "hello" }],
+              },
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
     apiPost.mockReturnValue(
       new Promise((resolve) => {
         finishLog = resolve;

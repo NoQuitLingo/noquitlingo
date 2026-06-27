@@ -39,20 +39,19 @@ async def test_get_user_activity_timeline_returns_factual_payload(monkeypatch):
 @pytest.mark.asyncio
 async def test_lookup_word_uses_dictionary_query_service(monkeypatch):
     fake_service = AsyncMock()
-    fake_service.lookup_collins = AsyncMock(
-        return_value={
-            "word": "mucus",
-            "found": True,
-            "entry": {"senses": [{"definition": "sticky liquid"}]},
-        }
-    )
-    fake_service.lookup_ldoce = AsyncMock(
-        return_value={"word": "mucus", "found": False, "entries": []}
+    fake_service.lookup_sources = AsyncMock(
+        return_value=[
+            {
+                "source_id": "free_ecdict",
+                "word": "mucus",
+                "found": True,
+                "entry": {"senses": [{"definition": "sticky liquid"}]},
+            }
+        ]
     )
     monkeypatch.setattr(agent_functions, "dictionary_query_service", fake_service)
 
     result = await agent_functions.lookup_word({"word": "mucus"}, websocket=None)
 
     assert result["found"] is True
-    assert fake_service.lookup_collins.await_count == 1
-    assert fake_service.lookup_ldoce.await_count == 1
+    assert fake_service.lookup_sources.await_count == 1

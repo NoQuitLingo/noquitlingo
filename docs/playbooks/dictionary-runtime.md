@@ -10,8 +10,8 @@ Use this playbook when working on dictionary architecture, runtime wiring, or de
 ## Scope
 
 This project supports multiple structured dictionary sources compiled into
-runtime artifacts. Collins COBUILD and Longman LDOCE6++ are compatibility
-source profiles, not hard-coded runtime owners.
+runtime artifacts. Collins COBUILD and Longman LDOCE6++ are parser/source
+families used at compile time, not hard-coded runtime owners.
 
 ## Source Of Truth
 
@@ -32,7 +32,6 @@ source profiles, not hard-coded runtime owners.
 
 - Source-driven parsed lookups must go through `app/services/dictionary/query_service.py`.
 - The primary runtime path is `dictionary_query_service.lookup_source(source_id, word)` or `lookup_sources(word, source_ids)`.
-- `lookup_collins` and `lookup_ldoce` are compatibility adapters only. Do not make new product code depend on those names.
 - Do not reintroduce the old HTML parsing hot path or HTML aggregation lookup path.
 
 ### Compiled source registry
@@ -40,19 +39,19 @@ source profiles, not hard-coded runtime owners.
 - Source-registry lookups must go through `app/services/dictionary/source_registry_service.py`.
 - Artifact manifest, entry payload schemas, registry loading, and read-only artifact lookup belong in `packages/python/lumoralingo_dictionary/artifacts/`.
 - Runtime artifact lookup reads precomputed `materialized_entries.payload_json`; it must not parse raw HTML or raw JSON on the request hot path.
-- The Collins/LDOCE compatibility service also reads artifact `entry` payloads and adapts them back to the legacy response schemas. Old `.db` files are not part of the request path.
+- Old Collins/LDOCE `.db` files are not part of the request path. Compile them into standard source artifacts first.
 - Compilers should write `payload_json` through `lumoralingo_dictionary.artifacts.dump_entry_payload_json` so empty default lists/dicts/null fields are pruned before storage. Model-oriented readers validate the compact JSON back into the standard `DictionaryEntry` schema and restore default empty fields.
 - Wiktextract public artifacts use a sense-first compact payload policy. Since `compiler_version=wiktextract.v3`, sense definitions/examples remain nested on `senses`, duplicate top-level definitions/examples are omitted, sense-level related terms are not copied to top level, record-level related terms that already appear on a sense are omitted from top level, raw Wiktextract categories are counted in coverage/metadata instead of materialized as public tags, and Wiktextract relation/link metadata such as meronyms, `form_of`, `alt_of`, and example offsets is preserved in structured fields.
 - The standalone dictionary-service source lookup endpoint uses `DictionarySourceRegistry.lookup_response_json_bytes` for artifact-backed entry lookups, so public-service hot-path responses reuse precomputed `payload_json` bytes instead of parsing and rebuilding the `entry` model per request.
 - Local/custom HTML-capable artifacts store raw local HTML in `materialized_html_entries` and are read through `DictionaryArtifactReader.lookup_html`; this is a local capability, not the public free-service API contract.
-- Public/free sources expose structured `entry` capability only. HTML capability is local/custom compatibility and must not become the public service contract.
+- Public/free sources expose structured `entry` capability only. HTML capability is local/custom-only and must not become the public service contract.
 - Parser validation may write temporary full/audit artifacts under `tmp/` or a
   clearly named build-audit directory. The registered `DICTIONARY_ARTIFACTS_DIR`
   should contain lean runtime artifacts only: keep `entry`, lookup indexes, and
   needed `assets`; remove raw HTML, coverage metadata, and semantic supplements
   after validation has passed.
 
-### Compatibility route
+### Removed aggregate route
 
 - `POST /api/dictionary/lookup` is not exposed in the current runtime.
 - Do not reintroduce the old HTML aggregation lookup path without an explicit migration plan and tests that preserve split per-source lookup behavior.
@@ -71,7 +70,7 @@ source profiles, not hard-coded runtime owners.
 - `local`: query dictionaries directly in-process.
 - `remote`: query the standalone dictionary service via `DICTIONARY_SERVICE_BASE_URL`.
 
-Existing response schemas must remain stable across both modes.
+The normalized source-registry response schemas must remain stable across both modes.
 
 ## Concurrency Rule
 
@@ -91,8 +90,6 @@ The deployable service lives under `apps/services/dictionary-service/`.
 
 ### Query endpoints
 
-- `GET /api/dictionary/collins/{word}`
-- `GET /api/dictionary/ldoce/{word}`
 - `GET /api/dictionary/sources`
 - `GET /api/dictionary/sources/lookup/{word}` with optional repeated `source_id` query parameters
 - `GET /api/dictionary/sources/{source_id}`
@@ -113,7 +110,6 @@ Supported options:
 - optional runtime profile via `DICTIONARY_SERVICE_PROFILE=default|public-free`
 - optional in-process rate limiting via `DICTIONARY_RATE_LIMIT_ENABLED=true`
 - optional per-source artifact concurrency limits via `DICTIONARY_SOURCE_CONCURRENCY_LIMIT` and `DICTIONARY_SOURCE_CONCURRENCY_LIMITS`
-- optional compatibility source ids via `DICTIONARY_COLLINS_SOURCE_ID` and `DICTIONARY_LDOCE_SOURCE_ID`; leave empty unless legacy compatibility endpoints must return a named source
 - optional startup hot-word cache warmup via `DICTIONARY_WARMUP_WORDS`
 - optional local import API via `DICTIONARY_LOCAL_IMPORT_ENABLED=true`
 
@@ -169,7 +165,6 @@ Default backend-local development contract:
 - `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011`
 - `DICTIONARY_SERVICE_MANAGED=true`
 - `DICTIONARY_ARTIFACTS_DIR=dictionary-artifacts` for lean runtime source-registry artifacts
-- `DICTIONARY_COLLINS_SOURCE_ID` and `DICTIONARY_LDOCE_SOURCE_ID` empty by default; configure only for legacy compatibility endpoints
 
 The backend auto-starts the dictionary service only for loopback targets.
 
@@ -211,13 +206,13 @@ The backend auto-starts the dictionary service only for loopback targets.
 
 - Parser: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/parsers/collins.py`
 - Schemas: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/schemas/collins.py`
-- API: `GET /api/dictionary/collins/{word}`
+- Runtime API: use source-registry endpoints with the compiled Collins source id.
 
 ### LDOCE
 
 - Parser: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/parsers/ldoce.py`
 - Schemas: `packages/python/lumoralingo_dictionary/src/lumoralingo_dictionary/schemas/ldoce.py`
-- API: `GET /api/dictionary/ldoce/{word}`
+- Runtime API: use source-registry endpoints with the compiled LDOCE source id.
 
 ### Ownership rule
 

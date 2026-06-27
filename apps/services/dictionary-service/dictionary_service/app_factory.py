@@ -104,7 +104,7 @@ async def _dictionary_readiness_report():
     return {
         "status": status,
         "profile": profile,
-        "compatibility_backend_ready": status == "ready",
+        "source_registry_ready": status == "ready",
     }
 
 

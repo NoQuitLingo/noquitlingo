@@ -2112,30 +2112,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/dictionary/collins/{word}": {
+    "/api/dictionary/sources": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Collins Word
-         * @description Get structured dictionary data for a word from Collins COBUILD.
-         *
-         *     Returns parsed data including:
-         *     - Headword, pronunciations (UK/US IPA), audio URLs
-         *     - Word frequency (1-5)
-         *     - Inflections (forms like simmers, simmered, etc.)
-         *     - Senses with definitions, examples, translations
-         *     - Synonyms, phrasal verbs
-         *
-         *     If the word is a cross-reference (e.g., "unequivocally" -> "unequivocal"),
-         *     automatically follows the reference and returns the base word's definition.
-         *
-         *     Example: GET /api/dictionary/collins/simmer
-         */
-        get: operations["get_collins_word_api_dictionary_collins__word__get"];
+        /** List Dictionary Sources */
+        get: operations["list_dictionary_sources_api_dictionary_sources_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2144,26 +2129,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/dictionary/ldoce/{word}": {
+    "/api/dictionary/sources/lookup/{word}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Ldoce Word
-         * @description Get structured dictionary data for a word from Longman LDOCE.
-         *
-         *     Returns parsed data including:
-         *     - Headword, pronunciations (BrE/AmE), audio URLs
-         *     - Multiple entries (verb, noun, etc.)
-         *     - Senses with definitions, examples, translations
-         *     - Collocations, phrasal verbs
-         *
-         *     Example: GET /api/dictionary/ldoce/simmer
-         */
-        get: operations["get_ldoce_word_api_dictionary_ldoce__word__get"];
+        /** Lookup Dictionary Sources */
+        get: operations["lookup_dictionary_sources_api_dictionary_sources_lookup__word__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2172,30 +2146,171 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/dictionary/{source}/{word}": {
+    "/api/dictionary/sources/{source_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Dictionary Word
-         * @description Unified dictionary lookup endpoint.
-         *
-         *     Args:
-         *         source: Dictionary source - "collins" or "ldoce"
-         *         word: Word to lookup
-         *     Returns:
-         *         Structured dictionary data from the specified source.
-         *
-         *     Examples:
-         *         GET /api/dictionary/collins/simmer
-         *         GET /api/dictionary/ldoce/simmer
-         */
-        get: operations["get_dictionary_word_api_dictionary__source___word__get"];
+        /** Get Dictionary Source */
+        get: operations["get_dictionary_source_api_dictionary_sources__source_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/sources/{source_id}/lookup/{word}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lookup Dictionary Source */
+        get: operations["lookup_dictionary_source_api_dictionary_sources__source_id__lookup__word__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/sources/{source_id}/html/{word}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Lookup Dictionary Source Html */
+        get: operations["lookup_dictionary_source_html_api_dictionary_sources__source_id__html__word__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/sources/{source_id}/assets/{resource_path}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Dictionary Source Asset */
+        get: operations["get_dictionary_source_asset_api_dictionary_sources__source_id__assets__resource_path__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/local-imports/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plan Local Dictionary Import */
+        post: operations["plan_local_dictionary_import_api_dictionary_local_imports_plan_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/local-imports/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Local Dictionary Import Capabilities */
+        get: operations["get_local_dictionary_import_capabilities_api_dictionary_local_imports_capabilities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/local-imports/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Local Dictionary Import Jobs */
+        get: operations["list_local_dictionary_import_jobs_api_dictionary_local_imports_jobs_get"];
+        put?: never;
+        /** Start Local Dictionary Import Job */
+        post: operations["start_local_dictionary_import_job_api_dictionary_local_imports_jobs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/local-imports/jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Local Dictionary Import Job */
+        get: operations["get_local_dictionary_import_job_api_dictionary_local_imports_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/local-imports/jobs/{job_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Local Dictionary Import Job */
+        post: operations["cancel_local_dictionary_import_job_api_dictionary_local_imports_jobs__job_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/local-imports/jobs/{job_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Local Dictionary Import Job */
+        post: operations["retry_local_dictionary_import_job_api_dictionary_local_imports_jobs__job_id__retry_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3675,7 +3790,7 @@ export interface paths {
          * @description Inspect a word: look up definition AND record learning context.
          *
          *     This endpoint:
-         *     1. Returns dictionary definition (Collins + LDOCE if available)
+         *     1. Returns dictionary definitions from registered structured sources
          *     2. Records the source context in VocabLearningLog for later review
          *
          *     Example:
@@ -4188,207 +4303,6 @@ export interface components {
         CheckSizeRequest: {
             /** Episode Ids */
             episode_ids: number[];
-        };
-        /**
-         * CollinsAudio
-         * @description Audio resource with original path and API URL.
-         */
-        CollinsAudio: {
-            /**
-             * Original Path
-             * @description Original path like sound://COLmp3/50560.mp3
-             */
-            original_path: string;
-            /**
-             * Api Url
-             * @description API endpoint like /dict/resource?path=COLmp3/50560.mp3
-             */
-            api_url: string;
-        };
-        /**
-         * CollinsEntry
-         * @description A complete dictionary entry for a word.
-         */
-        CollinsEntry: {
-            /**
-             * Headword
-             * @description The word being defined
-             */
-            headword: string;
-            /**
-             * Pronunciation Uk
-             * @description UK IPA pronunciation
-             */
-            pronunciation_uk?: string | null;
-            /**
-             * Pronunciation Us
-             * @description US IPA pronunciation
-             */
-            pronunciation_us?: string | null;
-            /** @description UK audio pronunciation */
-            audio_uk?: components["schemas"]["CollinsAudio"] | null;
-            /** @description US audio pronunciation */
-            audio_us?: components["schemas"]["CollinsAudio"] | null;
-            /**
-             * Frequency
-             * @description Word frequency 1-5 (based on red circles)
-             */
-            frequency?: number | null;
-            /**
-             * Inflections
-             * @description Inflected forms
-             */
-            inflections?: components["schemas"]["CollinsInflection"][];
-            /**
-             * Senses
-             * @description List of meanings
-             */
-            senses?: components["schemas"]["CollinsSense"][];
-            /**
-             * Phrasal Verbs
-             * @description Related phrasal verbs
-             */
-            phrasal_verbs?: string[];
-        };
-        /**
-         * CollinsExample
-         * @description Example sentence with optional translation.
-         */
-        CollinsExample: {
-            /**
-             * Text
-             * @description Example sentence in English
-             */
-            text: string;
-            /**
-             * Translation
-             * @description Chinese translation
-             */
-            translation?: string | null;
-            /**
-             * Grammar Pattern
-             * @description Grammar pattern like 'VERB noun'
-             */
-            grammar_pattern?: string | null;
-        };
-        /**
-         * CollinsInflection
-         * @description Word inflection form (e.g., 3rd person singular, past tense).
-         */
-        CollinsInflection: {
-            /**
-             * Form
-             * @description Inflected form
-             */
-            form: string;
-            /**
-             * Label
-             * @description Grammar label (e.g., '3rd person singular present tense')
-             */
-            label: string;
-            /** @description Audio for this form */
-            audio?: components["schemas"]["CollinsAudio"] | null;
-        };
-        /**
-         * CollinsSense
-         * @description A single sense/meaning of a word.
-         */
-        CollinsSense: {
-            /**
-             * Index
-             * @description Sense number (1, 2, 3...)
-             */
-            index: number;
-            /**
-             * Definition
-             * @description Definition text in English
-             */
-            definition: string;
-            /**
-             * Definition Cn
-             * @description Chinese translation of definition
-             */
-            definition_cn?: string | null;
-            /**
-             * Part Of Speech
-             * @description Part of speech for this sense (V-ERG, NOUN, etc.)
-             */
-            part_of_speech?: string | null;
-            /**
-             * Domain
-             * @description Domain label (COOKING, JOURNALISM)
-             */
-            domain?: string | null;
-            /**
-             * Examples
-             * @description Example sentences
-             */
-            examples?: components["schemas"]["CollinsExample"][];
-            /**
-             * Synonyms
-             * @description Synonyms
-             */
-            synonyms?: string[];
-            /**
-             * Note
-             * @description Usage note (e.g., 'Simmer is also a noun.')
-             */
-            note?: string | null;
-            /**
-             * Note Examples
-             * @description Examples in note section
-             */
-            note_examples?: components["schemas"]["CollinsExample"][];
-        };
-        /**
-         * CollinsWord
-         * @description Complete response for a dictionary lookup.
-         * @example {
-         *       "entry": {
-         *         "frequency": 2,
-         *         "headword": "simmer",
-         *         "phrasal_verbs": [
-         *           "simmer down"
-         *         ],
-         *         "pronunciation_uk": "sɪməʳ",
-         *         "pronunciation_us": "ˈsɪmər",
-         *         "senses": [
-         *           {
-         *             "definition": "When you simmer food or when it simmers, you cook it...",
-         *             "definition_cn": "用文火炖;煨",
-         *             "examples": [
-         *               {
-         *                 "text": "Turn the heat down so the sauce simmers gently.",
-         *                 "translation": "将炉火调小，用文火炖调味汁。"
-         *               }
-         *             ],
-         *             "index": 1,
-         *             "part_of_speech": "V-ERG",
-         *             "synonyms": [
-         *               "bubble",
-         *               "stew",
-         *               "boil gently"
-         *             ]
-         *           }
-         *         ]
-         *       },
-         *       "found": true,
-         *       "word": "simmer"
-         *     }
-         */
-        CollinsWord: {
-            /**
-             * Word
-             * @description The queried word
-             */
-            word: string;
-            /**
-             * Found
-             * @description Whether the word was found
-             */
-            found: boolean;
-            /** @description Dictionary entry */
-            entry?: components["schemas"]["CollinsEntry"] | null;
         };
         /**
          * CollocationItem
@@ -5435,12 +5349,395 @@ export interface components {
             /** Collocations */
             collocations: components["schemas"]["CollocationItem"][];
         };
+        /** DictionaryAssetRef */
+        DictionaryAssetRef: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "audio" | "image" | "video" | "stylesheet" | "script" | "font" | "other";
+            /**
+             * Role
+             * @description Display or semantic role, e.g. illustration.
+             */
+            role?: string | null;
+            /**
+             * Original Path
+             * @description Original dictionary resource path when available.
+             */
+            original_path?: string | null;
+            /**
+             * Api Url
+             * @description Runtime URL for serving the resource when available.
+             */
+            api_url?: string | null;
+            /**
+             * Media Type
+             * @description Media type if known.
+             */
+            media_type?: string | null;
+            /** Caption */
+            caption?: string | null;
+            /** Labels */
+            labels?: string[];
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** DictionaryAudioRef */
+        DictionaryAudioRef: {
+            /**
+             * Original Path
+             * @description Original dictionary audio/resource path when available.
+             */
+            original_path?: string | null;
+            /**
+             * Api Url
+             * @description Runtime URL for serving the audio/resource when available.
+             */
+            api_url?: string | null;
+            /**
+             * Media Type
+             * @description Media type if known.
+             */
+            media_type?: string | null;
+        };
         /** DictionaryContextRequest */
         DictionaryContextRequest: {
             /** Word */
             word: string;
             /** Sentence */
             sentence: string;
+        };
+        /** DictionaryDefinition */
+        DictionaryDefinition: {
+            /** Text */
+            text: string;
+            /** Translation */
+            translation?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Labels */
+            labels?: string[];
+        };
+        /** DictionaryEntry */
+        DictionaryEntry: {
+            /** Source Id */
+            source_id: string;
+            /** Word */
+            word: string;
+            /** Headword */
+            headword: string;
+            /** Pronunciations */
+            pronunciations?: components["schemas"]["DictionaryPronunciation"][];
+            /** Audio */
+            audio?: components["schemas"]["DictionaryAudioRef"][];
+            /** Forms */
+            forms?: components["schemas"]["DictionaryForm"][];
+            /** Senses */
+            senses?: components["schemas"]["DictionarySense"][];
+            /** Definitions */
+            definitions?: components["schemas"]["DictionaryDefinition"][];
+            /** Translations */
+            translations?: string[];
+            /** Examples */
+            examples?: components["schemas"]["DictionaryExample"][];
+            /** Tags */
+            tags?: string[];
+            /** Labels */
+            labels?: string[];
+            /** Assets */
+            assets?: components["schemas"]["DictionaryAssetRef"][];
+            /** Links */
+            links?: components["schemas"]["DictionaryLink"][];
+            /** Phrases */
+            phrases?: components["schemas"]["DictionaryPhrase"][];
+            /** Idioms */
+            idioms?: components["schemas"]["DictionaryPhrase"][];
+            /** Collocations */
+            collocations?: components["schemas"]["DictionaryPhrase"][];
+            /** Related Terms */
+            related_terms?: components["schemas"]["DictionaryRelatedTerm"][];
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** DictionaryExample */
+        DictionaryExample: {
+            /** Text */
+            text: string;
+            /** Translation */
+            translation?: string | null;
+            audio?: components["schemas"]["DictionaryAudioRef"] | null;
+            /** Labels */
+            labels?: string[];
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** DictionaryForm */
+        DictionaryForm: {
+            /** Form */
+            form: string;
+            /** Label */
+            label?: string | null;
+            /** Tags */
+            tags?: string[];
+            audio?: components["schemas"]["DictionaryAudioRef"] | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** DictionaryHtmlLookupResponse */
+        DictionaryHtmlLookupResponse: {
+            /** Source Id */
+            source_id: string;
+            /** Word */
+            word: string;
+            /** Found */
+            found: boolean;
+            /** Html */
+            html?: string | null;
+            /** Artifact Version */
+            artifact_version?: number | null;
+            /** Source Record Hash */
+            source_record_hash?: string | null;
+            /** Html Size Bytes */
+            html_size_bytes?: number | null;
+            /** Coverage */
+            coverage?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** DictionaryLicense */
+        DictionaryLicense: {
+            /** Name */
+            name?: string | null;
+            /** Url */
+            url?: string | null;
+            /**
+             * Redistributable
+             * @default false
+             */
+            redistributable: boolean;
+        };
+        /** DictionaryLink */
+        DictionaryLink: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "cross_reference" | "see_also" | "related" | "external" | "resource" | "entry";
+            /** Label */
+            label?: string | null;
+            /**
+             * Target
+             * @description Normalized target word or entry key when available.
+             */
+            target?: string | null;
+            /**
+             * Href
+             * @description Original source link target.
+             */
+            href?: string | null;
+            /** Relation */
+            relation?: string | null;
+            /** Source Text */
+            source_text?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** DictionaryLookupResponse */
+        DictionaryLookupResponse: {
+            /** Source Id */
+            source_id: string;
+            /** Word */
+            word: string;
+            /** Found */
+            found: boolean;
+            entry?: components["schemas"]["DictionaryEntry"] | null;
+            /** Artifact Version */
+            artifact_version?: number | null;
+            /** Source Record Hash */
+            source_record_hash?: string | null;
+            /** Payload Size Bytes */
+            payload_size_bytes?: number | null;
+            /** Coverage */
+            coverage?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** DictionaryMultiLookupResponse */
+        DictionaryMultiLookupResponse: {
+            /** Word */
+            word: string;
+            /** Found */
+            found: boolean;
+            /** Results */
+            results?: components["schemas"]["DictionaryLookupResponse"][];
+        };
+        /** DictionaryPhrase */
+        DictionaryPhrase: {
+            /** Phrase */
+            phrase: string;
+            /**
+             * Type
+             * @default phrase
+             * @enum {string}
+             */
+            type: "phrase" | "idiom" | "phrasal_verb" | "collocation";
+            /** Definitions */
+            definitions?: components["schemas"]["DictionaryDefinition"][];
+            /** Translations */
+            translations?: string[];
+            /** Examples */
+            examples?: components["schemas"]["DictionaryExample"][];
+            /** Labels */
+            labels?: string[];
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** DictionaryPronunciation */
+        DictionaryPronunciation: {
+            /**
+             * Value
+             * @description IPA, phonetic text, or source pronunciation.
+             */
+            value: string;
+            /**
+             * Region
+             * @description Pronunciation region, e.g. uk/us.
+             */
+            region?: string | null;
+            /**
+             * System
+             * @description Pronunciation system, e.g. ipa.
+             */
+            system?: string | null;
+            audio?: components["schemas"]["DictionaryAudioRef"] | null;
+        };
+        /** DictionaryRelatedTerm */
+        DictionaryRelatedTerm: {
+            /** Term */
+            term: string;
+            /** Relation */
+            relation?: string | null;
+            /** Definition */
+            definition?: string | null;
+            /** Translation */
+            translation?: string | null;
+            /** Labels */
+            labels?: string[];
+        };
+        /** DictionarySense */
+        DictionarySense: {
+            /** Index */
+            index?: number | null;
+            /** Part Of Speech */
+            part_of_speech?: string | null;
+            /** Grammar */
+            grammar?: string | null;
+            /** Definitions */
+            definitions?: components["schemas"]["DictionaryDefinition"][];
+            /** Translations */
+            translations?: string[];
+            /** Examples */
+            examples?: components["schemas"]["DictionaryExample"][];
+            /** Labels */
+            labels?: string[];
+            /** Tags */
+            tags?: string[];
+            /** Collocations */
+            collocations?: components["schemas"]["DictionaryPhrase"][];
+            /** Related Terms */
+            related_terms?: components["schemas"]["DictionaryRelatedTerm"][];
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** DictionarySourceDetail */
+        DictionarySourceDetail: {
+            /** Source Id */
+            source_id: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "free" | "local" | "custom" | "internal";
+            /** Format */
+            format: string;
+            /** Capabilities */
+            capabilities: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "missing" | "error";
+            /** Entry Count */
+            entry_count?: number | null;
+            /**
+             * Artifact Version
+             * @default 1
+             */
+            artifact_version: number;
+            license?: components["schemas"]["DictionaryLicense"] | null;
+            /** Source Hash */
+            source_hash?: string | null;
+            /** Compiler Version */
+            compiler_version?: string | null;
+            /** Parser Version */
+            parser_version?: string | null;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+            /** Status Detail */
+            status_detail?: string | null;
+        };
+        /** DictionarySourceListResponse */
+        DictionarySourceListResponse: {
+            /** Items */
+            items?: components["schemas"]["DictionarySourceSummary"][];
+        };
+        /** DictionarySourceSummary */
+        DictionarySourceSummary: {
+            /** Source Id */
+            source_id: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "free" | "local" | "custom" | "internal";
+            /** Format */
+            format: string;
+            /** Capabilities */
+            capabilities: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ready" | "missing" | "error";
+            /** Entry Count */
+            entry_count?: number | null;
+            /**
+             * Artifact Version
+             * @default 1
+             */
+            artifact_version: number;
+            license?: components["schemas"]["DictionaryLicense"] | null;
         };
         /** DifficultWordsResponse */
         DifficultWordsResponse: {
@@ -5798,436 +6095,6 @@ export interface components {
              */
             is_subscribed: boolean;
         };
-        /**
-         * LDOCEAudio
-         * @description Audio URLs for British and American English pronunciations.
-         */
-        LDOCEAudio: {
-            /**
-             * Bre Url
-             * @description British English audio URL
-             */
-            bre_url?: string | null;
-            /**
-             * Ame Url
-             * @description American English audio URL
-             */
-            ame_url?: string | null;
-        };
-        /**
-         * LDOCECollocation
-         * @description Word collocation pattern with examples.
-         */
-        LDOCECollocation: {
-            /**
-             * Pattern
-             * @description Collocation pattern like 'simmer gently'
-             */
-            pattern: string;
-            /**
-             * Part Of Speech
-             * @description Part of speech category (ADVERB, VERB, etc.)
-             */
-            part_of_speech?: string | null;
-            /**
-             * Examples
-             * @description Usage examples
-             */
-            examples?: components["schemas"]["LDOCEExample"][];
-        };
-        /**
-         * LDOCEEntry
-         * @description A complete dictionary entry for a word (one part of speech).
-         *
-         *     A word like 'simmer' may have multiple entries: verb entry and noun entry.
-         */
-        LDOCEEntry: {
-            /**
-             * Headword
-             * @description The word being defined
-             */
-            headword: string;
-            /**
-             * Hyphenation
-             * @description Word with syllable breaks
-             */
-            hyphenation?: string | null;
-            /**
-             * Homnum
-             * @description Homograph number (1, 2, etc.) for words like simmer1, simmer2
-             */
-            homnum?: number | null;
-            /**
-             * Pronunciation
-             * @description IPA pronunciation
-             */
-            pronunciation?: string | null;
-            /**
-             * Pronunciation Ame
-             * @description American English variant pronunciation
-             */
-            pronunciation_ame?: string | null;
-            /**
-             * Part Of Speech
-             * @description Part of speech (verb, noun, adjective)
-             */
-            part_of_speech?: string | null;
-            /**
-             * Inflections
-             * @description Inflected forms (e.g. 'plural grogs', 'past tense went')
-             */
-            inflections?: string | null;
-            /** @description Audio pronunciations */
-            audio?: components["schemas"]["LDOCEAudio"] | null;
-            /**
-             * Senses
-             * @description List of meanings
-             */
-            senses?: components["schemas"]["LDOCESense"][];
-            /**
-             * Phrasal Verbs
-             * @description Related phrasal verbs
-             */
-            phrasal_verbs?: components["schemas"]["LDOCEPhrasalVerb"][];
-            /** @description Word origin information */
-            etymology?: components["schemas"]["LDOCEEtymology"] | null;
-            /** @description Verb conjugation table (for verbs) */
-            verb_table?: components["schemas"]["LDOCEVerbTable"] | null;
-            /**
-             * Extra Examples
-             * @description Examples from other dictionaries/corpus
-             */
-            extra_examples?: components["schemas"]["LDOCEExtraExample"][];
-            /** @description Thesaurus entries and word sets */
-            thesaurus?: components["schemas"]["LDOCEThesaurus"] | null;
-            /**
-             * Collocations
-             * @description Collocations from corpus
-             */
-            collocations?: components["schemas"]["LDOCECollocation"][];
-        };
-        /**
-         * LDOCEEtymology
-         * @description Word origin/etymology information.
-         */
-        LDOCEEtymology: {
-            /**
-             * Century
-             * @description Time period like '1600-1700'
-             */
-            century?: string | null;
-            /**
-             * Origin
-             * @description Origin word like 'simper'
-             */
-            origin?: string | null;
-            /**
-             * Meaning
-             * @description Original meaning like 'to simmer'
-             */
-            meaning?: string | null;
-            /**
-             * Note
-             * @description Additional notes like 'perhaps from the sound'
-             */
-            note?: string | null;
-        };
-        /**
-         * LDOCEExample
-         * @description Example sentence with translation and optional audio.
-         */
-        LDOCEExample: {
-            /**
-             * Text
-             * @description Example sentence in English
-             */
-            text: string;
-            /**
-             * Translation
-             * @description Chinese translation
-             */
-            translation?: string | null;
-            /**
-             * Audio Url
-             * @description Audio URL for example
-             */
-            audio_url?: string | null;
-        };
-        /**
-         * LDOCEExtraExample
-         * @description Example from other dictionaries or corpus.
-         */
-        LDOCEExtraExample: {
-            /**
-             * Text
-             * @description Example sentence text
-             */
-            text: string;
-            /**
-             * Source
-             * @description Source: 'OTHER_DICTIONARIES' or 'CORPUS'
-             */
-            source: string;
-        };
-        /**
-         * LDOCEPhrasalVerb
-         * @description Phrasal verb entry.
-         */
-        LDOCEPhrasalVerb: {
-            /**
-             * Phrase
-             * @description Phrasal verb like 'simmer down'
-             */
-            phrase: string;
-            /**
-             * Definition
-             * @description Definition in English
-             */
-            definition: string;
-            /**
-             * Definition Cn
-             * @description Chinese translation
-             */
-            definition_cn?: string | null;
-            /**
-             * Examples
-             * @description Example sentences
-             */
-            examples?: components["schemas"]["LDOCEExample"][];
-        };
-        /**
-         * LDOCESense
-         * @description A single sense/meaning of a word.
-         */
-        LDOCESense: {
-            /**
-             * Index
-             * @description Sense number (1, 2, 3...)
-             */
-            index: number;
-            /**
-             * Definition
-             * @description Definition in English
-             */
-            definition: string;
-            /**
-             * Definition Cn
-             * @description Chinese translation of definition
-             */
-            definition_cn?: string | null;
-            /**
-             * Grammar
-             * @description Grammar pattern like '[intransitive, transitive]'
-             */
-            grammar?: string | null;
-            /**
-             * Examples
-             * @description Example sentences
-             */
-            examples?: components["schemas"]["LDOCEExample"][];
-            /**
-             * Collocations
-             * @description Collocations from this sense
-             */
-            collocations?: components["schemas"]["LDOCECollocation"][];
-        };
-        /**
-         * LDOCEThesaurus
-         * @description Thesaurus section with related words and word sets.
-         */
-        LDOCEThesaurus: {
-            /**
-             * Topic
-             * @description Topic heading like 'ways of cooking'
-             */
-            topic?: string | null;
-            /**
-             * Entries
-             * @description Related words with definitions
-             */
-            entries?: components["schemas"]["LDOCEThesaurusEntry"][];
-            /**
-             * Word Sets
-             * @description Words in the word set category
-             */
-            word_sets?: string[];
-        };
-        /**
-         * LDOCEThesaurusEntry
-         * @description Related word from thesaurus.
-         */
-        LDOCEThesaurusEntry: {
-            /**
-             * Word
-             * @description Related word like 'boil', 'fry', 'bake'
-             */
-            word: string;
-            /**
-             * Definition
-             * @description Definition of the related word
-             */
-            definition?: string | null;
-            /**
-             * Examples
-             * @description Example sentences
-             */
-            examples?: string[];
-        };
-        /**
-         * LDOCEVerbForm
-         * @description A single verb form in the conjugation table.
-         */
-        LDOCEVerbForm: {
-            /**
-             * Tense
-             * @description Tense name like 'Present', 'Past', 'Present perfect'
-             */
-            tense: string;
-            /**
-             * Person
-             * @description Person like 'I, you, we, they' or 'he, she, it'
-             */
-            person: string;
-            /**
-             * Form
-             * @description Conjugated form like 'simmer', 'simmers', 'simmered'
-             */
-            form: string;
-            /**
-             * Auxiliary
-             * @description Auxiliary verb like 'have', 'has', 'will'
-             */
-            auxiliary?: string | null;
-        };
-        /**
-         * LDOCEVerbTable
-         * @description Complete verb conjugation table.
-         */
-        LDOCEVerbTable: {
-            /**
-             * Lemma
-             * @description Base form of the verb
-             */
-            lemma: string;
-            /**
-             * Simple Forms
-             * @description Simple tense forms
-             */
-            simple_forms?: components["schemas"]["LDOCEVerbForm"][];
-            /**
-             * Continuous Forms
-             * @description Continuous tense forms
-             */
-            continuous_forms?: components["schemas"]["LDOCEVerbForm"][];
-        };
-        /**
-         * LDOCEWord
-         * @description Complete response for an LDOCE dictionary lookup.
-         *
-         *     Contains multiple entries when a word has different parts of speech
-         *     (e.g., 'simmer' as verb and as noun).
-         * @example {
-         *       "entries": [
-         *         {
-         *           "collocations": [
-         *             {
-         *               "part_of_speech": "ADVERB",
-         *               "pattern": "simmer gently"
-         *             },
-         *             {
-         *               "part_of_speech": "ADVERB",
-         *               "pattern": "simmer down"
-         *             }
-         *           ],
-         *           "etymology": {
-         *             "century": "1600-1700",
-         *             "meaning": "'to simmer'",
-         *             "note": "perhaps from the sound",
-         *             "origin": "simper"
-         *           },
-         *           "extra_examples": [
-         *             {
-         *               "source": "OTHER_DICTIONARIES",
-         *               "text": "Simmer the macaroni in lightly salted water."
-         *             },
-         *             {
-         *               "source": "CORPUS",
-         *               "text": "Let the soup simmer for 10 minutes."
-         *             }
-         *           ],
-         *           "headword": "simmer",
-         *           "homnum": 1,
-         *           "part_of_speech": "verb",
-         *           "phrasal_verbs": [
-         *             {
-         *               "definition": "to become calm again after you have been very angry",
-         *               "definition_cn": "〔盛怒后〕平静下来，冷静下来",
-         *               "phrase": "simmer down"
-         *             }
-         *           ],
-         *           "pronunciation": "ˈsɪmə",
-         *           "senses": [
-         *             {
-         *               "definition": "to boil gently, or to cook something slowly by boiling it gently",
-         *               "definition_cn": "〔用文火〕慢慢地煮，煨，炖",
-         *               "examples": [
-         *                 {
-         *                   "text": "Bring the soup to the boil and allow it to simmer gently for about half an hour.",
-         *                   "translation": "把汤煮开，然后用文火炖半小时左右。"
-         *                 }
-         *               ],
-         *               "grammar": "[intransitive, transitive]",
-         *               "index": 1
-         *             }
-         *           ],
-         *           "thesaurus": {
-         *             "entries": [
-         *               {
-         *                 "definition": "to cook food in very hot water",
-         *                 "word": "boil"
-         *               },
-         *               {
-         *                 "definition": "to cook food in hot oil, butter, or fat",
-         *                 "word": "fry"
-         *               }
-         *             ],
-         *             "topic": "ways of cooking"
-         *           }
-         *         },
-         *         {
-         *           "headword": "simmer",
-         *           "homnum": 2,
-         *           "part_of_speech": "noun",
-         *           "senses": [
-         *             {
-         *               "definition": "when something is boiling gently",
-         *               "definition_cn": "慢慢沸腾的状态，文火慢煮，小沸",
-         *               "index": 1
-         *             }
-         *           ]
-         *         }
-         *       ],
-         *       "found": true,
-         *       "word": "simmer"
-         *     }
-         */
-        LDOCEWord: {
-            /**
-             * Word
-             * @description The queried word
-             */
-            word: string;
-            /**
-             * Found
-             * @description Whether the word was found
-             */
-            found: boolean;
-            /**
-             * Entries
-             * @description Dictionary entries (one per POS)
-             */
-            entries?: components["schemas"]["LDOCEEntry"][];
-        };
         /** LastSessionResponse */
         LastSessionResponse: {
             /** Source Id */
@@ -6365,6 +6232,164 @@ export interface components {
             server_total_active_seconds: number;
             /** Last Seq */
             last_seq: number;
+        };
+        /** LocalDictionaryImportCapabilitiesResponse */
+        LocalDictionaryImportCapabilitiesResponse: {
+            /** Enabled */
+            enabled: boolean;
+            /** Available */
+            available: boolean;
+            /**
+             * Mode
+             * @default server-side
+             * @constant
+             */
+            mode: "server-side";
+            /** Profile */
+            profile: string;
+            /** Reason Code */
+            reason_code: string;
+            /** Message */
+            message: string;
+            /** Allowed Roots Configured */
+            allowed_roots_configured: boolean;
+            /** Allowed Roots */
+            allowed_roots?: string[];
+            /** Root Statuses */
+            root_statuses?: components["schemas"]["LocalDictionaryImportRootStatus"][];
+            /** Can Scan Server Paths */
+            can_scan_server_paths: boolean;
+            /** Can Build Runtime Artifacts */
+            can_build_runtime_artifacts: boolean;
+            /** Artifact Dir */
+            artifact_dir: string;
+            /** Output Root */
+            output_root: string;
+            /** Work Dir */
+            work_dir: string;
+            /** Output Root Writable */
+            output_root_writable: boolean;
+            /** Work Dir Writable */
+            work_dir_writable: boolean;
+            /** Max Concurrent Jobs */
+            max_concurrent_jobs: number;
+        };
+        /** LocalDictionaryImportJobProgress */
+        LocalDictionaryImportJobProgress: {
+            /** Source Id */
+            source_id?: string | null;
+            /**
+             * Entry Count
+             * @default 0
+             */
+            entry_count: number;
+            /**
+             * Resource Count
+             * @default 0
+             */
+            resource_count: number;
+            /**
+             * Import Error Count
+             * @default 0
+             */
+            import_error_count: number;
+            /**
+             * Elapsed Seconds
+             * @default 0
+             */
+            elapsed_seconds: number;
+            /**
+             * Entries Per Second
+             * @default 0
+             */
+            entries_per_second: number;
+        };
+        /** LocalDictionaryImportJobRequest */
+        LocalDictionaryImportJobRequest: {
+            /** Roots */
+            roots?: string[] | null;
+            /** Source Ids */
+            source_ids?: string[] | null;
+            /** Words */
+            words?: string[] | null;
+            /** Limit */
+            limit?: number | null;
+            /** Max Sources */
+            max_sources?: number | null;
+            /**
+             * Resource Policy
+             * @default mdd-under-limit
+             * @enum {string}
+             */
+            resource_policy: "skip" | "sidecar" | "mdd-under-limit" | "all";
+            /**
+             * Max Mdd Bytes
+             * @default 52428800
+             */
+            max_mdd_bytes: number;
+            /**
+             * Write Registry
+             * @default true
+             */
+            write_registry: boolean;
+            /** Output Root */
+            output_root?: string | null;
+            /**
+             * Progress Every
+             * @default 1000
+             */
+            progress_every: number | null;
+        };
+        /** LocalDictionaryImportJobResponse */
+        LocalDictionaryImportJobResponse: {
+            /** Job Id */
+            job_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "cancelling" | "succeeded" | "completed_with_errors" | "failed" | "cancelled";
+            /** Created At */
+            created_at: string;
+            /** Started At */
+            started_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Request */
+            request: {
+                [key: string]: unknown;
+            };
+            progress?: components["schemas"]["LocalDictionaryImportJobProgress"];
+            /** Roots */
+            roots?: string[];
+            /** Plan Report Path */
+            plan_report_path?: string | null;
+            /** Compile Report Path */
+            compile_report_path?: string | null;
+            /** Cancel Requested At */
+            cancel_requested_at?: string | null;
+            /** Retry Of Job Id */
+            retry_of_job_id?: string | null;
+            /** Report */
+            report?: {
+                [key: string]: unknown;
+            } | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** LocalDictionaryImportPlanRequest */
+        LocalDictionaryImportPlanRequest: {
+            /** Roots */
+            roots?: string[] | null;
+        };
+        /** LocalDictionaryImportRootStatus */
+        LocalDictionaryImportRootStatus: {
+            /** Root */
+            root: string;
+            /** Exists */
+            exists: boolean;
+            /** Is Dir */
+            is_dir: boolean;
         };
         /** LocalSourceLibraryCollection */
         LocalSourceLibraryCollection: {
@@ -12609,9 +12634,31 @@ export interface operations {
             };
         };
     };
-    get_collins_word_api_dictionary_collins__word__get: {
+    list_dictionary_sources_api_dictionary_sources_get: {
         parameters: {
             query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictionarySourceListResponse"];
+                };
+            };
+        };
+    };
+    lookup_dictionary_sources_api_dictionary_sources_lookup__word__get: {
+        parameters: {
+            query?: {
+                source_id?: string[] | null;
+            };
             header?: never;
             path: {
                 word: string;
@@ -12626,7 +12673,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CollinsWord"];
+                    "application/json": components["schemas"]["DictionaryMultiLookupResponse"];
                 };
             };
             /** @description Validation Error */
@@ -12640,12 +12687,12 @@ export interface operations {
             };
         };
     };
-    get_ldoce_word_api_dictionary_ldoce__word__get: {
+    get_dictionary_source_api_dictionary_sources__source_id__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                word: string;
+                source_id: string;
             };
             cookie?: never;
         };
@@ -12657,7 +12704,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["LDOCEWord"];
+                    "application/json": components["schemas"]["DictionarySourceDetail"];
                 };
             };
             /** @description Validation Error */
@@ -12671,12 +12718,12 @@ export interface operations {
             };
         };
     };
-    get_dictionary_word_api_dictionary__source___word__get: {
+    lookup_dictionary_source_api_dictionary_sources__source_id__lookup__word__get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                source: "collins" | "ldoce";
+                source_id: string;
                 word: string;
             };
             cookie?: never;
@@ -12689,7 +12736,272 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CollinsWord"] | components["schemas"]["LDOCEWord"];
+                    "application/json": components["schemas"]["DictionaryLookupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    lookup_dictionary_source_html_api_dictionary_sources__source_id__html__word__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+                word: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DictionaryHtmlLookupResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_dictionary_source_asset_api_dictionary_sources__source_id__assets__resource_path__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                source_id: string;
+                resource_path: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    plan_local_dictionary_import_api_dictionary_local_imports_plan_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalDictionaryImportPlanRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_local_dictionary_import_capabilities_api_dictionary_local_imports_capabilities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalDictionaryImportCapabilitiesResponse"];
+                };
+            };
+        };
+    };
+    list_local_dictionary_import_jobs_api_dictionary_local_imports_jobs_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalDictionaryImportJobResponse"][];
+                };
+            };
+        };
+    };
+    start_local_dictionary_import_job_api_dictionary_local_imports_jobs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LocalDictionaryImportJobRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalDictionaryImportJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_local_dictionary_import_job_api_dictionary_local_imports_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalDictionaryImportJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_local_dictionary_import_job_api_dictionary_local_imports_jobs__job_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalDictionaryImportJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_local_dictionary_import_job_api_dictionary_local_imports_jobs__job_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LocalDictionaryImportJobResponse"];
                 };
             };
             /** @description Validation Error */

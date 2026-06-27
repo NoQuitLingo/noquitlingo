@@ -240,8 +240,6 @@ class Settings(BaseSettings):
     DICTIONARY_CACHE_MAX_SIZE: int = 500
     DICTIONARY_SOURCE_CONCURRENCY_LIMIT: int = 0
     DICTIONARY_SOURCE_CONCURRENCY_LIMITS: str = ""
-    DICTIONARY_COLLINS_SOURCE_ID: str = ""
-    DICTIONARY_LDOCE_SOURCE_ID: str = ""
 
     @field_validator("CORS_ALLOWED_ORIGINS", mode="before")
     @classmethod

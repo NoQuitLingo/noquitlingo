@@ -102,36 +102,13 @@ def _entry_metadata(entry: Any) -> dict[str, Any]:
     }
 
 
-def _get_lookup_sources_method():
-    try:
-        return object.__getattribute__(dictionary_query_service, "lookup_sources")
-    except AttributeError:
-        return None
-
-
 async def _lookup_dictionary_entries(word: str) -> list[tuple[str, Any]]:
-    lookup_sources = _get_lookup_sources_method()
-    if lookup_sources is not None:
-        try:
-            results = await lookup_sources(word)
-            return [
-                (getattr(result, "source_id", "dictionary"), result.entry)
-                for result in results
-                if getattr(result, "found", False) and getattr(result, "entry", None)
-            ]
-        except Exception:
-            logger.exception("source-driven dictionary lookup failed; falling back")
-
-    entries: list[tuple[str, Any]] = []
-    collins = await dictionary_query_service.lookup_collins(word)
-    if getattr(collins, "found", False) and getattr(collins, "entry", None):
-        entries.append(("Collins", collins.entry))
-    ldoce = await dictionary_query_service.lookup_ldoce(word)
-    if getattr(ldoce, "found", False):
-        entries.extend(
-            ("LDOCE", entry) for entry in getattr(ldoce, "entries", []) or []
-        )
-    return entries
+    results = await dictionary_query_service.lookup_sources(word)
+    return [
+        (getattr(result, "source_id", "dictionary"), result.entry)
+        for result in results
+        if getattr(result, "found", False) and getattr(result, "entry", None)
+    ]
 
 
 async def _lookup_first_dictionary_entry(word: str) -> tuple[str | None, Any | None]:

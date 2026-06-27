@@ -57,7 +57,17 @@ describe("WordInspector behavior", () => {
     render(
       <WordInspector
         {...baseProps}
-        inspectorData={{ found: true, ldoce: { found: true, entries: [] } }}
+        inspectorData={{
+          found: true,
+          sources: [
+            {
+              sourceId: "free_ecdict",
+              displayName: "Free ECDICT",
+              found: true,
+              entries: [{ headword: "tenacious" }],
+            },
+          ],
+        }}
         lookupSourceMeta={{ sourceType: "epub", sourceId: "epub:book-a@u2:3" }}
       />,
     );

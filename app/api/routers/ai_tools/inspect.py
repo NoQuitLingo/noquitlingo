@@ -46,15 +46,7 @@ async def inspect_word(
     Example:
         GET /api/inspect?word=pivot&source_id=epub:economist&context=Let's+pivot
     """
-    lookup_sources = _get_lookup_sources_method()
-    source_results = []
-    collins_result = None
-    ldoce_result = None
-    if lookup_sources is not None:
-        source_results = await lookup_sources(word)
-    else:
-        collins_result = await dictionary_query_service.lookup_collins(word)
-        ldoce_result = await dictionary_query_service.lookup_ldoce(word)
+    source_results = await dictionary_query_service.lookup_sources(word)
 
     # 2. Record learning context (async DB operation)
     log_entry = VocabLearningLog(
@@ -123,16 +115,7 @@ async def inspect_word(
             for result in source_results
             if getattr(result, "found", False)
         ],
-        "collins": _dump_dictionary_result(collins_result),
-        "ldoce": _dump_dictionary_result(ldoce_result),
     }
-
-
-def _get_lookup_sources_method():
-    try:
-        return object.__getattribute__(dictionary_query_service, "lookup_sources")
-    except AttributeError:
-        return None
 
 
 def _dump_dictionary_result(result):

@@ -12,8 +12,6 @@ from lumoralingo_dictionary.schemas.artifact import (
     DictionarySourceListResponse,
     is_valid_source_id,
 )
-from lumoralingo_dictionary.schemas.collins import CollinsWord
-from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
 
 from ...security import require_dictionary_service_key
 from ...services.local_import_service import (
@@ -263,16 +261,6 @@ async def retry_local_dictionary_import_job(
         raise HTTPException(status_code=429, detail=str(exc))
     except LocalImportJobConflictError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
-
-
-@router.get("/collins/{word}", response_model=CollinsWord)
-async def get_collins_word(word: str) -> CollinsWord:
-    return await dictionary_query_service.lookup_collins(word)
-
-
-@router.get("/ldoce/{word}", response_model=LDOCEWord)
-async def get_ldoce_word(word: str) -> LDOCEWord:
-    return await dictionary_query_service.lookup_ldoce(word)
 
 
 def _validate_source_id_or_422(source_id: str) -> None:

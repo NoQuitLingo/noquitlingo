@@ -6925,11 +6925,28 @@
         ]
       }
     },
-    "/api/dictionary/collins/{word}": {
+    "/api/dictionary/sources": {
       "get": {
-        "summary": "Get Collins Word",
-        "description": "Get structured dictionary data for a word from Collins COBUILD.\n\nReturns parsed data including:\n- Headword, pronunciations (UK/US IPA), audio URLs\n- Word frequency (1-5)\n- Inflections (forms like simmers, simmered, etc.)\n- Senses with definitions, examples, translations\n- Synonyms, phrasal verbs\n\nIf the word is a cross-reference (e.g., \"unequivocally\" -> \"unequivocal\"),\nautomatically follows the reference and returns the base word's definition.\n\nExample: GET /api/dictionary/collins/simmer",
-        "operationId": "get_collins_word_api_dictionary_collins__word__get",
+        "summary": "List Dictionary Sources",
+        "operationId": "list_dictionary_sources_api_dictionary_sources_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionarySourceListResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dictionary/sources/lookup/{word}": {
+      "get": {
+        "summary": "Lookup Dictionary Sources",
+        "operationId": "lookup_dictionary_sources_api_dictionary_sources_lookup__word__get",
         "parameters": [
           {
             "name": "word",
@@ -6939,89 +6956,102 @@
               "type": "string",
               "title": "Word"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CollinsWord"
-                }
-              }
-            }
           },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/dictionary/ldoce/{word}": {
-      "get": {
-        "summary": "Get Ldoce Word",
-        "description": "Get structured dictionary data for a word from Longman LDOCE.\n\nReturns parsed data including:\n- Headword, pronunciations (BrE/AmE), audio URLs\n- Multiple entries (verb, noun, etc.)\n- Senses with definitions, examples, translations\n- Collocations, phrasal verbs\n\nExample: GET /api/dictionary/ldoce/simmer",
-        "operationId": "get_ldoce_word_api_dictionary_ldoce__word__get",
-        "parameters": [
           {
-            "name": "word",
-            "in": "path",
-            "required": true,
+            "name": "source_id",
+            "in": "query",
+            "required": false,
             "schema": {
-              "type": "string",
-              "title": "Word"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/LDOCEWord"
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
                 }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/dictionary/{source}/{word}": {
-      "get": {
-        "summary": "Get Dictionary Word",
-        "description": "Unified dictionary lookup endpoint.\n\nArgs:\n    source: Dictionary source - \"collins\" or \"ldoce\"\n    word: Word to lookup\nReturns:\n    Structured dictionary data from the specified source.\n\nExamples:\n    GET /api/dictionary/collins/simmer\n    GET /api/dictionary/ldoce/simmer",
-        "operationId": "get_dictionary_word_api_dictionary__source___word__get",
-        "parameters": [
-          {
-            "name": "source",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "enum": [
-                "collins",
-                "ldoce"
               ],
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryMultiLookupResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dictionary/sources/{source_id}": {
+      "get": {
+        "summary": "Get Dictionary Source",
+        "operationId": "get_dictionary_source_api_dictionary_sources__source_id__get",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
               "type": "string",
-              "title": "Source"
+              "title": "Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionarySourceDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dictionary/sources/{source_id}/lookup/{word}": {
+      "get": {
+        "summary": "Lookup Dictionary Source",
+        "operationId": "lookup_dictionary_source_api_dictionary_sources__source_id__lookup__word__get",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
             }
           },
           {
@@ -7040,15 +7070,334 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "anyOf": [
-                    {
-                      "$ref": "#/components/schemas/CollinsWord"
-                    },
-                    {
-                      "$ref": "#/components/schemas/LDOCEWord"
-                    }
-                  ],
-                  "title": "Response Get Dictionary Word Api Dictionary  Source   Word  Get"
+                  "$ref": "#/components/schemas/DictionaryLookupResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dictionary/sources/{source_id}/html/{word}": {
+      "get": {
+        "summary": "Lookup Dictionary Source Html",
+        "operationId": "lookup_dictionary_source_html_api_dictionary_sources__source_id__html__word__get",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "word",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Word"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DictionaryHtmlLookupResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dictionary/sources/{source_id}/assets/{resource_path}": {
+      "get": {
+        "summary": "Get Dictionary Source Asset",
+        "operationId": "get_dictionary_source_asset_api_dictionary_sources__source_id__assets__resource_path__get",
+        "parameters": [
+          {
+            "name": "source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Source Id"
+            }
+          },
+          {
+            "name": "resource_path",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Resource Path"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dictionary/local-imports/plan": {
+      "post": {
+        "summary": "Plan Local Dictionary Import",
+        "operationId": "plan_local_dictionary_import_api_dictionary_local_imports_plan_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalDictionaryImportPlanRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "title": "Response Plan Local Dictionary Import Api Dictionary Local Imports Plan Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dictionary/local-imports/capabilities": {
+      "get": {
+        "summary": "Get Local Dictionary Import Capabilities",
+        "operationId": "get_local_dictionary_import_capabilities_api_dictionary_local_imports_capabilities_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDictionaryImportCapabilitiesResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dictionary/local-imports/jobs": {
+      "get": {
+        "summary": "List Local Dictionary Import Jobs",
+        "operationId": "list_local_dictionary_import_jobs_api_dictionary_local_imports_jobs_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LocalDictionaryImportJobResponse"
+                  },
+                  "type": "array",
+                  "title": "Response List Local Dictionary Import Jobs Api Dictionary Local Imports Jobs Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Start Local Dictionary Import Job",
+        "operationId": "start_local_dictionary_import_job_api_dictionary_local_imports_jobs_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LocalDictionaryImportJobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDictionaryImportJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dictionary/local-imports/jobs/{job_id}": {
+      "get": {
+        "summary": "Get Local Dictionary Import Job",
+        "operationId": "get_local_dictionary_import_job_api_dictionary_local_imports_jobs__job_id__get",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDictionaryImportJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dictionary/local-imports/jobs/{job_id}/cancel": {
+      "post": {
+        "summary": "Cancel Local Dictionary Import Job",
+        "operationId": "cancel_local_dictionary_import_job_api_dictionary_local_imports_jobs__job_id__cancel_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDictionaryImportJobResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/dictionary/local-imports/jobs/{job_id}/retry": {
+      "post": {
+        "summary": "Retry Local Dictionary Import Job",
+        "operationId": "retry_local_dictionary_import_job_api_dictionary_local_imports_jobs__job_id__retry_post",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LocalDictionaryImportJobResponse"
                 }
               }
             }
@@ -11005,7 +11354,7 @@
           "inspect"
         ],
         "summary": "Inspect Word",
-        "description": "Inspect a word: look up definition AND record learning context.\n\nThis endpoint:\n1. Returns dictionary definition (Collins + LDOCE if available)\n2. Records the source context in VocabLearningLog for later review\n\nExample:\n    GET /api/inspect?word=pivot&source_id=epub:economist&context=Let's+pivot",
+        "description": "Inspect a word: look up definition AND record learning context.\n\nThis endpoint:\n1. Returns dictionary definitions from registered structured sources\n2. Records the source context in VocabLearningLog for later review\n\nExample:\n    GET /api/inspect?word=pivot&source_id=epub:economist&context=Let's+pivot",
         "operationId": "inspect_word_api_inspect_get",
         "security": [
           {
@@ -12299,354 +12648,6 @@
           "episode_ids"
         ],
         "title": "CheckSizeRequest"
-      },
-      "CollinsAudio": {
-        "properties": {
-          "original_path": {
-            "type": "string",
-            "title": "Original Path",
-            "description": "Original path like sound://COLmp3/50560.mp3"
-          },
-          "api_url": {
-            "type": "string",
-            "title": "Api Url",
-            "description": "API endpoint like /dict/resource?path=COLmp3/50560.mp3"
-          }
-        },
-        "type": "object",
-        "required": [
-          "original_path",
-          "api_url"
-        ],
-        "title": "CollinsAudio",
-        "description": "Audio resource with original path and API URL."
-      },
-      "CollinsEntry": {
-        "properties": {
-          "headword": {
-            "type": "string",
-            "title": "Headword",
-            "description": "The word being defined"
-          },
-          "pronunciation_uk": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pronunciation Uk",
-            "description": "UK IPA pronunciation"
-          },
-          "pronunciation_us": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pronunciation Us",
-            "description": "US IPA pronunciation"
-          },
-          "audio_uk": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CollinsAudio"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "UK audio pronunciation"
-          },
-          "audio_us": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CollinsAudio"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "US audio pronunciation"
-          },
-          "frequency": {
-            "anyOf": [
-              {
-                "type": "integer",
-                "maximum": 5.0,
-                "minimum": 1.0
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Frequency",
-            "description": "Word frequency 1-5 (based on red circles)"
-          },
-          "inflections": {
-            "items": {
-              "$ref": "#/components/schemas/CollinsInflection"
-            },
-            "type": "array",
-            "title": "Inflections",
-            "description": "Inflected forms"
-          },
-          "senses": {
-            "items": {
-              "$ref": "#/components/schemas/CollinsSense"
-            },
-            "type": "array",
-            "title": "Senses",
-            "description": "List of meanings"
-          },
-          "phrasal_verbs": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Phrasal Verbs",
-            "description": "Related phrasal verbs"
-          }
-        },
-        "type": "object",
-        "required": [
-          "headword"
-        ],
-        "title": "CollinsEntry",
-        "description": "A complete dictionary entry for a word."
-      },
-      "CollinsExample": {
-        "properties": {
-          "text": {
-            "type": "string",
-            "title": "Text",
-            "description": "Example sentence in English"
-          },
-          "translation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Translation",
-            "description": "Chinese translation"
-          },
-          "grammar_pattern": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Grammar Pattern",
-            "description": "Grammar pattern like 'VERB noun'"
-          }
-        },
-        "type": "object",
-        "required": [
-          "text"
-        ],
-        "title": "CollinsExample",
-        "description": "Example sentence with optional translation."
-      },
-      "CollinsInflection": {
-        "properties": {
-          "form": {
-            "type": "string",
-            "title": "Form",
-            "description": "Inflected form"
-          },
-          "label": {
-            "type": "string",
-            "title": "Label",
-            "description": "Grammar label (e.g., '3rd person singular present tense')"
-          },
-          "audio": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CollinsAudio"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Audio for this form"
-          }
-        },
-        "type": "object",
-        "required": [
-          "form",
-          "label"
-        ],
-        "title": "CollinsInflection",
-        "description": "Word inflection form (e.g., 3rd person singular, past tense)."
-      },
-      "CollinsSense": {
-        "properties": {
-          "index": {
-            "type": "integer",
-            "title": "Index",
-            "description": "Sense number (1, 2, 3...)"
-          },
-          "definition": {
-            "type": "string",
-            "title": "Definition",
-            "description": "Definition text in English"
-          },
-          "definition_cn": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Definition Cn",
-            "description": "Chinese translation of definition"
-          },
-          "part_of_speech": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Part Of Speech",
-            "description": "Part of speech for this sense (V-ERG, NOUN, etc.)"
-          },
-          "domain": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Domain",
-            "description": "Domain label (COOKING, JOURNALISM)"
-          },
-          "examples": {
-            "items": {
-              "$ref": "#/components/schemas/CollinsExample"
-            },
-            "type": "array",
-            "title": "Examples",
-            "description": "Example sentences"
-          },
-          "synonyms": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Synonyms",
-            "description": "Synonyms"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note",
-            "description": "Usage note (e.g., 'Simmer is also a noun.')"
-          },
-          "note_examples": {
-            "items": {
-              "$ref": "#/components/schemas/CollinsExample"
-            },
-            "type": "array",
-            "title": "Note Examples",
-            "description": "Examples in note section"
-          }
-        },
-        "type": "object",
-        "required": [
-          "index",
-          "definition"
-        ],
-        "title": "CollinsSense",
-        "description": "A single sense/meaning of a word."
-      },
-      "CollinsWord": {
-        "properties": {
-          "word": {
-            "type": "string",
-            "title": "Word",
-            "description": "The queried word"
-          },
-          "found": {
-            "type": "boolean",
-            "title": "Found",
-            "description": "Whether the word was found"
-          },
-          "entry": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/CollinsEntry"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Dictionary entry"
-          }
-        },
-        "type": "object",
-        "required": [
-          "word",
-          "found"
-        ],
-        "title": "CollinsWord",
-        "description": "Complete response for a dictionary lookup.",
-        "example": {
-          "entry": {
-            "frequency": 2,
-            "headword": "simmer",
-            "phrasal_verbs": [
-              "simmer down"
-            ],
-            "pronunciation_uk": "s\u026am\u0259\u02b3",
-            "pronunciation_us": "\u02c8s\u026am\u0259r",
-            "senses": [
-              {
-                "definition": "When you simmer food or when it simmers, you cook it...",
-                "definition_cn": "\u7528\u6587\u706b\u7096;\u7168",
-                "examples": [
-                  {
-                    "text": "Turn the heat down so the sauce simmers gently.",
-                    "translation": "\u5c06\u7089\u706b\u8c03\u5c0f\uff0c\u7528\u6587\u706b\u7096\u8c03\u5473\u6c41\u3002"
-                  }
-                ],
-                "index": 1,
-                "part_of_speech": "V-ERG",
-                "synonyms": [
-                  "bubble",
-                  "stew",
-                  "boil gently"
-                ]
-              }
-            ]
-          },
-          "found": true,
-          "word": "simmer"
-        }
       },
       "CollocationItem": {
         "properties": {
@@ -15263,6 +15264,141 @@
         "title": "DetectCollocationsResponse",
         "description": "Response with detected collocations."
       },
+      "DictionaryAssetRef": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "audio",
+              "image",
+              "video",
+              "stylesheet",
+              "script",
+              "font",
+              "other"
+            ],
+            "title": "Type"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role",
+            "description": "Display or semantic role, e.g. illustration."
+          },
+          "original_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Path",
+            "description": "Original dictionary resource path when available."
+          },
+          "api_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Url",
+            "description": "Runtime URL for serving the resource when available."
+          },
+          "media_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Type",
+            "description": "Media type if known."
+          },
+          "caption": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Caption"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Labels"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "DictionaryAssetRef"
+      },
+      "DictionaryAudioRef": {
+        "properties": {
+          "original_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Original Path",
+            "description": "Original dictionary audio/resource path when available."
+          },
+          "api_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Api Url",
+            "description": "Runtime URL for serving the audio/resource when available."
+          },
+          "media_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Media Type",
+            "description": "Media type if known."
+          }
+        },
+        "type": "object",
+        "title": "DictionaryAudioRef"
+      },
       "DictionaryContextRequest": {
         "properties": {
           "word": {
@@ -15280,6 +15416,1040 @@
           "sentence"
         ],
         "title": "DictionaryContextRequest"
+      },
+      "DictionaryDefinition": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Labels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "DictionaryDefinition"
+      },
+      "DictionaryEntry": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "word": {
+            "type": "string",
+            "title": "Word"
+          },
+          "headword": {
+            "type": "string",
+            "title": "Headword"
+          },
+          "pronunciations": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryPronunciation"
+            },
+            "type": "array",
+            "title": "Pronunciations"
+          },
+          "audio": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryAudioRef"
+            },
+            "type": "array",
+            "title": "Audio"
+          },
+          "forms": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryForm"
+            },
+            "type": "array",
+            "title": "Forms"
+          },
+          "senses": {
+            "items": {
+              "$ref": "#/components/schemas/DictionarySense"
+            },
+            "type": "array",
+            "title": "Senses"
+          },
+          "definitions": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryDefinition"
+            },
+            "type": "array",
+            "title": "Definitions"
+          },
+          "translations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Translations"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryExample"
+            },
+            "type": "array",
+            "title": "Examples"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Labels"
+          },
+          "assets": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryAssetRef"
+            },
+            "type": "array",
+            "title": "Assets"
+          },
+          "links": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryLink"
+            },
+            "type": "array",
+            "title": "Links"
+          },
+          "phrases": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryPhrase"
+            },
+            "type": "array",
+            "title": "Phrases"
+          },
+          "idioms": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryPhrase"
+            },
+            "type": "array",
+            "title": "Idioms"
+          },
+          "collocations": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryPhrase"
+            },
+            "type": "array",
+            "title": "Collocations"
+          },
+          "related_terms": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryRelatedTerm"
+            },
+            "type": "array",
+            "title": "Related Terms"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "word",
+          "headword"
+        ],
+        "title": "DictionaryEntry"
+      },
+      "DictionaryExample": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation"
+          },
+          "audio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DictionaryAudioRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Labels"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "DictionaryExample"
+      },
+      "DictionaryForm": {
+        "properties": {
+          "form": {
+            "type": "string",
+            "title": "Form"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "audio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DictionaryAudioRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "form"
+        ],
+        "title": "DictionaryForm"
+      },
+      "DictionaryHtmlLookupResponse": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "word": {
+            "type": "string",
+            "title": "Word"
+          },
+          "found": {
+            "type": "boolean",
+            "title": "Found"
+          },
+          "html": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Html"
+          },
+          "artifact_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact Version"
+          },
+          "source_record_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Record Hash"
+          },
+          "html_size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Html Size Bytes"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "word",
+          "found"
+        ],
+        "title": "DictionaryHtmlLookupResponse"
+      },
+      "DictionaryLicense": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          },
+          "redistributable": {
+            "type": "boolean",
+            "title": "Redistributable",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "DictionaryLicense"
+      },
+      "DictionaryLink": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "cross_reference",
+              "see_also",
+              "related",
+              "external",
+              "resource",
+              "entry"
+            ],
+            "title": "Type"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target",
+            "description": "Normalized target word or entry key when available."
+          },
+          "href": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Href",
+            "description": "Original source link target."
+          },
+          "relation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relation"
+          },
+          "source_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Text"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type"
+        ],
+        "title": "DictionaryLink"
+      },
+      "DictionaryLookupResponse": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "word": {
+            "type": "string",
+            "title": "Word"
+          },
+          "found": {
+            "type": "boolean",
+            "title": "Found"
+          },
+          "entry": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DictionaryEntry"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "artifact_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Artifact Version"
+          },
+          "source_record_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Record Hash"
+          },
+          "payload_size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Payload Size Bytes"
+          },
+          "coverage": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "word",
+          "found"
+        ],
+        "title": "DictionaryLookupResponse"
+      },
+      "DictionaryMultiLookupResponse": {
+        "properties": {
+          "word": {
+            "type": "string",
+            "title": "Word"
+          },
+          "found": {
+            "type": "boolean",
+            "title": "Found"
+          },
+          "results": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryLookupResponse"
+            },
+            "type": "array",
+            "title": "Results"
+          }
+        },
+        "type": "object",
+        "required": [
+          "word",
+          "found"
+        ],
+        "title": "DictionaryMultiLookupResponse"
+      },
+      "DictionaryPhrase": {
+        "properties": {
+          "phrase": {
+            "type": "string",
+            "title": "Phrase"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "phrase",
+              "idiom",
+              "phrasal_verb",
+              "collocation"
+            ],
+            "title": "Type",
+            "default": "phrase"
+          },
+          "definitions": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryDefinition"
+            },
+            "type": "array",
+            "title": "Definitions"
+          },
+          "translations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Translations"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryExample"
+            },
+            "type": "array",
+            "title": "Examples"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Labels"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phrase"
+        ],
+        "title": "DictionaryPhrase"
+      },
+      "DictionaryPronunciation": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value",
+            "description": "IPA, phonetic text, or source pronunciation."
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region",
+            "description": "Pronunciation region, e.g. uk/us."
+          },
+          "system": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "System",
+            "description": "Pronunciation system, e.g. ipa."
+          },
+          "audio": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DictionaryAudioRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "value"
+        ],
+        "title": "DictionaryPronunciation"
+      },
+      "DictionaryRelatedTerm": {
+        "properties": {
+          "term": {
+            "type": "string",
+            "title": "Term"
+          },
+          "relation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relation"
+          },
+          "definition": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Definition"
+          },
+          "translation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Translation"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Labels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "term"
+        ],
+        "title": "DictionaryRelatedTerm"
+      },
+      "DictionarySense": {
+        "properties": {
+          "index": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index"
+          },
+          "part_of_speech": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Part Of Speech"
+          },
+          "grammar": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Grammar"
+          },
+          "definitions": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryDefinition"
+            },
+            "type": "array",
+            "title": "Definitions"
+          },
+          "translations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Translations"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryExample"
+            },
+            "type": "array",
+            "title": "Examples"
+          },
+          "labels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Labels"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tags"
+          },
+          "collocations": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryPhrase"
+            },
+            "type": "array",
+            "title": "Collocations"
+          },
+          "related_terms": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryRelatedTerm"
+            },
+            "type": "array",
+            "title": "Related Terms"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          }
+        },
+        "type": "object",
+        "title": "DictionarySense"
+      },
+      "DictionarySourceDetail": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "free",
+              "local",
+              "custom",
+              "internal"
+            ],
+            "title": "Kind"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "missing",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "entry_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Count"
+          },
+          "artifact_version": {
+            "type": "integer",
+            "title": "Artifact Version",
+            "default": 1
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DictionaryLicense"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source_hash": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Hash"
+          },
+          "compiler_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compiler Version"
+          },
+          "parser_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parser Version"
+          },
+          "metadata": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Metadata"
+          },
+          "status_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "display_name",
+          "kind",
+          "format",
+          "capabilities",
+          "status"
+        ],
+        "title": "DictionarySourceDetail"
+      },
+      "DictionarySourceListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DictionarySourceSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "title": "DictionarySourceListResponse"
+      },
+      "DictionarySourceSummary": {
+        "properties": {
+          "source_id": {
+            "type": "string",
+            "title": "Source Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "free",
+              "local",
+              "custom",
+              "internal"
+            ],
+            "title": "Kind"
+          },
+          "format": {
+            "type": "string",
+            "title": "Format"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Capabilities"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "missing",
+              "error"
+            ],
+            "title": "Status"
+          },
+          "entry_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entry Count"
+          },
+          "artifact_version": {
+            "type": "integer",
+            "title": "Artifact Version",
+            "default": 1
+          },
+          "license": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DictionaryLicense"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "display_name",
+          "kind",
+          "format",
+          "capabilities",
+          "status"
+        ],
+        "title": "DictionarySourceSummary"
       },
       "DifficultWordsResponse": {
         "properties": {
@@ -16261,705 +17431,6 @@
         ],
         "title": "ItunesSearchResult"
       },
-      "LDOCEAudio": {
-        "properties": {
-          "bre_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Bre Url",
-            "description": "British English audio URL"
-          },
-          "ame_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ame Url",
-            "description": "American English audio URL"
-          }
-        },
-        "type": "object",
-        "title": "LDOCEAudio",
-        "description": "Audio URLs for British and American English pronunciations."
-      },
-      "LDOCECollocation": {
-        "properties": {
-          "pattern": {
-            "type": "string",
-            "title": "Pattern",
-            "description": "Collocation pattern like 'simmer gently'"
-          },
-          "part_of_speech": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Part Of Speech",
-            "description": "Part of speech category (ADVERB, VERB, etc.)"
-          },
-          "examples": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCEExample"
-            },
-            "type": "array",
-            "title": "Examples",
-            "description": "Usage examples"
-          }
-        },
-        "type": "object",
-        "required": [
-          "pattern"
-        ],
-        "title": "LDOCECollocation",
-        "description": "Word collocation pattern with examples."
-      },
-      "LDOCEEntry": {
-        "properties": {
-          "headword": {
-            "type": "string",
-            "title": "Headword",
-            "description": "The word being defined"
-          },
-          "hyphenation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hyphenation",
-            "description": "Word with syllable breaks"
-          },
-          "homnum": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Homnum",
-            "description": "Homograph number (1, 2, etc.) for words like simmer1, simmer2"
-          },
-          "pronunciation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pronunciation",
-            "description": "IPA pronunciation"
-          },
-          "pronunciation_ame": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Pronunciation Ame",
-            "description": "American English variant pronunciation"
-          },
-          "part_of_speech": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Part Of Speech",
-            "description": "Part of speech (verb, noun, adjective)"
-          },
-          "inflections": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Inflections",
-            "description": "Inflected forms (e.g. 'plural grogs', 'past tense went')"
-          },
-          "audio": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LDOCEAudio"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Audio pronunciations"
-          },
-          "senses": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCESense"
-            },
-            "type": "array",
-            "title": "Senses",
-            "description": "List of meanings"
-          },
-          "phrasal_verbs": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCEPhrasalVerb"
-            },
-            "type": "array",
-            "title": "Phrasal Verbs",
-            "description": "Related phrasal verbs"
-          },
-          "etymology": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LDOCEEtymology"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Word origin information"
-          },
-          "verb_table": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LDOCEVerbTable"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Verb conjugation table (for verbs)"
-          },
-          "extra_examples": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCEExtraExample"
-            },
-            "type": "array",
-            "title": "Extra Examples",
-            "description": "Examples from other dictionaries/corpus"
-          },
-          "thesaurus": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LDOCEThesaurus"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Thesaurus entries and word sets"
-          },
-          "collocations": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCECollocation"
-            },
-            "type": "array",
-            "title": "Collocations",
-            "description": "Collocations from corpus"
-          }
-        },
-        "type": "object",
-        "required": [
-          "headword"
-        ],
-        "title": "LDOCEEntry",
-        "description": "A complete dictionary entry for a word (one part of speech).\n\nA word like 'simmer' may have multiple entries: verb entry and noun entry."
-      },
-      "LDOCEEtymology": {
-        "properties": {
-          "century": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Century",
-            "description": "Time period like '1600-1700'"
-          },
-          "origin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Origin",
-            "description": "Origin word like 'simper'"
-          },
-          "meaning": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Meaning",
-            "description": "Original meaning like 'to simmer'"
-          },
-          "note": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Note",
-            "description": "Additional notes like 'perhaps from the sound'"
-          }
-        },
-        "type": "object",
-        "title": "LDOCEEtymology",
-        "description": "Word origin/etymology information."
-      },
-      "LDOCEExample": {
-        "properties": {
-          "text": {
-            "type": "string",
-            "title": "Text",
-            "description": "Example sentence in English"
-          },
-          "translation": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Translation",
-            "description": "Chinese translation"
-          },
-          "audio_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Audio Url",
-            "description": "Audio URL for example"
-          }
-        },
-        "type": "object",
-        "required": [
-          "text"
-        ],
-        "title": "LDOCEExample",
-        "description": "Example sentence with translation and optional audio."
-      },
-      "LDOCEExtraExample": {
-        "properties": {
-          "text": {
-            "type": "string",
-            "title": "Text",
-            "description": "Example sentence text"
-          },
-          "source": {
-            "type": "string",
-            "title": "Source",
-            "description": "Source: 'OTHER_DICTIONARIES' or 'CORPUS'"
-          }
-        },
-        "type": "object",
-        "required": [
-          "text",
-          "source"
-        ],
-        "title": "LDOCEExtraExample",
-        "description": "Example from other dictionaries or corpus."
-      },
-      "LDOCEPhrasalVerb": {
-        "properties": {
-          "phrase": {
-            "type": "string",
-            "title": "Phrase",
-            "description": "Phrasal verb like 'simmer down'"
-          },
-          "definition": {
-            "type": "string",
-            "title": "Definition",
-            "description": "Definition in English"
-          },
-          "definition_cn": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Definition Cn",
-            "description": "Chinese translation"
-          },
-          "examples": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCEExample"
-            },
-            "type": "array",
-            "title": "Examples",
-            "description": "Example sentences"
-          }
-        },
-        "type": "object",
-        "required": [
-          "phrase",
-          "definition"
-        ],
-        "title": "LDOCEPhrasalVerb",
-        "description": "Phrasal verb entry."
-      },
-      "LDOCESense": {
-        "properties": {
-          "index": {
-            "type": "integer",
-            "title": "Index",
-            "description": "Sense number (1, 2, 3...)"
-          },
-          "definition": {
-            "type": "string",
-            "title": "Definition",
-            "description": "Definition in English"
-          },
-          "definition_cn": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Definition Cn",
-            "description": "Chinese translation of definition"
-          },
-          "grammar": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Grammar",
-            "description": "Grammar pattern like '[intransitive, transitive]'"
-          },
-          "examples": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCEExample"
-            },
-            "type": "array",
-            "title": "Examples",
-            "description": "Example sentences"
-          },
-          "collocations": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCECollocation"
-            },
-            "type": "array",
-            "title": "Collocations",
-            "description": "Collocations from this sense"
-          }
-        },
-        "type": "object",
-        "required": [
-          "index",
-          "definition"
-        ],
-        "title": "LDOCESense",
-        "description": "A single sense/meaning of a word."
-      },
-      "LDOCEThesaurus": {
-        "properties": {
-          "topic": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Topic",
-            "description": "Topic heading like 'ways of cooking'"
-          },
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCEThesaurusEntry"
-            },
-            "type": "array",
-            "title": "Entries",
-            "description": "Related words with definitions"
-          },
-          "word_sets": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Word Sets",
-            "description": "Words in the word set category"
-          }
-        },
-        "type": "object",
-        "title": "LDOCEThesaurus",
-        "description": "Thesaurus section with related words and word sets."
-      },
-      "LDOCEThesaurusEntry": {
-        "properties": {
-          "word": {
-            "type": "string",
-            "title": "Word",
-            "description": "Related word like 'boil', 'fry', 'bake'"
-          },
-          "definition": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Definition",
-            "description": "Definition of the related word"
-          },
-          "examples": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Examples",
-            "description": "Example sentences"
-          }
-        },
-        "type": "object",
-        "required": [
-          "word"
-        ],
-        "title": "LDOCEThesaurusEntry",
-        "description": "Related word from thesaurus."
-      },
-      "LDOCEVerbForm": {
-        "properties": {
-          "tense": {
-            "type": "string",
-            "title": "Tense",
-            "description": "Tense name like 'Present', 'Past', 'Present perfect'"
-          },
-          "person": {
-            "type": "string",
-            "title": "Person",
-            "description": "Person like 'I, you, we, they' or 'he, she, it'"
-          },
-          "form": {
-            "type": "string",
-            "title": "Form",
-            "description": "Conjugated form like 'simmer', 'simmers', 'simmered'"
-          },
-          "auxiliary": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Auxiliary",
-            "description": "Auxiliary verb like 'have', 'has', 'will'"
-          }
-        },
-        "type": "object",
-        "required": [
-          "tense",
-          "person",
-          "form"
-        ],
-        "title": "LDOCEVerbForm",
-        "description": "A single verb form in the conjugation table."
-      },
-      "LDOCEVerbTable": {
-        "properties": {
-          "lemma": {
-            "type": "string",
-            "title": "Lemma",
-            "description": "Base form of the verb"
-          },
-          "simple_forms": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCEVerbForm"
-            },
-            "type": "array",
-            "title": "Simple Forms",
-            "description": "Simple tense forms"
-          },
-          "continuous_forms": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCEVerbForm"
-            },
-            "type": "array",
-            "title": "Continuous Forms",
-            "description": "Continuous tense forms"
-          }
-        },
-        "type": "object",
-        "required": [
-          "lemma"
-        ],
-        "title": "LDOCEVerbTable",
-        "description": "Complete verb conjugation table."
-      },
-      "LDOCEWord": {
-        "properties": {
-          "word": {
-            "type": "string",
-            "title": "Word",
-            "description": "The queried word"
-          },
-          "found": {
-            "type": "boolean",
-            "title": "Found",
-            "description": "Whether the word was found"
-          },
-          "entries": {
-            "items": {
-              "$ref": "#/components/schemas/LDOCEEntry"
-            },
-            "type": "array",
-            "title": "Entries",
-            "description": "Dictionary entries (one per POS)"
-          }
-        },
-        "type": "object",
-        "required": [
-          "word",
-          "found"
-        ],
-        "title": "LDOCEWord",
-        "description": "Complete response for an LDOCE dictionary lookup.\n\nContains multiple entries when a word has different parts of speech\n(e.g., 'simmer' as verb and as noun).",
-        "example": {
-          "entries": [
-            {
-              "collocations": [
-                {
-                  "part_of_speech": "ADVERB",
-                  "pattern": "simmer gently"
-                },
-                {
-                  "part_of_speech": "ADVERB",
-                  "pattern": "simmer down"
-                }
-              ],
-              "etymology": {
-                "century": "1600-1700",
-                "meaning": "'to simmer'",
-                "note": "perhaps from the sound",
-                "origin": "simper"
-              },
-              "extra_examples": [
-                {
-                  "source": "OTHER_DICTIONARIES",
-                  "text": "Simmer the macaroni in lightly salted water."
-                },
-                {
-                  "source": "CORPUS",
-                  "text": "Let the soup simmer for 10 minutes."
-                }
-              ],
-              "headword": "simmer",
-              "homnum": 1,
-              "part_of_speech": "verb",
-              "phrasal_verbs": [
-                {
-                  "definition": "to become calm again after you have been very angry",
-                  "definition_cn": "\u3014\u76db\u6012\u540e\u3015\u5e73\u9759\u4e0b\u6765\uff0c\u51b7\u9759\u4e0b\u6765",
-                  "phrase": "simmer down"
-                }
-              ],
-              "pronunciation": "\u02c8s\u026am\u0259",
-              "senses": [
-                {
-                  "definition": "to boil gently, or to cook something slowly by boiling it gently",
-                  "definition_cn": "\u3014\u7528\u6587\u706b\u3015\u6162\u6162\u5730\u716e\uff0c\u7168\uff0c\u7096",
-                  "examples": [
-                    {
-                      "text": "Bring the soup to the boil and allow it to simmer gently for about half an hour.",
-                      "translation": "\u628a\u6c64\u716e\u5f00\uff0c\u7136\u540e\u7528\u6587\u706b\u7096\u534a\u5c0f\u65f6\u5de6\u53f3\u3002"
-                    }
-                  ],
-                  "grammar": "[intransitive, transitive]",
-                  "index": 1
-                }
-              ],
-              "thesaurus": {
-                "entries": [
-                  {
-                    "definition": "to cook food in very hot water",
-                    "word": "boil"
-                  },
-                  {
-                    "definition": "to cook food in hot oil, butter, or fat",
-                    "word": "fry"
-                  }
-                ],
-                "topic": "ways of cooking"
-              }
-            },
-            {
-              "headword": "simmer",
-              "homnum": 2,
-              "part_of_speech": "noun",
-              "senses": [
-                {
-                  "definition": "when something is boiling gently",
-                  "definition_cn": "\u6162\u6162\u6cb8\u817e\u7684\u72b6\u6001\uff0c\u6587\u706b\u6162\u716e\uff0c\u5c0f\u6cb8",
-                  "index": 1
-                }
-              ]
-            }
-          ],
-          "found": true,
-          "word": "simmer"
-        }
-      },
       "LastSessionResponse": {
         "properties": {
           "source_id": {
@@ -17312,6 +17783,444 @@
           "last_seq"
         ],
         "title": "ListeningSnapshotIngestV2Response"
+      },
+      "LocalDictionaryImportCapabilitiesResponse": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          },
+          "mode": {
+            "type": "string",
+            "const": "server-side",
+            "title": "Mode",
+            "default": "server-side"
+          },
+          "profile": {
+            "type": "string",
+            "title": "Profile"
+          },
+          "reason_code": {
+            "type": "string",
+            "title": "Reason Code"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          },
+          "allowed_roots_configured": {
+            "type": "boolean",
+            "title": "Allowed Roots Configured"
+          },
+          "allowed_roots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allowed Roots"
+          },
+          "root_statuses": {
+            "items": {
+              "$ref": "#/components/schemas/LocalDictionaryImportRootStatus"
+            },
+            "type": "array",
+            "title": "Root Statuses"
+          },
+          "can_scan_server_paths": {
+            "type": "boolean",
+            "title": "Can Scan Server Paths"
+          },
+          "can_build_runtime_artifacts": {
+            "type": "boolean",
+            "title": "Can Build Runtime Artifacts"
+          },
+          "artifact_dir": {
+            "type": "string",
+            "title": "Artifact Dir"
+          },
+          "output_root": {
+            "type": "string",
+            "title": "Output Root"
+          },
+          "work_dir": {
+            "type": "string",
+            "title": "Work Dir"
+          },
+          "output_root_writable": {
+            "type": "boolean",
+            "title": "Output Root Writable"
+          },
+          "work_dir_writable": {
+            "type": "boolean",
+            "title": "Work Dir Writable"
+          },
+          "max_concurrent_jobs": {
+            "type": "integer",
+            "title": "Max Concurrent Jobs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "enabled",
+          "available",
+          "profile",
+          "reason_code",
+          "message",
+          "allowed_roots_configured",
+          "can_scan_server_paths",
+          "can_build_runtime_artifacts",
+          "artifact_dir",
+          "output_root",
+          "work_dir",
+          "output_root_writable",
+          "work_dir_writable",
+          "max_concurrent_jobs"
+        ],
+        "title": "LocalDictionaryImportCapabilitiesResponse"
+      },
+      "LocalDictionaryImportJobProgress": {
+        "properties": {
+          "source_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Id"
+          },
+          "entry_count": {
+            "type": "integer",
+            "title": "Entry Count",
+            "default": 0
+          },
+          "resource_count": {
+            "type": "integer",
+            "title": "Resource Count",
+            "default": 0
+          },
+          "import_error_count": {
+            "type": "integer",
+            "title": "Import Error Count",
+            "default": 0
+          },
+          "elapsed_seconds": {
+            "type": "number",
+            "title": "Elapsed Seconds",
+            "default": 0.0
+          },
+          "entries_per_second": {
+            "type": "number",
+            "title": "Entries Per Second",
+            "default": 0.0
+          }
+        },
+        "type": "object",
+        "title": "LocalDictionaryImportJobProgress"
+      },
+      "LocalDictionaryImportJobRequest": {
+        "properties": {
+          "roots": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roots"
+          },
+          "source_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Ids"
+          },
+          "words": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Words"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "max_sources": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Sources"
+          },
+          "resource_policy": {
+            "type": "string",
+            "enum": [
+              "skip",
+              "sidecar",
+              "mdd-under-limit",
+              "all"
+            ],
+            "title": "Resource Policy",
+            "default": "mdd-under-limit"
+          },
+          "max_mdd_bytes": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Max Mdd Bytes",
+            "default": 52428800
+          },
+          "write_registry": {
+            "type": "boolean",
+            "title": "Write Registry",
+            "default": true
+          },
+          "output_root": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Output Root"
+          },
+          "progress_every": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Progress Every",
+            "default": 1000
+          }
+        },
+        "type": "object",
+        "title": "LocalDictionaryImportJobRequest"
+      },
+      "LocalDictionaryImportJobResponse": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "cancelling",
+              "succeeded",
+              "completed_with_errors",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "request": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Request"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/LocalDictionaryImportJobProgress"
+          },
+          "roots": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Roots"
+          },
+          "plan_report_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan Report Path"
+          },
+          "compile_report_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Compile Report Path"
+          },
+          "cancel_requested_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancel Requested At"
+          },
+          "retry_of_job_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry Of Job Id"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Report"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "created_at",
+          "request"
+        ],
+        "title": "LocalDictionaryImportJobResponse"
+      },
+      "LocalDictionaryImportPlanRequest": {
+        "properties": {
+          "roots": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roots"
+          }
+        },
+        "type": "object",
+        "title": "LocalDictionaryImportPlanRequest"
+      },
+      "LocalDictionaryImportRootStatus": {
+        "properties": {
+          "root": {
+            "type": "string",
+            "title": "Root"
+          },
+          "exists": {
+            "type": "boolean",
+            "title": "Exists"
+          },
+          "is_dir": {
+            "type": "boolean",
+            "title": "Is Dir"
+          }
+        },
+        "type": "object",
+        "required": [
+          "root",
+          "exists",
+          "is_dir"
+        ],
+        "title": "LocalDictionaryImportRootStatus"
       },
       "LocalSourceLibraryCollection": {
         "properties": {

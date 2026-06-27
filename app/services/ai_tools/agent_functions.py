@@ -7,7 +7,6 @@ Functions are executed on the backend when the LLM decides to call them.
 Reference: docs/voice/deepgram/examples/common/agent_functions.py
 """
 
-import asyncio
 import logging
 from typing import Dict, Any, Optional, Callable, Awaitable
 
@@ -95,35 +94,24 @@ async def lookup_word(params: Dict[str, Any], websocket=None) -> Dict[str, Any]:
 
     try:
         definitions = []
-        lookup_sources = _get_lookup_sources_method()
-        if lookup_sources is not None:
-            results = await lookup_sources(word)
-            logger.info(
-                "Dictionary lookup summary for '%s': sources=%s",
-                word,
-                {
-                    getattr(result, "source_id", "dictionary"): _result_found(result)
-                    for result in results
-                },
-            )
-            for result in results:
-                text = _extract_plain_text_definition(result)
-                if text:
-                    definitions.append(
-                        {
-                            "source": getattr(result, "source_id", "dictionary"),
-                            "definition": text,
-                        }
-                    )
-        else:
-            collins, ldoce = await asyncio.gather(
-                dictionary_query_service.lookup_collins(word),
-                dictionary_query_service.lookup_ldoce(word),
-            )
-            for source, result in (("Collins", collins), ("LDOCE", ldoce)):
-                text = _extract_plain_text_definition(result)
-                if text:
-                    definitions.append({"source": source, "definition": text})
+        results = await dictionary_query_service.lookup_sources(word)
+        logger.info(
+            "Dictionary lookup summary for '%s': sources=%s",
+            word,
+            {
+                getattr(result, "source_id", "dictionary"): _result_found(result)
+                for result in results
+            },
+        )
+        for result in results:
+            text = _extract_plain_text_definition(result)
+            if text:
+                definitions.append(
+                    {
+                        "source": getattr(result, "source_id", "dictionary"),
+                        "definition": text,
+                    }
+                )
 
         if not definitions:
             return {
@@ -209,13 +197,6 @@ def _extract_plain_text_definition(result: Any) -> str:
                 collected.append(sense.definition)
     text = "; ".join(collected)
     return text[:500] + "..." if len(text) > 500 else text
-
-
-def _get_lookup_sources_method():
-    try:
-        return object.__getattribute__(dictionary_query_service, "lookup_sources")
-    except AttributeError:
-        return None
 
 
 def _result_found(result: Any) -> bool:

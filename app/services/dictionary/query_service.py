@@ -34,9 +34,6 @@ def create_dictionary_query_service() -> DictionaryQueryService:
     )
     return ArtifactDictionaryQueryService(
         registry=registry,
-        collins_source_id=settings.DICTIONARY_COLLINS_SOURCE_ID,
-        ldoce_source_id=settings.DICTIONARY_LDOCE_SOURCE_ID,
-        cache_max_size=settings.DICTIONARY_CACHE_MAX_SIZE,
     )
 
 

@@ -6,7 +6,7 @@ Standalone dictionary microservice for source-driven structured lookups.
 
 - The shared publishable unit is `lumoralingo-dictionary` under `packages/python/lumoralingo_dictionary/`.
 - The package now uses a standard `src/lumoralingo_dictionary/` layout.
-- The package owns the canonical dictionary contracts, schemas, parsers, and default local runtime implementation.
+- The package owns the canonical dictionary contracts, schemas, parsers, and artifact runtime implementation.
 - `apps/services/dictionary-service/` remains an in-repo runtime application that depends on that package; it is not the publishable unit.
 
 ## Run Locally
@@ -29,8 +29,6 @@ DICTIONARY_QUERY_TIMEOUT_SECONDS=10.0
 DICTIONARY_CACHE_MAX_SIZE=500
 DICTIONARY_SOURCE_CONCURRENCY_LIMIT=0
 DICTIONARY_SOURCE_CONCURRENCY_LIMITS=
-DICTIONARY_COLLINS_SOURCE_ID=
-DICTIONARY_LDOCE_SOURCE_ID=
 DICTIONARY_WARMUP_WORDS=
 DICTIONARY_WARMUP_SOURCE_IDS=
 DICTIONARY_WARMUP_CONCURRENCY=8
@@ -63,12 +61,9 @@ local import is enabled.
 In the default profile, the primary runtime path is source-driven:
 `/api/dictionary/sources/{source_id}/lookup/{word}` or
 `/api/dictionary/sources/lookup/{word}` with optional repeated `source_id`
-query parameters. `/api/dictionary/collins/{word}` and
-`/api/dictionary/ldoce/{word}` are compatibility endpoints only; configure
-`DICTIONARY_COLLINS_SOURCE_ID` and `DICTIONARY_LDOCE_SOURCE_ID` only when those
-legacy endpoints must return a named source. Compile old Collins/LDOCE SQLite
-dictionaries into lean runtime `entry` artifacts first; do not mount raw legacy
-DBs as the request-time runtime.
+query parameters. Compile old Collins/LDOCE SQLite dictionaries into lean
+runtime `entry` artifacts first; do not mount raw legacy DBs as the
+request-time runtime.
 
 ## Public Free Docker Deployment
 
@@ -145,8 +140,6 @@ For production-style deployment, keep `DICTIONARY_SERVICE_MANAGED=false` and run
 - `GET /livez`
 - `GET /readyz`
 - `GET /healthz` (compatibility alias for `readyz`)
-- `GET /api/dictionary/collins/{word}`
-- `GET /api/dictionary/ldoce/{word}`
 - `GET /api/dictionary/sources`
 - `GET /api/dictionary/sources/lookup/{word}`
 - `GET /api/dictionary/sources/{source_id}`
@@ -169,12 +162,10 @@ Probe contract:
   entry-only public-source contract
 
 The source-registry endpoints return structured normalized entry payloads.
-The Collins/LDOCE compatibility endpoints return structured legacy response
-schemas only when compatibility source ids are configured. Local HTML is
-available through source-specific `/html/{word}` endpoints for local/custom
-HTML-capable sources. All dictionary API endpoints support optional
-`X-Dictionary-Service-Key` when
-`DICTIONARY_SERVICE_API_KEY` is configured.
+Local HTML is available through source-specific `/html/{word}` endpoints for
+local/custom HTML-capable sources. All dictionary API endpoints support
+optional `X-Dictionary-Service-Key` when `DICTIONARY_SERVICE_API_KEY` is
+configured.
 
 Local import capability should be checked through
 `GET /api/dictionary/local-imports/capabilities` before showing scan/build UI.
@@ -188,6 +179,5 @@ service host.
 
 - Remote calls go through `app/services/dictionary/remote_query_service.py`.
 - Backend composition goes through `app/services/dictionary/query_service.py`, but the canonical query contract lives in `lumoralingo_dictionary.contracts`.
-- Source-registry requests return normalized dictionary entry payloads; legacy
-  Collins/LDOCE routes preserve their existing response schemas when configured.
+- Source-registry requests return normalized dictionary entry payloads.
 - Upstream HTTP failures are wrapped as `DictionaryServiceClientError`, so backend callers get a dictionary-service-specific failure instead of a raw `httpx` exception.
