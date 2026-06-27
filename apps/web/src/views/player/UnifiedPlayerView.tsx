@@ -155,6 +155,13 @@ export function shouldAutoPlayUnifiedPlayer({
   return sourceType === "podcast" && autoplay === "1" && resume === "1";
 }
 
+export function normalizePlayerLookupKeyWord(
+  keyWord?: string,
+): string | undefined {
+  const normalized = keyWord?.toLowerCase().trim().replace(/\s+/g, " ");
+  return normalized || undefined;
+}
+
 export function resolveSentenceNavigationAnchorIndex(
   segments: AudioSegment[],
   timeSeconds: number,
@@ -727,7 +734,7 @@ export default function UnifiedPlayerView() {
 
   // Handle word click
   const handleWordClick = useCallback(
-    (word: string, sentence: string) => {
+    (word: string, sentence: string, keyWord?: string) => {
       markPodcastInteraction();
       const cleanWord = word.toLowerCase().trim();
       if (!cleanWord) return;
@@ -762,10 +769,15 @@ export default function UnifiedPlayerView() {
         sourceId,
       });
 
-      hookHandleWordClick(cleanWord, sentence, undefined, {
-        sourceType: sourceType === "podcast" ? "podcast" : "audiobook",
-        sourceId,
-      });
+      hookHandleWordClick(
+        cleanWord,
+        sentence,
+        normalizePlayerLookupKeyWord(keyWord),
+        {
+          sourceType: sourceType === "podcast" ? "podcast" : "audiobook",
+          sourceId,
+        },
+      );
     },
     [
       hookHandleWordClick,

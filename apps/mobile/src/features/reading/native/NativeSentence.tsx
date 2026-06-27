@@ -51,7 +51,12 @@ interface NativeSentenceProps {
   getScrollTouchState?: () => ReadingTouchState;
   onLookupTouchStart?: () => void;
   onBenchmarkEvent?: (event: NativeReadingBenchmarkEvent) => void;
-  onWordPress?: (word: string, sentence: string, sentenceIndex: number) => void;
+  onWordPress?: (
+    word: string,
+    sentence: string,
+    sentenceIndex: number,
+    keyWord?: string,
+  ) => void;
   onSentencePress?: (sentence: string, sentenceIndex: number) => void;
 }
 
@@ -568,7 +573,7 @@ export const NativeSentence = React.memo(function NativeSentence({
         sinceLastScrollEventMs: touchState?.sinceLastScrollEventMs ?? null,
         eventTimeMs: handlerStartedAt,
       });
-      onWordPress?.(lookupText, text, sentenceIndex);
+      onWordPress?.(lookupText, text, sentenceIndex, span.keyWord);
       const handlerEndedAt = getNow();
       onBenchmarkEvent?.({
         type: "lookup-handler-end",

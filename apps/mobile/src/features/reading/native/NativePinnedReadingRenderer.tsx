@@ -48,7 +48,12 @@ interface NativePinnedReadingRendererProps {
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, unknown>;
   getCollocations?: (sentence: string) => Collocation[];
-  onWordPress?: (word: string, sentence: string, sentenceIndex: number) => void;
+  onWordPress?: (
+    word: string,
+    sentence: string,
+    sentenceIndex: number,
+    keyWord?: string,
+  ) => void;
   onSentencePress?: (
     sentence: string,
     sentenceIndex: number,

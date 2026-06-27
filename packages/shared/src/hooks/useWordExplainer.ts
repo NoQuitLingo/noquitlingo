@@ -58,6 +58,14 @@ export interface LookupLoggedPayload {
   sourceId?: string | null;
 }
 
+interface DictionaryLookupRequest {
+  lookupWord: string;
+  keyWord?: string;
+}
+
+const normalizeLookupInput = (value: string): string =>
+  value.toLowerCase().trim().replace(/\s+/g, " ");
+
 export interface UseWordExplainerOptions {
   onLookupLogged?: (payload: LookupLoggedPayload) => void;
   streamExplanation?: WordExplanationStreamer;
@@ -264,7 +272,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   } = options;
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
-  const [lookupWord, setLookupWord] = useState<string | null>(null);
+  const [lookupRequest, setLookupRequest] =
+    useState<DictionaryLookupRequest | null>(null);
   const [isPhrase, setIsPhrase] = useState(false);
   const [inspectorData, setInspectorData] = useState<InspectorData | null>(
     null,
@@ -314,8 +323,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [],
   );
 
-  // Fetch dictionary data when lookupWord changes
+  // Fetch dictionary data when the lookup request changes.
   useEffect(() => {
+    const lookupWord = lookupRequest?.lookupWord;
     if (!lookupWord) {
       setInspectorData(null);
       if (!dictionaryLookupTimerRef.current) {
@@ -327,10 +337,22 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     let cancelled = false;
     setIsInspecting(true);
 
-    const fetchConfiguredDictionaries = async (
-      word: string,
-    ): Promise<InspectorData> => {
-      try {
+    type DictionaryLookupConfig = {
+      query: string;
+      sourceMetaById: Map<string, DictionarySourceSummary>;
+      skipLookup: boolean;
+    };
+
+    const getConfiguredSourceIds = () => {
+      const directSourceIds = normalizeSourceIds(dictionarySourceIds);
+      const getterSourceIds = normalizeSourceIds(getDictionarySourceIds?.());
+      if (directSourceIds.length > 0) return directSourceIds;
+      if (getterSourceIds.length > 0) return getterSourceIds;
+      return getPersistedDictionarySourceIds();
+    };
+
+    const loadDictionaryLookupConfig =
+      async (): Promise<DictionaryLookupConfig> => {
         const sourcesResponse = await apiGet("/api/dictionary/sources");
         const sourceItems: DictionarySourceSummary[] = Array.isArray(
           sourcesResponse?.items,
@@ -341,15 +363,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           throw new Error("No dictionary sources returned");
         }
 
-        const directSourceIds = normalizeSourceIds(dictionarySourceIds);
-        const getterSourceIds = normalizeSourceIds(getDictionarySourceIds?.());
-        const persistedSourceIds = getPersistedDictionarySourceIds();
-        const selectedSourceIds =
-          directSourceIds.length > 0
-            ? directSourceIds
-            : getterSourceIds.length > 0
-              ? getterSourceIds
-              : persistedSourceIds;
+        const selectedSourceIds = getConfiguredSourceIds();
         const hasExplicitSourceSelection = selectedSourceIds.length > 0;
         const readyEntrySourceIds = sourceItems
           .filter(isReadyEntrySource)
@@ -361,30 +375,55 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
                 readyEntrySourceIds.includes(sourceId),
               )
             : defaultSourceIds;
-        if (hasExplicitSourceSelection && sourceIds.length === 0) {
-          return {
-            word,
-            sources: [],
-            found: false,
-          };
-        }
         const query =
           sourceIds.length > 0
             ? `?${sourceIds
                 .map((sourceId) => `source_id=${encodeURIComponent(sourceId)}`)
                 .join("&")}`
             : "";
+
+        return {
+          query,
+          sourceMetaById: new Map(
+            sourceItems.map((source) => [source.source_id, source]),
+          ),
+          skipLookup: hasExplicitSourceSelection && sourceIds.length === 0,
+        };
+      };
+
+    let dictionaryLookupConfigPromise: Promise<DictionaryLookupConfig> | null =
+      null;
+    const getDictionaryLookupConfig = () => {
+      if (!dictionaryLookupConfigPromise) {
+        dictionaryLookupConfigPromise = loadDictionaryLookupConfig();
+      }
+      return dictionaryLookupConfigPromise;
+    };
+
+    const fetchConfiguredDictionaries = async (
+      word: string,
+    ): Promise<InspectorData> => {
+      try {
+        const lookupConfig = await getDictionaryLookupConfig();
+        if (lookupConfig.skipLookup) {
+          return {
+            word,
+            sources: [],
+            found: false,
+          };
+        }
+
         const lookupResponse = await apiGet(
-          `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${query}`,
+          `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${lookupConfig.query}`,
         );
         const lookupResults = Array.isArray(lookupResponse?.results)
           ? lookupResponse.results
           : [];
-        const sourceMetaById = new Map(
-          sourceItems.map((source) => [source.source_id, source]),
-        );
         const sourceResults = lookupResults.map((lookup: any) =>
-          toInspectorSourceData(lookup, sourceMetaById.get(lookup?.source_id)),
+          toInspectorSourceData(
+            lookup,
+            lookupConfig.sourceMetaById.get(lookup?.source_id),
+          ),
         );
 
         return {
@@ -395,12 +434,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           ),
         };
       } catch (error) {
-        const configuredSourceIds =
-          normalizeSourceIds(dictionarySourceIds).length > 0
-            ? normalizeSourceIds(dictionarySourceIds)
-            : normalizeSourceIds(getDictionarySourceIds?.()).length > 0
-              ? normalizeSourceIds(getDictionarySourceIds?.())
-              : getPersistedDictionarySourceIds();
+        const configuredSourceIds = getConfiguredSourceIds();
         if (configuredSourceIds.length > 0) {
           console.warn(
             "[useWordExplainer] Configured source registry lookup failed.",
@@ -439,14 +473,35 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
               })
             : Promise.resolve(null);
 
-        // 1. Try initial lookup (either keyWord or full phrase)
-        let combinedData = await fetchConfiguredDictionaries(lookupWord);
-        if (!cancelled) {
-          setInspectorData(combinedData);
+        const explicitKeyWord =
+          lookupRequest?.keyWord && lookupRequest.keyWord !== lookupWord
+            ? lookupRequest.keyWord
+            : null;
+
+        let combinedData: InspectorData;
+        if (explicitKeyWord) {
+          const [phraseData, keyWordData] = await Promise.all([
+            fetchConfiguredDictionaries(lookupWord),
+            fetchConfiguredDictionaries(explicitKeyWord),
+          ]);
+          combinedData = phraseData.found
+            ? phraseData
+            : keyWordData.found
+              ? keyWordData
+              : phraseData;
+          if (!cancelled) {
+            setInspectorData(combinedData);
+          }
+        } else {
+          combinedData = await fetchConfiguredDictionaries(lookupWord);
+          if (!cancelled) {
+            setInspectorData(combinedData);
+          }
         }
 
-        // 2. Heuristic Fallback: If not found and it's a phrase, try to find a key word
-        if (!combinedData.found && lookupWord.includes(" ")) {
+        // Heuristic fallback is only needed when the renderer did not provide
+        // a collocation keyword. Collocation taps already queried both terms.
+        if (!explicitKeyWord && !combinedData.found && lookupWord.includes(" ")) {
           const stopWords = new Set([
             "of",
             "the",
@@ -626,11 +681,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       cancelled = true;
     };
     // Note: currentSentenceContext is intentionally excluded from deps
-    // because we only want to log/fetch when lookupWord changes.
+    // because we only want to log/fetch when lookupRequest changes.
     // The context is captured at the time of lookup.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
-    lookupWord,
+    lookupRequest,
     lookupSource,
     logLookups,
     dictionarySourceIdsKey,
@@ -651,18 +706,18 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   }, []);
 
   const scheduleDictionaryLookup = useCallback(
-    (wordToLookup: string) => {
+    (request: DictionaryLookupRequest) => {
       clearPendingDictionaryLookup();
 
       if (!deferDictionaryLookup) {
-        setLookupWord(wordToLookup);
+        setLookupRequest(request);
         return;
       }
 
       setIsInspecting(true);
       dictionaryLookupTimerRef.current = setTimeout(() => {
         dictionaryLookupTimerRef.current = null;
-        setLookupWord(wordToLookup);
+        setLookupRequest(request);
       }, dictionaryLookupDelayMs);
     },
     [
@@ -788,7 +843,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       sourceMeta?: LookupSourceMeta,
     ) => {
       if (!word) return;
-      const cleanWord = word.toLowerCase().trim();
+      const cleanWord = normalizeLookupInput(word);
       if (cleanWord.length < 2) return;
 
       const hasMultipleWords = cleanWord.includes(" ");
@@ -797,7 +852,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       setInspectorData(null);
       setIsInspecting(false);
       clearPendingDictionaryLookup();
-      setLookupWord(null);
+      setLookupRequest(null);
       setCurrentSentenceContext(sentence || "");
       setContextExplanation("");
       setGeneratedImage(null);
@@ -822,9 +877,15 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         });
       }
 
-      const wordToLookup =
-        keyWord && keyWord.trim() ? keyWord.toLowerCase().trim() : cleanWord;
-      scheduleDictionaryLookup(wordToLookup);
+      const normalizedKeyWord =
+        keyWord && keyWord.trim() ? normalizeLookupInput(keyWord) : undefined;
+      scheduleDictionaryLookup({
+        lookupWord: cleanWord,
+        keyWord:
+          normalizedKeyWord && normalizedKeyWord !== cleanWord
+            ? normalizedKeyWord
+            : undefined,
+      });
     },
     [
       clearPendingDictionaryLookup,
@@ -838,7 +899,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     cancelActiveExplanation();
     clearPendingDictionaryLookup();
     setSelectedWord(null);
-    setLookupWord(null);
+    setLookupRequest(null);
     setInspectorData(null);
     setIsInspecting(false);
     setContextExplanation("");

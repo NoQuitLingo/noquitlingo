@@ -153,7 +153,7 @@ function InteractiveSegmentText({
   setGlobalStudyWordSet: Dispatch<SetStateAction<Set<string>>>;
   setGlobalStudyPhraseSet: Dispatch<SetStateAction<Set<string>>>;
   trackLookupItem: (lookupText: string, segment: SegmentItem) => void;
-  handleWordClick: (word: string, sentence?: string) => void;
+  handleWordClick: (word: string, sentence?: string, keyWord?: string) => void;
 }) {
   const subscribeCollocations = useCallback(
     (listener: () => void) =>
@@ -223,7 +223,7 @@ function InteractiveSegmentText({
           ) {
             setSelectedSegmentId(segment.id);
           }
-          handleWordClick(lookupText, segment.text);
+          handleWordClick(lookupText, segment.text, span.keyWord);
           startTransition(() => {
             if (lookupText.includes(" ")) {
               setGlobalStudyPhraseSet((prev) => {

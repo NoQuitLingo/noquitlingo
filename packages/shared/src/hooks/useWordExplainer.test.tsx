@@ -190,6 +190,171 @@ describe("useWordExplainer lookup logging", () => {
     expect(hook.inspectorData?.sources[0]?.sourceId).toBe("free_ecdict");
   });
 
+  it("waits for phrase lookup and prefers the phrase result over a faster keyword result", async () => {
+    let finishPhraseLookup!: (value: unknown) => void;
+    apiGet.mockImplementation((url: string) => {
+      if (url === "/api/dictionary/sources") {
+        return Promise.resolve({
+          items: [
+            {
+              source_id: "free_ecdict",
+              display_name: "Free ECDICT",
+              kind: "free",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+          ],
+        });
+      }
+      if (
+        url ===
+        "/api/dictionary/sources/lookup/take%20into%20account?source_id=free_ecdict"
+      ) {
+        return new Promise((resolve) => {
+          finishPhraseLookup = resolve;
+        });
+      }
+      if (
+        url === "/api/dictionary/sources/lookup/account?source_id=free_ecdict"
+      ) {
+        return Promise.resolve({
+          results: [
+            {
+              source_id: "free_ecdict",
+              found: true,
+              entry: { headword: "account" },
+            },
+          ],
+        });
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({ logLookups: false });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    act(() => {
+      hook.handleWordClick(
+        "take into account",
+        "Take this into account.",
+        "account",
+      );
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/dictionary/sources/lookup/take%20into%20account?source_id=free_ecdict",
+    );
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/dictionary/sources/lookup/account?source_id=free_ecdict",
+    );
+    expect(hook.inspectorData).toBeNull();
+
+    await act(async () => {
+      finishPhraseLookup({
+        results: [
+          {
+            source_id: "free_ecdict",
+            found: true,
+            entry: { headword: "take into account" },
+          },
+        ],
+      });
+      await flushPromises();
+    });
+
+    expect(hook.inspectorData?.found).toBe(true);
+    expect(hook.inspectorData?.word).toBe("take into account");
+    expect(hook.inspectorData?.sources[0]?.entry?.headword).toBe(
+      "take into account",
+    );
+  });
+
+  it("falls back to the keyword result when the phrase lookup misses", async () => {
+    apiGet.mockImplementation(async (url: string) => {
+      if (url === "/api/dictionary/sources") {
+        return {
+          items: [
+            {
+              source_id: "free_ecdict",
+              display_name: "Free ECDICT",
+              kind: "free",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+          ],
+        };
+      }
+      if (
+        url ===
+        "/api/dictionary/sources/lookup/take%20into%20account?source_id=free_ecdict"
+      ) {
+        return {
+          results: [
+            {
+              source_id: "free_ecdict",
+              found: false,
+              entry: null,
+            },
+          ],
+        };
+      }
+      if (
+        url === "/api/dictionary/sources/lookup/account?source_id=free_ecdict"
+      ) {
+        return {
+          results: [
+            {
+              source_id: "free_ecdict",
+              found: true,
+              entry: { headword: "account" },
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({ logLookups: false });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    act(() => {
+      hook.handleWordClick(
+        "take into account",
+        "Take this into account.",
+        "account",
+      );
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/dictionary/sources/lookup/take%20into%20account?source_id=free_ecdict",
+    );
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/dictionary/sources/lookup/account?source_id=free_ecdict",
+    );
+    expect(hook.inspectorData?.found).toBe(true);
+    expect(hook.inspectorData?.word).toBe("account");
+  });
+
   it("defaults to redistributable free dictionary sources before local sources", async () => {
     apiGet.mockImplementation(async (url: string) => {
       if (url === "/api/dictionary/sources") {

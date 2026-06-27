@@ -1703,7 +1703,12 @@ function ReadingScreen() {
   }, []);
 
   const handleWordClick = useCallback(
-    (word: string, sentence: string, rendererSentenceIndex?: number) => {
+    (
+      word: string,
+      sentence: string,
+      rendererSentenceIndex?: number,
+      keyWord?: string,
+    ) => {
       const normalizedText = word.toLowerCase().trim();
       const normalizedSourceId = articleSourceId.trim();
       const sentenceIndex = resolveMarkerModeSentenceIndex(
@@ -1723,6 +1728,7 @@ function ReadingScreen() {
           sentence,
           sourceId: normalizedSourceId,
           word,
+          keyWord,
         });
       }
 

@@ -12,6 +12,7 @@ interface QuickJumpTarget {
   label: string;
   word: string;
   sentence: string;
+  keyWord?: string;
   isCollocation: boolean;
   element: HTMLElement;
 }
@@ -74,7 +75,7 @@ interface UseQuickJumpParams {
     message: string,
     type?: "info" | "warning" | "error" | "success",
   ) => void;
-  onLookupWord: (word: string, sentence: string) => void;
+  onLookupWord: (word: string, sentence: string, keyWord?: string) => void;
 }
 
 export function useQuickJump({
@@ -142,6 +143,7 @@ export function useQuickJump({
       label: labels[idx] || "",
       word: (element.dataset.word || "").trim().toLowerCase(),
       sentence: (element.dataset.sentence || "").trim(),
+      keyWord: element.dataset.keyWord?.trim() || undefined,
       isCollocation: element.dataset.collocation === "true",
       element,
     }));
@@ -264,7 +266,7 @@ export function useQuickJump({
       setQuickJumpIndex(index);
       exitQuickJump(false);
       target.element.scrollIntoView({ block: "center", behavior: "smooth" });
-      onLookupWord(target.word, target.sentence);
+      onLookupWord(target.word, target.sentence, target.keyWord);
     },
     [exitQuickJump, markPodcastInteraction, onLookupWord, quickJumpTargets],
   );

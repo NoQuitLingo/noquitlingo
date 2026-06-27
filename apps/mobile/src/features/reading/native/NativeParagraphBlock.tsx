@@ -42,6 +42,7 @@ interface NativeParagraphBlockProps {
     word: string,
     sentence: string,
     sentenceIndex: number,
+    keyWord?: string,
   ) => void;
   onSentencePress?: (
     sentence: string,

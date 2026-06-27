@@ -72,7 +72,12 @@ describe("NativeParagraphBlock", () => {
 
     fireEvent.press(screen.getByTestId("token-4-focus"));
 
-    expect(onWordPress).toHaveBeenCalledWith("focus", "Focus on clarity.", 4);
+    expect(onWordPress).toHaveBeenCalledWith(
+      "focus",
+      "Focus on clarity.",
+      4,
+      undefined,
+    );
   });
 
   it("keeps highlighted token decoration attached to the text span", () => {

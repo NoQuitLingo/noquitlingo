@@ -87,6 +87,7 @@ export const openReadingDictionaryTap = ({
   sentence,
   sourceId,
   word,
+  keyWord,
 }: {
   accessToken: string;
   explainWordClick: ReadingDictionaryWordClick;
@@ -95,13 +96,14 @@ export const openReadingDictionaryTap = ({
   sentence: string;
   sourceId: string;
   word: string;
+  keyWord?: string;
 }) => {
   const normalizedSourceId = sourceId.trim();
   openModal();
   if (accessToken) {
     primeSseHeader(accessToken);
   }
-  explainWordClick(word, sentence, undefined, {
+  explainWordClick(word, sentence, keyWord, {
     sourceType: "epub",
     sourceId: normalizedSourceId || null,
   });

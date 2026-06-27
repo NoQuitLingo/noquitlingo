@@ -236,7 +236,11 @@ export default function AudiobookPlayerScreen() {
             <Text
               key={`c-${i}`}
               onPress={() =>
-                handleWordClick((col.text || phrase).toLowerCase(), segmentText)
+                handleWordClick(
+                  (col.text || phrase).toLowerCase(),
+                  segmentText,
+                  col.key_word,
+                )
               }
               className={
                 active

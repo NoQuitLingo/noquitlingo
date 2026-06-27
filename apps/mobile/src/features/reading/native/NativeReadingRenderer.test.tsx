@@ -656,6 +656,7 @@ describe("NativeReadingRenderer", () => {
         "focus",
         "Focus helps memory.",
         1,
+        undefined,
       );
 
       act(() => {
@@ -666,6 +667,7 @@ describe("NativeReadingRenderer", () => {
         "focus",
         "Focus on clarity.",
         0,
+        undefined,
       );
 
       act(() => {
@@ -676,6 +678,7 @@ describe("NativeReadingRenderer", () => {
         "focus",
         "Focus returns later.",
         8,
+        undefined,
       );
 
       await act(async () => {

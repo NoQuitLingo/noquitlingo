@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   getDeferredCollocationLoadDelayMs,
+  normalizePlayerLookupKeyWord,
   resolveSentenceNavigationAnchorIndex,
   shouldAutoPlayUnifiedPlayer,
   WORD_INSPECTOR_SHELL_CLASSNAME,
@@ -43,6 +44,18 @@ describe("shouldAutoPlayUnifiedPlayer", () => {
         resume: null,
       }),
     ).toBe(false);
+  });
+});
+
+describe("normalizePlayerLookupKeyWord", () => {
+  it("keeps collocation lookup on the detected key word", () => {
+    expect(normalizePlayerLookupKeyWord("  Economy  ")).toBe("economy");
+    expect(normalizePlayerLookupKeyWord("budget   cuts")).toBe("budget cuts");
+  });
+
+  it("omits empty key words so phrase fallback behavior can apply", () => {
+    expect(normalizePlayerLookupKeyWord("   ")).toBeUndefined();
+    expect(normalizePlayerLookupKeyWord()).toBeUndefined();
   });
 });
 

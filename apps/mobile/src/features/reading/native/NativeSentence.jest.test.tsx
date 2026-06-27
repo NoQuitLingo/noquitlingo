@@ -61,6 +61,7 @@ describe("NativeSentence", () => {
         "focus",
         "Focus on clarity.",
         0,
+        undefined,
       );
       expect(onBenchmarkEvent).toHaveBeenCalledWith(
         expect.objectContaining({

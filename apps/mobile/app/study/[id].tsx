@@ -321,7 +321,7 @@ const RenderedSentence = ({ text, collocations, onWordClick }: any) => {
         return (
           <Text
             key={i}
-            onPress={() => onWordClick(col ? col.text : word)}
+            onPress={() => onWordClick(col ? col.text : word, col?.key_word)}
             className={`${
               col
                 ? "text-status-warning-fg underline decoration-dashed decoration-status-warning-fg"
@@ -820,8 +820,8 @@ export default function StudyScreen() {
     streamOverview,
   ]);
 
-  const onWordClickWrapper = (word: string) => {
-    explainer.handleWordClick(word, currentSentence?.text || "");
+  const onWordClickWrapper = (word: string, keyWord?: string) => {
+    explainer.handleWordClick(word, currentSentence?.text || "", keyWord);
     setModalVisible(true);
   };
 

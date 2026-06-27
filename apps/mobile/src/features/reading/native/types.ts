@@ -228,6 +228,7 @@ export interface NativeSentenceTokenSpan {
   text: string;
   variant: NativeSentenceTokenVariant;
   lookupText?: string;
+  keyWord?: string;
   isWord?: boolean;
   tokenIndex?: number;
   wordIndex?: number;

@@ -43,6 +43,11 @@ const normalizeWordToken = (token: string): string =>
     .toLowerCase()
     .match(WORD_TOKEN_REGEX)?.[0] || "";
 
+const normalizeLookupKeyWord = (text: string): string | undefined => {
+  const normalized = normalizePhrase(text);
+  return normalized || undefined;
+};
+
 const isWordToken = (token: string): boolean =>
   WORD_TOKEN_REGEX.test(canonicalizeApostrophes(token));
 
@@ -156,6 +161,23 @@ export const buildNativeSentenceTokenSpans = ({
 
   const standaloneStudyCollocations: RenderCollocation[] = [];
   const usedStudyPhraseWordIndices = new Set<number>();
+  const resolveStudyPhraseKeyWord = (
+    startWordIndex: number,
+    endWordIndex: number,
+    normalizedPhrase: string,
+  ): string | undefined => {
+    const matchedCollocation = (collocations || []).find((collocation) => {
+      if (
+        collocation.start_word_idx !== startWordIndex ||
+        collocation.end_word_idx !== endWordIndex
+      ) {
+        return false;
+      }
+      return normalizePhrase(collocation.text) === normalizedPhrase;
+    });
+    return normalizeLookupKeyWord(matchedCollocation?.key_word || "");
+  };
+
   if (showHighlights && studiedPhraseMeta.length) {
     const sortedStudyPhrases = [...studiedPhraseMeta].sort(
       (left, right) => right.tokens.length - left.tokens.length,
@@ -203,6 +225,11 @@ export const buildNativeSentenceTokenSpans = ({
         }
         standaloneStudyCollocations.push({
           text: studied.normalized,
+          key_word: resolveStudyPhraseKeyWord(
+            startIndex,
+            endIndex,
+            studied.normalized,
+          ),
           start_word_idx: startIndex,
           end_word_idx: endIndex,
           isStudiedPhrase: true,
@@ -328,6 +355,9 @@ export const buildNativeSentenceTokenSpans = ({
     const collocation = wordToCollocation[wordIndex];
     const collocationTextRaw = (collocation?.text || "").toLowerCase().trim();
     const collocationLookupKey = collocationTextRaw.replace(/\s+/g, " ");
+    const collocationKeyWord = normalizeLookupKeyWord(
+      collocation?.key_word || "",
+    );
     const isKnownCollocation =
       !!collocation &&
       (normalizedKnownSet.has(collocationLookupKey) ||
@@ -373,6 +403,7 @@ export const buildNativeSentenceTokenSpans = ({
           key: `coll-${collocation.start_word_idx}-${collocation.end_word_idx}`,
           text: tokens.slice(startTokenIndex, afterEndTokenIndex).join(""),
           lookupText: collocationLookupKey,
+          keyWord: collocationKeyWord,
           variant: isStudiedPhrase ? "study-phrase" : "collocation",
           isWord: true,
           tokenIndex: startTokenIndex,
@@ -411,6 +442,7 @@ export const buildNativeSentenceTokenSpans = ({
             key: `word-${innerTokenIndex}`,
             text: tokens[innerTokenIndex],
             lookupText: collocationLookupKey,
+            keyWord: collocationKeyWord,
             variant: isStudiedPhrase ? "study-phrase" : "collocation",
             isWord: true,
             tokenIndex: innerTokenIndex,
@@ -432,6 +464,7 @@ export const buildNativeSentenceTokenSpans = ({
               key: `ws-${spacerTokenIndex}`,
               text: tokens[spacerTokenIndex],
               lookupText: collocationLookupKey,
+              keyWord: collocationKeyWord,
               variant: isStudiedPhrase ? "study-phrase" : "collocation",
               isWord: false,
               tokenIndex: spacerTokenIndex,
@@ -463,6 +496,7 @@ export const buildNativeSentenceTokenSpans = ({
           key: `coll-${collocation.start_word_idx}-${innerTokenIndex}`,
           text: tokens.slice(innerTokenIndex, spanEndTokenIndex).join(""),
           lookupText: collocationLookupKey,
+          keyWord: collocationKeyWord,
           variant: isStudiedPhrase ? "study-phrase" : "collocation",
           isWord: true,
           tokenIndex: innerTokenIndex,

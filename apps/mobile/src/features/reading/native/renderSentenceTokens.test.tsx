@@ -24,31 +24,32 @@ describe("buildNativeSentenceTokenSpans", () => {
     );
 
     expect(spans).not.toContainEqual(
-        expect.objectContaining({ text: "big deal", lookupText: "big deal" }),
-      );
-      expect(spans).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            text: "big",
-            lookupText: "big deal",
-            variant: "study-phrase",
-            continuesToNext: true,
-          }),
-          expect.objectContaining({
-            text: " ",
-            lookupText: "big deal",
-            variant: "study-phrase",
-            continuesFromPrevious: true,
-            continuesToNext: true,
-          }),
-          expect.objectContaining({
-            text: "deal",
-            lookupText: "big deal",
-            variant: "study-phrase",
-            continuesFromPrevious: true,
-          }),
-        ]),
-      );
+      expect.objectContaining({ text: "big deal", lookupText: "big deal" }),
+    );
+    expect(spans).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "big",
+          lookupText: "big deal",
+          variant: "study-phrase",
+          continuesToNext: true,
+        }),
+        expect.objectContaining({
+          text: " ",
+          lookupText: "big deal",
+          variant: "study-phrase",
+          continuesFromPrevious: true,
+          continuesToNext: true,
+        }),
+        expect.objectContaining({
+          text: "deal",
+          lookupText: "big deal",
+          keyWord: "deal",
+          variant: "study-phrase",
+          continuesFromPrevious: true,
+        }),
+      ]),
+    );
   });
 
   it("renders study phrases before collocation results arrive", () => {
@@ -121,6 +122,7 @@ describe("buildNativeSentenceTokenSpans", () => {
         expect.objectContaining({
           text: "deal",
           lookupText: "big deal",
+          keyWord: "deal",
           variant: "study-phrase",
           continuesFromPrevious: true,
         }),
@@ -185,37 +187,38 @@ describe("buildNativeSentenceTokenSpans", () => {
       }),
     );
     expect(spans).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            text: "threatening",
-            lookupText: "threatening to block",
-            variant: "collocation",
-            continuesToNext: true,
-          }),
-          expect.objectContaining({
-            text: " ",
-            lookupText: "threatening to block",
-            variant: "collocation",
-            continuesFromPrevious: true,
-            continuesToNext: true,
-          }),
-          expect.objectContaining({
-            text: "to",
-            lookupText: "threatening to block",
-            variant: "collocation",
-            continuesFromPrevious: true,
-            continuesToNext: true,
-          }),
-          expect.objectContaining({
-            text: " ",
-            lookupText: "threatening to block",
-            variant: "collocation",
-            continuesFromPrevious: true,
-            continuesToNext: true,
-          }),
-          expect.objectContaining({
-            text: "block",
-            lookupText: "threatening to block",
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "threatening",
+          lookupText: "threatening to block",
+          variant: "collocation",
+          continuesToNext: true,
+        }),
+        expect.objectContaining({
+          text: " ",
+          lookupText: "threatening to block",
+          variant: "collocation",
+          continuesFromPrevious: true,
+          continuesToNext: true,
+        }),
+        expect.objectContaining({
+          text: "to",
+          lookupText: "threatening to block",
+          variant: "collocation",
+          continuesFromPrevious: true,
+          continuesToNext: true,
+        }),
+        expect.objectContaining({
+          text: " ",
+          lookupText: "threatening to block",
+          variant: "collocation",
+          continuesFromPrevious: true,
+          continuesToNext: true,
+        }),
+        expect.objectContaining({
+          text: "block",
+          lookupText: "threatening to block",
+          keyWord: "block",
           variant: "collocation",
           continuesFromPrevious: true,
         }),
@@ -244,12 +247,39 @@ describe("buildNativeSentenceTokenSpans", () => {
       expect.objectContaining({
         text: "threatening to block",
         lookupText: "threatening to block",
+        keyWord: "block",
         variant: "collocation",
       }),
     );
     expect(
       spans.filter((span) => span.lookupText === "threatening to block"),
     ).toHaveLength(1);
+  });
+
+  it("preserves multi-word collocation keywords", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Federal budget cuts changed the plan.",
+        showHighlights: true,
+        preserveWordBoundaries: false,
+        collocations: [
+          {
+            text: "Federal budget cuts",
+            start_word_idx: 0,
+            end_word_idx: 2,
+            key_word: "budget cuts",
+          },
+        ],
+      }),
+    );
+
+    expect(spans).toContainEqual(
+      expect.objectContaining({
+        text: "Federal budget cuts",
+        lookupText: "federal budget cuts",
+        keyWord: "budget cuts",
+      }),
+    );
   });
 
   it("applies study-word styling to isolated tokens", () => {
