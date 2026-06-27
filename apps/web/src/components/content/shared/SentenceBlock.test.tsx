@@ -55,6 +55,20 @@ describe("SentenceBlock collocation precedence", () => {
     expect(html).toContain("study-highlight");
   });
 
+  it("does not render study-word highlight for known words", () => {
+    const html = renderToString(
+      <SentenceBlock
+        text="And then it changed."
+        showHighlights={true}
+        studyWordSet={new Set(["and"])}
+        knownWords={new Set(["and"])}
+      />,
+    );
+
+    expect(html).toContain('data-word="and"');
+    expect(html).not.toContain("study-highlight");
+  });
+
   it("does not merge words across an em dash", () => {
     const html = renderToString(
       <SentenceBlock

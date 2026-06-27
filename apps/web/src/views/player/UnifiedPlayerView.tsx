@@ -845,6 +845,7 @@ export default function UnifiedPlayerView() {
           next.delete(normalizedWord);
           return next;
         });
+        removeLookupItem(`word:${normalizedWord}`);
         addToast(`Marked "${word}" as known`, "success");
         closeInspector();
       } catch (error) {
@@ -852,7 +853,7 @@ export default function UnifiedPlayerView() {
         addToast("Failed to sync status to server", "error");
       }
     },
-    [addToast, closeInspector, markPodcastInteraction],
+    [addToast, closeInspector, markPodcastInteraction, removeLookupItem],
   );
 
   const seekPrevSentence = useCallback(() => {
