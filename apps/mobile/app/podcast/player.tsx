@@ -6,6 +6,7 @@ import {
   ActivityIndicator,
   Alert,
   StyleSheet,
+  ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -26,6 +27,7 @@ import {
 } from "react";
 import {
   ChevronDown,
+  ChevronRight,
   Play,
   Pause,
   Music,
@@ -34,8 +36,11 @@ import {
   Gauge,
   Heart,
   ListMusic,
-  MoreHorizontal,
   BookOpen,
+  Download,
+  ListPlus,
+  Minus,
+  Plus,
 } from "lucide-react-native";
 import {
   formatDuration,
@@ -82,7 +87,6 @@ import {
   buildPodcastPlaybackContextFromCurrentList,
 } from "../../src/features/podcast/PodcastCurrentListModal";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
-import { PodcastPlayerMoreActionsModal } from "../../src/features/podcast/PodcastPlayerMoreActionsModal";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import {
   getScopedPodcastActiveDownload,
@@ -308,7 +312,6 @@ export default function PodcastPlayerScreen() {
   const [favoriteOverride, setFavoriteOverride] = useState<boolean | null>(null);
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
   const [currentListModalOpen, setCurrentListModalOpen] = useState(false);
-  const [moreActionsOpen, setMoreActionsOpen] = useState(false);
   const [playlistSaving, setPlaylistSaving] = useState(false);
   const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
   const [playlistFeedbackTone, setPlaylistFeedbackTone] = useState<
@@ -1054,6 +1057,11 @@ export default function PodcastPlayerScreen() {
   const liveCaptionButtonLabel = getPodcastLiveCaptionButtonText();
   const liveCaptionButtonUnavailable =
     !liveCaptionsOpen && !liveCaptionAvailability.canStartLiveCaptions;
+  const downloadLabel = download
+    ? "Download"
+    : activeDownload
+      ? "Saving"
+      : "Download";
 
   return (
     <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
@@ -1094,7 +1102,7 @@ export default function PodcastPlayerScreen() {
           onPress={() => {
             void handleTranscriptAction();
           }}
-          className="mb-4 w-full flex-row items-center rounded-2xl border px-4 py-3"
+          className="mb-4 w-full flex-row items-center rounded-xl border px-3 py-2.5"
           style={transcriptActionStyle}
         >
           {isTranscriptBusy ? (
@@ -1110,30 +1118,107 @@ export default function PodcastPlayerScreen() {
               {transcriptAction.description}
             </Text>
           </View>
+          <View className="ml-2 flex-row items-center gap-1">
+            <Text className="font-mono text-[10px] font-bold uppercase text-text-muted">
+              {transcriptAction.kind === "open"
+                ? "Ready"
+                : transcriptAction.kind === "wait"
+                  ? "Working"
+                  : transcriptAction.kind === "retry"
+                    ? "Retry"
+                    : "AI"}
+            </Text>
+            <ChevronRight size={15} color={ICON_MUTED} />
+          </View>
         </TouchableOpacity>
 
         {/* Actions */}
         <View className="w-full mb-6">
-          <View style={styles.actionRow}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              accessibilityState={{ expanded: activeAdjustment === "speed" }}
-              onPress={() => {
-                setActiveAdjustment((current) =>
-                  current === "speed" ? null : "speed",
-                );
-              }}
-              className="h-11 rounded-full border flex-row items-center justify-center gap-1"
-              style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
-            >
-              <Gauge size={15} color={ICON_MUTED} />
-              <Text
-                className="font-mono text-[11px] font-bold"
-                style={styles.primaryActionText}
+          <ScrollView
+            horizontal
+            bounces={false}
+            overScrollMode="never"
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.actionRow}
+            style={styles.actionScroller}
+          >
+            {activeAdjustment === "speed" ? (
+              <View
+                testID="playback-speed-inline-control"
+                className="h-11 rounded-full border flex-row items-center justify-center"
+                style={[
+                  styles.inlineSpeedControl,
+                  STYLE_PLAYER_SPEED_OPTION,
+                ]}
               >
-                {playbackRateLabel}
-              </Text>
-            </TouchableOpacity>
+                <TouchableOpacity
+                  testID="playback-speed-inline-decrease"
+                  accessibilityRole="button"
+                  accessibilityLabel="Decrease playback speed"
+                  accessibilityState={{ disabled: !canDecreaseSpeed }}
+                  disabled={!canDecreaseSpeed}
+                  onPress={() => stepPlaybackRate(-1)}
+                  className="h-9 w-9 items-center justify-center rounded-full"
+                >
+                  <Minus
+                    size={15}
+                    color={canDecreaseSpeed ? ICON_PRIMARY : ICON_MUTED}
+                  />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  accessibilityRole="button"
+                  accessibilityLabel="Collapse playback speed controls"
+                  onPress={collapseAdjustmentControl}
+                  className="h-9 flex-row items-center justify-center gap-1 px-1"
+                >
+                  <Gauge size={18} color={ICON_MUTED} />
+                  <Text
+                    className="font-mono text-[11px] font-bold"
+                    style={styles.primaryActionText}
+                  >
+                    Speed {playbackRateLabel}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  testID="playback-speed-inline-increase"
+                  accessibilityRole="button"
+                  accessibilityLabel="Increase playback speed"
+                  accessibilityState={{ disabled: !canIncreaseSpeed }}
+                  disabled={!canIncreaseSpeed}
+                  onPress={() => stepPlaybackRate(1)}
+                  className="h-9 w-9 items-center justify-center rounded-full"
+                >
+                  <Plus
+                    size={15}
+                    color={canIncreaseSpeed ? ICON_PRIMARY : ICON_MUTED}
+                  />
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel={`Playback speed ${playbackRateLabel}`}
+                accessibilityState={{ expanded: false }}
+                onPress={() => {
+                  setActiveAdjustment("speed");
+                }}
+                className="h-11 rounded-full border flex-row items-center justify-center gap-1"
+                style={[
+                  styles.actionButton,
+                  styles.actionButtonWide,
+                  STYLE_PLAYER_SPEED_OPTION,
+                ]}
+              >
+                <Gauge size={18} color={ICON_MUTED} />
+                <Text
+                  className="font-mono text-[11px] font-bold"
+                  style={styles.primaryActionText}
+                  numberOfLines={1}
+                >
+                  Speed
+                </Text>
+              </TouchableOpacity>
+            )}
 
             <TouchableOpacity
               accessibilityRole="button"
@@ -1153,7 +1238,11 @@ export default function PodcastPlayerScreen() {
                 void handleToggleLiveCaptions();
               }}
               className="h-11 rounded-full border flex-row items-center justify-center gap-1"
-              style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
+              style={[
+                styles.actionButton,
+                styles.actionButtonWide,
+                liveCaptionsOpen ? STYLE_TINT_PRIMARY : STYLE_PLAYER_SPEED_OPTION,
+              ]}
             >
               {liveCaptions.status === "connecting" ? (
                 <ActivityIndicator
@@ -1162,8 +1251,8 @@ export default function PodcastPlayerScreen() {
                 />
               ) : (
                 <LiveCaptionGlyph
-                  active={false}
-                  color={ICON_MUTED}
+                  active={liveCaptionsOpen}
+                  color={liveCaptionsOpen ? ICON_PRIMARY : ICON_MUTED}
                 />
               )}
               <Text
@@ -1176,13 +1265,18 @@ export default function PodcastPlayerScreen() {
 
             <TouchableOpacity
               accessibilityRole="button"
+              accessibilityLabel="Favorite podcast episode"
               accessibilityState={{ selected: isFavorite, busy: favoriteLoading }}
               disabled={favoriteLoading}
               onPress={() => {
                 void handleToggleFavorite();
               }}
-              className="h-11 rounded-full border flex-row items-center justify-center"
-              style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
+              className="h-11 rounded-full border flex-row items-center justify-center gap-1"
+              style={[
+                styles.actionButton,
+                styles.actionButtonWide,
+                STYLE_PLAYER_SPEED_OPTION,
+              ]}
             >
               {favoriteLoading ? (
                 <ActivityIndicator size="small" color={ICON_MUTED} />
@@ -1193,6 +1287,13 @@ export default function PodcastPlayerScreen() {
                   fill={isFavorite ? ICON_MUTED : "none"}
                 />
               )}
+              <Text
+                className="font-mono text-[11px] font-bold"
+                style={styles.primaryActionText}
+                numberOfLines={1}
+              >
+                Favorite
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -1202,24 +1303,69 @@ export default function PodcastPlayerScreen() {
                 collapseAdjustmentControl();
                 setCurrentListModalOpen(true);
               }}
-              className="h-11 rounded-full border flex-row items-center justify-center"
-              style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
+              className="h-11 rounded-full border flex-row items-center justify-center gap-1"
+              style={[
+                styles.actionButton,
+                styles.actionButtonWide,
+                STYLE_PLAYER_SPEED_OPTION,
+              ]}
             >
               <ListMusic color={ICON_MUTED} size={18} />
+              <Text
+                className="font-mono text-[11px] font-bold"
+                style={styles.primaryActionText}
+                numberOfLines={1}
+              >
+                List
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
               accessibilityRole="button"
+              accessibilityLabel="Download podcast episode"
               onPress={() => {
-                collapseAdjustmentControl();
-                setMoreActionsOpen(true);
+                handleDownload();
               }}
-              className="h-11 rounded-full border flex-row items-center justify-center"
-              style={[styles.actionButton, STYLE_PLAYER_SPEED_OPTION]}
+              className="h-11 rounded-full border flex-row items-center justify-center gap-1"
+              style={[
+                styles.actionButton,
+                styles.actionButtonWide,
+                STYLE_PLAYER_SPEED_OPTION,
+              ]}
             >
-              <MoreHorizontal size={17} color={ICON_MUTED} />
+              <Download size={15} color={ICON_MUTED} />
+              <Text
+                className="font-mono text-[11px] font-bold"
+                style={styles.primaryActionText}
+                numberOfLines={1}
+              >
+                {downloadLabel}
+              </Text>
             </TouchableOpacity>
-          </View>
+
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Add podcast episode to playlist"
+              onPress={() => {
+                void handleAddToPlaylist();
+              }}
+              className="h-11 rounded-full border flex-row items-center justify-center gap-1"
+              style={[
+                styles.actionButton,
+                styles.actionButtonWide,
+                STYLE_PLAYER_SPEED_OPTION,
+              ]}
+            >
+              <ListPlus size={15} color={ICON_MUTED} />
+              <Text
+                className="font-mono text-[11px] font-bold"
+                style={styles.primaryActionText}
+                numberOfLines={1}
+              >
+                Playlist
+              </Text>
+            </TouchableOpacity>
+          </ScrollView>
         </View>
 
         {/* Progress */}
@@ -1294,22 +1440,13 @@ export default function PodcastPlayerScreen() {
         onCreatePlaylist={handleCreatePlaylistFromModal}
         onSelectPlaylist={handleSelectPlaylist}
       />
-      <PodcastPlayerMoreActionsModal
-        visible={moreActionsOpen}
-        downloadLabel={download ? "Remove download" : activeDownload ? "Downloading..." : "Download"}
-        onClose={() => setMoreActionsOpen(false)}
-        onDownload={handleDownload}
-        onAddToPlaylist={() => {
-          void handleAddToPlaylist();
-        }}
-      />
       <PodcastCurrentListModal
         visible={currentListModalOpen}
         currentEpisodeId={currentEpisode?.id ?? id}
         onClose={() => setCurrentListModalOpen(false)}
         onSelectItem={handleSelectCurrentListItem}
       />
-      {activeAdjustment ? (
+      {activeAdjustment === "caption-offset" ? (
         <PodcastPlayerAdjustmentModal
           visible={true}
           mode={activeAdjustment}
@@ -1334,16 +1471,31 @@ export default function PodcastPlayerScreen() {
 }
 
 const styles = StyleSheet.create({
+  actionScroller: {
+    overflow: "hidden",
+    width: "100%",
+  },
   actionRow: {
     flexDirection: "row",
     gap: 6,
-    overflow: "visible",
-    width: "100%",
+    paddingLeft: 1,
+    paddingRight: 1,
   },
   actionButton: {
-    flex: 1,
-    minWidth: 0,
+    flexGrow: 0,
+    flexShrink: 0,
+    minWidth: 58,
     paddingHorizontal: 6,
+  },
+  actionButtonWide: {
+    minWidth: 92,
+    paddingHorizontal: 8,
+  },
+  inlineSpeedControl: {
+    flexGrow: 0,
+    flexShrink: 0,
+    minWidth: 154,
+    paddingHorizontal: 3,
   },
   transportControls: {
     columnGap: 40,

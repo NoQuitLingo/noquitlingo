@@ -13,8 +13,8 @@ export type PodcastPlayerStatusLabel = "LOADING" | "NOW PLAYING" | "PAUSED";
 
 export type PodcastPlayerAdjustmentMode = "speed" | "caption-offset" | null;
 
-export function getPodcastLiveCaptionButtonText(): "CC" {
-  return "CC";
+export function getPodcastLiveCaptionButtonText(): "Live CC" {
+  return "Live CC";
 }
 
 export function getPodcastSeekMillisFromTrackLocation({

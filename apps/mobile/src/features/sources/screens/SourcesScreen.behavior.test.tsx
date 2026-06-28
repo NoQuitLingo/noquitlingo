@@ -143,6 +143,7 @@ vi.mock("lucide-react-native", () => {
     Check: Icon,
     ChevronDown: Icon,
     ChevronLeft: Icon,
+    FileText: Icon,
     Headphones: Icon,
     Images: Icon,
     MoreHorizontal: Icon,
@@ -318,6 +319,7 @@ describe("SourcesScreen local library", () => {
     fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
 
     expect(screen.getAllByText("Audio One").length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Generated cover for Audio One, Audio")).toBeTruthy();
     expect(screen.queryByText("Open In")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Open Audio One details"));

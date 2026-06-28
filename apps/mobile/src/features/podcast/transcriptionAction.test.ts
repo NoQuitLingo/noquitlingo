@@ -11,7 +11,7 @@ describe("getPodcastTranscriptAction", () => {
   it("opens intensive listening when the transcript is ready", () => {
     expect(getPodcastTranscriptAction("completed")).toEqual({
       kind: "open",
-      label: "Transcript Ready",
+      label: "Transcript",
       description: "Open Intensive Listening",
       disabled: false,
       force: false,
@@ -21,8 +21,8 @@ describe("getPodcastTranscriptAction", () => {
   it("starts transcript generation for intensive listening", () => {
     expect(getPodcastTranscriptAction("none")).toEqual({
       kind: "start",
-      label: "Generate Transcript",
-      description: "Create transcript for Intensive Listening",
+      label: "Transcript",
+      description: "Generate for Intensive Listening",
       disabled: false,
       force: false,
     });
@@ -31,8 +31,8 @@ describe("getPodcastTranscriptAction", () => {
   it("waits while transcription is already running", () => {
     expect(getPodcastTranscriptAction("processing")).toMatchObject({
       kind: "wait",
-      label: "Transcribing",
-      description: "Transcription in progress",
+      label: "Transcript",
+      description: "Generating transcript",
       disabled: true,
       force: false,
     });
@@ -41,7 +41,8 @@ describe("getPodcastTranscriptAction", () => {
   it("retries failed transcription jobs with force", () => {
     expect(getPodcastTranscriptAction("failed")).toMatchObject({
       kind: "retry",
-      label: "Retry Transcript",
+      label: "Transcript",
+      description: "Retry generation",
       disabled: false,
       force: true,
     });

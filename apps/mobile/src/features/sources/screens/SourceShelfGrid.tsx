@@ -26,10 +26,15 @@ import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import {
+  GeneratedCover,
+  type GeneratedCoverKind,
+  getGeneratedCoverKind,
+  getGeneratedCoverLabel,
+} from "../../../components/GeneratedCover";
+import {
   formatShelfItemTime,
   getBookMonogram,
   getBookTone,
-  getFallbackIcon,
   getShelfIndexPresentation,
   type ShelfIndexPresentation,
 } from "./SourcesScreen.helpers";
@@ -39,6 +44,16 @@ const getIndexBadgeToneStyle = (tone: ShelfIndexPresentation["tone"]) => {
   if (tone === "warning") return styles.libraryStatusBadgeWarning;
   if (tone === "info") return styles.libraryStatusBadgeInfo;
   return styles.libraryStatusBadgeMuted;
+};
+
+const getGeneratedCoverKindForShelfItem = (
+  sourceType?: SourceType,
+  sourceFormat?: string | null,
+): GeneratedCoverKind => {
+  if (sourceType === "audiobook") return "audio";
+  if (sourceType === "visual-reading") return "comic";
+  if (sourceFormat?.trim().toLowerCase() === "pdf") return "pdf";
+  return getGeneratedCoverKind(sourceType);
 };
 
 type SourceShelfGridProps = {
@@ -179,7 +194,11 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
 }: SourceShelfItemCardProps) {
   const tone = getBookTone(item.title);
   const coverImageUrl = resolveSourceListCoverUrl(item);
-  const CoverFallbackIcon = getFallbackIcon(activeSourceType);
+  const generatedCoverKind = getGeneratedCoverKindForShelfItem(
+    activeSourceType,
+    item.source_format,
+  );
+  const fallbackCoverLabel = getGeneratedCoverLabel(generatedCoverKind);
   const indexState = getShelfIndexPresentation(item);
 
   return (
@@ -193,7 +212,14 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
         <View className="relative">
           <View
             className="overflow-hidden rounded-[14px] border"
-            style={[styles.libraryItemCover, { backgroundColor: tone.cover }]}
+            style={[
+              styles.libraryItemCover,
+              {
+                backgroundColor: coverImageUrl
+                  ? tone.cover
+                  : colorTokens.surface.subtle,
+              },
+            ]}
           >
             {coverImageUrl ? (
               <Image
@@ -206,49 +232,34 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                 cachePolicy="memory-disk"
               />
             ) : (
+              <GeneratedCover
+                glyph={getBookMonogram(item.title)}
+                kind={generatedCoverKind}
+                label={fallbackCoverLabel}
+                title={item.title}
+              />
+            )}
+
+            {coverImageUrl ? (
               <>
                 <View
                   style={{
-                    position: "absolute",
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: 14,
-                    backgroundColor: tone.spine,
+                    ...StyleSheet.absoluteFillObject,
+                    backgroundColor: rgbaToken(
+                      colorTokens.action.primaryBgRgb,
+                      0.14,
+                    ),
                   }}
                 />
-                <View
-                  className="absolute inset-x-3 top-5 items-center rounded-xl border px-2.5 py-2.5"
-                  style={styles.libraryCoverFallbackPanel}
+
+                <Text
+                  className="absolute bottom-3 left-3 text-lg font-bold"
+                  style={{ color: tone.text }}
                 >
-                  <CoverFallbackIcon size={18} color={tone.text} />
-                  <Text
-                    className="mt-2 text-center text-[10px] font-semibold leading-4"
-                    style={{ color: tone.text }}
-                    numberOfLines={2}
-                  >
-                    {item.title}
-                  </Text>
-                </View>
+                  {getBookMonogram(item.title)}
+                </Text>
               </>
-            )}
-
-            <View
-              style={{
-                ...StyleSheet.absoluteFillObject,
-                backgroundColor: rgbaToken(
-                  colorTokens.action.primaryBgRgb,
-                  0.14,
-                ),
-              }}
-            />
-
-            <Text
-              className="absolute bottom-3 left-3 text-lg font-bold"
-              style={{ color: tone.text }}
-            >
-              {getBookMonogram(item.title)}
-            </Text>
+            ) : null}
 
             {indexState ? (
               <View

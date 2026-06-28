@@ -28,8 +28,8 @@ describe("podcast player controls under Jest", () => {
     ]);
   });
 
-  it("uses compact mobile Live CC text so the action row fits", () => {
-    expect(getPodcastLiveCaptionButtonText()).toBe("CC");
+  it("uses explicit mobile Live CC text in the scrollable action row", () => {
+    expect(getPodcastLiveCaptionButtonText()).toBe("Live CC");
   });
 
   it("keeps the Live CC offset control open across play/pause toggles", () => {

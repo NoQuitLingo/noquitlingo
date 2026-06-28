@@ -32,7 +32,7 @@ export function getPodcastTranscriptAction(
   if (resolved === "completed") {
     return {
       kind: "open",
-      label: "Transcript Ready",
+      label: "Transcript",
       description: "Open Intensive Listening",
       disabled: false,
       force: false,
@@ -42,8 +42,8 @@ export function getPodcastTranscriptAction(
   if (resolved === "pending" || resolved === "processing") {
     return {
       kind: "wait",
-      label: "Transcribing",
-      description: "Transcription in progress",
+      label: "Transcript",
+      description: "Generating transcript",
       disabled: true,
       force: false,
     };
@@ -52,8 +52,8 @@ export function getPodcastTranscriptAction(
   if (resolved === "failed") {
     return {
       kind: "retry",
-      label: "Retry Transcript",
-      description: "Try transcription again",
+      label: "Transcript",
+      description: "Retry generation",
       disabled: false,
       force: true,
     };
@@ -61,8 +61,8 @@ export function getPodcastTranscriptAction(
 
   return {
     kind: "start",
-    label: "Generate Transcript",
-    description: "Create transcript for Intensive Listening",
+    label: "Transcript",
+    description: "Generate for Intensive Listening",
     disabled: false,
     force: false,
   };

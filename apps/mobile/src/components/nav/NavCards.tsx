@@ -16,11 +16,12 @@ import { surfaceStyles } from "../../styles/surfaces";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { buildSourceCoverImageSource } from "../../features/sources/sourceCoverImage";
+import {
+  GeneratedCover,
+  getGeneratedCoverKind,
+} from "../GeneratedCover";
 
 const navCardStyles = StyleSheet.create({
-  fallbackTitleOverlay: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.8),
-  },
   imageFill: {
     ...StyleSheet.absoluteFillObject,
     height: "100%",
@@ -101,6 +102,7 @@ export function CoverCard({
 }) {
   const tone = withTone(toneIndex);
   const imageSource = buildSourceCoverImageSource(coverImage, imageAuthToken);
+  const generatedCoverKind = getGeneratedCoverKind(typeLabel);
   const pillBorderClass = showBorder ? "border border-border-subtle" : "";
   const progressLabel =
     typeof progress === "number"
@@ -116,14 +118,16 @@ export function CoverCard({
       }`}
       style={{
         aspectRatio: square ? 1 : 2 / 3,
-        backgroundColor: tone.base,
+        backgroundColor: imageSource ? tone.base : colorTokens.surface.subtle,
         borderColor: showBorder ? colorTokens.border.subtle : "transparent",
       }}
     >
-      <View
-        className="absolute -right-8 -top-8 h-24 w-24 rounded-full"
-        style={{ backgroundColor: tone.orb }}
-      />
+      {imageSource ? (
+        <View
+          className="absolute -right-8 -top-8 h-24 w-24 rounded-full"
+          style={{ backgroundColor: tone.orb }}
+        />
+      ) : null}
 
       {imageSource ? (
         <Image
@@ -132,36 +136,31 @@ export function CoverCard({
           style={navCardStyles.imageFill}
         />
       ) : (
-        <View
-          className="absolute inset-x-2 top-8 rounded-lg px-2 py-2"
-          style={navCardStyles.fallbackTitleOverlay}
-        >
-          <Text
-            className="text-text-primary text-[11px] font-bold"
-            numberOfLines={2}
-          >
-            {title}
-          </Text>
-          <Text className="text-text-muted text-[9px] mt-1" numberOfLines={1}>
-            {subtitle}
-          </Text>
-        </View>
+        <GeneratedCover
+          glyph={coverGlyph}
+          kind={generatedCoverKind}
+          title={title}
+        />
       )}
 
       <View className="absolute inset-x-2 top-2 flex-row items-start justify-between gap-2">
-        <View
-          className={`rounded-full px-2 py-1 ${pillBorderClass}`}
-          style={[
-            navCardStyles.pillSurfaceStrong,
-            showBorder ? nativeWindFallbacks.borderSubtle : undefined,
-          ]}
-        >
-          <Text className="text-text-primary text-[9px] font-bold uppercase">
-            {typeLabel}
-          </Text>
-        </View>
+        {imageSource ? (
+          <View
+            className={`rounded-full px-2 py-1 ${pillBorderClass}`}
+            style={[
+              navCardStyles.pillSurfaceStrong,
+              showBorder ? nativeWindFallbacks.borderSubtle : undefined,
+            ]}
+          >
+            <Text className="text-text-primary text-[9px] font-bold uppercase">
+              {typeLabel}
+            </Text>
+          </View>
+        ) : (
+          <View />
+        )}
 
-        {(problemLabel || modeBadge || chapterBadge) && (
+        {imageSource && (problemLabel || modeBadge || chapterBadge) ? (
           <View className="items-end">
             {problemLabel ? (
               <View
@@ -200,14 +199,18 @@ export function CoverCard({
               </View>
             ) : null}
           </View>
-        )}
+        ) : null}
       </View>
 
       <View className="absolute inset-x-3 bottom-3 flex-row items-end justify-between">
-        <Text className="text-text-primary text-xl font-bold">
-          {coverGlyph}
-        </Text>
-        {typeof progress === "number" ? (
+        {imageSource ? (
+          <Text className="text-text-primary text-xl font-bold">
+            {coverGlyph}
+          </Text>
+        ) : (
+          <View />
+        )}
+        {imageSource && typeof progress === "number" ? (
           <View
             className="rounded-full px-2 py-1"
             style={navCardStyles.pillSurface}
@@ -219,7 +222,7 @@ export function CoverCard({
         ) : null}
       </View>
 
-      {typeof progress === "number" ? (
+      {imageSource && typeof progress === "number" ? (
         <View
           className="absolute left-0 right-0 bottom-0 h-1.5"
           style={navCardStyles.progressTrack}
@@ -243,6 +246,8 @@ export function MiniCoverStack({
     toneIndex: number;
     coverGlyph: string;
     coverImage?: string;
+    title?: string;
+    typeLabel?: string;
   }>;
 }) {
   const previewSources = sources.slice(0, 3);
@@ -273,10 +278,14 @@ export function MiniCoverStack({
                 contentFit="cover"
                 style={navCardStyles.imageFill}
               />
-            ) : null}
-            <Text className="text-[9px] font-bold text-text-primary">
-              {source.coverGlyph}
-            </Text>
+            ) : (
+              <GeneratedCover
+                compact
+                glyph={source.coverGlyph}
+                kind={getGeneratedCoverKind(source.typeLabel)}
+                title={source.title ?? source.coverGlyph}
+              />
+            )}
           </View>
         );
       })}

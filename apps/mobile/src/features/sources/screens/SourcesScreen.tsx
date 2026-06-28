@@ -23,6 +23,12 @@ import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import {
+  GeneratedCover,
+  type GeneratedCoverKind,
+  getGeneratedCoverKind,
+  getGeneratedCoverLabel,
+} from "../../../components/GeneratedCover";
 import { useNavBackHandler } from "../../nav/useNavBackHandler";
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
@@ -36,7 +42,6 @@ import {
   getBookMonogram,
   getBookTone,
   getCapabilityRank,
-  getFallbackIcon,
   getShelfIndexPresentation,
   getShelfItemSortRank,
   isReadingIndexPending,
@@ -123,6 +128,16 @@ const formatSourceTypeLabel = (sourceType?: SourceType) => {
 
 const READING_INDEX_POLL_MS = 3000;
 const READING_INDEX_REFRESH_POLL_WINDOW_MS = 15000;
+
+const getGeneratedCoverKindForShelfItem = (
+  sourceType?: SourceType,
+  sourceFormat?: string | null,
+): GeneratedCoverKind => {
+  if (sourceType === "audiobook") return "audio";
+  if (sourceType === "visual-reading") return "comic";
+  if (sourceFormat?.trim().toLowerCase() === "pdf") return "pdf";
+  return getGeneratedCoverKind(sourceType);
+};
 
 const formatCompactCount = (count: number) => {
   if (count >= 1000) return `${Math.floor(count / 100) / 10}k`;
@@ -220,7 +235,10 @@ function SourceShelfDetail({
 }) {
   const tone = getBookTone(item.title);
   const coverImageUrl = resolveSourceListCoverUrl(item);
-  const CoverFallbackIcon = getFallbackIcon(activeSourceType);
+  const generatedCoverKind = getGeneratedCoverKindForShelfItem(
+    activeSourceType,
+    item.source_format,
+  );
   const indexState = getShelfIndexPresentation(item);
   const modes = Object.entries(item.mode_capabilities ?? {})
     .sort((a, b) => {
@@ -248,7 +266,14 @@ function SourceShelfDetail({
       <View style={sourceDetailStyles.heroRow}>
         <View
           className="overflow-hidden rounded-[16px] border"
-          style={[sourceDetailStyles.cover, { backgroundColor: tone.cover }]}
+          style={[
+            sourceDetailStyles.cover,
+            {
+              backgroundColor: coverImageUrl
+                ? tone.cover
+                : colorTokens.surface.subtle,
+            },
+          ]}
         >
           {coverImageUrl ? (
             <Image
@@ -261,23 +286,23 @@ function SourceShelfDetail({
               cachePolicy="memory-disk"
             />
           ) : (
-            <View style={sourceDetailStyles.coverFallbackPanel}>
-              <CoverFallbackIcon size={22} color={tone.text} />
-              <Text
-                style={[
-                  sourceDetailStyles.coverFallbackTitle,
-                  { color: tone.text },
-                ]}
-                numberOfLines={3}
-              >
-                {item.title}
-              </Text>
-            </View>
+            <GeneratedCover
+              glyph={getBookMonogram(item.title)}
+              kind={generatedCoverKind}
+              label={getGeneratedCoverLabel(generatedCoverKind)}
+              title={item.title}
+            />
           )}
-          <View style={sourceDetailStyles.coverWash} />
-          <Text style={[sourceDetailStyles.coverGlyph, { color: tone.text }]}>
-            {getBookMonogram(item.title)}
-          </Text>
+          {coverImageUrl ? (
+            <>
+              <View style={sourceDetailStyles.coverWash} />
+              <Text
+                style={[sourceDetailStyles.coverGlyph, { color: tone.text }]}
+              >
+                {getBookMonogram(item.title)}
+              </Text>
+            </>
+          ) : null}
         </View>
 
         <View style={sourceDetailStyles.heroText}>
@@ -394,26 +419,6 @@ const sourceDetailStyles = StyleSheet.create({
     aspectRatio: 2 / 3,
     borderColor: rgbaToken(colorTokens.surface.subtleRgb, 0.86),
     width: 128,
-  },
-  coverFallbackPanel: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.78),
-    borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.28),
-    borderRadius: 14,
-    borderWidth: 1,
-    left: 14,
-    paddingHorizontal: 10,
-    paddingVertical: 12,
-    position: "absolute",
-    right: 14,
-    top: 28,
-  },
-  coverFallbackTitle: {
-    fontSize: 11,
-    fontWeight: "700",
-    lineHeight: 15,
-    marginTop: 8,
-    textAlign: "center",
   },
   coverGlyph: {
     bottom: 12,

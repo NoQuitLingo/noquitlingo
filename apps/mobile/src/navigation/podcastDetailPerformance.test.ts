@@ -124,4 +124,51 @@ describe("Podcast detail performance", () => {
     expect(source).not.toContain("updateCellsBatchingPeriod");
     expect(source).not.toContain("windowSize");
   });
+
+  it("keeps podcast player actions in one horizontally scrollable row", () => {
+    const source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "../../app/podcast/player.tsx"),
+      "utf8",
+    );
+
+    expect(source).toContain("ScrollView");
+    expect(source).toContain("horizontal");
+    expect(source).toContain("bounces={false}");
+    expect(source).toContain('overScrollMode="never"');
+    expect(source).toContain('overflow: "hidden"');
+    expect(source).not.toContain('overflow: "visible"');
+    expect(source).toContain('accessibilityLabel="Download podcast episode"');
+    expect(source).toContain('accessibilityLabel="Add podcast episode to playlist"');
+    expect(source).toContain('? "Download"');
+    expect(source).toContain('? "Saving"');
+    expect(source).toContain(': "Download"');
+    expect(source).toContain("liveCaptionsOpen ? STYLE_TINT_PRIMARY");
+    expect(source).toContain("active={liveCaptionsOpen}");
+    expect(source).toContain("Favorite");
+    expect(source).toContain("List");
+    expect(source).toContain("Playlist");
+    expect(source).not.toContain("PodcastPlayerMoreActionsModal");
+    expect(source).not.toContain("MoreHorizontal");
+    expect(source).not.toContain("setMoreActionsOpen");
+    expect(source).not.toContain("Downloading");
+    expect(source).not.toContain('? "Saved"');
+    expect(source).not.toContain('? "Offline"');
+    expect(source).not.toContain(': "Save"');
+  });
+
+  it("expands playback speed controls inline instead of opening the adjustment sheet", () => {
+    const source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "../../app/podcast/player.tsx"),
+      "utf8",
+    );
+
+    expect(source).toContain('testID="playback-speed-inline-control"');
+    expect(source).toContain('testID="playback-speed-inline-decrease"');
+    expect(source).toContain('testID="playback-speed-inline-increase"');
+    expect(source).toContain("Speed");
+    expect(source).toContain("styles.inlineSpeedControl");
+    expect(source).toContain("styles.inlineSpeedControl,\n                  STYLE_PLAYER_SPEED_OPTION");
+    expect(source).toContain('activeAdjustment === "caption-offset" ? (');
+    expect(source).not.toContain('activeAdjustment ? (\n        <PodcastPlayerAdjustmentModal');
+  });
 });

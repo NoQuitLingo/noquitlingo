@@ -153,10 +153,6 @@ export const styles = StyleSheet.create({
     position: "relative",
     ...shadowTokens.soft,
   },
-  libraryCoverFallbackPanel: {
-    borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.28),
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.78),
-  },
   libraryStatusBadge: {
     alignItems: "center",
     borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.72),
