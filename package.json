@@ -25,7 +25,7 @@
     "tokens:validate": "pnpm --filter @lumoralingo/ui-tokens tokens:validate",
     "tokens:build": "pnpm --filter @lumoralingo/ui-tokens tokens:build",
     "tokens:check-generated": "pnpm --filter @lumoralingo/ui-tokens tokens:check-generated",
-    "lint:design-system": "pnpm tokens:validate && pnpm --filter @lumoralingo/ui-tokens test:tokens && pnpm tokens:check-generated && pnpm --filter @lumoralingo/web lint:colors && pnpm --filter @lumoralingo/mobile lint:styles",
+    "lint:design-system": "pnpm tokens:validate && pnpm --filter @lumoralingo/ui-tokens test:tokens && pnpm tokens:check-generated && pnpm --filter @lumoralingo/ui-tokens lint:colors && pnpm --filter @lumoralingo/mobile lint:styles",
     "typecheck": "turbo typecheck",
     "clean": "turbo clean",
     "gen:types": "turbo gen:types"

@@ -13,7 +13,7 @@
     "test:e2e:headed": "playwright test --headed",
     "test:watch": "vitest",
     "lint": "eslint . && pnpm run lint:colors && pnpm run lint:asset-url",
-    "lint:colors": "node ./scripts/check-semantic-colors.mjs",
+    "lint:colors": "node ../../packages/ui-tokens/scripts/check-color-usage.mjs --scope web",
     "lint:asset-url": "node ./scripts/check-content-asset-url.mjs",
     "typecheck": "tsc --noEmit",
     "typecheck:watch": "tsc --noEmit --watch",

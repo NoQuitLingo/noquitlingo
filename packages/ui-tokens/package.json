@@ -76,6 +76,7 @@
     "tokens:validate": "node ./scripts/validate.mjs",
     "tokens:build": "node ./scripts/build.mjs",
     "tokens:check-generated": "node ./scripts/check-generated.mjs",
+    "lint:colors": "node ./scripts/check-color-usage.mjs",
     "build": "pnpm run tokens:build",
     "watch": "node --watch ./scripts/build.mjs",
     "lint": "pnpm run tokens:validate && pnpm run tokens:check-generated"
