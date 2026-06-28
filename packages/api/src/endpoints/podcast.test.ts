@@ -90,6 +90,24 @@ describe("podcastApi", () => {
     );
   });
 
+  it("requests batch podcast playback tokens", async () => {
+    const tokens = {
+      tokens: [
+        { episode_id: 42, media_token: "token-42", expires_in: 43200 },
+        { episode_id: 43, media_token: "token-43", expires_in: 43200 },
+      ],
+    };
+    apiPostMock.mockResolvedValue(tokens);
+
+    await expect(
+      podcastApi.getPlaybackTokens([42, 43]),
+    ).resolves.toEqual(tokens);
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/podcast/episodes/playback-tokens",
+      { episode_ids: [42, 43] },
+    );
+  });
+
   it("sends typed completion sync payload shape", async () => {
     apiPostMock.mockResolvedValue({
       success: true,

@@ -84,6 +84,7 @@ vi.mock("@lumoralingo/api", () => ({
   },
   podcastApi: {
     getEpisodesBatch: vi.fn(),
+    getPlaybackTokens: vi.fn(),
     session: {
       start: vi.fn(),
       update: vi.fn(),
@@ -209,6 +210,16 @@ describe("AudioService playback state", () => {
             },
           })),
         ),
+    );
+    vi.mocked((podcastApi as any).getPlaybackTokens).mockImplementation(
+      (episodeIds: number[]) =>
+        Promise.resolve({
+          tokens: episodeIds.map((episodeId) => ({
+            episode_id: episodeId,
+            media_token: `media-token-${episodeId}`,
+            expires_in: 43200,
+          })),
+        }),
     );
     vi.mocked(podcastApi.syncPosition).mockResolvedValue(undefined as any);
     vi.mocked((podcastApi as any).getPositionPreflight).mockResolvedValue({
@@ -849,11 +860,12 @@ describe("AudioService playback state", () => {
 
       expect(createAudioPlayer).toHaveBeenCalledWith(
         {
-          uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token",
+          uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
         },
         { updateInterval: 500 },
       );
-      expect(authService.authFetch).toHaveBeenCalledWith(
+      expect(podcastApi.getPlaybackTokens).toHaveBeenCalledWith([42]);
+      expect(authService.authFetch).not.toHaveBeenCalledWith(
         "/api/podcast/episode/42/playback-token",
       );
     } finally {
@@ -1403,6 +1415,86 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("batch resolves proxy URLs before seeding Media3 native queue", async () => {
+    vi.useFakeTimers();
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const currentEpisode = {
+        id: 42,
+        title: "Proxy queue current episode",
+        audio_url: "https://cdn.example.com/current.mp3",
+        duration_seconds: 60,
+      } as any;
+      const nextEpisode = {
+        id: 43,
+        title: "Proxy queue next episode",
+        audio_url: "https://cdn.example.com/next.mp3",
+        duration_seconds: 80,
+      } as any;
+      const thirdEpisode = {
+        id: 44,
+        title: "Proxy queue third episode",
+        audio_url: "https://cdn.example.com/third.mp3",
+        duration_seconds: 90,
+      } as any;
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        currentEpisode,
+        0,
+        "normal",
+        {
+          mode: "playlist",
+          playlistId: "pl_proxy",
+          playlistName: "Proxy Queue",
+          queue: [currentEpisode, nextEpisode, thirdEpisode],
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(podcastApi.getPlaybackTokens).toHaveBeenCalledWith([42, 43, 44]);
+      expect(authService.authFetch).not.toHaveBeenCalledWith(
+        "/api/podcast/episode/43/playback-token",
+      );
+      expect(startMedia3Audio).toHaveBeenCalledWith(
+        expect.objectContaining({
+          queue: [
+            expect.objectContaining({
+              episodeId: "42",
+              uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
+            }),
+            expect.objectContaining({
+              episodeId: "43",
+              uri: "https://api.example.com/api/podcast/episode/43/download?media_token=media-token-43",
+            }),
+            expect.objectContaining({
+              episodeId: "44",
+              uri: "https://api.example.com/api/podcast/episode/44/download?media_token=media-token-44",
+            }),
+          ],
+        }),
+        expect.any(Object),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("warns when the Media3 autoplay queue is under-seeded", async () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -1718,6 +1810,7 @@ describe("AudioService playback state", () => {
       (Platform as any).OS = "android";
       vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
       vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
       vi.mocked((podcastApi.session as any).getCurrentList).mockResolvedValue({
         current_episode: { episode: currentEpisode, feed: { id: 7, title: "Feed" } },
         current_episode_id: currentEpisode.id,
@@ -1748,6 +1841,19 @@ describe("AudioService playback state", () => {
         "42",
         "43",
         "44",
+      ]);
+      expect(podcastApi.getPlaybackTokens).toHaveBeenNthCalledWith(1, [42]);
+      expect(podcastApi.getPlaybackTokens).toHaveBeenNthCalledWith(2, [43, 44]);
+      expect(authService.authFetch).not.toHaveBeenCalledWith(
+        "/api/podcast/episode/43/playback-token",
+      );
+      expect(authService.authFetch).not.toHaveBeenCalledWith(
+        "/api/podcast/episode/44/playback-token",
+      );
+      expect(request.queue.map((item: any) => item.uri)).toEqual([
+        "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
+        "https://api.example.com/api/podcast/episode/43/download?media_token=media-token-43",
+        "https://api.example.com/api/podcast/episode/44/download?media_token=media-token-44",
       ]);
     } finally {
       vi.useRealTimers();

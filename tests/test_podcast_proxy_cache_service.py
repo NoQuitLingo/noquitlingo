@@ -189,37 +189,53 @@ async def test_route_serves_complete_cache_range(podcast_store, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_route_miss_starts_background_download_and_passthrough(monkeypatch):
-    calls: list[tuple[int, str]] = []
+async def test_route_miss_streams_once_and_promotes_complete_cache(
+    podcast_store, monkeypatch
+):
+    response = _FakeUpstreamResponse(
+        status_code=206,
+        headers={
+            "Content-Range": "bytes 0-8/9",
+            "Content-Length": "9",
+            "Content-Type": "audio/mpeg",
+        },
+        chunks=[b"AAA", b"BBB", b"CCC"],
+    )
+    client = _FakeUpstreamClient(response)
 
-    class _Store:
-        def is_complete(self, episode_id):
-            return False
-
-        async def need_download(self, episode_id, upstream_url):
-            calls.append((episode_id, upstream_url))
+    async def fake_send_upstream_request_with_retry(
+        *, method, audio_url, headers, episode_id
+    ):
+        req = client.build_request(method, audio_url, headers=headers)
+        upstream = await client.send(req, stream=True)
+        return client, upstream
 
     async def fake_audio_url(db, episode_id):
         return "https://cdn.example.com/miss.mp3"
 
-    sentinel = SimpleNamespace(passthrough=True)
+    async def fail_background_download(episode_id, upstream_url):
+        raise AssertionError("cache miss should not open a background download")
 
-    async def fake_passthrough(*, episode_id, upstream_audio_url, client_range_header):
-        assert episode_id == 2
-        assert upstream_audio_url == "https://cdn.example.com/miss.mp3"
-        assert client_range_header == "bytes=5242880-5242980"
-        return sentinel
-
-    monkeypatch.setattr(router, "podcast_file_store", _Store())
+    monkeypatch.setattr(
+        router, "send_upstream_request_with_retry", fake_send_upstream_request_with_retry
+    )
+    monkeypatch.setattr(podcast_store, "need_download", fail_background_download)
     monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
-    monkeypatch.setattr(router, "_passthrough_response", fake_passthrough)
 
     resp = await router.download_episode(
         2,
-        SimpleNamespace(headers={"range": "bytes=5242880-5242980"}),
+        SimpleNamespace(headers={}),
         user_id="u1",
         db=object(),
     )
 
-    assert resp is sentinel
-    assert calls == [(2, "https://cdn.example.com/miss.mp3")]
+    body = bytearray()
+    async for chunk in resp.body_iterator:
+        body.extend(chunk)
+
+    assert bytes(body) == b"AAABBBCCC"
+    assert len(client.requests) == 1
+    assert client.requests[0]["headers"]["Range"] == "bytes=0-"
+    assert podcast_store.is_complete(2) is True
+    assert (podcast_store._dir / "2.bin").read_bytes() == b"AAABBBCCC"
+    assert (podcast_store._dir / "2.bin.meta").read_text() == "audio/mpeg"

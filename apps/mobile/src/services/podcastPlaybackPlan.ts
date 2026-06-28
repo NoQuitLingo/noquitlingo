@@ -32,6 +32,9 @@ type BuildPodcastPlaybackPlanOptions = {
   fetchCurrentList?: (limit: number) => Promise<PodcastCurrentListResponse>;
   initialContext: PodcastPlaybackContext;
   resolveEpisodeUri: (episode: PodcastEpisode) => Promise<string | null>;
+  resolveEpisodeUris?: (
+    episodes: PodcastEpisode[],
+  ) => Promise<Map<number, string>>;
 };
 
 function getQueueEpisodes(context: PodcastPlaybackContext) {
@@ -98,17 +101,26 @@ async function resolvePlanItems({
   currentUri,
   episodes,
   resolveEpisodeUri,
+  resolveEpisodeUris,
 }: {
   currentEpisode: PodcastEpisode;
   currentUri: string;
   episodes: PodcastEpisode[];
   resolveEpisodeUri: (episode: PodcastEpisode) => Promise<string | null>;
+  resolveEpisodeUris?: (
+    episodes: PodcastEpisode[],
+  ) => Promise<Map<number, string>>;
 }) {
   const items: PodcastPlaybackPlanItem[] = [];
+  const uriMap = resolveEpisodeUris
+    ? await resolveEpisodeUris(episodes)
+    : new Map<number, string>();
   for (const episode of episodes) {
-    const uri = episode.id === currentEpisode.id
-      ? currentUri
-      : await resolveEpisodeUri(episode);
+    const uri =
+      uriMap.get(episode.id) ||
+      (episode.id === currentEpisode.id
+        ? currentUri
+        : await resolveEpisodeUri(episode));
     if (!uri) continue;
     items.push({ episode, uri });
   }
@@ -145,6 +157,7 @@ export async function buildPodcastPlaybackPlan({
   fetchCurrentList,
   initialContext,
   resolveEpisodeUri,
+  resolveEpisodeUris,
 }: BuildPodcastPlaybackPlanOptions): Promise<PodcastPlaybackPlan> {
   const explicitQueue = getQueueEpisodes(initialContext);
   if (
@@ -163,6 +176,7 @@ export async function buildPodcastPlaybackPlan({
         currentUri,
         episodes,
         resolveEpisodeUri,
+        resolveEpisodeUris,
       });
       if (items.length > 1) {
         return createPlan({
@@ -194,6 +208,7 @@ export async function buildPodcastPlaybackPlan({
           currentUri,
           episodes: currentListEpisodes,
           resolveEpisodeUri,
+          resolveEpisodeUris,
         });
         if (items.length > 1) {
           return createPlan({

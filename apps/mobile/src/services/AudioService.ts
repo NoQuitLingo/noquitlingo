@@ -49,7 +49,10 @@ import type {
   MobileLiveCaptionAudioInput,
   MobileLiveCaptionSampleSubscription,
 } from "../features/podcast/mobileLiveCaptionController";
-import { buildPodcastBackendProxyPlaybackUri } from "../utils/podcastProxyUrl";
+import {
+  buildPodcastBackendProxyPlaybackUri,
+  buildPodcastBackendProxyPlaybackUriMap,
+} from "../utils/podcastProxyUrl";
 import {
   buildLockScreenMetadata,
   buildPodcastMetadataFingerprint,
@@ -122,6 +125,21 @@ type Media3AutoplayQueueRepairResult = {
   playbackPlan: PodcastPlaybackPlan;
   underSeedReason?: Media3AutoplayQueueUnderSeedReason;
 };
+
+function getInitialPlaybackQueueEpisodes(context: PodcastPlaybackContext) {
+  if (context.mode !== "playlist" && context.mode !== "channel") return [];
+  return context.queue ?? [];
+}
+
+function getUniqueEpisodeIds(episodes: PodcastEpisode[]) {
+  return Array.from(
+    new Set(
+      episodes
+        .map((episode) => Number(episode.id))
+        .filter((episodeId) => Number.isFinite(episodeId) && episodeId > 0),
+    ),
+  );
+}
 
 class AudioService {
   private player: AudioPlayer | null = null;
@@ -632,6 +650,7 @@ class AudioService {
     // Determine URI (Local vs Network)
     let uri = episode.audio_url;
     let localAudioUri: string | null = null;
+    let proxyPlaybackUriMap = new Map<number, string>();
     const downloadState = useDownloadStore.getState();
     const downloadScope = await getActiveMobilePersistenceScope();
     if (playbackGeneration !== this.playerGeneration) return;
@@ -652,11 +671,23 @@ class AudioService {
       }
     }
 
-    if (
-      !localAudioUri &&
-      useSettingsStore.getState().podcastProxyPlaybackEnabled
-    ) {
-      uri = await buildPodcastBackendProxyPlaybackUri(episode.id);
+    const proxyPlaybackEnabled =
+      useSettingsStore.getState().podcastProxyPlaybackEnabled;
+    if (!localAudioUri && proxyPlaybackEnabled) {
+      const explicitQueueEpisodes = getInitialPlaybackQueueEpisodes(
+        initialPlaybackContext,
+      );
+      const proxyEpisodeIds = getUniqueEpisodeIds([
+        episode,
+        ...explicitQueueEpisodes,
+      ]);
+      proxyPlaybackUriMap = await buildPodcastBackendProxyPlaybackUriMap(
+        proxyEpisodeIds,
+      );
+      if (playbackGeneration !== this.playerGeneration) return;
+      uri =
+        proxyPlaybackUriMap.get(episode.id) ||
+        (await buildPodcastBackendProxyPlaybackUri(episode.id));
       if (playbackGeneration !== this.playerGeneration) return;
     }
 
@@ -689,6 +720,14 @@ class AudioService {
           queuedEpisode,
           downloadState,
           downloadScope.scopeId,
+          proxyPlaybackUriMap,
+        ),
+      resolveEpisodeUris: (queuedEpisodes) =>
+        this.resolveQueuedPodcastPlaybackUriMap(
+          queuedEpisodes,
+          downloadState,
+          downloadScope.scopeId,
+          proxyPlaybackUriMap,
         ),
     });
     if (playbackGeneration !== this.playerGeneration) return;
@@ -943,6 +982,7 @@ class AudioService {
     episode: PodcastEpisode,
     downloadState: ReturnType<typeof useDownloadStore.getState>,
     downloadScopeId: string,
+    proxyPlaybackUriMap: Map<number, string> = new Map(),
   ) {
     const download = getScopedPodcastDownload(
       downloadState.downloads,
@@ -957,10 +997,65 @@ class AudioService {
     }
 
     if (useSettingsStore.getState().podcastProxyPlaybackEnabled) {
+      const proxyUri = proxyPlaybackUriMap.get(episode.id);
+      if (proxyUri) return proxyUri;
       return buildPodcastBackendProxyPlaybackUri(episode.id);
     }
 
     return episode.audio_url || null;
+  }
+
+  private async resolveQueuedPodcastPlaybackUriMap(
+    episodes: PodcastEpisode[],
+    downloadState: ReturnType<typeof useDownloadStore.getState>,
+    downloadScopeId: string,
+    proxyPlaybackUriMap: Map<number, string> = new Map(),
+  ) {
+    const uris = new Map<number, string>();
+    const remoteProxyEpisodeIds: number[] = [];
+    const proxyPlaybackEnabled =
+      useSettingsStore.getState().podcastProxyPlaybackEnabled;
+
+    for (const episode of episodes) {
+      const download = getScopedPodcastDownload(
+        downloadState.downloads,
+        episode.id,
+        downloadScopeId,
+      );
+      if (download) {
+        const fileInfo = await getInfoAsync(download.localPath);
+        if (fileInfo.exists) {
+          uris.set(episode.id, download.localPath);
+          continue;
+        }
+      }
+
+      if (proxyPlaybackEnabled) {
+        const proxyUri = proxyPlaybackUriMap.get(episode.id);
+        if (proxyUri) {
+          uris.set(episode.id, proxyUri);
+        } else {
+          remoteProxyEpisodeIds.push(episode.id);
+        }
+        continue;
+      }
+
+      if (episode.audio_url) {
+        uris.set(episode.id, episode.audio_url);
+      }
+    }
+
+    if (remoteProxyEpisodeIds.length > 0) {
+      const fetchedProxyUris = await buildPodcastBackendProxyPlaybackUriMap(
+        remoteProxyEpisodeIds,
+      );
+      for (const [episodeId, proxyUri] of fetchedProxyUris) {
+        uris.set(episodeId, proxyUri);
+        proxyPlaybackUriMap.set(episodeId, proxyUri);
+      }
+    }
+
+    return uris;
   }
 
   private async startExpoAudioPodcastPlayback({

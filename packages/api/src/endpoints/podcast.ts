@@ -114,6 +114,16 @@ export interface PodcastTranscriptionJobResponse {
   message: string;
 }
 
+export interface PodcastPlaybackTokenItem {
+  episode_id: number;
+  media_token: string;
+  expires_in: number;
+}
+
+export interface PodcastPlaybackTokenBatchResponse {
+  tokens: PodcastPlaybackTokenItem[];
+}
+
 export interface StartMobileTranscriptionJobOptions {
   fileUri: string;
   fileName?: string;
@@ -624,6 +634,12 @@ export const podcastApi = {
     return apiGet(
       `/api/content/player/podcast/${episodeId}`,
     ) as Promise<PodcastPlayerBundle>;
+  },
+
+  async getPlaybackTokens(episodeIds: number[]) {
+    return apiPost("/api/podcast/episodes/playback-tokens", {
+      episode_ids: episodeIds,
+    }) as Promise<PodcastPlaybackTokenBatchResponse>;
   },
 
   async syncPosition(

@@ -76,6 +76,52 @@ async def test_download_media_token_is_episode_scoped(monkeypatch):
         )
 
 
+@pytest.mark.asyncio
+async def test_batch_playback_tokens_are_episode_scoped(monkeypatch):
+    batch_token_endpoint = getattr(router, "get_podcast_playback_tokens", None)
+    download_user_dep = getattr(router, "get_podcast_download_user_id", None)
+    assert batch_token_endpoint is not None
+    assert download_user_dep is not None
+
+    async def fake_audio_url(db, episode_id):
+        return f"https://cdn.example.com/{episode_id}.mp3"
+
+    async def fake_get_user_by_id(db, user_id):
+        return SimpleNamespace(id=user_id, is_active=True)
+
+    monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
+    monkeypatch.setattr(router, "get_user_by_id", fake_get_user_by_id)
+
+    response = await batch_token_endpoint(
+        router.PodcastPlaybackTokenBatchRequest(episode_ids=[42, 43, 42]),
+        user_id="7",
+        db=object(),
+    )
+
+    assert [item.episode_id for item in response.tokens] == [42, 43]
+    token_by_episode = {item.episode_id: item.media_token for item in response.tokens}
+
+    assert await download_user_dep(
+        episode_id=42,
+        authorization_token=None,
+        token_query=None,
+        access_token_query=None,
+        media_token=token_by_episode[42],
+        refresh_token_cookie=None,
+        db=object(),
+    ) == "7"
+    with pytest.raises(HTTPException):
+        await download_user_dep(
+            episode_id=43,
+            authorization_token=None,
+            token_query=None,
+            access_token_query=None,
+            media_token=token_by_episode[42],
+            refresh_token_cookie=None,
+            db=object(),
+        )
+
+
 class _FakeStreamResponse:
     def __init__(self, status_code=200, headers=None, chunks=None):
         self.status_code = status_code
@@ -251,21 +297,19 @@ async def test_download_episode_streaming_and_content_type_fallback(monkeypatch)
 
 
 @pytest.mark.asyncio
-async def test_download_episode_awaits_file_store_download_trigger(monkeypatch):
+async def test_download_episode_miss_does_not_start_background_download(monkeypatch):
     async def fake_audio_url(db, episode_id):
         return "https://cdn.example.com/audio/episode.mp3"
 
-    started = []
-
     async def fake_need_download(episode_id, upstream_url):
-        started.append((episode_id, upstream_url))
+        raise AssertionError("cache miss should use the current stream only")
 
     async def fake_passthrough(*, episode_id, upstream_audio_url, client_range_header):
         return SimpleNamespace(passthrough=True)
 
     def fail_create_task(coro, *args, **kwargs):
         coro.close()
-        raise AssertionError("download trigger should be awaited, not wrapped")
+        raise AssertionError("cache miss should not spawn a background download")
 
     monkeypatch.setattr(router.podcast_service, "get_episode_audio_url", fake_audio_url)
     monkeypatch.setattr(router.podcast_file_store, "is_complete", lambda _episode_id: False)
@@ -281,7 +325,6 @@ async def test_download_episode_awaits_file_store_download_trigger(monkeypatch):
     )
 
     assert response.passthrough is True
-    assert started == [(42, "https://cdn.example.com/audio/episode.mp3")]
 
 
 @pytest.mark.asyncio

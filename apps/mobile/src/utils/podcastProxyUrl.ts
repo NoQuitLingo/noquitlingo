@@ -1,4 +1,15 @@
-import { authService } from "@lumoralingo/api";
+import { authService, podcastApi } from "@lumoralingo/api";
+
+const PLAYBACK_TOKEN_BATCH_SIZE = 32;
+
+function buildPodcastDownloadUrl(episodeId: number): string {
+  const baseUrl = authService.getBaseUrl().replace(/\/$/, "");
+  return `${baseUrl}/api/podcast/episode/${episodeId}/download`;
+}
+
+function appendMediaToken(url: string, mediaToken: string): string {
+  return `${url}?media_token=${encodeURIComponent(mediaToken)}`;
+}
 
 /**
  * Build a URL for the backend podcast audio proxy at
@@ -12,8 +23,7 @@ import { authService } from "@lumoralingo/api";
 export async function buildPodcastBackendProxyPlaybackUri(
   episodeId: number,
 ): Promise<string> {
-  const baseUrl = authService.getBaseUrl().replace(/\/$/, "");
-  const url = `${baseUrl}/api/podcast/episode/${episodeId}/download`;
+  const url = buildPodcastDownloadUrl(episodeId);
 
   try {
     const response = await authService.authFetch(
@@ -26,7 +36,7 @@ export async function buildPodcastBackendProxyPlaybackUri(
       const mediaToken =
         typeof data?.media_token === "string" ? data.media_token.trim() : "";
       if (mediaToken) {
-        return `${url}?media_token=${encodeURIComponent(mediaToken)}`;
+        return appendMediaToken(url, mediaToken);
       }
     }
   } catch {
@@ -40,4 +50,53 @@ export async function buildPodcastBackendProxyPlaybackUri(
   const token = (await authService.getAccessToken())?.trim();
   if (!token) return url;
   return `${url}?token=${encodeURIComponent(token)}`;
+}
+
+export async function buildPodcastBackendProxyPlaybackUriMap(
+  episodeIds: number[],
+): Promise<Map<number, string>> {
+  const uniqueEpisodeIds = Array.from(
+    new Set(
+      episodeIds.filter(
+        (episodeId) => Number.isFinite(episodeId) && episodeId > 0,
+      ),
+    ),
+  );
+  const urls = new Map<number, string>();
+  if (uniqueEpisodeIds.length === 0) return urls;
+
+  for (
+    let index = 0;
+    index < uniqueEpisodeIds.length;
+    index += PLAYBACK_TOKEN_BATCH_SIZE
+  ) {
+    const batchEpisodeIds = uniqueEpisodeIds.slice(
+      index,
+      index + PLAYBACK_TOKEN_BATCH_SIZE,
+    );
+    try {
+      const response = await podcastApi.getPlaybackTokens(batchEpisodeIds);
+      for (const item of response.tokens || []) {
+        const episodeId = Number(item.episode_id);
+        const mediaToken =
+          typeof item.media_token === "string" ? item.media_token.trim() : "";
+        if (!Number.isFinite(episodeId) || episodeId <= 0 || !mediaToken) {
+          continue;
+        }
+        urls.set(
+          episodeId,
+          appendMediaToken(buildPodcastDownloadUrl(episodeId), mediaToken),
+        );
+      }
+    } catch {
+      // Fall back below per episode so one batch failure does not block playback.
+    }
+  }
+
+  for (const episodeId of uniqueEpisodeIds) {
+    if (!urls.has(episodeId)) {
+      urls.set(episodeId, await buildPodcastBackendProxyPlaybackUri(episodeId));
+    }
+  }
+  return urls;
 }

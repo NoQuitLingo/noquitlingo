@@ -5118,6 +5118,102 @@
         }
       }
     },
+    "/api/podcast/episodes/playback-tokens": {
+      "post": {
+        "tags": [
+          "podcast"
+        ],
+        "summary": "Get Podcast Playback Tokens",
+        "operationId": "get_podcast_playback_tokens_api_podcast_episodes_playback_tokens_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Token"
+            }
+          },
+          {
+            "name": "access_token",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Access Token"
+            }
+          },
+          {
+            "name": "refresh_token",
+            "in": "cookie",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Refresh Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PodcastPlaybackTokenBatchRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PodcastPlaybackTokenBatchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/podcast/episode/{episode_id}/transcription-job": {
       "post": {
         "tags": [
@@ -19409,6 +19505,59 @@
           "episode_id"
         ],
         "title": "PodcastPlaybackContextUpdateRequest"
+      },
+      "PodcastPlaybackTokenBatchRequest": {
+        "properties": {
+          "episode_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 32,
+            "title": "Episode Ids"
+          }
+        },
+        "type": "object",
+        "title": "PodcastPlaybackTokenBatchRequest"
+      },
+      "PodcastPlaybackTokenBatchResponse": {
+        "properties": {
+          "tokens": {
+            "items": {
+              "$ref": "#/components/schemas/PodcastPlaybackTokenItem"
+            },
+            "type": "array",
+            "title": "Tokens"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tokens"
+        ],
+        "title": "PodcastPlaybackTokenBatchResponse"
+      },
+      "PodcastPlaybackTokenItem": {
+        "properties": {
+          "episode_id": {
+            "type": "integer",
+            "title": "Episode Id"
+          },
+          "media_token": {
+            "type": "string",
+            "title": "Media Token"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In"
+          }
+        },
+        "type": "object",
+        "required": [
+          "episode_id",
+          "media_token",
+          "expires_in"
+        ],
+        "title": "PodcastPlaybackTokenItem"
       },
       "PodcastPlaylistCreateRequest": {
         "properties": {

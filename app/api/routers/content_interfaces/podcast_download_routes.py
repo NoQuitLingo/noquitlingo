@@ -3,21 +3,23 @@
 Two-branch architecture (v2 — May 2026):
 
 1. Cache hit → serve from local ``.bin`` file (instant, full seek support).
-2. Cache miss → passthrough to upstream CDN (0ms startup) +
-   background download to disk (independent, never blocks playback).
+2. Cache miss → passthrough to upstream CDN and write the same playback stream
+   to a temporary file. If the stream starts at byte 0 and completes, promote
+   that file to the local cache.
 
-The previous v1 architecture (single prefetch connection + reader Condition
-locks) was replaced because long-running TCP connections to CDNs degrade
-over time, causing playback stalls when the prefetch slowed down."""
+The previous background warm path opened a second upstream connection for the
+same episode; cache miss playback now uses a single upstream stream."""
 
 import asyncio
 import logging
+import os
 from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.security.auth_deps import (
@@ -51,6 +53,20 @@ logger = logging.getLogger(__name__)
 _STREAM_CHUNK_BYTES = 65536
 _BIN_SUFFIX = ".bin"
 _META_SUFFIX = ".meta"
+
+
+class PodcastPlaybackTokenBatchRequest(BaseModel):
+    episode_ids: list[int] = Field(default_factory=list, max_length=32)
+
+
+class PodcastPlaybackTokenItem(BaseModel):
+    episode_id: int
+    media_token: str
+    expires_in: int
+
+
+class PodcastPlaybackTokenBatchResponse(BaseModel):
+    tokens: list[PodcastPlaybackTokenItem]
 
 
 async def get_podcast_download_user_id(
@@ -122,6 +138,11 @@ def _bin_path(episode_id: int) -> Path:
 
 def _meta_path(episode_id: int) -> Path:
     return content_paths.podcast_proxy_cache / f"{episode_id}{_BIN_SUFFIX}{_META_SUFFIX}"
+
+
+def _stream_partial_path(episode_id: int) -> Path:
+    task_id = id(asyncio.current_task())
+    return content_paths.podcast_proxy_cache / f"{episode_id}.{task_id}.stream.partial"
 
 
 def _read_meta_content_type(episode_id: int) -> str | None:
@@ -228,6 +249,44 @@ async def get_podcast_playback_token(
     }
 
 
+@router.post(
+    "/episodes/playback-tokens",
+    response_model=PodcastPlaybackTokenBatchResponse,
+)
+async def get_podcast_playback_tokens(
+    payload: PodcastPlaybackTokenBatchRequest,
+    user_id: str = Depends(get_current_user_id_with_access_or_refresh),
+    db: AsyncSession = Depends(get_db),
+):
+    seen: set[int] = set()
+    tokens: list[PodcastPlaybackTokenItem] = []
+    expires_in = settings.PODCAST_PLAYBACK_TOKEN_EXPIRE_MINUTES * 60
+
+    for raw_episode_id in payload.episode_ids:
+        episode_id = int(raw_episode_id)
+        if episode_id <= 0 or episode_id in seen:
+            continue
+        seen.add(episode_id)
+
+        audio_url = await podcast_service.get_episode_audio_url(db, episode_id)
+        if not audio_url:
+            continue
+
+        media_token, _expires_at = create_podcast_playback_token(
+            user_id=user_id,
+            episode_id=episode_id,
+        )
+        tokens.append(
+            PodcastPlaybackTokenItem(
+                episode_id=episode_id,
+                media_token=media_token,
+                expires_in=expires_in,
+            )
+        )
+
+    return PodcastPlaybackTokenBatchResponse(tokens=tokens)
+
+
 # --------------------------------------------------------------- PASSTHROUGH
 
 
@@ -245,7 +304,7 @@ async def _passthrough_response(
 
     Used when no local cache file exists (first play or cache miss).
     """
-    client_start, _ = _parse_client_range(client_range_header)
+    client_start, client_end = _parse_client_range(client_range_header)
     seek_base = client_start if client_start is not None else 0
     host = upstream_host(upstream_audio_url)
     _MAX_RECONNECT_ATTEMPTS = 5
@@ -276,6 +335,10 @@ async def _passthrough_response(
 
     total_size: int | None = None
     if first_upstream.status_code == 206:
+        if upstream_content_range:
+            match = CONTENT_RANGE_TOTAL_RE.match(upstream_content_range.strip())
+            if match and match.group(1) != "*":
+                total_size = int(match.group(1))
         if client_range_header:
             if upstream_content_range:
                 response_headers["Content-Range"] = upstream_content_range
@@ -288,99 +351,155 @@ async def _passthrough_response(
                     upstream_content_range.strip()
                 )
                 if match and match.group(1) != "*":
-                    total = match.group(1)
-                    response_headers["Content-Length"] = total
-                    total_size = int(total)
+                    response_headers["Content-Length"] = match.group(1)
     elif upstream_content_length:
         response_headers["Content-Length"] = upstream_content_length
+        if seek_base == 0:
+            try:
+                total_size = int(upstream_content_length)
+            except ValueError:
+                total_size = None
+
+    should_cache_complete_stream = seek_base == 0 and client_end is None
+    partial_path = (
+        _stream_partial_path(episode_id) if should_cache_complete_stream else None
+    )
+    bin_path = _bin_path(episode_id)
+    meta_path = _meta_path(episode_id)
+    if partial_path is not None:
+        partial_path.parent.mkdir(parents=True, exist_ok=True)
 
     async def iter_response() -> AsyncIterator[bytes]:
         current_client = first_client
         current_upstream = first_upstream
         bytes_yielded = 0
         reconnect_attempts = 0
+        cache_file = None
+        cache_complete = False
 
-        while True:
+        if partial_path is not None:
             try:
-                async for chunk in current_upstream.aiter_bytes(
-                    chunk_size=_STREAM_CHUNK_BYTES
-                ):
-                    bytes_yielded += len(chunk)
-                    yield chunk
-                # Stream ended naturally — upstream sent EOF.
-                return
-            except asyncio.CancelledError:
-                logger.info(
-                    "Podcast downstream disconnected: episode_id=%s host=%s",
-                    episode_id,
-                    host,
-                )
-                raise
-            except Exception as exc:
+                cache_file = partial_path.open("wb")
+            except OSError as exc:
                 logger.warning(
-                    "Podcast upstream dropped (reconnecting):"
-                    " episode_id=%s host=%s position=%s error=%s",
+                    "Podcast stream cache open failed: episode_id=%s error=%s",
                     episode_id,
-                    host,
-                    seek_base + bytes_yielded,
-                    type(exc).__name__,
+                    exc,
                 )
-            finally:
-                await current_upstream.aclose()
-                await current_client.aclose()
 
-            # Check if background download caught up — if so, stop
-            # passthrough and let the client reconnect to cache-hit.
-            if podcast_file_store.is_complete(episode_id):
-                logger.info(
-                    "Podcast background download complete during"
-                    " passthrough, yielding to cache: episode_id=%s",
-                    episode_id,
-                )
-                return
-
-            # Reconnect from last byte position.
-            reconnect_attempts += 1
-            if reconnect_attempts > _MAX_RECONNECT_ATTEMPTS:
-                logger.warning(
-                    "Podcast passthrough reconnect exhausted:"
-                    " episode_id=%s host=%s attempts=%s",
-                    episode_id,
-                    host,
-                    reconnect_attempts,
-                )
-                return
-
-            next_start = seek_base + bytes_yielded
-            try:
-                current_client, current_upstream = (
-                    await send_upstream_request_with_retry(
-                        method="GET",
-                        audio_url=upstream_audio_url,
-                        headers={
-                            "User-Agent": BROWSER_USER_AGENT,
-                            "Range": f"bytes={next_start}-",
-                        },
-                        episode_id=episode_id,
+        try:
+            while True:
+                try:
+                    async for chunk in current_upstream.aiter_bytes(
+                        chunk_size=_STREAM_CHUNK_BYTES
+                    ):
+                        if cache_file is not None:
+                            cache_file.write(chunk)
+                        bytes_yielded += len(chunk)
+                        yield chunk
+                    # Stream ended naturally — upstream sent EOF.
+                    cache_complete = True
+                    return
+                except asyncio.CancelledError:
+                    logger.info(
+                        "Podcast downstream disconnected: episode_id=%s host=%s",
+                        episode_id,
+                        host,
                     )
-                )
-                logger.info(
-                    "Podcast passthrough reconnected: episode_id=%s"
-                    " position=%s attempt=%s",
-                    episode_id,
-                    next_start,
-                    reconnect_attempts,
-                )
-            except Exception as exc:
-                logger.warning(
-                    "Podcast passthrough reconnect failed:"
-                    " episode_id=%s host=%s position=%s error=%s",
-                    episode_id,
-                    host,
-                    next_start,
-                    type(exc).__name__,
-                )
-                return
+                    raise
+                except Exception as exc:
+                    logger.warning(
+                        "Podcast upstream dropped (reconnecting):"
+                        " episode_id=%s host=%s position=%s error=%s",
+                        episode_id,
+                        host,
+                        seek_base + bytes_yielded,
+                        type(exc).__name__,
+                    )
+                finally:
+                    await current_upstream.aclose()
+                    await current_client.aclose()
+
+                # Check if another request completed the cache while this stream ran.
+                if podcast_file_store.is_complete(episode_id):
+                    logger.info(
+                        "Podcast cache completed during passthrough: episode_id=%s",
+                        episode_id,
+                    )
+                    return
+
+                # Reconnect from last byte position.
+                reconnect_attempts += 1
+                if reconnect_attempts > _MAX_RECONNECT_ATTEMPTS:
+                    logger.warning(
+                        "Podcast passthrough reconnect exhausted:"
+                        " episode_id=%s host=%s attempts=%s",
+                        episode_id,
+                        host,
+                        reconnect_attempts,
+                    )
+                    return
+
+                next_start = seek_base + bytes_yielded
+                try:
+                    current_client, current_upstream = (
+                        await send_upstream_request_with_retry(
+                            method="GET",
+                            audio_url=upstream_audio_url,
+                            headers={
+                                "User-Agent": BROWSER_USER_AGENT,
+                                "Range": f"bytes={next_start}-",
+                            },
+                            episode_id=episode_id,
+                        )
+                    )
+                    logger.info(
+                        "Podcast passthrough reconnected: episode_id=%s"
+                        " position=%s attempt=%s",
+                        episode_id,
+                        next_start,
+                        reconnect_attempts,
+                    )
+                except Exception as exc:
+                    logger.warning(
+                        "Podcast passthrough reconnect failed:"
+                        " episode_id=%s host=%s position=%s error=%s",
+                        episode_id,
+                        host,
+                        next_start,
+                        type(exc).__name__,
+                    )
+                    return
+        finally:
+            if cache_file is not None:
+                cache_file.close()
+
+            if partial_path is not None:
+                try:
+                    should_promote = (
+                        cache_complete
+                        and not podcast_file_store.is_complete(episode_id)
+                        and (total_size is None or bytes_yielded == total_size)
+                    )
+                    if should_promote:
+                        os.replace(partial_path, bin_path)
+                        meta_path.write_text(
+                            response_headers["Content-Type"], encoding="utf-8"
+                        )
+                        logger.info(
+                            "Podcast stream cache promoted: episode_id=%s bytes=%s",
+                            episode_id,
+                            bytes_yielded,
+                        )
+                    else:
+                        partial_path.unlink(missing_ok=True)
+                except OSError as exc:
+                    logger.warning(
+                        "Podcast stream cache promote failed: episode_id=%s error=%s",
+                        episode_id,
+                        exc,
+                    )
+                    partial_path.unlink(missing_ok=True)
 
     return StreamingResponse(
         iter_response(),
@@ -522,13 +641,11 @@ async def download_episode(
             client_range_header=client_range_header,
         )
 
-    # Branch 2: cache miss — passthrough for instant playback,
-    #           kick off background download for next time.
+    # Branch 2: cache miss — the playback stream itself warms the cache.
     logger.info(
         "Podcast cache miss (passthrough): episode_id=%s",
         episode_id,
     )
-    await podcast_file_store.need_download(episode_id, upstream_audio_url)
     return await _passthrough_response(
         episode_id=episode_id,
         upstream_audio_url=upstream_audio_url,
