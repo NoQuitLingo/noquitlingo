@@ -219,6 +219,14 @@ describe("StatsScreen", () => {
     expect(screen.queryByText("Insights")).toBeNull();
   });
 
+  it("does not render the Memory Curve card", () => {
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+
+    render(<StatsScreen />);
+
+    expect(screen.queryByText("Memory Curve")).toBeNull();
+  });
+
   it("exports Learning Trends data as a Web-compatible CSV", async () => {
     jest.mocked(apiGet).mockResolvedValue({
       daily: [

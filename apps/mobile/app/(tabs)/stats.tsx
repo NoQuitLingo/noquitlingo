@@ -21,7 +21,6 @@ import { apiGet } from "@lumoralingo/api";
 import {
   BarChart2,
   BookOpen,
-  Brain,
   Clock,
   Download,
   FileText,
@@ -42,11 +41,9 @@ import {
   CHART_COLORS,
   DailyTrendChart,
   LearningActivityHeatmap,
-  MemoryCurveChart,
   PodcastRanking,
   SectionCard,
   type DailyStudyEntry,
-  type MemoryCurveData,
   type PodcastChannelEntry,
 } from "../../src/features/performance/components/PerformanceWidgets";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
@@ -187,7 +184,7 @@ export default function StatsScreen() {
     );
   }
 
-  const { study_time, reading_stats, memory_curve } = stats;
+  const { study_time, reading_stats } = stats;
   const dayData = studyTimeDetail?.daily || [];
   const yearlyDayData = yearlyStudyDetail?.daily || [];
   const podcastChannels = studyTimeDetail?.podcast_channels || [];
@@ -434,15 +431,6 @@ export default function StatsScreen() {
           icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
         >
           <PodcastRanking channels={podcastChannels} />
-        </SectionCard>
-
-        <SectionCard
-          title="Memory Curve"
-          icon={<Brain size={16} color={CHART_COLORS.reading} />}
-        >
-          <MemoryCurveChart
-            data={memory_curve as MemoryCurveData | undefined}
-          />
         </SectionCard>
       </ScrollView>
     </SafeAreaView>

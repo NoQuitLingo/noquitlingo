@@ -18,7 +18,6 @@ import {
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
 import Card from "./cards/Card";
-import MemoryCurveChart from "./widgets/MemoryCurveChart";
 import StudyTimeChart from "./widgets/StudyTimeChart";
 import PodcastChannelRanking from "./widgets/PodcastChannelRanking";
 import StudyContributionGraph from "./widgets/StudyContributionGraph";
@@ -66,17 +65,6 @@ interface ReadingStats {
   articles_count: number;
 }
 
-interface CurvePoint {
-  day: number;
-  retention: number | null;
-}
-
-interface MemoryCurve {
-  actual: CurvePoint[];
-  ebbinghaus: CurvePoint[];
-  total_words_analyzed: number;
-}
-
 interface SentenceProfile {
   recommendation?: string;
   clear_rate?: number;
@@ -92,12 +80,11 @@ interface SentenceProfile {
 interface PerformanceData {
   study_time: StudyTimeSummary;
   reading_stats: ReadingStats;
-  memory_curve: MemoryCurve;
 }
 
 /**
  * Unified Learning Analytics Dashboard
- * Combines: Study Time, Reading Stats, Memory Curve, and Sentence Study Profile
+ * Combines: Study Time, Reading Stats, and Sentence Study Profile
  */
 const PerformanceReport = () => {
   const navigate = useNavigate();
@@ -158,7 +145,6 @@ const PerformanceReport = () => {
 
   const study_time = data?.study_time;
   const reading_stats = data?.reading_stats;
-  const memory_curve = data?.memory_curve;
 
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
@@ -380,22 +366,6 @@ const PerformanceReport = () => {
                   <PodcastChannelRanking
                     channels={studyTimeDetail?.podcast_channels || []}
                   />
-                </Card>
-              </div>
-
-              <div className="mt-4 sm:mt-6">
-                <Card title="Memory Curve" icon={Brain}>
-                  {memory_curve && memory_curve.total_words_analyzed > 0 ? (
-                    <MemoryCurveChart data={memory_curve} />
-                  ) : (
-                    <div className="py-12 text-center font-mono text-text-muted">
-                      <Brain className="mx-auto mb-4 opacity-20" size={48} />
-                      <div className="text-sm">INSUFFICIENT DATA</div>
-                      <div className="text-[10px] mt-2 tracking-wider">
-                        COMPLETE REVIEWS TO GENERATE CURVE
-                      </div>
-                    </div>
-                  )}
                 </Card>
               </div>
             </>
