@@ -1,5 +1,7 @@
 import { Radio } from "lucide-react";
 
+import { resolveListCoverImageUrl } from "../../../utils/coverResource";
+
 interface PodcastChannelEntry {
   feed_id: number;
   title: string;
@@ -61,6 +63,7 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
       </div>
 
       {channels.map((channel, index) => {
+        const imageUrl = resolveListCoverImageUrl(channel);
         const relativeSeconds = Math.max(0, channel.total_seconds) / maxSeconds;
         const barWidth = Math.max(
           Math.sqrt(relativeSeconds) * 100,
@@ -85,9 +88,9 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
                 </span>
 
                 <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border-default bg-surface-raised">
-                  {channel.image_url ? (
+                  {imageUrl ? (
                     <img
-                      src={channel.image_url}
+                      src={imageUrl}
                       alt={channel.title}
                       className="h-full w-full object-cover"
                       loading="lazy"

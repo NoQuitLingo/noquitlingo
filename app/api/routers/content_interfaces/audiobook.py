@@ -52,7 +52,7 @@ def get_audiobook_provider() -> AudiobookProvider:
 async def list_audiobooks():
     """List all available audiobooks."""
     provider = get_audiobook_provider()
-    return provider.list_audiobooks()
+    return await run_in_threadpool(provider.list_audiobooks)
 
 
 @router.get("/{book_id}")
@@ -163,7 +163,7 @@ async def upsert_audiobook_progress(
 async def get_tracks(book_id: str):
     """Get list of tracks for an audiobook."""
     provider = get_audiobook_provider()
-    tracks = provider.get_tracks(book_id)
+    tracks = await run_in_threadpool(provider.get_tracks, book_id)
     if not tracks:
         raise HTTPException(404, f"Audiobook not found: {book_id}")
     return tracks
@@ -173,7 +173,7 @@ async def get_tracks(book_id: str):
 async def get_audio(book_id: str, track: int = Query(0, ge=0)):
     """Stream the audio file for a specific track."""
     provider = get_audiobook_provider()
-    result = provider.get_audio_file(book_id, track)
+    result = await run_in_threadpool(provider.get_audio_file, book_id, track)
 
     if not result:
         raise HTTPException(404, f"Audio not found: {book_id}")
@@ -191,7 +191,7 @@ async def get_audio(book_id: str, track: int = Query(0, ge=0)):
 async def get_cover(book_id: str):
     """Serve local audiobook cover image if available."""
     provider = get_audiobook_provider()
-    result = provider.get_cover_file(book_id)
+    result = await run_in_threadpool(provider.get_cover_file, book_id)
 
     if not result:
         raise HTTPException(404, f"Cover not found: {book_id}")
@@ -208,13 +208,14 @@ async def get_cover(book_id: str):
 async def head_audio(book_id: str, track: int = Query(0, ge=0)):
     """HEAD request for audio file (for range request support)."""
     provider = get_audiobook_provider()
-    result = provider.get_audio_file(book_id, track)
+    result = await run_in_threadpool(provider.get_audio_file, book_id, track)
 
     if not result:
         raise HTTPException(404, f"Audio not found: {book_id}")
 
     audio_path, mime_type = result
-    file_size = audio_path.stat().st_size
+    file_stat = await run_in_threadpool(audio_path.stat)
+    file_size = file_stat.st_size
 
     return FileResponse(
         audio_path,
@@ -324,7 +325,7 @@ async def transcribe_audiobook(
     provider = get_audiobook_provider()
 
     # Get audio file path
-    result = provider.get_audio_file(book_id, track)
+    result = await run_in_threadpool(provider.get_audio_file, book_id, track)
     if not result:
         raise HTTPException(404, f"Audio track {track} not found for book: {book_id}")
 
@@ -337,7 +338,8 @@ async def transcribe_audiobook(
     # Check if subtitle already exists
     should_force = req.force if req else False
 
-    if subtitle_path.exists() and not should_force:
+    subtitle_exists = await run_in_threadpool(subtitle_path.exists)
+    if subtitle_exists and not should_force:
         raise HTTPException(
             status_code=409,
             detail="Subtitle file already exists. Use force=true to overwrite.",

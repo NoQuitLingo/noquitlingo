@@ -140,7 +140,7 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 - Mobile Reading rendering is native-first under `apps/mobile/src/features/reading/native/`; do not reintroduce the old WebView reading path.
 - Reading/Sentence Study list entry stays shared in `apps/mobile/src/components/UnifiedArticleListMobile.tsx`.
 - Mobile audio playback and recording should use `expo-audio`; do not reintroduce `expo-av`. Guardrail: `apps/mobile/src/utils/noExpoAvDependency.test.ts`.
-- Expo SDK 54 pins native `react-native-worklets@0.5.1`; keep JS `react-native-worklets` aligned unless the native shell/SDK upgrades in sync.
+- Expo SDK 55 pins native `react-native-worklets@0.7.4`; keep JS `react-native-worklets` aligned unless the native shell/SDK upgrades in sync.
 - Mobile parity card shells must keep critical visuals in RN `StyleSheet` with explicit `rgba(...)`; NativeWind foundation alpha backgrounds are banned.
 - Mobile Live CC belongs only to normal Podcast playback; Intensive Listening is transcript-backed. For Android Media3 automation, see `docs/playbooks/mobile-podcast-android-media3-automation.md`.
 

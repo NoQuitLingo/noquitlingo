@@ -4,6 +4,7 @@ import logging
 from typing import AsyncGenerator, Optional, Dict, Any
 
 from app.config import settings
+from app.services.core.llm import llm_service
 
 from fastapi.concurrency import run_in_threadpool
 from starlette.concurrency import iterate_in_threadpool
@@ -121,12 +122,7 @@ class GoogleProvider(VoiceProvider):
 
     def __init__(self):
         self.api_key = settings.GEMINI_API_KEY
-        self.client = None
-        if self.api_key and genai:
-            # v1beta required for Live API with stable models
-            self.client = genai.Client(
-                api_key=self.api_key, http_options={"api_version": "v1beta"}
-            )
+        self.client = llm_service.get_voice_client() if self.api_key and genai else None
 
     def get_config(self) -> Dict[str, Any]:
         return {
@@ -212,7 +208,8 @@ class GoogleProvider(VoiceProvider):
             data=audio_data, mime_type="audio/webm"
         )  # Assuming webm from frontend
 
-        response = self.client.models.generate_content(
+        response = await run_in_threadpool(
+            self.client.models.generate_content,
             model=model,
             contents=[
                 encoded_audio,

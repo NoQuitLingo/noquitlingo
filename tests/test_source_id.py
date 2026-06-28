@@ -1,6 +1,7 @@
 from app.services.core.source_id import (
     get_source_type,
     parse_epub_source_id,
+    parse_podcast_episode_source_id,
     parse_strict_source_id,
     parse_source_id,
 )
@@ -77,6 +78,17 @@ def test_parse_epub_source_id_only_accepts_epub_and_valid_shape():
 
 def test_parse_epub_source_id_accepts_v2_logical_unit_item_ids():
     assert parse_epub_source_id("epub:stable-book@u2:4") == ("stable-book", 4)
+
+
+def test_parse_podcast_episode_source_id_accepts_legacy_and_canonical_shapes():
+    assert parse_podcast_episode_source_id("20599") == 20599
+    assert parse_podcast_episode_source_id("podcast:20599") == 20599
+    assert parse_podcast_episode_source_id("podcast:20599:79") == 20599
+
+
+def test_parse_podcast_episode_source_id_rejects_other_sources():
+    assert parse_podcast_episode_source_id("epub:20599:79") is None
+    assert parse_podcast_episode_source_id("podcast:not-a-number:79") is None
 
 
 def test_get_source_type_extracts_prefixed_source_type():

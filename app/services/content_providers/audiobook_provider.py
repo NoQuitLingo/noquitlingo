@@ -25,6 +25,7 @@ import logging
 from pathlib import Path
 from typing import List, Optional, Any, Tuple, Dict
 import mutagen
+from fastapi.concurrency import run_in_threadpool
 from mutagen.mp4 import MP4, MP4StreamInfoError
 
 from app.models.content.content_schemas import (
@@ -388,6 +389,9 @@ class AudiobookProvider(BaseContentProvider):
         **kwargs: Any,
     ) -> ContentBundle:
         """Fetch audiobook content for a specific track."""
+        return await run_in_threadpool(self._fetch_sync, **kwargs)
+
+    def _fetch_sync(self, **kwargs: Any) -> ContentBundle:
         book_id = kwargs.get("book_id")
         track_index = kwargs.get("track_index", 0)
 

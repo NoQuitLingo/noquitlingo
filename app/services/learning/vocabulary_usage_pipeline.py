@@ -13,22 +13,15 @@ from app.models.orm import (
 )
 from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
 from app.services.content.subscription import source_title_service
-from app.services.core.source_id import get_source_type, parse_source_id
+from app.services.core.source_id import (
+    get_source_type,
+    parse_podcast_episode_source_id,
+    parse_source_id,
+)
 
 
 def extract_podcast_episode_id(source_id: Optional[str]) -> Optional[int]:
-    if not source_id:
-        return None
-    candidate = source_id.strip()
-    if not candidate:
-        return None
-
-    if candidate.startswith("podcast:"):
-        candidate = candidate.split(":", 1)[1]
-
-    if candidate.isdigit():
-        return int(candidate)
-    return None
+    return parse_podcast_episode_source_id(source_id)
 
 
 def derive_source_title(source_type: str, source_id: Optional[str]) -> Optional[str]:

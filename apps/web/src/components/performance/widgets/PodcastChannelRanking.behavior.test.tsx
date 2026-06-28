@@ -72,4 +72,24 @@ describe("PodcastChannelRanking", () => {
       "3%",
     ]);
   });
+
+  it("resolves backend-relative channel artwork before rendering img src", () => {
+    render(
+      <PodcastChannelRanking
+        channels={[
+          {
+            feed_id: 9,
+            title: "Relative Artwork",
+            image_url: "/api/podcast/feed/9/image",
+            total_seconds: 60,
+            total_minutes: 1,
+          },
+        ]}
+      />,
+    );
+
+    const image = screen.getByRole("img", { name: "Relative Artwork" });
+    expect(image).not.toHaveAttribute("src", "/api/podcast/feed/9/image");
+    expect(image.getAttribute("src")).toContain("/api/podcast/feed/9/image");
+  });
 });

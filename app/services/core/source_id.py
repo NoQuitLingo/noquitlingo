@@ -70,3 +70,21 @@ def parse_epub_source_id(source_id: str) -> Optional[tuple[str, int]]:
     if item_id.endswith("@u2"):
         item_id = item_id[: -len("@u2")]
     return item_id, parsed.unit_index
+
+
+def parse_podcast_episode_source_id(source_id: Optional[str]) -> Optional[int]:
+    candidate = (source_id or "").strip()
+    if not candidate:
+        return None
+
+    parsed = parse_source_id(candidate)
+    if parsed:
+        if parsed.source_type != "podcast":
+            return None
+        candidate = parsed.item_id
+    elif candidate.startswith("podcast:"):
+        candidate = candidate.split(":", 1)[1]
+
+    if candidate.isdigit():
+        return int(candidate)
+    return None

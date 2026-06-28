@@ -8,22 +8,12 @@ from app.models.orm import VocabLearningLog
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.learning.vocabulary_schemas import VocabularyContext
 from app.services.content.subscription import source_title_service
+from app.services.core.source_id import parse_podcast_episode_source_id
 from app.services.learning import vocabulary_usage_pipeline
 
 
 def _extract_podcast_episode_id(source_id: Optional[str]) -> Optional[int]:
-    if not source_id:
-        return None
-    candidate = source_id.strip()
-    if not candidate:
-        return None
-
-    if candidate.startswith("podcast:"):
-        candidate = candidate.split(":", 1)[1]
-
-    if candidate.isdigit():
-        return int(candidate)
-    return None
+    return parse_podcast_episode_source_id(source_id)
 
 
 async def _build_source_title_maps(
