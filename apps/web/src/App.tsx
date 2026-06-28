@@ -5,7 +5,7 @@ import {
   Navigate,
   useLocation,
 } from "react-router-dom";
-import { lazy, Suspense, useEffect, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
 import { GlobalProvider } from "./context/GlobalContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -51,6 +51,8 @@ const WeakPointsView = lazy(() => import("./views/WeakPointsView"));
 import { PodcastProvider } from "./context/PodcastContext";
 
 import PlayerBar from "./components/podcast/PlayerBar";
+import { buildRouteLearningContextSurface } from "./learningContext/buildRouteLearningContextSurface";
+import { useLearningContextSource } from "./utils/learningContext";
 const PodcastLibraryView = lazy(
   () => import("./views/podcast/PodcastLibraryView"),
 );
@@ -496,12 +498,38 @@ function AppRoutes() {
   );
 }
 
+function RouteLearningContextBridge() {
+  const location = useLocation();
+  const surface = useMemo(
+    () =>
+      buildRouteLearningContextSurface({
+        pathname: location.pathname,
+        search: location.search,
+      }),
+    [location.pathname, location.search],
+  );
+  const signature = useMemo(
+    () => `${location.pathname}:${location.search}`,
+    [location.pathname, location.search],
+  );
+
+  useLearningContextSource("web:route", {
+    surface,
+    role: "ambient",
+    attention: "visible",
+    signature,
+  });
+
+  return null;
+}
+
 function App() {
   return (
     <AuthProvider>
       <GlobalProvider>
         <PodcastProvider>
           <BrowserRouter>
+            <RouteLearningContextBridge />
             <AppRoutes />
             <PlayerBar />
           </BrowserRouter>

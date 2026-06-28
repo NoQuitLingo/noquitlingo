@@ -16,6 +16,7 @@ export * from "./utils/visualReadingState";
 export * from "./utils/podcastTranscriptStatus";
 export * from "./utils/dictionaryDisplay";
 export * from "./utils/dictionarySourceSelection";
+export * from "./learningContext";
 
 // Platform adapter
 export * from "./platform";

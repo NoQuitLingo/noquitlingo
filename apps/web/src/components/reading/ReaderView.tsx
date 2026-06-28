@@ -115,6 +115,7 @@ interface ReaderViewProps {
   ) => void;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
   onSweep: () => void;
+  onVisibleSentenceRangeChange?: (range: SentenceRange | null) => void;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
   customWordbookBanner?: string | null;
   onDismissCustomWordbookBanner?: () => void;
@@ -149,6 +150,7 @@ const ReaderView = ({
   onNavigateToSource,
   onImageClick,
   onSweep,
+  onVisibleSentenceRangeChange,
   trackerRef,
   customWordbookBanner,
   onDismissCustomWordbookBanner,
@@ -458,15 +460,17 @@ const ReaderView = ({
   const handleVisibleSentenceRangeChange = useCallback(
     (range: SentenceRange | null) => {
       setVisibleSentenceRange(range);
+      onVisibleSentenceRangeChange?.(range);
       setShowBackToTop(Boolean(range && range.start > 3));
     },
-    [],
+    [onVisibleSentenceRangeChange],
   );
 
   useEffect(() => {
     setVisibleSentenceRange(null);
+    onVisibleSentenceRangeChange?.(null);
     setShowBackToTop(false);
-  }, [article.id]);
+  }, [article.id, onVisibleSentenceRangeChange]);
 
   const publishFallbackTopSentenceAnchor = useCallback(() => {
     if (useVirtualRenderer) {

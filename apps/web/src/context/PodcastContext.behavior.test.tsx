@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@lumoralingo/shared", () => ({
   notifyContentProgressChanged: mocks.notifyContentProgressChanged,
+  useLearningContextSource: vi.fn(),
 }));
 
 vi.mock("./GlobalContext", () => ({

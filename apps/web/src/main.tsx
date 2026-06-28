@@ -9,6 +9,7 @@ import LogErrorBoundary from "./components/LogErrorBoundary";
 import { initializeRenderers } from "./components/content";
 import { initAnalyticsTracker } from "./utils/analyticsTracker";
 import { initializeAuthBaseUrlFromStorage, initializeMobilePdfAuthFromStorage } from "./api/auth";
+import { installLearningContextProbeForE2E } from "./test/installLearningContextProbe";
 
 // Initialize logging bridge for development
 if (import.meta.env.DEV) {
@@ -29,6 +30,8 @@ if (isMobilePdfRoute) {
 
 // Initialize analytics tracker
 initAnalyticsTracker();
+
+installLearningContextProbeForE2E();
 
 const rootElement = document.getElementById("root");
 

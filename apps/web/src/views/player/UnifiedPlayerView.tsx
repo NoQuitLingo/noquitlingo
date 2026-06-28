@@ -20,6 +20,7 @@ import { saveAudiobookProgress } from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useAudioPlayer, useCollocationLoader } from "@lumoralingo/shared";
+import type { LookupSelectionContext } from "@lumoralingo/shared";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { filterCollocationsByLevel } from "../../components/content/shared/collocationDifficulty";
 import {
@@ -85,6 +86,11 @@ import {
 import { buildUnclearMarkPlaybackRequest } from "./studyBasketPlayback";
 import { resolveAdjacentSentenceContext } from "./playerSentenceContext";
 import { useUnifiedPlayerBundle } from "./useUnifiedPlayerBundle";
+import { buildMediaLearningContextSurface } from "../../learningContext/buildMediaLearningContextSurface";
+import {
+  emitLearningContextEvent,
+  useLearningContextSource,
+} from "../../utils/learningContext";
 
 interface AudioSegment {
   index: number;
@@ -214,6 +220,8 @@ export default function UnifiedPlayerView() {
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
   );
+  const [learningContextSelectedLookup, setLearningContextSelectedLookup] =
+    useState<LookupSelectionContext | undefined>(undefined);
   const {
     state: { settings },
     actions: { updateSetting },
@@ -624,6 +632,110 @@ export default function UnifiedPlayerView() {
     markPodcastInteraction,
   ]);
 
+  const roundedLearningContextPositionSec = Math.floor(
+    Math.max(0, Number(audioState.currentTime || 0)),
+  );
+  const mediaLearningContextSurface = useMemo(
+    () =>
+      buildMediaLearningContextSurface({
+        sourceType,
+        contentId,
+        content: bundle,
+        playback: {
+          isPlaying: audioState.isPlaying,
+          positionSec: roundedLearningContextPositionSec,
+          durationSec: Math.max(0, Number(audioState.duration || 0)),
+          playbackRate: audioState.playbackRate,
+        },
+        activeSegmentIndex: audioState.activeSegmentIndex,
+        segments: subtitleSyncedSegments,
+        transcriptVisibleRange,
+        subtitleOffsetSeconds,
+        intensiveListening: {
+          enabled: sourceType === "podcast",
+          focusedSegmentIndex:
+            audioState.activeSegmentIndex >= 0
+              ? audioState.activeSegmentIndex
+              : undefined,
+          loopMode: audioState.loopMode !== "off",
+        },
+        selectedLookup: learningContextSelectedLookup,
+        studyBasket: {
+          count:
+            lookupItems.length + bookmarkedSentences.length + unclearMarks.length,
+          recentItems: lookupItems.slice(0, 5).map((item) => ({
+            id: item.key,
+            term: item.text,
+            sentenceIndex: item.sentenceIndex,
+          })),
+        },
+      }),
+    [
+      audioState.activeSegmentIndex,
+      audioState.duration,
+      audioState.isPlaying,
+      audioState.loopMode,
+      audioState.playbackRate,
+      bookmarkedSentences.length,
+      bundle,
+      contentId,
+      learningContextSelectedLookup,
+      lookupItems,
+      roundedLearningContextPositionSec,
+      sourceType,
+      subtitleOffsetSeconds,
+      subtitleSyncedSegments,
+      transcriptVisibleRange,
+      unclearMarks.length,
+    ],
+  );
+  const mediaLearningContextSignature = useMemo(
+    () =>
+      [
+        sourceType || "",
+        contentId || "",
+        audioState.activeSegmentIndex,
+        roundedLearningContextPositionSec,
+        audioState.isPlaying ? "playing" : "paused",
+        audioState.playbackRate,
+        transcriptVisibleRange?.start ?? "",
+        transcriptVisibleRange?.end ?? "",
+        learningContextSelectedLookup?.term || "",
+        lookupItems.length,
+        bookmarkedSentences.length,
+        unclearMarks.length,
+      ].join(":"),
+    [
+      audioState.activeSegmentIndex,
+      audioState.isPlaying,
+      audioState.playbackRate,
+      bookmarkedSentences.length,
+      contentId,
+      learningContextSelectedLookup?.term,
+      lookupItems.length,
+      roundedLearningContextPositionSec,
+      sourceType,
+      transcriptVisibleRange,
+      unclearMarks.length,
+    ],
+  );
+
+  useLearningContextSource(
+    "web:unified-player",
+    mediaLearningContextSurface
+      ? {
+          surface: mediaLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: mediaLearningContextSignature,
+        }
+      : null,
+  );
+
+  useEffect(() => {
+    setLearningContextSelectedLookup(undefined);
+  }, [sourceType, contentId]);
+
   const handleToggleSentenceBookmark = useCallback(
     (segment: AudioSegment) => {
       markPodcastInteraction();
@@ -636,12 +748,33 @@ export default function UnifiedPlayerView() {
         sentenceIndex: segment.index,
         sourceId: buildSourceId(segment.index),
       });
+      emitLearningContextEvent({
+        signature: "media.bookmark_sentence.v1",
+        module: "media",
+        sourceType: sourceType === "podcast" ? "podcast" : "audiobook",
+        contentId: String(contentId || bundle?.id || ""),
+        contentTitle: bundle?.title,
+        range: {
+          kind: "timestamp",
+          start: Math.round(segment.startTime || 0),
+          end: Math.round(segment.endTime || segment.startTime || 0),
+        },
+        attributes: {
+          sentenceIndex: segment.index,
+          sentence,
+          sourceId: buildSourceId(segment.index),
+        },
+      });
     },
     [
+      bundle?.id,
+      bundle?.title,
       buildSourceId,
+      contentId,
       getSentenceKey,
       getSentenceText,
       markPodcastInteraction,
+      sourceType,
       toggleSentenceBookmark,
     ],
   );
@@ -760,8 +893,36 @@ export default function UnifiedPlayerView() {
         sentenceIndex,
         sentence,
       );
+      const lookupContext: LookupSelectionContext = {
+        term: cleanWord,
+        keyWord: normalizePlayerLookupKeyWord(keyWord),
+        sentenceIndex,
+        sentenceText: sentence,
+        sourceId,
+        createdAt: new Date().toISOString(),
+      };
 
       setExtraContext(adjacentContext);
+      setLearningContextSelectedLookup(lookupContext);
+      emitLearningContextEvent({
+        signature: "media.lookup.v1",
+        module: "media",
+        sourceType: sourceType === "podcast" ? "podcast" : "audiobook",
+        contentId: String(contentId || bundle?.id || ""),
+        contentTitle: bundle?.title,
+        range: {
+          kind: "timestamp",
+          start: Math.round(activeSegment?.startTime || audioState.currentTime || 0),
+          end: Math.round(activeSegment?.endTime || audioState.currentTime || 0),
+        },
+        term: cleanWord,
+        attributes: {
+          keyWord: normalizePlayerLookupKeyWord(keyWord),
+          sentence,
+          sentenceIndex,
+          sourceId,
+        },
+      });
       trackLookup({
         word: cleanWord,
         sentence,
@@ -784,6 +945,10 @@ export default function UnifiedPlayerView() {
       sourceType,
       segments,
       audioState.activeSegmentIndex,
+      audioState.currentTime,
+      bundle?.id,
+      bundle?.title,
+      contentId,
       globalStudyWordSet,
       globalStudyPhraseSet,
       buildSourceId,
@@ -853,7 +1018,14 @@ export default function UnifiedPlayerView() {
         addToast("Failed to sync status to server", "error");
       }
     },
-    [addToast, closeInspector, markPodcastInteraction, removeLookupItem],
+    [
+      addToast,
+      closeInspector,
+      markPodcastInteraction,
+      removeLookupItem,
+      setGlobalStudyPhraseSet,
+      setGlobalStudyWordSet,
+    ],
   );
 
   const seekPrevSentence = useCallback(() => {
@@ -1140,6 +1312,25 @@ export default function UnifiedPlayerView() {
       endTime: replayWindow.endTime,
       autoReplayCountUsed: unclearAutoReplayCount,
     });
+    emitLearningContextEvent({
+      signature: "media.unclear_mark.v1",
+      module: "media",
+      sourceType: "podcast",
+      contentId: String(contentId || bundle?.id || ""),
+      contentTitle: bundle?.title,
+      range: {
+        kind: "timestamp",
+        start: Math.round(replayWindow.startTime),
+        end: Math.round(replayWindow.endTime),
+      },
+      attributes: {
+        sentenceIndex: segment.index,
+        sentence,
+        sourceId: buildSourceId(segment.index),
+        markedAtTime: markAnchorTime,
+        autoReplayCountUsed: unclearAutoReplayCount,
+      },
+    });
 
     if (unclearAutoReplayCount <= 0) {
       cancelFocusReplayFlow();
@@ -1191,6 +1382,9 @@ export default function UnifiedPlayerView() {
     subtitleSyncedSegments,
     audioState.currentTime,
     addToast,
+    bundle?.id,
+    bundle?.title,
+    contentId,
     getSentenceText,
     trackUnclearMark,
     buildSourceId,

@@ -13,6 +13,7 @@ import {
   useRef,
   useCallback,
   useEffect,
+  useMemo,
 } from "react";
 import { useGlobalState } from "./GlobalContext";
 import * as podcastApi from "../api/podcast";
@@ -56,6 +57,8 @@ import {
 import { applyTemporaryPageIcons } from "../utils/pageIcon";
 import { useAuth } from "./AuthContext";
 import { resolveListCoverImageUrl } from "../utils/coverResource";
+import { buildGlobalMediaLearningContextSurface } from "../learningContext/buildGlobalMediaLearningContextSurface";
+import { useLearningContextSource } from "../utils/learningContext";
 
 interface PodcastEpisode {
   id: number;
@@ -183,6 +186,63 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   );
   const [liveCaptions, setLiveCaptions] = useState(
     createInitialLiveCaptionState,
+  );
+  const roundedLearningContextPositionSec = Math.floor(
+    Math.max(0, Number(currentTime || 0)),
+  );
+  const globalMediaLearningContextSurface = useMemo(
+    () =>
+      buildGlobalMediaLearningContextSurface({
+        currentEpisode,
+        currentFeed,
+        playback: {
+          isPlaying,
+          positionSec: roundedLearningContextPositionSec,
+          durationSec: Math.max(0, Number(duration || 0)),
+          playbackRate,
+        },
+        liveCaptions,
+      }),
+    [
+      currentEpisode,
+      currentFeed,
+      duration,
+      isPlaying,
+      liveCaptions,
+      playbackRate,
+      roundedLearningContextPositionSec,
+    ],
+  );
+  const globalMediaLearningContextSignature = useMemo(
+    () =>
+      [
+        currentEpisode?.id ?? "",
+        isPlaying ? "playing" : "paused",
+        roundedLearningContextPositionSec,
+        playbackRate,
+        liveCaptions.partialText,
+        liveCaptions.recentSegments.join("|"),
+      ].join(":"),
+    [
+      currentEpisode?.id,
+      isPlaying,
+      liveCaptions.partialText,
+      liveCaptions.recentSegments,
+      playbackRate,
+      roundedLearningContextPositionSec,
+    ],
+  );
+
+  useLearningContextSource(
+    "web:podcast-provider",
+    globalMediaLearningContextSurface
+      ? {
+          surface: globalMediaLearningContextSurface,
+          role: "companion",
+          attention: isPlaying ? "background" : "stale",
+          signature: globalMediaLearningContextSignature,
+        }
+      : null,
   );
   const realtimeCaptionControllerRef =
     useRef<PodcastRealtimeCaptionController | null>(null);

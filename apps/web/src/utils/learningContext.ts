@@ -1,3 +1,19 @@
+export {
+  clearLearningContextForTest,
+  getLearningContextDebugStatsForTestOrDev,
+  getLearningContextSnapshot,
+  removeLearningContextSource,
+  serializeLearningContextForAI,
+  subscribeLearningContext,
+  upsertLearningContextSource,
+  useLearningContextSnapshot,
+  useLearningContextSource,
+} from "@lumoralingo/shared";
+import {
+  clearLearningContextForTest,
+  emitLearningContextEvent as emitStructuredLearningContextEvent,
+} from "@lumoralingo/shared";
+
 export type LearningContextRangeKind = "sentence" | "page" | "timestamp";
 
 export interface LearningContextRange {
@@ -116,6 +132,23 @@ export function emitLearningContextEvent(
   currentEntry = entry;
   recentEntries = [entry, ...recentEntries].slice(0, MAX_RECENT_CONTEXT_ENTRIES);
 
+  emitStructuredLearningContextEvent({
+    type: normalizedEvent.signature,
+    surfaceId: getStructuredSurfaceId(normalizedEvent),
+    resource: getStructuredResource(normalizedEvent),
+    payload: {
+      module: normalizedEvent.module,
+      sourceType: normalizedEvent.sourceType,
+      contentId: normalizedEvent.contentId,
+      contentTitle: normalizedEvent.contentTitle,
+      range: normalizedEvent.range,
+      durationMs: normalizedEvent.durationMs,
+      term: normalizedEvent.term,
+      attributes: normalizedEvent.attributes,
+    },
+    createdAt: occurredAt,
+  });
+
   console.info(entry.message, normalizedEvent);
   for (const listener of Array.from(listeners)) {
     listener(entry);
@@ -135,4 +168,37 @@ export function clearLearningContext(): void {
   currentEntry = null;
   recentEntries = [];
   listeners.clear();
+  clearLearningContextForTest();
+}
+
+function getStructuredSurfaceId(event: LearningContextEvent): string | undefined {
+  if (event.signature.startsWith("reading.")) return "web:reading-mode";
+  if (event.signature.startsWith("media.")) return "web:unified-player";
+  if (event.signature.startsWith("podcast.")) return "web:podcast-provider";
+  return undefined;
+}
+
+function getStructuredResource(event: LearningContextEvent) {
+  const contentId = event.contentId?.trim();
+  if (!contentId) return undefined;
+
+  if (event.sourceType === "podcast") {
+    return {
+      type: "podcast_episode",
+      id: contentId,
+      title: event.contentTitle,
+    };
+  }
+  if (event.sourceType === "audiobook") {
+    return {
+      type: "audiobook_chapter",
+      id: contentId,
+      title: event.contentTitle,
+    };
+  }
+  return {
+    type: "article",
+    id: contentId,
+    title: event.contentTitle,
+  };
 }

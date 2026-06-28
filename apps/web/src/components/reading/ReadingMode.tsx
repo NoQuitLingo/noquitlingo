@@ -24,6 +24,7 @@ import type {
   UnclearSentenceInfo,
   SourceType,
 } from "../content/types";
+import type { LookupSelectionContext } from "@lumoralingo/shared";
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
 import { apiGet, apiPut } from "../../api/auth";
@@ -73,6 +74,11 @@ import {
   removeReadingReviewSignal,
   type ReadingReviewSignalMap,
 } from "./readingReviewSignals";
+import { buildReadingLearningContextSurface } from "../../learningContext/buildReadingLearningContextSurface";
+import {
+  emitLearningContextEvent,
+  useLearningContextSource,
+} from "../../utils/learningContext";
 
 import { useToast } from "../ui";
 
@@ -456,6 +462,10 @@ const ReadingMode = () => {
 
   // Progressive loading
   const [visibleCount, setVisibleCount] = useState<number>(BATCH_SIZE);
+  const [learningContextVisibleRange, setLearningContextVisibleRange] =
+    useState<{ start: number; end: number } | null>(null);
+  const [learningContextSelectedLookup, setLearningContextSelectedLookup] =
+    useState<LookupSelectionContext | undefined>(undefined);
 
   // Audio
   const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
@@ -486,6 +496,65 @@ const ReadingMode = () => {
     [reviewSignals],
   );
   const selectedArticleId = getReadingReviewSessionArticleId(selectedArticle);
+  const readingLearningContextSurface = useMemo(
+    () =>
+      buildReadingLearningContextSurface({
+        article: selectedArticle,
+        visibleRange: learningContextVisibleRange,
+        selectedLookup: learningContextSelectedLookup,
+        recentLookups: orderedLookupItems.slice(0, 5).map((item) => ({
+          term: item.text,
+          sentenceIndex: item.sentenceIndex,
+          sentenceText: item.sentence,
+          sourceId: item.sourceId,
+          createdAt: item.createdAt,
+        })),
+        mode: isContentReviewMode ? "review" : "article",
+      }),
+    [
+      isContentReviewMode,
+      learningContextSelectedLookup,
+      learningContextVisibleRange,
+      orderedLookupItems,
+      selectedArticle,
+    ],
+  );
+  const readingLearningContextSignature = useMemo(
+    () =>
+      [
+        selectedArticle?.id || "",
+        learningContextVisibleRange?.start ?? "",
+        learningContextVisibleRange?.end ?? "",
+        learningContextSelectedLookup?.term || "",
+        learningContextSelectedLookup?.sentenceIndex ?? "",
+        orderedLookupItems.length,
+        isContentReviewMode ? "review" : "article",
+      ].join(":"),
+    [
+      isContentReviewMode,
+      learningContextSelectedLookup,
+      learningContextVisibleRange,
+      orderedLookupItems.length,
+      selectedArticle?.id,
+    ],
+  );
+
+  useLearningContextSource(
+    "web:reading-mode",
+    readingLearningContextSurface
+      ? {
+          surface: readingLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: readingLearningContextSignature,
+        }
+      : null,
+  );
+
+  useEffect(() => {
+    setLearningContextVisibleRange(null);
+    setLearningContextSelectedLookup(undefined);
+  }, [selectedArticle?.id]);
 
   const customWordbookBanner =
     customWordbookBannerDismissed ||
@@ -1340,14 +1409,44 @@ const ReadingMode = () => {
 
   const handleWordClick = useCallback(
     (word: string, sentence: string, keyWord?: string) => {
+      const normalizedLookupText = word.toLowerCase().trim();
+      const sourceId = (selectedArticle?.id || "").trim();
+      const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
+
+      if (normalizedLookupText && sourceId) {
+        const lookupContext: LookupSelectionContext = {
+          term: normalizedLookupText,
+          keyWord,
+          sentenceIndex,
+          sentenceText: sentence,
+          sourceId,
+          createdAt: new Date().toISOString(),
+        };
+        setLearningContextSelectedLookup(lookupContext);
+        emitLearningContextEvent({
+          signature: "reading.lookup.v1",
+          module: "reading",
+          sourceType: selectedArticle?.source_type || "epub",
+          contentId: sourceId,
+          contentTitle: selectedArticle?.title,
+          range: {
+            kind: "sentence",
+            start: sentenceIndex,
+          },
+          term: normalizedLookupText,
+          attributes: {
+            keyWord,
+            sentence,
+          },
+        });
+      }
+
       if (effectiveMarkerModeEnabled) {
-        const normalizedText = word.toLowerCase().trim();
-        const sourceId = (selectedArticle?.id || "").trim();
+        const normalizedText = normalizedLookupText;
         if (!normalizedText || !sourceId) {
           return;
         }
 
-        const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
         const fallbackKey = `${sourceId}:${sentenceIndex}:${normalizedText}`;
         const optimisticKey = `temp:${fallbackKey}:${Date.now()}`;
 
@@ -1944,6 +2043,7 @@ const ReadingMode = () => {
         highlightedWordCount={selectedArticle.highlightSet?.size || 0}
         selectedWord={selectedWord}
         onWordClick={handleWordClick}
+        onVisibleSentenceRangeChange={setLearningContextVisibleRange}
         markerModeEnabled={effectiveMarkerModeEnabled}
         setMarkerModeEnabled={
           isContentReviewMode ? () => {} : setMarkerModeEnabled

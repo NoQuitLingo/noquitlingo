@@ -1,0 +1,985 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+const smokeUser = {
+  id: "learning-context-user",
+  email: "context@example.com",
+  username: "context",
+  role: "user",
+  is_active: true,
+  created_at: "2026-06-28T00:00:00.000Z",
+};
+
+const readingSourceId = "epub:context-demo:0";
+const readingFirstSentence =
+  "The learner noticed a subtle phrase in the paragraph.";
+const readingSecondSentence =
+  "That phrase became useful context for review.";
+
+const podcastEpisodeId = "42";
+const globalPodcastEpisodeId = "99";
+const audiobookId = "context-audiobook";
+const podcastSegments = [
+  {
+    type: "audio_segment",
+    text: "Context audio opens with a useful sentence.",
+    sentences: ["Context audio opens with a useful sentence."],
+    start_time: 0,
+    end_time: 4,
+  },
+  {
+    type: "audio_segment",
+    text: "The transcript keeps nearby material available.",
+    sentences: ["The transcript keeps nearby material available."],
+    start_time: 4,
+    end_time: 8,
+  },
+  {
+    type: "audio_segment",
+    text: "A later line should remain bounded in the payload.",
+    sentences: ["A later line should remain bounded in the payload."],
+    start_time: 8,
+    end_time: 12,
+  },
+];
+const audiobookSegments = [
+  {
+    type: "audio_segment",
+    text: "Audiobook context begins with a timeline sentence.",
+    sentences: ["Audiobook context begins with a timeline sentence."],
+    start_time: 0,
+    end_time: 5,
+  },
+  {
+    type: "audio_segment",
+    text: "A second chapter line remains nearby.",
+    sentences: ["A second chapter line remains nearby."],
+    start_time: 5,
+    end_time: 11,
+  },
+];
+
+async function fulfillJson(route: Route, json: unknown) {
+  await route.fulfill({ json });
+}
+
+async function fulfillSse(route: Route) {
+  await route.fulfill({
+    status: 200,
+    contentType: "text/event-stream",
+    body:
+      'data: {"type":"chunk","content":"Short explanation."}\n\n' +
+      'data: {"type":"done"}\n\n',
+  });
+}
+
+async function installAuth(page: Page) {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("access_token", "learning-context-token");
+    window.localStorage.setItem(
+      "token_expiry",
+      String(Date.now() + 60 * 60 * 1000),
+    );
+  });
+}
+
+async function installDeterministicAudio(page: Page) {
+  await page.addInitScript(() => {
+    class FakeAudio extends EventTarget {
+      preload = "";
+      currentTime = 0;
+      duration = 120;
+      playbackRate = 1;
+      paused = true;
+      ended = false;
+      privateSrc = "";
+
+      constructor(src?: string) {
+        super();
+        if (src) this.src = src;
+      }
+
+      get src() {
+        return this.privateSrc;
+      }
+
+      set src(value: string) {
+        this.privateSrc = value;
+        this.paused = true;
+        this.ended = false;
+        window.setTimeout(() => {
+          this.dispatchEvent(new Event("loadedmetadata"));
+          this.dispatchEvent(new Event("canplay"));
+        }, 0);
+      }
+
+      async play() {
+        this.paused = false;
+        this.dispatchEvent(new Event("play"));
+        this.dispatchEvent(new Event("playing"));
+      }
+
+      pause() {
+        if (this.paused) return;
+        this.paused = true;
+        this.dispatchEvent(new Event("pause"));
+      }
+
+      load() {
+        this.dispatchEvent(new Event("loadedmetadata"));
+        this.dispatchEvent(new Event("canplay"));
+      }
+    }
+
+    Object.defineProperty(window, "Audio", {
+      configurable: true,
+      writable: true,
+      value: FakeAudio,
+    });
+  });
+}
+
+function buildContinueItems(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `continue-reading-${index + 1}`,
+    source_type: "epub",
+    content_id: `article-${index + 1}`,
+    source_id: `epub:demo:${index + 1}`,
+    mode: "reading",
+    title: `Demo Article ${index + 1}`,
+    subtitle: `Chapter ${index + 1}`,
+    progress_percent: Math.min(100, 20 + index * 7),
+    path: `/reading?source_id=epub%3Ademo%3A${index + 1}`,
+  }));
+}
+
+function buildSourcePreviews(count: number) {
+  return Array.from({ length: count }, (_, index) => ({
+    id: `reading:demo-${index + 1}`,
+    source_type: "epub",
+    item_id: `demo-${index + 1}`,
+    title: `Demo Reading Source ${index + 1}`,
+    subtitle: "Reading source",
+    summary: `A short source preview ${index + 1}.`,
+    stat: `${index + 1} chapter${index === 0 ? "" : "s"}`,
+  }));
+}
+
+async function fulfillDictionaryOrExplanationRoute(route: Route, url: URL) {
+  if (url.pathname === "/api/sentence-study/explain-word") {
+    await fulfillSse(route);
+    return true;
+  }
+
+  if (url.pathname === "/api/dictionary/sources") {
+    await fulfillJson(route, {
+      items: [
+        {
+          source_id: "free_ecdict",
+          display_name: "Free ECDICT",
+          kind: "free",
+          status: "ready",
+          capabilities: ["entry"],
+          license: { redistributable: true },
+        },
+      ],
+    });
+    return true;
+  }
+
+  if (url.pathname.startsWith("/api/dictionary/sources/lookup/")) {
+    const term = decodeURIComponent(url.pathname.split("/").pop() || "");
+    await fulfillJson(route, {
+      results: [
+        {
+          source_id: "free_ecdict",
+          found: true,
+          entry: {
+            word: term,
+            definitions: [`Definition for ${term}`],
+          },
+        },
+      ],
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/vocabulary/log") {
+    await fulfillJson(route, { id: 101 });
+    return true;
+  }
+
+  if (url.pathname === "/api/tts") {
+    await route.fulfill({
+      status: 200,
+      contentType: "audio/mpeg",
+      body: "",
+    });
+    return true;
+  }
+
+  return false;
+}
+
+async function fulfillNavBootstrapRoute(route: Route, url: URL) {
+  switch (url.pathname) {
+    case "/api/content/continue":
+      await fulfillJson(route, {
+        items: buildContinueItems(7),
+      });
+      return true;
+    case "/api/content/source-summary":
+      await fulfillJson(route, {
+        collections: {
+          reading: {
+            count: 10,
+            previews: buildSourcePreviews(10),
+          },
+          podcast: { count: 0, previews: [] },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      });
+      return true;
+    case "/api/downloads":
+    case "/api/content/catalog/comic":
+      await fulfillJson(route, { items: [] });
+      return true;
+    case "/api/practice/today":
+      await fulfillJson(route, {
+        day: { session_count: 0 },
+        active_session: null,
+      });
+      return true;
+    case "/api/podcast/feeds":
+      await fulfillJson(route, []);
+      return true;
+    default:
+      return false;
+  }
+}
+
+async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
+  if (url.pathname === "/api/auth/me") {
+    await fulfillJson(route, smokeUser);
+    return true;
+  }
+
+  if (url.pathname === "/api/logs") {
+    await route.fulfill({ status: 204 });
+    return true;
+  }
+
+  if (url.pathname === "/api/settings/wordbooks/active-words") {
+    await fulfillJson(route, { words: [] });
+    return true;
+  }
+
+  if (url.pathname === "/api/vocabulary/unfamiliar-items") {
+    await fulfillJson(route, { items: [], total: 0, limit: 500, offset: 0 });
+    return true;
+  }
+
+  if (url.pathname === "/api/vocabulary/contexts") {
+    await fulfillJson(route, { contexts: [] });
+    return true;
+  }
+
+  if (url.pathname === "/api/analytics/events/batch") {
+    await fulfillJson(route, {
+      accepted: 1,
+      deduped: 0,
+      rejected: 0,
+      errors: [],
+    });
+    return true;
+  }
+
+  return false;
+}
+
+async function mockAuthenticatedNavApis(page: Page) {
+  await installAuth(page);
+
+  await page.route("**/api/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.pathname.startsWith("/api/")) {
+      await route.continue();
+      return;
+    }
+
+    if (await fulfillCommonAuthenticatedRoute(route, url)) return;
+    if (await fulfillNavBootstrapRoute(route, url)) return;
+    if (url.pathname === "/api/content/catalog/epub") {
+      await fulfillJson(route, { items: [] });
+      return;
+    }
+
+    throw new Error(`Unhandled learning context nav API route: ${url.pathname}`);
+  });
+}
+
+async function mockAuthenticatedReadingApis(page: Page) {
+  await installAuth(page);
+
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith("/api/")) {
+      await route.continue();
+      return;
+    }
+
+    if (await fulfillCommonAuthenticatedRoute(route, url)) return;
+    if (await fulfillNavBootstrapRoute(route, url)) return;
+    if (await fulfillDictionaryOrExplanationRoute(route, url)) return;
+
+    switch (url.pathname) {
+      case "/api/content/catalog/epub":
+        await fulfillJson(route, {
+          items: [
+            {
+              id: "context-demo",
+              filename: "context-demo.epub",
+              title: "Context Demo",
+              size_bytes: 1000,
+            },
+          ],
+        });
+        return;
+      case "/api/content/units/epub":
+        await fulfillJson(route, {
+          units: [
+            {
+              id: readingSourceId,
+              source_id: readingSourceId,
+              title: "Context Chapter",
+              sentence_count: 2,
+              status: "not_started",
+            },
+          ],
+        });
+        return;
+      case "/api/content/bundle":
+        await fulfillJson(route, {
+          id: readingSourceId,
+          source_type: "epub",
+          title: "Context Demo",
+          sentence_count: 2,
+          full_text: `${readingFirstSentence} ${readingSecondSentence}`,
+          metadata: {
+            filename: "context-demo.epub",
+            source_item_id: "context-demo",
+            content_profile: "prose",
+            progress_unit: "sentence",
+            capabilities: { supports_sentence_study: true },
+            toc: [],
+          },
+          blocks: [
+            {
+              type: "paragraph",
+              text: `${readingFirstSentence} ${readingSecondSentence}`,
+              sentences: [readingFirstSentence, readingSecondSentence],
+            },
+          ],
+          highlights: [],
+          study_highlights: [],
+          unclear_sentences: [],
+        });
+        return;
+      case "/api/vocabulary/logs":
+        await fulfillJson(route, []);
+        return;
+      case "/api/vocabulary/unfamiliar-items":
+        await fulfillJson(route, { items: [], total: 0, limit: 500, offset: 0 });
+        return;
+      case "/api/sentence-study/detect-collocations-batch": {
+        let body: { sentences?: string[] } = {};
+        try {
+          body = request.postDataJSON() as { sentences?: string[] };
+        } catch {
+          body = {};
+        }
+        await fulfillJson(route, {
+          results: Object.fromEntries((body.sentences || []).map((s) => [s, []])),
+        });
+        return;
+      }
+      case "/api/sentence-study/prefetch-collocations":
+      case "/api/content/activity":
+        await fulfillJson(route, {});
+        return;
+      case "/api/content/progress":
+        await fulfillJson(route, {
+          source_type: "epub",
+          source_id: readingSourceId,
+          anchor: { kind: "sentence", index: 0 },
+        });
+        return;
+      default:
+        throw new Error(
+          `Unhandled learning context reading API route: ${url.pathname}`,
+        );
+    }
+  });
+}
+
+async function mockAuthenticatedPlayerApis(page: Page) {
+  await installAuth(page);
+
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith("/api/")) {
+      await route.continue();
+      return;
+    }
+
+    if (await fulfillCommonAuthenticatedRoute(route, url)) return;
+    if (await fulfillNavBootstrapRoute(route, url)) return;
+    if (await fulfillDictionaryOrExplanationRoute(route, url)) return;
+
+    switch (url.pathname) {
+      case `/api/content/player/podcast/${podcastEpisodeId}`:
+        await fulfillJson(route, {
+          id: podcastEpisodeId,
+          source_type: "podcast",
+          title: "Context Podcast Episode",
+          audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+          blocks: podcastSegments,
+          metadata: {
+            episode_id: Number(podcastEpisodeId),
+            feed_id: 7,
+            feed_title: "Context Feed",
+            duration_seconds: 12,
+            position_seconds: 0,
+            is_finished: false,
+          },
+        });
+        return;
+      case `/api/content/player/audiobook/${audiobookId}`:
+        await fulfillJson(route, {
+          id: audiobookId,
+          source_type: "audiobook",
+          title: "Context Audiobook Chapter",
+          audio_url: `/api/content/audiobook/${audiobookId}/audio`,
+          blocks: audiobookSegments,
+          metadata: {
+            duration_seconds: 11,
+            current_position: 0,
+            track_index: 0,
+          },
+        });
+        return;
+      case `/api/podcast/episode/${podcastEpisodeId}/position`:
+        await fulfillJson(route, {
+          position_seconds: 0,
+          progress_percent: 0,
+          is_finished: false,
+        });
+        return;
+      case `/api/content/audiobook/${audiobookId}/progress`:
+        await fulfillJson(route, {
+          track_index: 0,
+          position_seconds: 0,
+          duration_seconds: 11,
+          is_finished: false,
+          last_mode: "timeline",
+        });
+        return;
+      case `/api/podcast/episode/${podcastEpisodeId}/audio`:
+      case `/api/content/audiobook/${audiobookId}/audio`:
+        await route.fulfill({
+          status: 204,
+          contentType: "audio/mpeg",
+          body: "",
+        });
+        return;
+      case `/api/study-basket/podcast/${podcastEpisodeId}`:
+      case `/api/study-basket/audiobook/${audiobookId}`:
+        if (request.method() === "GET") {
+          await fulfillJson(route, {
+            lookup_items: [],
+            bookmarked_sentences: [],
+            unclear_marks: [],
+          });
+          return;
+        }
+        if (request.method() === "PUT") {
+          await fulfillJson(route, { ok: true });
+          return;
+        }
+        break;
+      case "/api/sentence-study/detect-collocations-batch": {
+        let body: { sentences?: string[] } = {};
+        try {
+          body = request.postDataJSON() as { sentences?: string[] };
+        } catch {
+          body = {};
+        }
+        await fulfillJson(route, {
+          results: Object.fromEntries((body.sentences || []).map((s) => [s, []])),
+        });
+        return;
+      }
+      case "/api/sentence-study/prefetch-collocations":
+        await fulfillJson(route, {});
+        return;
+      default:
+        throw new Error(
+          `Unhandled learning context player API route: ${request.method()} ${url.pathname}`,
+        );
+    }
+  });
+}
+
+async function mockAuthenticatedPodcastLibraryApis(page: Page) {
+  await installAuth(page);
+  await installDeterministicAudio(page);
+
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith("/api/")) {
+      await route.continue();
+      return;
+    }
+
+    if (await fulfillCommonAuthenticatedRoute(route, url)) return;
+
+    switch (url.pathname) {
+      case "/api/podcast/feeds":
+        await fulfillJson(route, [
+          {
+            id: 70,
+            title: "Global Context Feed",
+            author: "Context Team",
+            episode_count: 1,
+          },
+        ]);
+        return;
+      case "/api/podcast/recently-played":
+        await fulfillJson(route, [
+          {
+            episode: {
+              id: Number(globalPodcastEpisodeId),
+              title: "Global Context Episode",
+              audio_url: `/api/podcast/episode/${globalPodcastEpisodeId}/audio`,
+              duration_seconds: 120,
+              position_seconds: 12,
+              progress_percent: 10,
+              is_finished: false,
+            },
+            feed: {
+              id: 70,
+              title: "Global Context Feed",
+            },
+            last_played_at: "2026-06-28T00:00:00.000Z",
+          },
+        ]);
+        return;
+      case `/api/podcast/episode/${globalPodcastEpisodeId}/audio`:
+        await route.fulfill({
+          status: 204,
+          contentType: "audio/mpeg",
+          body: "",
+        });
+        return;
+      case "/api/podcast/session/start-v2":
+        await fulfillJson(route, {
+          session_id: 9001,
+          session_token: "global-session-token",
+          tracking_version: 2,
+          started_at: "2026-06-28T00:00:00.000Z",
+        });
+        return;
+      case "/api/podcast/session/ingest-v2":
+      case "/api/podcast/session/end-v2":
+        await fulfillJson(route, {
+          accepted: true,
+          applied_delta_seconds: 0,
+          server_total_active_seconds: 0,
+          last_seq: 1,
+        });
+        return;
+      case `/api/podcast/episode/${globalPodcastEpisodeId}/position/sync`:
+        await fulfillJson(route, { ok: true });
+        return;
+      default:
+        throw new Error(
+          `Unhandled learning context podcast library API route: ${request.method()} ${url.pathname}`,
+        );
+    }
+  });
+}
+
+test("does not expose the learning context probe unless enabled", async ({ page }) => {
+  test.skip(
+    Boolean(process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE),
+    "Probe is intentionally enabled for learning-context smoke runs.",
+  );
+
+  await mockAuthenticatedNavApis(page);
+  await page.goto("/nav");
+
+  await expect
+    .poll(() => page.evaluate(() => "__LL_LEARNING_CONTEXT__" in window))
+    .toBe(false);
+});
+
+test("nav publishes a bounded learning context snapshot", async ({ page }) => {
+  test.skip(
+    !process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE,
+    "Run with VITE_ENABLE_LEARNING_CONTEXT_PROBE=1.",
+  );
+
+  await mockAuthenticatedNavApis(page);
+  await page.goto("/nav");
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const snapshot = window.__LL_LEARNING_CONTEXT__?.snapshot();
+        return {
+          routePathname: snapshot?.route?.pathname,
+          activeKind: snapshot?.activeSurface?.kind,
+          continueCount:
+            snapshot?.activeSurface?.focus?.type === "nav"
+              ? snapshot.activeSurface.focus.continueItems.length
+              : -1,
+          sourcePreviewCount:
+            snapshot?.activeSurface?.focus?.type === "nav"
+              ? snapshot.activeSurface.focus.sourcePreviews.length
+              : -1,
+        };
+      }),
+    )
+    .toMatchObject({
+      routePathname: "/nav",
+      activeKind: "nav",
+      continueCount: 5,
+      sourcePreviewCount: 8,
+    });
+
+  const payload = await page.evaluate(() =>
+    window.__LL_LEARNING_CONTEXT__?.aiPayload(),
+  );
+  expect(JSON.stringify(payload).toLowerCase()).not.toContain("access_token");
+  expect(payload?.active?.focus?.type).toBe("nav");
+  if (payload?.active?.focus?.type === "nav") {
+    expect(payload.active.focus.continueItems).toHaveLength(5);
+    expect(payload.active.focus.sourcePreviews).toHaveLength(8);
+  }
+});
+
+test("reading publishes article and visible sentence context", async ({ page }) => {
+  test.skip(
+    !process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE,
+    "Run with VITE_ENABLE_LEARNING_CONTEXT_PROBE=1.",
+  );
+
+  await mockAuthenticatedReadingApis(page);
+  await page.goto("/reading?source_id=epub%3Acontext-demo%3A0");
+
+  await expect(page.getByRole("heading", { name: "Context Demo" })).toBeVisible();
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const snapshot = window.__LL_LEARNING_CONTEXT__?.snapshot();
+        const focus = snapshot?.activeSurface?.focus;
+        return {
+          activeKind: snapshot?.activeSurface?.kind,
+          articleId: snapshot?.activeSurface?.resource?.id,
+          sentenceCount:
+            focus?.type === "reading" ? focus.sentences.length : -1,
+          hasContextSentence:
+            focus?.type === "reading"
+              ? focus.sentences.some((sentence) =>
+                  sentence.text.includes("subtle phrase"),
+                )
+              : false,
+        };
+      }),
+    )
+    .toMatchObject({
+      activeKind: "reading",
+      articleId: "epub:context-demo:0",
+      sentenceCount: 2,
+      hasContextSentence: true,
+    });
+});
+
+test("reading lookup records selected term and recent event", async ({ page }) => {
+  test.skip(
+    !process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE,
+    "Run with VITE_ENABLE_LEARNING_CONTEXT_PROBE=1.",
+  );
+
+  await mockAuthenticatedReadingApis(page);
+  await page.goto("/reading?source_id=epub%3Acontext-demo%3A0");
+
+  await expect(page.getByRole("heading", { name: "Context Demo" })).toBeVisible();
+  await page.locator('[data-word="subtle"]').first().click();
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const snapshot = window.__LL_LEARNING_CONTEXT__?.snapshot();
+        const focus = snapshot?.activeSurface?.focus;
+        const event = snapshot?.recentEvents[0];
+        return {
+          activeKind: snapshot?.activeSurface?.kind,
+          selectedTerm:
+            focus?.type === "reading" ? focus.selectedLookup?.term : undefined,
+          selectedSentence:
+            focus?.type === "reading"
+              ? focus.selectedLookup?.sentenceText
+              : undefined,
+          currentSentence:
+            focus?.type === "reading" ? focus.currentSentence?.text : undefined,
+          eventType: event?.type,
+          eventTerm:
+            event?.payload && "term" in event.payload
+              ? event.payload.term
+              : undefined,
+        };
+      }),
+    )
+    .toMatchObject({
+      activeKind: "reading",
+      selectedTerm: "subtle",
+      selectedSentence: readingFirstSentence,
+      currentSentence: readingFirstSentence,
+      eventType: "reading.lookup.v1",
+      eventTerm: "subtle",
+    });
+});
+
+test("podcast player publishes media context and interaction events", async ({ page }) => {
+  test.skip(
+    !process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE,
+    "Run with VITE_ENABLE_LEARNING_CONTEXT_PROBE=1.",
+  );
+
+  await mockAuthenticatedPlayerApis(page);
+  await page.goto(`/player/podcast/${podcastEpisodeId}`);
+
+  await expect(
+    page.getByRole("heading", { name: "Context Podcast Episode" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Intensive" }).click();
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const snapshot = window.__LL_LEARNING_CONTEXT__?.snapshot();
+        const focus = snapshot?.activeSurface?.focus;
+        return {
+          activeKind: snapshot?.activeSurface?.kind,
+          resourceType: snapshot?.activeSurface?.resource?.type,
+          resourceTitle: snapshot?.activeSurface?.resource?.title,
+          focusType: focus?.type,
+          activeSegment:
+            focus?.type === "media" ? focus.activeSegment?.text : undefined,
+          segmentCount:
+            focus?.type === "media" ? focus.surroundingSegments.length : -1,
+          transcriptStart:
+            focus?.type === "media"
+              ? focus.transcriptVisibleRange?.start
+              : undefined,
+        };
+      }),
+    )
+    .toMatchObject({
+      activeKind: "media",
+      resourceType: "podcast_episode",
+      resourceTitle: "Context Podcast Episode",
+      focusType: "media",
+      activeSegment: "Context audio opens with a useful sentence.",
+      segmentCount: 3,
+      transcriptStart: 0,
+    });
+
+  await page
+    .locator('[data-audio-segment-index="0"] button[title="Bookmark sentence"]')
+    .click();
+  await page.locator('[data-audio-segment-index="0"] [data-word="context"]').click();
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const snapshot = window.__LL_LEARNING_CONTEXT__?.snapshot();
+        const focus = snapshot?.activeSurface?.focus;
+        return {
+          selectedTerm:
+            focus?.type === "media" ? focus.selectedLookup?.term : undefined,
+          selectedSentence:
+            focus?.type === "media"
+              ? focus.selectedLookup?.sentenceText
+              : undefined,
+          basketCount:
+            focus?.type === "media" ? focus.studyBasket?.count : undefined,
+          recentEventTypes: snapshot?.recentEvents.map((event) => event.type),
+        };
+      }),
+    )
+    .toMatchObject({
+      selectedTerm: "context",
+      selectedSentence: "Context audio opens with a useful sentence.",
+      basketCount: 2,
+      recentEventTypes: ["media.lookup.v1", "media.bookmark_sentence.v1"],
+    });
+
+  const payload = await page.evaluate(() =>
+    window.__LL_LEARNING_CONTEXT__?.aiPayload(),
+  );
+  expect(payload?.active?.kind).toBe("media");
+  expect(JSON.stringify(payload).toLowerCase()).not.toContain("access_token");
+  expect(JSON.stringify(payload).toLowerCase()).not.toContain("authorization");
+});
+
+test("audiobook player publishes media context", async ({ page }) => {
+  test.skip(
+    !process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE,
+    "Run with VITE_ENABLE_LEARNING_CONTEXT_PROBE=1.",
+  );
+
+  await mockAuthenticatedPlayerApis(page);
+  await page.goto(`/player/audiobook/${audiobookId}`);
+
+  await expect(
+    page.getByRole("heading", { name: "Context Audiobook Chapter" }),
+  ).toBeVisible();
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const snapshot = window.__LL_LEARNING_CONTEXT__?.snapshot();
+        const focus = snapshot?.activeSurface?.focus;
+        return {
+          activeKind: snapshot?.activeSurface?.kind,
+          resourceType: snapshot?.activeSurface?.resource?.type,
+          resourceTitle: snapshot?.activeSurface?.resource?.title,
+          sourceType: focus?.type === "media" ? focus.sourceType : undefined,
+          activeSegment:
+            focus?.type === "media" ? focus.activeSegment?.text : undefined,
+          segmentCount:
+            focus?.type === "media" ? focus.surroundingSegments.length : -1,
+        };
+      }),
+    )
+    .toMatchObject({
+      activeKind: "media",
+      resourceType: "audiobook_chapter",
+      resourceTitle: "Context Audiobook Chapter",
+      sourceType: "audiobook",
+      activeSegment: "Audiobook context begins with a timeline sentence.",
+      segmentCount: 2,
+    });
+});
+
+test("route changes clean up page-specific active learning context", async ({
+  page,
+}) => {
+  test.skip(
+    !process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE,
+    "Run with VITE_ENABLE_LEARNING_CONTEXT_PROBE=1.",
+  );
+
+  await mockAuthenticatedPlayerApis(page);
+  await page.goto(`/player/podcast/${podcastEpisodeId}`);
+
+  await expect(
+    page.getByRole("heading", { name: "Context Podcast Episode" }),
+  ).toBeVisible();
+
+  await expect
+    .poll(async () =>
+      page.evaluate(
+        () => window.__LL_LEARNING_CONTEXT__?.snapshot().activeSurface?.kind,
+      ),
+    )
+    .toBe("media");
+
+  await page.goto("/nav");
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const snapshot = window.__LL_LEARNING_CONTEXT__?.snapshot();
+        return {
+          activeKind: snapshot?.activeSurface?.kind,
+          surfaceIds: snapshot?.surfaces.map((surface) => surface.id),
+          routePathname: snapshot?.route?.pathname,
+        };
+      }),
+    )
+    .toMatchObject({
+      activeKind: "nav",
+      routePathname: "/nav",
+      surfaceIds: ["web:nav-dashboard", "web:route"],
+    });
+});
+
+test("normal podcast playback publishes global media context", async ({
+  page,
+}) => {
+  test.skip(
+    !process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE,
+    "Run with VITE_ENABLE_LEARNING_CONTEXT_PROBE=1.",
+  );
+
+  await mockAuthenticatedPodcastLibraryApis(page);
+  await page.goto("/podcast");
+
+  await expect(page.getByText("Continue Listening")).toBeVisible();
+  await page.getByText("Global Context Episode").click();
+
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const snapshot = window.__LL_LEARNING_CONTEXT__?.snapshot();
+        const focus = snapshot?.activeSurface?.focus;
+        const globalSurface = snapshot?.surfaces.find(
+          (surface) => surface.id === "web:podcast-provider",
+        );
+        return {
+          routePathname: snapshot?.route?.pathname,
+          activeKind: snapshot?.activeSurface?.kind,
+          globalKind: globalSurface?.kind,
+          currentEpisode:
+            focus?.type === "global_media"
+              ? focus.currentEpisode?.title
+              : undefined,
+          feedTitle:
+            focus?.type === "global_media"
+              ? focus.currentEpisode?.feedTitle
+              : undefined,
+          isPlaying:
+            focus?.type === "global_media"
+              ? focus.playback.isPlaying
+              : undefined,
+          positionSec:
+            focus?.type === "global_media"
+              ? focus.playback.positionSec
+              : undefined,
+        };
+      }),
+    )
+    .toMatchObject({
+      routePathname: "/podcast",
+      activeKind: "global_media",
+      globalKind: "global_media",
+      currentEpisode: "Global Context Episode",
+      feedTitle: "Global Context Feed",
+      isPlaying: true,
+      positionSec: 12,
+    });
+
+  const payload = await page.evaluate(() =>
+    window.__LL_LEARNING_CONTEXT__?.aiPayload(),
+  );
+  expect(payload?.active?.kind).toBe("global_media");
+  expect(JSON.stringify(payload).toLowerCase()).not.toContain("session-token");
+});

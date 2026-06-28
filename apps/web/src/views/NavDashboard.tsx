@@ -51,6 +51,8 @@ import {
 } from "./navDashboard/NavDashboardSkeleton";
 import { buildContinueItems } from "./navDashboard/continueItems";
 import { buildSourceSummaryPreviewSources } from "./navDashboard/sourceCards";
+import { buildNavLearningContextSurface } from "../learningContext/buildNavLearningContextSurface";
+import { useLearningContextSource } from "../utils/learningContext";
 import type {
   CollectionId,
   ContinueApiItem,
@@ -414,6 +416,90 @@ export default function NavDashboard() {
   const priorityContinueCoverIndex = continueItems.findIndex((item) =>
     Boolean(item.coverImage),
   );
+  const activeSourceCard = useMemo(() => {
+    if (!activeSourceId) return null;
+    const sources = activeCollectionId
+      ? sourceSummaryPreviewSources[activeCollectionId] || []
+      : Object.values(sourceSummaryPreviewSources).flat();
+    return sources.find((source) => source.id === activeSourceId) || null;
+  }, [activeCollectionId, activeSourceId, sourceSummaryPreviewSources]);
+  const learningContextSourcePreviews = useMemo(() => {
+    if (view === "source" && activeSourceCard) {
+      return [activeSourceCard];
+    }
+    if (activeCollectionId) {
+      return sourceSummaryPreviewSources[activeCollectionId] || [];
+    }
+    return Object.values(homePreviewSources).flat();
+  }, [
+    activeCollectionId,
+    activeSourceCard,
+    homePreviewSources,
+    sourceSummaryPreviewSources,
+    view,
+  ]);
+  const navLearningContextSurface = useMemo(
+    () =>
+      buildNavLearningContextSurface({
+        view,
+        activeCollection,
+        activeSource: activeSourceCard,
+        collections,
+        continueItems,
+        sourcePreviews: learningContextSourcePreviews,
+        loading: loading || sourceSummaryLoading,
+        error: error || sourcesError,
+      }),
+    [
+      activeCollection,
+      activeSourceCard,
+      collections,
+      continueItems,
+      error,
+      learningContextSourcePreviews,
+      loading,
+      sourceSummaryLoading,
+      sourcesError,
+      view,
+    ],
+  );
+  const navLearningContextSignature = useMemo(() => {
+    const continueSignature = continueItems
+      .slice(0, 5)
+      .map((item) => `${item.id}:${Math.round(item.progress || 0)}`)
+      .join("|");
+    const previewSignature = learningContextSourcePreviews
+      .slice(0, 8)
+      .map((source) => source.id)
+      .join("|");
+    return [
+      view,
+      activeCollectionId || "",
+      activeSourceId || "",
+      continueSignature,
+      previewSignature,
+      loading ? "loading" : "ready",
+      sourceSummaryLoading ? "sources-loading" : "sources-ready",
+      error || sourcesError || "",
+    ].join(";");
+  }, [
+    activeCollectionId,
+    activeSourceId,
+    continueItems,
+    error,
+    learningContextSourcePreviews,
+    loading,
+    sourceSummaryLoading,
+    sourcesError,
+    view,
+  ]);
+
+  useLearningContextSource("web:nav-dashboard", {
+    surface: navLearningContextSurface,
+    role: "primary",
+    attention: "visible",
+    signature: navLearningContextSignature,
+  });
 
   const hasSourceData = sourceSummaryLoaded || Boolean(sourceSummary);
   const homeSourcesInitialLoading = sourceSummaryLoading && !hasSourceData;
