@@ -43,6 +43,7 @@ jest.mock("../lib/persistenceScope", () => ({
 
 import { audioService } from "../services/AudioService";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
+import { colorTokens, rgbaToken } from "../styles/tokens";
 import PlayerBar from "./PlayerBar";
 
 const mockAudioService = jest.mocked(audioService);
@@ -112,7 +113,9 @@ describe("PlayerBar podcast loading state under Jest", () => {
   it("uses a lighter translucent surface for the collapsed bar", () => {
     const view = render(<PlayerBar />);
 
-    expect(JSON.stringify(view.toJSON())).toContain("rgba(249, 250, 251, 0.94)");
+    expect(JSON.stringify(view.toJSON())).toContain(
+      rgbaToken(colorTokens.surface.cardRgb, 0.94),
+    );
   });
 
   it("keeps the collapsed bar loading until playback timing is ready", () => {

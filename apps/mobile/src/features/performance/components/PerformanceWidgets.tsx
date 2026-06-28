@@ -12,7 +12,7 @@ import { Radio } from "lucide-react-native";
 import { Circle, Path, Svg } from "react-native-svg";
 
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { colorTokens, rgbaToken, shadowTokens } from "../../../styles/tokens";
 
 export interface CurvePoint {
   day: number;
@@ -91,6 +91,7 @@ const styles = StyleSheet.create({
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.95),
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
+    ...shadowTokens.soft,
   },
   sectionIconChip: {
     backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),

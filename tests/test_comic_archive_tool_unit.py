@@ -20,7 +20,12 @@ def test_resolve_archive_tool_prefers_explicit_existing_path(tmp_path):
     assert resolved.source == "explicit"
 
 
-def test_resolve_archive_tool_returns_none_for_missing_tools(tmp_path):
+def test_resolve_archive_tool_returns_none_for_missing_tools(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        "app.services.content_providers.comic.archive_tool._common_archive_tool_paths",
+        lambda: (),
+    )
+
     resolved = resolve_archive_tool(
         ArchiveToolConfig(explicit_tool="", search_path=str(tmp_path)),
     )

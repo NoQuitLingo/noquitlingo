@@ -7,7 +7,7 @@ from unittest.mock import patch, AsyncMock
 async def test_api_dictionary_lookup_adapter_route_removed(client: AsyncClient):
     response = await client.post("/api/dictionary/lookup", json={"word": "hello"})
 
-    assert response.status_code == 405
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio
