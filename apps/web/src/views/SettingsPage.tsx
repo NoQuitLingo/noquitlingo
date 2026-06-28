@@ -23,6 +23,11 @@ import {
   type LocalDictionaryImportPlanSource,
   type DictionarySourceSummary,
 } from "@lumoralingo/api";
+import {
+  areDictionarySourceSelectionsEqual,
+  normalizeDictionarySourceSelection,
+  setDictionarySourceSelectionEnabled,
+} from "@lumoralingo/shared";
 import { useGlobalState } from "../context/GlobalContext";
 import {
   createWordbook,
@@ -232,15 +237,6 @@ const getDefaultDictionarySourceIds = (
     ? freeSourceIds
     : readySources.map((source) => source.source_id);
 };
-
-const normalizeDictionarySourceIds = (
-  sourceIds: string[],
-  readySourceIds: string[],
-) => sourceIds.filter((sourceId) => readySourceIds.includes(sourceId));
-
-const areDictionarySourceIdsEqual = (first: string[], second: string[]) =>
-  first.length === second.length &&
-  first.every((sourceId, index) => sourceId === second[index]);
 
 const formatByteSize = (value?: number | null) => {
   const bytes = Number(value || 0);
@@ -567,7 +563,6 @@ const SettingsPage = () => {
   const [dictionarySources, setDictionarySources] = useState<
     DictionarySourceSummary[]
   >([]);
-  const [dictionaryBusy, setDictionaryBusy] = useState(false);
   const [dictionaryMessage, setDictionaryMessage] = useState("");
   const [dictionaryImportCapabilities, setDictionaryImportCapabilities] =
     useState<LocalDictionaryImportCapabilitiesResponse | null>(null);
@@ -592,6 +587,7 @@ const SettingsPage = () => {
   const [dictionarySourceSavePending, setDictionarySourceSavePending] =
     useState(false);
   const dictionarySourceIdsRef = useRef<string[]>([]);
+  const dictionarySourceOrderRef = useRef<string[]>([]);
   const dictionarySourceSaveTimerRef =
     useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingDictionarySourceIdsRef = useRef<string[] | null>(null);
@@ -644,12 +640,12 @@ const SettingsPage = () => {
     getDefaultDictionarySourceIds(dictionarySources);
   const persistedDictionarySourceIds =
     configuredDictionarySourceIds.length > 0
-      ? normalizeDictionarySourceIds(
+      ? normalizeDictionarySourceSelection(
           configuredDictionarySourceIds,
           readyDictionarySourceIds,
         )
       : defaultDictionarySourceIds;
-  const activeDictionarySourceIds = normalizeDictionarySourceIds(
+  const activeDictionarySourceIds = normalizeDictionarySourceSelection(
     draftDictionarySourceIds.length > 0
       ? draftDictionarySourceIds
       : persistedDictionarySourceIds,
@@ -663,7 +659,7 @@ const SettingsPage = () => {
       (source) => !activeDictionarySourceIds.includes(source.source_id),
     ),
   ];
-  const hasUnsavedDictionarySourceChanges = !areDictionarySourceIdsEqual(
+  const hasUnsavedDictionarySourceChanges = !areDictionarySourceSelectionsEqual(
     activeDictionarySourceIds,
     persistedDictionarySourceIds,
   );
@@ -730,6 +726,23 @@ const SettingsPage = () => {
       ? "<system Downloads>/library/audiobooks"
       : `${effectiveContentRoot.replace(/[\\/]$/, "")}/library/audiobooks`;
 
+  const getPreferredDictionarySourceOrder = () =>
+    normalizeDictionarySourceSelection(
+      [
+        ...dictionarySourceOrderRef.current,
+        ...activeDictionarySourceIds,
+        ...readyDictionarySourceIds,
+      ],
+      readyDictionarySourceIds,
+    );
+
+  const rememberDictionarySourceOrder = (sourceIds: string[]) => {
+    dictionarySourceOrderRef.current = normalizeDictionarySourceSelection(
+      [...sourceIds, ...getPreferredDictionarySourceOrder()],
+      readyDictionarySourceIds,
+    );
+  };
+
   useEffect(() => {
     if (
       dictionarySourceInteractionVersionRef.current !==
@@ -741,8 +754,9 @@ const SettingsPage = () => {
       return;
     }
     dictionarySourceIdsRef.current = persistedDictionarySourceIds;
+    rememberDictionarySourceOrder(persistedDictionarySourceIds);
     if (
-      areDictionarySourceIdsEqual(
+      areDictionarySourceSelectionsEqual(
         draftDictionarySourceIds,
         persistedDictionarySourceIds,
       )
@@ -793,25 +807,17 @@ const SettingsPage = () => {
   };
 
   const refreshDictionarySources = async () => {
-    setDictionaryBusy(true);
     setDictionaryMessage("");
     try {
       const response = await dictionaryApi.listSources();
       const items = Array.isArray(response?.items) ? response.items : [];
       setDictionarySources(items);
-      setDictionaryMessage(
-        items.length > 0
-          ? `Loaded ${items.length} dictionary source${items.length > 1 ? "s" : ""}.`
-          : "No dictionary sources are registered.",
-      );
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
           : "Failed to load dictionary sources.";
       setDictionaryMessage(message);
-    } finally {
-      setDictionaryBusy(false);
     }
   };
 
@@ -846,16 +852,21 @@ const SettingsPage = () => {
     if (!nextEnabled && current.length <= 1) {
       return;
     }
-    const next = nextEnabled
-      ? current.includes(sourceId)
-        ? current
-        : [...current, sourceId]
-      : current.filter((item) => item !== sourceId);
-    if (areDictionarySourceIdsEqual(current, next)) {
+    const next = setDictionarySourceSelectionEnabled(
+      current,
+      readyDictionarySourceIds,
+      sourceId,
+      nextEnabled,
+      getPreferredDictionarySourceOrder(),
+    );
+    if (areDictionarySourceSelectionsEqual(current, next)) {
       return;
     }
     dictionarySourceInteractionVersionRef.current += 1;
     dictionarySourceIdsRef.current = next;
+    if (next.includes(sourceId)) {
+      rememberDictionarySourceOrder(next);
+    }
     setDraftDictionarySourceIds(next);
     scheduleDictionarySourceSave(next);
   };
@@ -865,7 +876,7 @@ const SettingsPage = () => {
       dictionarySourceIdsRef.current.length > 0
         ? dictionarySourceIdsRef.current
         : activeDictionarySourceIds;
-    const currentReadySourceIds = normalizeDictionarySourceIds(
+    const currentReadySourceIds = normalizeDictionarySourceSelection(
       current,
       readyDictionarySourceIds,
     );
@@ -885,6 +896,7 @@ const SettingsPage = () => {
     ];
     dictionarySourceInteractionVersionRef.current += 1;
     dictionarySourceIdsRef.current = next;
+    rememberDictionarySourceOrder(next);
     setDraftDictionarySourceIds(next);
     scheduleDictionarySourceSave(next);
   };
@@ -1562,32 +1574,6 @@ const SettingsPage = () => {
                 contentMode="full"
               >
                 <div className="w-full space-y-3">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="rounded-lg border border-border bg-surface-raised/40 px-3 py-2 text-xs text-text-muted">
-                      Querying{" "}
-                      <span className="text-text-primary">
-                        {activeDictionarySourceIds.length}
-                      </span>{" "}
-                      of{" "}
-                      <span className="text-text-primary">
-                        {readyDictionarySourceIds.length}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void refreshDictionarySources();
-                      }}
-                      disabled={dictionaryBusy}
-                      className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-text-primary transition hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <RefreshCw
-                        className={`h-4 w-4 ${dictionaryBusy ? "animate-spin" : ""}`}
-                      />
-                      Refresh
-                    </button>
-                  </div>
-
                   <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
                     {dictionarySources.length === 0 ? (
                       <div className="px-3 py-3 text-sm text-text-muted">
@@ -1713,9 +1699,11 @@ const SettingsPage = () => {
                     )}
                   </div>
 
-                  <div className="min-h-5 text-xs text-text-muted">
-                    {dictionarySourceSaveMessage}
-                  </div>
+                  {dictionarySourceSaveMessage ? (
+                    <div className="text-xs text-text-muted">
+                      {dictionarySourceSaveMessage}
+                    </div>
+                  ) : null}
 
                   {dictionaryMessage ? (
                     <div className="text-xs text-action-primary-bg">

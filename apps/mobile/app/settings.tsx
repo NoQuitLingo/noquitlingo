@@ -195,7 +195,6 @@ export default function SettingsScreen() {
   const [dictionarySources, setDictionarySources] = useState<
     DictionarySourceSummary[]
   >([]);
-  const [dictionaryBusy, setDictionaryBusy] = useState(false);
   const [dictionaryMessage, setDictionaryMessage] = useState("");
 
   const activeWordbooks = wordbooks.filter((book) => book.is_active);
@@ -217,25 +216,17 @@ export default function SettingsScreen() {
   };
 
   const refreshDictionarySources = async () => {
-    setDictionaryBusy(true);
     setDictionaryMessage("");
     try {
       const response = await dictionaryApi.listSources();
       const items = Array.isArray(response?.items) ? response.items : [];
       setDictionarySources(items);
-      setDictionaryMessage(
-        items.length > 0
-          ? `Loaded ${items.length} dictionary source${items.length > 1 ? "s" : ""}.`
-          : "No dictionary sources are registered.",
-      );
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
           : "Failed to load dictionary sources.";
       setDictionaryMessage(message);
-    } finally {
-      setDictionaryBusy(false);
     }
   };
 
@@ -1035,13 +1026,9 @@ export default function SettingsScreen() {
 
         <Section title="Dictionaries">
           <DictionarySourceSettingsSection
-            dictionaryBusy={dictionaryBusy}
             dictionaryMessage={dictionaryMessage}
             dictionarySources={dictionarySources}
             enabledDictionarySourceIds={effectiveDictionarySourceIds}
-            onRefreshDictionarySources={() => {
-              void refreshDictionarySources();
-            }}
             onSetEnabledDictionarySourceIds={setDictionarySourcePreferenceIds}
           />
         </Section>

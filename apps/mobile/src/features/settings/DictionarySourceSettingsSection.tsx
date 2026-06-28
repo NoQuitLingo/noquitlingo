@@ -1,5 +1,5 @@
 import { type DictionarySourceSummary } from "@lumoralingo/api";
-import { ArrowDown, ArrowUp, BookOpen, Check, RefreshCw } from "lucide-react-native";
+import { ArrowDown, ArrowUp, BookOpen, Check } from "lucide-react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -12,6 +12,7 @@ import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { colorTokens } from "../../styles/tokens";
 import {
   areDictionarySourceSelectionsEqual,
+  normalizeDictionarySourceSelection,
   resolveDictionarySourceSelection,
   toggleDictionarySourceSelection,
 } from "./dictionarySourceSelection";
@@ -60,20 +61,16 @@ const styles = StyleSheet.create({
 });
 
 type DictionarySourceSettingsSectionProps = {
-  dictionaryBusy: boolean;
   dictionaryMessage: string;
   dictionarySources: DictionarySourceSummary[];
   enabledDictionarySourceIds: string[];
-  onRefreshDictionarySources: () => void;
   onSetEnabledDictionarySourceIds: (sourceIds: string[]) => Promise<void> | void;
 };
 
 export function DictionarySourceSettingsSection({
-  dictionaryBusy,
   dictionaryMessage,
   dictionarySources,
   enabledDictionarySourceIds,
-  onRefreshDictionarySources,
   onSetEnabledDictionarySourceIds,
 }: DictionarySourceSettingsSectionProps) {
   const [draftDictionarySourceIds, setDraftDictionarySourceIds] = useState<
@@ -82,6 +79,7 @@ export function DictionarySourceSettingsSection({
   const [savePending, setSavePending] = useState(false);
   const [saving, setSaving] = useState(false);
   const dictionarySourceIdsRef = useRef<string[]>([]);
+  const dictionarySourceOrderRef = useRef<string[]>([]);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaveSourceIdsRef = useRef<string[] | null>(null);
   const saveRunIdRef = useRef(0);
@@ -131,9 +129,27 @@ export function DictionarySourceSettingsSection({
     persistedDictionarySourceIds,
   );
 
+  const getPreferredDictionarySourceOrder = () =>
+    normalizeDictionarySourceSelection(
+      [
+        ...dictionarySourceOrderRef.current,
+        ...activeDictionarySourceIds,
+        ...readyDictionarySourceIds,
+      ],
+      readyDictionarySourceIds,
+    );
+
+  const rememberDictionarySourceOrder = (sourceIds: string[]) => {
+    dictionarySourceOrderRef.current = normalizeDictionarySourceSelection(
+      [...sourceIds, ...getPreferredDictionarySourceOrder()],
+      readyDictionarySourceIds,
+    );
+  };
+
   useEffect(() => {
     if (hasUnsavedChanges || savePending || saving) return;
     dictionarySourceIdsRef.current = persistedDictionarySourceIds;
+    rememberDictionarySourceOrder(persistedDictionarySourceIds);
     if (
       areDictionarySourceSelectionsEqual(
         draftDictionarySourceIds,
@@ -208,6 +224,7 @@ export function DictionarySourceSettingsSection({
       currentSourceIds,
       readyDictionarySourceIds,
       sourceId,
+      getPreferredDictionarySourceOrder(),
     );
 
     if (areDictionarySourceSelectionsEqual(currentSourceIds, nextSourceIds)) {
@@ -215,6 +232,9 @@ export function DictionarySourceSettingsSection({
     }
 
     dictionarySourceIdsRef.current = nextSourceIds;
+    if (nextSourceIds.includes(sourceId)) {
+      rememberDictionarySourceOrder(nextSourceIds);
+    }
     setDraftDictionarySourceIds(nextSourceIds);
     scheduleSaveDictionarySources(nextSourceIds);
   };
@@ -241,6 +261,7 @@ export function DictionarySourceSettingsSection({
     ];
 
     dictionarySourceIdsRef.current = nextSourceIds;
+    rememberDictionarySourceOrder(nextSourceIds);
     setDraftDictionarySourceIds(nextSourceIds);
     scheduleSaveDictionarySources(nextSourceIds);
   };
@@ -255,31 +276,6 @@ export function DictionarySourceSettingsSection({
 
   return (
     <View className="p-4 gap-3">
-      <View className="flex-row gap-2">
-        <View
-          className="flex-1 rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3"
-          style={nativeWindFallbacks.borderSubtle}
-        >
-          <Text className="text-text-muted text-xs uppercase">Querying</Text>
-          <Text className="text-text-primary text-lg font-bold mt-1">
-            {activeDictionarySourceIds.length} of{" "}
-            {readyDictionarySourceIds.length}
-          </Text>
-        </View>
-        <TouchableOpacity
-          onPress={onRefreshDictionarySources}
-          disabled={dictionaryBusy}
-          className="rounded-xl border border-border-subtle bg-surface-canvas px-3 py-3 items-center justify-center"
-          style={nativeWindFallbacks.borderSubtle}
-        >
-          {dictionaryBusy ? (
-            <ActivityIndicator size="small" color={colorTokens.text.muted} />
-          ) : (
-            <RefreshCw size={14} color={colorTokens.text.muted} />
-          )}
-        </TouchableOpacity>
-      </View>
-
       <Text className="text-text-muted text-xs leading-5">
         Select ready dictionary sources for lookup. Changes save automatically;
         at least one ready source stays active.
@@ -414,18 +410,20 @@ export function DictionarySourceSettingsSection({
         )}
       </View>
 
-      <View className="flex-row items-center" style={styles.statusRow}>
-        <View style={styles.statusIndicatorSlot}>
-          {saving ? (
-            <ActivityIndicator size="small" color={colorTokens.text.muted} />
+      {saving || saveStatusMessage ? (
+        <View className="flex-row items-center" style={styles.statusRow}>
+          <View style={styles.statusIndicatorSlot}>
+            {saving ? (
+              <ActivityIndicator size="small" color={colorTokens.text.muted} />
+            ) : null}
+          </View>
+          {saveStatusMessage ? (
+            <Text className="text-text-muted text-xs ml-2">
+              {saveStatusMessage}
+            </Text>
           ) : null}
         </View>
-        {saveStatusMessage ? (
-          <Text className="text-text-muted text-xs ml-2">
-            {saveStatusMessage}
-          </Text>
-        ) : null}
-      </View>
+      ) : null}
 
       {dictionaryMessage ? (
         <Text className="text-action-primary-bg text-xs leading-5">

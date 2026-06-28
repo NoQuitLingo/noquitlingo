@@ -345,10 +345,18 @@ describe("SettingsPage Storybook opener", () => {
       ],
     });
 
-    renderSettingsPage();
+    const { container } = renderSettingsPage();
 
     expect(await screen.findByText("free_ecdict")).toBeInTheDocument();
-    expect(screen.getByText(/querying/i)).toBeInTheDocument();
+    expect(screen.queryByText(/querying/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/loaded \d+ dictionary sources?/i),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^refresh$/i }),
+    ).not.toBeInTheDocument();
+    expect(container.querySelector(".min-h-5.text-xs.text-text-muted"))
+      .not.toBeInTheDocument();
 
     expect(
       screen.getByRole("checkbox", {
@@ -568,6 +576,82 @@ describe("SettingsPage Storybook opener", () => {
     });
 
     expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "enabledDictionarySourceIds",
+      ["local_collins", "free_ecdict", "local_ldoce"],
+    );
+
+    vi.useRealTimers();
+  });
+
+  it("reactivates a dictionary at its previous custom position", async () => {
+    settingsMocks.globalSettings.enabledDictionarySourceIds = [
+      "free_ecdict",
+      "local_collins",
+      "local_ldoce",
+    ];
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "local_collins",
+          display_name: "Local Collins",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "local_ldoce",
+          display_name: "Local LDOCE",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "free_ecdict",
+          display_name: "Free ECDICT",
+          kind: "free",
+          format: "ecdict",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+      ],
+    });
+
+    renderSettingsPage();
+    await screen.findByRole("checkbox", {
+      name: /local collins dictionary source/i,
+    });
+    vi.useFakeTimers();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /move local collins up/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /local collins dictionary source/i,
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: /local collins dictionary source/i,
+      }),
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+
+    expect(settingsMocks.updateSetting).toHaveBeenLastCalledWith(
       "enabledDictionarySourceIds",
       ["local_collins", "free_ecdict", "local_ldoce"],
     );
