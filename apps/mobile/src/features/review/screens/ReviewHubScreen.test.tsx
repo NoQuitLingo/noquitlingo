@@ -1,7 +1,8 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
+import { StyleSheet } from "react-native";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import ReviewHubScreen from "./ReviewHubScreen";
@@ -49,8 +50,21 @@ vi.mock("expo-router", () => ({
 }));
 
 vi.mock("expo-image", () => ({
-  Image: ({ source }: { source?: { uri?: string } }) =>
-    React.createElement("Text", null, source?.uri || ""),
+  Image: ({
+    contentFit,
+    onLoad,
+    source,
+  }: {
+    contentFit?: string;
+    onLoad?: (event: unknown) => void;
+    source?: { uri?: string };
+  }) => {
+    React.useEffect(() => {
+      if (!onLoad || !source?.uri) return;
+      onLoad({ source: { width: 100, height: 100 } });
+    }, [onLoad, source?.uri]);
+    return React.createElement("Text", null, `${source?.uri || ""}:${contentFit || ""}`);
+  },
 }));
 
 vi.mock("lucide-react-native", () => {
@@ -121,6 +135,9 @@ describe("ReviewHubScreen", () => {
             title: "Episode 1",
             subtitle: "Podcast",
             content_scope_id: "podcast:episode:1",
+            metadata: {
+              image_url: "/api/content/asset?source_id=podcast:episode:1&path=cover",
+            },
           },
         ],
       });
@@ -247,6 +264,77 @@ describe("ReviewHubScreen", () => {
     expect(reviewHubMocks.setLastReviewMode).toHaveBeenCalledWith("podcast");
   });
 
+  it("allows switching away from the URL-selected review mode", async () => {
+    reviewHubMocks.searchParams = { tab: "podcast" };
+
+    renderWithProviders(<ReviewHubScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Continue podcast review")).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText("Article"));
+
+    await waitFor(() => {
+      expect(screen.getByText("Continue article review")).toBeTruthy();
+    });
+    expect(screen.queryByText("Continue podcast review")).toBeNull();
+  });
+
+  it("uses the shared tall cover layout for podcast review and lowers the card", async () => {
+    reviewHubMocks.searchParams = { tab: "podcast" };
+
+    renderWithProviders(<ReviewHubScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Continue podcast review")).toBeTruthy();
+    });
+
+    const modePagerStyle = StyleSheet.flatten(
+      screen.getByTestId("review-mode-pager").props.style,
+    );
+    expect(modePagerStyle?.marginTop).toBe(40);
+
+    const coverStageStyle = StyleSheet.flatten(
+      screen.getByTestId("review-cover-stage-podcast").props.style,
+    );
+    expect(coverStageStyle?.aspectRatio).toBe(2 / 3);
+
+    const coverFrameStyle = StyleSheet.flatten(
+      screen.getByTestId("review-cover-visual-frame-podcast").props.style,
+    );
+    expect(coverFrameStyle?.aspectRatio).toBeUndefined();
+    expect(coverFrameStyle?.width).toBeUndefined();
+    expect(
+      screen.getByText(
+        "/api/content/asset?source_id=podcast:episode:1&path=cover:cover",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("switches review modes on a short horizontal swipe release", async () => {
+    renderWithProviders(<ReviewHubScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Continue sentence review")).toBeTruthy();
+    });
+
+    const pagerGesture = screen.getByTestId("review-mode-pager").props.gesture as {
+      __handlers: {
+        onEnd: (event: { translationX: number; velocityX: number }) => void;
+      };
+    };
+
+    act(() => {
+      pagerGesture.__handlers.onEnd({ translationX: -40, velocityX: 0 });
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Continue article review")).toBeTruthy();
+    });
+    expect(screen.queryByText("Continue sentence review")).toBeNull();
+  });
+
   it("restores the recently used mode when no tab is present", async () => {
     reviewHubMocks.settingsState.lastReviewMode = "podcast";
 
@@ -285,7 +373,7 @@ describe("ReviewHubScreen", () => {
     expect(screen.getByText("It Doesn't Have to Be Crazy at Work")).toBeTruthy();
     expect(
       screen.getByText(
-        "/api/content/asset?source_id=local-book:book:0&path=cover",
+        "/api/content/asset?source_id=local-book:book:0&path=cover:contain",
       ),
     ).toBeTruthy();
     expect(screen.queryByText("50e4830c9f80152e")).toBeNull();

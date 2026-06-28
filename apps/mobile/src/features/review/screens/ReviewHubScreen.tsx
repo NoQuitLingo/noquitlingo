@@ -114,11 +114,10 @@ const EMPTY_DATA: ReviewHubData = {
 
 const DEFAULT_REVIEW_COVER_ASPECT_RATIO = 2 / 3;
 const REVIEW_COVER_WIDTH = 220;
-const PODCAST_REVIEW_COVER_SIZE = 236;
 const ICON_COLOR = colorTokens.text.secondary;
-const REVIEW_MODE_SWIPE_THRESHOLD = 56;
-const REVIEW_MODE_SWIPE_VELOCITY = 650;
-const REVIEW_MODE_PAN_ACTIVATION = 18;
+const REVIEW_MODE_SWIPE_THRESHOLD = 36;
+const REVIEW_MODE_SWIPE_VELOCITY = 520;
+const REVIEW_MODE_PAN_ACTIVATION = 10;
 const REVIEW_MODE_PAN_VERTICAL_FAIL = 18;
 const REVIEW_MODE_EDGE_RESISTANCE = 0.25;
 const REVIEW_MODE_SPRING = {
@@ -211,6 +210,7 @@ export default function ReviewHubScreen() {
   const [error, setError] = useState<string | null>(null);
   const [selectedMode, setSelectedMode] = useState<ReviewModeId | null>(null);
   const [panelWidth, setPanelWidth] = useState(0);
+  const appliedUrlModeRef = useRef<ReviewModeId | null>(null);
   const stripTranslateX = useSharedValue(0);
   const animatedModeChangeRef = useRef(false);
 
@@ -264,11 +264,15 @@ export default function ReviewHubScreen() {
   }, [loadData]);
 
   // Active mode priority: URL tab, then the current selection, then the
-  // recently used mode, then the first mode with due content. selectReviewMode
-  // returns null when every queue is empty so the unified empty state shows.
+  // recently used mode, then the first mode with due content. URL tabs are
+  // applied when they first arrive; manual mode changes should not be pulled
+  // back by the same stale query param after lastReviewMode updates.
   useEffect(() => {
     setSelectedMode((current) => {
-      if (urlMode) return urlMode;
+      if (urlMode && appliedUrlModeRef.current !== urlMode) {
+        appliedUrlModeRef.current = urlMode;
+        return urlMode;
+      }
       if (current) return current;
       return selectReviewMode(toDueCounts(data), null, lastReviewMode);
     });
@@ -539,6 +543,7 @@ export default function ReviewHubScreen() {
         ) : !error && activeMode ? (
           <GestureDetector gesture={modePanGesture}>
             <View
+              testID="review-mode-pager"
               onLayout={(event) => setPanelWidth(event.nativeEvent.layout.width)}
               style={reviewHubStyles.modePagerViewport}
             >
@@ -706,7 +711,6 @@ function ReviewCoverStage({
 }) {
   const imageSource = buildSourceCoverImageSource(imageUrl, null);
   const usesLoadedImageAspect = mode !== "podcast";
-  const usesSquareArtworkFrame = mode === "podcast" && Boolean(imageSource);
   const [loadedImageAspect, setLoadedImageAspect] = useState<{
     aspectRatio: number;
     imageUrl?: string;
@@ -736,6 +740,7 @@ function ReviewCoverStage({
 
   return (
     <View
+      testID={`review-cover-stage-${mode}`}
       accessibilityLabel="Cover first review item"
       className="relative items-center justify-center"
       style={[
@@ -744,18 +749,17 @@ function ReviewCoverStage({
       ]}
     >
       <View
+        testID={`review-cover-visual-frame-${mode}`}
         style={[
           reviewHubStyles.coverVisualFrame,
-          usesSquareArtworkFrame
-            ? reviewHubStyles.podcastCoverVisualFrame
-            : reviewHubStyles.coverVisualFill,
+          reviewHubStyles.coverVisualFill,
         ]}
       >
         {imageSource ? (
           <Image
             source={imageSource}
             style={reviewHubStyles.coverImage}
-            contentFit="contain"
+            contentFit={mode === "podcast" ? "cover" : "contain"}
             onLoad={handleImageLoad}
           />
         ) : (
@@ -844,7 +848,10 @@ export function ReviewModeCard({
   const statusLabel = hasDue ? `${mode.dueCount} due` : "Clear";
 
   return (
-    <View className="mt-3 items-center gap-4 py-3">
+    <View
+      testID={`review-mode-card-${mode.id}`}
+      className="items-center gap-4 py-3"
+    >
       <ReviewCoverStage
         mode={mode.id}
         title={coverTitle}
@@ -912,10 +919,6 @@ const reviewHubStyles = StyleSheet.create({
   coverVisualFill: {
     ...StyleSheet.absoluteFillObject,
   },
-  podcastCoverVisualFrame: {
-    aspectRatio: 1,
-    width: PODCAST_REVIEW_COVER_SIZE,
-  },
   coverImage: {
     ...StyleSheet.absoluteFillObject,
     height: "100%",
@@ -943,6 +946,7 @@ const reviewHubStyles = StyleSheet.create({
     flexDirection: "row",
   },
   modePagerViewport: {
+    marginTop: 40,
     overflow: "hidden",
     width: "100%",
   },
