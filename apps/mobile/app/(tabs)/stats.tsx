@@ -61,6 +61,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
   },
+  trendLoadingContainer: {
+    minHeight: 244,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 12,
+    backgroundColor: rgbaToken(colorTokens.surface.subtleRgb, 0.5),
+    borderWidth: 1,
+    borderColor: colorTokens.border.subtle,
+  },
   kpiCard: {
     flexBasis: "48%",
     flexGrow: 1,
@@ -181,6 +190,7 @@ export default function StatsScreen() {
   }
 
   const { study_time, reading_stats } = stats;
+  const isStudyTimeDetailLoading = studyTimeDetail === null;
   const dayData = studyTimeDetail?.daily || [];
   const yearlyDayData = yearlyStudyDetail?.daily || [];
   const podcastChannels = studyTimeDetail?.podcast_channels || [];
@@ -397,7 +407,7 @@ export default function StatsScreen() {
             <TouchableOpacity
               testID="stats-learning-trends-export"
               onPress={handleExportLearningTrends}
-              disabled={exportingTrends}
+              disabled={exportingTrends || isStudyTimeDetailLoading}
               className="flex-row items-center gap-1.5 rounded-lg border border-border-default bg-surface-raised px-3 py-1.5"
               style={nativeWindFallbacks.borderDefault}
               accessibilityLabel="Export Learning Trends"
@@ -409,7 +419,19 @@ export default function StatsScreen() {
             </TouchableOpacity>
           }
         >
-          <DailyTrendChart dailyData={dayData} />
+          {isStudyTimeDetailLoading ? (
+            <View
+              testID="stats-learning-trends-loading"
+              style={styles.trendLoadingContainer}
+            >
+              <ActivityIndicator size="small" color={CHART_COLORS.reading} />
+              <Text className="mt-3 text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
+                Loading Trends
+              </Text>
+            </View>
+          ) : (
+            <DailyTrendChart dailyData={dayData} />
+          )}
         </SectionCard>
 
         <SectionCard

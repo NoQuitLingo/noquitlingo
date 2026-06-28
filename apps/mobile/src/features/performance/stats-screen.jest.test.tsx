@@ -154,6 +154,18 @@ describe("StatsScreen", () => {
     expect(screen.queryByText("90D")).toBeNull();
   });
 
+  it("keeps Learning Trends space reserved while study details load", () => {
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+
+    const view = render(<StatsScreen />);
+
+    expect(screen.getByText("Learning Trends")).toBeTruthy();
+    expect(
+      view.UNSAFE_getByProps({ testID: "stats-learning-trends-loading" }),
+    ).toBeTruthy();
+    expect(screen.queryByText(">> NO_DATA_AVAILABLE")).toBeNull();
+  });
+
   it("does not render the top analytics heading", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
 
