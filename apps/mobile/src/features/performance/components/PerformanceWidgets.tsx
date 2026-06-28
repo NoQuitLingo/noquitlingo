@@ -12,7 +12,7 @@ import { Radio } from "lucide-react-native";
 import { Circle, Path, Svg } from "react-native-svg";
 
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens, rgbaToken, shadowTokens } from "../../../styles/tokens";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 
 export interface CurvePoint {
   day: number;
@@ -91,9 +91,6 @@ const styles = StyleSheet.create({
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.95),
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
-  },
-  cardShadow: {
-    ...shadowTokens.soft,
   },
   sectionIconChip: {
     backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
@@ -215,7 +212,7 @@ export const SectionCard = ({
 }) => (
   <View
     className="relative overflow-hidden rounded-2xl mb-6"
-    style={[styles.sectionSurface, styles.cardShadow]}
+    style={styles.sectionSurface}
   >
     <View className="p-4">
       <View className="flex-row items-center justify-between gap-3 mb-4">

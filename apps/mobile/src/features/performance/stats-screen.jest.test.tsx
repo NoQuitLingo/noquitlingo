@@ -1,4 +1,6 @@
 import React from "react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Alert, Dimensions } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { apiGet } from "@lumoralingo/api";
@@ -152,7 +154,16 @@ describe("StatsScreen", () => {
     expect(screen.queryByText("90D")).toBeNull();
   });
 
-  it("matches the web KPI strip with four compact cards in one row", () => {
+  it("does not render the top analytics heading", () => {
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+
+    render(<StatsScreen />);
+
+    expect(screen.queryByText("Analytics")).toBeNull();
+    expect(screen.queryByText("Performance")).toBeNull();
+  });
+
+  it("keeps KPI cards readable in a wrapped two-column strip", () => {
     mockUsePerformanceStats.mockReturnValue({
       ...loadedStats,
       stats: {
@@ -175,16 +186,46 @@ describe("StatsScreen", () => {
 
     const strip = view.UNSAFE_getByProps({ testID: "stats-kpi-strip" });
     expect(strip.props.className).toContain("flex-row");
-    expect(strip.props.className).not.toContain("flex-wrap");
+    expect(strip.props.className).toContain("flex-wrap");
 
     const cards = view
       .UNSAFE_getAllByProps({ testID: "stats-kpi-card" })
       .filter((card) => card.children.length > 1);
     expect(cards).toHaveLength(4);
     cards.forEach((card) => {
-      expect(card.props.className).toContain("flex-1");
-      expect(card.props.className).not.toContain("w-[48%]");
+      expect(card.props.className).toContain("flex-row");
+      expect(card.props.className).toContain("items-center");
+      const style = Array.isArray(card.props.style)
+        ? Object.assign({}, ...card.props.style)
+        : card.props.style;
+      expect(style.flexBasis).toBe("48%");
     });
+  });
+
+  it("does not apply shadows to stats cards", () => {
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+
+    const view = render(<StatsScreen />);
+
+    const cards = view
+      .UNSAFE_getAllByProps({ testID: "stats-kpi-card" })
+      .filter((card) => card.children.length > 1);
+    cards.forEach((card) => {
+      const style = Array.isArray(card.props.style)
+        ? Object.assign({}, ...card.props.style)
+        : card.props.style;
+      expect(style).not.toHaveProperty("shadowColor");
+      expect(style).not.toHaveProperty("shadowOffset");
+      expect(style).not.toHaveProperty("shadowOpacity");
+      expect(style).not.toHaveProperty("shadowRadius");
+      expect(style).not.toHaveProperty("elevation");
+    });
+
+    const widgetsSource = readFileSync(
+      join(__dirname, "components", "PerformanceWidgets.tsx"),
+      "utf8",
+    );
+    expect(widgetsSource).not.toContain("styles.cardShadow");
   });
 
   it("does not render the Problem Distribution panel", () => {

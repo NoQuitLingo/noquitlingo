@@ -48,7 +48,7 @@ import {
 } from "../../src/features/performance/components/PerformanceWidgets";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens, rgbaToken, shadowTokens } from "../../src/styles/tokens";
+import { colorTokens, rgbaToken } from "../../src/styles/tokens";
 
 interface StudyTimeDetailData {
   daily: DailyStudyEntry[];
@@ -61,13 +61,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
   },
-  cardShadow: {
-    ...shadowTokens.soft,
-  },
-  headerBadge: {
-    backgroundColor: rgbaToken(colorTokens.status.infoRgb, 0.1),
-    borderWidth: 1,
-    borderColor: rgbaToken(colorTokens.status.infoRgb, 0.2),
+  kpiCard: {
+    flexBasis: "48%",
+    flexGrow: 1,
   },
 });
 
@@ -224,18 +220,7 @@ export default function StatsScreen() {
         contentContainerStyle={{ paddingBottom: 120 }}
       >
         <View className="mb-8">
-          <View className="flex-row items-center gap-2 mb-2">
-            <View className="px-2 py-0.5 rounded" style={styles.headerBadge}>
-              <Text className="text-action-primary-bg text-[10px] font-bold uppercase tracking-widest">
-                Analytics
-              </Text>
-            </View>
-          </View>
-          <Text className="text-text-primary text-4xl font-serif font-bold tracking-tight">
-            Performance
-          </Text>
-
-          <View className="mt-4 flex-row items-center justify-between">
+          <View className="flex-row items-center justify-between">
             <View
               className="flex-row rounded-xl bg-surface-raised p-1"
               style={styles.surfaceStrong}
@@ -292,108 +277,116 @@ export default function StatsScreen() {
           </View>
         </View>
 
-        <View testID="stats-kpi-strip" className="flex-row gap-2 mb-6">
+        <View testID="stats-kpi-strip" className="flex-row flex-wrap gap-2 mb-6">
           <View
             testID="stats-kpi-card"
-            className="flex-1 min-w-0 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.cardShadow]}
+            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+            style={[styles.surfaceStrong, styles.kpiCard]}
           >
             <Clock
               size={16}
               color={colorTokens.text.primary}
-              className="mb-1.5 opacity-70"
+              className="opacity-70"
             />
-            <Text
-              numberOfLines={1}
-              className="text-sm font-mono font-bold leading-tight text-text-primary"
-            >
-              {formatDuration(study_time?.total_minutes || 0)}
-            </Text>
-            <Text
-              numberOfLines={1}
-              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-            >
-              Total Time
-            </Text>
-            <Text
-              numberOfLines={1}
-              className="text-[8px] uppercase tracking-wide mt-1"
-              style={{ color: rgbaToken(colorTokens.status.infoRgb, 0.8) }}
-            >
-              Last {windowLabel}
-            </Text>
+            <View className="min-w-0 flex-1">
+              <Text
+                numberOfLines={1}
+                className="text-sm font-mono font-bold leading-tight text-text-primary"
+              >
+                {formatDuration(study_time?.total_minutes || 0)}
+              </Text>
+              <Text
+                numberOfLines={1}
+                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+              >
+                Total Time
+              </Text>
+              <Text
+                numberOfLines={1}
+                className="text-[8px] uppercase tracking-wide mt-1"
+                style={{ color: rgbaToken(colorTokens.status.infoRgb, 0.8) }}
+              >
+                Last {windowLabel}
+              </Text>
+            </View>
           </View>
 
           <View
             testID="stats-kpi-card"
-            className="flex-1 min-w-0 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.cardShadow]}
+            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+            style={[styles.surfaceStrong, styles.kpiCard]}
           >
             <BookOpen
               size={16}
               color={CHART_COLORS.podcast}
-              className="mb-1.5 opacity-80"
+              className="opacity-80"
             />
-            <Text
-              numberOfLines={1}
-              className="text-sm font-mono font-bold leading-tight text-text-primary"
-            >
-              {formatWordCount(reading_stats?.total_words || 0)}
-            </Text>
-            <Text
-              numberOfLines={1}
-              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-            >
-              Words Read
-            </Text>
+            <View className="min-w-0 flex-1">
+              <Text
+                numberOfLines={1}
+                className="text-sm font-mono font-bold leading-tight text-text-primary"
+              >
+                {formatWordCount(reading_stats?.total_words || 0)}
+              </Text>
+              <Text
+                numberOfLines={1}
+                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+              >
+                Words Read
+              </Text>
+            </View>
           </View>
 
           <View
             testID="stats-kpi-card"
-            className="flex-1 min-w-0 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.cardShadow]}
+            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+            style={[styles.surfaceStrong, styles.kpiCard]}
           >
             <FileText
               size={16}
               color={CHART_COLORS.sentence}
-              className="mb-1.5 opacity-80"
+              className="opacity-80"
             />
-            <Text
-              numberOfLines={1}
-              className="text-sm font-mono font-bold leading-tight text-text-primary"
-            >
-              {reading_stats?.articles_count || 0}
-            </Text>
-            <Text
-              numberOfLines={1}
-              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-            >
-              Articles
-            </Text>
+            <View className="min-w-0 flex-1">
+              <Text
+                numberOfLines={1}
+                className="text-sm font-mono font-bold leading-tight text-text-primary"
+              >
+                {reading_stats?.articles_count || 0}
+              </Text>
+              <Text
+                numberOfLines={1}
+                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+              >
+                Articles
+              </Text>
+            </View>
           </View>
 
           <View
             testID="stats-kpi-card"
-            className="flex-1 min-w-0 rounded-xl p-3"
-            style={[styles.surfaceStrong, styles.cardShadow]}
+            className="flex-1 min-w-0 flex-row items-center gap-2 rounded-xl p-3"
+            style={[styles.surfaceStrong, styles.kpiCard]}
           >
             <Target
               size={16}
               color={CHART_COLORS.review}
-              className="mb-1.5 opacity-80"
+              className="opacity-80"
             />
-            <Text
-              numberOfLines={1}
-              className="text-sm font-mono font-bold leading-tight text-text-primary"
-            >
-              {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
-            </Text>
-            <Text
-              numberOfLines={1}
-              className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
-            >
-              Clear Rate
-            </Text>
+            <View className="min-w-0 flex-1">
+              <Text
+                numberOfLines={1}
+                className="text-sm font-mono font-bold leading-tight text-text-primary"
+              >
+                {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
+              </Text>
+              <Text
+                numberOfLines={1}
+                className="text-text-muted text-[8px] font-bold uppercase tracking-wide"
+              >
+                Clear Rate
+              </Text>
+            </View>
           </View>
         </View>
 

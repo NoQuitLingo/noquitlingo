@@ -228,70 +228,72 @@ const PerformanceReport = () => {
           ) : (
             <>
               {/* KPI Cards Row */}
-              <div className="mb-8 grid grid-cols-4 gap-2 sm:mb-10 sm:gap-4 md:mb-12 md:gap-6">
+              <div className="mb-8 grid grid-cols-2 sm:grid-cols-4 gap-2 sm:mb-10 sm:gap-4 md:mb-12 md:gap-6">
                 {/* Study Time Card */}
-                <div className="group relative min-w-0 overflow-hidden rounded-xl border border-border bg-surface-card/95 p-3 shadow-soft backdrop-blur-xl transition-all hover:border-action-primary-bg/50 hover:shadow-card sm:rounded-2xl sm:p-5 md:p-6">
+                <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 overflow-hidden rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
                   <Clock
-                    className="text-action-primary-bg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
+                    className="text-action-primary-bg h-4 w-4 shrink-0 opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
-                  <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                    {formatDuration(study_time?.total_minutes || 0)}
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
+                      {formatDuration(study_time?.total_minutes || 0)}
+                    </div>
+                    <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
+                      Total Time
+                    </div>
+                    <div className="mt-1 hidden text-[9px] font-mono uppercase tracking-wide text-action-primary-bg/70 sm:mt-2 sm:block sm:text-[10px] sm:tracking-wider">
+                      Last {windowLabel}
+                    </div>
                   </div>
-                  <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
-                    Total Time
-                  </div>
-                  <div className="mt-1 hidden text-[9px] font-mono uppercase tracking-wide text-action-primary-bg/70 sm:mt-2 sm:block sm:text-[10px] sm:tracking-wider">
-                    Last {windowLabel}
-                  </div>
-
-                  {/* Background Glow */}
-                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-action-primary-bg/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
 
                 {/* Reading Words Card */}
-                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-soft backdrop-blur-xl transition-all hover:border-action-secondary-bg/50 hover:shadow-card sm:rounded-2xl sm:p-5 md:p-6">
+                <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
                   <BookOpen
-                    className="text-action-secondary-bg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
+                    className="text-action-secondary-bg h-4 w-4 shrink-0 opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
-                  <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                    {formatWordCount(reading_stats?.total_words || 0)}
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
+                      {formatWordCount(reading_stats?.total_words || 0)}
+                    </div>
+                    <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
+                      Words Read
+                    </div>
                   </div>
-                  <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
-                    Words Read
-                  </div>
-                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-action-secondary-bg/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
 
                 {/* Articles Count Card */}
-                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-soft backdrop-blur-xl transition-all hover:border-status-info-fg/50 hover:shadow-card sm:rounded-2xl sm:p-5 md:p-6">
+                <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
                   <FileText
-                    className="text-status-info-fg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
+                    className="text-status-info-fg h-4 w-4 shrink-0 opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
-                  <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                    {reading_stats?.articles_count || 0}
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
+                      {reading_stats?.articles_count || 0}
+                    </div>
+                    <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
+                      Articles
+                    </div>
                   </div>
-                  <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
-                    Articles
-                  </div>
-                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-status-info-fg/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
 
                 {/* Clear Rate Card */}
-                <div className="group relative min-w-0 rounded-xl border border-border bg-surface-card/95 p-3 shadow-soft backdrop-blur-xl transition-all hover:border-status-warning-fg/50 hover:shadow-card sm:rounded-2xl sm:p-5 md:p-6">
+                <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
                   <Target
-                    className="text-status-warning-fg mb-2 h-4 w-4 opacity-80 sm:mb-3 sm:h-6 sm:w-6 md:mb-4 md:h-8 md:w-8"
+                    className="text-status-warning-fg h-4 w-4 shrink-0 opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
-                  <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
-                    {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
+                  <div className="min-w-0 flex-1">
+                    <div className="mb-1 truncate text-xs font-mono font-bold leading-tight tracking-tight text-text-primary sm:mb-2 sm:text-2xl md:text-4xl">
+                      {profile ? Math.round((profile.clear_rate || 0) * 100) : 0}%
+                    </div>
+                    <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
+                      Clear Rate
+                    </div>
                   </div>
-                  <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
-                    Clear Rate
-                  </div>
-                  <div className="absolute -bottom-10 -right-10 w-24 h-24 bg-status-warning-fg/20 blur-2xl rounded-full opacity-0 group-hover:opacity-100 transition-opacity" />
                 </div>
               </div>
 

@@ -28,4 +28,36 @@ describe("performance granularity helpers", () => {
 
     expect(performanceReportSource).not.toContain('title="Memory Curve"');
   });
+
+  it("does not apply shadows to stats cards", () => {
+    const performanceReportSource = readFileSync(
+      fileURLToPath(new URL("./PerformanceReport.tsx", import.meta.url)),
+      "utf8",
+    );
+    const cardSource = readFileSync(
+      fileURLToPath(new URL("./cards/Card.tsx", import.meta.url)),
+      "utf8",
+    );
+
+    expect(performanceReportSource).not.toContain("shadow-soft");
+    expect(performanceReportSource).not.toContain("hover:shadow-card");
+    expect(performanceReportSource).not.toMatch(/hover:border-(action|status)-/);
+    expect(performanceReportSource).not.toContain("group-hover:");
+    expect(cardSource).not.toContain("shadow-soft");
+    expect(cardSource).not.toContain("hover:shadow-card");
+    expect(cardSource).not.toContain("hover:border-");
+    expect(cardSource).not.toContain("group-hover:");
+  });
+
+  it("keeps KPI card icons and metrics on one line", () => {
+    const performanceReportSource = readFileSync(
+      fileURLToPath(new URL("./PerformanceReport.tsx", import.meta.url)),
+      "utf8",
+    );
+
+    expect(performanceReportSource).toMatch(
+      /data-testid="stats-kpi-card"[\s\S]*?className="[^"]*flex items-center/,
+    );
+    expect(performanceReportSource).toContain("grid-cols-2 sm:grid-cols-4");
+  });
 });
