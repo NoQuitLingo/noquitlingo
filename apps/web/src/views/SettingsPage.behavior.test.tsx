@@ -55,6 +55,10 @@ vi.mock("../components/layout/AppTopNav", () => ({
   default: () => <nav aria-label="App navigation" />,
 }));
 
+vi.mock("../components/layout/AccountMenu", () => ({
+  AccountMenu: () => <div>Account manager</div>,
+}));
+
 vi.mock("../context/GlobalContext", () => ({
   useGlobalState: () => ({
     state: {
@@ -183,6 +187,12 @@ describe("SettingsPage Storybook opener", () => {
       createDictionaryImportCapabilities(),
     );
     settingsMocks.dictionaryListLocalImportJobs.mockResolvedValue([]);
+  });
+
+  it("shows account management inside settings for mobile web", async () => {
+    renderSettingsPage();
+
+    expect(await screen.findByText("Account manager")).toBeInTheDocument();
   });
 
   it("shows the Storybook opener in Vite dev mode", async () => {

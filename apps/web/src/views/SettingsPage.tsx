@@ -13,6 +13,7 @@ import {
   BookOpen,
   RefreshCw,
   Check,
+  User,
 } from "lucide-react";
 import {
   dictionaryApi,
@@ -40,6 +41,7 @@ import {
   openDesktopLogDirectory,
 } from "../utils/desktopBridge";
 import AppTopNav from "../components/layout/AppTopNav";
+import { AccountMenu } from "../components/layout/AccountMenu";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
 // --- Reusable Components for Scalability ---
@@ -1313,6 +1315,12 @@ const SettingsPage = () => {
 
         <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
           <div className="space-y-8 animate-in slide-in-from-bottom-10 duration-700">
+            <div className="lg:hidden">
+              <SettingsSection title="Account" icon={User}>
+                <AccountMenu mode="settings" />
+              </SettingsSection>
+            </div>
+
             {/* General Settings */}
             <SettingsSection title="General Preferences" icon={Volume2}>
               <SettingsRow

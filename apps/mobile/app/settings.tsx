@@ -39,6 +39,7 @@ import {
   Plus,
   Trash2,
   RefreshCw,
+  Check,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -100,15 +101,6 @@ const styles = StyleSheet.create({
   },
   disabledControl: {
     opacity: 0.5,
-  },
-  activeAccountAccent: {
-    backgroundColor: colorTokens.text.primary,
-    borderRadius: 999,
-    bottom: 12,
-    left: 0,
-    position: "absolute",
-    top: 12,
-    width: 3,
   },
 });
 
@@ -691,41 +683,54 @@ export default function SettingsScreen() {
 
         <Section title="Account">
           <View className="flex-row items-center py-4" style={styles.rowShell}>
-            <View className="w-12 h-12 rounded-full bg-action-primary-bg/20 items-center justify-center">
-              <Text className="text-action-primary-bg font-bold text-lg">
-                {user?.username?.[0]?.toUpperCase() || "U"}
-              </Text>
-            </View>
-            <View className="ml-4">
-              <Text className="text-text-primary font-bold text-lg">
-                {user?.username || "User"}
-              </Text>
-              <Text className="text-text-muted text-sm">
-                {user?.email || activeAccount?.email || "No active session"}
-              </Text>
-              {activeAccount?.backendBaseUrl ? (
-                <Text className="text-text-muted text-xs mt-1">
-                  {activeAccount.backendBaseUrl}
+            <View className="flex-1 flex-row items-center pr-3">
+              <View className="w-10 h-10 rounded-full bg-action-primary-bg items-center justify-center">
+                <Text className="text-text-inverse font-bold text-sm">
+                  {(user?.username || user?.email || activeAccount?.email || "U")[0]?.toUpperCase() || "U"}
                 </Text>
-              ) : null}
+              </View>
+              <View className="ml-3 flex-1">
+                <Text className="text-text-primary font-semibold text-sm" numberOfLines={1}>
+                  {user?.username || "User"}
+                </Text>
+                <Text className="text-text-muted text-xs mt-0.5" numberOfLines={1}>
+                  {user?.email || activeAccount?.email || "No active session"}
+                </Text>
+                {activeAccountId ? (
+                  <Text className="text-action-primary-bg text-[10px] font-mono uppercase mt-1" numberOfLines={1}>
+                    Active account
+                  </Text>
+                ) : null}
+              </View>
+            </View>
+            <View className="flex-row items-center gap-1">
+              <TouchableOpacity
+                onPress={handleAddAccount}
+                disabled={isLoading || Boolean(switchingAccountId) || Boolean(removingAccountId)}
+                className="h-9 w-9 rounded-lg border border-border-default bg-surface-card items-center justify-center"
+                style={nativeWindFallbacks.borderDefault}
+                accessibilityLabel="Add account"
+              >
+                <Plus size={16} color={colorTokens.text.primary} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={handleLogout}
+                disabled={isLoading}
+                className="h-9 w-9 rounded-lg border border-border-default items-center justify-center"
+                style={nativeWindFallbacks.borderDefault}
+                accessibilityLabel="Log out"
+              >
+                <LogOut size={16} color={colorTokens.status.error} />
+              </TouchableOpacity>
             </View>
           </View>
-          <TouchableOpacity
-            onPress={handleAddAccount}
-            className="flex-row items-center justify-between py-4"
-            style={styles.rowShell}
-          >
-            <View className="flex-row items-center">
-              <Plus size={20} color={colorTokens.text.muted} />
-              <Text className="text-text-primary ml-3 font-medium">
-                Add Account
-              </Text>
-            </View>
-            <ChevronRight size={16} color={colorTokens.text.muted} />
-          </TouchableOpacity>
 
-          {accounts.length > 0 ? (
-            <View className="pb-2">
+          <View className="pt-4 pb-2" style={styles.rowShell}>
+            <Text className="text-text-muted text-[10px] font-mono uppercase mb-2">
+              Saved accounts
+            </Text>
+            {accounts.length > 0 ? (
+              <View className="overflow-hidden">
               {accounts.map((account) => {
                 const isActive = account.id === activeAccountId;
                 const isSwitching = switchingAccountId === account.id;
@@ -733,29 +738,30 @@ export default function SettingsScreen() {
                 return (
                   <View
                     key={account.id}
-                    className={`relative flex-row items-center justify-between py-3 ${isActive ? "pl-3" : ""}`}
+                    className="flex-row items-center justify-between py-3"
                     style={styles.rowShell}
                   >
-                    {isActive ? (
-                      <View style={styles.activeAccountAccent} />
-                    ) : null}
-                    <View className="flex-1 pr-3">
-                      <Text className="text-text-primary font-medium">
+                    <View className="w-8 h-8 rounded-full border border-border-default bg-surface-card items-center justify-center mr-3">
+                      <Text className="text-text-secondary text-xs font-bold">
+                        {account.email[0]?.toUpperCase() || "U"}
+                      </Text>
+                    </View>
+                    <View className="flex-1 pr-2">
+                      <Text className="text-text-primary font-semibold text-sm" numberOfLines={1}>
                         {account.email}
                       </Text>
-                      <Text className="text-text-muted text-xs mt-1">
+                      <Text className="text-text-muted text-[11px] font-mono uppercase mt-0.5" numberOfLines={1}>
                         {account.backendBaseUrl}
                       </Text>
                     </View>
-                    <View className="flex-row items-center gap-2">
+                    <View className="flex-row items-center gap-1.5">
                       {isActive ? (
                         <View
-                          className="h-8 rounded-lg border border-action-primary-bg/30 bg-action-primary-bg/10 px-3 items-center justify-center"
+                          className="h-8 w-8 rounded-lg border border-action-primary-bg/30 bg-action-primary-bg/10 items-center justify-center"
                           style={nativeWindFallbacks.primarySoft}
+                          accessibilityLabel="Active account"
                         >
-                          <Text className="text-action-primary-bg text-xs font-semibold">
-                            Active
-                          </Text>
+                          <Check size={16} color={colorTokens.text.primary} />
                         </View>
                       ) : (
                         <TouchableOpacity
@@ -766,18 +772,15 @@ export default function SettingsScreen() {
                             Boolean(switchingAccountId) ||
                             Boolean(removingAccountId)
                           }
-                          className="h-8 rounded-lg border border-border-default px-3 items-center justify-center"
+                          className="h-8 w-8 rounded-lg border border-border-default bg-surface-card items-center justify-center"
                           style={nativeWindFallbacks.borderDefault}
+                          accessibilityLabel={`Switch to ${account.email}`}
                         >
-                          <View className="flex-row items-center">
-                            <ArrowLeftRight
-                              size={12}
-                              color={colorTokens.text.primary}
-                            />
-                            <Text className="text-text-primary text-xs font-semibold ml-1.5">
-                              {isSwitching ? "Switching" : "Switch"}
-                            </Text>
-                          </View>
+                          {isSwitching ? (
+                            <ActivityIndicator size="small" color={colorTokens.text.primary} />
+                          ) : (
+                            <ArrowLeftRight size={14} color={colorTokens.text.muted} />
+                          )}
                         </TouchableOpacity>
                       )}
                       <TouchableOpacity
@@ -786,22 +789,27 @@ export default function SettingsScreen() {
                           Boolean(switchingAccountId) ||
                           Boolean(removingAccountId)
                         }
-                        className="h-8 rounded-lg border border-border-default px-3 items-center justify-center"
+                        className="h-8 w-8 rounded-lg items-center justify-center"
                         style={nativeWindFallbacks.borderDefault}
+                        accessibilityLabel={`Delete ${account.email}`}
                       >
-                        <View className="flex-row items-center">
-                          <Trash2 size={12} color={colorTokens.status.error} />
-                          <Text className="text-action-destructive-bg text-xs font-semibold ml-1.5">
-                            {isRemoving ? "Deleting" : "Delete"}
-                          </Text>
-                        </View>
+                        {isRemoving ? (
+                          <ActivityIndicator size="small" color={colorTokens.status.error} />
+                        ) : (
+                          <Trash2 size={16} color={colorTokens.status.error} />
+                        )}
                       </TouchableOpacity>
                     </View>
                   </View>
                 );
               })}
-            </View>
-          ) : null}
+              </View>
+            ) : (
+              <Text className="rounded-xl border border-border-default bg-surface-raised px-3 py-3 text-text-muted text-sm" style={nativeWindFallbacks.borderDefault}>
+                No saved accounts on this device.
+              </Text>
+            )}
+          </View>
           <Item
             icon={Key}
             label="Change Password"
@@ -1191,17 +1199,6 @@ export default function SettingsScreen() {
             ) : null}
           </View>
         </Section>
-
-        <TouchableOpacity
-          onPress={handleLogout}
-          className="bg-surface-card p-4 rounded-2xl flex-row items-center justify-center mb-10"
-          style={styles.strongSurface}
-        >
-          <LogOut size={20} color={colorTokens.status.error} />
-          <Text className="text-action-destructive-bg font-bold ml-2">
-            Log Out
-          </Text>
-        </TouchableOpacity>
 
         <Text className="text-text-muted text-xs text-center font-mono mb-8">
           Lumora Lingo v1.0.0 (Mobile)
