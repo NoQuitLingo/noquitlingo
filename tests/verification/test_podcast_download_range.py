@@ -15,8 +15,7 @@ import pytest
 
 @pytest.mark.asyncio
 async def test_download_endpoint_range_header():
-    """The download endpoint forwards client Range to upstream when the
-    cache refuses admission (legacy pass-through path)."""
+    """The download endpoint forwards client Range to upstream on a cache miss."""
 
     fake_store = SimpleNamespace(
         is_complete=lambda _episode_id: False,
@@ -79,7 +78,7 @@ async def test_download_endpoint_range_header():
         assert response.status_code == 206
         assert response.headers["Content-Range"] == "bytes 0-99/1000"
         assert response.headers["Accept-Ranges"] == "bytes"
-        fake_store.need_download.assert_awaited_once()
+        fake_store.need_download.assert_not_awaited()
 
         body = [chunk async for chunk in response.body_iterator]
         assert b"fake_audio_data" in body

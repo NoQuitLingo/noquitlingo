@@ -340,15 +340,16 @@ export default function PdfReaderView() {
     let cancelled = false;
     setOcrStatus("checking");
     setOcrResult(null);
-    getPdfOcrStatus(sourceId, currentPage.index)
+    Promise.resolve()
+      .then(() => getPdfOcrStatus(sourceId, currentPage.index))
       .then((response) => {
         if (cancelled) return;
         setOcrStatus(
-          response.status === "ready" || response.status === "no_text"
+          response?.status === "ready" || response?.status === "no_text"
             ? response.status
             : "missing",
         );
-        setOcrResult(response.result ?? null);
+        setOcrResult(response?.result ?? null);
       })
       .catch(() => {
         if (!cancelled) setOcrStatus("unavailable");

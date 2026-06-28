@@ -1210,7 +1210,7 @@ describe("PdfReaderView", () => {
   });
 
   it("does not eagerly load every desktop thumbnail for large PDFs", async () => {
-    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValue(
       createPdfDocumentMock(370),
     );
     pdfApiMocks.getPdfBundle.mockResolvedValueOnce({

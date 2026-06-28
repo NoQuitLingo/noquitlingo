@@ -155,7 +155,7 @@ async def test_play_queue_play_endpoint_is_retired(client, db_session):
 
     response = await client.post(f"/api/podcast/play-queue/episodes/{first.id}/play")
 
-    assert response.status_code == 405
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio

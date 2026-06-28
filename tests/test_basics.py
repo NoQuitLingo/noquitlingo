@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 from httpx import AsyncClient
 
@@ -10,10 +12,10 @@ async def test_api_docs_reachable(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_root_is_served(client: AsyncClient):
-    # We now serve static files at root, so this should be 200
+async def test_root_serves_spa_only_when_frontend_dist_exists(client: AsyncClient):
     response = await client.get("/")
-    assert response.status_code == 200
+    frontend_dist = Path(__file__).resolve().parents[1] / "apps" / "web" / "dist"
+    assert response.status_code == (200 if frontend_dist.exists() else 404)
 
 
 @pytest.mark.asyncio

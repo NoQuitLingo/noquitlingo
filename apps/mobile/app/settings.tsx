@@ -737,7 +737,10 @@ export default function SettingsScreen() {
                     className="flex-row items-center justify-between py-3"
                     style={styles.rowShell}
                   >
-                    <View className="w-8 h-8 rounded-full border border-border-default bg-surface-card items-center justify-center mr-3">
+                    <View
+                      className="w-8 h-8 rounded-full border border-border-default bg-surface-card items-center justify-center mr-3"
+                      style={nativeWindFallbacks.borderDefault}
+                    >
                       <Text className="text-text-secondary text-xs font-bold">
                         {account.email[0]?.toUpperCase() || "U"}
                       </Text>

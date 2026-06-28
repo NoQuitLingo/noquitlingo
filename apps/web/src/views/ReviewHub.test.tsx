@@ -4,12 +4,6 @@ import { renderToString } from "react-dom/server";
 
 import ReviewHub from "./ReviewHub";
 
-const classForText = (html: string, text: string) => {
-  const escapedText = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = html.match(new RegExp(`class="([^"]+)">${escapedText}<`));
-  return match?.[1] || "";
-};
-
 const classForCoverBadge = (html: string, badge: string) => {
   const match = html.match(
     new RegExp(`class="([^"]+)" data-review-cover-badge="${badge}"`),
@@ -23,9 +17,6 @@ const textForCoverBadge = (html: string, badge: string) => {
   );
   return match?.[1] || "";
 };
-
-const hasCoverBadge = (html: string, badge: string) =>
-  html.includes(`data-review-cover-badge="${badge}"`);
 
 describe("ReviewHub", () => {
   it("keeps the sentence text out of the side title in sentence mode", () => {

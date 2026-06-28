@@ -235,6 +235,7 @@ vi.mock("lucide-react-native", () => {
     Compass: Icon,
     Download: Icon,
     Headphones: Icon,
+    Images: Icon,
     ListMusic: Icon,
     MoreHorizontal: Icon,
     Radio: Icon,

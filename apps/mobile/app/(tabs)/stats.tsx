@@ -48,7 +48,7 @@ import {
 } from "../../src/features/performance/components/PerformanceWidgets";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens, rgbaToken } from "../../src/styles/tokens";
+import { colorTokens, rgbaToken, shadowTokens } from "../../src/styles/tokens";
 
 interface StudyTimeDetailData {
   daily: DailyStudyEntry[];
@@ -60,6 +60,12 @@ const styles = StyleSheet.create({
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
     borderWidth: 1,
     borderColor: colorTokens.border.subtle,
+  },
+  controlSurface: {
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    borderWidth: 1,
+    borderColor: colorTokens.border.subtle,
+    ...shadowTokens.soft,
   },
   trendLoadingContainer: {
     minHeight: 244,
@@ -233,7 +239,7 @@ export default function StatsScreen() {
           <View className="flex-row items-center justify-between">
             <View
               className="flex-row rounded-xl bg-surface-raised p-1"
-              style={styles.surfaceStrong}
+              style={styles.controlSurface}
             >
               {PERFORMANCE_GRANULARITY_OPTIONS.map((option) => (
                 <TouchableOpacity
