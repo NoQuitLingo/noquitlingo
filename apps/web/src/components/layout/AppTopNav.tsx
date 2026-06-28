@@ -1,50 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, Maximize2, Minus, User, X } from "lucide-react";
-import type { CSSProperties } from "react";
+import { ChevronDown, User } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
 import { AccountMenu } from "./AccountMenu";
 import { APP_TOP_NAV_TABS, type TopNavTabId } from "./appTopNavConfig";
+import {
+  AppTitlebarBrand,
+  DesktopWindowControls,
+} from "./AppTitlebarChrome";
+import {
+  desktopDragRegionStyle,
+  desktopNoDragRegionStyle,
+  getDesktopWindowControls,
+} from "./desktopTitlebar";
 
 interface AppTopNavProps {
   activeTab: TopNavTabId;
   onHomeClick?: () => void;
   onTabClick?: (tabId: TopNavTabId, path: string | null) => void;
-}
-
-type DragRegionStyle = CSSProperties & {
-  WebkitAppRegion?: "drag" | "no-drag";
-};
-
-type DesktopWindowControls = {
-  minimizeWindow: () => Promise<boolean>;
-  toggleMaximizeWindow: () => Promise<boolean>;
-  closeWindow: () => Promise<boolean>;
-};
-
-const dragRegionStyle: DragRegionStyle = { WebkitAppRegion: "drag" };
-const noDragRegionStyle: DragRegionStyle = { WebkitAppRegion: "no-drag" };
-
-function getDesktopWindowControls(): DesktopWindowControls | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  const desktopApi = window.lumoraDesktop;
-  if (
-    !desktopApi?.minimizeWindow ||
-    !desktopApi.toggleMaximizeWindow ||
-    !desktopApi.closeWindow
-  ) {
-    return null;
-  }
-
-  return {
-    minimizeWindow: desktopApi.minimizeWindow,
-    toggleMaximizeWindow: desktopApi.toggleMaximizeWindow,
-    closeWindow: desktopApi.closeWindow,
-  };
 }
 
 export function AppTopNavTabList({
@@ -90,7 +64,7 @@ export function AppTopNavTabList({
   return (
     <div
       className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-raised/90 p-1 lg:flex"
-      style={noDragRegionStyle}
+      style={desktopNoDragRegionStyle}
     >
       {APP_TOP_NAV_TABS.map((tab) => {
         const Icon = tab.icon;
@@ -201,27 +175,15 @@ export default function AppTopNav({
       <nav
         data-lumoralingo-app-top-nav="true"
         className="sticky top-0 z-50 hidden border-b border-border-default/80 bg-surface-canvas/90 py-2.5 backdrop-blur-md lg:block"
-        style={desktopShell ? dragRegionStyle : undefined}
+        style={desktopShell ? desktopDragRegionStyle : undefined}
       >
         <div className="relative flex min-h-10 w-full items-center px-5 lg:px-10">
           <div
             data-lumoralingo-top-nav-brand="true"
             className="absolute left-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-2 lg:left-4"
-            style={noDragRegionStyle}
+            style={desktopNoDragRegionStyle}
           >
-            <button
-              type="button"
-              onClick={goHome}
-              className="inline-flex items-center"
-              aria-label="Go home"
-            >
-              <img
-                src="/lumoralingo-icon-bubble.svg"
-                alt=""
-                aria-hidden="true"
-                className="h-9 w-9 rounded-xl shadow-soft transition-transform duration-200 hover:scale-105"
-              />
-            </button>
+            <AppTitlebarBrand ariaLabel="Go home" onClick={goHome} />
           </div>
 
           <div
@@ -238,7 +200,7 @@ export default function AppTopNav({
           <div
             data-lumoralingo-top-nav-account="true"
             className="absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-3 lg:right-4 lg:flex"
-            style={noDragRegionStyle}
+            style={desktopNoDragRegionStyle}
           >
             <div className="relative" ref={desktopUserMenuRef}>
               <button
@@ -271,37 +233,7 @@ export default function AppTopNav({
               ) : null}
             </div>
 
-            {desktopShell ? (
-              <div className="inline-flex items-center gap-1 border-l border-border-default/70 pl-2">
-                <button
-                  type="button"
-                  aria-label="Minimize window"
-                  title="Minimize"
-                  onClick={() => void desktopShell.minimizeWindow()}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Maximize window"
-                  title="Maximize"
-                  onClick={() => void desktopShell.toggleMaximizeWindow()}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
-                >
-                  <Maximize2 className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Close window"
-                  title="Close"
-                  onClick={() => void desktopShell.closeWindow()}
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-[rgb(var(--color-accent-danger-rgb))]"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            ) : null}
+            <DesktopWindowControls />
           </div>
         </div>
       </nav>

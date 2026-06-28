@@ -1,0 +1,70 @@
+import { Maximize2, Minus, X } from "lucide-react";
+import { getDesktopWindowControls } from "./desktopTitlebar";
+
+export function AppTitlebarBrand({
+  ariaLabel,
+  onClick,
+}: {
+  ariaLabel: string;
+  onClick?: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="inline-flex items-center"
+      aria-label={ariaLabel}
+    >
+      <img
+        src="/lumoralingo-icon-bubble.svg"
+        alt=""
+        aria-hidden="true"
+        className="h-9 w-9 rounded-xl shadow-soft transition-transform duration-200 hover:scale-105"
+      />
+    </button>
+  );
+}
+
+export function DesktopWindowControls({
+  className = "inline-flex items-center gap-1 border-l border-border-default/70 pl-2",
+}: {
+  className?: string;
+}) {
+  const desktopShell = getDesktopWindowControls();
+
+  if (!desktopShell) {
+    return null;
+  }
+
+  return (
+    <div className={className}>
+      <button
+        type="button"
+        aria-label="Minimize window"
+        title="Minimize"
+        onClick={() => void desktopShell.minimizeWindow()}
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+      >
+        <Minus className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        aria-label="Maximize window"
+        title="Maximize"
+        onClick={() => void desktopShell.toggleMaximizeWindow()}
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+      >
+        <Maximize2 className="h-3.5 w-3.5" />
+      </button>
+      <button
+        type="button"
+        aria-label="Close window"
+        title="Close"
+        onClick={() => void desktopShell.closeWindow()}
+        className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-status-error-fg"
+      >
+        <X className="h-4 w-4" />
+      </button>
+    </div>
+  );
+}

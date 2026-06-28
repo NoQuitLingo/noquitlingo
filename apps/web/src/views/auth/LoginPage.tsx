@@ -5,6 +5,8 @@ import { useState, useEffect, type FormEvent } from "react";
 import { useNavigate, Link, useLocation } from "react-router-dom";
 import { Mail, Lock, ChevronDown, Server, ArrowRight, Users } from "lucide-react";
 import { normalizeBackendOrigin } from "@lumoralingo/shared";
+import { AuthTopBar } from "../../components/layout/AuthTopBar";
+import { getDesktopWindowControls } from "../../components/layout/desktopTitlebar";
 import { Input, Button } from "../../components/ui";
 import { useAuth } from "../../context/AuthContext";
 import { useGlobalState } from "../../context/GlobalContext";
@@ -281,9 +283,17 @@ export default function LoginPage() {
   const activeSavedAccount = savedAccounts.find(
     (account) => account.id === savedAccountRegistry.activeAccountId,
   );
+  const hasDesktopTitlebar = Boolean(getDesktopWindowControls());
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center overflow-hidden bg-surface-canvas p-4 font-sans">
+    <div
+      className={`custom-scrollbar relative flex h-screen items-start justify-center overflow-x-hidden overflow-y-auto bg-surface-canvas font-sans ${
+        hasDesktopTitlebar ? "px-4 pb-6 pt-20" : "p-4"
+      }`}
+      style={{ scrollbarGutter: "stable" }}
+    >
+      <AuthTopBar />
+
       {/* Animated background elements */}
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-1/4 left-1/4 w-[600px] h-[600px] bg-action-primary-bg/10 rounded-full blur-[120px] animate-pulse" />
@@ -542,7 +552,10 @@ export default function LoginPage() {
                 </button>
                 {savedAccountsOpen ? (
                   <div className="border-t border-border px-4 pb-4 pt-3">
-                    <div className="max-h-44 overflow-y-auto rounded-xl border border-border bg-surface-canvas divide-y divide-border/50">
+                    <div
+                      className="custom-scrollbar max-h-44 overflow-y-auto rounded-xl border border-border bg-surface-canvas divide-y divide-border/50"
+                      style={{ scrollbarGutter: "stable" }}
+                    >
                       {savedAccounts.map((account) => {
                         const isActive =
                           account.id === savedAccountRegistry.activeAccountId;
@@ -613,15 +626,6 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Footer */}
-        <div className="text-center mt-8 space-y-2">
-          <p className="text-text-muted text-[10px] font-mono tracking-[0.2em] uppercase">
-            LumoraLingo English Platform
-          </p>
-          <p className="text-text-muted/80 text-[10px] font-mono">
-            v2.0.0 • SYSTEM_READY
-          </p>
-        </div>
       </div>
     </div>
   );

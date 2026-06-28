@@ -4,6 +4,7 @@ import {
   type Rectangle,
 } from "electron";
 import { release as osRelease } from "node:os";
+import { desktopColorTokens } from "./designTokens";
 
 const WINDOW_CORNER_RADIUS = 6;
 
@@ -11,7 +12,7 @@ export function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructor
   if (process.platform === "darwin") {
     return {
       titleBarStyle: "hiddenInset",
-      backgroundColor: "#0a0f0d",
+      backgroundColor: desktopColorTokens.surfaceCanvas,
       vibrancy: "under-window",
       visualEffectState: "active",
     };
@@ -23,13 +24,13 @@ export function getDesktopWindowStyleOptions(): Partial<BrowserWindowConstructor
       titleBarStyle: "hidden",
       roundedCorners: true,
       thickFrame: true,
-      backgroundColor: "#0a0f0d",
+      backgroundColor: desktopColorTokens.surfaceCanvas,
       hasShadow: true,
     };
   }
 
   return {
-    backgroundColor: "#0a0f0d",
+    backgroundColor: desktopColorTokens.surfaceCanvas,
   };
 }
 

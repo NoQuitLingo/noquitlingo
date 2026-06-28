@@ -99,6 +99,11 @@
   }
 
   /* Custom Scrollbar */
+  .custom-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--color-text-primary-rgb) / 0.16) transparent;
+  }
+
   .custom-scrollbar::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -108,11 +113,11 @@
     border-radius: 3px;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb {
-    background: rgb(var(--color-text-muted-rgb) / 0.7);
+    background: rgb(var(--color-text-primary-rgb) / 0.16);
     border-radius: 3px;
   }
   .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-    background: rgb(var(--color-text-secondary-rgb) / 0.9);
+    background: rgb(var(--color-text-primary-rgb) / 0.26);
   }
 
   .reading-dictionary-tab-scrollbar {

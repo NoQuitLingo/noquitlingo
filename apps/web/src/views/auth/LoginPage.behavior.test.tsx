@@ -73,6 +73,7 @@ function deferred<T>() {
 describe("LoginPage behavior", () => {
   beforeEach(() => {
     localStorage.clear();
+    delete window.lumoraDesktop;
     authMocks.login.mockReset();
     authMocks.navigate.mockReset();
     authMocks.updateSetting.mockReset();
@@ -124,6 +125,52 @@ describe("LoginPage behavior", () => {
     });
     expect(authMocks.activateAccountById).toHaveBeenCalledWith("account-1");
     expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
+  });
+
+  it("uses a desktop merged titlebar without authenticated navigation", () => {
+    window.lumoraDesktop = {
+      minimizeWindow: vi.fn().mockResolvedValue(true),
+      toggleMaximizeWindow: vi.fn().mockResolvedValue(true),
+      closeWindow: vi.fn().mockResolvedValue(true),
+    } as typeof window.lumoraDesktop;
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    const titlebar = screen
+      .getByRole("button", { name: "LumoraLingo" })
+      .closest("nav");
+
+    expect(titlebar).toHaveAttribute("data-lumoralingo-app-top-nav", "true");
+    expect(titlebar?.querySelector("img")?.getAttribute("src")).toBe(
+      "/lumoralingo-icon-bubble.svg",
+    );
+    expect(
+      screen.getByRole("button", { name: "Minimize window" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Maximize window" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Close window" })).toBeInTheDocument();
+    expect(titlebar?.querySelector("[data-lumoralingo-top-nav-tabs]")).toBeNull();
+    expect(titlebar?.querySelector("[data-lumoralingo-top-nav-account]")).toBeNull();
+    expect(titlebar?.parentElement?.className).toContain("pt-20");
+  });
+
+  it("omits the decorative footer to keep the login card within the viewport", () => {
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByText("LumoraLingo English Platform"),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/SYSTEM_READY/i)).not.toBeInTheDocument();
   });
 
   it("shows a login error and stays on the page when authentication fails", async () => {
@@ -235,6 +282,57 @@ describe("LoginPage behavior", () => {
     expect(authMocks.activateAccountById).toHaveBeenCalledWith("acct-b");
     expect(authMocks.getCurrentUser).toHaveBeenCalled();
     expect(authMocks.navigate).toHaveBeenCalledWith("/nav");
+  });
+
+  it("keeps the expanded saved-account list scrollable within the login viewport", async () => {
+    const user = userEvent.setup();
+    authMocks.readAccountRegistry.mockReturnValue({
+      version: 1,
+      activeAccountId: "acct-a",
+      migratedLegacy: true,
+      accounts: Array.from({ length: 4 }, (_, index) => ({
+        id: `acct-${index}`,
+        email: `reader-${index}@test.com`,
+        backendBaseUrl: `https://reader-${index}.example.com`,
+        status: "active",
+        createdAt: "2026-04-08T00:00:00.000Z",
+        lastUsedAt: "2026-04-08T00:00:00.000Z",
+      })),
+      tokensByAccountId: {
+        "acct-0": { accessToken: "token-0", tokenExpiry: 100 },
+        "acct-1": { accessToken: "token-1", tokenExpiry: 100 },
+        "acct-2": { accessToken: "token-2", tokenExpiry: 100 },
+        "acct-3": { accessToken: "token-3", tokenExpiry: 100 },
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    const savedAccountsHeading = screen.getByRole("button", {
+      name: /signed in on this device/i,
+    });
+    const root = savedAccountsHeading.closest(".relative.flex");
+
+    await user.click(savedAccountsHeading);
+
+    expect(screen.getByText("reader-3@test.com")).toBeInTheDocument();
+    expect(root?.className).toContain("overflow-y-auto");
+    expect(root?.className).not.toContain("overflow-hidden");
+    expect(root?.className).toContain("items-start");
+    expect(root?.className).toContain("h-screen");
+    expect(root?.className).toContain("custom-scrollbar");
+    expect(root).toHaveStyle({ scrollbarGutter: "stable" });
+    expect(root?.className).not.toContain("min-h-screen");
+
+    const accountList = screen
+      .getByText("reader-3@test.com")
+      .closest(".max-h-44");
+    expect(accountList?.className).toContain("custom-scrollbar");
+    expect(accountList).toHaveStyle({ scrollbarGutter: "stable" });
   });
 
   it("shows an explicit return action in add-account mode", () => {

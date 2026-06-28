@@ -1,4 +1,5 @@
 import { BrowserWindow } from "electron";
+import { desktopColorTokens } from "./designTokens";
 
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
@@ -9,7 +10,7 @@ const DESKTOP_SCROLLBAR_CSS = `
   html {
     height: 100%;
     overflow: hidden;
-    background: var(--color-bg-surface, #0a0f0d);
+    background: var(--color-surface-canvas, ${desktopColorTokens.surfaceCanvas});
   }
 
   body {
@@ -17,7 +18,7 @@ const DESKTOP_SCROLLBAR_CSS = `
     height: 100%;
     overflow: hidden;
     padding-top: 0;
-    background: var(--color-bg-surface, #0a0f0d);
+    background: var(--color-surface-canvas, ${desktopColorTokens.surfaceCanvas});
   }
 
   #root {
@@ -49,9 +50,9 @@ const DESKTOP_SCROLLBAR_CSS = `
     grid-template-columns: 1fr auto;
     align-items: center;
     gap: 8px;
-    padding: 0 6px 0 12px;
-    border-bottom: 1px solid rgb(var(--color-border-default-rgb, 221 225 231) / 0.85);
-    background: var(--color-bg-surface, #0a0f0d);
+    padding: 0 16px;
+    border-bottom: 1px solid rgb(var(--color-border-default-rgb, ${desktopColorTokens.borderDefaultRgb}) / 0.85);
+    background: var(--color-surface-canvas, ${desktopColorTokens.surfaceCanvas});
     -webkit-user-select: none;
     user-select: none;
     z-index: 2147483000;
@@ -62,12 +63,19 @@ const DESKTOP_SCROLLBAR_CSS = `
     display: flex;
     align-items: center;
     height: 100%;
-    min-width: 160px;
-    color: var(--color-text-primary, #1b1f24);
+    min-width: 48px;
+    color: var(--color-text-primary, ${desktopColorTokens.textPrimary});
     font-size: 12px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  #lumoralingo-desktop-shell-drag img {
+    width: 36px;
+    height: 36px;
+    border-radius: 12px;
+    object-fit: contain;
   }
 
   #lumoralingo-desktop-shell-controls {
@@ -80,12 +88,12 @@ const DESKTOP_SCROLLBAR_CSS = `
 
   .lumoralingo-desktop-shell-btn {
     -webkit-app-region: no-drag;
-    width: 34px;
-    height: calc(var(--lumoralingo-titlebar-height) - 8px);
+    width: 32px;
+    height: 32px;
     border: 1px solid transparent;
     border-radius: 8px;
     background: transparent;
-    color: var(--color-text-muted, #4b5563);
+    color: var(--color-text-muted, ${desktopColorTokens.textMuted});
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -94,27 +102,32 @@ const DESKTOP_SCROLLBAR_CSS = `
   }
 
   .lumoralingo-desktop-shell-btn:hover {
-    background: var(--color-bg-elevated, #ffffff);
-    color: var(--color-text-primary, #1b1f24);
+    background: var(--color-surface-raised, ${desktopColorTokens.surfaceRaised});
+    color: var(--color-text-primary, ${desktopColorTokens.textPrimary});
   }
 
   .lumoralingo-desktop-shell-btn--close:hover {
-    background: rgb(var(--color-accent-danger-rgb, 255 68 68) / 0.14);
-    color: rgb(var(--color-accent-danger-rgb, 255 68 68));
+    background: rgb(var(--color-status-error-fg-rgb, ${desktopColorTokens.statusErrorFgRgb}) / 0.14);
+    color: rgb(var(--color-status-error-fg-rgb, ${desktopColorTokens.statusErrorFgRgb}));
   }
 
   .lumoralingo-desktop-shell-btn svg {
-    width: 11px;
-    height: 11px;
+    width: 16px;
+    height: 16px;
     stroke: currentColor;
-    stroke-width: 1.9;
+    stroke-width: 2;
     fill: none;
+  }
+
+  .lumoralingo-desktop-shell-btn--max svg {
+    width: 14px;
+    height: 14px;
   }
 
   :root {
     scrollbar-color:
-      rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.3)
-      color-mix(in srgb, var(--color-bg-elevated, #121212) 90%, black 10%);
+      rgb(var(--color-text-primary-rgb, ${desktopColorTokens.textPrimaryRgb}) / 0.16)
+      transparent;
     scrollbar-width: thin;
   }
 
@@ -124,27 +137,19 @@ const DESKTOP_SCROLLBAR_CSS = `
   }
 
   ::-webkit-scrollbar-track {
-    background: color-mix(in srgb, var(--color-bg-elevated, #121212) 90%, black 10%);
+    background: transparent;
     border-radius: 999px;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--color-bg-elevated, #121212) 82%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.35) 18%),
-      color-mix(in srgb, var(--color-bg-surface, #0a0a0a) 86%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.25) 14%)
-    );
+    background: rgb(var(--color-text-primary-rgb, ${desktopColorTokens.textPrimaryRgb}) / 0.16);
     border-radius: 999px;
-    border: 1px solid rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.16);
+    border: 1px solid rgb(var(--color-surface-canvas-rgb, ${desktopColorTokens.surfaceCanvasRgb}) / 0.85);
   }
 
   ::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--color-bg-elevated, #121212) 72%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.42) 28%),
-      color-mix(in srgb, var(--color-bg-surface, #0a0a0a) 78%, rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.36) 22%)
-    );
-    border-color: rgb(var(--color-accent-primary-rgb, 0 255 148) / 0.3);
+    background: rgb(var(--color-text-primary-rgb, ${desktopColorTokens.textPrimaryRgb}) / 0.26);
+    border-color: rgb(var(--color-surface-canvas-rgb, ${desktopColorTokens.surfaceCanvasRgb}) / 0.9);
   }
 `;
 
@@ -159,7 +164,7 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
       return;
     }
 
-    const fallbackHeight = 38;
+    const fallbackHeight = 61;
 
     const setRootTop = (height) => {
       const rootEl = document.getElementById('root');
@@ -191,18 +196,23 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
 
       const drag = document.createElement('div');
       drag.id = 'lumoralingo-desktop-shell-drag';
-      drag.textContent = 'LumoraLingo';
+
+      const icon = document.createElement('img');
+      icon.src = '/lumoralingo-icon-bubble.svg';
+      icon.alt = '';
+      icon.setAttribute('aria-hidden', 'true');
+      drag.appendChild(icon);
 
       const controls = document.createElement('div');
       controls.id = 'lumoralingo-desktop-shell-controls';
 
-      const mkBtn = (cls, title, svgPath, onClick) => {
+      const mkBtn = (cls, title, svgPaths, onClick) => {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'lumoralingo-desktop-shell-btn ' + cls;
         btn.setAttribute('title', title);
         btn.setAttribute('tabindex', '-1');
-        btn.innerHTML = "<svg viewBox='0 0 12 12' aria-hidden='true'><path d='" + svgPath + "'/></svg>";
+        btn.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'>" + svgPaths.map((svgPath) => "<path d='" + svgPath + "'/>").join('') + "</svg>";
         btn.addEventListener('click', (event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -212,13 +222,13 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
       };
 
       controls.appendChild(
-        mkBtn('lumoralingo-desktop-shell-btn--min', 'Minimize', 'M2 6h8', () => shell.minimizeWindow()),
+        mkBtn('lumoralingo-desktop-shell-btn--min', 'Minimize', ['M5 12h14'], () => shell.minimizeWindow()),
       );
       controls.appendChild(
-        mkBtn('lumoralingo-desktop-shell-btn--max', 'Maximize', 'M2.5 2.5h7v7h-7z', () => shell.toggleMaximizeWindow()),
+        mkBtn('lumoralingo-desktop-shell-btn--max', 'Maximize', ['M15 3h6v6', 'm21 3-7 7', 'm3 21 7-7', 'M9 21H3v-6'], () => shell.toggleMaximizeWindow()),
       );
       controls.appendChild(
-        mkBtn('lumoralingo-desktop-shell-btn--close', 'Close', 'M2.2 2.2l7.6 7.6M9.8 2.2L2.2 9.8', () => shell.closeWindow()),
+        mkBtn('lumoralingo-desktop-shell-btn--close', 'Close', ['M18 6 6 18', 'm6 6 12 12'], () => shell.closeWindow()),
       );
 
       titlebar.appendChild(drag);

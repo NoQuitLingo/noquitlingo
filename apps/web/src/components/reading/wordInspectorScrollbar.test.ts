@@ -14,3 +14,20 @@ describe("WordInspector dictionary tab scrollbar", () => {
     );
   });
 });
+
+describe("custom scrollbar", () => {
+  it("uses neutral grays instead of brand or accent colors", () => {
+    const source = readProjectFile("src/index.css");
+    const customScrollbarRules = source.match(
+      /\/\* Custom Scrollbar \*\/[\s\S]*?\.reading-dictionary-tab-scrollbar/,
+    )?.[0];
+
+    expect(customScrollbarRules).toContain(
+      "rgb(var(--color-text-primary-rgb) / 0.16)",
+    );
+    expect(customScrollbarRules).toContain(
+      "rgb(var(--color-text-primary-rgb) / 0.26)",
+    );
+    expect(customScrollbarRules).not.toMatch(/color-(action|accent|border)-/);
+  });
+});
