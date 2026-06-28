@@ -363,7 +363,7 @@ const countAvailableModes = (source: LocalSourceLibrarySource | null) => {
   return modes.size;
 };
 
-function SourceSwitcher({
+export function SourceSwitcher({
   activeSourceId,
   sources,
   onSelect,
@@ -413,7 +413,7 @@ function SourceSwitcher({
   );
 }
 
-function LibraryCollectionFilter({
+export function LibraryCollectionFilter({
   activeCollectionKey,
   itemCount,
   onSelect,
@@ -516,7 +516,7 @@ function buildLocalShelfModes(item: SourceShelfItem): LearningMode[] {
     }));
 }
 
-function LocalShelfDetail({
+export function LocalShelfDetail({
   activeSourceType,
   download,
   item,
@@ -604,7 +604,7 @@ function LocalShelfDetail({
   );
 }
 
-function LocalShelfGrid({
+export function LocalShelfGrid({
   activeSourceType,
   downloadByItemId,
   items,

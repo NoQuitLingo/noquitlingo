@@ -12,25 +12,54 @@ export default meta;
 
 const dictionaryFixture = {
   word: "attentive",
-  ldoce: {
-    found: true,
-    senses: [
-      {
-        definition: { en: "listening or watching carefully and with interest" },
-        examples: [{ text: "The class was quiet and attentive." }],
-      },
-    ],
-  },
-  collins: {
-    found: true,
-    senses: [
-      {
-        definition: {
-          en: "If you are attentive, you are paying close attention.",
+  sources: [
+    {
+      sourceId: "ldoce5",
+      displayName: "Longman",
+      found: true,
+      entries: [
+        {
+          headword: "attentive",
+          part_of_speech: "adjective",
+          frequency: 3,
+          senses: [
+            {
+              definition: "listening or watching carefully and with interest",
+              definition_cn: "专心的；留意的",
+              examples: [
+                {
+                  text: "The class was quiet and attentive.",
+                  translation: "全班安静而专注。",
+                },
+              ],
+              synonyms: ["alert", "focused"],
+            },
+          ],
         },
-      },
-    ],
-  },
+      ],
+    },
+    {
+      sourceId: "collins",
+      displayName: "Collins",
+      found: true,
+      entries: [
+        {
+          headword: "attentive",
+          part_of_speech: "adjective",
+          senses: [
+            {
+              definition: "If you are attentive, you are paying close attention.",
+              examples: [
+                {
+                  text: "A good listener is attentive without interrupting.",
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
 };
 
 export const SourceCards = {
@@ -91,6 +120,22 @@ export const DictionaryPattern = {
         contextExplanation="In this sentence, attentive means focused on the speaker and ready to respond."
         isLoading={false}
       />
+    </SurfaceCard>
+  ),
+};
+
+export const DictionaryLoading = {
+  render: () => (
+    <SurfaceCard variant="default" className="h-[320px] overflow-hidden p-0">
+      <DictionaryResultView inspectorData={null} isLoading />
+    </SurfaceCard>
+  ),
+};
+
+export const DictionaryEmpty = {
+  render: () => (
+    <SurfaceCard variant="default" className="h-[320px] overflow-hidden p-0">
+      <DictionaryResultView inspectorData={null} isLoading={false} />
     </SurfaceCard>
   ),
 };

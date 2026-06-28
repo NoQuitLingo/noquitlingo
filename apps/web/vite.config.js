@@ -20,7 +20,9 @@ const plugins = [react()];
 // Only enable SSL if explicitly requested via HTTPS=true
 // Default is HTTP
 const useHttps = process.env.HTTPS === "true";
-const isStorybook = process.env.STORYBOOK === "true";
+const isStorybook =
+  process.env.STORYBOOK === "true" ||
+  process.argv.some((arg) => arg.includes("storybook"));
 if (useHttps) {
   plugins.push(basicSsl());
 }

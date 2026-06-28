@@ -36,6 +36,9 @@ jobs:
       - name: Run mobile Jest migration tests
         run: pnpm --filter @lumoralingo/mobile run test:jest
 
+      - name: Run Storybook guardrails
+        run: pnpm test:storybook
+
       - name: Typecheck web
         run: pnpm --filter @lumoralingo/web typecheck
 

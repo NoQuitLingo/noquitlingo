@@ -1,0 +1,178 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import type {
+  LocalSourceLibrarySource,
+  SourceDownloadItem,
+  SourceShelfItem,
+} from "@lumoralingo/api";
+
+import {
+  LibraryCollectionFilter,
+  LocalShelfDetail,
+  LocalShelfGrid,
+  SourceSwitcher,
+} from "../../views/SourceLibraryView";
+import { StorySection } from "../storybook-layout";
+
+const meta = {
+  title: "Patterns/Web/Source Library Surfaces",
+  parameters: { layout: "fullscreen" },
+} satisfies Meta;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+const noop = () => {};
+const asyncNoop = async () => {};
+
+const shelfItems = [
+  {
+    item_db_id: 101,
+    source_id: "builtin:reading:local",
+    item_id: "patient-listening",
+    title: "Patient Listening: A Reader With A Longer Title",
+    summary: "A local EPUB ready for reading and sentence study.",
+    source_type: "reading",
+    source_format: "epub",
+    index_status: "indexed",
+    indexed_units: 28,
+    mode_capabilities: { reading: "native", sentence_study: "native" },
+    updated_at: "2026-06-15T09:30:00Z",
+    library_folder: { folder_key: "reading/graded" },
+  },
+  {
+    item_db_id: 102,
+    source_id: "builtin:reading:local",
+    item_id: "indexing-book",
+    title: "Background Indexing In Progress",
+    summary: "The file is visible while indexing continues in the background.",
+    source_type: "reading",
+    source_format: "epub",
+    index_status: "indexing",
+    indexed_units: 12,
+    mode_capabilities: { reading: "derivable", sentence_study: "derivable" },
+    updated_at: "2026-06-14T14:00:00Z",
+  },
+  {
+    item_db_id: 103,
+    source_id: "builtin:reading:local",
+    item_id: "drm-book",
+    title: "DRM Protected Import",
+    summary: "This item demonstrates blocked indexing copy and badge tone.",
+    source_type: "reading",
+    source_format: "epub",
+    index_status: "failed",
+    index_error: "DRM protected content cannot be indexed",
+    mode_capabilities: { reading: "unsupported", sentence_study: "unsupported" },
+    updated_at: "2026-06-13T18:00:00Z",
+  },
+  {
+    item_db_id: 104,
+    source_id: "builtin:reading:local",
+    item_id: "pdf-reference",
+    title: "PDF Reference Notes",
+    summary: "PDF material is routed through the dedicated PDF reader mode.",
+    source_type: "reading",
+    source_format: "pdf",
+    index_status: "pending_materialization",
+    mode_capabilities: { pdf: "native", reading: "unsupported" },
+    updated_at: "2026-06-10T12:00:00Z",
+  },
+] as unknown as SourceShelfItem[];
+
+const sources = [
+  {
+    source_id: "builtin:reading:local",
+    source_type: "reading",
+    title: "Local Books",
+    item_count: 1280,
+    items: shelfItems,
+  },
+  {
+    source_id: "builtin:visual-reading:local",
+    source_type: "visual-reading",
+    title: "Comics",
+    item_count: 42,
+    items: [],
+  },
+  {
+    source_id: "builtin:audiobook:local",
+    source_type: "audiobook",
+    title: "Audiobooks",
+    item_count: 7,
+    items: [],
+  },
+] as unknown as LocalSourceLibrarySource[];
+
+const downloads = new Map<number, SourceDownloadItem>([
+  [
+    102,
+    {
+      item_db_id: 102,
+      status: "downloading",
+      progress_percent: 48,
+      updated_at: "2026-06-14T14:10:00Z",
+    } as unknown as SourceDownloadItem,
+  ],
+]);
+
+const collections = [
+  {
+    key: "graded",
+    label: "Graded Readers",
+    count: 32,
+    summary: "Imported learning books",
+    matchRules: { folder_keys: ["reading/graded"] },
+  },
+  {
+    key: "reference",
+    label: "Reference",
+    count: 8,
+    summary: "PDF and notes",
+    matchRules: { folder_prefixes: ["reading/reference"] },
+  },
+];
+
+export const LibraryChromeAndShelf: Story = {
+  render: () => (
+    <div className="min-h-screen bg-surface-canvas p-6">
+      <StorySection
+        title="Local library shelf"
+        description="Extracted source-library child surfaces without router or API state."
+      >
+        <div className="space-y-5">
+          <SourceSwitcher
+            activeSourceId="builtin:reading:local"
+            sources={sources}
+            onSelect={noop}
+          />
+          <LibraryCollectionFilter
+            activeCollectionKey="graded"
+            itemCount={shelfItems.length}
+            options={collections}
+            onSelect={noop}
+          />
+          <LocalShelfGrid
+            activeSourceType="reading"
+            downloadByItemId={downloads}
+            items={shelfItems}
+            onSelectItem={noop}
+          />
+        </div>
+      </StorySection>
+    </div>
+  ),
+};
+
+export const LocalShelfDetailStates: Story = {
+  render: () => (
+    <div className="min-h-screen bg-surface-canvas">
+      <LocalShelfDetail
+        activeSourceType="reading"
+        download={downloads.get(102) ?? null}
+        item={shelfItems[1]}
+        onBack={noop}
+        onOpen={asyncNoop}
+      />
+    </div>
+  ),
+};
