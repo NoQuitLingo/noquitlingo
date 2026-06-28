@@ -6,10 +6,12 @@ import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
 const mockRouter = {
   push: jest.fn(),
 };
+const mockSegments = ["podcast", "1"];
 
 jest.mock("expo-router", () => ({
   usePathname: () => "/podcast/1",
   useRouter: () => mockRouter,
+  useSegments: () => mockSegments,
 }));
 
 jest.mock("lucide-react-native", () => ({
@@ -64,6 +66,7 @@ describe("PlayerBar podcast loading state under Jest", () => {
       store.setBuffering(true);
       useDownloadStore.setState({ downloads: {}, activeDownloads: {} });
     });
+    mockSegments.splice(0, mockSegments.length, "podcast", "1");
     mockRouter.push.mockClear();
     mockAudioService.pause.mockClear();
     mockAudioService.resume.mockClear();
@@ -96,6 +99,20 @@ describe("PlayerBar podcast loading state under Jest", () => {
     render(<PlayerBar />);
 
     expect(screen.getByLabelText("Open current podcast list")).toBeTruthy();
+  });
+
+  it("keeps the tab player close to the bottom menu", () => {
+    mockSegments.splice(0, mockSegments.length, "(tabs)", "nav");
+
+    const view = render(<PlayerBar />);
+
+    expect(JSON.stringify(view.toJSON())).toContain('"bottom":72');
+  });
+
+  it("uses a lighter translucent surface for the collapsed bar", () => {
+    const view = render(<PlayerBar />);
+
+    expect(JSON.stringify(view.toJSON())).toContain("rgba(249, 250, 251, 0.94)");
   });
 
   it("keeps the collapsed bar loading until playback timing is ready", () => {

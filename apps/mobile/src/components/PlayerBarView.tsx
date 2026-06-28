@@ -14,10 +14,14 @@ import {
   STYLE_PLAYER_FLOATING_SURFACE,
   STYLE_PLAYER_PRIMARY_BUTTON,
 } from "./podcast/podcastStyles";
-import { colorTokens } from "../styles/tokens";
+import { colorTokens, rgbaToken } from "../styles/tokens";
 
 const PLAYER_ICON_COLOR = colorTokens.text.inverse;
 const PLAYER_SECONDARY_ICON_COLOR = colorTokens.text.muted;
+const STYLE_COLLAPSED_PLAYER_SURFACE = {
+  ...STYLE_PLAYER_FLOATING_SURFACE,
+  backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.94),
+};
 
 export type PlayerBarViewProps = {
   title: string;
@@ -27,6 +31,7 @@ export type PlayerBarViewProps = {
   isLoading: boolean;
   shouldPauseOnToggle: boolean;
   bottomClassName?: string;
+  bottomOffset?: number;
   onPress: () => void;
   onTogglePlay: () => void;
   onOpenCurrentList: () => void;
@@ -41,6 +46,7 @@ export function PlayerBarView({
   isLoading,
   shouldPauseOnToggle,
   bottomClassName = "bottom-6",
+  bottomOffset,
   onPress,
   onTogglePlay,
   onOpenCurrentList,
@@ -50,10 +56,13 @@ export function PlayerBarView({
   const durationMinutes = Math.floor(durationSeconds ? durationSeconds / 60 : 0);
 
   return (
-    <View className={`absolute ${bottomClassName} left-0 right-0 px-3 z-50`}>
+    <View
+      className={`absolute ${bottomOffset === undefined ? bottomClassName : ""} left-0 right-0 px-3 z-50`}
+      style={bottomOffset === undefined ? undefined : { bottom: bottomOffset }}
+    >
       <View
         className="border rounded-2xl p-2 flex-row items-center"
-        style={STYLE_PLAYER_FLOATING_SURFACE}
+        style={STYLE_COLLAPSED_PLAYER_SURFACE}
       >
         <Pressable
           onPress={onPress}

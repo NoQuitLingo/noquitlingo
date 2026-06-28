@@ -1,5 +1,6 @@
 import {
   getPodcastPlayerCollapseFallback,
+  isTabNavigatorPath,
   mobileRoutes,
   shouldHideGlobalPlayerBar,
 } from "./routes";
@@ -65,6 +66,11 @@ describe("mobile podcast routes under Jest", () => {
     expect(shouldHideGlobalPlayerBar("/pdf/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/pdf-visual/book-1")).toBe(true);
     expect(shouldHideGlobalPlayerBar("/debug/design-system")).toBe(true);
+  });
+
+  it("does not lift the global mini player for stack podcast sources", () => {
+    expect(isTabNavigatorPath("/podcast", ["podcast"])).toBe(false);
+    expect(isTabNavigatorPath("/podcast", ["(tabs)", "podcast"])).toBe(true);
   });
 
   it("falls back to the podcast root when collapse has no reliable history", () => {

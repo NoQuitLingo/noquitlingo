@@ -1,4 +1,4 @@
-import { useRouter, usePathname } from "expo-router";
+import { useRouter, usePathname, useSegments } from "expo-router";
 import {
   usePodcastStore,
   selectCurrentEpisode,
@@ -68,6 +68,7 @@ function persistCurrentDownloadedEpisodeCover(
 export default function PlayerBar() {
   const router = useRouter();
   const pathname = usePathname();
+  const segments = useSegments();
   const [currentListOpen, setCurrentListOpen] = useState(false);
   const currentEpisode = usePodcastStore(selectCurrentEpisode);
   const isPlaying = usePodcastStore(selectIsPlaying);
@@ -119,13 +120,9 @@ export default function PlayerBar() {
     void audioService.unload();
   };
 
-  // Adjust bottom position based on if we are likely showing a tab bar
-  // Routes inside (tabs) usually show tab bar
-  // Note: pathname often doesn't include group name in Expo Router v3, check your version behavior
-  // Assuming standard tabs are: /library, /podcast, /, /voice, /stats
-  const isTabScreen = isTabNavigatorPath(pathname);
+  const isTabScreen = isTabNavigatorPath(pathname, segments);
 
-  const bottomClass = isTabScreen ? "bottom-[85px]" : "bottom-6";
+  const bottomOffset = isTabScreen ? 72 : 24;
   const playerStatusLabel = getPodcastPlayerStatusLabel({
     isEpisodeLoading: false,
     isBuffering,
@@ -145,7 +142,7 @@ export default function PlayerBar() {
         isPlaying={isPlaying}
         isLoading={isLoading}
         shouldPauseOnToggle={shouldPauseOnToggle}
-        bottomClassName={bottomClass}
+        bottomOffset={bottomOffset}
         onPress={handlePress}
         onTogglePlay={togglePlay}
         onOpenCurrentList={() => setCurrentListOpen(true)}

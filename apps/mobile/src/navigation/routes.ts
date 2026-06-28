@@ -120,15 +120,17 @@ const tabNavigatorPublicPaths = new Set<string>([
   "/",
   "/nav",
   "/sources",
-  "/podcast",
-  "/audiobook",
-  "/voice",
   "/stats",
   "/settings",
 ]);
 
-export const isTabNavigatorPath = (pathname: string) =>
-  tabNavigatorPublicPaths.has(pathname) || pathname.startsWith("/(tabs)");
+export const isTabNavigatorPath = (
+  pathname: string,
+  segments: readonly string[] = [],
+) =>
+  segments[0] === "(tabs)" ||
+  tabNavigatorPublicPaths.has(pathname) ||
+  pathname.startsWith("/(tabs)");
 
 export const shouldHideGlobalPlayerBar = (pathname: string) =>
   pathname.includes("/podcast/player") ||
