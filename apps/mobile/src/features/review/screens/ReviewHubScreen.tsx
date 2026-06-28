@@ -127,6 +127,9 @@ const REVIEW_MODE_SPRING = {
   stiffness: 420,
 };
 
+const reviewCoverBadgeTextClass =
+  "text-[10px] font-semibold uppercase tracking-wide text-text-primary";
+
 const metadataObject = (item?: ContentReviewHubItem | null) =>
   item?.metadata || item?.metadata_json || null;
 
@@ -693,12 +696,14 @@ function ReviewCoverStage({
   mode,
   title,
   subtitle,
+  captionLabel,
   imageUrl,
   statusLabel,
 }: {
   mode: ReviewModeId;
   title: string;
   subtitle: string;
+  captionLabel?: string;
   imageUrl?: string;
   statusLabel: string;
 }) {
@@ -708,6 +713,7 @@ function ReviewCoverStage({
     aspectRatio: number;
     imageUrl?: string;
   } | null>(null);
+  const [captionExpanded, setCaptionExpanded] = useState(false);
   const imageAspectRatio =
     usesLoadedImageAspect && loadedImageAspect && loadedImageAspect.imageUrl === imageUrl
       ? loadedImageAspect.aspectRatio
@@ -774,27 +780,53 @@ function ReviewCoverStage({
         <View className="absolute inset-0" style={reviewHubStyles.coverOverlay} />
         <View className="absolute left-3 right-3 top-3 flex-row items-center justify-between gap-2">
           <View
+            testID={`review-cover-eyebrow-${mode}`}
             className="rounded-full border border-border-default bg-surface-card px-2.5 py-1"
             style={nativeWindFallbacks.borderDefault}
           >
-            <Text className="text-[10px] font-bold uppercase tracking-widest text-text-primary">
+            <Text
+              testID={`review-cover-eyebrow-text-${mode}`}
+              className={reviewCoverBadgeTextClass}
+            >
               {eyebrow}
             </Text>
           </View>
-          <View className="rounded-full bg-text-primary px-2.5 py-1">
-            <Text className="text-[10px] font-bold uppercase tracking-widest text-text-inverse">
+          <View
+            testID={`review-cover-status-${mode}`}
+            className="rounded-full border border-border-default bg-surface-card px-2.5 py-1"
+            style={nativeWindFallbacks.borderDefault}
+          >
+            <Text
+              testID={`review-cover-status-text-${mode}`}
+              className={reviewCoverBadgeTextClass}
+            >
               {statusLabel}
             </Text>
           </View>
         </View>
-        <View className="absolute bottom-4 left-4 right-4 flex-row items-end justify-end gap-3">
-          <Text
-            className="max-w-[160px] text-right text-xs font-bold leading-5 text-text-inverse"
-            numberOfLines={2}
-          >
-            {subtitle}
-          </Text>
-        </View>
+        {captionLabel ? (
+          <View className="absolute bottom-4 left-4 right-4 flex-row items-end justify-end gap-3">
+            <Pressable
+              testID={`review-cover-caption-${mode}`}
+              accessibilityRole="button"
+              accessibilityLabel={captionLabel}
+              className="max-w-[170px] rounded-full border border-border-default bg-surface-card px-2.5 py-1"
+              style={[
+                nativeWindFallbacks.borderDefault,
+                { maxWidth: captionExpanded ? 188 : 170 },
+              ]}
+              onPress={() => setCaptionExpanded((expanded) => !expanded)}
+            >
+              <Text
+                testID={`review-cover-caption-text-${mode}`}
+                className="text-xs font-semibold leading-5 text-text-primary"
+                numberOfLines={1}
+              >
+                {captionLabel}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -831,6 +863,10 @@ export function ReviewModeCard({
       : sourceTitle ||
         contentItem?.subtitle ||
         (hasDue ? `${mode.title} · ${mode.dueCount} due` : `${mode.title} · Clear`);
+  const coverCaption =
+    mode.id === "sentence"
+      ? subtitle
+      : sourceTitle || (mode.id === "podcast" ? contentItem?.subtitle || undefined : undefined);
   const description = hasDue ? mode.description : mode.emptyDescription;
   const buttonLabel = hasDue
     ? mode.startLabel
@@ -846,6 +882,7 @@ export function ReviewModeCard({
         mode={mode.id}
         title={coverTitle}
         subtitle={subtitle}
+        captionLabel={coverCaption}
         imageUrl={imageUrl}
         statusLabel={statusLabel}
       />

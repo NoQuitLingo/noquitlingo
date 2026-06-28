@@ -89,6 +89,9 @@ const coverToneByMode: Record<ReviewModeId, string> = {
   podcast: "from-status-warning-fg/24 via-surface-card/95 to-action-secondary-bg/22",
 };
 
+const reviewCoverBadgeClass =
+  "rounded-full border border-border-default/70 bg-surface-card/85 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-text-primary backdrop-blur-xl";
+
 const metadataCover = (item: ContentReviewWorkspaceItem | null) => {
   const metadata = item?.metadata || item?.metadata_json;
   return metadata && typeof metadata === "object"
@@ -118,12 +121,14 @@ function ReviewCoverStage({
   mode,
   title,
   subtitle,
+  captionLabel,
   imageUrl,
   statusLabel,
 }: {
   mode: ReviewModeId;
   title: string;
   subtitle: string;
+  captionLabel?: string;
   imageUrl?: string;
   statusLabel: string;
 }) {
@@ -157,18 +162,20 @@ function ReviewCoverStage({
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/55 via-transparent to-surface-raised/25" />
       <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
-        <span className="rounded-full border border-border-default bg-surface-card/92 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-text-primary backdrop-blur-xl">
+        <span className={reviewCoverBadgeClass} data-review-cover-badge="eyebrow">
           {MODE_COPY[mode].eyebrow}
         </span>
-        <span className="rounded-full border border-border-default/70 bg-surface-inverse/65 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-text-inverse backdrop-blur-xl">
+        <span className={reviewCoverBadgeClass} data-review-cover-badge="status">
           {statusLabel}
         </span>
       </div>
-      <div className="absolute inset-x-4 bottom-4 flex items-end justify-end gap-3 text-text-inverse">
-        <span className="max-w-[11rem] text-right text-xs font-semibold leading-5 drop-shadow-sm sm:text-sm">
-          {subtitle}
-        </span>
-      </div>
+      {captionLabel ? (
+        <div className="absolute inset-x-4 bottom-4 flex items-end justify-end gap-3">
+          <span className="max-w-[12rem] truncate rounded-full border border-border-default/70 bg-surface-card/85 px-2.5 py-1 text-xs font-semibold leading-5 text-text-primary backdrop-blur-xl transition-[max-width] duration-200 hover:max-w-[calc(100%-2rem)] focus-visible:max-w-[calc(100%-2rem)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus sm:max-w-[14rem] sm:text-sm" data-review-cover-badge="caption" tabIndex={0} title={captionLabel}>
+            {captionLabel}
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -267,17 +274,22 @@ function ActiveModePanel({
       : contentSourceTitle ||
         contentItem?.subtitle ||
         (hasDue ? `${copy.title} · ${dueCount} due` : `${copy.title} · Clear`);
+  const coverCaption =
+    activeMode === "sentence"
+      ? subtitle
+      : contentSourceTitle || (activeMode === "podcast" ? contentItem?.subtitle || undefined : undefined);
   const statusLabel = hasDue ? `${dueCount} due` : "Clear";
   const fallbackHref = activeMode === "reading" ? "/sources" : "/podcast";
 
   if (!hasDue && activeMode !== "sentence") {
     return (
-      <section className="mx-auto mt-4 flex min-h-0 w-full max-w-5xl flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-1 py-5 md:mt-5 md:gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-center lg:px-4">
+      <section className="mx-auto mt-4 flex min-h-0 w-full max-w-5xl flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-1 py-5 md:mt-5 md:gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-center lg:px-4">
         <span className="sr-only">Cover first review item</span>
         <ReviewCoverStage
           mode={activeMode}
           title={coverTitle}
           subtitle={subtitle}
+          captionLabel={coverCaption}
           imageUrl={coverUrl}
           statusLabel={statusLabel}
         />
@@ -305,12 +317,13 @@ function ActiveModePanel({
   }
 
   return (
-    <section className="mx-auto mt-4 flex min-h-0 w-full max-w-5xl flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-1 py-5 md:mt-5 md:gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_18rem] lg:items-center lg:px-4">
+    <section className="mx-auto mt-4 flex min-h-0 w-full max-w-5xl flex-1 flex-col items-center justify-center gap-5 overflow-y-auto px-1 py-5 md:mt-5 md:gap-7 lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-center lg:px-4">
       <span className="sr-only">Cover first review item</span>
       <ReviewCoverStage
         mode={activeMode}
         title={coverTitle}
         subtitle={subtitle}
+        captionLabel={coverCaption}
         imageUrl={coverUrl}
         statusLabel={statusLabel}
       />

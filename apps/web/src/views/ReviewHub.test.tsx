@@ -4,6 +4,29 @@ import { renderToString } from "react-dom/server";
 
 import ReviewHub from "./ReviewHub";
 
+const classForText = (html: string, text: string) => {
+  const escapedText = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = html.match(new RegExp(`class="([^"]+)">${escapedText}<`));
+  return match?.[1] || "";
+};
+
+const classForCoverBadge = (html: string, badge: string) => {
+  const match = html.match(
+    new RegExp(`class="([^"]+)" data-review-cover-badge="${badge}"`),
+  );
+  return match?.[1] || "";
+};
+
+const textForCoverBadge = (html: string, badge: string) => {
+  const match = html.match(
+    new RegExp(`data-review-cover-badge="${badge}"[^>]*>([^<]+)<`),
+  );
+  return match?.[1] || "";
+};
+
+const hasCoverBadge = (html: string, badge: string) =>
+  html.includes(`data-review-cover-badge="${badge}"`);
+
 describe("ReviewHub", () => {
   it("keeps the sentence text out of the side title in sentence mode", () => {
     const longSentence =
@@ -116,6 +139,43 @@ describe("ReviewHub", () => {
     expect(html).not.toContain("Random Review");
   });
 
+  it("uses unified badge styling on the review cover", () => {
+    const html = renderToString(
+      <MemoryRouter initialEntries={["/review?tab=reading"]}>
+        <ReviewHub
+          showTopNav={false}
+          initialData={{
+            sentence: { dueCount: 0, items: [] },
+            reading: {
+              dueCount: 1,
+              totalCount: 1,
+              items: [
+                {
+                  id: 12,
+                  title: "Chapter 1",
+                  subtitle: "Book",
+                  content_scope_id: "epub:book:0",
+                  current_stage: 0,
+                  next_due_at: "2026-04-18T12:00:00Z",
+                  metadata_json: { source_title: "Book" },
+                },
+              ],
+            },
+            podcast: { dueCount: 0, totalCount: 0, items: [] },
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(classForCoverBadge(html, "eyebrow")).toBe(
+      classForCoverBadge(html, "status"),
+    );
+    expect(classForCoverBadge(html, "eyebrow")).toContain("text-text-primary");
+    expect(textForCoverBadge(html, "caption")).toBe("Book");
+    expect(classForCoverBadge(html, "caption")).toContain("max-w-[12rem]");
+    expect(classForCoverBadge(html, "caption")).toContain("hover:max-w-[calc(100%-2rem)]");
+  });
+
   it("keeps internal book ids out of the article cover caption", () => {
     const html = renderToString(
       <MemoryRouter initialEntries={["/review?tab=reading"]}>
@@ -150,6 +210,68 @@ describe("ReviewHub", () => {
     expect(html).toContain("https://example.com/book-cover.jpg");
     expect(html).toContain("It Doesn&#x27;t Have to Be Crazy at Work");
     expect(html).not.toContain(">50e4830c9f80152e</span>");
+  });
+
+  it("puts the source name in the article cover caption while the side title names the chapter", () => {
+    const html = renderToString(
+      <MemoryRouter initialEntries={["/review?tab=reading"]}>
+        <ReviewHub
+          showTopNav={false}
+          initialData={{
+            sentence: { dueCount: 0, items: [] },
+            reading: {
+              dueCount: 1,
+              totalCount: 1,
+              items: [
+                {
+                  id: 79,
+                  title: "Chapter 1",
+                  subtitle: "Book",
+                  content_scope_id: "epub:book:0",
+                  current_stage: 0,
+                  next_due_at: "2026-04-18T12:00:00Z",
+                  metadata: {
+                    source_title: "It Doesn't Have to Be Crazy at Work",
+                    thumbnail_url: "https://example.com/book-cover.jpg",
+                  },
+                },
+              ],
+            },
+            podcast: { dueCount: 0, totalCount: 0, items: [] },
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(textForCoverBadge(html, "caption")).toBe("It Doesn&#x27;t Have to Be Crazy at Work");
+    expect(html).toContain(">Chapter 1</h1>");
+    expect(html).toContain("It Doesn&#x27;t Have to Be Crazy at Work");
+  });
+
+  it("keeps a sentence cover caption for chapter context", () => {
+    const html = renderToString(
+      <MemoryRouter initialEntries={["/review?tab=sentence"]}>
+        <ReviewHub
+          showTopNav={false}
+          initialData={{
+            sentence: {
+              dueCount: 1,
+              items: [
+                {
+                  id: 1,
+                  sentence_text: "There are two primary reasons.",
+                  source_title: "It Doesn't Have to Be Crazy at Work",
+                  chapter_title: "It's Crazy at Work",
+                  cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
+                },
+              ],
+            },
+          }}
+        />
+      </MemoryRouter>,
+    );
+
+    expect(textForCoverBadge(html, "caption")).toBe("It&#x27;s Crazy at Work");
   });
 
   it("uses full-size metadata artwork for the large article cover", () => {

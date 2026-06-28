@@ -173,6 +173,45 @@ describe("ReviewHubScreen", () => {
     ).toBeNull();
   });
 
+  it("uses unified badge styling on the review cover", async () => {
+    renderWithProviders(<ReviewHubScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("SM-2 Recall")).toBeTruthy();
+    });
+
+    expect(screen.getByTestId("review-cover-eyebrow-text-sentence").props.className).toBe(
+      screen.getByTestId("review-cover-status-text-sentence").props.className,
+    );
+    expect(screen.getByTestId("review-cover-eyebrow-text-sentence").props.className).toContain(
+      "text-text-primary",
+    );
+    expect(screen.getByTestId("review-cover-caption-text-sentence").props.numberOfLines).toBe(1);
+  });
+
+  it("puts the source name in the article cover caption and expands it on press", async () => {
+    renderWithProviders(<ReviewHubScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Article")).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText("Article"));
+
+    await waitFor(() => {
+      expect(screen.getByTestId("review-cover-caption-text-reading").props.children).toBe(
+        "It Doesn't Have to Be Crazy at Work",
+      );
+    });
+    const badge = screen.getByTestId("review-cover-caption-reading");
+    expect(badge.props.style).toContainEqual({ maxWidth: 170 });
+    fireEvent.press(badge);
+    expect(screen.getByTestId("review-cover-caption-reading").props.style).toContainEqual({
+      maxWidth: 188,
+    });
+    expect(screen.getAllByText("It Doesn't Have to Be Crazy at Work").length).toBeGreaterThan(0);
+  });
+
   it("routes the visible hub actions", async () => {
     renderWithProviders(<ReviewHubScreen />);
 
@@ -369,7 +408,7 @@ describe("ReviewHubScreen", () => {
       expect(screen.getByText("Continue article review")).toBeTruthy();
     });
 
-    expect(screen.getByText("Chapter 1")).toBeTruthy();
+    expect(screen.getAllByText("Chapter 1").length).toBeGreaterThan(0);
     expect(screen.getByText("It Doesn't Have to Be Crazy at Work")).toBeTruthy();
     expect(
       screen.getByText(
