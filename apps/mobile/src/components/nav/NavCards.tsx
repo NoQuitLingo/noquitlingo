@@ -27,9 +27,6 @@ const navCardStyles = StyleSheet.create({
     height: "100%",
     width: "100%",
   },
-  pillSurfaceStrong: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.9),
-  },
   pillSurface: {
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.85),
   },
@@ -148,11 +145,11 @@ export function CoverCard({
           <View
             className={`rounded-full px-2 py-1 ${pillBorderClass}`}
             style={[
-              navCardStyles.pillSurfaceStrong,
+              navCardStyles.pillSurface,
               showBorder ? nativeWindFallbacks.borderSubtle : undefined,
             ]}
           >
-            <Text className="text-text-primary text-[9px] font-bold uppercase">
+            <Text className="text-text-primary text-[9px] font-semibold uppercase">
               {typeLabel}
             </Text>
           </View>
@@ -180,7 +177,7 @@ export function CoverCard({
                   showBorder ? nativeWindFallbacks.borderSubtle : undefined,
                 ]}
               >
-                <Text className="text-text-muted text-[9px] font-bold uppercase">
+                <Text className="text-text-primary text-[9px] font-semibold uppercase">
                   {modeBadge}
                 </Text>
               </View>
@@ -193,7 +190,7 @@ export function CoverCard({
                   showBorder ? nativeWindFallbacks.borderSubtle : undefined,
                 ]}
               >
-                <Text className="text-text-muted text-[9px] font-bold uppercase">
+                <Text className="text-text-primary text-[9px] font-semibold uppercase">
                   {chapterBadge}
                 </Text>
               </View>
@@ -202,25 +199,18 @@ export function CoverCard({
         ) : null}
       </View>
 
-      <View className="absolute inset-x-3 bottom-3 flex-row items-end justify-between">
-        {imageSource ? (
-          <Text className="text-text-primary text-xl font-bold">
-            {coverGlyph}
-          </Text>
-        ) : (
-          <View />
-        )}
-        {imageSource && typeof progress === "number" ? (
+      {imageSource && typeof progress === "number" ? (
+        <View className="absolute inset-x-3 bottom-3 flex-row justify-end">
           <View
             className="rounded-full px-2 py-1"
             style={navCardStyles.pillSurface}
           >
-            <Text className="text-text-secondary text-[10px] font-bold">
+            <Text className="text-text-primary text-[10px] font-semibold">
               {progressLabel}%
             </Text>
           </View>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
 
       {imageSource && typeof progress === "number" ? (
         <View

@@ -82,13 +82,6 @@ const MODE_COPY: Record<ReviewModeId, ModeCopy> = {
   },
 };
 
-const titleGlyph = (value: string) => {
-  const parts = value.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "RL";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] || "R"}${parts[1][0] || "L"}`.toUpperCase();
-};
-
 const coverToneByMode: Record<ReviewModeId, string> = {
   sentence:
     "from-action-secondary-bg/24 via-surface-card/95 to-status-info-fg/22",
@@ -171,10 +164,7 @@ function ReviewCoverStage({
           {statusLabel}
         </span>
       </div>
-      <div className="absolute inset-x-4 bottom-4 flex items-end justify-between gap-3 text-text-inverse">
-        <span className="text-3xl font-bold tracking-tight drop-shadow-sm">
-          {titleGlyph(title)}
-        </span>
+      <div className="absolute inset-x-4 bottom-4 flex items-end justify-end gap-3 text-text-inverse">
         <span className="max-w-[11rem] text-right text-xs font-semibold leading-5 drop-shadow-sm sm:text-sm">
           {subtitle}
         </span>

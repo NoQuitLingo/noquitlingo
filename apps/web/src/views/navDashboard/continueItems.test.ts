@@ -37,6 +37,36 @@ describe("buildContinueItems", () => {
     });
   });
 
+  it("maps PDF continue records without a duplicate mode badge", () => {
+    const items = buildContinueItems([
+      {
+        id: "pdf:design-patterns",
+        source_type: "pdf",
+        content_id: "design-patterns",
+        source_id: "pdf:design-patterns:0",
+        mode: "visual_reading",
+        title: "Design Patterns",
+        subtitle: "Resume PDF - Page 10/395",
+        cover_image_url: null,
+        progress_percent: 3,
+        native_progress_label: "Page 10/395",
+        updated_at: "2026-05-05T09:30:00+00:00",
+        path: "/pdf/design-patterns",
+        source_collection_id: "visual-reading",
+        source_card_id: "pdf:design-patterns:0",
+      },
+    ]);
+
+    expect(items[0]).toMatchObject({
+      type: "PDF",
+      subtitle: "Page 10/395",
+      path: "/pdf/design-patterns",
+      sourceCollectionId: "visual-reading",
+      sourceId: "pdf:design-patterns:0",
+    });
+    expect(items[0].modeBadge).toBeUndefined();
+  });
+
   it("maps podcast playlist continue records to queue card signals", () => {
     const items = buildContinueItems([
       {

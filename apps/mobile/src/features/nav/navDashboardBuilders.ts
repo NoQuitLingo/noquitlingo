@@ -312,9 +312,7 @@ export function buildContinueItems({
               : "Audiobook";
 
     const defaultModeBadge =
-      record.source_type === "pdf"
-        ? "PDF"
-        : record.mode === "sentence_study"
+      record.mode === "sentence_study"
         ? "Sentence"
         : record.mode === "podcast_intensive"
           ? "Intensive"
@@ -322,7 +320,7 @@ export function buildContinueItems({
             ? "Timeline"
             : record.mode === "audiobook_casual"
               ? "Casual"
-              : record.mode === "visual_reading"
+              : record.source_type === "comic" && record.mode === "visual_reading"
                 ? "Comic"
                 : undefined;
 

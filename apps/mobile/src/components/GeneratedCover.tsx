@@ -77,7 +77,6 @@ const getKindStyles = (kind: GeneratedCoverKind) => {
 
 export function GeneratedCover({
   compact = false,
-  glyph,
   kind = "book",
   label,
   style,
@@ -132,11 +131,6 @@ export function GeneratedCover({
           </Text>
         </View>
       )}
-      {compact ? (
-        <Text style={generatedCoverStyles.compactGlyph} numberOfLines={1}>
-          {glyph}
-        </Text>
-      ) : null}
     </View>
   );
 }
@@ -168,16 +162,6 @@ const generatedCoverStyles = StyleSheet.create({
   },
   rootCompact: {
     borderWidth: 0,
-  },
-  compactGlyph: {
-    bottom: 5,
-    color: colorTokens.text.primary,
-    fontSize: 9,
-    fontWeight: "900",
-    left: 8,
-    position: "absolute",
-    right: 5,
-    textAlign: "center",
   },
   spine: {
     bottom: 0,

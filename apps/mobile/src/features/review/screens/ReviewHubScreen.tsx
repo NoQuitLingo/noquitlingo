@@ -163,13 +163,6 @@ const sentencePreviewTitle = (item?: SentencePreviewItem | null) => {
   return text || "Sentence Review";
 };
 
-const titleGlyph = (value: string) => {
-  const parts = value.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "RL";
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] || "R"}${parts[1][0] || "L"}`.toUpperCase();
-};
-
 const imageLoadAspectRatio = (event: unknown) => {
   const candidate = event as
     | {
@@ -794,10 +787,7 @@ function ReviewCoverStage({
             </Text>
           </View>
         </View>
-        <View className="absolute bottom-4 left-4 right-4 flex-row items-end justify-between gap-3">
-          <Text className="text-3xl font-bold tracking-tight text-text-inverse">
-            {titleGlyph(title)}
-          </Text>
+        <View className="absolute bottom-4 left-4 right-4 flex-row items-end justify-end gap-3">
           <Text
             className="max-w-[160px] text-right text-xs font-bold leading-5 text-text-inverse"
             numberOfLines={2}

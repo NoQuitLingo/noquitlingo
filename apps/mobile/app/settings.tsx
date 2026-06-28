@@ -181,6 +181,7 @@ export default function SettingsScreen() {
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookMessage, setWordbookMessage] = useState("");
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
+  const [accountsLoaded, setAccountsLoaded] = useState(false);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [switchingAccountId, setSwitchingAccountId] = useState<string | null>(
     null,
@@ -205,9 +206,13 @@ export default function SettingsScreen() {
     getPlaybackCacheUsagePercent(playbackCacheInfo);
 
   const refreshAccounts = async () => {
-    const registry = await readMobileAccountRegistry();
-    setAccounts(registry.accounts);
-    setActiveAccountId(registry.activeAccountId);
+    try {
+      const registry = await readMobileAccountRegistry();
+      setAccounts(registry.accounts);
+      setActiveAccountId(registry.activeAccountId);
+    } finally {
+      setAccountsLoaded(true);
+    }
   };
 
   const refreshWordbooks = async () => {
@@ -795,10 +800,17 @@ export default function SettingsScreen() {
                 );
               })}
               </View>
-            ) : (
+            ) : accountsLoaded ? (
               <Text className="rounded-xl border border-border-default bg-surface-raised px-3 py-3 text-text-muted text-sm" style={nativeWindFallbacks.borderDefault}>
                 No saved accounts on this device.
               </Text>
+            ) : (
+              <View className="flex-row items-center rounded-xl border border-border-default bg-surface-raised px-3 py-3" style={nativeWindFallbacks.borderDefault}>
+                <ActivityIndicator size="small" color={colorTokens.text.muted} />
+                <Text className="ml-2 text-text-muted text-sm">
+                  Loading saved accounts...
+                </Text>
+              </View>
             )}
           </View>
           <Item

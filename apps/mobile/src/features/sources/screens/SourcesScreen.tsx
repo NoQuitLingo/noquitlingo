@@ -293,16 +293,7 @@ function SourceShelfDetail({
               title={item.title}
             />
           )}
-          {coverImageUrl ? (
-            <>
-              <View style={sourceDetailStyles.coverWash} />
-              <Text
-                style={[sourceDetailStyles.coverGlyph, { color: tone.text }]}
-              >
-                {getBookMonogram(item.title)}
-              </Text>
-            </>
-          ) : null}
+          {coverImageUrl ? <View style={sourceDetailStyles.coverWash} /> : null}
         </View>
 
         <View style={sourceDetailStyles.heroText}>
@@ -419,13 +410,6 @@ const sourceDetailStyles = StyleSheet.create({
     aspectRatio: 2 / 3,
     borderColor: rgbaToken(colorTokens.surface.subtleRgb, 0.86),
     width: 128,
-  },
-  coverGlyph: {
-    bottom: 12,
-    fontSize: 20,
-    fontWeight: "800",
-    left: 12,
-    position: "absolute",
   },
   coverMedia: {
     height: "100%",

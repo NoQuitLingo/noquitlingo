@@ -241,24 +241,15 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
             )}
 
             {coverImageUrl ? (
-              <>
-                <View
-                  style={{
-                    ...StyleSheet.absoluteFillObject,
-                    backgroundColor: rgbaToken(
-                      colorTokens.action.primaryBgRgb,
-                      0.14,
-                    ),
-                  }}
-                />
-
-                <Text
-                  className="absolute bottom-3 left-3 text-lg font-bold"
-                  style={{ color: tone.text }}
-                >
-                  {getBookMonogram(item.title)}
-                </Text>
-              </>
+              <View
+                style={{
+                  ...StyleSheet.absoluteFillObject,
+                  backgroundColor: rgbaToken(
+                    colorTokens.action.primaryBgRgb,
+                    0.14,
+                  ),
+                }}
+              />
             ) : null}
 
             {indexState ? (

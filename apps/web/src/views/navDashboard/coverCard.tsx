@@ -62,6 +62,9 @@ export const backButtonClass =
 export const elevatedCardClass =
   "rounded-2xl border border-border bg-surface-card/95 shadow-card backdrop-blur-xl";
 
+const normalCoverBadgeClass =
+  "inline-flex items-center rounded-full border border-border-default/70 bg-surface-card/85 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-text-primary backdrop-blur-sm";
+
 const sanitizeCoverUrl = (src: string) => src.replaceAll('"', "%22");
 
 export const CoverArtwork = ({
@@ -156,7 +159,7 @@ export const CoverCard = ({
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/35" />
       <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-        <div className="inline-flex items-center rounded-full border border-border-default bg-surface-card/95 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-primary">
+        <div className={normalCoverBadgeClass}>
           {label}
         </div>
         {problemLabel || item.modeBadge || item.chapterBadge ? (
@@ -167,28 +170,25 @@ export const CoverCard = ({
               </span>
             ) : null}
             {item.modeBadge ? (
-              <span className="inline-flex items-center rounded-full border border-border-default/70 bg-surface-inverse/70 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-text-inverse backdrop-blur-sm">
+              <span className={normalCoverBadgeClass}>
                 {item.modeBadge}
               </span>
             ) : null}
             {item.chapterBadge ? (
-              <span className="inline-flex items-center rounded-full border border-border-default/70 bg-surface-inverse/70 px-2 py-0.5 text-[9px] font-semibold tracking-wide text-text-inverse backdrop-blur-sm">
+              <span className={normalCoverBadgeClass}>
                 {item.chapterBadge}
               </span>
             ) : null}
           </div>
         ) : null}
       </div>
-      <div className="absolute inset-x-3 bottom-3 flex items-end justify-between text-text-inverse">
-        <span className="text-2xl font-bold tracking-tight">
-          {item.coverGlyph}
-        </span>
-        {typeof item.progress === "number" ? (
-          <span className="rounded-full bg-action-primary-bg/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
-            {progressLabel}%
+      {typeof item.progress === "number" ? (
+        <div className="absolute inset-x-3 bottom-3 flex justify-end">
+          <span className="rounded-full bg-surface-card/85 px-2 py-1 text-[10px] font-semibold text-text-primary backdrop-blur-sm">
+            {`${progressLabel}%`}
           </span>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       {typeof item.progress === "number" ? (
         <div className="absolute bottom-0 left-0 h-1.5 w-full bg-surface-raised/70">
           <div

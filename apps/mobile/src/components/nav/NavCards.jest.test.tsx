@@ -34,7 +34,7 @@ describe("NavCards under Jest", () => {
   it("renders only actual source covers", () => {
     render(<MiniCoverStack sources={[{ toneIndex: 1, coverGlyph: "AB" }]} />);
 
-    expect(screen.getByText("AB")).toBeTruthy();
+    expect(screen.queryByText("AB")).toBeNull();
     expect(screen.queryByText("AS")).toBeNull();
   });
 
@@ -66,5 +66,40 @@ describe("NavCards under Jest", () => {
     );
 
     expect(screen.getByLabelText("Generated cover for Audio One, Audio")).toBeTruthy();
+    expect(screen.queryByText("AO")).toBeNull();
+  });
+
+  it("uses darker text for normal cover corner badges", () => {
+    render(
+      <CoverCard
+        title="Reading One"
+        subtitle="Article source"
+        coverGlyph="RO"
+        coverImage="https://example.com/reading.jpg"
+        toneIndex={1}
+        typeLabel="READING"
+        chapterBadge="CH 1"
+        progress={42}
+      />,
+    );
+
+    expect(screen.getByText("READING").props.className).toBe(
+      screen.getByText("CH 1").props.className,
+    );
+    expect(screen.getByText("READING").props.className).toContain(
+      "text-text-primary",
+    );
+    expect(screen.getByText("READING").props.className).toContain(
+      "font-semibold",
+    );
+    expect(screen.getByText("READING").props.className).not.toContain(
+      "font-bold",
+    );
+    expect(screen.getByText("42%").props.className).toContain(
+      "text-text-primary",
+    );
+    expect(screen.getByText("42%").props.className).toContain(
+      "font-semibold",
+    );
   });
 });

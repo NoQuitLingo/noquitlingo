@@ -17,7 +17,7 @@ import {
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
-import { resolveAssetUrl, titleGlyph } from "../../utils/navHelpers";
+import { resolveAssetUrl } from "../../utils/navHelpers";
 import { buildComicImageSource } from "./comicAssetUrl";
 import type { ComicCatalogItemWithProgress, ContentOcrJobResponse } from "./comicApi";
 import { getOcrJobLabel, isActiveOcrJob } from "./comicOcrJobState";
@@ -109,13 +109,7 @@ export function ComicLibraryCard({
         <View className="h-32 w-24 overflow-hidden rounded-2xl" style={styles.coverFallback}>
           {imageSource ? (
             <Image source={imageSource} style={StyleSheet.absoluteFill} contentFit="cover" />
-          ) : (
-            <View className="flex-1 items-center justify-center px-2">
-              <Text className="text-text-primary text-xl font-bold">
-                {titleGlyph(title)}
-              </Text>
-            </View>
-          )}
+          ) : null}
         </View>
 
         <View className="min-w-0 flex-1 py-1">

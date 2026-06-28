@@ -3,6 +3,12 @@ import { renderToString } from "react-dom/server";
 
 import { CoverCard } from "./coverCard";
 
+const classForText = (html: string, text: string) => {
+  const escapedText = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = html.match(new RegExp(`class="([^"]+)">${escapedText}<`));
+  return match?.[1] || "";
+};
+
 describe("CoverCard", () => {
   it("renders cover art with async image decoding instead of CSS background images", () => {
     const html = renderToString(
@@ -23,6 +29,7 @@ describe("CoverCard", () => {
     expect(html).toContain('loading="lazy"');
     expect(html).toContain('decoding="async"');
     expect(html).not.toContain("background-image");
+    expect(html).not.toContain(">AH<");
   });
 
   it("eagerly prioritizes cover art when marked as above-the-fold", () => {
@@ -43,6 +50,7 @@ describe("CoverCard", () => {
 
     expect(html).toContain('loading="eager"');
     expect(html).toContain('fetchPriority="high"');
+    expect(html).not.toContain(">AH<");
   });
 
   it("renders a top-right failed badge for problem covers", () => {
@@ -61,5 +69,27 @@ describe("CoverCard", () => {
     );
 
     expect(html).toContain("FAILED");
+  });
+
+  it("uses aligned darker styles for normal cover badges", () => {
+    const html = renderToString(
+      <CoverCard
+        item={{
+          title: "Reading One",
+          subtitle: "Article source",
+          coverGlyph: "RO",
+          coverTone:
+            "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
+          coverImage: "https://example.com/reading.jpg",
+          type: "Reading",
+          chapterBadge: "Ch 1",
+          progress: 42,
+        }}
+      />,
+    );
+
+    expect(classForText(html, "Reading")).toBe(classForText(html, "Ch 1"));
+    expect(classForText(html, "Reading")).toContain("text-text-primary");
+    expect(classForText(html, "42%")).toContain("text-text-primary");
   });
 });

@@ -22,7 +22,6 @@ import {
   backButtonClass,
   CoverArtwork,
   elevatedCardClass,
-  titleGlyph,
   withTone,
 } from "../navDashboard/coverCard";
 
@@ -273,16 +272,13 @@ export default function ComicLibraryView() {
                               <div className="absolute right-2 top-2 rounded-full border border-border-default bg-surface-card/90 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-text-muted">
                                 {item.format || "Comic"}
                               </div>
-                              <div className="absolute inset-x-3 bottom-3 flex items-end justify-between text-text-inverse">
-                                <span className="text-2xl font-bold tracking-tight">
-                                  {titleGlyph(title)}
-                                </span>
-                                {item.page_count && item.page_count > 0 ? (
+                              {item.page_count && item.page_count > 0 ? (
+                                <div className="absolute inset-x-3 bottom-3 flex justify-end text-text-inverse">
                                   <span className="rounded-full bg-action-primary-bg/35 px-2 py-1 text-[10px] font-semibold backdrop-blur-sm">
                                     {item.page_count} pages
                                   </span>
-                                ) : null}
-                              </div>
+                                </div>
+                              ) : null}
                             </div>
                             <div className="mt-3 min-h-[88px]">
                               <p className="line-clamp-2 text-xs font-bold leading-snug text-text-primary sm:text-sm">

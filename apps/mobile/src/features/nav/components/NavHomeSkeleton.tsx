@@ -125,13 +125,6 @@ function ContinueCardSkeleton({
           width={58}
           style={styles.coverTypePill}
         />
-        <SkeletonBlock
-          pulse={pulse}
-          height={34}
-          width={48}
-          radius={14}
-          style={styles.coverGlyph}
-        />
         <SkeletonShimmer shimmer={shimmer} travelDistance={width + 120} />
       </View>
       <View className="mt-2">
@@ -197,13 +190,6 @@ function HomeCollectionCardSkeleton({
                 width={52}
                 style={styles.coverTypePill}
               />
-              <SkeletonBlock
-                pulse={pulse}
-                height={34}
-                width={42}
-                radius={14}
-                style={styles.coverGlyph}
-              />
             </View>
             <SkeletonBlock
               pulse={pulse}
@@ -249,13 +235,6 @@ function SourceGridCardSkeleton({
           height={18}
           width={52}
           style={styles.coverTypePill}
-        />
-        <SkeletonBlock
-          pulse={pulse}
-          height={34}
-          width={42}
-          radius={14}
-          style={styles.coverGlyph}
         />
         <SkeletonShimmer shimmer={shimmer} travelDistance={260} />
       </View>
@@ -408,11 +387,6 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: 8,
     top: 8,
-  },
-  coverGlyph: {
-    position: "absolute",
-    left: 12,
-    bottom: 12,
   },
   lineSpacing: {
     marginTop: 8,

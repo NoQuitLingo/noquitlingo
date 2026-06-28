@@ -322,12 +322,12 @@ describe("mobile nav visual reading builders", () => {
 
     expect(items[0]).toMatchObject({
       type: "PDF",
-      modeBadge: "PDF",
       subtitle: "Page 10/395",
       path: "/pdf/design-patterns",
       sourceCollectionId: "visual-reading",
       sourceId: "pdf:design-patterns:0",
     });
+    expect(items[0].modeBadge).toBeUndefined();
   });
 
   it("maps podcast playlist continue records to queue card signals", () => {
