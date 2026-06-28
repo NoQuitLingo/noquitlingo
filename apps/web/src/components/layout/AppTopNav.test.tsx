@@ -1,10 +1,18 @@
 /** @vitest-environment jsdom */
 
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AppTopNav from "./AppTopNav";
+
+const renderNav = () =>
+  render(
+    <MemoryRouter>
+      <AppTopNav activeTab="home" />
+    </MemoryRouter>,
+  );
 
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({
@@ -16,13 +24,14 @@ vi.mock("./AccountMenu", () => ({
   AccountMenu: () => <div>Account menu</div>,
 }));
 
+afterEach(() => {
+  cleanup();
+  delete (window as { lumoraDesktop?: unknown }).lumoraDesktop;
+});
+
 describe("AppTopNav brand", () => {
   it("uses the product icon as the desktop-only home brand mark", () => {
-    render(
-      <MemoryRouter>
-        <AppTopNav activeTab="home" />
-      </MemoryRouter>,
-    );
+    renderNav();
 
     const homeButton = screen.getByRole("button", { name: "Go home" });
     const brandIcon = homeButton.querySelector("img");
@@ -34,6 +43,72 @@ describe("AppTopNav brand", () => {
     expect(homeButton.querySelector("svg")).toBeNull();
     expect(homeButton.closest("nav")?.className).toContain("hidden");
     expect(homeButton.closest("nav")?.className).toContain("lg:block");
+    expect(homeButton.closest("nav")?.className).toContain("py-2.5");
   });
 
+  it("keeps desktop window controls out of the regular web header", () => {
+    renderNav();
+
+    expect(screen.queryByRole("button", { name: "Minimize window" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Maximize window" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close window" })).toBeNull();
+  });
+
+  it("renders desktop window controls when the preload API is present", async () => {
+    const user = userEvent.setup();
+    const minimizeWindow = vi.fn().mockResolvedValue(true);
+    const toggleMaximizeWindow = vi.fn().mockResolvedValue(true);
+    const closeWindow = vi.fn().mockResolvedValue(true);
+    window.lumoraDesktop = {
+      minimizeWindow,
+      toggleMaximizeWindow,
+      closeWindow,
+    } as typeof window.lumoraDesktop;
+
+    renderNav();
+
+    await user.click(screen.getByRole("button", { name: "Minimize window" }));
+    await user.click(screen.getByRole("button", { name: "Maximize window" }));
+    const closeButton = screen.getByRole("button", { name: "Close window" });
+    await user.click(closeButton);
+
+    expect(minimizeWindow).toHaveBeenCalledTimes(1);
+    expect(toggleMaximizeWindow).toHaveBeenCalledTimes(1);
+    expect(closeWindow).toHaveBeenCalledTimes(1);
+    expect(closeButton.className).toContain("hover:bg-surface-raised");
+    expect(closeButton.className).toContain(
+      "hover:text-[rgb(var(--color-accent-danger-rgb))]",
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Minimize window" })
+        .closest("nav")
+        ?.getAttribute("data-lumoralingo-app-top-nav"),
+    ).toBe("true");
+  });
+
+  it("pins the desktop brand and account rail while centering the tabs", () => {
+    renderNav();
+
+    const homeButton = screen.getByRole("button", { name: "Go home" });
+    const desktopNav = homeButton.closest("nav");
+    const brandRail = desktopNav?.querySelector(
+      "[data-lumoralingo-top-nav-brand]",
+    );
+    const tabRail = desktopNav?.querySelector(
+      "[data-lumoralingo-top-nav-tabs]",
+    );
+    const accountRail = desktopNav?.querySelector(
+      "[data-lumoralingo-top-nav-account]",
+    );
+
+    expect(brandRail).not.toBeNull();
+    expect(tabRail).not.toBeNull();
+    expect(accountRail).not.toBeNull();
+    expect(brandRail?.className ?? "").toContain("absolute");
+    expect(brandRail?.className ?? "").toContain("left-3");
+    expect(tabRail?.className ?? "").toContain("justify-center");
+    expect(accountRail?.className ?? "").toContain("absolute");
+    expect(accountRail?.className ?? "").toContain("right-3");
+  });
 });

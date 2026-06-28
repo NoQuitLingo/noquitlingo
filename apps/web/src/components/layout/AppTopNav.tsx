@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ChevronDown, User } from "lucide-react";
+import { ChevronDown, Maximize2, Minus, User, X } from "lucide-react";
+import type { CSSProperties } from "react";
 
 import { useAuth } from "../../context/AuthContext";
 import { AccountMenu } from "./AccountMenu";
@@ -10,6 +11,40 @@ interface AppTopNavProps {
   activeTab: TopNavTabId;
   onHomeClick?: () => void;
   onTabClick?: (tabId: TopNavTabId, path: string | null) => void;
+}
+
+type DragRegionStyle = CSSProperties & {
+  WebkitAppRegion?: "drag" | "no-drag";
+};
+
+type DesktopWindowControls = {
+  minimizeWindow: () => Promise<boolean>;
+  toggleMaximizeWindow: () => Promise<boolean>;
+  closeWindow: () => Promise<boolean>;
+};
+
+const dragRegionStyle: DragRegionStyle = { WebkitAppRegion: "drag" };
+const noDragRegionStyle: DragRegionStyle = { WebkitAppRegion: "no-drag" };
+
+function getDesktopWindowControls(): DesktopWindowControls | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  const desktopApi = window.lumoraDesktop;
+  if (
+    !desktopApi?.minimizeWindow ||
+    !desktopApi.toggleMaximizeWindow ||
+    !desktopApi.closeWindow
+  ) {
+    return null;
+  }
+
+  return {
+    minimizeWindow: desktopApi.minimizeWindow,
+    toggleMaximizeWindow: desktopApi.toggleMaximizeWindow,
+    closeWindow: desktopApi.closeWindow,
+  };
 }
 
 export function AppTopNavTabList({
@@ -53,7 +88,10 @@ export function AppTopNavTabList({
   }
 
   return (
-    <div className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-raised/90 p-1 shadow-soft lg:flex">
+    <div
+      className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-raised/90 p-1 shadow-soft lg:flex"
+      style={noDragRegionStyle}
+    >
       {APP_TOP_NAV_TABS.map((tab) => {
         const Icon = tab.icon;
         const active = activeTab === tab.id;
@@ -89,6 +127,7 @@ export default function AppTopNav({
   const [isDesktopUserMenuOpen, setIsDesktopUserMenuOpen] = useState(false);
   const desktopUserMenuRef = useRef<HTMLDivElement | null>(null);
   const userName = user?.username || user?.email?.split("@")[0] || "Learner";
+  const desktopShell = getDesktopWindowControls();
 
   const goHome = () => {
     if (onHomeClick) {
@@ -159,9 +198,17 @@ export default function AppTopNav({
 
   return (
     <>
-      <nav className="sticky top-0 z-50 hidden border-b border-border-default/80 bg-surface-canvas/90 py-4 backdrop-blur-md lg:block">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 lg:px-10">
-          <div className="inline-flex items-center gap-2">
+      <nav
+        data-lumoralingo-app-top-nav="true"
+        className="sticky top-0 z-50 hidden border-b border-border-default/80 bg-surface-canvas/90 py-2.5 backdrop-blur-md lg:block"
+        style={desktopShell ? dragRegionStyle : undefined}
+      >
+        <div className="relative flex min-h-10 w-full items-center px-5 lg:px-10">
+          <div
+            data-lumoralingo-top-nav-brand="true"
+            className="absolute left-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-2 lg:left-4"
+            style={noDragRegionStyle}
+          >
             <button
               type="button"
               onClick={goHome}
@@ -177,13 +224,22 @@ export default function AppTopNav({
             </button>
           </div>
 
-          <AppTopNavTabList
-            activeTab={activeTab}
-            onTabClick={handleTabClick}
-            variant="desktop"
-          />
+          <div
+            data-lumoralingo-top-nav-tabs="true"
+            className="flex w-full justify-center"
+          >
+            <AppTopNavTabList
+              activeTab={activeTab}
+              onTabClick={handleTabClick}
+              variant="desktop"
+            />
+          </div>
 
-          <div className="hidden items-center gap-3 lg:flex">
+          <div
+            data-lumoralingo-top-nav-account="true"
+            className="absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-3 lg:right-4 lg:flex"
+            style={noDragRegionStyle}
+          >
             <div className="relative" ref={desktopUserMenuRef}>
               <button
                 type="button"
@@ -214,6 +270,38 @@ export default function AppTopNav({
                 </div>
               ) : null}
             </div>
+
+            {desktopShell ? (
+              <div className="inline-flex items-center gap-1 border-l border-border-default/70 pl-2">
+                <button
+                  type="button"
+                  aria-label="Minimize window"
+                  title="Minimize"
+                  onClick={() => void desktopShell.minimizeWindow()}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+                >
+                  <Minus className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Maximize window"
+                  title="Maximize"
+                  onClick={() => void desktopShell.toggleMaximizeWindow()}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="Close window"
+                  title="Close"
+                  onClick={() => void desktopShell.closeWindow()}
+                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-raised hover:text-[rgb(var(--color-accent-danger-rgb))]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
       </nav>
