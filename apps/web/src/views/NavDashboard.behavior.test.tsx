@@ -205,8 +205,7 @@ describe("NavDashboard behavior", () => {
       expect(navMocks.getContinueItems).toHaveBeenCalled();
     });
 
-    expect(await screen.findByText("Continue Learning")).toBeVisible();
-    expect(screen.getByText("Pick up where you left off.")).toBeInTheDocument();
+    expect(await screen.findByText("Pick up where you left off.")).toBeVisible();
     expect(
       screen.queryByRole("button", { name: /^source$/i }),
     ).not.toBeInTheDocument();

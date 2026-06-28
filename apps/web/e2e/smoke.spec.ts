@@ -250,7 +250,7 @@ test("authenticated nav shell loads", async ({ page }) => {
 
   await page.goto("/nav");
 
-  await expect(page.getByText("Continue Learning")).toBeVisible();
+  await expect(page.getByText("Pick up where you left off.")).toBeVisible();
   await expect(
     page.getByRole("button", { name: /open reading sources/i }),
   ).toBeVisible();

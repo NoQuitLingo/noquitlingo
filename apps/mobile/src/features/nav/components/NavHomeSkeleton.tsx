@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Animated, StyleSheet, Text, View, type ViewStyle } from "react-native";
+import { Animated, StyleSheet, View, type ViewStyle } from "react-native";
 
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
@@ -267,14 +267,6 @@ export function NavHomeLoadingSkeleton({
       className="mt-2"
     >
       <View className="mb-5">
-        <View
-          className="self-start rounded-full border border-border-default bg-surface-raised px-3 py-1"
-          style={nativeWindFallbacks.borderDefault}
-        >
-          <Text className="text-text-muted text-[10px] uppercase font-bold">
-            Continue Learning
-          </Text>
-        </View>
         <SkeletonBlock
           pulse={pulse}
           height={27}

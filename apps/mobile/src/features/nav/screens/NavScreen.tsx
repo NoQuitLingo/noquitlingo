@@ -1552,15 +1552,7 @@ export default function NavScreen() {
             <>
               <NavHomeEntrance index={0}>
                 <View className="mb-5 mt-3">
-                  <View
-                    className="self-start rounded-full border border-border-default bg-surface-raised px-3 py-1"
-                    style={nativeWindFallbacks.borderDefault}
-                  >
-                    <Text className="text-text-muted text-[10px] uppercase font-bold">
-                      Continue Learning
-                    </Text>
-                  </View>
-                  <Text className="text-text-primary text-2xl font-bold tracking-tight mt-3">
+                  <Text className="text-text-primary text-2xl font-bold tracking-tight">
                     Pick up where you left off.
                   </Text>
                 </View>

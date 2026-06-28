@@ -27,15 +27,6 @@ function SkeletonSheen() {
   );
 }
 
-function SectionKicker({ children }: { children: string }) {
-  return (
-    <p className="mb-1 inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-      <span className="h-1.5 w-1.5 rounded-full bg-action-primary-bg/60" />
-      {children}
-    </p>
-  );
-}
-
 function ContinueCardSkeleton({ index }: { index: number }) {
   const toneClass = coverToneClasses[index % coverToneClasses.length];
 
@@ -102,7 +93,6 @@ export function NavDashboardLoadingSkeleton() {
       <span className="sr-only">Loading home dashboard</span>
       <section data-skeleton-section="continue" className="mb-7 sm:mb-10">
         <div className="mb-4 sm:mb-5">
-          <SectionKicker>Continue Learning</SectionKicker>
           <SkeletonBlock className="h-8 w-72 max-w-full sm:h-10 sm:w-96" />
         </div>
         <div className="-mx-1 flex items-stretch gap-3 overflow-hidden px-1 pb-2 sm:gap-4">

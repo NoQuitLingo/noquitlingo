@@ -789,9 +789,6 @@ export default function NavDashboard() {
               <section className="mb-7 sm:mb-10">
                 <div className="mb-4 flex items-center justify-between gap-4 sm:mb-5">
                   <div>
-                    <p className="mb-1 inline-flex items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-                      Continue Learning
-                    </p>
                     <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl">
                       Pick up where you left off.
                     </h1>

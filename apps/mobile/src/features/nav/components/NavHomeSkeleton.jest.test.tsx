@@ -26,7 +26,7 @@ describe("NavHomeSkeleton", () => {
 
     expect(text).toContain("Loading home dashboard");
     expect(copy).not.toContain("Loading home dashboard");
-    expect(text).toContain("Continue Learning");
+    expect(text).not.toContain("Continue Learning");
     expect(text).not.toContain("Explore Collections");
   });
 

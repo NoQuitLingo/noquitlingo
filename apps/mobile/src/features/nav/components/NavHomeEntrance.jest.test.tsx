@@ -11,11 +11,11 @@ describe("NavHomeEntrance", () => {
 
     const view = render(
       <NavHomeEntrance index={2}>
-        <Text>Continue Learning</Text>
+        <Text>Home content</Text>
       </NavHomeEntrance>,
     );
 
-    expect(screen.getByText("Continue Learning")).toBeTruthy();
+    expect(screen.getByText("Home content")).toBeTruthy();
     expect(JSON.stringify(view.root.props.style)).toContain("translateY");
     expect(timingSpy).toHaveBeenCalledTimes(2);
     expect(
