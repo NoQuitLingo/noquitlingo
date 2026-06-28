@@ -5,7 +5,7 @@ import type { ReactNode, ComponentType } from "react";
  */
 interface CardProps {
   title: string;
-  icon: ComponentType<{ size?: number; className?: string }>;
+  icon?: ComponentType<{ size?: number; className?: string }>;
   children: ReactNode;
   action?: ReactNode;
 }
@@ -19,10 +19,12 @@ const Card = ({ title, icon: CardIcon, children, action }: CardProps) => (
     <div className="relative z-10 p-4 sm:p-5 md:p-6">
       <div className="mb-4 flex items-center justify-between gap-2 sm:mb-5 sm:gap-3 md:mb-6">
         <div className="flex items-center gap-3">
-          <div className="rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 p-1.5 text-action-primary-bg sm:rounded-lg sm:p-2">
-            <CardIcon size={16} className="opacity-80 sm:hidden" />
-            <CardIcon size={18} className="hidden opacity-80 sm:block" />
-          </div>
+          {CardIcon ? (
+            <div className="rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 p-1.5 text-action-primary-bg sm:rounded-lg sm:p-2">
+              <CardIcon size={16} className="opacity-80 sm:hidden" />
+              <CardIcon size={18} className="hidden opacity-80 sm:block" />
+            </div>
+          ) : null}
           <h3 className="text-base font-serif font-bold tracking-tight text-text-primary sm:text-lg">
             {title}
           </h3>

@@ -160,6 +160,8 @@ describe("StatsScreen", () => {
     const view = render(<StatsScreen />);
 
     expect(screen.getByText("Learning Trends")).toBeTruthy();
+    expect(screen.queryByText("Export")).toBeNull();
+    expect(screen.queryByText("Exporting")).toBeNull();
     expect(
       view.UNSAFE_getByProps({ testID: "stats-learning-trends-loading" }),
     ).toBeTruthy();

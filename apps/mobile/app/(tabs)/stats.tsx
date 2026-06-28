@@ -13,13 +13,11 @@ import {
   formatDuration,
   formatWordCount,
   getPerformanceWindowDays,
-  getPerformanceWindowLabel,
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
 import { apiGet } from "@lumoralingo/api";
 import {
-  BarChart2,
   BookOpen,
   Clock,
   Download,
@@ -108,7 +106,6 @@ export default function StatsScreen() {
   const [granularity, setGranularity] =
     useState<PerformanceGranularity>("day");
   const days = getPerformanceWindowDays(granularity);
-  const windowLabel = getPerformanceWindowLabel(granularity);
   const { stats, profile, isLoading, refetch } = usePerformanceStats(
     days,
     granularity,
@@ -311,13 +308,6 @@ export default function StatsScreen() {
               >
                 Total Time
               </Text>
-              <Text
-                numberOfLines={1}
-                className="text-[8px] uppercase tracking-wide mt-1"
-                style={{ color: rgbaToken(colorTokens.status.infoRgb, 0.8) }}
-              >
-                Last {windowLabel}
-              </Text>
             </View>
           </View>
 
@@ -328,7 +318,7 @@ export default function StatsScreen() {
           >
             <BookOpen
               size={16}
-              color={CHART_COLORS.podcast}
+              color={colorTokens.text.primary}
               className="opacity-80"
             />
             <View className="min-w-0 flex-1">
@@ -354,7 +344,7 @@ export default function StatsScreen() {
           >
             <FileText
               size={16}
-              color={CHART_COLORS.sentence}
+              color={colorTokens.text.primary}
               className="opacity-80"
             />
             <View className="min-w-0 flex-1">
@@ -380,7 +370,7 @@ export default function StatsScreen() {
           >
             <Target
               size={16}
-              color={CHART_COLORS.review}
+              color={colorTokens.text.primary}
               className="opacity-80"
             />
             <View className="min-w-0 flex-1">
@@ -402,20 +392,16 @@ export default function StatsScreen() {
 
         <SectionCard
           title="Learning Trends"
-          icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
           action={
             <TouchableOpacity
               testID="stats-learning-trends-export"
               onPress={handleExportLearningTrends}
               disabled={exportingTrends || isStudyTimeDetailLoading}
-              className="flex-row items-center gap-1.5 rounded-lg border border-border-default bg-surface-raised px-3 py-1.5"
+              className="h-9 w-9 items-center justify-center rounded-lg border border-border-default bg-surface-raised"
               style={nativeWindFallbacks.borderDefault}
               accessibilityLabel="Export Learning Trends"
             >
               <Download size={14} color={colorTokens.text.muted} />
-              <Text className="text-xs font-mono text-text-muted">
-                {exportingTrends ? "Exporting" : "Export"}
-              </Text>
             </TouchableOpacity>
           }
         >
@@ -436,14 +422,12 @@ export default function StatsScreen() {
 
         <SectionCard
           title="Learning Activity"
-          icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
         >
           <LearningActivityHeatmap dailyData={yearlyDayData} />
         </SectionCard>
 
         <SectionCard
           title="Podcast Listening Ranking"
-          icon={<BarChart2 size={16} color={CHART_COLORS.reading} />}
         >
           <PodcastRanking channels={podcastChannels} />
         </SectionCard>

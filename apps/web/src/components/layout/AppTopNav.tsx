@@ -89,7 +89,7 @@ export function AppTopNavTabList({
 
   return (
     <div
-      className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-raised/90 p-1 shadow-soft lg:flex"
+      className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-raised/90 p-1 lg:flex"
       style={noDragRegionStyle}
     >
       {APP_TOP_NAV_TABS.map((tab) => {
@@ -246,7 +246,7 @@ export default function AppTopNav({
                 aria-haspopup="menu"
                 aria-expanded={isDesktopUserMenuOpen}
                 onClick={() => setIsDesktopUserMenuOpen((open) => !open)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1.5 shadow-soft transition-colors duration-200 hover:bg-surface-card"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1.5 transition-colors duration-200 hover:bg-surface-card"
               >
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-action-primary-bg text-text-inverse">
                   <User className="h-4 w-4" />

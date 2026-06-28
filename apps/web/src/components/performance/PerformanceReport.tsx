@@ -5,7 +5,6 @@ import {
   BookOpen,
   FileText,
   Brain,
-  BarChart2,
   AlertTriangle,
   RefreshCw,
   Target,
@@ -13,7 +12,6 @@ import {
 } from "lucide-react";
 import {
   getPerformanceWindowDays,
-  getPerformanceWindowLabel,
   PERFORMANCE_GRANULARITY_OPTIONS,
   type PerformanceGranularity,
 } from "@lumoralingo/shared";
@@ -99,7 +97,6 @@ const PerformanceReport = () => {
   const [granularity, setGranularity] =
     useState<PerformanceGranularity>("day");
   const days = getPerformanceWindowDays(granularity);
-  const windowLabel = getPerformanceWindowLabel(granularity);
   const userTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   useEffect(() => {
@@ -232,7 +229,7 @@ const PerformanceReport = () => {
                 {/* Study Time Card */}
                 <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 overflow-hidden rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
                   <Clock
-                    className="text-action-primary-bg h-4 w-4 shrink-0 opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
+                    className="h-4 w-4 shrink-0 text-text-primary opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
                   <div className="min-w-0 flex-1">
@@ -242,16 +239,13 @@ const PerformanceReport = () => {
                     <div className="truncate text-[9px] font-bold uppercase tracking-wide text-text-muted sm:text-[10px] sm:tracking-wider md:text-xs md:tracking-widest">
                       Total Time
                     </div>
-                    <div className="mt-1 hidden text-[9px] font-mono uppercase tracking-wide text-action-primary-bg/70 sm:mt-2 sm:block sm:text-[10px] sm:tracking-wider">
-                      Last {windowLabel}
-                    </div>
                   </div>
                 </div>
 
                 {/* Reading Words Card */}
                 <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
                   <BookOpen
-                    className="text-action-secondary-bg h-4 w-4 shrink-0 opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
+                    className="h-4 w-4 shrink-0 text-text-primary opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
                   <div className="min-w-0 flex-1">
@@ -267,7 +261,7 @@ const PerformanceReport = () => {
                 {/* Articles Count Card */}
                 <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
                   <FileText
-                    className="text-status-info-fg h-4 w-4 shrink-0 opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
+                    className="h-4 w-4 shrink-0 text-text-primary opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
                   <div className="min-w-0 flex-1">
@@ -283,7 +277,7 @@ const PerformanceReport = () => {
                 {/* Clear Rate Card */}
                 <div data-testid="stats-kpi-card" className="relative flex items-center min-w-0 gap-2 rounded-xl border border-border bg-surface-card/95 p-3 backdrop-blur-xl transition-all sm:gap-3 sm:rounded-2xl sm:p-5 md:gap-4 md:p-6">
                   <Target
-                    className="text-status-warning-fg h-4 w-4 shrink-0 opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
+                    className="h-4 w-4 shrink-0 text-text-primary opacity-80 sm:h-6 sm:w-6 md:h-8 md:w-8"
                     strokeWidth={1.5}
                   />
                   <div className="min-w-0 flex-1">
@@ -300,9 +294,10 @@ const PerformanceReport = () => {
               <div className="mb-8 sm:mb-10 md:mb-12">
                 <Card
                   title="Learning Trends"
-                  icon={BarChart2}
                   action={
                     <button
+                      aria-label="Export Learning Trends"
+                      title="Export Learning Trends"
                       onClick={() => {
                         const data = studyTimeDetail?.daily || [];
                         const headers = [
@@ -339,10 +334,9 @@ const PerformanceReport = () => {
                         a.click();
                         URL.revokeObjectURL(url);
                       }}
-                      className="flex items-center gap-2 rounded-lg border border-border-default bg-surface-raised px-3 py-1.5 text-xs font-mono text-text-muted transition-all hover:border-border-hover hover:bg-surface-card hover:text-text-primary"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-border-default bg-surface-raised text-text-muted transition-all hover:border-border-hover hover:bg-surface-card hover:text-text-primary"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      Export
                     </button>
                   }
                 >
@@ -353,7 +347,7 @@ const PerformanceReport = () => {
               </div>
 
               <div className="mb-8 sm:mb-10 md:mb-12">
-                <Card title="Learning Activity" icon={BarChart2}>
+                <Card title="Learning Activity">
                   <StudyContributionGraph
                     dailyData={selectLearningActivityDailyData({
                       contributionDaily,
@@ -364,7 +358,7 @@ const PerformanceReport = () => {
               </div>
 
               <div className="mb-8 sm:mb-10 md:mb-12">
-                <Card title="Podcast Listening Ranking" icon={BarChart2}>
+                <Card title="Podcast Listening Ranking">
                   <PodcastChannelRanking
                     channels={studyTimeDetail?.podcast_channels || []}
                   />

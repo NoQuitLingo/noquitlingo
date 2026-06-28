@@ -22,4 +22,17 @@ describe("PerformanceReport", () => {
 
     expect(source).not.toContain('title="Problem Distribution"');
   });
+
+  it("keeps stats section headers icon-free and Export icon-only", () => {
+    const source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "PerformanceReport.tsx"),
+      "utf8",
+    );
+
+    expect(source).not.toContain('title="Learning Trends"\n                  icon=');
+    expect(source).not.toContain('title="Learning Activity" icon=');
+    expect(source).not.toContain('title="Podcast Listening Ranking" icon=');
+    expect(source).toContain('aria-label="Export Learning Trends"');
+    expect(source).not.toContain("Export\n                    </button>");
+  });
 });

@@ -206,7 +206,7 @@ export const SectionCard = ({
   children,
 }: {
   title: string;
-  icon: React.ReactNode;
+  icon?: React.ReactNode;
   action?: React.ReactNode;
   children: React.ReactNode;
 }) => (
@@ -217,7 +217,7 @@ export const SectionCard = ({
     <View className="p-4">
       <View className="flex-row items-center justify-between gap-3 mb-4">
         <View className="flex-row items-center flex-1 min-w-0 gap-3">
-          <View style={styles.sectionIconChip}>{icon}</View>
+          {icon ? <View style={styles.sectionIconChip}>{icon}</View> : null}
           <Text
             numberOfLines={1}
             className="text-text-primary text-lg font-serif font-bold tracking-tight"
