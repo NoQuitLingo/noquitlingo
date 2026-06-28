@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
-import { colorTokens } from "../../styles/tokens";
+import { colorTokens, rgbaToken } from "../../styles/tokens";
 
 const COMIC_READER_OCR_FLOW_TIMEOUT_MS = 10_000;
 
@@ -484,6 +484,52 @@ describe("ComicReaderScreen OCR", () => {
     });
     expect(screen.getByLabelText("Scan current PDF page with OCR")).toBeTruthy();
     expect(screen.queryByLabelText("Show comic controls")).toBeNull();
+  });
+
+  it("uses readable cover badge styling on bottom control pills without adding a full-width bar", async () => {
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Show comic controls")).toBeTruthy();
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Show comic controls"));
+    });
+
+    const controlsSurface = StyleSheet.flatten(
+      screen.getByTestId("comic-reader-bottom-controls").props.style,
+    ) as Record<string, unknown>;
+    const progressPill = StyleSheet.flatten(
+      screen.getByLabelText("Jump to comic page. Page 1/1").props.style,
+    ) as Record<string, unknown>;
+
+    expect(controlsSurface.backgroundColor).toBeUndefined();
+    expect(progressPill.backgroundColor).toBe(
+      rgbaToken(colorTokens.surface.cardRgb, 0.94),
+    );
+  });
+
+  it("keeps disabled page navigation pills visually consistent with enabled ones", async () => {
+    const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
+
+    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Show comic controls")).toBeTruthy();
+    });
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Show comic controls"));
+    });
+
+    const previousPageButton = screen.getByTestId("comic-reader-previous-page");
+    const previousPageStyle = StyleSheet.flatten(
+      previousPageButton.props.style,
+    ) as Record<string, unknown>;
+
+    expect(previousPageButton.props.disabled).toBe(true);
+    expect(previousPageStyle.opacity).toBeUndefined();
   });
 
   it("does not enlarge OCR overlay regions below the mapped text box", async () => {

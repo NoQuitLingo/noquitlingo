@@ -205,6 +205,12 @@ const styles = StyleSheet.create({
   progressFill: {
     backgroundColor: colorTokens.action.primaryBg,
   },
+  readerBadgeSurface: {
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.94),
+  },
+  readerBadgeDisabled: {
+    opacity: 0.42,
+  },
   ocrRegion: {
     backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.04),
     borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.72),
@@ -496,8 +502,9 @@ function SegmentButton({
 }) {
   return (
     <TouchableOpacity
-      className={`rounded-full px-3 py-1.5 ${selected ? "bg-action-primary-bg" : ""}`}
+      className="rounded-full px-3 py-1.5"
       onPress={onPress}
+      style={selected ? undefined : styles.readerBadgeSurface}
     >
       <Text
         className={`text-[11px] font-bold uppercase ${
@@ -537,10 +544,10 @@ function PageProgressPill({
     <Pressable
       accessibilityLabel={`Jump to comic page. ${label}`}
       accessibilityRole="button"
-      className="min-w-[132px] rounded-full border border-border-default bg-surface-canvas px-3 py-2"
+      className="min-w-[132px] rounded-full border border-border-subtle px-3 py-2"
       onLayout={handleLayout}
       onPress={handlePress}
-      style={nativeWindFallbacks.borderDefault}
+      style={[styles.readerBadgeSurface, nativeWindFallbacks.borderSubtle]}
     >
       <Text className="text-text-primary text-center text-xs font-bold">
         {label}
@@ -1943,25 +1950,30 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
           <View
             className="absolute left-5 right-5 flex-row items-end justify-between"
             style={{ bottom: Math.max(20, insets.bottom + 12) }}
+            testID="comic-reader-bottom-controls"
           >
             <TouchableOpacity
-              className="h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas"
-              style={nativeWindFallbacks.borderDefault}
+              className="h-10 w-10 items-center justify-center rounded-full border border-border-subtle"
+              style={[
+                styles.readerBadgeSurface,
+                nativeWindFallbacks.borderSubtle,
+              ]}
               disabled={currentPage <= 0}
               onPress={() => goToPage(currentPage - 1)}
+              testID="comic-reader-previous-page"
             >
-              <ChevronLeft
-                size={20}
-                color={currentPage <= 0 ? ICON_DISABLED : ICON_PRIMARY}
-              />
+              <ChevronLeft size={20} color={ICON_PRIMARY} />
             </TouchableOpacity>
 
             <View className="items-center">
               {readerMode === "paged" ? (
                 <>
                   <View
-                    className="mb-2 flex-row rounded-full border border-border-default bg-surface-card p-1"
-                    style={nativeWindFallbacks.borderDefault}
+                    className="mb-2 flex-row rounded-full border border-border-subtle p-1"
+                    style={[
+                      styles.readerBadgeSurface,
+                      nativeWindFallbacks.borderSubtle,
+                    ]}
                   >
                     <SegmentButton
                       label="Fit page"
@@ -1976,8 +1988,14 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
                   </View>
                   <TouchableOpacity
                     accessibilityLabel={`Scan current ${config.pageTypeLabel} page with OCR`}
-                    className="mb-2 flex-row items-center rounded-full border border-border-default bg-surface-card px-3 py-2"
-                    style={nativeWindFallbacks.borderDefault}
+                    className="mb-2 flex-row items-center rounded-full border border-border-subtle px-3 py-2"
+                    style={[
+                      styles.readerBadgeSurface,
+                      nativeWindFallbacks.borderSubtle,
+                      isCurrentOcrLoading || isCurrentOcrScanning
+                        ? styles.readerBadgeDisabled
+                        : null,
+                    ]}
                     disabled={isCurrentOcrLoading || isCurrentOcrScanning}
                     onPress={handleComicOcrControlPress}
                   >
@@ -2005,17 +2023,16 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
             </View>
 
             <TouchableOpacity
-              className="h-10 w-10 items-center justify-center rounded-full border border-border-default bg-surface-canvas"
-              style={nativeWindFallbacks.borderDefault}
+              className="h-10 w-10 items-center justify-center rounded-full border border-border-subtle"
+              style={[
+                styles.readerBadgeSurface,
+                nativeWindFallbacks.borderSubtle,
+              ]}
               disabled={currentPage >= pageCount - 1}
               onPress={() => goToPage(currentPage + 1)}
+              testID="comic-reader-next-page"
             >
-              <ChevronRight
-                size={20}
-                color={
-                  currentPage >= pageCount - 1 ? ICON_DISABLED : ICON_PRIMARY
-                }
-              />
+              <ChevronRight size={20} color={ICON_PRIMARY} />
             </TouchableOpacity>
           </View>
         ) : null}
