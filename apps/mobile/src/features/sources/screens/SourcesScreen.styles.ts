@@ -136,6 +136,10 @@ export const styles = StyleSheet.create({
   libraryListContent: {
     paddingBottom: 140,
   },
+  sourcePagerViewport: {
+    flex: 1,
+    overflow: "hidden",
+  },
   libraryGridRow: {
     columnGap: 12,
   },

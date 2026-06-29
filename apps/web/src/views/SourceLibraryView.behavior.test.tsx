@@ -1574,7 +1574,7 @@ describe("SourceLibraryView", () => {
     expect(routerMocks.navigate).toHaveBeenCalledWith("/pdf/pdf-book");
   });
 
-  it("sorts unsupported and DRM-blocked local books after actionable books", async () => {
+  it("preserves backend shelf order for local books", async () => {
     sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
       schema_version: "1.0",
       sources: [
@@ -1631,8 +1631,8 @@ describe("SourceLibraryView", () => {
       .filter((label) => label.startsWith("Open "));
 
     expect(shelfButtons).toEqual([
-      "Open Ready Book details",
       "Open PDF Book details",
+      "Open Ready Book details",
       "Open DRM Book details",
     ]);
   });

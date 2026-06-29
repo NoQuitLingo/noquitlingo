@@ -46,6 +46,16 @@ vi.mock("react-native-safe-area-context", async () => {
   return createSafeAreaContextMock(React);
 });
 
+vi.mock("react-native-gesture-handler", async () => {
+  return await import("../../../test/reactNativeGestureHandlerMock");
+});
+
+vi.mock("react-native-reanimated", async () => {
+  return {
+    runOnJS: (callback: (...args: unknown[]) => unknown) => callback,
+  };
+});
+
 vi.mock("expo-image", async () => {
   const React = await import("react");
   return {
@@ -340,6 +350,33 @@ describe("SourcesScreen local library", () => {
     );
   });
 
+  it("switches source shelves with a horizontal swipe", async () => {
+    await renderSourcesScreen();
+
+    const pagerGesture = screen.getByTestId("source-shelf-pager").props.gesture;
+    act(() => {
+      pagerGesture.__handlers.onEnd({ translationX: -90, velocityX: -640 });
+    });
+
+    expect(screen.getByLabelText("Comics shelf, 1 item").props.accessibilityState).toEqual({
+      selected: true,
+    });
+    expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0);
+  });
+
+  it("does not wrap the shelf header in horizontal motion", async () => {
+    await renderSourcesScreen();
+
+    const ancestorTypes: unknown[] = [];
+    let current = screen.getByTestId("source-shelf-grid").parent;
+    while (current) {
+      ancestorTypes.push(current.type);
+      current = current.parent;
+    }
+
+    expect(ancestorTypes).not.toContain("Animated.View");
+  });
+
   it("refreshes the reading shelf scope when PDF items are present", async () => {
     await renderSourcesScreen();
 
@@ -357,6 +394,86 @@ describe("SourcesScreen local library", () => {
     expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledWith({
       scope: "reading",
     });
+  });
+
+  it("preserves backend shelf order for local books", async () => {
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_db_id: 1,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Reading Library",
+          summary: "Local EPUB books",
+          cover_url: null,
+          item_count: 3,
+          items_limit: null,
+          items_offset: 0,
+          has_more_items: false,
+          library_collections: [],
+          items: [
+            {
+              item_db_id: 81,
+              item_id: "pdf-book",
+              title: "PDF Book",
+              item_type: "book",
+              cover_url: null,
+              cover: null,
+              summary: null,
+              index_status: "pending_materialization",
+              mode_capabilities: { reading: "unsupported", sentence_study: "unsupported" },
+              resources: {},
+              source_format: "pdf",
+              published_at: null,
+              updated_at: "2026-01-01T00:00:00Z",
+            },
+            {
+              item_db_id: 82,
+              item_id: "ready-book",
+              title: "Ready Book",
+              item_type: "book",
+              cover_url: null,
+              cover: null,
+              summary: null,
+              index_status: "indexed",
+              mode_capabilities: { reading: "native", sentence_study: "native" },
+              resources: {},
+              published_at: null,
+              updated_at: "2026-01-02T00:00:00Z",
+            },
+            {
+              item_db_id: 83,
+              item_id: "drm-book",
+              title: "DRM Book",
+              item_type: "book",
+              cover_url: null,
+              cover: null,
+              summary: null,
+              index_error: "ebook-convert failed: DRMError",
+              index_status: "failed",
+              mode_capabilities: { reading: "native", sentence_study: "native" },
+              resources: {},
+              source_format: "azw3",
+              published_at: null,
+              updated_at: "2026-01-03T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    });
+
+    await renderSourcesScreen();
+
+    const itemButtons = screen
+      .UNSAFE_getAllByType(Pressable)
+      .map((node) => node.props.accessibilityLabel)
+      .filter((label) => typeof label === "string" && label.startsWith("Open "));
+    expect(itemButtons).toEqual([
+      "Open PDF Book details",
+      "Open Ready Book details",
+      "Open DRM Book details",
+    ]);
   });
 
   it("loads local shelf items in pages and keeps total counts stable", async () => {

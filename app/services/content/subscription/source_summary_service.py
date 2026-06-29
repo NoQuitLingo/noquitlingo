@@ -69,18 +69,39 @@ def _is_failed_source_item_detail(detail_raw: Any) -> bool:
     return detail.get("index_status") == "failed"
 
 
+def _local_source_library_item_sort_rank(item: SourceItem) -> int:
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    status = detail.get("index_status")
+    normalized_status = status.strip() if isinstance(status, str) else ""
+    index_error = detail.get("index_error")
+    is_drm_failure = (
+        normalized_status == "failed"
+        and isinstance(index_error, str)
+        and "drm" in index_error.lower()
+    )
+    if is_drm_failure:
+        return 100
+    if normalized_status == "pending_materialization":
+        return 90
+    if normalized_status == "failed":
+        return 85
+    if normalized_status == "too_many_units":
+        return 80
+    if normalized_status in {"not_downloaded", "not_ready"}:
+        return 70
+    if normalized_status in {"discovered", "queued", "indexing", "pending"}:
+        return 20
+    return 0
+
+
 def _sort_local_source_library_items(items: list[SourceItem]) -> list[SourceItem]:
-    newest_first = sorted(
+    return sorted(
         items,
         key=lambda item: (
-            item.created_at.timestamp() if isinstance(item.created_at, datetime) else 0,
-            item.id,
+            _local_source_library_item_sort_rank(item),
+            -(item.created_at.timestamp() if isinstance(item.created_at, datetime) else 0),
+            -item.id,
         ),
-        reverse=True,
-    )
-    return sorted(
-        newest_first,
-        key=lambda item: 1 if _is_failed_source_item_detail(item.detail_json) else 0,
     )
 
 

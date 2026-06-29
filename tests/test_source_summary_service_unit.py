@@ -719,6 +719,99 @@ async def test_local_source_library_pages_failed_reading_items_last(db_session):
 
 
 @pytest.mark.asyncio
+async def test_local_source_library_pages_by_client_shelf_status_rank(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    base_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="drm-newest",
+                title="DRM Newest",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=6),
+                detail_json={"index_status": "failed", "index_error": "DRMError"},
+                capabilities_json={"reading": "derivable", "sentence_study": "derivable"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="unsupported-newer",
+                title="Unsupported Newer",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=5),
+                detail_json={"index_status": "pending_materialization"},
+                capabilities_json={"reading": "unsupported", "sentence_study": "unsupported"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="ready-middle",
+                title="Ready Middle",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=4),
+                detail_json={"index_status": "indexed"},
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="queued-older",
+                title="Queued Older",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=3),
+                detail_json={"index_status": "queued"},
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="ready-oldest",
+                title="Ready Oldest",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=2),
+                detail_json={"index_status": "indexed"},
+                capabilities_json={"reading": "native"},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    first_page = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        items_limit=3,
+    )
+    second_page = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        items_limit=3,
+        items_offset=3,
+    )
+
+    assert [item.item_id for item in first_page.sources[0].items] == [
+        "ready-middle",
+        "ready-oldest",
+        "queued-older",
+    ]
+    assert [item.item_id for item in second_page.sources[0].items] == [
+        "unsupported-newer",
+        "drm-newest",
+    ]
+
+
+@pytest.mark.asyncio
 async def test_content_source_summary_exposes_local_book_thumbnail_url(db_session):
     reading_source = ContentSource(
         source_id="builtin:reading:local",

@@ -11,6 +11,8 @@ import {
   sourcesApi,
 } from "@lumoralingo/api";
 import { Image } from "expo-image";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { runOnJS } from "react-native-reanimated";
 import {
   BookOpen,
   ChevronLeft,
@@ -43,7 +45,6 @@ import {
   getBookTone,
   getCapabilityRank,
   getShelfIndexPresentation,
-  getShelfItemSortRank,
   isReadingIndexPending,
   isReadingModeBlockedByIndex,
   isBuiltinLocalSource,
@@ -85,16 +86,6 @@ const mergeLocalSourceItems = (
   ];
 };
 
-const sortLocalShelfPageItems = (items: SourceShelfItem[]) =>
-  items
-    .map((item, index) => ({ index, item }))
-    .sort(
-      (a, b) =>
-        getShelfItemSortRank(a.item) - getShelfItemSortRank(b.item) ||
-        a.index - b.index,
-    )
-    .map(({ item }) => item);
-
 const isPdfShelfItem = (item: SourceShelfItem) =>
   item.source_format?.trim().toLowerCase() === "pdf";
 
@@ -128,6 +119,10 @@ const formatSourceTypeLabel = (sourceType?: SourceType) => {
 
 const READING_INDEX_POLL_MS = 3000;
 const READING_INDEX_REFRESH_POLL_WINDOW_MS = 15000;
+const SOURCE_SWIPE_THRESHOLD = 36;
+const SOURCE_SWIPE_VELOCITY = 520;
+const SOURCE_PAN_ACTIVATION = 10;
+const SOURCE_PAN_VERTICAL_FAIL = 18;
 
 const getGeneratedCoverKindForShelfItem = (
   sourceType?: SourceType,
@@ -590,7 +585,6 @@ export function SourcesScreen({
   const shelfScrollOffsetRef = useRef(
     initialShelfSessionRef.current?.scrollOffset ?? 0,
   );
-
   useEffect(() => {
     trackScreenView("sources");
   }, []);
@@ -627,7 +621,7 @@ export function SourcesScreen({
         const nextSources = Array.isArray(library.sources)
           ? library.sources.filter(isBuiltinLocalSource).map((source) => ({
               ...source,
-              items: sortLocalShelfPageItems(source.items),
+              items: source.items,
             }))
           : [];
         setSources((current) => {
@@ -695,7 +689,7 @@ export function SourcesScreen({
           ? library.sources.find((source) => source.source_id === sourceId)
           : null;
         if (!nextSource || !isBuiltinLocalSource(nextSource)) return;
-        const nextSourceItems = sortLocalShelfPageItems(nextSource.items);
+        const nextSourceItems = nextSource.items;
         setSources((current) => {
           const nextSources = current.map((source) => {
             if (source.source_id !== sourceId) return source;
@@ -759,6 +753,11 @@ export function SourcesScreen({
 
   const activeSource = useMemo(
     () => sources.find((source) => source.source_id === activeSourceId) ?? null,
+    [activeSourceId, sources],
+  );
+
+  const activeSourceIndex = useMemo(
+    () => sources.findIndex((source) => source.source_id === activeSourceId),
     [activeSourceId, sources],
   );
 
@@ -902,6 +901,38 @@ export function SourcesScreen({
     setLoadedLibraryCollectionKey(null);
     setSelectedItemId(null);
   }, []);
+
+  const commitSettledSource = useCallback(
+    (sourceId: string) => {
+      handleSelectSource(sourceId);
+    },
+    [handleSelectSource],
+  );
+
+  const selectSourceWithMotion = useCallback(
+    (sourceId: string) => {
+      if (sourceId === activeSourceId) return;
+      handleSelectSource(sourceId);
+    },
+    [activeSourceId, handleSelectSource],
+  );
+
+  const handleSourceSwipeRelease = useCallback(
+    (releaseX: number) => {
+      if (activeSourceIndex < 0) {
+        return;
+      }
+
+      const nextIndex = releaseX < 0 ? activeSourceIndex + 1 : activeSourceIndex - 1;
+      const nextSource = sources[nextIndex];
+      if (!nextSource) {
+        return;
+      }
+
+      commitSettledSource(nextSource.source_id);
+    },
+    [activeSourceIndex, commitSettledSource, sources],
+  );
 
   const handleSelectLibraryCollection = useCallback(
     (collectionKey: string | null) => {
@@ -1061,6 +1092,27 @@ export function SourcesScreen({
     [router],
   );
 
+  const sourcePanGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-SOURCE_PAN_ACTIVATION, SOURCE_PAN_ACTIVATION])
+        .failOffsetY([-SOURCE_PAN_VERTICAL_FAIL, SOURCE_PAN_VERTICAL_FAIL])
+        .onEnd((event) => {
+          const shouldChange =
+            Math.abs(event.translationX) >= SOURCE_SWIPE_THRESHOLD ||
+            Math.abs(event.velocityX) >= SOURCE_SWIPE_VELOCITY;
+
+          if (shouldChange) {
+            runOnJS(handleSourceSwipeRelease)(
+              Math.abs(event.translationX) >= SOURCE_SWIPE_THRESHOLD
+                ? event.translationX
+                : event.velocityX,
+            );
+          }
+        }),
+    [handleSourceSwipeRelease],
+  );
+
   const pageContentContainerStyle = {
     paddingHorizontal: 16,
     paddingTop: hideBack ? 16 : 12,
@@ -1079,7 +1131,7 @@ export function SourcesScreen({
         <SourceSelectorCard
           activeSource={activeSource}
           sources={sources}
-          onSelectSource={handleSelectSource}
+          onSelectSource={selectSourceWithMotion}
         />
       ) : null}
       <LibraryCollectionFilter
@@ -1117,19 +1169,26 @@ export function SourcesScreen({
           </View>
         ) : (
           <View style={styles.foregroundLayer}>
-            <SourceShelfGrid
-              activeSourceType={activeSource?.source_type}
-              contentContainerStyle={pageContentContainerStyle}
-              downloadByItemId={downloadByItemId}
-              imageAuthToken={imageAuthToken}
-              initialScrollOffset={shelfScrollOffsetRef.current}
-              isLoading={refreshing || loadingMoreShelf}
-              items={filteredItems}
-              ListHeaderComponent={header}
-              onEndReached={handleLoadMoreShelfItems}
-              onScrollOffsetChange={handleShelfScrollOffsetChange}
-              onSelectItem={handleSelectItem}
-            />
+            <GestureDetector gesture={sourcePanGesture}>
+              <View
+                testID="source-shelf-pager"
+                style={styles.sourcePagerViewport}
+              >
+                <SourceShelfGrid
+                  activeSourceType={activeSource?.source_type}
+                  contentContainerStyle={pageContentContainerStyle}
+                  downloadByItemId={downloadByItemId}
+                  imageAuthToken={imageAuthToken}
+                  initialScrollOffset={shelfScrollOffsetRef.current}
+                  isLoading={refreshing || loadingMoreShelf}
+                  items={filteredItems}
+                  ListHeaderComponent={header}
+                  onEndReached={handleLoadMoreShelfItems}
+                  onScrollOffsetChange={handleShelfScrollOffsetChange}
+                  onSelectItem={handleSelectItem}
+                />
+              </View>
+            </GestureDetector>
             {selectedItem ? (
               <View style={styles.detailOverlay}>
                 <SourceShelfDetail

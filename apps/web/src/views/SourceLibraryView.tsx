@@ -179,23 +179,6 @@ const formatUnsupportedReadingDetail = (item: SourceShelfItem) => {
 const isPdfShelfItem = (item: SourceShelfItem) =>
   item.source_format?.trim().toLowerCase() === "pdf";
 
-const getShelfItemSortRank = (item: SourceShelfItem) => {
-  const status = normalizeShelfIndexStatus(item);
-  if (status === "failed" && isDrmIndexFailure(item)) return 100;
-  if (status === "pending_materialization") return 90;
-  if (status === "failed") return 85;
-  if (status === "too_many_units") return 80;
-  if (status === "not_downloaded" || status === "not_ready") return 70;
-  if (status && READING_INDEX_PENDING_STATUSES.has(status)) return 20;
-  return 0;
-};
-
-const sortLocalShelfPageItems = (items: SourceShelfItem[]) =>
-  items
-    .map((item, index) => ({ index, item }))
-    .sort((a, b) => getShelfItemSortRank(a.item) - getShelfItemSortRank(b.item) || a.index - b.index)
-    .map(({ item }) => item);
-
 const formatIndexedUnitsLabel = (item: SourceShelfItem) => {
   const count = item.indexed_units;
   if (typeof count !== "number" || count <= 0) return null;
@@ -759,7 +742,7 @@ export default function SourceLibraryView() {
       const nextSources = Array.isArray(library.sources)
         ? library.sources.filter(isBuiltinLocalSource).map((source) => ({
             ...source,
-            items: sortLocalShelfPageItems(source.items),
+            items: source.items,
           }))
         : [];
       const nextHasPendingReadingIndexes = sourcesHavePendingReadingIndexes(nextSources);
@@ -813,7 +796,7 @@ export default function SourceLibraryView() {
         ? library.sources.find((source) => source.source_id === sourceId)
         : null;
       if (!nextSource || !isBuiltinLocalSource(nextSource)) return;
-      const nextSourceItems = sortLocalShelfPageItems(nextSource.items);
+      const nextSourceItems = nextSource.items;
       setSources((current) => {
         const nextSources = current.map((source) => {
           if (source.source_id !== sourceId) return source;

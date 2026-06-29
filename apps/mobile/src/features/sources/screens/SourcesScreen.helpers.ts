@@ -128,17 +128,6 @@ export const isReadingModeBlockedByIndex = (
   return status ? READING_INDEX_BLOCKING_STATUSES.has(status) : false;
 };
 
-export const getShelfItemSortRank = (item: SourceShelfItem) => {
-  const status = normalizeShelfIndexStatus(item);
-  if (status === "failed" && isDrmIndexFailure(item)) return 100;
-  if (status === "pending_materialization") return 90;
-  if (status === "failed") return 85;
-  if (status === "too_many_units") return 80;
-  if (status === "not_downloaded" || status === "not_ready") return 70;
-  if (status && READING_INDEX_PENDING_STATUSES.has(status)) return 20;
-  return 0;
-};
-
 export const getShelfIndexPresentation = (
   item: SourceShelfItem,
 ): ShelfIndexPresentation | null => {
