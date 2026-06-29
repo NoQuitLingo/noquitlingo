@@ -355,8 +355,9 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       screen.queryByRole("button", { name: /^refresh$/i }),
     ).not.toBeInTheDocument();
-    expect(container.querySelector(".min-h-5.text-xs.text-text-muted"))
-      .not.toBeInTheDocument();
+    expect(
+      container.querySelector(".min-h-5.text-xs.text-text-muted"),
+    ).not.toBeInTheDocument();
 
     expect(
       screen.getByRole("checkbox", {
@@ -413,7 +414,12 @@ describe("SettingsPage Storybook opener", () => {
     });
 
     expect(updatedLocalCheckbox).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByText("Auto-saving shortly...")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Auto-saving shortly..."),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Dictionary source changes pending."),
+    ).not.toBeInTheDocument();
     expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
       "enabledDictionarySourceIds",
       ["free_ecdict", "local_collins"],

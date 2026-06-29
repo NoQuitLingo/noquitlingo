@@ -588,8 +588,9 @@ const SettingsPage = () => {
     useState(false);
   const dictionarySourceIdsRef = useRef<string[]>([]);
   const dictionarySourceOrderRef = useRef<string[]>([]);
-  const dictionarySourceSaveTimerRef =
-    useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dictionarySourceSaveTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   const pendingDictionarySourceIdsRef = useRef<string[] | null>(null);
   const dictionarySourceInteractionVersionRef = useRef(0);
   const {
@@ -663,11 +664,6 @@ const SettingsPage = () => {
     activeDictionarySourceIds,
     persistedDictionarySourceIds,
   );
-  const dictionarySourceSaveMessage = dictionarySourceSavePending
-    ? "Auto-saving shortly..."
-    : hasUnsavedDictionarySourceChanges
-      ? "Dictionary source changes pending."
-      : "";
   const dictionarySourceInteractionVersion =
     dictionarySourceInteractionVersionRef.current;
   const dictionaryImportPlanSources = Array.isArray(
@@ -1594,8 +1590,7 @@ const SettingsPage = () => {
                             activeDictionarySourceIds.indexOf(source.source_id);
                           const lockedOn =
                             enabled && activeDictionarySourceIds.length <= 1;
-                          const rowInteractionDisabled =
-                            !queryable || lockedOn;
+                          const rowInteractionDisabled = !queryable || lockedOn;
                           const rowVisuallyDisabled = !queryable;
                           return (
                             <div
@@ -1658,7 +1653,9 @@ const SettingsPage = () => {
                                       : "border-border-default bg-surface-card text-transparent"
                                   } ${rowVisuallyDisabled ? "opacity-60" : ""}`}
                                 >
-                                  {enabled ? <Check className="h-4 w-4" /> : null}
+                                  {enabled ? (
+                                    <Check className="h-4 w-4" />
+                                  ) : null}
                                 </span>
                               </button>
                               <div className="flex shrink-0 gap-1">
@@ -1698,12 +1695,6 @@ const SettingsPage = () => {
                       </div>
                     )}
                   </div>
-
-                  {dictionarySourceSaveMessage ? (
-                    <div className="text-xs text-text-muted">
-                      {dictionarySourceSaveMessage}
-                    </div>
-                  ) : null}
 
                   {dictionaryMessage ? (
                     <div className="text-xs text-action-primary-bg">

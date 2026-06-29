@@ -4,11 +4,30 @@ import type { DictionarySourceSummary } from "@lumoralingo/api";
 
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 
+const mockIconRenderCounts = {
+  arrowDown: 0,
+  arrowUp: 0,
+  bookOpen: 0,
+  check: 0,
+};
+
 jest.mock("lucide-react-native", () => ({
-  ArrowDown: () => null,
-  ArrowUp: () => null,
-  BookOpen: () => null,
-  Check: () => null,
+  ArrowDown: () => {
+    mockIconRenderCounts.arrowDown += 1;
+    return null;
+  },
+  ArrowUp: () => {
+    mockIconRenderCounts.arrowUp += 1;
+    return null;
+  },
+  BookOpen: () => {
+    mockIconRenderCounts.bookOpen += 1;
+    return null;
+  },
+  Check: () => {
+    mockIconRenderCounts.check += 1;
+    return null;
+  },
 }));
 
 const dictionarySources: DictionarySourceSummary[] = [
@@ -47,7 +66,11 @@ const dictionarySources: DictionarySourceSummary[] = [
   },
 ];
 
-function hasStyleValue(node: unknown, property: string, value: unknown): boolean {
+function hasStyleValue(
+  node: unknown,
+  property: string,
+  value: unknown,
+): boolean {
   if (!node || typeof node !== "object") return false;
   const candidate = node as {
     props?: { style?: unknown };
@@ -71,9 +94,32 @@ function hasStyleValue(node: unknown, property: string, value: unknown): boolean
     : false;
 }
 
+function getStyleValue(node: unknown, property: string): unknown {
+  if (!node || typeof node !== "object") return undefined;
+  const candidate = node as {
+    props?: { style?: unknown };
+  };
+  const styles = Array.isArray(candidate.props?.style)
+    ? candidate.props.style
+    : [candidate.props?.style];
+  const style = styles.find(
+    (entry) =>
+      entry &&
+      typeof entry === "object" &&
+      property in (entry as Record<string, unknown>),
+  );
+  return style && typeof style === "object"
+    ? (style as Record<string, unknown>)[property]
+    : undefined;
+}
+
 describe("DictionarySourceSettingsSection", () => {
   beforeEach(() => {
     jest.useFakeTimers();
+    mockIconRenderCounts.arrowDown = 0;
+    mockIconRenderCounts.arrowUp = 0;
+    mockIconRenderCounts.bookOpen = 0;
+    mockIconRenderCounts.check = 0;
   });
 
   afterEach(() => {
@@ -110,7 +156,7 @@ describe("DictionarySourceSettingsSection", () => {
   });
 
   it("does not show the dictionary count or refresh control", () => {
-    const { toJSON } = render(
+    render(
       <DictionarySourceSettingsSection
         dictionaryMessage=""
         dictionarySources={dictionarySources}
@@ -121,7 +167,118 @@ describe("DictionarySourceSettingsSection", () => {
 
     expect(screen.queryByText("Querying")).toBeNull();
     expect(screen.queryByText("1 of 3")).toBeNull();
-    expect(hasStyleValue(toJSON(), "minHeight", 20)).toBe(false);
+  });
+
+  it("does not show autosave status text while saving dictionary changes", async () => {
+    function Host() {
+      const [enabledDictionarySourceIds, setEnabledDictionarySourceIds] =
+        React.useState(["free_ecdict", "local_collins", "local_ldoce"]);
+
+      return (
+        <DictionarySourceSettingsSection
+          dictionaryMessage=""
+          dictionarySources={dictionarySources}
+          enabledDictionarySourceIds={enabledDictionarySourceIds}
+          onSetEnabledDictionarySourceIds={(sourceIds) => {
+            setEnabledDictionarySourceIds(sourceIds);
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.press(screen.getByLabelText("Local Collins dictionary source"));
+
+    expect(screen.queryByText("Auto-saving shortly...")).toBeNull();
+    expect(screen.queryByText("Saving dictionary sources...")).toBeNull();
+    expect(screen.queryByText("Dictionary source changes pending.")).toBeNull();
+
+    await act(async () => {
+      jest.advanceTimersByTime(800);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByText("Auto-saving shortly...")).toBeNull();
+    expect(screen.queryByText("Saving dictionary sources...")).toBeNull();
+    expect(screen.queryByText("Dictionary source changes pending.")).toBeNull();
+  });
+
+  it("does not re-render order icons when autosave status clears", async () => {
+    function Host() {
+      const [enabledDictionarySourceIds, setEnabledDictionarySourceIds] =
+        React.useState(["free_ecdict", "local_collins", "local_ldoce"]);
+
+      return (
+        <DictionarySourceSettingsSection
+          dictionaryMessage=""
+          dictionarySources={dictionarySources}
+          enabledDictionarySourceIds={enabledDictionarySourceIds}
+          onSetEnabledDictionarySourceIds={(sourceIds) => {
+            setEnabledDictionarySourceIds(sourceIds);
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.press(screen.getByLabelText("Local Collins dictionary source"));
+    mockIconRenderCounts.arrowDown = 0;
+    mockIconRenderCounts.arrowUp = 0;
+
+    await act(async () => {
+      jest.advanceTimersByTime(800);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mockIconRenderCounts.arrowDown).toBe(0);
+    expect(mockIconRenderCounts.arrowUp).toBe(0);
+  });
+
+  it("does not use native disabled state when the previous row becomes last", async () => {
+    function Host() {
+      const [enabledDictionarySourceIds, setEnabledDictionarySourceIds] =
+        React.useState(["free_ecdict", "local_collins", "local_ldoce"]);
+
+      return (
+        <DictionarySourceSettingsSection
+          dictionaryMessage=""
+          dictionarySources={dictionarySources}
+          enabledDictionarySourceIds={enabledDictionarySourceIds}
+          onSetEnabledDictionarySourceIds={(sourceIds) => {
+            setEnabledDictionarySourceIds(sourceIds);
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.press(screen.getByLabelText("Local LDOCE dictionary source"));
+
+    const previousRowMoveDown = screen.getByLabelText(
+      "Move Local Collins down",
+    );
+    expect(previousRowMoveDown.props.disabled).toBeUndefined();
+    expect(previousRowMoveDown.props.accessibilityState).toEqual({
+      disabled: true,
+    });
+    expect(getStyleValue(previousRowMoveDown, "opacity")).toBeUndefined();
+
+    mockIconRenderCounts.arrowDown = 0;
+    mockIconRenderCounts.arrowUp = 0;
+
+    await act(async () => {
+      jest.advanceTimersByTime(800);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(mockIconRenderCounts.arrowDown).toBe(0);
+    expect(mockIconRenderCounts.arrowUp).toBe(0);
   });
 
   it("reactivates a dictionary at its previous custom position", async () => {

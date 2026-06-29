@@ -1,8 +1,8 @@
 import { type DictionarySourceSummary } from "@lumoralingo/api";
 import { ArrowDown, ArrowUp, BookOpen, Check } from "lucide-react-native";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
+  Pressable,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -39,13 +39,6 @@ const styles = StyleSheet.create({
   rowDisabled: {
     opacity: 0.55,
   },
-  statusIndicatorSlot: {
-    alignItems: "center",
-    width: 18,
-  },
-  statusRow: {
-    minHeight: 20,
-  },
   orderButton: {
     alignItems: "center",
     borderColor: colorTokens.border.subtle,
@@ -56,7 +49,7 @@ const styles = StyleSheet.create({
     width: 32,
   },
   orderButtonDisabled: {
-    opacity: 0.35,
+    borderColor: colorTokens.border.subtle,
   },
 });
 
@@ -64,8 +57,139 @@ type DictionarySourceSettingsSectionProps = {
   dictionaryMessage: string;
   dictionarySources: DictionarySourceSummary[];
   enabledDictionarySourceIds: string[];
-  onSetEnabledDictionarySourceIds: (sourceIds: string[]) => Promise<void> | void;
+  onSetEnabledDictionarySourceIds: (
+    sourceIds: string[],
+  ) => Promise<void> | void;
 };
+
+type DictionarySourceRowProps = {
+  activeSourceIndex: number;
+  activeSourceCount: number;
+  enabled: boolean;
+  isLast: boolean;
+  onMove: (sourceId: string, direction: -1 | 1) => void;
+  onToggle: (sourceId: string) => void;
+  queryable: boolean;
+  source: DictionarySourceSummary;
+};
+
+const DictionarySourceRow = memo(function DictionarySourceRow({
+  activeSourceIndex,
+  activeSourceCount,
+  enabled,
+  isLast,
+  onMove,
+  onToggle,
+  queryable,
+  source,
+}: DictionarySourceRowProps) {
+  const rowInteractionDisabled =
+    !queryable || (enabled && activeSourceCount <= 1);
+  const rowVisuallyDisabled = !queryable;
+  const moveUpDisabled = !enabled || activeSourceIndex <= 0;
+  const moveDownDisabled =
+    !enabled ||
+    activeSourceIndex < 0 ||
+    activeSourceIndex >= activeSourceCount - 1;
+  const moveUpIconColor = moveUpDisabled
+    ? colorTokens.text.muted
+    : colorTokens.text.secondary;
+  const moveDownIconColor = moveDownDisabled
+    ? colorTokens.text.muted
+    : colorTokens.text.secondary;
+
+  return (
+    <View
+      className={`px-3 py-3 ${!isLast ? "border-b border-border-subtle" : ""}`}
+      style={[
+        !isLast ? nativeWindFallbacks.borderBottomSubtle : null,
+        rowVisuallyDisabled ? styles.rowDisabled : null,
+      ]}
+    >
+      <View className="flex-row items-start justify-between gap-3">
+        <TouchableOpacity
+          accessibilityLabel={`${source.display_name} dictionary source`}
+          accessibilityRole="checkbox"
+          accessibilityState={{
+            checked: enabled,
+            disabled: rowInteractionDisabled,
+          }}
+          activeOpacity={1}
+          disabled={rowInteractionDisabled}
+          onPress={() => onToggle(source.source_id)}
+          className="flex-1"
+        >
+          <View className="flex-row items-start justify-between gap-3">
+            <View className="flex-1">
+              <View className="flex-row items-center">
+                <BookOpen
+                  size={14}
+                  color={
+                    enabled ? colorTokens.text.primary : colorTokens.text.muted
+                  }
+                />
+                <Text className="ml-2 text-text-primary font-medium">
+                  {source.display_name}
+                </Text>
+              </View>
+              <Text className="text-text-muted text-xs mt-1">
+                {source.source_id} | {source.kind} | {source.status}
+                {typeof source.entry_count === "number"
+                  ? ` | ${source.entry_count.toLocaleString()} entries`
+                  : ""}
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.checkboxBox,
+                enabled ? styles.checkboxBoxChecked : null,
+                rowVisuallyDisabled ? styles.checkboxBoxDisabled : null,
+              ]}
+            >
+              {enabled ? (
+                <Check size={14} color={colorTokens.surface.canvas} />
+              ) : null}
+            </View>
+          </View>
+        </TouchableOpacity>
+        <View className="flex-row gap-1">
+          <Pressable
+            accessibilityLabel={`Move ${source.display_name} up`}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: moveUpDisabled }}
+            onPress={() => {
+              if (!moveUpDisabled) {
+                onMove(source.source_id, -1);
+              }
+            }}
+            style={[
+              styles.orderButton,
+              moveUpDisabled ? styles.orderButtonDisabled : null,
+            ]}
+          >
+            <ArrowUp size={14} color={moveUpIconColor} />
+          </Pressable>
+          <Pressable
+            accessibilityLabel={`Move ${source.display_name} down`}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: moveDownDisabled }}
+            onPress={() => {
+              if (!moveDownDisabled) {
+                onMove(source.source_id, 1);
+              }
+            }}
+            style={[
+              styles.orderButton,
+              moveDownDisabled ? styles.orderButtonDisabled : null,
+            ]}
+          >
+            <ArrowDown size={14} color={moveDownIconColor} />
+          </Pressable>
+        </View>
+      </View>
+    </View>
+  );
+});
 
 export function DictionarySourceSettingsSection({
   dictionaryMessage,
@@ -78,8 +202,13 @@ export function DictionarySourceSettingsSection({
   >([]);
   const [savePending, setSavePending] = useState(false);
   const [saving, setSaving] = useState(false);
+  const activeDictionarySourceIdsRef = useRef<string[]>([]);
   const dictionarySourceIdsRef = useRef<string[]>([]);
   const dictionarySourceOrderRef = useRef<string[]>([]);
+  const onSetEnabledDictionarySourceIdsRef = useRef(
+    onSetEnabledDictionarySourceIds,
+  );
+  const readyDictionarySourceIdsRef = useRef<string[]>([]);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaveSourceIdsRef = useRef<string[] | null>(null);
   const saveRunIdRef = useRef(0);
@@ -94,8 +223,11 @@ export function DictionarySourceSettingsSection({
         .map((source) => source.source_id),
     [dictionarySources],
   );
+  readyDictionarySourceIdsRef.current = readyDictionarySourceIds;
+  onSetEnabledDictionarySourceIdsRef.current = onSetEnabledDictionarySourceIds;
   const dictionarySourceById = useMemo(
-    () => new Map(dictionarySources.map((source) => [source.source_id, source])),
+    () =>
+      new Map(dictionarySources.map((source) => [source.source_id, source])),
     [dictionarySources],
   );
   const readyDictionarySourceIdsKey = readyDictionarySourceIds.join("|");
@@ -111,6 +243,7 @@ export function DictionarySourceSettingsSection({
       : enabledDictionarySourceIds,
     readyDictionarySourceIds,
   );
+  activeDictionarySourceIdsRef.current = activeDictionarySourceIds;
   const orderedDictionarySources = useMemo(
     () => [
       ...activeDictionarySourceIds
@@ -129,22 +262,28 @@ export function DictionarySourceSettingsSection({
     persistedDictionarySourceIds,
   );
 
-  const getPreferredDictionarySourceOrder = () =>
-    normalizeDictionarySourceSelection(
-      [
-        ...dictionarySourceOrderRef.current,
-        ...activeDictionarySourceIds,
-        ...readyDictionarySourceIds,
-      ],
-      readyDictionarySourceIds,
-    );
+  const getPreferredDictionarySourceOrder = useCallback(
+    () =>
+      normalizeDictionarySourceSelection(
+        [
+          ...dictionarySourceOrderRef.current,
+          ...activeDictionarySourceIdsRef.current,
+          ...readyDictionarySourceIdsRef.current,
+        ],
+        readyDictionarySourceIdsRef.current,
+      ),
+    [],
+  );
 
-  const rememberDictionarySourceOrder = (sourceIds: string[]) => {
-    dictionarySourceOrderRef.current = normalizeDictionarySourceSelection(
-      [...sourceIds, ...getPreferredDictionarySourceOrder()],
-      readyDictionarySourceIds,
-    );
-  };
+  const rememberDictionarySourceOrder = useCallback(
+    (sourceIds: string[]) => {
+      dictionarySourceOrderRef.current = normalizeDictionarySourceSelection(
+        [...sourceIds, ...getPreferredDictionarySourceOrder()],
+        readyDictionarySourceIdsRef.current,
+      );
+    },
+    [getPreferredDictionarySourceOrder],
+  );
 
   useEffect(() => {
     if (hasUnsavedChanges || savePending || saving) return;
@@ -178,13 +317,13 @@ export function DictionarySourceSettingsSection({
       if (pendingSourceIds) {
         pendingSaveSourceIdsRef.current = null;
         setSavePending(false);
-        void onSetEnabledDictionarySourceIds(pendingSourceIds);
+        void onSetEnabledDictionarySourceIdsRef.current(pendingSourceIds);
       }
     },
-    [onSetEnabledDictionarySourceIds],
+    [],
   );
 
-  const scheduleSaveDictionarySources = (sourceIds: string[]) => {
+  const scheduleSaveDictionarySources = useCallback((sourceIds: string[]) => {
     pendingSaveSourceIdsRef.current = sourceIds;
     setSavePending(true);
     if (saveTimerRef.current) {
@@ -201,7 +340,9 @@ export function DictionarySourceSettingsSection({
       const saveRunId = saveRunIdRef.current + 1;
       saveRunIdRef.current = saveRunId;
       setSaving(true);
-      void Promise.resolve(onSetEnabledDictionarySourceIds(pendingSourceIds))
+      void Promise.resolve(
+        onSetEnabledDictionarySourceIdsRef.current(pendingSourceIds),
+      )
         .catch((error) => {
           console.warn("Failed to save dictionary source preferences", error);
         })
@@ -211,68 +352,78 @@ export function DictionarySourceSettingsSection({
           }
         });
     }, DICTIONARY_SOURCE_SAVE_DELAY_MS);
-  };
+  }, []);
 
-  const getCurrentDictionarySourceIds = () =>
-    dictionarySourceIdsRef.current.length > 0
-      ? dictionarySourceIdsRef.current
-      : activeDictionarySourceIds;
+  const getCurrentDictionarySourceIds = useCallback(
+    () =>
+      dictionarySourceIdsRef.current.length > 0
+        ? dictionarySourceIdsRef.current
+        : activeDictionarySourceIdsRef.current,
+    [],
+  );
 
-  const handleToggleDictionarySource = (sourceId: string) => {
-    const currentSourceIds = getCurrentDictionarySourceIds();
-    const nextSourceIds = toggleDictionarySourceSelection(
-      currentSourceIds,
-      readyDictionarySourceIds,
-      sourceId,
-      getPreferredDictionarySourceOrder(),
-    );
+  const handleToggleDictionarySource = useCallback(
+    (sourceId: string) => {
+      const currentSourceIds = getCurrentDictionarySourceIds();
+      const nextSourceIds = toggleDictionarySourceSelection(
+        currentSourceIds,
+        readyDictionarySourceIdsRef.current,
+        sourceId,
+        getPreferredDictionarySourceOrder(),
+      );
 
-    if (areDictionarySourceSelectionsEqual(currentSourceIds, nextSourceIds)) {
-      return;
-    }
+      if (areDictionarySourceSelectionsEqual(currentSourceIds, nextSourceIds)) {
+        return;
+      }
 
-    dictionarySourceIdsRef.current = nextSourceIds;
-    if (nextSourceIds.includes(sourceId)) {
+      dictionarySourceIdsRef.current = nextSourceIds;
+      if (nextSourceIds.includes(sourceId)) {
+        rememberDictionarySourceOrder(nextSourceIds);
+      }
+      setDraftDictionarySourceIds(nextSourceIds);
+      scheduleSaveDictionarySources(nextSourceIds);
+    },
+    [
+      getCurrentDictionarySourceIds,
+      getPreferredDictionarySourceOrder,
+      rememberDictionarySourceOrder,
+      scheduleSaveDictionarySources,
+    ],
+  );
+
+  const handleMoveDictionarySource = useCallback(
+    (sourceId: string, direction: -1 | 1) => {
+      const currentSourceIds = resolveDictionarySourceSelection(
+        getCurrentDictionarySourceIds(),
+        readyDictionarySourceIdsRef.current,
+      );
+      const sourceIndex = currentSourceIds.indexOf(sourceId);
+      const targetIndex = sourceIndex + direction;
+      if (
+        sourceIndex < 0 ||
+        targetIndex < 0 ||
+        targetIndex >= currentSourceIds.length
+      ) {
+        return;
+      }
+
+      const nextSourceIds = [...currentSourceIds];
+      [nextSourceIds[sourceIndex], nextSourceIds[targetIndex]] = [
+        nextSourceIds[targetIndex],
+        nextSourceIds[sourceIndex],
+      ];
+
+      dictionarySourceIdsRef.current = nextSourceIds;
       rememberDictionarySourceOrder(nextSourceIds);
-    }
-    setDraftDictionarySourceIds(nextSourceIds);
-    scheduleSaveDictionarySources(nextSourceIds);
-  };
-
-  const handleMoveDictionarySource = (sourceId: string, direction: -1 | 1) => {
-    const currentSourceIds = resolveDictionarySourceSelection(
-      getCurrentDictionarySourceIds(),
-      readyDictionarySourceIds,
-    );
-    const sourceIndex = currentSourceIds.indexOf(sourceId);
-    const targetIndex = sourceIndex + direction;
-    if (
-      sourceIndex < 0 ||
-      targetIndex < 0 ||
-      targetIndex >= currentSourceIds.length
-    ) {
-      return;
-    }
-
-    const nextSourceIds = [...currentSourceIds];
-    [nextSourceIds[sourceIndex], nextSourceIds[targetIndex]] = [
-      nextSourceIds[targetIndex],
-      nextSourceIds[sourceIndex],
-    ];
-
-    dictionarySourceIdsRef.current = nextSourceIds;
-    rememberDictionarySourceOrder(nextSourceIds);
-    setDraftDictionarySourceIds(nextSourceIds);
-    scheduleSaveDictionarySources(nextSourceIds);
-  };
-
-  const saveStatusMessage = saving
-    ? "Saving dictionary sources..."
-    : savePending
-      ? "Auto-saving shortly..."
-      : hasUnsavedChanges
-        ? "Dictionary source changes pending."
-        : "";
+      setDraftDictionarySourceIds(nextSourceIds);
+      scheduleSaveDictionarySources(nextSourceIds);
+    },
+    [
+      getCurrentDictionarySourceIds,
+      rememberDictionarySourceOrder,
+      scheduleSaveDictionarySources,
+    ],
+  );
 
   return (
     <View className="p-4 gap-3">
@@ -301,129 +452,22 @@ export function DictionarySourceSettingsSection({
             const activeSourceIndex = activeDictionarySourceIds.indexOf(
               source.source_id,
             );
-            const rowInteractionDisabled =
-              !queryable || (enabled && activeDictionarySourceIds.length <= 1);
-            const rowVisuallyDisabled = !queryable;
             return (
-              <View
+              <DictionarySourceRow
                 key={source.source_id}
-                className={`px-3 py-3 ${index < orderedDictionarySources.length - 1 ? "border-b border-border-subtle" : ""}`}
-                style={[
-                  index < orderedDictionarySources.length - 1
-                    ? nativeWindFallbacks.borderBottomSubtle
-                    : null,
-                  rowVisuallyDisabled ? styles.rowDisabled : null,
-                ]}
-              >
-                <View className="flex-row items-start justify-between gap-3">
-                  <TouchableOpacity
-                    accessibilityLabel={`${source.display_name} dictionary source`}
-                    accessibilityRole="checkbox"
-                    accessibilityState={{
-                      checked: enabled,
-                      disabled: rowInteractionDisabled,
-                    }}
-                    activeOpacity={1}
-                    disabled={rowInteractionDisabled}
-                    onPress={() => handleToggleDictionarySource(source.source_id)}
-                    className="flex-1"
-                  >
-                    <View className="flex-row items-start justify-between gap-3">
-                      <View className="flex-1">
-                        <View className="flex-row items-center">
-                          <BookOpen
-                            size={14}
-                            color={
-                              enabled
-                                ? colorTokens.text.primary
-                                : colorTokens.text.muted
-                            }
-                          />
-                          <Text className="ml-2 text-text-primary font-medium">
-                            {source.display_name}
-                          </Text>
-                        </View>
-                        <Text className="text-text-muted text-xs mt-1">
-                          {source.source_id} | {source.kind} | {source.status}
-                          {typeof source.entry_count === "number"
-                            ? ` | ${source.entry_count.toLocaleString()} entries`
-                            : ""}
-                        </Text>
-                      </View>
-                      <View
-                        style={[
-                          styles.checkboxBox,
-                          enabled ? styles.checkboxBoxChecked : null,
-                          rowVisuallyDisabled ? styles.checkboxBoxDisabled : null,
-                        ]}
-                      >
-                        {enabled ? (
-                          <Check size={14} color={colorTokens.surface.canvas} />
-                        ) : null}
-                      </View>
-                    </View>
-                  </TouchableOpacity>
-                  <View className="flex-row gap-1">
-                    <TouchableOpacity
-                      accessibilityLabel={`Move ${source.display_name} up`}
-                      accessibilityRole="button"
-                      disabled={!enabled || activeSourceIndex <= 0}
-                      onPress={() =>
-                        handleMoveDictionarySource(source.source_id, -1)
-                      }
-                      style={[
-                        styles.orderButton,
-                        !enabled || activeSourceIndex <= 0
-                          ? styles.orderButtonDisabled
-                          : null,
-                      ]}
-                    >
-                      <ArrowUp size={14} color={colorTokens.text.muted} />
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      accessibilityLabel={`Move ${source.display_name} down`}
-                      accessibilityRole="button"
-                      disabled={
-                        !enabled ||
-                        activeSourceIndex < 0 ||
-                        activeSourceIndex >= activeDictionarySourceIds.length - 1
-                      }
-                      onPress={() =>
-                        handleMoveDictionarySource(source.source_id, 1)
-                      }
-                      style={[
-                        styles.orderButton,
-                        !enabled ||
-                        activeSourceIndex < 0 ||
-                        activeSourceIndex >= activeDictionarySourceIds.length - 1
-                          ? styles.orderButtonDisabled
-                          : null,
-                      ]}
-                    >
-                      <ArrowDown size={14} color={colorTokens.text.muted} />
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </View>
+                activeSourceCount={activeDictionarySourceIds.length}
+                activeSourceIndex={activeSourceIndex}
+                enabled={enabled}
+                isLast={index >= orderedDictionarySources.length - 1}
+                onMove={handleMoveDictionarySource}
+                onToggle={handleToggleDictionarySource}
+                queryable={queryable}
+                source={source}
+              />
             );
           })
         )}
       </View>
-
-      {saving || saveStatusMessage ? (
-        <View className="flex-row items-center" style={styles.statusRow}>
-          <View style={styles.statusIndicatorSlot}>
-            {saving ? (
-              <ActivityIndicator size="small" color={colorTokens.text.muted} />
-            ) : null}
-          </View>
-          {saveStatusMessage ? (
-            <Text className="text-text-muted text-xs ml-2">
-              {saveStatusMessage}
-            </Text>
-          ) : null}
-        </View>
-      ) : null}
 
       {dictionaryMessage ? (
         <Text className="text-action-primary-bg text-xs leading-5">
