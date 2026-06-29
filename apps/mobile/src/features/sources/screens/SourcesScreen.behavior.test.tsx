@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable } from "react-native";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
@@ -21,6 +21,7 @@ const sourcesScreenMocks = vi.hoisted(() => ({
   openItem: vi.fn(),
   refreshContentIndex: vi.fn(),
   getContentIndexStatus: vi.fn(),
+  focusEffectCleanups: [] as Array<() => void>,
   trackEvent: vi.fn(),
   trackScreenView: vi.fn(),
   useNavBackHandler: vi.fn(),
@@ -105,12 +106,24 @@ vi.mock("@legendapp/list", async () => {
   return { LegendList };
 });
 
-vi.mock("expo-router", () => ({
-  useRouter: () => ({
-    back: sourcesScreenMocks.back,
-    push: sourcesScreenMocks.push,
-  }),
-}));
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  return {
+    useFocusEffect: (callback: () => void | (() => void)) => {
+      React.useEffect(() => {
+        const cleanup = callback();
+        if (typeof cleanup === "function") {
+          sourcesScreenMocks.focusEffectCleanups.push(cleanup);
+        }
+        return cleanup;
+      }, [callback]);
+    },
+    useRouter: () => ({
+      back: sourcesScreenMocks.back,
+      push: sourcesScreenMocks.push,
+    }),
+  };
+});
 
 vi.mock("../../nav/useNavBackHandler", () => ({
   useNavBackHandler: sourcesScreenMocks.useNavBackHandler,
@@ -284,7 +297,12 @@ describe("SourcesScreen local library", () => {
     sourcesScreenMocks.refreshContentIndex.mockResolvedValue({ status: "queued" });
     sourcesScreenMocks.getContentIndexStatus.mockReset();
     sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({ status: "idle" });
+    sourcesScreenMocks.focusEffectCleanups = [];
     resetSourcesScreenShelfSession();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   const renderSourcesScreen = async () => {
@@ -394,6 +412,219 @@ describe("SourcesScreen local library", () => {
     expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledWith({
       scope: "reading",
     });
+  });
+
+  it("does not immediately restart reading index polling while the indexer is running", async () => {
+    vi.useFakeTimers();
+    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({ status: "running" });
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_db_id: 1,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Reading Library",
+          summary: "Local EPUB books",
+          cover_url: null,
+          items: [
+            {
+              item_db_id: 101,
+              item_id: "book-one",
+              title: "Book One",
+              item_type: "book",
+              cover_url: null,
+              cover: null,
+              summary: null,
+              index_status: "indexing",
+              mode_capabilities: { reading: "native", sentence_study: "derivable" },
+              resources: {},
+              published_at: null,
+              updated_at: "2026-01-01T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    });
+
+    await renderSourcesScreen();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      vi.advanceTimersByTime(2999);
+      await Promise.resolve();
+    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+      await Promise.resolve();
+    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts reading index polling when the backend indexer is already running", async () => {
+    vi.useFakeTimers();
+    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({ status: "running" });
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_db_id: 1,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Reading Library",
+          summary: "Local EPUB books",
+          cover_url: null,
+          items: [
+            {
+              item_db_id: 101,
+              item_id: "book-one",
+              title: "Book One",
+              item_type: "book",
+              cover_url: null,
+              cover: null,
+              summary: null,
+              index_status: "indexed",
+              mode_capabilities: { reading: "native", sentence_study: "native" },
+              resources: {},
+              published_at: null,
+              updated_at: "2026-01-01T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    });
+
+    await renderSourcesScreen();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      vi.advanceTimersByTime(2999);
+      await Promise.resolve();
+    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+      await Promise.resolve();
+    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops reading index polling when the Sources tab loses focus", async () => {
+    vi.useFakeTimers();
+    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({ status: "running" });
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_db_id: 1,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Reading Library",
+          summary: "Local EPUB books",
+          cover_url: null,
+          items: [
+            {
+              item_db_id: 101,
+              item_id: "book-one",
+              title: "Book One",
+              item_type: "book",
+              cover_url: null,
+              cover: null,
+              summary: null,
+              index_status: "indexed",
+              mode_capabilities: { reading: "native", sentence_study: "native" },
+              resources: {},
+              published_at: null,
+              updated_at: "2026-01-01T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    });
+
+    await renderSourcesScreen();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
+
+    const cleanup = sourcesScreenMocks.focusEffectCleanups.at(-1);
+    expect(cleanup).toBeTruthy();
+    await act(async () => {
+      cleanup?.();
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+      await Promise.resolve();
+    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops reading index polling when backend status is idle despite stale pending shelf items", async () => {
+    vi.useFakeTimers();
+    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({ status: "idle" });
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_db_id: 1,
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Reading Library",
+          summary: "Local EPUB books",
+          cover_url: null,
+          items: [
+            {
+              item_db_id: 101,
+              item_id: "book-one",
+              title: "Book One",
+              item_type: "book",
+              cover_url: null,
+              cover: null,
+              summary: null,
+              index_status: "indexing",
+              mode_capabilities: { reading: "native", sentence_study: "derivable" },
+              resources: {},
+              published_at: null,
+              updated_at: "2026-01-01T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    });
+
+    await renderSourcesScreen();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      vi.advanceTimersByTime(3000);
+      await Promise.resolve();
+    });
+    expect(sourcesScreenMocks.getContentIndexStatus).toHaveBeenCalledTimes(1);
   });
 
   it("preserves backend shelf order for local books", async () => {

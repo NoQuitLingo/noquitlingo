@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import {
   authService,
   type LocalSourceLibrarySource,
@@ -574,8 +574,13 @@ export function SourcesScreen({
   );
   const [loadingMoreShelf, setLoadingMoreShelf] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [isSourceScreenFocused, setIsSourceScreenFocused] = useState(false);
   const [indexRefreshPollUntil, setIndexRefreshPollUntil] =
     useState<number | null>(null);
+  const [indexStatusProbeComplete, setIndexStatusProbeComplete] =
+    useState(false);
+  const indexRefreshPollUntilRef = useRef<number | null>(null);
+  const hasPendingReadingIndexesRef = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
   const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
   const [loadedLibraryCollectionKey, setLoadedLibraryCollectionKey] = useState<string | null>(
@@ -588,6 +593,15 @@ export function SourcesScreen({
   useEffect(() => {
     trackScreenView("sources");
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsSourceScreenFocused(true);
+      return () => {
+        setIsSourceScreenFocused(false);
+      };
+    }, []),
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -807,6 +821,11 @@ export function SourcesScreen({
       ),
     [sources],
   );
+  hasPendingReadingIndexesRef.current = hasPendingReadingIndexes;
+  indexRefreshPollUntilRef.current = indexRefreshPollUntil;
+  const shouldPollReadingIndex =
+    isSourceScreenFocused &&
+    (!indexStatusProbeComplete || indexRefreshPollUntil != null);
   const selectedItem = useMemo(
     () =>
       selectedItemId == null
@@ -851,7 +870,7 @@ export function SourcesScreen({
   }, [activeLibraryCollectionKey, libraryCollectionOptions]);
 
   useEffect(() => {
-    if (!hasPendingReadingIndexes && indexRefreshPollUntil == null) {
+    if (!shouldPollReadingIndex) {
       return;
     }
 
@@ -869,17 +888,29 @@ export function SourcesScreen({
         // Keep the shelf refresh loop lightweight even if status polling fails.
       }
       if (cancelled) return;
-      await loadData("silent");
-      if (cancelled) return;
+      const shouldRefreshShelfAfterStatus =
+        status === "running" ||
+        rerunRequested ||
+        hasPendingReadingIndexesRef.current ||
+        indexRefreshPollUntilRef.current != null;
+      if (shouldRefreshShelfAfterStatus) {
+        await loadData("silent");
+        if (cancelled) return;
+      }
       if (status === "running" || rerunRequested) {
-        setIndexRefreshPollUntil(Date.now() + READING_INDEX_REFRESH_POLL_WINDOW_MS);
+        const nextPollUntil = Date.now() + READING_INDEX_REFRESH_POLL_WINDOW_MS;
+        indexRefreshPollUntilRef.current = nextPollUntil;
+        setIndexRefreshPollUntil(nextPollUntil);
+        setIndexStatusProbeComplete(true);
         return;
       }
+      setIndexStatusProbeComplete(true);
+      const pollUntil = indexRefreshPollUntilRef.current;
       if (
-        indexRefreshPollUntil != null &&
-        Date.now() >= indexRefreshPollUntil &&
-        !hasPendingReadingIndexes
+        pollUntil != null &&
+        Date.now() >= pollUntil
       ) {
+        indexRefreshPollUntilRef.current = null;
         setIndexRefreshPollUntil(null);
       }
     };
@@ -892,7 +923,7 @@ export function SourcesScreen({
       cancelled = true;
       clearInterval(timer);
     };
-  }, [hasPendingReadingIndexes, indexRefreshPollUntil, loadData]);
+  }, [loadData, shouldPollReadingIndex]);
 
   const handleSelectSource = useCallback((sourceId: string) => {
     shelfScrollOffsetRef.current = 0;
