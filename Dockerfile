@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Stage 1: Build Web App
-FROM node:20-slim AS builder
+FROM node:22-slim AS builder
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable

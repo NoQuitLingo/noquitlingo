@@ -176,6 +176,23 @@ Avoid asserting style object identity or private props unless the test is explic
 
 Playwright smoke tests live in `apps/web/e2e/` and run through `apps/web/playwright.config.ts`. They should verify high-value app boot paths, not duplicate component behavior tests.
 
+Local Web Playwright runs reuse an existing Vite server on port `5173` when one is already running. If a spec depends on Vite compile-time flags, the running server must have been started with the same flags, or it must be stopped so Playwright can start a fresh server. For `learning-context.spec.ts`, use one of these flows:
+
+```powershell
+# Preferred: stop any existing web dev server, then let Playwright start Vite.
+$env:VITE_ENABLE_LEARNING_CONTEXT_PROBE='1'
+pnpm --filter @lumoralingo/web test:e2e -- learning-context.spec.ts
+Remove-Item Env:\VITE_ENABLE_LEARNING_CONTEXT_PROBE
+```
+
+```powershell
+# If reusing a manually started dev server, start that server with the probe flag.
+$env:VITE_ENABLE_LEARNING_CONTEXT_PROBE='1'
+pnpm --filter @lumoralingo/web dev
+```
+
+If this is missed, the app may still load normally but `window.__LL_LEARNING_CONTEXT__` will be absent and probe assertions will fail.
+
 Route mocks must be explicit:
 
 ```ts
