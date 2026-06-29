@@ -86,6 +86,7 @@ import {
 const PODCAST_SESSION_HEARTBEAT_MS = 5000;
 const RESUME_PROBE_SOFT_CHECK_MS = 4000;
 const RESUME_PROBE_HARD_TIMEOUT_MS = 15000;
+const INITIAL_PLAYBACK_HARD_TIMEOUT_MS = 15000;
 const RESUME_POSITION_ADVANCE_THRESHOLD_SECONDS = 0.3;
 const LOCK_SCREEN_OPTIONS = {
   showSeekBackward: true,
@@ -125,6 +126,23 @@ type Media3AutoplayQueueRepairResult = {
   playbackPlan: PodcastPlaybackPlan;
   underSeedReason?: Media3AutoplayQueueUnderSeedReason;
 };
+
+type PlayEpisodeOptions = {
+  bypassProxy?: boolean;
+};
+
+type InitialPlaybackProbe = {
+  episode: PodcastEpisode;
+  hardTimer: ReturnType<typeof setTimeout> | null;
+  isProxyUri: boolean;
+  listeningMode: ListeningMode;
+  playbackContext?: PodcastPlaybackContext;
+  playbackGeneration: number;
+  startPosition: number;
+  uri: string;
+};
+
+type InitialPlaybackProbeInput = Omit<InitialPlaybackProbe, "hardTimer">;
 
 function getInitialPlaybackQueueEpisodes(context: PodcastPlaybackContext) {
   if (context.mode !== "playlist" && context.mode !== "channel") return [];
@@ -180,6 +198,7 @@ class AudioService {
     softTimer: ReturnType<typeof setTimeout> | null;
     hardTimer: ReturnType<typeof setTimeout> | null;
   } | null = null;
+  private initialPlaybackProbe: InitialPlaybackProbe | null = null;
   private currentLocalAudioUri: string | null = null;
   private currentPlaybackAudioUri: string | null = null;
   private currentPlaybackScopeId: string | null = null;
@@ -553,6 +572,7 @@ class AudioService {
     startPosition?: number,
     listeningMode: ListeningMode = "normal",
     playbackContext?: PodcastPlaybackContext,
+    options: PlayEpisodeOptions = {},
   ) {
     const store = usePodcastStore.getState();
     const playbackRate = this.getPreferredPlaybackRate();
@@ -608,6 +628,7 @@ class AudioService {
     this.clearPendingSessionSync();
     this.clearResumeProbe();
     this.clearMedia3ResumeProbe();
+    this.clearInitialPlaybackProbe();
     this.currentPlaybackScopeId = null;
     this.hasMarkedCurrentEpisodeFinished = false;
     this.sessionEpisodeId = null;
@@ -651,6 +672,7 @@ class AudioService {
     let uri = episode.audio_url;
     let localAudioUri: string | null = null;
     let proxyPlaybackUriMap = new Map<number, string>();
+    let playbackUriKind: "direct" | "local" | "proxy" = "direct";
     const downloadState = useDownloadStore.getState();
     const downloadScope = await getActiveMobilePersistenceScope();
     if (playbackGeneration !== this.playerGeneration) return;
@@ -668,12 +690,15 @@ class AudioService {
         console.log("Playing from local cache:", download.localPath);
         uri = download.localPath;
         localAudioUri = download.localPath;
+        playbackUriKind = "local";
       }
     }
 
     const proxyPlaybackEnabled =
       useSettingsStore.getState().podcastProxyPlaybackEnabled;
-    if (!localAudioUri && proxyPlaybackEnabled) {
+    const shouldUseProxyPlayback =
+      !localAudioUri && proxyPlaybackEnabled && !options.bypassProxy;
+    if (shouldUseProxyPlayback) {
       const explicitQueueEpisodes = getInitialPlaybackQueueEpisodes(
         initialPlaybackContext,
       );
@@ -689,6 +714,7 @@ class AudioService {
         proxyPlaybackUriMap.get(episode.id) ||
         (await buildPodcastBackendProxyPlaybackUri(episode.id));
       if (playbackGeneration !== this.playerGeneration) return;
+      playbackUriKind = "proxy";
     }
 
     // Guard against null/undefined URI
@@ -767,7 +793,20 @@ class AudioService {
         resolvedStartPosition,
         uri,
       });
-      if (startedMedia3 || playbackGeneration !== this.playerGeneration) {
+      if (startedMedia3) {
+        if (playbackGeneration !== this.playerGeneration) return;
+        this.startInitialPlaybackProbe({
+          episode,
+          isProxyUri: playbackUriKind === "proxy",
+          listeningMode,
+          playbackContext: this.playbackContext,
+          playbackGeneration,
+          startPosition: resolvedStartPosition,
+          uri,
+        });
+        return;
+      }
+      if (playbackGeneration !== this.playerGeneration) {
         return;
       }
     }
@@ -782,6 +821,16 @@ class AudioService {
         uri,
       });
       if (!startedExpo || playbackGeneration !== this.playerGeneration) return;
+
+      this.startInitialPlaybackProbe({
+        episode,
+        isProxyUri: playbackUriKind === "proxy",
+        listeningMode,
+        playbackContext: this.playbackContext,
+        playbackGeneration,
+        startPosition: resolvedStartPosition,
+        uri,
+      });
 
       await this.startPodcastListeningSession({
         episode,
@@ -1428,6 +1477,7 @@ class AudioService {
       this.playbackIntent = false;
       this.clearResumeProbe();
       this.clearMedia3ResumeProbe();
+      this.clearInitialPlaybackProbe();
       store.setIsPlaying(false);
       store.setBuffering(false);
       this.media3PlaybackSession.pause();
@@ -1457,6 +1507,7 @@ class AudioService {
       this.pendingInitialPlayback = false;
       this.playbackIntent = false;
       this.clearResumeProbe();
+      this.clearInitialPlaybackProbe();
       store.setIsPlaying(false);
       store.setBuffering(false);
 
@@ -1768,6 +1819,7 @@ class AudioService {
       this.playbackIntent = null;
       this.clearResumeProbe();
       this.clearMedia3ResumeProbe();
+      this.clearInitialPlaybackProbe();
 
       if (shouldEndSession) {
         await this.endSession(finalPosition, false);
@@ -1796,6 +1848,7 @@ class AudioService {
         this.pendingInitialPlayback = false;
         this.playbackIntent = null;
         this.clearResumeProbe();
+        this.clearInitialPlaybackProbe();
       }
 
       // End session if active
@@ -1872,6 +1925,7 @@ class AudioService {
       this.playbackIntent = null;
       this.isLoaded = false;
       this.clearResumeProbe();
+      this.clearInitialPlaybackProbe();
       store.setIsPlaying(false);
       store.setBuffering(false);
       if (wasPlaying) {
@@ -1905,6 +1959,7 @@ class AudioService {
       if (hasConfirmedInitialPlayback) {
         this.pendingInitialPlayback = false;
         this.clearResumeProbe();
+        this.clearInitialPlaybackProbe();
       }
       store.setProgress(positionMillis, durationMillis);
       store.setIsPlaying(effectiveIsPlaying);
@@ -2024,6 +2079,7 @@ class AudioService {
       this.pendingInitialPlayback = false;
       this.playbackIntent = null;
       this.clearResumeProbe();
+      this.clearInitialPlaybackProbe();
     }
 
     const previousMedia3PlaybackPositionSeconds = this.media3PlaybackPositionSeconds;
@@ -3163,6 +3219,117 @@ class AudioService {
     player.setPlaybackRate(rate, PODCAST_PITCH_CORRECTION_QUALITY);
   }
 
+  private startInitialPlaybackProbe({
+    episode,
+    isProxyUri,
+    listeningMode,
+    playbackContext,
+    playbackGeneration,
+    startPosition,
+    uri,
+  }: InitialPlaybackProbeInput) {
+    this.clearInitialPlaybackProbe();
+    if (!this.pendingInitialPlayback) return;
+    if (playbackGeneration !== this.playerGeneration) return;
+
+    const probe: InitialPlaybackProbe = {
+      episode,
+      hardTimer: null,
+      isProxyUri,
+      listeningMode,
+      playbackContext,
+      playbackGeneration,
+      startPosition,
+      uri,
+    };
+    probe.hardTimer = setTimeout(() => {
+      if (this.initialPlaybackProbe !== probe) return;
+      void this.handleInitialPlaybackProbeHardTimeout(probe);
+    }, INITIAL_PLAYBACK_HARD_TIMEOUT_MS);
+    this.initialPlaybackProbe = probe;
+  }
+
+  private clearInitialPlaybackProbe() {
+    const probe = this.initialPlaybackProbe;
+    if (!probe) return;
+    if (probe.hardTimer) clearTimeout(probe.hardTimer);
+    this.initialPlaybackProbe = null;
+  }
+
+  private getInitialPlaybackRetryStartPosition(fallbackStartPosition: number) {
+    const store = usePodcastStore.getState();
+    const playerPosition = this.player && this.isLoaded
+      ? this.getPlayerPositionSeconds(this.player)
+      : 0;
+    const media3Position = this.media3PlaybackSession
+      ? this.media3PlaybackPositionSeconds
+      : 0;
+    const storePosition = getStoredPositionSeconds(store.position);
+    return [
+      media3Position,
+      playerPosition,
+      storePosition,
+      fallbackStartPosition,
+    ].reduce(
+      (maxPosition, value) =>
+        Number.isFinite(value) && value > maxPosition ? value : maxPosition,
+      0,
+    );
+  }
+
+  private async handleInitialPlaybackProbeHardTimeout(
+    probe: InitialPlaybackProbe,
+  ) {
+    if (probe.playbackGeneration !== this.playerGeneration) {
+      this.clearInitialPlaybackProbe();
+      return;
+    }
+
+    this.clearInitialPlaybackProbe();
+    if (!this.pendingInitialPlayback) return;
+
+    const store = usePodcastStore.getState();
+    if (store.currentEpisode?.id !== probe.episode.id) return;
+
+    const directUri =
+      typeof probe.episode.audio_url === "string"
+        ? probe.episode.audio_url.trim()
+        : "";
+    if (probe.isProxyUri && directUri && directUri !== probe.uri) {
+      const retryStartPosition = this.getInitialPlaybackRetryStartPosition(
+        probe.startPosition,
+      );
+      console.warn(
+        "[AudioService] Initial proxy playback did not confirm; retrying direct audio",
+        { episodeId: probe.episode.id, retryStartPosition },
+      );
+      await this.unload();
+      if (this.playerGeneration !== probe.playbackGeneration) return;
+      if (usePodcastStore.getState().currentEpisode?.id !== probe.episode.id) {
+        return;
+      }
+      await this.playEpisode(
+        probe.episode,
+        retryStartPosition,
+        probe.listeningMode,
+        probe.playbackContext,
+        { bypassProxy: true },
+      );
+      return;
+    }
+
+    this.pendingInitialPlayback = false;
+    this.playbackIntent = null;
+    this.clearResumeProbe();
+    this.clearMedia3ResumeProbe();
+    store.setBuffering(false);
+    store.setIsPlaying(false);
+    console.warn(
+      "[AudioService] Initial playback timed out without confirmed audio",
+      { episodeId: probe.episode.id },
+    );
+  }
+
   private startMedia3ResumeProbe(
     playbackGeneration: number,
     session: Media3AudioSession,
@@ -3421,6 +3588,7 @@ class AudioService {
     if (player === this.player) {
       this.playbackSubscription?.remove();
       this.playbackSubscription = null;
+      this.clearInitialPlaybackProbe();
     }
     if (player) {
       try {

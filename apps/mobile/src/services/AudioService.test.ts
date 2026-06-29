@@ -346,6 +346,11 @@ describe("AudioService playback state", () => {
     (audioService as any).hasMarkedCurrentEpisodeFinished = false;
     (audioService as any).playbackContext = { mode: "single" };
     (audioService as any).lockScreenControlsUnavailable = false;
+    const initialPlaybackProbe = (audioService as any).initialPlaybackProbe;
+    if (initialPlaybackProbe?.hardTimer) {
+      clearTimeout(initialPlaybackProbe.hardTimer);
+    }
+    (audioService as any).initialPlaybackProbe = null;
     (audioService as any).media3PlaybackDurationSeconds = 0;
     (audioService as any).media3PlaybackGeneration = 0;
     (audioService as any).media3NativeQueueEpisodeIds = [];
@@ -2440,6 +2445,106 @@ describe("AudioService playback state", () => {
 
       expect(usePodcastStore.getState().isBuffering).toBe(false);
       expect(usePodcastStore.getState().isPlaying).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("falls back from backend proxy to direct audio when initial playback never confirms", async () => {
+    vi.useFakeTimers();
+    try {
+      const proxyPlayer = createMockPlayer({
+        currentStatus: {
+          currentTime: 0,
+          duration: 60,
+          isBuffering: true,
+          playing: false,
+        },
+      });
+      const directPlayer = createMockPlayer();
+      vi.mocked(createAudioPlayer)
+        .mockReturnValueOnce(proxyPlayer as any)
+        .mockReturnValueOnce(directPlayer as any);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+      useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+
+      const episode = {
+        id: 42,
+        title: "Proxy stall episode",
+        audio_url: "https://cdn.example.com/proxy-stall.mp3",
+        duration_seconds: 60,
+      } as any;
+
+      const playPromise = audioService.playEpisode(episode);
+      await vi.advanceTimersByTimeAsync(0);
+      await playPromise;
+
+      await (audioService as any).onPlaybackStatusUpdate({
+        currentTime: 0,
+        didJustFinish: false,
+        duration: 60,
+        isBuffering: true,
+        isLoaded: true,
+        playing: true,
+      });
+
+      await vi.advanceTimersByTimeAsync(16_000);
+      await vi.advanceTimersByTimeAsync(0);
+      await flushMicrotasksUntil(
+        () => vi.mocked(createAudioPlayer).mock.calls.length >= 2,
+      );
+
+      expect(createAudioPlayer).toHaveBeenNthCalledWith(
+        1,
+        {
+          uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
+        },
+        { updateInterval: 500 },
+      );
+      expect(createAudioPlayer).toHaveBeenNthCalledWith(
+        2,
+        { uri: "https://cdn.example.com/proxy-stall.mp3" },
+        { updateInterval: 500 },
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("clears initial direct playback loading when playback never confirms", async () => {
+    vi.useFakeTimers();
+    try {
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 43,
+        title: "Direct stall episode",
+        audio_url: "https://cdn.example.com/direct-stall.mp3",
+        duration_seconds: 60,
+      } as any);
+      await vi.advanceTimersByTimeAsync(0);
+      await playPromise;
+
+      await (audioService as any).onPlaybackStatusUpdate({
+        currentTime: 0,
+        didJustFinish: false,
+        duration: 60,
+        isBuffering: true,
+        isLoaded: true,
+        playing: true,
+      });
+
+      expect(usePodcastStore.getState().isBuffering).toBe(true);
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(16_000);
+
+      expect(usePodcastStore.getState().isBuffering).toBe(false);
+      expect(usePodcastStore.getState().isPlaying).toBe(false);
+      expect((audioService as any).pendingInitialPlayback).toBe(false);
+      expect(createAudioPlayer).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
     }
@@ -5662,7 +5767,7 @@ describe("AudioService playback state", () => {
       await audioService.resume();
       await vi.advanceTimersByTimeAsync(0);
       await vi.advanceTimersByTimeAsync(4500);
-      await vi.runOnlyPendingTimersAsync();
+      await vi.advanceTimersByTimeAsync(0);
 
       expect(stalePlayer.play).toHaveBeenCalledOnce();
       expect(stalePlayer.remove).toHaveBeenCalledOnce();
