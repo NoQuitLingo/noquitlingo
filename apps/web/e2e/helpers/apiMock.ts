@@ -1,0 +1,255 @@
+import type { Page, Route } from "@playwright/test";
+
+export const e2eUser = {
+  id: "e2e-user",
+  email: "e2e@example.com",
+  username: "e2e",
+  role: "user",
+  is_active: true,
+  created_at: "2026-06-28T00:00:00.000Z",
+};
+
+export type ApiRouteHandler = (
+  route: Route,
+  url: URL,
+) => boolean | Promise<boolean>;
+
+export async function fulfillJson(route: Route, json: unknown, status = 200) {
+  await route.fulfill({ status, json });
+}
+
+export async function fulfillSse(route: Route, text = "Short explanation.") {
+  await route.fulfill({
+    status: 200,
+    contentType: "text/event-stream",
+    body:
+      `data: ${JSON.stringify({ type: "chunk", content: text })}\n\n` +
+      'data: {"type":"done"}\n\n',
+  });
+}
+
+export async function readJsonBody<T extends Record<string, unknown>>(
+  route: Route,
+): Promise<Partial<T>> {
+  try {
+    return route.request().postDataJSON() as Partial<T>;
+  } catch {
+    return {};
+  }
+}
+
+export async function installAuthenticatedSession(page: Page) {
+  await page.addInitScript(() => {
+    window.localStorage.setItem("access_token", "e2e-token");
+    window.localStorage.setItem(
+      "token_expiry",
+      String(Date.now() + 60 * 60 * 1000),
+    );
+  });
+}
+
+export async function installDeterministicAudio(page: Page) {
+  await page.addInitScript(() => {
+    class FakeAudio extends EventTarget {
+      preload = "";
+      currentTime = 0;
+      duration = 180;
+      playbackRate = 1;
+      paused = true;
+      ended = false;
+      privateSrc = "";
+
+      constructor(src?: string) {
+        super();
+        if (src) this.src = src;
+      }
+
+      get src() {
+        return this.privateSrc;
+      }
+
+      set src(value: string) {
+        this.privateSrc = value;
+        this.paused = true;
+        this.ended = false;
+        window.setTimeout(() => {
+          this.dispatchEvent(new Event("loadedmetadata"));
+          this.dispatchEvent(new Event("canplay"));
+        }, 0);
+      }
+
+      async play() {
+        this.paused = false;
+        this.dispatchEvent(new Event("play"));
+        this.dispatchEvent(new Event("playing"));
+      }
+
+      pause() {
+        if (this.paused) return;
+        this.paused = true;
+        this.dispatchEvent(new Event("pause"));
+      }
+
+      load() {
+        this.dispatchEvent(new Event("loadedmetadata"));
+        this.dispatchEvent(new Event("canplay"));
+      }
+    }
+
+    Object.defineProperty(window, "Audio", {
+      configurable: true,
+      writable: true,
+      value: FakeAudio,
+    });
+  });
+}
+
+export async function installStrictApiMock(
+  page: Page,
+  scope: string,
+  handler: ApiRouteHandler,
+) {
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (!url.pathname.startsWith("/api/")) {
+      await route.continue();
+      return;
+    }
+
+    if (await handler(route, url)) return;
+
+    throw new Error(`Unhandled ${scope} API route: ${request.method()} ${url.pathname}${url.search}`);
+  });
+}
+
+export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
+  if (url.pathname === "/api/auth/me") {
+    await fulfillJson(route, e2eUser);
+    return true;
+  }
+
+  if (url.pathname === "/api/logs") {
+    await route.fulfill({ status: 204 });
+    return true;
+  }
+
+  if (url.pathname === "/api/settings/wordbooks/active-words") {
+    await fulfillJson(route, { words: [] });
+    return true;
+  }
+
+  if (url.pathname === "/api/vocabulary/unfamiliar-items") {
+    await fulfillJson(route, { items: [], total: 0, limit: 500, offset: 0 });
+    return true;
+  }
+
+  if (url.pathname === "/api/vocabulary/contexts") {
+    await fulfillJson(route, { contexts: [] });
+    return true;
+  }
+
+  if (url.pathname === "/api/analytics/events/batch") {
+    await fulfillJson(route, {
+      accepted: 1,
+      deduped: 0,
+      rejected: 0,
+      errors: [],
+    });
+    return true;
+  }
+
+  return false;
+}
+export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
+  switch (url.pathname) {
+    case "/api/content/continue":
+      await fulfillJson(route, { items: [] });
+      return true;
+    case "/api/content/source-summary":
+      await fulfillJson(route, {
+        schema_version: "1",
+        collections: {
+          reading: { count: 0, previews: [] },
+          podcast: { count: 0, previews: [] },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      });
+      return true;
+    case "/api/downloads":
+      await fulfillJson(route, { schema_version: "1", items: [] });
+      return true;
+    case "/api/content/catalog/epub":
+    case "/api/content/catalog/comic":
+      await fulfillJson(route, { items: [] });
+      return true;
+    case "/api/practice/today":
+      await fulfillJson(route, {
+        day: { session_count: 0 },
+        active_session: null,
+      });
+      return true;
+    case "/api/podcast/feeds":
+      await fulfillJson(route, []);
+      return true;
+    default:
+      return false;
+  }
+}
+
+export async function fulfillDictionaryRoute(route: Route, url: URL) {
+  if (url.pathname === "/api/sentence-study/explain-word") {
+    await fulfillSse(route);
+    return true;
+  }
+
+  if (url.pathname === "/api/dictionary/sources") {
+    await fulfillJson(route, {
+      items: [
+        {
+          source_id: "free_ecdict",
+          display_name: "Free ECDICT",
+          kind: "free",
+          status: "ready",
+          capabilities: ["entry"],
+          license: { redistributable: true },
+        },
+      ],
+    });
+    return true;
+  }
+
+  if (url.pathname.startsWith("/api/dictionary/sources/lookup/")) {
+    const term = decodeURIComponent(url.pathname.split("/").pop() || "");
+    await fulfillJson(route, {
+      results: [
+        {
+          source_id: "free_ecdict",
+          found: true,
+          entry: {
+            word: term,
+            definitions: [`Definition for ${term}`],
+          },
+        },
+      ],
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/vocabulary/log") {
+    await fulfillJson(route, { id: 1001 });
+    return true;
+  }
+
+  if (url.pathname === "/api/tts") {
+    await route.fulfill({
+      status: 200,
+      contentType: "audio/mpeg",
+      body: "",
+    });
+    return true;
+  }
+
+  return false;
+}
