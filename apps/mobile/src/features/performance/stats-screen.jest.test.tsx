@@ -7,6 +7,7 @@ import { apiGet } from "@lumoralingo/api";
 
 const mockUsePerformanceStats = jest.fn();
 const mockRefetch = jest.fn();
+const mockFocusEffects: Array<() => void | (() => void)> = [];
 const mockAlert = jest.fn();
 const mockWriteAsStringAsync = jest.fn(
   (_fileUri: string, _contents: string, _options: { encoding: string }) =>
@@ -52,6 +53,9 @@ jest.mock("lucide-react-native", () => ({
 
 jest.mock("expo-router", () => ({
   useRouter: () => ({ push: jest.fn() }),
+  useFocusEffect: (effect: () => void | (() => void)) => {
+    mockFocusEffects.push(effect);
+  },
 }));
 
 jest.mock("@lumoralingo/api", () => ({
@@ -103,6 +107,7 @@ import StatsScreen from "../../../app/(tabs)/stats";
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFocusEffects.length = 0;
   mockUsePerformanceStats.mockReturnValue({
     stats: undefined,
     profile: null,
@@ -327,5 +332,23 @@ describe("StatsScreen", () => {
       mimeType: "text/csv",
       dialogTitle: "Export Learning Trends",
     });
+  });
+
+  it("refreshes stats and study details when returning to the Stats tab", async () => {
+    jest.mocked(apiGet).mockResolvedValue({ daily: [], podcast_channels: [] } as never);
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+
+    render(<StatsScreen />);
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
+    expect(mockFocusEffects.length).toBeGreaterThan(0);
+    const focusEffect = mockFocusEffects[mockFocusEffects.length - 1];
+
+    focusEffect();
+    expect(mockRefetch).not.toHaveBeenCalled();
+
+    focusEffect();
+
+    await waitFor(() => expect(mockRefetch).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(4));
   });
 });

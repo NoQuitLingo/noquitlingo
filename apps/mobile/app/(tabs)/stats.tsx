@@ -25,8 +25,8 @@ import {
   RefreshCw,
   Target,
 } from "lucide-react-native";
-import { useEffect, useMemo, useState } from "react";
-import { useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
 import {
   cacheDirectory,
   EncodingType,
@@ -121,13 +121,14 @@ export default function StatsScreen() {
   const [yearlyStudyDetail, setYearlyStudyDetail] =
     useState<StudyTimeDetailData | null>(null);
   const [exportingTrends, setExportingTrends] = useState(false);
+  const hasHandledInitialFocusRef = useRef(false);
 
   const userTimezone = useMemo(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone,
     [],
   );
 
-  const fetchStudyDetails = async (
+  const fetchStudyDetails = useCallback(async (
     windowDays: number,
     selectedGranularity: PerformanceGranularity,
   ) => {
@@ -165,7 +166,7 @@ export default function StatsScreen() {
       setStudyTimeDetail({ daily: [], podcast_channels: [] });
       setYearlyStudyDetail({ daily: [], podcast_channels: [] });
     }
-  };
+  }, [userTimezone]);
 
   useEffect(() => {
     trackScreenView("stats", { window_days: days, granularity });
@@ -173,7 +174,18 @@ export default function StatsScreen() {
 
   useEffect(() => {
     void fetchStudyDetails(days, granularity);
-  }, [days, granularity, userTimezone]);
+  }, [days, fetchStudyDetails, granularity]);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!hasHandledInitialFocusRef.current) {
+        hasHandledInitialFocusRef.current = true;
+        return;
+      }
+
+      void Promise.all([refetch(), fetchStudyDetails(days, granularity)]);
+    }, [days, fetchStudyDetails, granularity, refetch]),
+  );
 
   if (isLoading || !stats) {
     return (
