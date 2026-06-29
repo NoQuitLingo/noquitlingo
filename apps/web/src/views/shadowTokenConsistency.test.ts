@@ -18,10 +18,14 @@ describe("web shadow token consistency", () => {
   });
 
   it("uses token shadows in AppTopNav chrome", () => {
-    const source = readSource("src/components/layout/AppTopNav.tsx");
+    const navSource = readSource("src/components/layout/AppTopNav.tsx");
+    const titlebarSource = readSource(
+      "src/components/layout/AppTitlebarChrome.tsx",
+    );
 
-    expect(source).not.toMatch(/shadow-(?:sm|md|lg|xl|2xl)\b/);
-    expect(source).toContain("shadow-soft");
-    expect(source).toContain("shadow-float");
+    expect(navSource).not.toMatch(/shadow-(?:sm|md|lg|xl|2xl)\b/);
+    expect(titlebarSource).not.toMatch(/shadow-(?:sm|md|lg|xl|2xl)\b/);
+    expect(titlebarSource).toContain("shadow-soft");
+    expect(navSource).toContain("shadow-float");
   });
 });

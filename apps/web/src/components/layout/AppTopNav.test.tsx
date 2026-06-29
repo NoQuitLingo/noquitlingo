@@ -76,9 +76,7 @@ describe("AppTopNav brand", () => {
     expect(toggleMaximizeWindow).toHaveBeenCalledTimes(1);
     expect(closeWindow).toHaveBeenCalledTimes(1);
     expect(closeButton.className).toContain("hover:bg-surface-raised");
-    expect(closeButton.className).toContain(
-      "hover:text-[rgb(var(--color-accent-danger-rgb))]",
-    );
+    expect(closeButton.className).toContain("hover:text-status-error-fg");
     expect(
       screen
         .getByRole("button", { name: "Minimize window" })

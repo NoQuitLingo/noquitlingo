@@ -113,6 +113,16 @@ Default local URLs:
 - API: `http://localhost:8000`
 - Dictionary service: `http://127.0.0.1:8011`
 
+### Local Git Hooks
+
+This repository includes optional local Git hooks under `scripts/git-hooks/`. To enable them for this clone only, run:
+
+```bash
+pnpm hooks:install
+```
+
+The command sets this repository's local `core.hooksPath` to `scripts/git-hooks` and does not change global Git config or other repositories. Once enabled, commits run path-scoped local gates before the commit is created, including Web tests/color/asset guards, Mobile style/route guards, Python `ruff`, security audits, Desktop static checks, and shared package tests when matching files are staged. Git does not automatically enable tracked hook files after clone or pull, so developers who want this pre-commit guard should run the install command once per clone.
+
 ## Dictionary Runtime
 
 The development environment defaults to remote dictionary mode:

@@ -1,0 +1,154 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  formatBlockingChangesMessage,
+  getRelatedUnstagedChangesForStagedFiles,
+  getSpawnInvocation,
+  normalizeGitPath,
+  planPreCommitCommands,
+} from "./pre-commit-gate.mjs";
+
+const ids = (commands) => commands.map((command) => command.id);
+
+describe("pre-commit gate planner", () => {
+  it("normalizes Windows path separators before matching", () => {
+    assert.equal(normalizeGitPath("apps\\web\\src\\App.tsx"), "apps/web/src/App.tsx");
+  });
+
+  it("plans Web tests plus Web static guardrails for Web source changes", () => {
+    assert.deepEqual(
+      ids(planPreCommitCommands(["apps/web/src/components/layout/AppTopNav.tsx"])),
+      ["web:test", "web:lint-colors", "web:lint-asset-url"],
+    );
+  });
+
+  it("plans Mobile static guardrails for Mobile source changes", () => {
+    assert.deepEqual(
+      ids(planPreCommitCommands(["apps/mobile/app/(tabs)/index.tsx"])),
+      ["mobile:lint"],
+    );
+  });
+
+  it("plans token validation, token tests, generated freshness, and color guardrails for token sources", () => {
+    assert.deepEqual(
+      ids(
+        planPreCommitCommands([
+          "packages/ui-tokens/tokens/semantic/color.json",
+        ]),
+      ),
+      [
+        "web:test",
+        "web:lint-colors",
+        "tokens:validate",
+        "tokens:test",
+        "tokens:check-generated",
+        "tokens:lint-colors",
+        "mobile:lint-styles",
+      ],
+    );
+  });
+
+  it("plans Python ruff with staged Python files", () => {
+    assert.deepEqual(planPreCommitCommands(["app/services/foo.py"]), [
+      {
+        id: "python:ruff",
+        command: ["uv", "run", "ruff", "check", "app/services/foo.py"],
+        scopes: ["python"],
+      },
+    ]);
+  });
+
+  it("plans backend route security checks for router and auth changes", () => {
+    assert.deepEqual(
+      ids(planPreCommitCommands(["app/api/routers/admin.py"])),
+      [
+        "python:ruff",
+        "backend:route-auth-policy",
+        "backend:route-auth-audit",
+      ],
+    );
+  });
+
+  it("plans frontend endpoint audit for client endpoint changes", () => {
+    assert.deepEqual(
+      ids(planPreCommitCommands(["apps/web/src/api/client.ts"])),
+      [
+        "web:test",
+        "web:lint-colors",
+        "web:lint-asset-url",
+        "security:frontend-endpoint-audit",
+      ],
+    );
+  });
+
+  it("plans Desktop typecheck and static security guardrails for Desktop source changes", () => {
+    assert.deepEqual(ids(planPreCommitCommands(["apps/desktop/src/main/index.ts"])), [
+      "desktop:typecheck",
+      "desktop:file-system-ipc",
+      "desktop:renderer-polish",
+      "desktop:ipc-security",
+    ]);
+  });
+
+  it("plans package-level tests for API and shared package changes", () => {
+    assert.deepEqual(
+      ids(
+        planPreCommitCommands([
+          "packages/api/src/index.ts",
+          "packages/shared/src/hooks/useFoo.ts",
+        ]),
+      ),
+      ["web:test", "api:test", "api:typecheck", "shared:test"],
+    );
+  });
+
+  it("plans hook self-tests for hook implementation changes", () => {
+    assert.deepEqual(ids(planPreCommitCommands(["scripts/git-hooks/pre-commit"])), [
+      "hooks:test",
+    ]);
+  });
+
+  it("does not plan commands for docs-only changes", () => {
+    assert.deepEqual(planPreCommitCommands(["docs/notes.md", "README.md"]), []);
+  });
+
+  it("reports unstaged or untracked files only for triggered scopes", () => {
+    assert.deepEqual(
+      getRelatedUnstagedChangesForStagedFiles({
+        stagedFiles: ["apps/web/src/App.tsx"],
+        unstagedFiles: ["apps/mobile/src/App.tsx", "apps/web/src/Other.tsx"],
+        untrackedFiles: ["packages/api/src/schema.ts", "notes.txt"],
+      }),
+      ["apps/web/src/Other.tsx", "packages/api/src/schema.ts"],
+    );
+  });
+
+  it("formats related unstaged changes as a warning", () => {
+    const message = formatBlockingChangesMessage([
+      "apps/web/src/components/layout/AppTopNav.tsx",
+    ]);
+
+    assert.match(message, /warning/i);
+    assert.match(message, /unstaged or untracked files in triggered pre-commit scopes/i);
+    assert.match(message, /apps\/web\/src\/components\/layout\/AppTopNav\.tsx/);
+    assert.match(message, /may include changes outside this commit/i);
+  });
+
+  it("wraps Windows package-manager commands through cmd.exe", () => {
+    assert.deepEqual(
+      getSpawnInvocation(["pnpm", "--filter", "@lumoralingo/web", "test"], {
+        platform: "win32",
+      }),
+      {
+        command: "cmd.exe",
+        args: [
+          "/d",
+          "/s",
+          "/c",
+          "pnpm --filter @lumoralingo/web test",
+        ],
+      },
+    );
+  });
+});

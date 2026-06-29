@@ -123,7 +123,7 @@ test("root package exposes design-token guard scripts", async () => {
   );
   assert.match(
     packageJson.scripts["lint:design-system"],
-    /@lumoralingo\/web lint:colors/,
+    /@lumoralingo\/ui-tokens lint:colors/,
   );
   assert.match(
     packageJson.scripts["lint:design-system"],
