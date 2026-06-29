@@ -25,6 +25,7 @@ export interface ContentActivityRequest {
   mode: "reading" | "sentence_study";
   local_date: string;
   active_seconds_delta: number;
+  anchor?: ContentAnchor | null;
 }
 
 export const contentProgressApi = {

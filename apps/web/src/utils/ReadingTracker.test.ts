@@ -129,6 +129,7 @@ describe("ReadingTracker", () => {
     const tracker = createTracker(api);
 
     await tracker.start();
+    tracker.setAnchor({ kind: "sentence", index: 2 });
     await vi.advanceTimersByTimeAsync(20_000);
     tracker.recordInteraction();
     await tracker.flushActivity();
@@ -139,6 +140,7 @@ describe("ReadingTracker", () => {
       mode: "reading",
       local_date: "2026-04-30",
       active_seconds_delta: 20,
+      anchor: { kind: "sentence", index: 2 },
     });
   });
 

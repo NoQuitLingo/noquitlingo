@@ -286,6 +286,7 @@ class SourceItemUnit(Base):
     preview: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     progress_unit: Mapped[str] = mapped_column(Text, nullable=False)
     progress_total: Mapped[int] = mapped_column(Integer, default=0)
+    word_count: Mapped[int] = mapped_column(Integer, default=0)
     content_profile: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)

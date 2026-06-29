@@ -4404,6 +4404,7 @@ export interface components {
             local_date: string;
             /** Active Seconds Delta */
             active_seconds_delta: number;
+            anchor?: components["schemas"]["ContentAnchor"] | null;
         };
         /** ContentAnchor */
         ContentAnchor: {

@@ -28,8 +28,10 @@ class _FakeSession:
     def __init__(self, results=None, error=None):
         self._results = list(results or [])
         self._error = error
+        self.statement = None
 
-    async def execute(self, _stmt):
+    async def execute(self, stmt):
+        self.statement = stmt
         if self._error is not None:
             raise self._error
         return self._results.pop(0)
@@ -60,6 +62,20 @@ async def test_get_performance_data_exposes_visual_reading_page_stats():
     assert out["reading_stats"]["breakdown"]["visual_reading_seconds"] == 40
     assert out["reading_stats"]["breakdown"]["visual_reading_pages"] == 12
     assert out["reading_stats"]["breakdown"]["visual_reading_sources"] == 1
+
+
+@pytest.mark.asyncio
+async def test_overall_totals_query_uses_daily_reading_word_delta():
+    session = _FakeSession(results=[_ExecResult(first=(0,) * 13)])
+
+    await performance_aggregations.fetch_overall_totals(
+        session=session,
+        cutoff=datetime(2026, 1, 1),
+        user_id="u1",
+    )
+
+    sql = str(session.statement)
+    assert "content_activity_daily.word_count_delta" in sql
 
 
 @pytest.mark.asyncio

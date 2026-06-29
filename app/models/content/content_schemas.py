@@ -40,6 +40,7 @@ class ContentActivityRequest(BaseModel):
     mode: Literal["reading", "sentence_study"]
     local_date: date
     active_seconds_delta: int = Field(gt=0, le=300)
+    anchor: Optional[ContentAnchor] = None
 
 
 class ContentOcrTarget(BaseModel):

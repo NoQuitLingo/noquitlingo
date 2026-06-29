@@ -1,5 +1,6 @@
 from typing import Optional
 import hashlib
+import re
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -33,6 +34,19 @@ EPUB_UNIT_METADATA_FIELDS = (
     "epub_parse_quality_status",
     "epub_parse_report",
 )
+
+_WORD_RE = re.compile(r"[A-Za-z]+(?:['-][A-Za-z]+)?")
+
+
+def count_article_words(article: dict, full_text: str | None = None) -> int:
+    text = str(full_text if full_text is not None else article.get("full_text") or "")
+    if not text.strip():
+        sentences: list[str] = []
+        for block in article.get("blocks") or []:
+            if isinstance(block, dict):
+                sentences.extend(str(item) for item in block.get("sentences") or [])
+        text = " ".join(sentences)
+    return len(_WORD_RE.findall(text))
 
 
 def get_article_content_profile(article: dict, sentence_count: int) -> str:
@@ -164,6 +178,7 @@ def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
 
         full_text = article.get("full_text", "")
         preview = build_article_preview(provider, article, full_text)
+        word_count = count_article_words(article, full_text)
 
         payload = {
             "index": idx,
@@ -171,6 +186,7 @@ def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
             "preview": preview,
             "source_id": build_epub_source_id(source_item_id, idx, article),
             "sentence_count": sentence_count,
+            "word_count": word_count,
             "progress_total": progress_total,
             "content_profile": content_profile,
             "progress_unit": progress_unit,

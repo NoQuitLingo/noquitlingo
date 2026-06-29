@@ -977,6 +977,452 @@ async def test_index_reading_content_rerun_updates_units_without_duplicates(
 
 
 @pytest.mark.asyncio
+async def test_index_reading_content_reindexes_indexed_epub_missing_word_count(
+    db_session,
+    monkeypatch,
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
+    item.detail_json = {
+        "filename": "remote-book.epub",
+        "index_status": "indexed",
+        "index_fingerprint": fingerprint,
+        "indexed_units": 1,
+    }
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-book:0",
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=10,
+            word_count=0,
+            status="active",
+        )
+    )
+    await db_session.flush()
+    calls = []
+    _patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": "epub:stable-book:0",
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter 1",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                    "word_count": 600,
+                }
+            ]
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=2)
+
+    unit = await db_session.scalar(select(SourceItemUnit))
+    assert calls == ["remote-book.epub"]
+    assert stats["indexed_units"] == 1
+    assert unit is not None
+    assert unit.word_count == 600
+    assert unit.indexed_generation == 2
+    assert (
+        item.detail_json["epub_word_count_model_version"]
+        == reading_content_indexer.EPUB_WORD_COUNT_MODEL_VERSION
+    )
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_does_not_rebuild_current_word_count_version_zero_units(
+    db_session,
+    monkeypatch,
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
+    item.detail_json = {
+        "filename": "remote-book.epub",
+        "index_status": "indexed",
+        "index_fingerprint": fingerprint,
+        "indexed_units": 1,
+        "epub_word_count_model_version": reading_content_indexer.EPUB_WORD_COUNT_MODEL_VERSION,
+    }
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-book:0",
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=10,
+            word_count=0,
+            status="active",
+        )
+    )
+    await db_session.flush()
+    calls = []
+    _patch_epub_indexing(monkeypatch, calls, {"remote-book.epub": []})
+
+    stats = await index_reading_content(db_session, generation=3)
+
+    assert calls == []
+    assert stats["indexed_units"] == 0
+    assert stats["skipped"] == 1
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_legacy_zero_word_backfill_is_idempotent_across_scans(
+    db_session,
+    monkeypatch,
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
+    item.detail_json = {
+        "filename": "remote-book.epub",
+        "index_status": "indexed",
+        "index_fingerprint": fingerprint,
+        "indexed_units": 1,
+    }
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-book:0",
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=10,
+            word_count=0,
+            status="active",
+        )
+    )
+    await db_session.flush()
+    calls = []
+    _patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": "epub:stable-book:0",
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter 1",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                    "word_count": 0,
+                }
+            ]
+        },
+    )
+
+    first_stats = await index_reading_content(db_session, generation=3)
+    second_stats = await index_reading_content(db_session, generation=4)
+
+    assert calls == ["remote-book.epub"]
+    assert first_stats["indexed_units"] == 1
+    assert second_stats["indexed_units"] == 0
+    assert second_stats["skipped"] == 1
+    assert (
+        item.detail_json["epub_word_count_model_version"]
+        == reading_content_indexer.EPUB_WORD_COUNT_MODEL_VERSION
+    )
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_marks_positive_legacy_word_counts_without_rebuild(
+    db_session,
+    monkeypatch,
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
+    item.detail_json = {
+        "filename": "remote-book.epub",
+        "index_status": "indexed",
+        "index_fingerprint": fingerprint,
+        "indexed_units": 1,
+    }
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-book:0",
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=10,
+            word_count=600,
+            status="active",
+        )
+    )
+    await db_session.flush()
+    calls = []
+    _patch_epub_indexing(monkeypatch, calls, {"remote-book.epub": []})
+
+    stats = await index_reading_content(db_session, generation=4)
+
+    assert calls == []
+    assert stats["indexed_units"] == 0
+    assert stats["skipped"] == 1
+    assert (
+        item.detail_json["epub_word_count_model_version"]
+        == reading_content_indexer.EPUB_WORD_COUNT_MODEL_VERSION
+    )
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_rebuilds_stale_word_count_version(
+    db_session,
+    monkeypatch,
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
+    item.detail_json = {
+        "filename": "remote-book.epub",
+        "index_status": "indexed",
+        "index_fingerprint": fingerprint,
+        "indexed_units": 1,
+        "epub_word_count_model_version": 0,
+    }
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-book:0",
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=10,
+            word_count=600,
+            status="active",
+        )
+    )
+    await db_session.flush()
+    calls = []
+    _patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": "epub:stable-book:0",
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter 1",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                    "word_count": 700,
+                }
+            ]
+        },
+    )
+
+    await index_reading_content(db_session, generation=5)
+
+    unit = await db_session.scalar(select(SourceItemUnit))
+    assert calls == ["remote-book.epub"]
+    assert unit.word_count == 700
+    assert (
+        item.detail_json["epub_word_count_model_version"]
+        == reading_content_indexer.EPUB_WORD_COUNT_MODEL_VERSION
+    )
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_keeps_future_word_count_version_without_rebuild(
+    db_session,
+    monkeypatch,
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
+    future_version = reading_content_indexer.EPUB_WORD_COUNT_MODEL_VERSION + 1
+    item.detail_json = {
+        "filename": "remote-book.epub",
+        "index_status": "indexed",
+        "index_fingerprint": fingerprint,
+        "indexed_units": 1,
+        "epub_word_count_model_version": future_version,
+    }
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-book:0",
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=10,
+            word_count=0,
+            status="active",
+        )
+    )
+    await db_session.flush()
+    calls = []
+    _patch_epub_indexing(monkeypatch, calls, {"remote-book.epub": []})
+
+    await index_reading_content(db_session, generation=6)
+
+    assert calls == []
+    assert item.detail_json["epub_word_count_model_version"] == future_version
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_does_not_mark_word_count_version_on_failed_rebuild(
+    db_session,
+    monkeypatch,
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
+    item.detail_json = {
+        "filename": "remote-book.epub",
+        "index_status": "indexed",
+        "index_fingerprint": fingerprint,
+        "indexed_units": 1,
+    }
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-book:0",
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=10,
+            word_count=0,
+            status="active",
+        )
+    )
+    await db_session.flush()
+
+    def raise_builder(_filename):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(reading_content_indexer, "_build_entries_for_filename", raise_builder)
+
+    stats = await index_reading_content(db_session, generation=7)
+
+    assert stats["failed"] == 1
+    assert item.detail_json["index_status"] == "failed"
+    assert "epub_word_count_model_version" not in item.detail_json
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_does_not_set_epub_word_count_version_for_pdf(
+    db_session,
+    monkeypatch,
+):
+    source = await _reading_source(db_session, source_id="builtin:reading:local")
+    item = await _book_item(
+        db_session,
+        source,
+        item_id="pdf-item",
+        detail={
+            "local_book_id": "pdf-item",
+            "source_format": "pdf",
+            "filename": "sample.pdf",
+        },
+    )
+    _patch_pdf_indexing(
+        monkeypatch,
+        [],
+        {
+            "sample.pdf": [
+                {
+                    "source_id": "pdf:pdf-item:0",
+                    "source_type": "pdf",
+                    "unit_index": 0,
+                    "title": "Book",
+                    "progress_unit": "page",
+                    "progress_total": 12,
+                    "content_profile": "fixed_layout",
+                    "capabilities_json": {},
+                    "detail_json": {"filename": "sample.pdf", "page_count": 12},
+                }
+            ]
+        },
+    )
+
+    await index_reading_content(db_session, generation=8)
+
+    assert item.detail_json["index_status"] == "indexed"
+    assert "epub_word_count_model_version" not in item.detail_json
+
+
+@pytest.mark.asyncio
 async def test_index_reading_content_cleans_stale_units_before_marking_item_indexed(
     db_session,
     monkeypatch,

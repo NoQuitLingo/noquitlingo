@@ -4,6 +4,7 @@ from typing import Any, cast
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.dialects import postgresql
 
 from app.models.content.content_schemas import (
@@ -85,6 +86,18 @@ class _FakeUpsertDb:
         self.commit_calls += 1
 
 
+class _FakeActivityWordCountDb(_FakeUpsertDb):
+    def __init__(self, row, scalar_values):
+        super().__init__(row)
+        self.scalar_values = list(scalar_values)
+
+    async def scalar(self, stmt):
+        self.statements.append(stmt)
+        if not self.scalar_values:
+            raise AssertionError("unexpected scalar query")
+        return self.scalar_values.pop(0)
+
+
 class _NoReturnedRowResult:
     def scalar_one(self):
         raise AssertionError("no-op upsert should not require a returned row")
@@ -131,6 +144,7 @@ async def _seed_indexed_unit(
     unit_title: str,
     progress_unit: str,
     progress_total: int,
+    word_count: int = 0,
     item_detail: dict | None = None,
 ):
     source = ContentSource(
@@ -161,6 +175,7 @@ async def _seed_indexed_unit(
         title=unit_title,
         progress_unit=progress_unit,
         progress_total=progress_total,
+        word_count=word_count,
         status="active",
         detail_json={},
     )
@@ -187,6 +202,41 @@ def test_validate_anchor_rejects_kind_mismatch():
             total=10,
         )
     assert exc.value.status_code == 400
+
+
+def test_calculate_reading_word_delta_counts_new_progress_with_time_cap():
+    delta = service.calculate_reading_word_delta(
+        word_count=1000,
+        progress_total=100,
+        anchor_index=49,
+        previous_counted_total=100,
+        active_seconds_delta=30,
+    )
+
+    assert delta == 240
+
+
+def test_calculate_reading_word_delta_ignores_regressions_and_non_sentence_units():
+    assert (
+        service.calculate_reading_word_delta(
+            word_count=1000,
+            progress_total=100,
+            anchor_index=9,
+            previous_counted_total=200,
+            active_seconds_delta=30,
+        )
+        == 0
+    )
+    assert (
+        service.calculate_reading_word_delta(
+            word_count=1000,
+            progress_total=0,
+            anchor_index=9,
+            previous_counted_total=0,
+            active_seconds_delta=30,
+        )
+        == 0
+    )
 
 
 def test_validate_anchor_rejects_out_of_range_index():
@@ -1174,6 +1224,94 @@ async def test_record_content_activity_uses_conflict_safe_increment(monkeypatch)
     assert "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date" in sql
     assert "active_seconds = (content_activity_daily.active_seconds +" in sql
     assert db.commit_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_record_content_activity_counts_reading_words(monkeypatch):
+    row = SimpleNamespace(active_seconds=30, word_count_delta=240)
+    db = _FakeActivityWordCountDb(row, scalar_values=[1000, 100])
+
+    async def _resolve(_db, **_kwargs):
+        return service.ContentUnitProgressMetadata(
+            canonical_source_id="epub:stable-book:2",
+            progress_unit="sentence",
+            total=100,
+        )
+
+    class _CacheService:
+        async def bump_version_throttled(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    await service.record_content_activity(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:filename-alias:2",
+        mode="reading",
+        local_date=date(2026, 4, 30),
+        active_seconds_delta=30,
+        anchor=ContentAnchor(kind="sentence", index=49),
+    )
+
+    sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
+    assert "word_count_delta = (content_activity_daily.word_count_delta +" in sql
+    assert "word_counted_anchor_index" in sql
+    assert "word_counted_total" in sql
+    assert db.commit_calls == 1
+
+
+@pytest.mark.asyncio
+async def test_record_content_activity_does_not_recount_same_anchor(db_session):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="book.epub",
+        item_title="Book",
+        unit_source_id="epub:stable-book:0",
+        unit_source_type="epub",
+        unit_index=0,
+        unit_title="Chapter 1",
+        progress_unit="sentence",
+        progress_total=100,
+        word_count=1000,
+        item_detail={"indexed_epub_book_id": "stable-book"},
+    )
+    await db_session.commit()
+
+    for _ in range(2):
+        await service.record_content_activity(
+            db_session,
+            user_id="user-1",
+            source_type="epub",
+            source_id="epub:stable-book:0",
+            mode="reading",
+            local_date=date(2026, 4, 30),
+            active_seconds_delta=30,
+            anchor=ContentAnchor(kind="sentence", index=49),
+        )
+
+    activity = await db_session.scalar(
+        select(service.ContentActivityDaily).where(
+            service.ContentActivityDaily.user_id == "user-1",
+            service.ContentActivityDaily.source_id == "epub:stable-book:0",
+        )
+    )
+    progress = await service.get_content_progress(
+        db_session,
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:stable-book:0",
+    )
+
+    assert activity is not None
+    assert activity.active_seconds == 60
+    assert activity.word_count_delta == 240
+    assert progress is not None
+    assert progress.word_counted_anchor_index == 49
 
 
 @pytest.mark.asyncio

@@ -12915,6 +12915,16 @@
             "maximum": 300.0,
             "exclusiveMinimum": 0.0,
             "title": "Active Seconds Delta"
+          },
+          "anchor": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentAnchor"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",

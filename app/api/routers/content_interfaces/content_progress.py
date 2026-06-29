@@ -100,5 +100,6 @@ async def post_content_activity(
         mode=req.mode,
         local_date=req.local_date,
         active_seconds_delta=req.active_seconds_delta,
+        anchor=req.anchor,
     )
     return {"status": "ok"}

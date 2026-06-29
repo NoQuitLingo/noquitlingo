@@ -4,11 +4,11 @@ import logging
 from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
-from app.models.orm import ContentSource, DownloadRecord, SourceItem
+from app.models.orm import ContentSource, DownloadRecord, SourceItem, SourceItemUnit
 from app.services.content.index.content_index_repository import (
     cleanup_stale_units,
     update_generation_progress,
@@ -25,6 +25,7 @@ logger = logging.getLogger(__name__)
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 EPUB_UNIT_MODEL_VERSION = 2
+EPUB_WORD_COUNT_MODEL_VERSION = 1
 PDF_UNIT_MODEL_VERSION = 1
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
 
@@ -194,6 +195,36 @@ async def _has_completed_server_download(db: AsyncSession, item: SourceItem) -> 
     return record_id is not None
 
 
+async def _indexed_epub_units_missing_word_count(
+    db: AsyncSession,
+    item: SourceItem,
+) -> bool:
+    count = await db.scalar(
+        select(func.count(SourceItemUnit.id)).where(
+            SourceItemUnit.source_item_id == item.id,
+            SourceItemUnit.source_type == "epub",
+            SourceItemUnit.status == "active",
+            SourceItemUnit.word_count <= 0,
+        )
+    )
+    return bool(count)
+
+
+def _epub_word_count_model_version(item: SourceItem) -> int | None:
+    raw = _detail_dict(item).get("epub_word_count_model_version")
+    try:
+        return int(raw)
+    except (TypeError, ValueError):
+        return None
+
+
+def _mark_epub_word_count_model_current(item: SourceItem) -> None:
+    detail = _detail_dict(item)
+    detail["epub_word_count_model_version"] = EPUB_WORD_COUNT_MODEL_VERSION
+    item.detail_json = detail
+    item.updated_at = utc_now()
+
+
 def _skip_reason_for_missing_filename(item: SourceItem, source: ContentSource) -> str:
     if source.source_id == BUILTIN_READING_SOURCE_ID:
         return (
@@ -300,6 +331,10 @@ def _set_index_detail(
         detail["epub_parse_report"] = epub_parse_report
     else:
         detail.pop("epub_parse_report", None)
+    if _source_format(item) != "pdf" and status == "indexed":
+        detail["epub_word_count_model_version"] = EPUB_WORD_COUNT_MODEL_VERSION
+    else:
+        detail.pop("epub_word_count_model_version", None)
     if error:
         detail["index_error"] = error
     else:
@@ -457,8 +492,36 @@ async def index_reading_content(
 
         current_fingerprint = _fingerprint(item, filename)
         if _has_current_terminal_index_status(item, filename, "indexed"):
-            record_skip("already_indexed")
-            continue
+            if is_pdf:
+                record_skip("already_indexed")
+                continue
+            word_count_version = _epub_word_count_model_version(item)
+            if word_count_version is not None:
+                if word_count_version >= EPUB_WORD_COUNT_MODEL_VERSION:
+                    record_skip("already_indexed")
+                    continue
+                logger.info(
+                    "Reading index rebuilding EPUB units for stale word count model: generation=%s item_id=%s title=%s filename=%s version=%s current_version=%s",
+                    generation,
+                    item.item_id,
+                    item.title,
+                    filename,
+                    word_count_version,
+                    EPUB_WORD_COUNT_MODEL_VERSION,
+                )
+            elif await _indexed_epub_units_missing_word_count(db, item):
+                logger.info(
+                    "Reading index rebuilding EPUB units missing word counts: generation=%s item_id=%s title=%s filename=%s",
+                    generation,
+                    item.item_id,
+                    item.title,
+                    filename,
+                )
+            else:
+                _mark_epub_word_count_model_current(item)
+                record_skip("already_indexed")
+                await _persist_index_progress(db, commit=commit_progress)
+                continue
         if _has_current_terminal_index_status(item, filename, "too_many_units"):
             if _too_many_units_still_exceeds_current_limit(item):
                 record_skip("previously_too_large")

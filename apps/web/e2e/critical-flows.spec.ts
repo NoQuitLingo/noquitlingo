@@ -484,6 +484,7 @@ async function mockRegisterFlowApis(page: Page) {
 async function mockSourceToReadingApis(page: Page) {
   const lookupTerms: string[] = [];
   const openedModes: Array<Record<string, unknown>> = [];
+  const activityRequests: Array<Record<string, unknown>> = [];
 
   await installAuthenticatedSession(page);
   await installStrictApiMock(page, "critical source reading", async (route, url) => {
@@ -519,13 +520,17 @@ async function mockSourceToReadingApis(page: Page) {
         });
         return true;
       }
+      case "/api/content/activity":
+        activityRequests.push(await readJsonBody(route));
+        await fulfillJson(route, {});
+        return true;
       default:
         if (await fulfillReadingRuntimeRoute(route, url)) return true;
         return false;
     }
   });
 
-  return { lookupTerms, openedModes };
+  return { activityRequests, lookupTerms, openedModes };
 }
 
 async function mockBlockedSourceLibraryApis(page: Page) {
@@ -2269,7 +2274,8 @@ test("registration creates an account and enters the authenticated nav shell", a
 test("source library opens a local book into reading and performs lookup", async ({
   page,
 }) => {
-  const { lookupTerms, openedModes } = await mockSourceToReadingApis(page);
+  await page.clock.install({ time: new Date("2026-06-29T12:00:00Z") });
+  const { activityRequests, lookupTerms, openedModes } = await mockSourceToReadingApis(page);
 
   await page.goto("/sources");
 
@@ -2293,6 +2299,19 @@ test("source library opens a local book into reading and performs lookup", async
     .poll(() => lookupTerms)
     .toContain("precise");
   expect(openedModes).toEqual([{ mode: "reading" }]);
+
+  await page.clock.fastForward(31_000);
+
+  await expect
+    .poll(() => activityRequests)
+    .toContainEqual(
+      expect.objectContaining({
+        source_type: "epub",
+        source_id: readingSourceId,
+        mode: "reading",
+        anchor: { kind: "sentence", index: 0 },
+      }),
+    );
 });
 
 test("source library blocks failed indexed books and refreshes the reading shelf", async ({

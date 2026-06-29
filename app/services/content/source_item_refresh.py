@@ -39,6 +39,7 @@ CONTENT_INDEX_DETAIL_KEYS = {
     "indexed_units",
     "epub_filename",
     "epub_unit_model_version",
+    "epub_word_count_model_version",
     "epub_parse_quality_status",
     "epub_parse_report",
     "pdf_unit_model_version",

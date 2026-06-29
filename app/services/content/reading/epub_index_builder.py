@@ -3,6 +3,7 @@ from typing import Any
 from app.services.content.core.content_catalog_service import (
     EPUB_UNIT_METADATA_FIELDS,
     _build_valid_epub_articles,
+    count_article_words,
 )
 
 
@@ -14,6 +15,7 @@ def build_epub_unit_index_entries(provider: Any, filename: str) -> list[dict[str
         else {}
     )
     for article in _build_valid_epub_articles(provider, filename):
+        word_count = int(article.get("word_count") or count_article_words(article))
         article_parse_report = article.get("parse_report") or provider_parse_report
         parse_quality_status = article.get("parse_quality_status") or (
             article_parse_report.get("quality_status")
@@ -24,6 +26,7 @@ def build_epub_unit_index_entries(provider: Any, filename: str) -> list[dict[str
             "filename": filename,
             "article_index": article["index"],
             "sentence_count": article.get("sentence_count", 0),
+            "word_count": word_count,
         }
         if parse_quality_status:
             detail_json["epub_parse_quality_status"] = parse_quality_status
@@ -41,6 +44,7 @@ def build_epub_unit_index_entries(provider: Any, filename: str) -> list[dict[str
                 "preview": article.get("preview"),
                 "progress_unit": article["progress_unit"],
                 "progress_total": article["progress_total"],
+                "word_count": word_count,
                 "content_profile": article["content_profile"],
                 "capabilities_json": dict(article.get("capabilities") or {}),
                 "detail_json": detail_json,

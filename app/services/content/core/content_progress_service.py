@@ -3,7 +3,7 @@ from datetime import date
 from typing import Literal
 
 from fastapi import HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +31,7 @@ SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub", "comic", "pdf"}
 SUPPORTED_ACTIVITY_SOURCE_TYPES = {"epub", "comic", "pdf"}
 SUPPORTED_ACTIVITY_MODES = {"reading", "sentence_study"}
 MAX_ACTIVITY_DELTA_SECONDS = 300
+MAX_READING_WORDS_PER_SECOND = 8
 READING_INDEX_PENDING_STATUSES = {"discovered", "queued", "indexing"}
 
 
@@ -76,6 +77,29 @@ def validate_anchor_for_unit(
         )
     if anchor_index < 0 or anchor_index >= total:
         raise HTTPException(status_code=400, detail="Anchor index out of range")
+
+
+def calculate_reading_word_delta(
+    *,
+    word_count: int,
+    progress_total: int,
+    anchor_index: int,
+    previous_counted_total: int,
+    active_seconds_delta: int,
+    previous_counted_anchor_index: int | None = None,
+) -> int:
+    if word_count <= 0 or progress_total <= 0 or anchor_index < 0:
+        return 0
+    if (
+        previous_counted_anchor_index is not None
+        and anchor_index <= previous_counted_anchor_index
+    ):
+        return 0
+    progress_current = min(anchor_index + 1, progress_total)
+    estimated_total = round((word_count * progress_current) / progress_total)
+    progress_delta = max(0, estimated_total - max(0, previous_counted_total))
+    time_cap = max(0, active_seconds_delta) * MAX_READING_WORDS_PER_SECOND
+    return max(0, min(progress_delta, time_cap))
 
 
 def _validate_source_type(source_type: str) -> None:
@@ -604,6 +628,7 @@ async def record_content_activity(
     mode: str,
     local_date: date,
     active_seconds_delta: int,
+    anchor: ContentAnchor | None = None,
 ) -> ContentActivityDaily:
     _validate_activity_source_type(source_type)
     _validate_activity_mode_for_source(source_type, mode)
@@ -615,6 +640,72 @@ async def record_content_activity(
         source_id=source_id,
     )
     now = utc_now()
+    word_count_delta = 0
+    new_counted_total: int | None = None
+    new_counted_anchor_index: int | None = None
+    if (
+        source_type == SourceType.EPUB.value
+        and mode == "reading"
+        and anchor is not None
+        and anchor.kind == "sentence"
+        and metadata.progress_unit == "sentence"
+    ):
+        validate_anchor_for_unit(
+            anchor_kind=anchor.kind,
+            anchor_index=anchor.index,
+            expected_progress_unit=metadata.progress_unit,
+            total=metadata.total,
+        )
+        unit_word_count = await db.scalar(
+            select(SourceItemUnit.word_count).where(
+                SourceItemUnit.source_id == metadata.canonical_source_id,
+                SourceItemUnit.source_type == SourceType.EPUB.value,
+                SourceItemUnit.status == "active",
+            )
+        )
+        progress_insert = pg_insert(ContentProgress).values(
+            user_id=user_id,
+            source_type=SourceType.EPUB.value,
+            source_id=metadata.canonical_source_id,
+            anchor_kind=anchor.kind,
+            anchor_index=anchor.index,
+            word_counted_total=0,
+            created_at=now,
+            updated_at=now,
+        )
+        progress_insert = progress_insert.on_conflict_do_nothing(
+            constraint="uq_content_progress_user_source"
+        )
+        await db.execute(progress_insert)
+        progress_result = await db.execute(
+            select(ContentProgress)
+            .where(
+                ContentProgress.user_id == user_id,
+                ContentProgress.source_type == SourceType.EPUB.value,
+                ContentProgress.source_id == metadata.canonical_source_id,
+            )
+            .with_for_update()
+        )
+        locked_progress = progress_result.scalar_one_or_none()
+        previous_counted_total = int(
+            getattr(locked_progress, "word_counted_total", 0) or 0
+        )
+        previous_counted_anchor_index = getattr(
+            locked_progress,
+            "word_counted_anchor_index",
+            None,
+        )
+        word_count_delta = calculate_reading_word_delta(
+            word_count=int(unit_word_count or 0),
+            progress_total=metadata.total,
+            anchor_index=anchor.index,
+            previous_counted_total=previous_counted_total,
+            active_seconds_delta=active_seconds_delta,
+            previous_counted_anchor_index=previous_counted_anchor_index,
+        )
+        if word_count_delta > 0:
+            new_counted_total = previous_counted_total + word_count_delta
+            new_counted_anchor_index = anchor.index
     stmt = pg_insert(ContentActivityDaily).values(
         user_id=user_id,
         source_type=source_type,
@@ -622,6 +713,7 @@ async def record_content_activity(
         mode=mode,
         local_date=local_date,
         active_seconds=active_seconds_delta,
+        word_count_delta=word_count_delta,
         created_at=now,
         updated_at=now,
     )
@@ -630,11 +722,48 @@ async def record_content_activity(
         set_={
             "active_seconds": ContentActivityDaily.active_seconds
             + active_seconds_delta,
+            "word_count_delta": ContentActivityDaily.word_count_delta
+            + word_count_delta,
             "updated_at": now,
         },
     ).returning(ContentActivityDaily)
     result = await db.execute(stmt)
     activity = result.scalar_one()
+    if new_counted_total is not None and new_counted_anchor_index is not None:
+        await db.execute(
+            update(ContentProgress)
+            .where(
+                ContentProgress.user_id == user_id,
+                ContentProgress.source_type == SourceType.EPUB.value,
+                ContentProgress.source_id == metadata.canonical_source_id,
+            )
+            .values(
+                anchor_kind=anchor.kind,
+                anchor_index=case(
+                    (
+                        ContentProgress.anchor_index > anchor.index,
+                        ContentProgress.anchor_index,
+                    ),
+                    else_=anchor.index,
+                ),
+                word_counted_anchor_index=case(
+                    (
+                        func.coalesce(ContentProgress.word_counted_anchor_index, -1)
+                        > new_counted_anchor_index,
+                        ContentProgress.word_counted_anchor_index,
+                    ),
+                    else_=new_counted_anchor_index,
+                ),
+                word_counted_total=case(
+                    (
+                        ContentProgress.word_counted_total > new_counted_total,
+                        ContentProgress.word_counted_total,
+                    ),
+                    else_=new_counted_total,
+                ),
+                updated_at=now,
+            )
+        )
     await db.commit()
     await cache_service.bump_version_throttled("stats", user_id, 30)
     return activity

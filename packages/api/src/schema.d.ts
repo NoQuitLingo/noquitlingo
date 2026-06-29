@@ -1548,6 +1548,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/episodes/playback-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get Podcast Playback Tokens */
+        post: operations["get_podcast_playback_tokens_api_podcast_episodes_playback_tokens_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast/episode/{episode_id}/transcription-job": {
         parameters: {
             query?: never;
@@ -4387,6 +4404,7 @@ export interface components {
             local_date: string;
             /** Active Seconds Delta */
             active_seconds_delta: number;
+            anchor?: components["schemas"]["ContentAnchor"] | null;
         };
         /** ContentAnchor */
         ContentAnchor: {
@@ -6847,6 +6865,25 @@ export interface components {
             source_order?: {
                 [key: string]: unknown;
             } | null;
+        };
+        /** PodcastPlaybackTokenBatchRequest */
+        PodcastPlaybackTokenBatchRequest: {
+            /** Episode Ids */
+            episode_ids?: number[];
+        };
+        /** PodcastPlaybackTokenBatchResponse */
+        PodcastPlaybackTokenBatchResponse: {
+            /** Tokens */
+            tokens: components["schemas"]["PodcastPlaybackTokenItem"][];
+        };
+        /** PodcastPlaybackTokenItem */
+        PodcastPlaybackTokenItem: {
+            /** Episode Id */
+            episode_id: number;
+            /** Media Token */
+            media_token: string;
+            /** Expires In */
+            expires_in: number;
         };
         /** PodcastPlaylistCreateRequest */
         PodcastPlaylistCreateRequest: {
@@ -11547,6 +11584,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_podcast_playback_tokens_api_podcast_episodes_playback_tokens_post: {
+        parameters: {
+            query?: {
+                token?: string | null;
+                access_token?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                refresh_token?: string | null;
+            };
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastPlaybackTokenBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastPlaybackTokenBatchResponse"];
                 };
             };
             /** @description Validation Error */

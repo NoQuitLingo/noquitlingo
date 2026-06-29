@@ -411,6 +411,9 @@ export function useReadingTracker({
       mode: "reading",
       local_date: getLocalDateString(),
       active_seconds_delta: seconds,
+      ...(stateRef.current.currentAnchor
+        ? { anchor: stateRef.current.currentAnchor }
+        : {}),
     };
 
     try {

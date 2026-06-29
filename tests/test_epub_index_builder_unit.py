@@ -83,6 +83,16 @@ def test_build_epub_unit_index_entries_sets_progress_units_and_capabilities():
     assert fixed["detail_json"]["filename"] == "book.epub"
 
 
+def test_build_epub_unit_index_entries_precomputes_word_count():
+    entries = build_epub_unit_index_entries(FakeEpubProvider(), "book.epub")
+    by_title = {entry["title"]: entry for entry in entries}
+
+    assert by_title["Prose Chapter"]["word_count"] == 3
+    assert by_title["Prose Chapter"]["detail_json"]["word_count"] == 3
+    assert by_title["Image Chapter"]["word_count"] == 2
+    assert by_title["Fixed Layout"]["word_count"] == 0
+
+
 class FakeV2EpubProvider:
     def get_book_id(self, filename):
         assert filename == "book.epub"

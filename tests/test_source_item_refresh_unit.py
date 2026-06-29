@@ -442,6 +442,7 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
             "index_status": "indexed",
             "index_fingerprint": "current-fingerprint",
             "indexed_units": 3,
+            "epub_word_count_model_version": 1,
             "epub_parse_quality_status": "ok",
             "epub_parse_report": {"quality_status": "ok"},
         },
@@ -482,6 +483,7 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
     assert existing.detail_json["epub_filename"] == "local-cache/local-book.epub"
     assert existing.detail_json["indexed_epub_book_id"] == "stable-local-book"
     assert existing.detail_json["epub_unit_model_version"] == 2
+    assert existing.detail_json["epub_word_count_model_version"] == 1
     assert existing.detail_json["epub_parse_quality_status"] == "ok"
     assert existing.detail_json["epub_parse_report"] == {"quality_status": "ok"}
 
@@ -604,6 +606,7 @@ async def test_refresh_reading_source_items_clears_stale_index_when_local_source
             "index_status": "indexed",
             "index_fingerprint": "old-fingerprint",
             "indexed_units": 3,
+            "epub_word_count_model_version": 1,
         },
     )
     db_session.add(existing)
@@ -642,4 +645,5 @@ async def test_refresh_reading_source_items_clears_stale_index_when_local_source
     assert existing.detail_json["index_status"] == "discovered"
     assert "index_fingerprint" not in existing.detail_json
     assert "indexed_units" not in existing.detail_json
+    assert "epub_word_count_model_version" not in existing.detail_json
     assert "epub_filename" not in existing.detail_json

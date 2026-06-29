@@ -215,6 +215,7 @@ describe("useReadingTracker", () => {
       mode: "reading",
       local_date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
       active_seconds_delta: 2,
+      anchor: { kind: "page", index: 2 },
     });
   });
 

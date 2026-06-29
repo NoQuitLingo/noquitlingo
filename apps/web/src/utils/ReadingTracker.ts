@@ -314,6 +314,7 @@ export default class ReadingTracker {
       mode: "reading",
       local_date: getLocalDateString(),
       active_seconds_delta: seconds,
+      ...(this.currentAnchor ? { anchor: this.currentAnchor } : {}),
     };
 
     try {

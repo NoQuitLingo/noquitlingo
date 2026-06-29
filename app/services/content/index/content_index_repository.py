@@ -125,6 +125,7 @@ async def upsert_source_item_unit(
     unit.preview = payload.get("preview")
     unit.progress_unit = str(payload["progress_unit"])
     unit.progress_total = int(payload.get("progress_total") or 0)
+    unit.word_count = int(payload.get("word_count") or 0)
     unit.content_profile = payload.get("content_profile")
     unit.capabilities_json = dict(payload.get("capabilities_json") or {})
     unit.detail_json = dict(payload.get("detail_json") or {})

@@ -58,6 +58,7 @@ async def test_upsert_source_item_unit_is_idempotent_for_item_and_index(db_sessi
         "preview": "Hello",
         "progress_unit": "sentence",
         "progress_total": 12,
+        "word_count": 1200,
         "content_profile": "prose",
         "capabilities_json": {"sentence_study": True},
         "detail_json": {"filename": "book.epub"},
@@ -75,7 +76,12 @@ async def test_upsert_source_item_unit_is_idempotent_for_item_and_index(db_sessi
         db_session,
         source_item_id=item.id,
         unit_index=0,
-        payload={**payload, "title": "Chapter One", "progress_total": 14},
+        payload={
+            **payload,
+            "title": "Chapter One",
+            "progress_total": 14,
+            "word_count": 1400,
+        },
         generation=2,
     )
 
@@ -84,6 +90,7 @@ async def test_upsert_source_item_unit_is_idempotent_for_item_and_index(db_sessi
     assert second.id == first.id
     assert second.title == "Chapter One"
     assert second.progress_total == 14
+    assert second.word_count == 1400
     assert second.indexed_generation == 2
 
 

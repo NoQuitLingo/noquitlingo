@@ -174,6 +174,12 @@ class ContentProgress(Base):
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
     anchor_kind: Mapped[str] = mapped_column(Text, nullable=False)
     anchor_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    word_counted_anchor_index: Mapped[Optional[int]] = mapped_column(
+        Integer, nullable=True
+    )
+    word_counted_total: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     is_completed: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
@@ -220,6 +226,9 @@ class ContentActivityDaily(Base):
     mode: Mapped[str] = mapped_column(Text, nullable=False)
     local_date: Mapped[date] = mapped_column(Date, nullable=False)
     active_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    word_count_delta: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )

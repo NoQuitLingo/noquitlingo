@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, literal, select, union_all
+from sqlalchemy import and_, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.core import SentenceLearningRecord
@@ -66,7 +66,18 @@ async def fetch_overall_totals(
         )
         .scalar_subquery()
     )
-    reading_words_scalar = select(literal(0)).scalar_subquery()
+    reading_words_scalar = (
+        select(func.coalesce(func.sum(ContentActivityDaily.word_count_delta), 0))
+        .where(
+            and_(
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.mode == "reading",
+                ContentActivityDaily.source_type == "epub",
+            )
+        )
+        .scalar_subquery()
+    )
     reading_active_days_scalar = (
         select(func.count(func.distinct(ContentActivityDaily.local_date)))
         .where(
