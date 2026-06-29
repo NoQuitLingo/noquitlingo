@@ -201,6 +201,7 @@ Load these on demand before touching the matching area:
 | EPUB parse quality | `docs/playbooks/epub-parse-quality.md` |
 | Frontend/mobile testing | `docs/playbooks/frontend-mobile-testing.md` |
 | Local deployment | `docs/playbooks/local-deployment.md` |
+| Local environment troubleshooting | `docs/playbooks/local-environment-troubleshooting.md` |
 | Log bridge | `docs/playbooks/log-bridge.md` |
 | Mobile architecture | `docs/playbooks/mobile-architecture.md` |
 | Mobile CDP/ADB debugging | `docs/playbooks/mobile-cdp-adb-debugging.md` |

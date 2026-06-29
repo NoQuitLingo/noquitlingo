@@ -87,6 +87,14 @@ Native `fetch()` does not include JWT tokens.
 
 **Fix**: Always pass `authFetch` (from `api/auth.js`) or manually add `Authorization` headers when making requests from utility functions like `downloadEpisodeForOffline`.
 
+## Local Build Environment Issues
+
+### EAS/Gradle Metro Watchman inotify Limit
+
+Local EAS/Gradle Android builds can fail with `metro-file-map: Watchman crawl failed` and `The user limit on the total number of inotify watches was reached`.
+
+**Fix**: Raise Linux inotify limits, reload sysctl, then reset Watchman state. See the full runbook in [Local Environment Troubleshooting](playbooks/local-environment-troubleshooting.md#linux-watchman-inotify-limit-exhausted-during-local-eas-gradle-builds).
+
 ## Podcast Issues
 
 ### Redirects & Content-Length
