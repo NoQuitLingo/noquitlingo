@@ -1105,11 +1105,16 @@ export default function PodcastPlayerScreen() {
           className="mb-4 w-full flex-row items-center rounded-xl border px-3 py-2.5"
           style={transcriptActionStyle}
         >
-          {isTranscriptBusy ? (
-            <ActivityIndicator size="small" color={ICON_PRIMARY} />
-          ) : (
-            <BookOpen size={18} color={ICON_PRIMARY} />
-          )}
+          <View
+            testID="podcast-transcript-action-icon-slot"
+            style={styles.actionIconSlot}
+          >
+            {isTranscriptBusy ? (
+              <ActivityIndicator size="small" color={ICON_PRIMARY} />
+            ) : (
+              <BookOpen size={18} color={ICON_PRIMARY} />
+            )}
+          </View>
           <View className="ml-3 flex-1">
             <Text className="text-text-primary text-xs font-bold uppercase tracking-wide">
               {transcriptAction.label}
@@ -1171,7 +1176,9 @@ export default function PodcastPlayerScreen() {
                   onPress={collapseAdjustmentControl}
                   className="h-9 flex-row items-center justify-center gap-1 px-1"
                 >
-                  <Gauge size={18} color={ICON_MUTED} />
+                  <View style={styles.actionIconSlot}>
+                    <Gauge size={18} color={ICON_MUTED} />
+                  </View>
                   <Text
                     className="font-mono text-[11px] font-bold"
                     style={styles.primaryActionText}
@@ -1209,7 +1216,9 @@ export default function PodcastPlayerScreen() {
                   STYLE_PLAYER_SPEED_OPTION,
                 ]}
               >
-                <Gauge size={18} color={ICON_MUTED} />
+                <View style={styles.actionIconSlot}>
+                  <Gauge size={18} color={ICON_MUTED} />
+                </View>
                 <Text
                   className="font-mono text-[11px] font-bold"
                   style={styles.primaryActionText}
@@ -1244,17 +1253,22 @@ export default function PodcastPlayerScreen() {
                 liveCaptionsOpen ? STYLE_TINT_PRIMARY : STYLE_PLAYER_SPEED_OPTION,
               ]}
             >
-              {liveCaptions.status === "connecting" ? (
-                <ActivityIndicator
-                  size="small"
-                  color={ICON_MUTED}
-                />
-              ) : (
-                <LiveCaptionGlyph
-                  active={liveCaptionsOpen}
-                  color={liveCaptionsOpen ? ICON_PRIMARY : ICON_MUTED}
-                />
-              )}
+              <View
+                testID="podcast-live-caption-action-icon-slot"
+                style={styles.actionIconSlot}
+              >
+                {liveCaptions.status === "connecting" ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={ICON_MUTED}
+                  />
+                ) : (
+                  <LiveCaptionGlyph
+                    active={liveCaptionsOpen}
+                    color={liveCaptionsOpen ? ICON_PRIMARY : ICON_MUTED}
+                  />
+                )}
+              </View>
               <Text
                 className="font-mono text-[11px] font-bold"
                 style={styles.primaryActionText}
@@ -1278,15 +1292,20 @@ export default function PodcastPlayerScreen() {
                 STYLE_PLAYER_SPEED_OPTION,
               ]}
             >
-              {favoriteLoading ? (
-                <ActivityIndicator size="small" color={ICON_MUTED} />
-              ) : (
-                <Heart
-                  size={15}
-                  color={ICON_MUTED}
-                  fill={isFavorite ? ICON_MUTED : "none"}
-                />
-              )}
+              <View
+                testID="podcast-favorite-action-icon-slot"
+                style={styles.actionIconSlot}
+              >
+                {favoriteLoading ? (
+                  <ActivityIndicator size="small" color={ICON_MUTED} />
+                ) : (
+                  <Heart
+                    size={15}
+                    color={ICON_MUTED}
+                    fill={isFavorite ? ICON_MUTED : "none"}
+                  />
+                )}
+              </View>
               <Text
                 className="font-mono text-[11px] font-bold"
                 style={styles.primaryActionText}
@@ -1310,7 +1329,9 @@ export default function PodcastPlayerScreen() {
                 STYLE_PLAYER_SPEED_OPTION,
               ]}
             >
-              <ListMusic color={ICON_MUTED} size={18} />
+              <View style={styles.actionIconSlot}>
+                <ListMusic color={ICON_MUTED} size={18} />
+              </View>
               <Text
                 className="font-mono text-[11px] font-bold"
                 style={styles.primaryActionText}
@@ -1333,7 +1354,9 @@ export default function PodcastPlayerScreen() {
                 STYLE_PLAYER_SPEED_OPTION,
               ]}
             >
-              <Download size={15} color={ICON_MUTED} />
+              <View style={styles.actionIconSlot}>
+                <Download size={15} color={ICON_MUTED} />
+              </View>
               <Text
                 className="font-mono text-[11px] font-bold"
                 style={styles.primaryActionText}
@@ -1356,7 +1379,9 @@ export default function PodcastPlayerScreen() {
                 STYLE_PLAYER_SPEED_OPTION,
               ]}
             >
-              <ListPlus size={15} color={ICON_MUTED} />
+              <View style={styles.actionIconSlot}>
+                <ListPlus size={15} color={ICON_MUTED} />
+              </View>
               <Text
                 className="font-mono text-[11px] font-bold"
                 style={styles.primaryActionText}
@@ -1490,6 +1515,12 @@ const styles = StyleSheet.create({
   actionButtonWide: {
     minWidth: 92,
     paddingHorizontal: 8,
+  },
+  actionIconSlot: {
+    alignItems: "center",
+    height: 18,
+    justifyContent: "center",
+    width: 18,
   },
   inlineSpeedControl: {
     flexGrow: 0,

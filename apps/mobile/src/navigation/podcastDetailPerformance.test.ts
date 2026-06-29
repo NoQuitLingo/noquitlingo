@@ -167,8 +167,25 @@ describe("Podcast detail performance", () => {
     expect(source).toContain('testID="playback-speed-inline-increase"');
     expect(source).toContain("Speed");
     expect(source).toContain("styles.inlineSpeedControl");
-    expect(source).toContain("styles.inlineSpeedControl,\n                  STYLE_PLAYER_SPEED_OPTION");
+    const inlineSpeedControlBlock = source.slice(
+      source.indexOf('testID="playback-speed-inline-control"'),
+      source.indexOf('testID="playback-speed-inline-decrease"'),
+    );
+    expect(inlineSpeedControlBlock).toContain("styles.inlineSpeedControl");
+    expect(inlineSpeedControlBlock).toContain("STYLE_PLAYER_SPEED_OPTION");
     expect(source).toContain('activeAdjustment === "caption-offset" ? (');
     expect(source).not.toContain('activeAdjustment ? (\n        <PodcastPlayerAdjustmentModal');
+  });
+
+  it("keeps podcast player action loading indicators in fixed icon slots", () => {
+    const source = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "../../app/podcast/player.tsx"),
+      "utf8",
+    );
+
+    expect(source).toContain("styles.actionIconSlot");
+    expect(source).toContain('testID="podcast-transcript-action-icon-slot"');
+    expect(source).toContain('testID="podcast-live-caption-action-icon-slot"');
+    expect(source).toContain('testID="podcast-favorite-action-icon-slot"');
   });
 });
