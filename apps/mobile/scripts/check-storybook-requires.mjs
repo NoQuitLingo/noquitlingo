@@ -1,12 +1,23 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const STORYBOOK_REQUIRES_PATH = path.join(
   process.cwd(),
   ".rnstorybook",
   "storybook.requires.ts",
 );
+
+export function normalizeGeneratedRequires(source) {
+  return source
+    .replaceAll("[\\\\/]", "\\/")
+    .replaceAll("[^\\\\/]", "[^/]");
+}
+
+export function areGeneratedRequiresEquivalent(original, generated) {
+  return normalizeGeneratedRequires(original) === normalizeGeneratedRequires(generated);
+}
 
 async function main() {
   const original = await fs.readFile(STORYBOOK_REQUIRES_PATH, "utf8");
@@ -39,7 +50,7 @@ async function main() {
     await fs.writeFile(STORYBOOK_REQUIRES_PATH, original, "utf8");
   }
 
-  if (generated !== original) {
+  if (!areGeneratedRequiresEquivalent(original, generated)) {
     console.error(
       "[storybook-requires] .rnstorybook/storybook.requires.ts is stale. Run `pnpm --filter @lumoralingo/mobile storybook-generate` and commit the generated file.",
     );
@@ -50,8 +61,10 @@ async function main() {
   console.log("[storybook-requires] generated storybook.requires.ts is fresh");
 }
 
-main().catch((error) => {
-  console.error("[storybook-requires] failed to check generated requires file");
-  console.error(error);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error("[storybook-requires] failed to check generated requires file");
+    console.error(error);
+    process.exitCode = 1;
+  });
+}

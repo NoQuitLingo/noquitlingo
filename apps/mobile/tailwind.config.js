@@ -5,7 +5,6 @@ module.exports = {
   content: [
     "./app/**/*.{js,jsx,ts,tsx}",
     "./src/**/*.{js,jsx,ts,tsx}",
-    "../../packages/**/*.{js,jsx,ts,tsx}",
   ],
   presets: [require("nativewind/preset"), tokenPreset],
   corePlugins: {
