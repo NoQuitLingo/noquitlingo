@@ -60,16 +60,17 @@ A robust agent/debugger should run these phases in order:
 
 1. Preflight: device visible, Metro `8081`, backend `8000`, app process, and `adb reverse` state.
 2. Launch or reload: prefer Argent app/reload tools when available. Let Argent launch or relaunch the app when possible so it can see native modals and system dialogs. Otherwise use the Expo development-client deep link below.
-3. Failure classifier:
-   - no Metro/backend: fix connectivity first.
-   - native crash: inspect `AndroidRuntime` from logcat.
-   - redbox/runtime-not-ready: parse the redbox text, download the exact `sourceURL` bundle, run local `hermesc`, and inspect generated code around the reported line/column.
-   - runtime-ready: connect Argent debugger and collect status, component tree, source inspection, log registry, JS evaluation results, and network logs/details.
-4. Scenario evidence: prefer Argent UI discovery and normalized coordinates for local exploration; prefer saved Argent flows for repeated local interactions; prefer Maestro for repeatable CI/nightly regression flows.
-5. Visual evidence: when the assertion is pixel-visible and a stable baseline exists, capture full-resolution baseline/current screenshots and use `screenshot-diff`; otherwise combine screenshot inspection with `describe`/component tree evidence.
-6. Performance evidence: prefer Argent React/native dual profiling. React component tree and React profiling require the JavaScript debugging connection, so Metro must stay running. Native profiling needs a development build; in Expo Go it profiles the Expo Go host app rather than this app. For repeated before/after profiles, record an Argent flow before the first run and replay it for each measurement. After both React and native profiling run, analyze both and generate `profiler-combined-report`; use query tools and `profiler-load` for drill-down or before/after comparison.
-7. Keep Android native/project evidence: `dumpsys gfxinfo`, `dumpsys meminfo`, `logcat`, Media3 services/sessions, and playback ledger probes remain project-specific evidence outside Argent's RN debugger layer.
-8. Artifact hygiene: redact tokens, cookies, auth headers, and token query params before storing or sharing debug reports.
+3. Visible-state classifier: call Argent `describe` first, with `screenshot` as visual evidence when useful. Classify blocking UI before deeper runtime collection: Expo developer menu, permission dialogs, login/server selection, unmatched route, loading/blank dev-client surface, or redbox. Dismiss or record the blocker explicitly instead of collecting CDP artifacts against the wrong screen.
+4. Failure classifier:
+    - no Metro/backend: fix connectivity first.
+    - native crash: inspect `AndroidRuntime` from logcat.
+    - redbox/runtime-not-ready: parse the redbox text, download the exact `sourceURL` bundle, run local `hermesc`, and inspect generated code around the reported line/column.
+    - runtime-ready: connect Argent debugger and collect status, component tree, source inspection, log registry, JS evaluation results, and network logs/details.
+5. Scenario evidence: prefer Argent UI discovery and normalized coordinates for local exploration; prefer `open-url` plus `await-ui-element` gates over raw tap chains; prefer saved Argent flows for repeated local interactions; prefer Maestro for repeatable CI/nightly regression flows.
+6. Visual evidence: when the assertion is pixel-visible and a stable baseline exists, capture full-resolution baseline/current screenshots and use `screenshot-diff`; otherwise combine screenshot inspection with `describe`/component tree evidence.
+7. Performance evidence: prefer Argent React/native dual profiling. React component tree and React profiling require the JavaScript debugging connection, so Metro must stay running. Native profiling needs a development build; in Expo Go it profiles the Expo Go host app rather than this app. For repeated before/after profiles, record an Argent flow before the first run and replay it for each measurement. After both React and native profiling run, analyze both and generate `profiler-combined-report`; use query tools and `profiler-load` for drill-down or before/after comparison.
+8. Keep Android native/project evidence: `dumpsys gfxinfo`, `dumpsys meminfo`, `logcat`, Media3 services/sessions, and playback ledger probes remain project-specific evidence outside Argent's RN debugger layer.
+9. Artifact hygiene: redact tokens, cookies, auth headers, and token query params before storing or sharing debug reports.
 
 ### Command Ownership
 
@@ -126,6 +127,12 @@ Use this explicit route step when the dev client opens a loading screen, launche
 
 ```powershell
 pnpm --filter @lumoralingo/mobile debug:mobile:cdp -- --out "C:\Users\Example\AppData\Local\Temp\opencode\rn-cdp-report.json" --duration-ms 15000 --reload --network-bodies --body-limit 65536
+```
+
+The command above is the known Windows/PowerShell shape. On Linux with pnpm v11, verify argument forwarding before assuming the extra `--` is stripped; if the script receives `--` as a literal option, run the script directly instead:
+
+```bash
+node apps/mobile/scripts/mobile-cdp-collect.mjs --out /tmp/rn-cdp-report.json --duration-ms 15000 --reload --network-bodies --body-limit 65536
 ```
 
 The report includes:
