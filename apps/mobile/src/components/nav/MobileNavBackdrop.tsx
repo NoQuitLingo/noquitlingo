@@ -4,7 +4,7 @@ import { colorTokens } from "../../styles/tokens";
 
 export const mobileNavBackdropStyles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: colorTokens.surface.canvas,
   },
 });

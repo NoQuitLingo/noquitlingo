@@ -9,7 +9,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colorTokens.surface.canvas,
   },
   backgroundGradientTop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: colorTokens.surface.card,
   },
   backgroundGradientMiddle: {
@@ -24,7 +24,7 @@ export const styles = StyleSheet.create({
     flex: 1,
   },
   detailOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: colorTokens.surface.canvas,
     zIndex: 10,
   },

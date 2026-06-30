@@ -15,16 +15,19 @@ vi.mock("react-native", async () => {
     return Component;
   };
 
+  const absoluteFill = {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+  };
+
   return {
     Image: createHostComponent("ReactNativeImage"),
     StyleSheet: {
-      absoluteFillObject: {
-        position: "absolute",
-        left: 0,
-        right: 0,
-        top: 0,
-        bottom: 0,
-      },
+      absoluteFill,
+      absoluteFillObject: absoluteFill,
       create: (styles: unknown) => styles,
       flatten: (style: unknown) => style,
     },

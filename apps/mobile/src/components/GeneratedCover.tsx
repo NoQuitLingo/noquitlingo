@@ -155,7 +155,7 @@ const generatedCoverStyles = StyleSheet.create({
     top: 6,
   },
   root: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.3),
     borderWidth: 1,
     overflow: "hidden",
@@ -206,6 +206,6 @@ const generatedCoverStyles = StyleSheet.create({
     textTransform: "uppercase",
   },
   wash: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
 });

@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#050505",
   },
   readerTapLayer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 5,
   },
   pagePlaceholder: {
@@ -217,7 +217,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   ocrTextBackdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     zIndex: 40,
   },
   ocrInlineToken: {

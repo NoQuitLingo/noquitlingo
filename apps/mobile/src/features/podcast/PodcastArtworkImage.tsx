@@ -31,7 +31,7 @@ const styles = StyleSheet.create({
     backgroundColor: colorTokens.surface.raised,
   },
   imageFill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     height: "100%",
     width: "100%",
   },

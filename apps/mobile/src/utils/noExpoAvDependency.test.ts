@@ -75,7 +75,7 @@ describe("mobile WebView dependency boundary", () => {
       readFileSync(join(MOBILE_ROOT, "package.json"), "utf8"),
     ) as { dependencies?: Record<string, string> };
 
-    expect(packageJson.dependencies?.["react-native-webview"]).toBe("13.16.0");
+    expect(packageJson.dependencies?.["react-native-webview"]).toBe("13.16.1");
     expect(packageJson.dependencies || {}).not.toHaveProperty(
       "react-native-web-webview",
     );

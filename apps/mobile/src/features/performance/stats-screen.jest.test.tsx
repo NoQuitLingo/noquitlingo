@@ -138,7 +138,10 @@ describe("StatsScreen", () => {
   it("keeps the loading state inside the tab safe-area shell", () => {
     const view = render(<StatsScreen />);
 
-    expect(view.toJSON()?.type).toBe("SafeAreaView");
+    const rootJson = view.toJSON();
+    expect(Array.isArray(rootJson) ? rootJson[0]?.type : rootJson?.type).toBe(
+      "SafeAreaView",
+    );
     expect(view.UNSAFE_getByType("SafeAreaView" as any).props.edges).toEqual([
       "top",
       "left",

@@ -944,10 +944,10 @@ const reviewHubStyles = StyleSheet.create({
     overflow: "hidden",
   },
   coverVisualFill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   coverImage: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     height: "100%",
     width: "100%",
   },

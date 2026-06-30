@@ -926,7 +926,7 @@ export function DictionaryModal({
           accessibilityLabel="Close dictionary popup"
           onPress={onClose}
           style={[
-            StyleSheet.absoluteFillObject,
+            StyleSheet.absoluteFill,
             { backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.7) },
           ]}
         />

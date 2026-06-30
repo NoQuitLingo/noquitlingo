@@ -141,7 +141,7 @@ export function PodcastPlayerAdjustmentModal({
         accessible={false}
         importantForAccessibility="no"
         onPress={onClose}
-        style={StyleSheet.absoluteFillObject}
+        style={StyleSheet.absoluteFill}
       />
       <View className="px-4 pb-6" pointerEvents="box-none" style={styles.sheetWrap}>
         <View className="rounded-3xl border bg-surface-card p-4" style={STYLE_PLAYER_FLOATING_SURFACE}>
@@ -248,7 +248,7 @@ export function PodcastPlayerAdjustmentModal({
 
 const styles = StyleSheet.create({
   overlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     justifyContent: "flex-end",
   },
   sheetWrap: {

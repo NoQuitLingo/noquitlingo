@@ -23,7 +23,7 @@ import {
 
 const navCardStyles = StyleSheet.create({
   imageFill: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     height: "100%",
     width: "100%",
   },

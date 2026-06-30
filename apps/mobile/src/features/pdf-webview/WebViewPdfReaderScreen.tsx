@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
     backgroundColor: colorTokens.surface.canvas,
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colorTokens.surface.canvas,

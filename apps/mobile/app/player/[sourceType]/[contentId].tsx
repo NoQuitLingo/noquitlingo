@@ -2133,7 +2133,7 @@ export default function UnifiedPlayerRoute() {
             accessibilityRole="button"
             accessibilityLabel="Close study basket"
             onPress={() => setShowStudyBasketDrawer(false)}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
           <View
             className="bg-surface-canvas rounded-t-3xl border-x border-t border-border-default overflow-hidden"
@@ -2222,7 +2222,7 @@ export default function UnifiedPlayerRoute() {
             accessibilityRole="button"
             accessibilityLabel="Close session controls"
             onPress={() => setShowSessionTools(false)}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
           />
           <View
             className="rounded-3xl border border-border-default bg-surface-canvas overflow-hidden"
