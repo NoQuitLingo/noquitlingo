@@ -57,4 +57,6 @@ opencode.json
 
 docs/evals
 
-.claude/settings.local.json
+.claude
+.codex
+.gemini
