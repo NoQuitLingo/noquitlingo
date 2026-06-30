@@ -278,6 +278,7 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
 
     monkeypatch.setattr(app_factory.asyncio, "create_task", _create_task)
     monkeypatch.setattr(app_factory.asyncio, "wait_for", _wait_for)
+    monkeypatch.setattr(app_factory.settings, "AUI_ENABLED", True)
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
 
     async def _db_ready():
@@ -340,6 +341,7 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
         return False
 
     monkeypatch.setattr(app_factory, "_check_startup_database_ready", _db_unavailable)
+    monkeypatch.setattr(app_factory.settings, "AUI_ENABLED", True)
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
     monkeypatch.setattr(app_factory.settings, "PODCAST_AUTO_REFRESH_ENABLED", True)
     monkeypatch.setattr(
@@ -535,6 +537,7 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
     )
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_QUERY_MODE", "local")
     monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
+    monkeypatch.setattr(app_factory.settings, "AUI_ENABLED", True)
     monkeypatch.setitem(
         sys.modules,
         "app.services.aui.aui_input",
@@ -560,6 +563,78 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
         pass
 
     assert "start_listener" in calls
+
+
+@pytest.mark.asyncio
+async def test_lifespan_skips_aui_listener_when_disabled(monkeypatch, caplog):
+    calls = []
+
+    class _InputService:
+        async def start_listener(self):
+            calls.append("start_listener")
+
+        async def stop_listener(self):
+            calls.append("stop_listener")
+
+    class _DictionaryResourceService:
+        async def load(self):
+            calls.append("dictionary_resource_load")
+
+        async def shutdown(self):
+            calls.append("dictionary_resource_shutdown")
+
+    class _PodcastService:
+        async def start_cache_refresher(self, initial_delay):
+            calls.append(f"podcast_refresher:{initial_delay}")
+
+        async def start_subscribed_feed_auto_refresher(
+            self, interval_seconds, initial_delay
+        ):
+            calls.append(f"podcast_auto_refresh:{interval_seconds}")
+
+    class _ContentAnalysisService:
+        async def analyze_all_epubs(self):
+            calls.append("analyze_all_epubs")
+
+    monkeypatch.setattr(
+        app_factory,
+        "dictionary_resource_service",
+        _DictionaryResourceService(),
+    )
+    monkeypatch.setattr(app_factory.settings, "AUI_ENABLED", False)
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_MANAGED", False)
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.aui.aui_input",
+        SimpleNamespace(input_service=_InputService()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.podcast.podcast_service",
+        SimpleNamespace(podcast_service=_PodcastService()),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "app.services.content.core.content_analysis",
+        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
+    )
+
+    async def _sleep(_seconds):
+        return None
+
+    async def _db_ready():
+        return True
+
+    monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
+    monkeypatch.setattr(app_factory, "_check_startup_database_ready", _db_ready)
+    caplog.set_level(logging.INFO, logger="app.app_factory")
+
+    async with app_factory.lifespan(FastAPI()):
+        pass
+
+    assert "start_listener" not in calls
+    assert "stop_listener" not in calls
+    assert "AUI is disabled; skipping AUI Postgres listener startup." in caplog.text
 
 
 def test_create_app_calls_wiring_functions(monkeypatch):

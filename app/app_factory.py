@@ -147,6 +147,7 @@ async def lifespan(app: FastAPI):
     background_tasks: list[tuple[str, asyncio.Task]] = []
     managed_dictionary_controller = None
     input_listener_started = False
+    aui_input_service = None
 
     if (
         settings.DICTIONARY_QUERY_MODE or ""
@@ -161,15 +162,19 @@ async def lifespan(app: FastAPI):
     database_ready = await _check_startup_database_ready()
     app.state.database_ready = database_ready
 
-    from app.services.aui.aui_input import input_service
+    if settings.AUI_ENABLED:
+        from app.services.aui.aui_input import input_service
 
-    if database_ready:
-        await input_service.start_listener()
-        input_listener_started = True
+        aui_input_service = input_service
+        if database_ready:
+            await aui_input_service.start_listener()
+            input_listener_started = True
+        else:
+            logger.info(
+                "Skipping AUI Postgres listener because the database was unavailable at startup."
+            )
     else:
-        logger.info(
-            "Skipping AUI Postgres listener because the database was unavailable at startup."
-        )
+        logger.info("AUI is disabled; skipping AUI Postgres listener startup.")
 
     from app.services.content.podcast.podcast_file_store import podcast_file_store
     from app.services.content.podcast.podcast_service import podcast_service
@@ -402,8 +407,8 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.warning(f"Background task error during shutdown ({task_name}): {e}")
 
-    if input_listener_started:
-        await input_service.stop_listener()
+    if input_listener_started and aui_input_service is not None:
+        await aui_input_service.stop_listener()
     if managed_dictionary_controller is not None:
         await managed_dictionary_controller.stop()
     await dictionary_resource_service.shutdown()

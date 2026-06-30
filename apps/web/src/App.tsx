@@ -107,6 +107,8 @@ const UnifiedPlayerView = lazy(
   () => import("./views/player/UnifiedPlayerView"),
 );
 
+const isAuiEnabled = import.meta.env.VITE_AUI_ENABLED === "true";
+
 /**
  * Public Route - Redirects to nav if already authenticated
  */
@@ -229,14 +231,16 @@ function AppRoutes() {
           path="/performance/time"
           element={<Navigate to="/performance" replace />}
         />
-        <Route
-          path="/aui-stream-demo"
-          element={
-            <ProtectedRoute>
-              <AUIStreamingDemo />
-            </ProtectedRoute>
-          }
-        />
+        {isAuiEnabled ? (
+          <Route
+            path="/aui-stream-demo"
+            element={
+              <ProtectedRoute>
+                <AUIStreamingDemo />
+              </ProtectedRoute>
+            }
+          />
+        ) : null}
         <Route
           path="/review"
           element={

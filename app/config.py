@@ -163,6 +163,7 @@ class Settings(BaseSettings):
     ENABLE_IMAGE_GENERATION: bool = (
         False  # Feature flag: set to True to enable AI image generation
     )
+    AUI_ENABLED: bool = False
     # For Google Cloud Speech/TTS (Unified with Gemini usually, but separate if using standard Google Cloud APIs)
     GOOGLE_APPLICATION_CREDENTIALS: str = ""
 

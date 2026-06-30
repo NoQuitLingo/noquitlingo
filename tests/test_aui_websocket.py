@@ -4,11 +4,15 @@ Test AUI WebSocket Endpoint
 Tests WebSocket transport layer for AUI streaming system.
 """
 
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from app.main import app
+from app.api.routers.aui import aui_websocket
 from app.services.core.auth import create_access_token
+
+app = FastAPI()
+app.include_router(aui_websocket.router)
 
 
 def _ws_token() -> str:
