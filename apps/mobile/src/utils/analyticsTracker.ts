@@ -65,6 +65,7 @@ export interface AnalyticsTrackerDebugSnapshot {
 
 const DEFAULT_FLUSH_MS = 5000;
 const DEFAULT_BATCH_SIZE = 10;
+const DEFAULT_AUTH_FAILURE_BACKOFF_MS = 60000;
 const MAX_DEBUG_EVENTS = 200;
 const MAX_DEBUG_FLUSHES = 100;
 const MAX_PERSISTED_QUEUE_EVENTS = 500;
@@ -212,15 +213,33 @@ const parseStoredQueue = (raw: string | null): AnalyticsQueueEvent[] => {
   }
 };
 
+const getHttpStatus = (error: unknown): number | null => {
+  if (!error || typeof error !== "object") {
+    return null;
+  }
+
+  const status = (error as { status?: unknown }).status;
+  return typeof status === "number" ? status : null;
+};
+
+const isAuthFailure = (error: unknown): boolean => {
+  const status = getHttpStatus(error);
+  return status === 401 || status === 403;
+};
+
 export function createAnalyticsTracker(options?: {
   flushIntervalMs?: number;
   maxBatchSize?: number;
+  authFailureBackoffMs?: number;
 }) {
   const flushIntervalMs = options?.flushIntervalMs ?? DEFAULT_FLUSH_MS;
   const maxBatchSize = options?.maxBatchSize ?? DEFAULT_BATCH_SIZE;
+  const authFailureBackoffMs =
+    options?.authFailureBackoffMs ?? DEFAULT_AUTH_FAILURE_BACKOFF_MS;
   let queue: AnalyticsQueueEvent[] = [];
   let isFlushing = false;
   let hasHydrated = false;
+  let flushPausedUntilMs = 0;
   const storageKeyPromise = resolveTrackerQueueStorageKey();
 
   const persistQueue = async () => {
@@ -266,6 +285,7 @@ export function createAnalyticsTracker(options?: {
 
   const flush = async (): Promise<void> => {
     await hydrationPromise;
+    if (Date.now() < flushPausedUntilMs) return;
     if (isFlushing || queue.length === 0) return;
     isFlushing = true;
     publishDebugSnapshot({ isFlushing: true, queueLength: queue.length });
@@ -282,15 +302,19 @@ export function createAnalyticsTracker(options?: {
         };
         try {
           await sendBatch(batch);
+          flushPausedUntilMs = 0;
           pushFlushHistoryEntry({
             ...flushEntry,
             finishedAt: new Date().toISOString(),
             success: true,
           });
-        } catch {
+        } catch (error) {
           queue = [...batch, ...queue];
           publishDebugSnapshot({ queueLength: queue.length });
           await persistQueue();
+          if (isAuthFailure(error)) {
+            flushPausedUntilMs = Date.now() + authFailureBackoffMs;
+          }
           pushFlushHistoryEntry({
             ...flushEntry,
             finishedAt: new Date().toISOString(),

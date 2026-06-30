@@ -1,6 +1,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor } from "@testing-library/react-native/pure";
+import { act, screen, waitFor } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
 
@@ -182,5 +182,45 @@ describe("SettingsScreen saved accounts", () => {
     });
 
     expect(screen.queryByText("No saved accounts on this device.")).toBeNull();
+  });
+
+  it("shows saved accounts without waiting for remote settings refreshes", async () => {
+    const wordbooks = deferred<{ items: unknown[] }>();
+    const activeWords = deferred<{ words: string[] }>();
+    const sources = deferred<{ items: unknown[] }>();
+
+    settingsMocks.getWordbooks.mockReturnValue(wordbooks.promise);
+    settingsMocks.getActiveWordbookWords.mockReturnValue(activeWords.promise);
+    settingsMocks.listSources.mockReturnValue(sources.promise);
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: "acct_1",
+      migratedLegacy: true,
+      accounts: [
+        {
+          id: "acct_1",
+          email: "reader@test.com",
+          backendBaseUrl: "http://127.0.0.1:8000",
+          status: "active",
+          createdAt: "2026-06-30T00:00:00.000Z",
+          lastUsedAt: "2026-06-30T00:00:00.000Z",
+        },
+      ],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<SettingsScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("reader@test.com")).toBeTruthy();
+    });
+
+    expect(screen.queryByText("Loading saved accounts...")).toBeNull();
+
+    await act(async () => {
+      wordbooks.resolve({ items: [] });
+      activeWords.resolve({ words: [] });
+      sources.resolve({ items: [] });
+    });
   });
 });

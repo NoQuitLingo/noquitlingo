@@ -9,6 +9,7 @@ import {
   TextInput,
   StyleSheet,
   ActivityIndicator,
+  InteractionManager,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
@@ -275,25 +276,37 @@ export default function SettingsScreen() {
   useEffect(() => {
     let cancelled = false;
 
-    void (async () => {
-      try {
-        await Promise.all([
-          refreshWordbooks(),
-          syncActiveWordbookWords(),
-          refreshPlaybackCacheInfo(false),
-          refreshDictionarySources(),
-        ]);
-        await refreshAccounts();
-      } catch (error) {
-        if (!cancelled) {
-          console.error("Failed to load wordbooks", error);
-          setWordbookMessage("Failed to load wordbooks.");
-        }
+    void refreshAccounts().catch((error) => {
+      if (!cancelled) {
+        console.error("Failed to load saved accounts", error);
       }
-    })();
+    });
+
+    void refreshWordbooks().catch((error) => {
+      if (!cancelled) {
+        console.error("Failed to load wordbooks", error);
+        setWordbookMessage("Failed to load wordbooks.");
+      }
+    });
+
+    void syncActiveWordbookWords().catch((error) => {
+      if (!cancelled) {
+        console.error("Failed to load active wordbook words", error);
+        setWordbookMessage("Failed to load wordbooks.");
+      }
+    });
+
+    void refreshDictionarySources();
+
+    const playbackCacheTask = InteractionManager.runAfterInteractions(() => {
+      if (!cancelled) {
+        void refreshPlaybackCacheInfo(false);
+      }
+    });
 
     return () => {
       cancelled = true;
+      playbackCacheTask.cancel();
     };
   }, []);
 
