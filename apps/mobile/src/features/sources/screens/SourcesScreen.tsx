@@ -42,7 +42,6 @@ import {
   formatModeLabel,
   formatShelfItemTime,
   getBookMonogram,
-  getBookTone,
   getCapabilityRank,
   getShelfIndexPresentation,
   isReadingIndexPending,
@@ -228,7 +227,6 @@ function SourceShelfDetail({
   onBack: () => void;
   onOpenItem: (item: SourceShelfItem, mode: string) => void;
 }) {
-  const tone = getBookTone(item.title);
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const generatedCoverKind = getGeneratedCoverKindForShelfItem(
     activeSourceType,
@@ -264,9 +262,7 @@ function SourceShelfDetail({
           style={[
             sourceDetailStyles.cover,
             {
-              backgroundColor: coverImageUrl
-                ? tone.cover
-                : colorTokens.surface.subtle,
+              backgroundColor: colorTokens.surface.subtle,
             },
           ]}
         >
@@ -279,6 +275,7 @@ function SourceShelfDetail({
               style={sourceDetailStyles.coverMedia}
               contentFit="cover"
               cachePolicy="memory-disk"
+              recyclingKey={coverImageUrl}
             />
           ) : (
             <GeneratedCover
@@ -288,7 +285,6 @@ function SourceShelfDetail({
               title={item.title}
             />
           )}
-          {coverImageUrl ? <View style={sourceDetailStyles.coverWash} /> : null}
         </View>
 
         <View style={sourceDetailStyles.heroText}>
@@ -409,10 +405,6 @@ const sourceDetailStyles = StyleSheet.create({
   coverMedia: {
     height: "100%",
     width: "100%",
-  },
-  coverWash: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.14),
   },
   emptyModeCard: {
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),

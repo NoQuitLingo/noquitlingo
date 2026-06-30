@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
+import { colorTokens } from "../../../styles/tokens";
 import {
   resetSourcesScreenShelfSession,
   SourcesScreen,
@@ -272,6 +273,31 @@ const localLibrary = {
   ],
 };
 
+const flattenStyle = (style: unknown): Record<string, unknown> => {
+  if (Array.isArray(style)) {
+    return Object.assign({}, ...style.map(flattenStyle));
+  }
+  if (style && typeof style === "object") {
+    return style as Record<string, unknown>;
+  }
+  return {};
+};
+
+type TestTreeNode = {
+  parent?: TestTreeNode | null;
+  props?: { style?: unknown };
+};
+
+const getNearestAncestorBackgroundColor = (node: TestTreeNode) => {
+  let current = node.parent;
+  while (current) {
+    const backgroundColor = flattenStyle(current.props?.style).backgroundColor;
+    if (backgroundColor) return backgroundColor;
+    current = current.parent;
+  }
+  return undefined;
+};
+
 describe("SourcesScreen local library", () => {
   beforeEach(() => {
     sourcesScreenMocks.back.mockReset();
@@ -365,6 +391,23 @@ describe("SourcesScreen local library", () => {
     );
     expect(sourcesScreenMocks.push).toHaveBeenCalledWith(
       "/player/audiobook/audio-one",
+    );
+  });
+
+  it("uses neutral placeholders for image-backed source covers", async () => {
+    await renderSourcesScreen();
+
+    const shelfCoverImage = screen.getAllByTestId("source-cover-image")[0];
+    expect(getNearestAncestorBackgroundColor(shelfCoverImage)).toBe(
+      colorTokens.surface.subtle,
+    );
+
+    fireEvent.press(screen.getByLabelText("Open Book One details"));
+
+    const coverImages = screen.getAllByTestId("source-cover-image");
+    const detailCoverImage = coverImages[coverImages.length - 1];
+    expect(getNearestAncestorBackgroundColor(detailCoverImage)).toBe(
+      colorTokens.surface.subtle,
     );
   });
 

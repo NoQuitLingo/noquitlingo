@@ -3,7 +3,6 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
-  StyleSheet,
   type StyleProp,
   Text,
   View,
@@ -24,7 +23,7 @@ import type {
 
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { colorTokens } from "../../../styles/tokens";
 import {
   GeneratedCover,
   type GeneratedCoverKind,
@@ -34,7 +33,6 @@ import {
 import {
   formatShelfItemTime,
   getBookMonogram,
-  getBookTone,
   getShelfIndexPresentation,
   type ShelfIndexPresentation,
 } from "./SourcesScreen.helpers";
@@ -192,7 +190,6 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
   item,
   onSelectItem,
 }: SourceShelfItemCardProps) {
-  const tone = getBookTone(item.title);
   const coverImageUrl = resolveSourceListCoverUrl(item);
   const generatedCoverKind = getGeneratedCoverKindForShelfItem(
     activeSourceType,
@@ -215,9 +212,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
             style={[
               styles.libraryItemCover,
               {
-                backgroundColor: coverImageUrl
-                  ? tone.cover
-                  : colorTokens.surface.subtle,
+                backgroundColor: colorTokens.surface.subtle,
               },
             ]}
           >
@@ -230,6 +225,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                 style={styles.coverMediaFill}
                 contentFit="cover"
                 cachePolicy="memory-disk"
+                recyclingKey={coverImageUrl}
               />
             ) : (
               <GeneratedCover
@@ -239,18 +235,6 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
                 title={item.title}
               />
             )}
-
-            {coverImageUrl ? (
-              <View
-                style={{
-                  ...StyleSheet.absoluteFillObject,
-                  backgroundColor: rgbaToken(
-                    colorTokens.action.primaryBgRgb,
-                    0.14,
-                  ),
-                }}
-              />
-            ) : null}
 
             {indexState ? (
               <View
