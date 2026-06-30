@@ -2,6 +2,90 @@
 
 For Android podcast Media3 queue, session, and ledger verification, use the focused [Mobile Podcast Android Media3 Automation Playbook](mobile-podcast-android-media3-automation.md) after the general CDP/ADB setup below.
 
+## 0. Tool Routing Policy
+
+Use an Argent-first workflow for interactive local debugging, but keep ADB/CDP/Maestro as required fallbacks and project-specific evidence collectors.
+
+Argent setup assumptions for Expo projects:
+
+- Node.js 18+ is available.
+- The `argent` CLI is installed globally and on `PATH`.
+- Android debugging requires Android SDK Platform Tools, especially `adb`, on `PATH`.
+- Expo is running through a development build or Expo Go with the development server alive.
+- The officially documented Expo support target is Android Emulator and iOS Simulator. Treat physical Android support as opportunistic if tool discovery exposes it, not as the default SOP.
+
+Argent is the preferred adapter when it can see the device and, for React Native-specific tools, the runtime is ready:
+
+- device/app lifecycle: `list-devices`, `boot-device`, `launch-app`, `restart-app`, `reinstall-app`, `open-url`
+- UI discovery and interaction: `describe`, `debugger-component-tree`, `native-describe-screen`, `gesture-tap`, `gesture-swipe`, `gesture-custom`, `keyboard`, `button`, `rotate`, `await-ui-element`, `run-sequence`
+- runtime context: `debugger-connect`, `debugger-status`, `debugger-evaluate`, `debugger-log-registry`, `debugger-reload-metro`, `debugger-inspect-element`
+- network context: `view-network-logs`, `view-network-request-details`; on iOS native-devtools sessions, `native-network-logs`
+- native UI context, primarily iOS native-devtools: `native-devtools-status`, `native-find-views`, `native-full-hierarchy`, `native-view-at-point`, `native-user-interactable-view-at-point`
+- visual evidence: `screenshot`, `screenshot-diff`
+- replayable local flows: `flow-start-recording`, `flow-add-step`, `flow-add-echo`, `flow-finish-recording`, `flow-read-prerequisite`, `flow-execute`
+- performance: `react-profiler-*`, `native-profiler-*`, `profiler-cpu-query`, `profiler-commit-query`, `profiler-stack-query`, `profiler-combined-report`, `profiler-load`
+
+Optional/out-of-scope Argent capabilities:
+
+- Argent Lens can stage visual variants with `propose-variant` / `await-user-selection`, but those tools require the `argent-lens` feature flag and are not part of the default debug path.
+- Vega/Fire TV uses `describe` plus `tv-remote`, not touch gestures. Use it only for Fire TV/VVD work.
+- Chromium/Electron support includes `boot-device` with `electronAppPath`, `chromium-tabs`, `chromium-cookies`, `chromium-storage`, `gesture-scroll`, and `gesture-drag`; this is useful for desktop/web debugging, not for native mobile RN screens.
+
+Keep the legacy path for cases Argent cannot cover or should not own:
+
+- Metro/backend reachability and `adb reverse`
+- Expo development-client deep links
+- React Native redbox before the JS runtime is ready
+- exact bundle download, generated-code inspection, and local `hermesc` compilation
+- Android native evidence: `logcat`, `dumpsys`, `run-as`, Media3 services, media sessions, and playback ledgers
+- deterministic CI/nightly flows through Maestro
+- redacted artifact reports from `apps/mobile/scripts/mobile-cdp-collect.mjs`
+
+### Platform Routing
+
+| Environment | Primary path | Fallback path | Notes |
+| --- | --- | --- | --- |
+| Windows local, Argent `list-devices` works | Argent for device/UI/runtime; ADB/CDP for project probes | ADB/CDP/Maestro | Prefer Argent for interaction. Keep bundle and native probes in the legacy path. |
+| Windows local, Argent cannot find Android SDK Platform Tools | ADB for device boot, launch, UI XML, and native logs; Argent Metro debugger after RN CDP target exists | Pure ADB/CDP | This is the current known failure mode. Fix Argent MCP `PATH` so `adb` and `argent` are visible, then restart the editor; do not block an active debug session on that setup work. |
+| Linux local desktop, Argent `list-devices` works | Argent for device/UI/runtime; ADB/CDP for project probes | ADB/CDP/Maestro | Use Argent first. Linux should still run the same preflight checks because SDK path, emulator acceleration, and display/session setup vary by machine. |
+| Linux local desktop, Argent cannot discover Android | ADB for device boot, launch, UI XML, and native logs; Metro CDP for runtime data | Pure ADB/CDP | Treat this the same as the current Windows failure mode. Check `adb`/`argent` on `PATH`, emulator availability, and desktop session/display setup outside the active debug path. |
+| Linux headless CI or no Argent device discovery | Maestro + ADB/CDP | ADB/CDP only | Do not make CI depend on Argent MCP availability. Maestro remains the deterministic mobile smoke/regression layer. |
+| macOS local iOS simulator | Argent for simulator/app/UI/runtime/native-devtools/profiling | Expo CLI, Xcode tools, RN CDP | There is no ADB path for iOS. Use Argent when available; use Xcode/Expo tooling for build/install failures. |
+| Runtime not ready / redbox before RN commit | ADB/UIAutomator + bundle URL extraction + local `hermesc` | logcat + Metro bundle fetch | Argent RN debugger tools require a reachable runtime. Do not wait for component-tree data before classifying this failure. |
+| Runtime ready and UI issue/perf issue | Argent debugger/component tree/profilers | legacy CDP collector and logcat | Argent provides richer React context; keep JSON artifacts when a report needs to be shared or archived. |
+
+### Automated Debug Shape
+
+A robust agent/debugger should run these phases in order:
+
+1. Preflight: device visible, Metro `8081`, backend `8000`, app process, and `adb reverse` state.
+2. Launch or reload: prefer Argent app/reload tools when available. Let Argent launch or relaunch the app when possible so it can see native modals and system dialogs. Otherwise use the Expo development-client deep link below.
+3. Failure classifier:
+   - no Metro/backend: fix connectivity first.
+   - native crash: inspect `AndroidRuntime` from logcat.
+   - redbox/runtime-not-ready: parse the redbox text, download the exact `sourceURL` bundle, run local `hermesc`, and inspect generated code around the reported line/column.
+   - runtime-ready: connect Argent debugger and collect status, component tree, source inspection, log registry, JS evaluation results, and network logs/details.
+4. Scenario evidence: prefer Argent UI discovery and normalized coordinates for local exploration; prefer saved Argent flows for repeated local interactions; prefer Maestro for repeatable CI/nightly regression flows.
+5. Visual evidence: when the assertion is pixel-visible and a stable baseline exists, capture full-resolution baseline/current screenshots and use `screenshot-diff`; otherwise combine screenshot inspection with `describe`/component tree evidence.
+6. Performance evidence: prefer Argent React/native dual profiling. React component tree and React profiling require the JavaScript debugging connection, so Metro must stay running. Native profiling needs a development build; in Expo Go it profiles the Expo Go host app rather than this app. For repeated before/after profiles, record an Argent flow before the first run and replay it for each measurement. After both React and native profiling run, analyze both and generate `profiler-combined-report`; use query tools and `profiler-load` for drill-down or before/after comparison.
+7. Keep Android native/project evidence: `dumpsys gfxinfo`, `dumpsys meminfo`, `logcat`, Media3 services/sessions, and playback ledger probes remain project-specific evidence outside Argent's RN debugger layer.
+8. Artifact hygiene: redact tokens, cookies, auth headers, and token query params before storing or sharing debug reports.
+
+### Command Ownership
+
+Use these ownership rules when turning the workflow into scripts or agent automation:
+
+- Argent owns interactive discovery after it can see the target: coordinates, screenshots, RN component tree, source inspection, UI waits, React profiler, and native profiler.
+- ADB owns low-level Android state: `adb devices`, `adb reverse`, `am start`, `logcat`, `uiautomator`, `dumpsys`, `run-as`, and Media3 native state.
+- Metro CDP owns raw runtime artifacts: `/json/list`, console/log/network events, response body previews, `performance.getEntries()`, heap usage, and heap snapshots.
+- Maestro owns repeatable regression flows and CI smoke coverage.
+- Local bundle tooling owns runtime-not-ready failures: fetch the redbox `sourceURL`, save the bundle, run `hermesc`, and inspect generated modules around the reported location.
+- Argent flows own repeatable local interaction sequences for manual debugging, profiling comparison, and visual checks. They do not replace Maestro's CI regression contract.
+- Argent native-devtools owns app-scoped native hierarchy and native network inspection when injected and connected; ADB remains the fallback and the Android-native authority.
+- Argent Lens is a human-in-the-loop design variant tool only when the feature flag is enabled. Do not make automated debug or CI depend on it.
+
+Do not hide fallback evidence behind Argent wrappers. If Argent cannot discover a device, continue with ADB/CDP and record that Argent device discovery failed. If only Argent device discovery fails but Metro has a React Native CDP target, Argent debugger tools may still be useful after the app runtime is ready.
+
 ## 1. Check Device And Services
 
 ```powershell
