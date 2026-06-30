@@ -64,6 +64,18 @@ Current Phase 1 status after the stabilization work:
 | `@lumoralingo/store` | None | No scripts to enforce in Phase 1. |
 | `@lumoralingo/ui-tokens` | None | No test/typecheck scripts; `lint` is design-token specific. |
 
+## Current E2E Status
+
+| Platform | Tool | Location | Current Coverage | Gate Status |
+| --- | --- | --- | --- | --- |
+| Web SPA | Playwright | `apps/web/e2e/` | Browser boot, auth shell, reading entry, learning-context probe, and critical mocked flows across auth, source library, Sentence Study, podcast, weak points, settings, voice practice, audiobook, PDF, comic, and review. | Required in `.github/workflows/frontend-mobile-tests.yml` through `pnpm --filter @lumoralingo/web test:e2e`. |
+| Mobile native | Maestro | `apps/mobile/maestro/` | Development/native app launch for `com.lumoralingo.practice`; state-independent auth/add-account and reading route smoke; clear-state anonymous registration shell and route guard across index/detail/player deep links; signed-in auth-route and logout guard coverage; authenticated Settings/Review Queue/Podcast/Voice plus Sources/Reading/Audiobook/Visual Reading/Stats shell coverage, bottom-tab navigation coverage, authenticated dictionary lookup coverage, unified player route shell coverage, fixture-free Podcast/Settings interactions, Dictionary/Sentence Study/Weak Points/Voice Lab learning shells, Review/Analytics/OPML diagnostics shells, expanded Settings section coverage, Stats granularity/debug-link coverage, seeded Sources shelf/detail Study Modes coverage, seeded real Reading/Visual Reading/Audiobook content flow, and seeded Sentence Study detail coverage. | Manual/nightly only; default local smoke is `pnpm --filter @lumoralingo/mobile test:e2e`, while backend-dependent emulator flows use `test:e2e:authenticated*`; seeded real-content coverage also requires `scripts/seed_mobile_e2e_content.py` and `scripts/rebuild_content_index.py`; not a PR gate. |
+| Desktop shell | Electron runtime scripts | `apps/desktop/` | Desktop shell, preload, IPC, sidecar, window boot, and security-boundary coverage that browser Playwright cannot exercise. | Separate desktop workflow/script through `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e`. |
+
+Do not treat these E2E layers as interchangeable. Web Playwright uses explicit mocked backend routes and protects high-value browser workflows. Mobile Maestro is the only layer that launches the native runtime; its default smoke remains state-independent, while authenticated flows require a clearable emulator/CI device, Metro, backend port reverse, and the dev test account. Real-content mobile E2E should run against an isolated `CONTENT_ROOT`, then seed deterministic files and rebuild the content index before launching Maestro. Desktop E2E remains separate because Electron preload and sidecar behavior are outside the Web SPA process.
+
+Seeded content can appear with different labels on different surfaces. Reading routes usually show EPUB metadata titles, while Sources shelf cards can show file-derived names such as `mobile-e2e-reading`. Maestro assertions should match the surface being tested instead of assuming one canonical title everywhere.
+
 ## Mobile RNTL Behavior Tests
 
 Mobile behavior and contract tests now use two required runners. Formal Jest/RNTL owns migrated user-facing React Native UI and route behavior through `pnpm --filter @lumoralingo/mobile run test:jest`. Vitest remains required through `pnpm --filter @lumoralingo/mobile test` for pure logic, scripts, style/route guardrails, and explicitly retained adapter-contract tests. The `test:jest` command runs only `apps/mobile/src/**/*.jest.test.{ts,tsx}` and must not include `apps/mobile/jest-spike/*` tests.
@@ -129,6 +141,17 @@ pnpm --filter @lumoralingo/mobile lint
 pnpm --filter @lumoralingo/mobile test:e2e
 pnpm --filter @lumoralingo/mobile test:e2e:smoke
 pnpm --filter @lumoralingo/mobile test:e2e:reading
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-diagnostics
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-learning
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-player
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-settings
+uv run python scripts/seed_mobile_e2e_content.py --content-root <isolated-content-root> --force
+uv run python scripts/rebuild_content_index.py --scope all
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-content
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-learning
+pnpm --filter @lumoralingo/mobile test:e2e:anonymous-regression
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-regression
+pnpm --filter @lumoralingo/mobile test:e2e:seeded-regression
 ```
 
 Run `pnpm --filter @lumoralingo/web exec playwright install chromium` before the first local Playwright run if the browser is missing. Maestro is installed outside pnpm and is documented in `apps/mobile/maestro/README.md`.
@@ -210,7 +233,59 @@ Maestro smoke tests live in `apps/mobile/maestro/`. Phase 1 uses a short launch 
 
 Mobile route smoke tests live outside `apps/mobile/app/`, for example `apps/mobile/src/navigation/routeFiles.test.ts`. They should verify representative route helper outputs and backend route mappings have matching Expo Router files such as dynamic reading, podcast, player, comic, and review routes. Do not mount `apps/mobile/app/_layout.tsx` or the full Expo Router tree for this contract; full app boot belongs in Maestro once a native runtime is available.
 
-Before running Maestro locally or in a nightly job, install a dev-client/native build, start Metro with `pnpm --filter @lumoralingo/mobile start`, connect an emulator/device, and ensure Android can reach Metro with `adb reverse tcp:8081 tcp:8081`. The package `test:e2e*` scripts include the Android reverse command, so use direct `maestro test ...` commands on iOS-only machines. The scripts do not start Metro or install the app.
+Before running Maestro locally or in a nightly job, install a dev-client/native build, start Metro with `pnpm --filter @lumoralingo/mobile start`, connect an emulator/device, and ensure Android can reach Metro with `adb reverse tcp:8081 tcp:8081`. The package `test:e2e*` scripts include Android device preparation plus the reverse command, so use direct `maestro test ...` commands on iOS-only machines. The scripts do not start Metro or install the app.
+
+Use the Maestro regression bundles by dependency boundary. `test:e2e:anonymous-regression` stays backend-free, `test:e2e:authenticated-regression` requires backend/dev-account access but no seeded content, and `test:e2e:seeded-regression` is reserved for isolated seeded `CONTENT_ROOT` runs. Do not mix seeded real-content flows into the normal authenticated bundle, or a non-seeded nightly will fail for environment setup rather than product behavior.
+
+When adding a Maestro flow, add both its focused package script and its regression-bundle membership in the same change. The bundle membership should match the flow's environment dependency, not its product area: backend-free, backend-authenticated, or seeded real-content.
+
+Every Android package `test:e2e*` script should start with `pnpm run -s maestro:prepare-device`. That shared preparation disables the emulator stylus handwriting surface before Maestro text entry; authenticated flows rely on it for stable login input.
+
+Prefer one `maestro test` invocation with multiple flow files for regression bundles. Repeatedly starting Maestro for every flow in a long Android bundle can make the driver time out during later text input, while a single invocation keeps the run closer to Maestro's intended multi-flow mode.
+
+Run Maestro flows sequentially on a shared emulator. Parallel sessions against one device can make the Maestro driver lose its gRPC channel or compete over `clearState`, input focus, and debug-log files. Treat `UNAVAILABLE` / `tcp:7001 closed` during overlapping runs as an environment collision first, then rerun the same flow alone before investigating product behavior.
+
+If a long regression bundle fails with Maestro Android driver `DEADLINE_EXCEEDED` during `inputText`, rerun the failed flow alone before changing selectors. A passing isolated rerun indicates device/driver instability rather than a product regression.
+
+State-independent launch smokes should launch the native app before opening the Expo dev-client deep link. When a previous run leaves Android on the launcher, `openLink` can report success while the product app never comes foreground; a preceding `launchApp` makes the foreground target deterministic without clearing app state. After the dev-client link, assert a stable product route reached through an app deep link rather than only waiting for the default post-launch screen, because Android can intermittently sit on a blank dev-client surface while route deep links still work.
+
+For Maestro assertions, prefer stable screen titles, section headings, tabs, buttons, and short control labels. React Native TextInput placeholders and long wrapped helper copy can be present visually while not matching Maestro's visible-text selector reliably, so they should not be the only proof that a route loaded.
+
+For repeated text-entry flows, prefer durable `testID` selectors over placeholder text. Authenticated Maestro flows should open `lumoralingo://auth/add-account?maestroLogin=dev-admin`, wait for the prefilled `admin@test.com`, and tap `login-submit-button`; the prefill must stay gated on the dev runtime and still submit the real backend login request. Keep `login-email-input` and `login-password-input` on the mobile login inputs for manual and non-prefill coverage, but do not make regression bundles type the dev-account credentials through `inputText`, because long Android bundles can hang on soft-keyboard entry or drop the driver connection.
+
+Authenticated clear-state flows should route to the login deep link directly after the Expo dev-client link and optional prompt taps. Do not require the default post-launch screen to appear first; Android can intermittently sit on a blank dev-client transition surface even though product deep links are already usable. Send the login deep link again after optional `Continue`/`Wait`/`Close` taps so a late Expo development menu does not consume the first route.
+
+For scroll assertions, target the final control or label the test needs, not merely a nearby section heading. A tall card can expose the heading while leaving the action below the viewport, which makes a subsequent visible-text assertion fail even though the route loaded correctly.
+
+React Native `ScrollView` can keep offscreen settings rows in the Maestro hierarchy. In long settings sections, `scrollUntilVisible` may match an offscreen heading without moving the viewport far enough; add explicit `swipe` steps through tall lists and assert the final row/control that must be visible.
+
+For seeded Reading detail flows, use the visible `BACK|Back` reader control instead of a raw hardware `back` command before asserting the Reading list again. The reader can keep focus and scroll state inside the detail surface, causing a list-title assertion to run from the sentence viewport.
+
+For bottom-tab navigation smokes, tap the visible tab labels and assert the destination page's stable title or short empty/loading state. Do not assert Home dashboard counts, random preview order, or long backend-derived descriptions in a navigation flow; keep richer content assertions in seeded real-content flows.
+
+For unified player route smokes in the normal authenticated bundle, assert the route shell and deterministic empty/error states rather than playback. Synthetic podcast IDs can verify the player layout without episode data; missing audiobook IDs can verify the signed-in error path. Do not tap Play/Pause or assert seeded audiobook content unless the flow owns the media fixture and reset semantics.
+
+For dictionary lookup smokes, assert the searched word, source labels, and structural labels rather than exact definition or translation prose. Dictionary artifacts can be regenerated independently from the mobile app, so precise lexical text is too brittle for a native routing/regression smoke. Standalone dictionary lookup should pass no sentence context and therefore must not rely on AI explanation or image generation provider output.
+
+Android emulator images can show a system handwriting/stylus onboarding sheet or floating toolbar when a `TextInput` receives focus. That system surface can intercept Maestro `inputText` or make it hang after partial text entry. Keep package scripts on `maestro:prepare-device`, and for additional text-entry surfaces optionally close the system `Cancel` action and refocus the intended input before typing.
+
+Regular auth routes such as `/auth/register` are anonymous-only. Signed-in state redirects them to Home, while `/auth/add-account` remains available for multi-account login. Keep register-page Maestro coverage in a clear-state flow rather than the default state-independent local smoke bundle.
+
+Signed-in auth-route coverage should exercise both sides of that boundary: ordinary `/auth/login` and `/auth/register` redirect out of the auth stack, while `/auth/login?mode=add-account` and `/auth/add-account` stay on the add-account shell. Keep this in an authenticated backend-dependent flow because anonymous registration coverage and signed-in multi-account coverage require opposite app states.
+
+When a root layout auth guard depends on query params from a child deep link, use global search params rather than layout-local params. Local params can miss values such as `mode=add-account` during `lumoralingo://auth/login?mode=add-account`, causing the runtime guard to behave differently from route-helper unit tests.
+
+Root-layout auth redirects should deduplicate identical redirect requests before calling `router.replace`. A guard may re-render several times while auth, fonts, query params, and Expo Router segments settle; repeating the same replace can surface as React's `Maximum update depth exceeded` even when the redirect target is correct. Include the source segments and query mode in the dedupe key so a new protected deep link can still redirect to the same login target.
+
+Logout smoke should assert only the local session lifecycle: Settings exposes `Log out`, tapping it returns to the auth shell, and no backend account mutation is attempted. Keep server-side account deletion or saved-account removal out of repeatable Maestro unless the flow owns a disposable account fixture.
+
+Stats Maestro coverage should prefer deterministic in-app controls such as Day/Week/Month and the Algo/Curve/Events debug links. Avoid asserting exact metric values or opening Export Learning Trends in repeatable smoke flows; metric values depend on account history, and export/share sheets are native OS surfaces rather than product UI.
+
+Clear-state dev-client starts may briefly raise Android's app-not-responding dialog while the auth shell is already rendered behind it. Clear-state flows should include an optional `Wait` tap after launch prompts before asserting the first product screen.
+
+Anonymous guard coverage should include representative dynamic detail/player routes with synthetic IDs, such as Reading detail, Sentence Study detail, podcast feed/player, unified podcast/audiobook player, comic, and PDF. Those checks should still assert only the auth-screen redirect; they do not need seeded content because unauthenticated users should never reach the data-loading part of those routes.
+
+Do not make repeatable Maestro flows depend on persisting learning mutations unless the test owns reset fixtures for that user. For Sentence Study, opening the seeded detail and optional start surface is stable; tapping `Clear` / `Unclear` records backend progress and can change future run state. A shared dev account may already show the completed-session view for seeded content, which should be treated as valid detail-load evidence unless the flow owns a backend progress reset.
 
 ## Fixture And Mock Policy
 

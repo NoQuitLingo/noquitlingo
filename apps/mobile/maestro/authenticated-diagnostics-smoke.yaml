@@ -1,0 +1,82 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "admin@test.com"
+    timeout: 10000
+- tapOn:
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible: "Settings|Home|Review|Sources"
+    timeout: 30000
+
+- openLink: "lumoralingo://performance/debug"
+- extendedWaitUntil:
+    visible: "Review Debug|Raw Output|Failed to load debug data"
+    timeout: 30000
+
+- openLink: "lumoralingo://performance/memory-debug"
+- extendedWaitUntil:
+    visible: "Memory Curve Debug|Raw Output|Failed to load memory debug"
+    timeout: 30000
+
+- openLink: "lumoralingo://performance/analytics-debug"
+- extendedWaitUntil:
+    visible: "Analytics Debug|Tracker State|Sample|Flush|Clear"
+    timeout: 30000
+- assertVisible:
+    text: "Analytics Debug"
+- assertVisible:
+    text: "Tracker State"
+- assertVisible:
+    text: "Sample"
+- assertVisible:
+    text: "Flush"
+- assertVisible:
+    text: "Clear"
+- scrollUntilVisible:
+    element:
+      text: "Server Events"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    text: "Apply|No server events found|Total"
+
+- openLink: "lumoralingo://podcast/opml"
+- extendedWaitUntil:
+    visible: "OPML Import/Export|Import OPML|Export OPML"
+    timeout: 30000
+- assertVisible:
+    text: "Import OPML"
+- scrollUntilVisible:
+    element:
+      text: "Export OPML"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    text: "Generate Export"

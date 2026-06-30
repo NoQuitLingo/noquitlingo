@@ -1,0 +1,85 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "admin@test.com"
+    timeout: 10000
+- tapOn:
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible: "Settings|Home|Review|Sources"
+    timeout: 30000
+
+- openLink: "lumoralingo://sources"
+- extendedWaitUntil:
+    visible: "Sources|Local Library|Books|Comics|Audio|Mobile E2E Reading"
+    timeout: 30000
+- tapOn:
+    text: "Books"
+- scrollUntilVisible:
+    element:
+      text: "mobile-e2e-reading"
+    direction: UP
+    timeout: 30000
+- tapOn:
+    text: "mobile-e2e-reading"
+- extendedWaitUntil:
+    visible: "Study Modes|Back to Library|mobile-e2e-reading|Reading|Sentence Study"
+    timeout: 30000
+- assertVisible:
+    text: "Study Modes"
+- assertVisible:
+    text: "Reading"
+- assertVisible:
+    text: "Sentence Study"
+- assertVisible:
+    text: "Select to start"
+- tapOn:
+    text: "Back to Library"
+
+- extendedWaitUntil:
+    visible: "Sources|Books|Comics|Audio"
+    timeout: 30000
+- tapOn:
+    text: "Audio"
+- extendedWaitUntil:
+    visible: "Mobile E2E Audiobook|Audiobook|Audio"
+    timeout: 30000
+- tapOn:
+    text: "Mobile E2E Audiobook"
+- extendedWaitUntil:
+    visible: "Study Modes|Back to Library|Mobile E2E Audiobook|Casual|Timeline"
+    timeout: 30000
+- assertVisible:
+    text: "Study Modes"
+- assertVisible:
+    text: "Casual"
+- assertVisible:
+    text: "Timeline"
+- assertVisible:
+    text: "Select to start"

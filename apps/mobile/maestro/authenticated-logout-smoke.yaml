@@ -1,0 +1,50 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "admin@test.com"
+    timeout: 10000
+- tapOn:
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible: "Home|Sources|Review|Stats|Settings"
+    timeout: 30000
+
+- openLink: "lumoralingo://settings"
+- extendedWaitUntil:
+    visible: "Settings|Account|Log out|Add account"
+    timeout: 30000
+- tapOn:
+    text: "Log out"
+- extendedWaitUntil:
+    visible: "Welcome Back|Sign In|Connection Settings"
+    timeout: 30000
+- assertVisible:
+    text: "Welcome Back"
+- assertVisible:
+    text: "Sign In"

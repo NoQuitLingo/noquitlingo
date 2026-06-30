@@ -1,6 +1,6 @@
 appId: com.lumoralingo.practice
 ---
-- clearState
+- launchApp
 - openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
 - tapOn:
     text: "Continue"
@@ -8,8 +8,15 @@ appId: com.lumoralingo.practice
 - tapOn:
     text: "Close"
     optional: true
-- assertVisible:
-    text: "Welcome Back|Sign In|Sources|Review|Stats"
+- tapOn:
+    text: "http://127.0.0.1:8081"
+    optional: true
+- tapOn:
+    text: "http://10.0.2.2:8081"
+    optional: true
+- extendedWaitUntil:
+    visible: "Welcome Back|Sign In|Connection Settings|Sources|Review|Stats"
+    timeout: 30000
 - openLink: "lumoralingo://reading"
 - assertVisible:
     text: "Reading|No reading chapters available|Welcome Back|Sign In"

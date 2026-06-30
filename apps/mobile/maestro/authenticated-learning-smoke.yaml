@@ -1,0 +1,125 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "admin@test.com"
+    timeout: 10000
+- tapOn:
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible: "Settings|Home|Review|Sources"
+    timeout: 30000
+
+- openLink: "lumoralingo://dictionary"
+- extendedWaitUntil:
+    visible: "Dictionary|Type a word"
+    timeout: 30000
+- assertVisible:
+    text: "Dictionary"
+
+- openLink: "lumoralingo://sentence-study"
+- extendedWaitUntil:
+    visible: "Sentence Study|Select Book|No study articles available|Mobile E2E Reading Fixture"
+    timeout: 30000
+- assertVisible:
+    text: "Sentence Study|Select Book|No study articles available|Mobile E2E Reading Fixture"
+
+- openLink: "lumoralingo://weak-points"
+- extendedWaitUntil:
+    visible: "Weak Points|Search weak points|Failed to load weak points"
+    timeout: 30000
+- assertVisible:
+    text: "Weak Points"
+- assertVisible:
+    text: "all"
+- tapOn:
+    text: "word"
+- assertVisible:
+    text: "word"
+- tapOn:
+    text: "phrase"
+- assertVisible:
+    text: "phrase"
+- tapOn:
+    text: "Most Seen"
+- assertVisible:
+    text: "Most Seen"
+- tapOn:
+    text: "Difficulty"
+- assertVisible:
+    text: "Difficulty"
+
+- openLink: "lumoralingo://voice"
+- extendedWaitUntil:
+    visible: "NEURAL LINK|Practice Mode|Scenario|Reading-Linked|CONNECT"
+    timeout: 30000
+- assertVisible:
+    text: "Practice Mode"
+- assertVisible:
+    text: "Scenario"
+- assertVisible:
+    text: "CONNECT"
+- tapOn:
+    text: "Reading-Linked"
+- extendedWaitUntil:
+    visible: "Reading Source|Loading recent reading sources|No recent reading source yet|Mobile E2E Reading Fixture|Open Reading|START READING MODE"
+    timeout: 30000
+- tapOn:
+    text: "Scenario"
+- assertVisible:
+    text: "Target Tense"
+
+- openLink: "lumoralingo://voice-lab"
+- extendedWaitUntil:
+    visible: "Voice Lab|Provider|Provider Diagnostics|TTS Check"
+    timeout: 30000
+- assertVisible:
+    text: "Voice Lab"
+- assertVisible:
+    text: "Provider"
+- assertVisible:
+    text: "TTS Check"
+- scrollUntilVisible:
+    element:
+      text: "STT Check"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    text: "Start Recording"
+- scrollUntilVisible:
+    element:
+      text: "Connect Probe"
+    direction: DOWN
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Run LLM Test"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    text: "Run LLM Test"

@@ -1,0 +1,65 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "admin@test.com"
+    timeout: 10000
+- tapOn:
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible: "Settings|Home|Review|Sources"
+    timeout: 30000
+
+- openLink: "lumoralingo://player/podcast/mobile-e2e-episode"
+- extendedWaitUntil:
+    visible: "Podcast"
+    timeout: 30000
+- assertVisible:
+    text: "Podcast"
+- assertVisible:
+    text: "Intensive Listening"
+- assertVisible:
+    text: "Focus"
+- assertVisible:
+    text: "Listen first, read later"
+- tapOn:
+    text: "Intensive"
+- extendedWaitUntil:
+    visible: "Transcript|No transcript segments available"
+    timeout: 10000
+- assertVisible:
+    text: "Transcript"
+- assertVisible:
+    text: "No transcript segments available"
+
+- openLink: "lumoralingo://player/audiobook/mobile-e2e-missing-audiobook"
+- extendedWaitUntil:
+    visible: "Failed to load player|Audiobook|No transcript segments available"
+    timeout: 30000
+- assertVisible:
+    text: "Failed to load player|Audiobook"

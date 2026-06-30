@@ -1,12 +1,23 @@
 appId: com.lumoralingo.practice
 ---
-- clearState
+- launchApp
 - openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
 - tapOn:
     text: "Continue"
     optional: true
 - tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
     text: "Close"
     optional: true
-- assertVisible:
-    text: "Welcome Back|Sign In|Sources|Review|Stats"
+- tapOn:
+    text: "http://127.0.0.1:8081"
+    optional: true
+- tapOn:
+    text: "http://10.0.2.2:8081"
+    optional: true
+- openLink: "lumoralingo://auth/add-account"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000

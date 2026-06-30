@@ -6,6 +6,7 @@ import {
 } from "./routes";
 import {
   getMobileAuthGuardRedirect,
+  getMobileAuthGuardRedirectRequestKey,
   getMobileLoginSuccessRedirect,
 } from "./authGuard";
 
@@ -120,5 +121,29 @@ describe("mobile auth guard under Jest", () => {
       mobileRoutes.tabSettings(),
     );
     expect(getMobileLoginSuccessRedirect({ mode: undefined })).toBeNull();
+  });
+
+  it("deduplicates repeated redirect requests without collapsing distinct source routes", () => {
+    const redirectTarget = mobileRoutes.authLogin();
+    const firstRequest = getMobileAuthGuardRedirectRequestKey({
+      hasUser: false,
+      segments: ["reading", "one"],
+      redirectTarget,
+    });
+
+    expect(
+      getMobileAuthGuardRedirectRequestKey({
+        hasUser: false,
+        segments: ["reading", "one"],
+        redirectTarget,
+      }),
+    ).toBe(firstRequest);
+    expect(
+      getMobileAuthGuardRedirectRequestKey({
+        hasUser: false,
+        segments: ["study", "one"],
+        redirectTarget,
+      }),
+    ).not.toBe(firstRequest);
   });
 });

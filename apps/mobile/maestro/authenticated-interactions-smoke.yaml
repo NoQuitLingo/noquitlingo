@@ -1,0 +1,80 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "admin@test.com"
+    timeout: 10000
+- tapOn:
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible: "Settings|Home|Review|Sources"
+    timeout: 30000
+
+- openLink: "lumoralingo://podcast"
+- extendedWaitUntil:
+    visible: "Podcast|Library|Search|Find Podcasts"
+    timeout: 30000
+- tapOn:
+    text: "Search"
+- extendedWaitUntil:
+    visible: "Search podcasts|Find Podcasts|Search"
+    timeout: 30000
+- tapOn:
+    text: "Downloads"
+- extendedWaitUntil:
+    visible: "Downloads|No downloaded episodes"
+    timeout: 30000
+- tapOn:
+    text: "Favorites"
+- extendedWaitUntil:
+    visible: "Favorites|No favorite episodes|No favorite episodes yet"
+    timeout: 30000
+- openLink: "lumoralingo://podcast?tab=playlists"
+- extendedWaitUntil:
+    visible: "Playlists|Create|New|No playlists|No playlists yet"
+    timeout: 30000
+
+- openLink: "lumoralingo://review-queue"
+- extendedWaitUntil:
+    visible: "Loading Queue|Review Queue|No review items right now|All caught up|Start random review|Refresh"
+    timeout: 30000
+
+- openLink: "lumoralingo://settings"
+- extendedWaitUntil:
+    visible: "Settings|Account|Add account"
+    timeout: 30000
+- tapOn:
+    text: "Add account"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- back
+- openLink: "lumoralingo://settings"
+- extendedWaitUntil:
+    visible: "Settings|Account|Add account"
+    timeout: 30000

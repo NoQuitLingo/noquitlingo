@@ -1,12 +1,16 @@
 import argparse
 import asyncio
 import json
+import sys
+from pathlib import Path
 from typing import Sequence
 
-from app.services.content.index.content_index_service import (
-    content_index_coordinator,
-    expand_content_index_scope,
-)
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
+from app.services.content.index.content_index_service import refresh_content_index  # noqa: E402
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -28,27 +32,23 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 async def run(args: argparse.Namespace) -> int:
-    scopes = expand_content_index_scope(args.scope)
-    results: dict[str, dict] = {}
-    failures: dict[str, str] = {}
-
-    for scope in scopes:
-        try:
-            results[scope] = await content_index_coordinator.run_now(
-                scope,
-                reason="manual-script",
-            )
-        except Exception as exc:
-            failures[scope] = str(exc)
-
-    payload = {
-        "schema_version": "1.0",
-        "scope": args.scope,
-        "scopes": scopes,
-        "wait": True,
-        "results": results,
-        "failures": failures,
-    }
+    try:
+        payload = await refresh_content_index(
+            scope=args.scope,
+            wait=True,
+            reason="manual-script",
+        )
+        failures: dict[str, str] = {}
+    except Exception as exc:
+        payload = {
+            "schema_version": "1.0",
+            "scope": args.scope,
+            "scopes": [],
+            "wait": True,
+            "results": {},
+            "failures": {args.scope: str(exc)},
+        }
+        failures = payload["failures"]
     print(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True))
     return 1 if failures else 0
 

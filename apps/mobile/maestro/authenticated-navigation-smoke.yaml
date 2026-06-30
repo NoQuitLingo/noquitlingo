@@ -1,0 +1,82 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "admin@test.com"
+    timeout: 10000
+- tapOn:
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible: "Home|Sources|Review|Stats|Settings"
+    timeout: 30000
+
+- tapOn:
+    text: "Home"
+- extendedWaitUntil:
+    visible: "Continue Learning|Start your first 5-minute session|Reading Sources|Podcast Sources|Audiobook Sources|Visual Reading|Sources unavailable"
+    timeout: 30000
+- assertVisible:
+    text: "Home"
+- assertVisible:
+    text: "Sources"
+- assertVisible:
+    text: "Review"
+- assertVisible:
+    text: "Stats"
+- assertVisible:
+    text: "Settings"
+
+- tapOn:
+    text: "Sources"
+- extendedWaitUntil:
+    visible: "Sources|Local Library|Loading sources|Refresh shelf|No local library sources"
+    timeout: 30000
+
+- tapOn:
+    text: "Review"
+- extendedWaitUntil:
+    visible: "Sentence|Article|Podcast|All caught up|Loading queues"
+    timeout: 30000
+
+- tapOn:
+    text: "Stats"
+- extendedWaitUntil:
+    visible: "Stats|ANALYZING METRICS|Day|Week|Month|Year|Total Time|Learning Trends"
+    timeout: 30000
+
+- tapOn:
+    text: "Settings"
+- extendedWaitUntil:
+    visible: "Settings|Account|Log out|Add account"
+    timeout: 30000
+
+- tapOn:
+    text: "Home"
+- extendedWaitUntil:
+    visible: "Continue Learning|Start your first 5-minute session|Reading Sources|Podcast Sources|Audiobook Sources|Visual Reading|Sources unavailable"
+    timeout: 30000

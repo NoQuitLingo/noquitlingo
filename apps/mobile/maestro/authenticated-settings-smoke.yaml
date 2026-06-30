@@ -1,0 +1,112 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "admin@test.com"
+    timeout: 10000
+- tapOn:
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible: "Settings|Home|Review|Sources"
+    timeout: 30000
+
+- openLink: "lumoralingo://settings"
+- extendedWaitUntil:
+    visible: "Settings|Account|Log out|Add account"
+    timeout: 30000
+- assertVisible:
+    text: "Account"
+- assertVisible:
+    text: "Saved accounts|Active account|No saved accounts"
+
+- scrollUntilVisible:
+    element:
+      text: "Preferences"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    text: "Auto-Pronounce"
+- assertVisible:
+    text: "TTS Speed"
+- assertVisible:
+    text: "Daily Reminder"
+
+- scrollUntilVisible:
+    element:
+      text: "Learning & Intensive Player"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    text: "Auto Add Lookup to Review"
+- assertVisible:
+    text: "Marker Prefetch Explanation"
+- assertVisible:
+    text: "Podcast Shortcut Mode"
+- assertVisible:
+    text: "Focus Listening Quick Mark"
+
+- scrollUntilVisible:
+    element:
+      text: "Shared Wordbooks"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    text: "Import File|Working"
+
+- scrollUntilVisible:
+    element:
+      text: "Dictionaries"
+    direction: DOWN
+    timeout: 30000
+
+- swipe:
+    direction: UP
+- swipe:
+    direction: UP
+- assertVisible:
+    text: "Backend Override"
+
+- scrollUntilVisible:
+    element:
+      text: "Podcast"
+    direction: DOWN
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "Podcast Audio Proxy"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    text: "Podcast Audio Proxy"
+- scrollUntilVisible:
+    element:
+      text: "Playback Cache"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    text: "Playback Cache"

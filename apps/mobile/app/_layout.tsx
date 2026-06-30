@@ -1,7 +1,7 @@
 import "react-native-gesture-handler";
 import {
   Stack,
-  useLocalSearchParams,
+  useGlobalSearchParams,
   useRouter,
   useSegments,
 } from "expo-router";
@@ -35,7 +35,10 @@ import { audioService } from "../src/services/AudioService";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
 import { initAnalyticsTracker } from "../src/utils/analyticsTracker";
-import { getMobileAuthGuardRedirect } from "../src/navigation/authGuard";
+import {
+  getMobileAuthGuardRedirect,
+  getMobileAuthGuardRedirectRequestKey,
+} from "../src/navigation/authGuard";
 import { warmAuthenticatedSseHeader } from "../src/lib/sseAuthCache";
 import { surfaceStyles } from "../src/styles/surfaces";
 import { colorTokens } from "../src/styles/tokens";
@@ -66,10 +69,11 @@ function RootContent() {
   );
   const backendBaseUrl = useSettingsStore((state) => state.backendBaseUrl);
   const segments = useSegments();
-  const params = useLocalSearchParams<{ mode?: string | string[] }>();
+  const params = useGlobalSearchParams<{ mode?: string | string[] }>();
   const authMode = params.mode;
   const router = useRouter();
   const queryCacheScopeRef = useRef<string | null>(null);
+  const authRedirectRequestRef = useRef<string | null>(null);
 
   // Load Fonts
   const [fontsLoaded] = useFonts({
@@ -142,10 +146,24 @@ function RootContent() {
       mode: authMode,
     });
 
+    if (!redirectTarget) {
+      authRedirectRequestRef.current = null;
+      return;
+    }
+
+    const redirectRequestKey = getMobileAuthGuardRedirectRequestKey({
+      hasUser: Boolean(user),
+      segments,
+      mode: authMode,
+      redirectTarget,
+    });
+    if (authRedirectRequestRef.current === redirectRequestKey) return;
+    authRedirectRequestRef.current = redirectRequestKey;
+
     if (redirectTarget) {
       router.replace(redirectTarget as never);
     }
-  }, [user, segments, authMode, isInitialized, fontsLoaded]);
+  }, [user, segments, authMode, isInitialized, fontsLoaded, router]);
 
   useEffect(() => {
     if (fontsLoaded && isInitialized) {

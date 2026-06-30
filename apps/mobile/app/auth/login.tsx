@@ -40,6 +40,28 @@ type LoginScreenProps = {
   forcedMode?: "add-account";
 };
 
+const MAESTRO_E2E_LOGIN_PARAM = "dev-admin";
+const MAESTRO_E2E_CREDENTIALS = {
+  email: "admin@test.com",
+  password: "111admin@test.com",
+} as const;
+
+function isDevRuntime(): boolean {
+  return Boolean((globalThis as { __DEV__?: boolean }).__DEV__);
+}
+
+function getSingleParamValue(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function shouldPrefillMaestroE2eLogin(
+  value: string | string[] | undefined,
+): boolean {
+  return (
+    isDevRuntime() && getSingleParamValue(value) === MAESTRO_E2E_LOGIN_PARAM
+  );
+}
+
 export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,7 +76,10 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const [connectionPanelOpen, setConnectionPanelOpen] = useState(false);
   const [savedAccountsOpen, setSavedAccountsOpen] = useState(false);
 
-  const params = useLocalSearchParams<{ mode?: string }>();
+  const params = useLocalSearchParams<{
+    mode?: string;
+    maestroLogin?: string | string[];
+  }>();
   const routeMode = forcedMode ?? params.mode;
   const isAddAccountMode = routeMode === "add-account";
 
@@ -97,6 +122,15 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!shouldPrefillMaestroE2eLogin(params.maestroLogin)) {
+      return;
+    }
+
+    setEmail(MAESTRO_E2E_CREDENTIALS.email);
+    setPassword(MAESTRO_E2E_CREDENTIALS.password);
+  }, [params.maestroLogin]);
 
   const resolveTargetBackendOrigin = async () => {
     if (backendOverrideEnabled) {
@@ -237,6 +271,8 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
               <View>
                 <Text style={loginStyles.fieldLabel}>Email Address</Text>
                 <TextInput
+                  testID="login-email-input"
+                  accessibilityLabel="Email Address"
                   className="border border-border-default"
                   style={[nativeWindFallbacks.borderDefault, loginStyles.input]}
                   placeholder="your@email.com"
@@ -254,9 +290,11 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
                   <Text style={loginStyles.forgotText}>Forgot?</Text>
                 </View>
                 <TextInput
+                  testID="login-password-input"
+                  accessibilityLabel="Password"
                   className="border border-border-default"
                   style={[nativeWindFallbacks.borderDefault, loginStyles.input]}
-                  placeholder="••••••••"
+                  placeholder="Password"
                   placeholderTextColor={colorTokens.text.muted}
                   secureTextEntry
                   value={password}
@@ -275,6 +313,8 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
               )}
 
               <TouchableOpacity
+                testID="login-submit-button"
+                accessibilityRole="button"
                 className="bg-action-primary-bg"
                 style={[
                   loginStyles.submitButton,
@@ -574,7 +614,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
                 LumoraLingo English Platform
               </Text>
               <Text style={loginStyles.footerStatus}>
-                v2.0.0 • SYSTEM_READY
+                v2.0.0 - SYSTEM_READY
               </Text>
             </View>
           </View>

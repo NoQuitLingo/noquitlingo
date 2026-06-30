@@ -1,6 +1,38 @@
 # Mobile Maestro Smoke
 
-This directory contains the first-phase mobile runtime smoke flow for Maestro.
+This directory contains the first-phase mobile runtime smoke flows for Maestro.
+
+## Current Coverage
+
+Maestro currently owns only the native mobile runtime smoke layer. It verifies that a development/native build for `com.lumoralingo.practice` can launch through the Expo development-client deep link, dismiss common development-client prompts, and render stable unauthenticated or first-screen labels. These flows avoid backend-dependent login success, fixture data, and content libraries.
+
+Available flows:
+
+| Flow | Command | Coverage |
+| --- | --- | --- |
+| `smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:smoke` | Native app launch plus deterministic add-account shell assertion. State-independent. |
+| `auth-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:auth` | Add-account/login shell and connection settings smoke without network login/register success. State-independent. |
+| `register-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:register` | Anonymous registration shell smoke. Clears app state, opens the register route, verifies the create-account form, and returns to login without submitting. Not part of `test:e2e` because signed-in users are redirected away from normal auth routes. |
+| `authenticated-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated` | Emulator/CI authenticated runtime smoke. Clears app state, signs in with the dev test account, then checks Settings, Review, Podcast, and Voice shells. Requires backend access and is not part of `test:e2e` yet. |
+| `authenticated-auth-routes-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-auth-routes` | Emulator/CI signed-in auth-route guard smoke. Clears app state, signs in, verifies ordinary login/register routes redirect back to Home, and verifies add-account routes remain available for multi-account login. Requires backend access and is not part of `test:e2e` yet. |
+| `authenticated-content-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-content` | Emulator/CI authenticated content/runtime smoke. Clears app state, signs in with the dev test account, then checks Sources, Reading, Audiobook, Visual Reading, and Stats shells without requiring fixture data. Requires backend access and is not part of `test:e2e` yet. |
+| `authenticated-dictionary-lookup-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-dictionary` | Emulator/CI authenticated dictionary lookup smoke. Clears app state, signs in, searches `example`, and verifies local dictionary source results render. Requires backend dictionary sources and is not part of `test:e2e` yet. |
+| `authenticated-diagnostics-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-diagnostics` | Emulator/CI authenticated diagnostics smoke. Clears app state, signs in, then checks Review Debug, Memory Curve Debug, Analytics Debug, and Podcast OPML tool shells. Requires backend access and is not part of `test:e2e` yet. |
+| `authenticated-interactions-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-interactions` | Emulator/CI authenticated lightweight interaction smoke. Clears app state, signs in with the dev test account, then taps fixture-free Podcast tabs, the sentence Review Queue entry, and Settings add-account. Requires backend access and is not part of `test:e2e` yet. |
+| `authenticated-learning-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-learning` | Emulator/CI authenticated learning-surface smoke. Clears app state, signs in, then checks Dictionary, Sentence Study entry, Weak Points filters, Voice mode selection, and Voice Lab diagnostics without starting paid/provider actions. Requires backend access and is not part of `test:e2e` yet. |
+| `authenticated-logout-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-logout` | Emulator/CI authenticated logout smoke. Clears app state, signs in, opens Settings, logs out locally, and verifies the auth shell returns. Requires backend access and is not part of `test:e2e` yet. |
+| `authenticated-navigation-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-navigation` | Emulator/CI authenticated tab-navigation smoke. Clears app state, signs in, then taps Home, Sources, Review, Stats, and Settings through the bottom tab bar instead of deep links. Requires backend access and is not part of `test:e2e` yet. |
+| `authenticated-player-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-player` | Emulator/CI authenticated unified-player route smoke. Clears app state, signs in, opens podcast and audiobook player deep links, and verifies stable player shell, focus/intensive mode switch, empty-transcript, and missing-content states without playing media or requiring seeded content. Requires backend access and is not part of `test:e2e` yet. |
+| `authenticated-settings-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-settings` | Emulator/CI authenticated Settings coverage. Clears app state, signs in, then scrolls through Account, Preferences, Learning, Wordbooks, Dictionaries, Backend Connection, and Podcast sections. Requires backend access and is not part of `test:e2e` yet. |
+| `authenticated-real-content-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-content` | Emulator/CI authenticated real-content smoke. Clears app state, signs in with the dev test account, then opens deterministic seeded Reading, Visual Reading, and Audiobook content. Requires an isolated seeded `CONTENT_ROOT`, rebuilt content index, backend access, and is not part of `test:e2e` yet. |
+| `authenticated-real-learning-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-learning` | Emulator/CI authenticated seeded learning smoke. Clears app state, signs in, opens deterministic seeded Reading content through Sentence Study, and verifies the detail/overview/start surface without recording Clear/Unclear progress. Requires seeded content and backend access; not part of `test:e2e` yet. |
+| `authenticated-real-sources-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-sources` | Emulator/CI authenticated seeded Sources smoke. Clears app state, signs in, opens deterministic Reading and Audiobook fixtures from the Sources shelf, and verifies their detail Study Modes. Requires seeded content and backend access; not part of `test:e2e` yet. |
+| `authenticated-stats-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:authenticated-stats` | Emulator/CI authenticated Stats smoke. Clears app state, signs in, checks Stats granularity controls, and verifies the Algo/Curve/Events debug links from the Stats screen. Requires backend access and is not part of `test:e2e` yet. |
+| `reading-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:reading` | Launch smoke plus `lumoralingo://reading` route assertion. State-independent. |
+| `route-guard-smoke.yaml` | `pnpm --filter @lumoralingo/mobile test:e2e:anonymous-routes` | Anonymous-only deep-link auth guard smoke for podcast tabs/detail/player, review, dictionary, reading/detail, Sentence Study/detail, Weak Points, settings, voice, stats, sources/nav, content detail/player routes, diagnostics, design-system redirect, and legacy books redirects. Requires clearable app state, fresh install, or CI emulator. |
+| State-independent flows | `pnpm --filter @lumoralingo/mobile test:e2e` | Runs `smoke.yaml`, `auth-smoke.yaml`, and `reading-smoke.yaml`. |
+
+This layer does not replace mobile Jest/Vitest behavior tests, mobile route contract tests, Web Playwright smoke tests, or desktop runtime E2E. It intentionally avoids broad product flows until CI has stable native build/device provisioning.
 
 ## Prerequisites
 
@@ -10,20 +42,147 @@ This directory contains the first-phase mobile runtime smoke flow for Maestro.
 - Use `pnpm --filter @lumoralingo/mobile android` or `pnpm --filter @lumoralingo/mobile ios` to create a native build when needed.
 - Start Metro for the dev client before running Maestro: `pnpm --filter @lumoralingo/mobile start`.
 - On Android, ensure Metro is reachable from the device with `adb reverse tcp:8081 tcp:8081`. The package scripts run this automatically and are therefore Android-oriented.
+- For `authenticated*.yaml`, start the local backend on port 8000 and ensure Android can reach it with `adb reverse tcp:8000 tcp:8000`; the authenticated package scripts run both the Metro and backend reverses automatically.
+- Authenticated flows sign in with the local dev account through the dev-only `maestroLogin=dev-admin` prefill and `login-submit-button`, then submit the real login request. They use `clearState`, so run them only on a clearable emulator or CI device where deleting `com.lumoralingo.practice` app data is expected.
+- `authenticated-real-content-smoke.yaml` also requires deterministic local content seeded into the same backend `CONTENT_ROOT` used by the running server. Use an isolated content root rather than your personal learning library.
 - Verify the focused app id is `com.lumoralingo.practice`; the smoke flows do not target Expo Go.
+- Physical or wireless Android devices may deny Maestro `clearState` because it calls `pm clear com.lumoralingo.practice`, which requires `android.permission.CLEAR_APP_USER_DATA`. The state-independent local smoke flows do not use `clearState`; keep state reset flows such as `authenticated-smoke.yaml` for a fresh install, clearable emulator, or CI device where app data can be cleared safely.
 
 ## Run
 
 ```powershell
 pnpm --filter @lumoralingo/mobile test:e2e
 pnpm --filter @lumoralingo/mobile test:e2e:smoke
+pnpm --filter @lumoralingo/mobile test:e2e:auth
+pnpm --filter @lumoralingo/mobile test:e2e:register
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-auth-routes
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-content
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-dictionary
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-diagnostics
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-interactions
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-learning
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-logout
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-navigation
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-player
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-settings
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-stats
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-content
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-learning
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-sources
 pnpm --filter @lumoralingo/mobile test:e2e:reading
+pnpm --filter @lumoralingo/mobile test:e2e:anonymous-routes
+pnpm --filter @lumoralingo/mobile test:e2e:anonymous-regression
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-regression
+pnpm --filter @lumoralingo/mobile test:e2e:seeded-regression
 ```
 
-`test:e2e` runs every flow under `maestro/`. The focused aliases are for local diagnosis and still require the same running Metro server, installed dev client/native app, and connected simulator or device. On iOS-only machines, run Maestro directly after starting Metro, for example `maestro test maestro/smoke.yaml`, because the package scripts invoke Android `adb reverse` first.
+`test:e2e` runs only the state-independent local flows: launch, auth/add-account, and reading. The focused aliases are for local diagnosis and still require the same running Metro server, installed dev client/native app, and connected simulator or device. On iOS-only machines, run Maestro directly after starting Metro, for example `maestro test maestro/smoke.yaml`, because the package scripts invoke Android device preparation and `adb reverse` first.
+
+Regression bundles are intentionally split by dependency:
+
+| Bundle | Includes | Dependency boundary |
+| --- | --- | --- |
+| `test:e2e:anonymous-regression` | Default state-independent flows, registration shell, anonymous route guard. | Metro and a clearable device/emulator for the clear-state flows; no backend. |
+| `test:e2e:authenticated-regression` | Backend-dependent authenticated shell, auth-route, content, dictionary, diagnostics, interactions, learning, logout, navigation, player, settings, and Stats smokes. | Metro, backend on `127.0.0.1:8000`, dev account, and a clearable device/emulator; no seeded content requirement. |
+| `test:e2e:seeded-regression` | Seeded real content, real learning, and real Sources flows. | Everything required by authenticated regression plus isolated seeded `CONTENT_ROOT` and rebuilt content index. |
+
+Every Maestro flow should belong to exactly one of these regression dependency tiers. When adding a new `.yaml`, add the focused package script and place the flow in the matching bundle in the same change so nightly coverage cannot silently drift.
+
+All Android package `test:e2e*` scripts must run `maestro:prepare-device` first. It disables the emulator stylus handwriting surface before Maestro text entry, which prevents long authenticated bundles from hanging during login `inputText`.
+
+Regression bundles pass multiple flow files to one `maestro test` invocation instead of starting a new Maestro process for each file. This reduces Android driver restarts during long runs; keep focused scripts separate for diagnosis.
+
+`authenticated-smoke.yaml`, `authenticated-auth-routes-smoke.yaml`, `authenticated-content-smoke.yaml`, `authenticated-dictionary-lookup-smoke.yaml`, `authenticated-diagnostics-smoke.yaml`, `authenticated-interactions-smoke.yaml`, `authenticated-learning-smoke.yaml`, `authenticated-logout-smoke.yaml`, `authenticated-navigation-smoke.yaml`, `authenticated-player-smoke.yaml`, `authenticated-settings-smoke.yaml`, and `authenticated-stats-smoke.yaml` are intentionally excluded from `test:e2e` until they are proven stable on the prepared emulator/CI runtime. They depend on clearable app state, Metro on `127.0.0.1:8081`, backend on `127.0.0.1:8000` through Android reverse, and the dev test account existing in that backend. The auth-route, logout, content, dictionary, diagnostics, learning, navigation, player, settings, stats, and interaction smokes assert stable shells and local control state; they avoid destructive account actions, file import, recording, provider TTS/STT/LLM calls, export/share sheets, and other external-service paths.
+
+## Real Content Seed
+
+`authenticated-real-content-smoke.yaml` is the first real-business-flow mobile E2E layer. It expects the backend to expose deterministic seeded content:
+
+- `Mobile E2E Reading Fixture` as an EPUB under `library/books`.
+- `Mobile E2E Comic` as a CBZ under `library/comics`.
+- `Mobile E2E Audiobook` under `library/audiobooks`.
+
+Recommended local setup uses an isolated content root so assertions are not affected by a developer's normal library:
+
+```powershell
+$env:CONTENT_ROOT = "C:\Users\$env:USERNAME\AppData\Local\Temp\lumoralingo-mobile-e2e-content"
+uv run python scripts/seed_mobile_e2e_content.py --content-root $env:CONTENT_ROOT --force
+uv run python scripts/rebuild_content_index.py --scope all
+```
+
+The same preparation can be run with the helper script:
+
+```powershell
+./scripts/prepare_mobile_real_content_e2e.ps1
+```
+
+The helper script also rebuilds the shared content index. Start or restart the backend with the same `CONTENT_ROOT` printed by the script before running Maestro; otherwise the app can list seeded Reading content from the rebuilt index while the backend cannot open the EPUB file.
+
+Start the backend with the same `CONTENT_ROOT`, then start Metro and run:
+
+```powershell
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-content
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-learning
+pnpm --filter @lumoralingo/mobile test:e2e:authenticated-real-sources
+```
+
+The seed step writes files only; the rebuild step refreshes the local Reading shelf and updates the persistent content index that Reading and Visual Reading use. Audiobook discovery reads the seeded directory directly.
+
+The real-sources smoke covers the Sources shelf and detail cards before a mode is launched. It verifies that seeded Reading and Audiobook items expose expected Study Modes, but intentionally does not tap the modes because launching those readers is already covered by `authenticated-real-content-smoke.yaml` and can introduce progress state. Reading route titles come from EPUB metadata, while Sources shelf cards can use file-derived titles such as `mobile-e2e-reading`; keep assertions aligned with the surface under test.
+
+Sentence Study detail requests an overview automatically. The real-learning smoke treats the generated overview, the still-generating overview shell, or the completed-session view as acceptable evidence that the seeded article detail route loaded, and intentionally avoids `Clear` / `Unclear` because those persist user learning progress and can make repeated runs stateful. If a test specifically needs the first-sentence study card, it needs a dedicated progress reset fixture instead of reusing the shared dev account state.
+
+`auth-smoke.yaml` opens `lumoralingo://auth/add-account`, which signed-in and anonymous users are both allowed to view. It validates the login/add-account shell and connection settings, but intentionally does not navigate to registration or depend on an anonymous session.
+
+`register-smoke.yaml` is separate because regular auth routes are anonymous-only. A signed-in app state redirects `/auth/register` back to Home, while `/auth/add-account` remains available for multi-account login. Keep register coverage in a clear-state flow and do not add it to the default state-independent `test:e2e` bundle.
+
+`authenticated-auth-routes-smoke.yaml` covers the inverse signed-in auth boundary. Ordinary `/auth/login` and `/auth/register` should redirect away from the auth stack, but `/auth/login?mode=add-account` and `/auth/add-account` must still render the add-account shell so multi-account login remains reachable.
+
+`authenticated-logout-smoke.yaml` covers the local session exit path. It is safe to repeat because it clears app state first, signs in with the dev test account, and only removes the local active session before asserting the login shell.
+
+`authenticated-stats-smoke.yaml` covers Stats controls that do not write user data. It taps Day/Week/Month and the Stats page's Algo/Curve/Events debug links, but intentionally avoids Export Learning Trends because native share sheets are OS-controlled and not useful as a stable product regression assertion.
+
+`authenticated-player-smoke.yaml` covers the signed-in unified player routes without requiring media fixtures. Podcast player checks use a synthetic non-numeric content id so the shell can render a deterministic empty transcript and unavailable-audio state without a backend episode lookup. Audiobook player checks use a deliberately missing fixture id and accept the missing-content state. Keep playback controls, session mutations, and seeded audiobook assertions in dedicated fixture-owned flows.
+
+The route guard flow intentionally asserts that unauthenticated protected routes land back on the auth screen. It uses concrete mobile routes such as `review-queue`, `sentence-study`, `weak-points`, `podcast/downloads`, `podcast/opml`, dynamic detail/player routes, and `performance/debug` rather than web-only route names, and includes `/books` plus `/books/some-file` to cover the legacy redirects to Sentence Study before the auth guard sends anonymous users to login. Dynamic guard checks use synthetic IDs because fixture existence is irrelevant: anonymous users should be redirected before route data loading matters. Run it only on a fresh install, a device/emulator where app state can be cleared, or CI emulator setup that resets state before Maestro starts.
 
 ## Gate Policy
 
 The Phase 1 Maestro smoke is manual/nightly only. It is not a required PR gate until CI has a prepared simulator/device and stable native build provisioning.
 
+Current E2E gate split:
+
+| Layer | Status |
+| --- | --- |
+| Web Playwright | Required in `Frontend Mobile Tests` CI. |
+| Mobile Maestro | Manual/nightly only. Not a PR gate. |
+| Desktop runtime E2E | Separate desktop workflow/script. |
+
 The flow targets the development/native app id from `apps/mobile/app.json`. If only Expo Go is available, use a separate non-required local flow with the Expo Go app id and a `lumoralingo://` deep link; do not replace this native-build smoke with an Expo Go-only flow.
+
+Run Maestro flows sequentially per emulator. Parallel Maestro runs against the same Android device can fight over app state, input, and debug-log files, producing false failures such as `DEADLINE_EXCEEDED` or locked debug artifacts.
+
+Long regression bundles can also hit a transient Maestro Android driver `DEADLINE_EXCEEDED` during text input even when the app is healthy. Before changing product code or selectors, rerun the failed flow by itself; if the isolated flow passes, treat the bundle failure as device/driver instability.
+
+The state-independent local launch smokes use `launchApp` before the Expo dev-client deep link. This keeps the native app in the foreground when a previous clear-state or authenticated run leaves Android on the launcher, while still avoiding `clearState`. After the dev-client link, prefer a deterministic product deep link such as `lumoralingo://auth/add-account` before the route assertion; Android can occasionally sit on a blank dev-client surface even though subsequent product deep links work.
+
+Prefer stable screen titles, section titles, buttons, tabs, and short control labels for assertions. TextInput placeholders and long wrapped helper copy are not consistently exposed as visible text to Maestro across React Native versions and font/layout states; use them only as optional context, not as the proof that a route loaded.
+
+Authenticated login flows open `lumoralingo://auth/add-account?maestroLogin=dev-admin`, wait for `admin@test.com`, and tap `login-submit-button`. Keep the dev-only prefill gated on `__DEV__`; it avoids Android soft-keyboard instability while still submitting the real backend login request. Keep `login-email-input` and `login-password-input` on the mobile login inputs for manual and non-prefill coverage, but do not make regression bundles depend on typing the dev-account credentials through `inputText`.
+
+Authenticated clear-state flows should not wait for the default post-dev-client screen before opening the login deep link. After `clearState`, Android may show a blank Expo dev-client transition surface long enough for a first-screen assertion to fail, while `lumoralingo://auth/add-account?maestroLogin=dev-admin` still routes correctly. Reissue the login deep link after optional `Continue`/`Wait`/`Close` prompt taps so a late Expo development menu cannot swallow the first route.
+
+When a section contains the actual control being asserted below the fold, scroll to the control, not just the section heading. On smaller emulator viewports a heading such as `LLM Loop Test` can be visible while its action button is still below the viewport.
+
+Long React Native settings lists may expose offscreen rows in the Maestro hierarchy. If `scrollUntilVisible` reaches a heading but the row assertion still fails, use explicit `swipe` steps through the tall list and assert the final visible row/control.
+
+For seeded Reading detail flows, prefer the visible `BACK|Back` control over a raw hardware `back` command. The reader can keep focus and scroll state inside the detail view, so a hardware back may leave the next list assertion searching from the sentence viewport.
+
+For tab navigation coverage, tap the visible bottom-tab labels and assert the destination page's stable title or short empty/loading state. Avoid asserting Home dashboard counts, random source preview order, or long generated descriptions because they are backend-data dependent and can make a navigation smoke fail for reasons unrelated to routing.
+
+Dictionary lookup coverage should assert stable lookup structure such as the queried word, ready source labels, and part-of-speech/section labels. Avoid asserting exact definition prose or translation text; dictionary artifact updates can legitimately improve wording without breaking the mobile lookup path. Standalone dictionary search passes an empty sentence context, so it should not depend on AI explanation or image generation provider output, but lookup logging can still write lightweight vocabulary history for the dev account.
+
+Android emulator images may show a system handwriting/stylus onboarding sheet or floating toolbar when a `TextInput` is focused. If active, Maestro `inputText` can target that system surface or hang after partially entering text. Keep `maestro:prepare-device` in every Android package script, and for additional text-entry surfaces close any visible system `Cancel` action and refocus the intended input before typing.
+
+After `clearState` plus Expo dev-client cold start, Android can briefly show an app-not-responding dialog even when the app has rendered behind it. Keep `Wait` as an optional startup tap in clear-state flows so this transient system dialog does not mask the product screen.

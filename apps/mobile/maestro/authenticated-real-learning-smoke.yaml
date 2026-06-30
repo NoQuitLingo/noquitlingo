@@ -1,0 +1,56 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "admin@test.com"
+    timeout: 10000
+- tapOn:
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible: "Settings|Home|Review|Sources"
+    timeout: 30000
+
+- openLink: "lumoralingo://sentence-study"
+- extendedWaitUntil:
+    visible: "Sentence Study|Mobile E2E Reading Fixture|Select Book"
+    timeout: 30000
+- tapOn:
+    text: "Mobile E2E Reading Fixture"
+- extendedWaitUntil:
+    visible: "Sentence Study|Overview|Generating overview|Loading article overview|START STUDYING|Session Complete|Return to Sources|Sentence Study unavailable"
+    timeout: 60000
+- assertVisible:
+    text: "Sentence Study"
+- assertVisible:
+    text: "Overview|Generating overview|Loading article overview|START STUDYING|Session Complete|Return to Sources|Sentence Study unavailable"
+- tapOn:
+    text: "START STUDYING"
+    optional: true
+- extendedWaitUntil:
+    visible: "Sentence 1|Unclear|Clear|START STUDYING|Session Complete|Return to Sources|Sentence Study unavailable|Generating overview"
+    timeout: 30000

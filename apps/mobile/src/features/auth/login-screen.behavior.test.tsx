@@ -10,6 +10,7 @@ const loginMocks = vi.hoisted(() => ({
   login: vi.fn(),
   push: vi.fn(),
   replace: vi.fn(),
+  searchParams: {} as Record<string, string>,
   setBackendBaseUrl: vi.fn(),
   setBackendOverrideEnabled: vi.fn(),
   refreshUser: vi.fn(),
@@ -21,7 +22,7 @@ const loginMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("expo-router", () => ({
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => loginMocks.searchParams,
   useRouter: () => ({
     canGoBack: () => false,
     push: loginMocks.push,
@@ -117,6 +118,8 @@ describe("LoginScreen behavior", () => {
     loginMocks.initializeAuthRuntimeFromStorage.mockReset();
     loginMocks.readMobileAccountRegistry.mockReset();
     loginMocks.rollbackMobileLoginAccountAttempt.mockReset();
+    loginMocks.searchParams = {};
+    (globalThis as { __DEV__?: boolean }).__DEV__ = false;
 
     loginMocks.login.mockResolvedValue(undefined);
     loginMocks.refreshUser.mockResolvedValue(undefined);
@@ -160,8 +163,8 @@ describe("LoginScreen behavior", () => {
       screen.getByPlaceholderText("your@email.com"),
       "reader@test.com",
     );
-    fireEvent.changeText(screen.getByPlaceholderText("••••••••"), "pw123456");
-    fireEvent.press(screen.getByText("Sign In"));
+    fireEvent.changeText(screen.getByLabelText("Password"), "pw123456");
+    fireEvent.press(screen.getByTestId("login-submit-button"));
 
     await waitFor(() => {
       expect(loginMocks.login).toHaveBeenCalledWith(
@@ -170,6 +173,25 @@ describe("LoginScreen behavior", () => {
       );
     });
     expect(loginMocks.replace).toHaveBeenCalledWith("/nav");
+  });
+
+  it("prefills the dev account for Maestro in dev runtime", async () => {
+    (globalThis as { __DEV__?: boolean }).__DEV__ = true;
+    loginMocks.searchParams = { maestroLogin: "dev-admin" };
+
+    renderWithProviders(<LoginScreen forcedMode="add-account" />);
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue("admin@test.com")).toBeTruthy();
+    });
+    fireEvent.press(screen.getByTestId("login-submit-button"));
+
+    await waitFor(() => {
+      expect(loginMocks.login).toHaveBeenCalledWith(
+        "admin@test.com",
+        "111admin@test.com",
+      );
+    });
   });
 
   it("shows a failed-login message and rolls back the account attempt", async () => {
@@ -181,8 +203,8 @@ describe("LoginScreen behavior", () => {
       screen.getByPlaceholderText("your@email.com"),
       "reader@test.com",
     );
-    fireEvent.changeText(screen.getByPlaceholderText("••••••••"), "wrongpass");
-    fireEvent.press(screen.getByText("Sign In"));
+    fireEvent.changeText(screen.getByLabelText("Password"), "wrongpass");
+    fireEvent.press(screen.getByTestId("login-submit-button"));
 
     await waitFor(() => {
       expect(screen.getByText("Invalid credentials")).toBeTruthy();
@@ -205,8 +227,8 @@ describe("LoginScreen behavior", () => {
       screen.getByPlaceholderText("your@email.com"),
       "reader@test.com",
     );
-    fireEvent.changeText(screen.getByPlaceholderText("••••••••"), "pw123456");
-    fireEvent.press(screen.getByText("Sign In"));
+    fireEvent.changeText(screen.getByLabelText("Password"), "pw123456");
+    fireEvent.press(screen.getByTestId("login-submit-button"));
 
     await waitFor(() => {
       expect(screen.queryByText("Sign In")).toBeNull();

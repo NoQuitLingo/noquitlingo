@@ -1,0 +1,38 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- extendedWaitUntil:
+    visible: "Continue|Close|Welcome Back|Sign In|LumoraLingo"
+    timeout: 30000
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- extendedWaitUntil:
+    visible: "Welcome Back|Sign In|Connection Settings"
+    timeout: 30000
+
+- openLink: "lumoralingo://auth/register"
+- extendedWaitUntil:
+    visible: "Create Account|Join the practice|EMAIL|USERNAME|PASSWORD|CONFIRM PASSWORD"
+    timeout: 30000
+- assertVisible:
+    text: "Create Account"
+- assertVisible:
+    text: "EMAIL \\*"
+- assertVisible:
+    text: "USERNAME \\(OPTIONAL\\)"
+- assertVisible:
+    text: "PASSWORD \\*"
+- assertVisible:
+    text: "CONFIRM PASSWORD \\*"
+- openLink: "lumoralingo://auth/login"
+- extendedWaitUntil:
+    visible: "Welcome Back|Sign In|Connection Settings"
+    timeout: 30000

@@ -1,4 +1,6 @@
 import importlib.util
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -24,23 +26,39 @@ def test_rebuild_content_index_parse_args():
     assert args.wait is True
 
 
+def test_rebuild_content_index_script_help_runs_from_repo_root():
+    completed = subprocess.run(
+        [sys.executable, "scripts/rebuild_content_index.py", "--help"],
+        check=False,
+        cwd=Path(__file__).resolve().parents[1],
+        text=True,
+        capture_output=True,
+    )
+
+    assert completed.returncode == 0, completed.stderr
+    assert "Rebuild the persistent content index" in completed.stdout
+
+
 @pytest.mark.asyncio
-async def test_rebuild_content_index_run_reports_scope_results(monkeypatch, capsys):
+async def test_rebuild_content_index_run_uses_refresh_service(monkeypatch, capsys):
     module = _load_script_module()
     calls = []
 
-    monkeypatch.setattr(module, "expand_content_index_scope", lambda scope: [scope])
+    async def fake_refresh_content_index(*, scope, wait, reason):
+        calls.append((scope, wait, reason))
+        return {
+            "schema_version": "1.0",
+            "scope": scope,
+            "scopes": [scope],
+            "wait": wait,
+            "results": {scope: {"status": "completed", "stats": {"items": 1}}},
+        }
 
-    class _Coordinator:
-        async def run_now(self, scope, *, reason):
-            calls.append((scope, reason))
-            return {"status": "completed", "stats": {"items": 1}}
-
-    monkeypatch.setattr(module, "content_index_coordinator", _Coordinator())
+    monkeypatch.setattr(module, "refresh_content_index", fake_refresh_content_index)
     args = module.parse_args(["--scope", "reading"])
 
     exit_code = await module.run(args)
 
     assert exit_code == 0
-    assert calls == [("reading", "manual-script")]
+    assert calls == [("reading", True, "manual-script")]
     assert '"reading"' in capsys.readouterr().out

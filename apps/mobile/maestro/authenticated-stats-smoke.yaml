@@ -1,0 +1,92 @@
+appId: com.lumoralingo.practice
+---
+- clearState
+- openLink: "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- tapOn:
+    text: "Continue"
+    optional: true
+- tapOn:
+    text: "Wait"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- openLink: "lumoralingo://auth/add-account?maestroLogin=dev-admin"
+- extendedWaitUntil:
+    visible: "Add Account|Welcome Back"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "admin@test.com"
+    timeout: 10000
+- tapOn:
+    id: "login-submit-button"
+- extendedWaitUntil:
+    visible: "Home|Sources|Review|Stats|Settings"
+    timeout: 30000
+
+- openLink: "lumoralingo://stats"
+- extendedWaitUntil:
+    visible: "Stats|ANALYZING METRICS|Day|Week|Month|Total Time|Learning Trends"
+    timeout: 30000
+- assertVisible:
+    text: "Day"
+- assertVisible:
+    text: "Week"
+- assertVisible:
+    text: "Month"
+- assertVisible:
+    text: "Total Time"
+- assertVisible:
+    text: "Learning Trends"
+- tapOn:
+    text: "Week"
+- extendedWaitUntil:
+    visible: "Total Time|Learning Trends|Loading Trends"
+    timeout: 30000
+- tapOn:
+    text: "Month"
+- extendedWaitUntil:
+    visible: "Total Time|Learning Trends|Loading Trends"
+    timeout: 30000
+- tapOn:
+    text: "Day"
+- extendedWaitUntil:
+    visible: "Total Time|Learning Trends|Loading Trends"
+    timeout: 30000
+
+- tapOn:
+    text: "Algo"
+- extendedWaitUntil:
+    visible: "Review Debug|Raw Output|Failed to load debug data"
+    timeout: 30000
+
+- openLink: "lumoralingo://stats"
+- extendedWaitUntil:
+    visible: "Algo|Curve|Events"
+    timeout: 30000
+- tapOn:
+    text: "Curve"
+- extendedWaitUntil:
+    visible: "Memory Curve Debug|Raw Output|Failed to load memory debug"
+    timeout: 30000
+
+- openLink: "lumoralingo://stats"
+- extendedWaitUntil:
+    visible: "Algo|Curve|Events"
+    timeout: 30000
+- tapOn:
+    text: "Events"
+- extendedWaitUntil:
+    visible: "Analytics Debug|Tracker State|Sample|Flush|Clear"
+    timeout: 30000
