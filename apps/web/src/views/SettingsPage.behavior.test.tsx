@@ -429,7 +429,7 @@ describe("SettingsPage Storybook opener", () => {
     expect(screen.queryByRole("button", { name: /Move Collins down/i })).not.toBeInTheDocument();
   });
 
-  it("keeps desktop shared wordbooks concise with icon-only refresh", async () => {
+  it("keeps desktop shared wordbooks concise with icon-only actions", async () => {
     settingsMocks.getWordbooks.mockResolvedValue({
       items: [{ id: 1, name: "Core", word_count: 12, is_active: true }],
     });
@@ -440,7 +440,60 @@ describe("SettingsPage Storybook opener", () => {
     expect(screen.getByText("Import File")).toBeInTheDocument();
     expect(screen.queryByText(/File name becomes wordbook name/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Active words total/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/active wordbook/i)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Refresh wordbooks/i })).toHaveTextContent("");
+    expect(screen.getByRole("button", { name: /Delete Core/i })).toHaveTextContent("");
+  });
+
+  it("does not show a success message after updating active wordbooks", async () => {
+    const user = userEvent.setup();
+    settingsMocks.getWordbooks.mockResolvedValue({
+      items: [{ id: 1, name: "Core", word_count: 12, is_active: true }],
+    });
+
+    renderSettingsPage();
+
+    await user.click(await screen.findByRole("checkbox", { name: /Core wordbook/i }));
+
+    await waitFor(() => {
+      expect(settingsMocks.setActiveWordbooks).toHaveBeenCalledWith([]);
+    });
+    expect(screen.queryByText("Active wordbooks updated.")).not.toBeInTheDocument();
+  });
+
+  it("keeps import and refresh actions visually stable while active wordbooks are updating", async () => {
+    const user = userEvent.setup();
+    let resolveActiveWordbooks: (() => void) | undefined;
+    settingsMocks.getWordbooks.mockResolvedValue({
+      items: [
+        { id: 1, name: "Core", word_count: 12, is_active: true },
+        { id: 2, name: "Extra", word_count: 8, is_active: false },
+      ],
+    });
+    settingsMocks.setActiveWordbooks.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveActiveWordbooks = resolve;
+        }),
+    );
+
+    renderSettingsPage();
+
+    await user.click(await screen.findByRole("checkbox", { name: /Core wordbook/i }));
+
+    const importLabel = screen.getByText("Import File").closest("label");
+    const refreshButton = screen.getByRole("button", { name: /Refresh wordbooks/i });
+    const deleteButton = screen.getByRole("button", { name: /Delete Core/i });
+    const otherCheckbox = screen.getByRole("checkbox", { name: /Extra wordbook/i });
+
+    expect(importLabel).not.toHaveClass("cursor-not-allowed");
+    expect(refreshButton).not.toBeDisabled();
+    expect(refreshButton.querySelector("svg")).not.toHaveClass("animate-spin");
+    expect(deleteButton).not.toBeDisabled();
+    expect(otherCheckbox).not.toBeDisabled();
+    expect(screen.queryByText("Working...")).not.toBeInTheDocument();
+
+    resolveActiveWordbooks?.();
   });
 
   it("lays out shared wordbook actions in one compact row", async () => {

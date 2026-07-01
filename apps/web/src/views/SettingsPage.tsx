@@ -872,6 +872,9 @@ const SettingsPage = () => {
   const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
   const [wordbookMessage, setWordbookMessage] = useState("");
   const [wordbookBusy, setWordbookBusy] = useState(false);
+  const [wordbookImportBusy, setWordbookImportBusy] = useState(false);
+  const [wordbookRefreshBusy, setWordbookRefreshBusy] = useState(false);
+  const [wordbookDeleteBusy, setWordbookDeleteBusy] = useState(false);
   const [wordbookDeleteTarget, setWordbookDeleteTarget] =
     useState<WordbookSummary | null>(null);
   const [dictionarySources, setDictionarySources] = useState<
@@ -933,9 +936,6 @@ const SettingsPage = () => {
     if (value === "xfyun_rtasr") return "Xfyun RTASR";
     return "Backend default";
   };
-  const activeWordbooks = wordbooks.filter((book) => book.is_active);
-  const activeWordbookCount = activeWordbooks.length;
-  const activeWordbookNames = activeWordbooks.map((book) => book.name);
   const readyDictionarySources = dictionarySources.filter(
     isQueryableDictionarySource,
   );
@@ -1031,6 +1031,8 @@ const SettingsPage = () => {
   const contentRootDir = settings.desktopContentDownloadDir?.trim() || "";
   const effectiveContentRoot =
     contentRootDir || desktopDownloadsPath || "system Downloads folder";
+  const wordbookTopActionBusy = wordbookImportBusy || wordbookRefreshBusy;
+  const wordbookDeleteActionBusy = wordbookImportBusy || wordbookDeleteBusy;
   const audiobookLibraryDir =
     effectiveContentRoot === "system Downloads folder"
       ? "<system Downloads>/library/audiobooks"
@@ -1114,6 +1116,20 @@ const SettingsPage = () => {
     const response = await getWordbooks();
     const items = Array.isArray(response?.items) ? response.items : [];
     setWordbooks(items);
+  };
+
+  const handleRefreshWordbooks = async () => {
+    setWordbookRefreshBusy(true);
+    try {
+      await refreshWordbooks();
+    } catch (error) {
+      console.error("Failed to refresh wordbooks:", error);
+      setWordbookMessage(
+        error instanceof Error ? error.message : "Failed to refresh wordbooks.",
+      );
+    } finally {
+      setWordbookRefreshBusy(false);
+    }
   };
 
   const refreshDictionarySources = async () => {
@@ -1505,6 +1521,7 @@ const SettingsPage = () => {
     }
 
     setWordbookBusy(true);
+    setWordbookImportBusy(true);
     try {
       const expectedName = deriveWordbookNameFromFile(file.name);
       let targetBook = wordbooks.find(
@@ -1535,6 +1552,7 @@ const SettingsPage = () => {
         error instanceof Error ? error.message : "Import failed.",
       );
     } finally {
+      setWordbookImportBusy(false);
       setWordbookBusy(false);
     }
   };
@@ -1553,7 +1571,7 @@ const SettingsPage = () => {
       await setActiveWordbooks(nextActiveIds);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
-      setWordbookMessage("Active wordbooks updated.");
+      setWordbookMessage("");
     } catch (error) {
       console.error("Failed to update active wordbooks:", error);
       setWordbookMessage(
@@ -1571,6 +1589,7 @@ const SettingsPage = () => {
 
     const target = wordbookDeleteTarget;
     setWordbookBusy(true);
+    setWordbookDeleteBusy(true);
     try {
       await deleteWordbook(target.id);
       await refreshWordbooks();
@@ -1583,6 +1602,7 @@ const SettingsPage = () => {
         error instanceof Error ? error.message : "Delete failed.",
       );
     } finally {
+      setWordbookDeleteBusy(false);
       setWordbookBusy(false);
     }
   };
@@ -1728,14 +1748,16 @@ const SettingsPage = () => {
       aria-checked={book.is_active}
       aria-label={`${book.name} wordbook`}
       onClick={() => {
+        if (wordbookBusy) {
+          return;
+        }
         void handleToggleActiveWordbook(book.id);
       }}
-      disabled={wordbookBusy}
       className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors ${
         book.is_active
           ? "border-text-primary bg-text-primary text-text-inverse"
           : "border-border-default bg-surface-card text-transparent"
-      } disabled:cursor-not-allowed disabled:opacity-60`}
+      }`}
     >
       {book.is_active ? <Check className="h-4 w-4" /> : null}
     </button>
@@ -1904,18 +1926,18 @@ const SettingsPage = () => {
                 <div className="flex gap-2">
                   <label
                     className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
-                      wordbookBusy
+                      wordbookTopActionBusy
                         ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
                         : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
                     }`}
                   >
                     <FileUp className="h-4 w-4" />
-                    {wordbookBusy ? "Working..." : "Import File"}
+                    {wordbookImportBusy ? "Working..." : "Import File"}
                     <input
                       type="file"
                       accept=".txt,.csv,text/plain,text/csv"
                       onChange={handleImportWordbookFile}
-                      disabled={wordbookBusy}
+                      disabled={wordbookTopActionBusy}
                       className="hidden"
                     />
                   </label>
@@ -1923,12 +1945,12 @@ const SettingsPage = () => {
                     type="button"
                     aria-label="Refresh wordbooks"
                     onClick={() => {
-                      void refreshWordbooks();
+                      void handleRefreshWordbooks();
                     }}
-                    disabled={wordbookBusy}
+                    disabled={wordbookTopActionBusy}
                     className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-text-muted transition hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    <RefreshCw className={`h-4 w-4 ${wordbookBusy ? "animate-spin" : ""}`} />
+                    <RefreshCw className={`h-4 w-4 ${wordbookRefreshBusy ? "animate-spin" : ""}`} />
                   </button>
                 </div>
 
@@ -1956,7 +1978,7 @@ const SettingsPage = () => {
                             onClick={() => {
                               setWordbookDeleteTarget(book);
                             }}
-                            disabled={wordbookBusy}
+                            disabled={wordbookDeleteActionBusy}
                             className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -1984,18 +2006,18 @@ const SettingsPage = () => {
                   <div className="flex gap-2">
                     <label
                       className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
-                        wordbookBusy
+                        wordbookTopActionBusy
                           ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
                           : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
                       }`}
                     >
                       <FileUp className="h-4 w-4" />
-                      {wordbookBusy ? "Working..." : "Import File"}
+                      {wordbookImportBusy ? "Working..." : "Import File"}
                       <input
                         type="file"
                         accept=".txt,.csv,text/plain,text/csv"
                         onChange={handleImportWordbookFile}
-                        disabled={wordbookBusy}
+                        disabled={wordbookTopActionBusy}
                         className="hidden"
                       />
                     </label>
@@ -2004,26 +2026,14 @@ const SettingsPage = () => {
                       type="button"
                       aria-label="Refresh wordbooks"
                       onClick={() => {
-                        void refreshWordbooks();
+                        void handleRefreshWordbooks();
                       }}
-                      disabled={wordbookBusy}
+                      disabled={wordbookTopActionBusy}
                       className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-text-primary transition hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
                     >
-                      <RefreshCw className={`h-4 w-4 ${wordbookBusy ? "animate-spin" : ""}`} />
+                      <RefreshCw className={`h-4 w-4 ${wordbookRefreshBusy ? "animate-spin" : ""}`} />
                     </button>
                   </div>
-
-                  {activeWordbookCount > 0 ? (
-                    <div className="rounded-lg border border-border bg-surface-raised/40 px-3 py-2 text-xs text-text-muted break-words">
-                      <span className="text-text-primary">
-                        {activeWordbookCount}
-                      </span>{" "}
-                      active wordbook{activeWordbookCount > 1 ? "s" : ""}:{" "}
-                      <span className="text-text-primary">
-                        {activeWordbookNames.join(", ")}
-                      </span>
-                    </div>
-                  ) : null}
 
                   <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
                     {wordbooks.length === 0 ? (
@@ -2049,13 +2059,14 @@ const SettingsPage = () => {
                                 {renderWordbookActiveCheckbox(book)}
                               <button
                                 type="button"
+                                aria-label={`Delete ${book.name}`}
                                 onClick={() => {
                                   setWordbookDeleteTarget(book);
                                 }}
-                                disabled={wordbookBusy}
-                                className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:border-status-error-fg/40 hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
+                                disabled={wordbookDeleteActionBusy}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
                               >
-                                Delete
+                                <Trash2 className="h-4 w-4" />
                               </button>
                             </div>
                           </div>
