@@ -4548,6 +4548,103 @@ describe("AudioService playback state", () => {
     expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(1);
   });
 
+  it("collapses stale Media3 ledger transitions during foreground catch-up", async () => {
+    const firstEpisode = {
+      id: 42,
+      title: "Catch-up first",
+      audio_url: "https://example.com/catch-up-first.mp3",
+      duration_seconds: 100,
+      position_seconds: 25,
+      is_finished: false,
+    } as any;
+    const middleEpisode = {
+      id: 43,
+      title: "Catch-up middle",
+      audio_url: "https://example.com/catch-up-middle.mp3",
+      duration_seconds: 80,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const latestEpisode = {
+      id: 44,
+      title: "Catch-up latest",
+      audio_url: "https://example.com/catch-up-latest.mp3",
+      duration_seconds: 90,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const ackPlaybackLedgerEvents = vi.fn().mockResolvedValue(undefined);
+    (audioService as any).media3PlaybackSession = {
+      ackPlaybackLedgerEvents,
+      getPlaybackLedgerEventsSince: vi.fn().mockResolvedValue([
+        {
+          nativeSeq: 1,
+          nativeRunId: "run-catch-up-transition",
+          sourceGeneration: 7,
+          syncScopeId: "test-native-scope",
+          type: "media_item_transition",
+          currentMediaId: "43",
+          currentIndex: 1,
+          previousMediaId: "42",
+          positionMs: 0,
+          durationMs: 80_000,
+          isPlaying: true,
+        },
+        {
+          nativeSeq: 2,
+          nativeRunId: "run-catch-up-transition",
+          sourceGeneration: 7,
+          syncScopeId: "test-native-scope",
+          type: "media_item_transition",
+          currentMediaId: "44",
+          currentIndex: 2,
+          previousMediaId: "43",
+          positionMs: 12_000,
+          durationMs: 90_000,
+          isPlaying: true,
+        },
+      ]),
+      remove: vi.fn(),
+    };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSourceGeneration = 7;
+    (audioService as any).media3PlaybackPositionSeconds = 25;
+    (audioService as any).playbackContext = {
+      mode: "playlist",
+      playlistId: "pl_catch_up_transition",
+      playlistName: "Catch-up Queue",
+      queue: [firstEpisode, middleEpisode, latestEpisode],
+    };
+    usePodcastStore.getState().setEpisode(firstEpisode);
+    usePodcastStore.getState().setIsPlaying(true);
+    (audioService as any).sessionId = 123;
+    (audioService as any).sessionToken = "token-123";
+    (audioService as any).sessionEpisodeId = 42;
+    vi.mocked((podcastApi.session as any).startV2).mockResolvedValueOnce({
+      session_id: 456,
+      session_token: "token-456",
+      tracking_version: 2,
+      started_at: "2026-01-01T00:00:01Z",
+    });
+
+    await (audioService as any).reconcileMedia3PlaybackLedgerOnce(1);
+
+    expect(usePodcastStore.getState().currentEpisode).toEqual(
+      expect.objectContaining({
+        id: 44,
+        position_seconds: 12,
+        title: "Catch-up latest",
+      }),
+    );
+    expect((podcastApi.session as any).startV2).toHaveBeenCalledTimes(1);
+    expect((podcastApi.session as any).startV2).toHaveBeenCalledWith(
+      44,
+      "normal",
+      expect.objectContaining({ playlistId: "pl_catch_up_transition" }),
+    );
+    expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(2);
+  });
+
   it("preserves explicit channel source order when starting a v2 session", async () => {
     vi.useFakeTimers();
     try {

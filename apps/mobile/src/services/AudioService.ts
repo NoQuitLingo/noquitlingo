@@ -2367,19 +2367,32 @@ class AudioService {
       }
     }
 
+    let latestTransitionEvent: Media3PlaybackLedgerEvent | null = null;
     for (const event of activeEvents) {
       if (event.type !== "media_item_transition") continue;
-      const nextEpisodeId = getMedia3LedgerEventEpisodeId(event);
-      if (!nextEpisodeId) continue;
-      const didProcess = await this.reconcileMedia3NativeQueueTransition(
-        this.toMedia3StatusFromLedgerEvent(event, nextEpisodeId),
-        getMedia3LedgerEventPositionSeconds(event),
-        playerGeneration,
-      );
-      if (session !== this.media3PlaybackSession) return;
-      if (playerGeneration !== this.media3PlaybackGeneration) return;
-      if (didProcess) {
-        markProcessed(event);
+      if (!getMedia3LedgerEventEpisodeId(event)) {
+        markSkippable(event);
+        continue;
+      }
+      if (latestTransitionEvent) {
+        markSkippable(latestTransitionEvent);
+      }
+      latestTransitionEvent = event;
+    }
+
+    if (latestTransitionEvent) {
+      const nextEpisodeId = getMedia3LedgerEventEpisodeId(latestTransitionEvent);
+      if (nextEpisodeId) {
+        const didProcess = await this.reconcileMedia3NativeQueueTransition(
+          this.toMedia3StatusFromLedgerEvent(latestTransitionEvent, nextEpisodeId),
+          getMedia3LedgerEventPositionSeconds(latestTransitionEvent),
+          playerGeneration,
+        );
+        if (session !== this.media3PlaybackSession) return;
+        if (playerGeneration !== this.media3PlaybackGeneration) return;
+        if (didProcess) {
+          markProcessed(latestTransitionEvent);
+        }
       }
     }
 
