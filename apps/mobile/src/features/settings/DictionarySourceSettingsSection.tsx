@@ -1,6 +1,10 @@
 import { type DictionarySourceSummary } from "@lumoralingo/api";
-import { ArrowDown, ArrowUp, BookOpen, Check } from "lucide-react-native";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, Check, GripVertical } from "lucide-react-native";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Sortable, {
+  type SortableGridDragEndCallback,
+  type SortableGridRenderItem,
+} from "react-native-sortables";
 import {
   Pressable,
   StyleSheet,
@@ -18,7 +22,6 @@ import {
 } from "./dictionarySourceSelection";
 
 const DICTIONARY_SOURCE_SAVE_DELAY_MS = 800;
-
 const styles = StyleSheet.create({
   checkboxBox: {
     alignItems: "center",
@@ -39,17 +42,15 @@ const styles = StyleSheet.create({
   rowDisabled: {
     opacity: 0.55,
   },
-  orderButton: {
+  dragHandle: {
     alignItems: "center",
-    borderColor: colorTokens.border.subtle,
-    borderRadius: 8,
-    borderWidth: 1,
-    height: 32,
+    borderRadius: 10,
+    height: 44,
     justifyContent: "center",
-    width: 32,
+    width: 34,
   },
-  orderButtonDisabled: {
-    borderColor: colorTokens.border.subtle,
+  dragHandleDisabled: {
+    opacity: 0.35,
   },
 });
 
@@ -57,6 +58,7 @@ type DictionarySourceSettingsSectionProps = {
   dictionaryMessage: string;
   dictionarySources: DictionarySourceSummary[];
   enabledDictionarySourceIds: string[];
+  onDragActiveChange?: (active: boolean) => void;
   onSetEnabledDictionarySourceIds: (
     sourceIds: string[],
   ) => Promise<void> | void;
@@ -67,9 +69,10 @@ type DictionarySourceRowProps = {
   activeSourceCount: number;
   enabled: boolean;
   isLast: boolean;
-  onMove: (sourceId: string, direction: -1 | 1) => void;
+  onMoveAction: (sourceId: string, offset: number) => void;
   onToggle: (sourceId: string) => void;
   queryable: boolean;
+  renderDragHandle?: (handle: ReactNode) => ReactNode;
   source: DictionarySourceSummary;
 };
 
@@ -78,25 +81,56 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
   activeSourceCount,
   enabled,
   isLast,
-  onMove,
+  onMoveAction,
   onToggle,
   queryable,
+  renderDragHandle,
   source,
 }: DictionarySourceRowProps) {
   const rowInteractionDisabled =
     !queryable || (enabled && activeSourceCount <= 1);
   const rowVisuallyDisabled = !queryable;
-  const moveUpDisabled = !enabled || activeSourceIndex <= 0;
-  const moveDownDisabled =
-    !enabled ||
-    activeSourceIndex < 0 ||
-    activeSourceIndex >= activeSourceCount - 1;
-  const moveUpIconColor = moveUpDisabled
-    ? colorTokens.text.muted
-    : colorTokens.text.secondary;
-  const moveDownIconColor = moveDownDisabled
-    ? colorTokens.text.muted
-    : colorTokens.text.secondary;
+  const canMoveUp = enabled && activeSourceIndex > 0;
+  const canMoveDown =
+    enabled &&
+    activeSourceIndex >= 0 &&
+    activeSourceIndex < activeSourceCount - 1;
+  const canReorder = canMoveUp || canMoveDown;
+  const dragHandleColor = canReorder
+    ? colorTokens.text.secondary
+    : colorTokens.text.muted;
+  const handleAccessibilityAction = useCallback(
+    (event: { nativeEvent: { actionName: string } }) => {
+      if (event.nativeEvent.actionName === "decrement" && canMoveUp) {
+        onMoveAction(source.source_id, -1);
+      }
+      if (event.nativeEvent.actionName === "increment" && canMoveDown) {
+        onMoveAction(source.source_id, 1);
+      }
+    },
+    [canMoveDown, canMoveUp, onMoveAction, source.source_id],
+  );
+
+  const dragHandle = (
+    <Pressable
+      accessibilityActions={[
+        { label: "Move up", name: "decrement" },
+        { label: "Move down", name: "increment" },
+      ]}
+      accessibilityLabel={`Reorder ${source.display_name} dictionary source`}
+      accessibilityRole="adjustable"
+      accessibilityState={{ disabled: !canReorder }}
+      disabled={!canReorder}
+      onAccessibilityAction={handleAccessibilityAction}
+      delayLongPress={120}
+      style={[
+        styles.dragHandle,
+        !canReorder ? styles.dragHandleDisabled : null,
+      ]}
+    >
+      <GripVertical size={18} color={dragHandleColor} />
+    </Pressable>
+  );
 
   return (
     <View
@@ -106,7 +140,10 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
         rowVisuallyDisabled ? styles.rowDisabled : null,
       ]}
     >
-      <View className="flex-row items-start justify-between gap-3">
+      <View className="flex-row items-start gap-3">
+        {renderDragHandle && canReorder
+          ? renderDragHandle(dragHandle)
+          : dragHandle}
         <TouchableOpacity
           accessibilityLabel={`${source.display_name} dictionary source`}
           accessibilityRole="checkbox"
@@ -133,9 +170,9 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
                 </Text>
               </View>
               <Text className="text-text-muted text-xs mt-1">
-                {source.source_id} | {source.kind} | {source.status}
+                {source.kind}
                 {typeof source.entry_count === "number"
-                  ? ` | ${source.entry_count.toLocaleString()} entries`
+                  ? ` - ${source.entry_count.toLocaleString()} entries`
                   : ""}
               </Text>
             </View>
@@ -152,40 +189,6 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
             </View>
           </View>
         </TouchableOpacity>
-        <View className="flex-row gap-1">
-          <Pressable
-            accessibilityLabel={`Move ${source.display_name} up`}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: moveUpDisabled }}
-            onPress={() => {
-              if (!moveUpDisabled) {
-                onMove(source.source_id, -1);
-              }
-            }}
-            style={[
-              styles.orderButton,
-              moveUpDisabled ? styles.orderButtonDisabled : null,
-            ]}
-          >
-            <ArrowUp size={14} color={moveUpIconColor} />
-          </Pressable>
-          <Pressable
-            accessibilityLabel={`Move ${source.display_name} down`}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: moveDownDisabled }}
-            onPress={() => {
-              if (!moveDownDisabled) {
-                onMove(source.source_id, 1);
-              }
-            }}
-            style={[
-              styles.orderButton,
-              moveDownDisabled ? styles.orderButtonDisabled : null,
-            ]}
-          >
-            <ArrowDown size={14} color={moveDownIconColor} />
-          </Pressable>
-        </View>
       </View>
     </View>
   );
@@ -195,6 +198,7 @@ export function DictionarySourceSettingsSection({
   dictionaryMessage,
   dictionarySources,
   enabledDictionarySourceIds,
+  onDragActiveChange,
   onSetEnabledDictionarySourceIds,
 }: DictionarySourceSettingsSectionProps) {
   const [draftDictionarySourceIds, setDraftDictionarySourceIds] = useState<
@@ -209,6 +213,10 @@ export function DictionarySourceSettingsSection({
     onSetEnabledDictionarySourceIds,
   );
   const readyDictionarySourceIdsRef = useRef<string[]>([]);
+  const ignoreExternalOrderSyncRef = useRef(false);
+  const pendingSortableSaveSourceIdsRef = useRef<string[] | null>(null);
+  const sortableDragActiveRef = useRef(false);
+  const releaseSettledFrameRef = useRef<number | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingSaveSourceIdsRef = useRef<string[] | null>(null);
   const saveRunIdRef = useRef(0);
@@ -257,6 +265,10 @@ export function DictionarySourceSettingsSection({
     ],
     [activeDictionarySourceIds, dictionarySourceById, dictionarySources],
   );
+  const activeDictionarySourceIdSet = useMemo(
+    () => new Set(activeDictionarySourceIds),
+    [activeDictionarySourceIds],
+  );
   const hasUnsavedChanges = !areDictionarySourceSelectionsEqual(
     activeDictionarySourceIds,
     persistedDictionarySourceIds,
@@ -285,7 +297,21 @@ export function DictionarySourceSettingsSection({
     [getPreferredDictionarySourceOrder],
   );
 
+  const runAfterReleaseSettles = useCallback((callback: () => void) => {
+    if (releaseSettledFrameRef.current !== null) {
+      cancelAnimationFrame(releaseSettledFrameRef.current);
+    }
+
+    releaseSettledFrameRef.current = requestAnimationFrame(() => {
+      releaseSettledFrameRef.current = requestAnimationFrame(() => {
+        releaseSettledFrameRef.current = null;
+        callback();
+      });
+    });
+  }, []);
+
   useEffect(() => {
+    if (ignoreExternalOrderSyncRef.current) return;
     if (hasUnsavedChanges || savePending || saving) return;
     dictionarySourceIdsRef.current = persistedDictionarySourceIds;
     rememberDictionarySourceOrder(persistedDictionarySourceIds);
@@ -309,6 +335,10 @@ export function DictionarySourceSettingsSection({
 
   useEffect(
     () => () => {
+      if (releaseSettledFrameRef.current !== null) {
+        cancelAnimationFrame(releaseSettledFrameRef.current);
+        releaseSettledFrameRef.current = null;
+      }
       if (saveTimerRef.current) {
         clearTimeout(saveTimerRef.current);
         saveTimerRef.current = null;
@@ -392,13 +422,13 @@ export function DictionarySourceSettingsSection({
   );
 
   const handleMoveDictionarySource = useCallback(
-    (sourceId: string, direction: -1 | 1) => {
+    (sourceId: string, offset: number) => {
       const currentSourceIds = resolveDictionarySourceSelection(
         getCurrentDictionarySourceIds(),
         readyDictionarySourceIdsRef.current,
       );
       const sourceIndex = currentSourceIds.indexOf(sourceId);
-      const targetIndex = sourceIndex + direction;
+      const targetIndex = sourceIndex + offset;
       if (
         sourceIndex < 0 ||
         targetIndex < 0 ||
@@ -425,15 +455,104 @@ export function DictionarySourceSettingsSection({
     ],
   );
 
+  const finishSortableDragAfterDrop = useCallback(() => {
+    if (!sortableDragActiveRef.current) return;
+
+    sortableDragActiveRef.current = false;
+    onDragActiveChange?.(false);
+
+    runAfterReleaseSettles(() => {
+      ignoreExternalOrderSyncRef.current = false;
+      const sourceIdsToSave = pendingSortableSaveSourceIdsRef.current;
+      pendingSortableSaveSourceIdsRef.current = null;
+
+      if (sourceIdsToSave) {
+        setTimeout(() => {
+          scheduleSaveDictionarySources(sourceIdsToSave);
+        }, 0);
+      }
+    });
+  }, [onDragActiveChange, runAfterReleaseSettles, scheduleSaveDictionarySources]);
+
+  const handleDictionaryDragEnd = useCallback<
+    SortableGridDragEndCallback<DictionarySourceSummary>
+  >(
+    ({ data, fromIndex, toIndex }) => {
+      const nextSourceIds = data
+        .filter((source) => activeDictionarySourceIdSet.has(source.source_id))
+        .map((source) => source.source_id);
+      const currentSourceIds = resolveDictionarySourceSelection(
+        getCurrentDictionarySourceIds(),
+        readyDictionarySourceIdsRef.current,
+      );
+      if (areDictionarySourceSelectionsEqual(currentSourceIds, nextSourceIds)) {
+        return;
+      }
+
+      dictionarySourceIdsRef.current = nextSourceIds;
+      rememberDictionarySourceOrder(nextSourceIds);
+      setDraftDictionarySourceIds((currentSourceIds) =>
+        areDictionarySourceSelectionsEqual(currentSourceIds, nextSourceIds)
+          ? currentSourceIds
+          : nextSourceIds,
+      );
+      if (fromIndex !== toIndex) {
+        pendingSortableSaveSourceIdsRef.current = nextSourceIds;
+      }
+    },
+    [
+      getCurrentDictionarySourceIds,
+      rememberDictionarySourceOrder,
+      activeDictionarySourceIdSet,
+    ],
+  );
+
+  const handleDictionaryDragStart = useCallback(() => {
+    sortableDragActiveRef.current = true;
+    ignoreExternalOrderSyncRef.current = true;
+    pendingSortableSaveSourceIdsRef.current = null;
+    onDragActiveChange?.(true);
+  }, [onDragActiveChange]);
+
+  const renderSortableDictionarySource = useCallback<
+    SortableGridRenderItem<DictionarySourceSummary>
+  >(
+    ({ index, item }) => {
+      const activeSourceIndex = activeDictionarySourceIds.indexOf(
+        item.source_id,
+      );
+      const enabled = activeSourceIndex >= 0;
+      const queryable =
+        item.status === "ready" && item.capabilities.includes("entry");
+
+      return (
+        <DictionarySourceRow
+          activeSourceCount={activeDictionarySourceIds.length}
+          activeSourceIndex={activeSourceIndex}
+          enabled={enabled}
+          isLast={index >= orderedDictionarySources.length - 1}
+          onMoveAction={handleMoveDictionarySource}
+          onToggle={handleToggleDictionarySource}
+          queryable={queryable}
+          renderDragHandle={(handle) => (
+            <Sortable.Handle>{handle}</Sortable.Handle>
+          )}
+          source={item}
+        />
+      );
+    },
+    [
+      activeDictionarySourceIds,
+      handleMoveDictionarySource,
+      handleToggleDictionarySource,
+      orderedDictionarySources.length,
+    ],
+  );
+
   return (
     <View className="p-4 gap-3">
-      <Text className="text-text-muted text-xs leading-5">
-        Select ready dictionary sources for lookup. Changes save automatically;
-        at least one ready source stays active.
-      </Text>
-
       <View
-        className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden"
+        className="rounded-xl border border-border-subtle bg-surface-canvas"
         style={nativeWindFallbacks.borderSubtle}
       >
         {dictionarySources.length === 0 ? (
@@ -443,29 +562,29 @@ export function DictionarySourceSettingsSection({
             </Text>
           </View>
         ) : (
-          orderedDictionarySources.map((source, index) => {
-            const queryable =
-              source.status === "ready" &&
-              source.capabilities.includes("entry");
-            const enabled =
-              queryable && activeDictionarySourceIds.includes(source.source_id);
-            const activeSourceIndex = activeDictionarySourceIds.indexOf(
-              source.source_id,
-            );
-            return (
-              <DictionarySourceRow
-                key={source.source_id}
-                activeSourceCount={activeDictionarySourceIds.length}
-                activeSourceIndex={activeSourceIndex}
-                enabled={enabled}
-                isLast={index >= orderedDictionarySources.length - 1}
-                onMove={handleMoveDictionarySource}
-                onToggle={handleToggleDictionarySource}
-                queryable={queryable}
-                source={source}
-              />
-            );
-          })
+          <>
+            <Sortable.Grid
+              activeItemOpacity={1}
+              activeItemScale={1}
+              activeItemShadowOpacity={0}
+              autoScrollEnabled={false}
+              columns={1}
+              customHandle
+              data={orderedDictionarySources}
+              dimensionsAnimationType="none"
+              dragActivationDelay={120}
+              inactiveItemOpacity={1}
+              inactiveItemScale={1}
+              keyExtractor={(source) => source.source_id}
+              onActiveItemDropped={finishSortableDragAfterDrop}
+              onDragStart={handleDictionaryDragStart}
+              onDragEnd={handleDictionaryDragEnd}
+              overDrag="vertical"
+              renderItem={renderSortableDictionarySource}
+              rowGap={0}
+              strategy="insert"
+            />
+          </>
         )}
       </View>
 

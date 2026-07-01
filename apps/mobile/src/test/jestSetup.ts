@@ -38,9 +38,15 @@ jest.mock("react-native-worklets", () => {
     unstable_eventLoopTask: () => noop,
   };
 });
-jest.mock("react-native-reanimated", () =>
-  require("react-native-reanimated/mock"),
-);
+jest.mock("react-native-reanimated", () => {
+  const reanimatedMock = require("react-native-reanimated/mock");
+  return {
+    ...reanimatedMock,
+    isSharedValue: (value: unknown) =>
+      Boolean(value && typeof value === "object" && "value" in value),
+    isWorkletFunction: () => false,
+  };
+});
 
 const mockLocalStorageData = new Map<string, string>();
 

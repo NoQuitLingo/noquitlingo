@@ -5,21 +5,12 @@ import type { DictionarySourceSummary } from "@lumoralingo/api";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 
 const mockIconRenderCounts = {
-  arrowDown: 0,
-  arrowUp: 0,
   bookOpen: 0,
   check: 0,
+  gripVertical: 0,
 };
 
 jest.mock("lucide-react-native", () => ({
-  ArrowDown: () => {
-    mockIconRenderCounts.arrowDown += 1;
-    return null;
-  },
-  ArrowUp: () => {
-    mockIconRenderCounts.arrowUp += 1;
-    return null;
-  },
   BookOpen: () => {
     mockIconRenderCounts.bookOpen += 1;
     return null;
@@ -28,7 +19,13 @@ jest.mock("lucide-react-native", () => ({
     mockIconRenderCounts.check += 1;
     return null;
   },
+  GripVertical: () => {
+    mockIconRenderCounts.gripVertical += 1;
+    return null;
+  },
 }));
+
+jest.mock("react-native-sortables");
 
 const dictionarySources: DictionarySourceSummary[] = [
   {
@@ -66,67 +63,19 @@ const dictionarySources: DictionarySourceSummary[] = [
   },
 ];
 
-function hasStyleValue(
-  node: unknown,
-  property: string,
-  value: unknown,
-): boolean {
-  if (!node || typeof node !== "object") return false;
-  const candidate = node as {
-    props?: { style?: unknown };
-    children?: unknown[];
-  };
-  const styles = Array.isArray(candidate.props?.style)
-    ? candidate.props.style
-    : [candidate.props?.style];
-  if (
-    styles.some(
-      (style) =>
-        style &&
-        typeof style === "object" &&
-        (style as Record<string, unknown>)[property] === value,
-    )
-  ) {
-    return true;
-  }
-  return Array.isArray(candidate.children)
-    ? candidate.children.some((child) => hasStyleValue(child, property, value))
-    : false;
-}
-
-function getStyleValue(node: unknown, property: string): unknown {
-  if (!node || typeof node !== "object") return undefined;
-  const candidate = node as {
-    props?: { style?: unknown };
-  };
-  const styles = Array.isArray(candidate.props?.style)
-    ? candidate.props.style
-    : [candidate.props?.style];
-  const style = styles.find(
-    (entry) =>
-      entry &&
-      typeof entry === "object" &&
-      property in (entry as Record<string, unknown>),
-  );
-  return style && typeof style === "object"
-    ? (style as Record<string, unknown>)[property]
-    : undefined;
-}
-
 describe("DictionarySourceSettingsSection", () => {
   beforeEach(() => {
     jest.useFakeTimers();
-    mockIconRenderCounts.arrowDown = 0;
-    mockIconRenderCounts.arrowUp = 0;
     mockIconRenderCounts.bookOpen = 0;
     mockIconRenderCounts.check = 0;
+    mockIconRenderCounts.gripVertical = 0;
   });
 
   afterEach(() => {
     jest.useRealTimers();
   });
 
-  it("saves dictionary sources in the order selected with move controls", async () => {
+  it("saves dictionary sources in the order selected with reorder actions", async () => {
     const onSetEnabledDictionarySourceIds = jest.fn();
     render(
       <DictionarySourceSettingsSection
@@ -141,7 +90,11 @@ describe("DictionarySourceSettingsSection", () => {
       />,
     );
 
-    fireEvent.press(screen.getByLabelText("Move Local Collins up"));
+    fireEvent(
+      screen.getByLabelText("Reorder Local Collins dictionary source"),
+      "accessibilityAction",
+      { nativeEvent: { actionName: "decrement" } },
+    );
 
     await act(async () => {
       jest.advanceTimersByTime(800);
@@ -153,6 +106,25 @@ describe("DictionarySourceSettingsSection", () => {
       "free_ecdict",
       "local_ldoce",
     ]);
+  });
+
+  it("renders dictionary sources with reorder handles", () => {
+    render(
+      <DictionarySourceSettingsSection
+        dictionaryMessage=""
+        dictionarySources={dictionarySources}
+        enabledDictionarySourceIds={[
+          "free_ecdict",
+          "local_collins",
+          "local_ldoce",
+        ]}
+        onSetEnabledDictionarySourceIds={jest.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByLabelText("Reorder Local Collins dictionary source"),
+    ).toBeTruthy();
   });
 
   it("does not show the dictionary count or refresh control", () => {
@@ -205,39 +177,6 @@ describe("DictionarySourceSettingsSection", () => {
     expect(screen.queryByText("Dictionary source changes pending.")).toBeNull();
   });
 
-  it("does not re-render order icons when autosave status clears", async () => {
-    function Host() {
-      const [enabledDictionarySourceIds, setEnabledDictionarySourceIds] =
-        React.useState(["free_ecdict", "local_collins", "local_ldoce"]);
-
-      return (
-        <DictionarySourceSettingsSection
-          dictionaryMessage=""
-          dictionarySources={dictionarySources}
-          enabledDictionarySourceIds={enabledDictionarySourceIds}
-          onSetEnabledDictionarySourceIds={(sourceIds) => {
-            setEnabledDictionarySourceIds(sourceIds);
-          }}
-        />
-      );
-    }
-
-    render(<Host />);
-
-    fireEvent.press(screen.getByLabelText("Local Collins dictionary source"));
-    mockIconRenderCounts.arrowDown = 0;
-    mockIconRenderCounts.arrowUp = 0;
-
-    await act(async () => {
-      jest.advanceTimersByTime(800);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(mockIconRenderCounts.arrowDown).toBe(0);
-    expect(mockIconRenderCounts.arrowUp).toBe(0);
-  });
-
   it("does not use native disabled state when the previous row becomes last", async () => {
     function Host() {
       const [enabledDictionarySourceIds, setEnabledDictionarySourceIds] =
@@ -259,26 +198,20 @@ describe("DictionarySourceSettingsSection", () => {
 
     fireEvent.press(screen.getByLabelText("Local LDOCE dictionary source"));
 
-    const previousRowMoveDown = screen.getByLabelText(
-      "Move Local Collins down",
-    );
-    expect(previousRowMoveDown.props.disabled).toBeUndefined();
-    expect(previousRowMoveDown.props.accessibilityState).toEqual({
-      disabled: true,
-    });
-    expect(getStyleValue(previousRowMoveDown, "opacity")).toBeUndefined();
-
-    mockIconRenderCounts.arrowDown = 0;
-    mockIconRenderCounts.arrowUp = 0;
+    expect(screen.queryByLabelText("Move Local Collins down")).toBeNull();
+    expect(
+      screen.getByLabelText("Reorder Local Collins dictionary source").props
+        .accessibilityActions,
+    ).toEqual([
+      { label: "Move up", name: "decrement" },
+      { label: "Move down", name: "increment" },
+    ]);
 
     await act(async () => {
       jest.advanceTimersByTime(800);
       await Promise.resolve();
       await Promise.resolve();
     });
-
-    expect(mockIconRenderCounts.arrowDown).toBe(0);
-    expect(mockIconRenderCounts.arrowUp).toBe(0);
   });
 
   it("reactivates a dictionary at its previous custom position", async () => {
@@ -296,7 +229,11 @@ describe("DictionarySourceSettingsSection", () => {
       />,
     );
 
-    fireEvent.press(screen.getByLabelText("Move Local Collins up"));
+    fireEvent(
+      screen.getByLabelText("Reorder Local Collins dictionary source"),
+      "accessibilityAction",
+      { nativeEvent: { actionName: "decrement" } },
+    );
     fireEvent.press(screen.getByLabelText("Local Collins dictionary source"));
     fireEvent.press(screen.getByLabelText("Local Collins dictionary source"));
 

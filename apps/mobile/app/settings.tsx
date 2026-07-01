@@ -3,7 +3,6 @@ import {
   Text,
   TouchableOpacity,
   ScrollView,
-  Switch,
   Alert,
   Modal,
   TextInput,
@@ -43,7 +42,7 @@ import {
   Check,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { type AccountProfile } from "@lumoralingo/shared";
 import {
   activateMobileAccountById,
@@ -58,6 +57,13 @@ import {
 import { mobileRoutes } from "../src/navigation/routes";
 import { DesignSystemSettingsRow } from "../src/features/settings/DesignSystemSettingsRow";
 import { DictionarySourceSettingsSection } from "../src/features/settings/DictionarySourceSettingsSection";
+import {
+  ExpoSettingsCheckbox,
+  ExpoSettingsPicker,
+  ExpoSettingsSegmentedControl,
+  type ExpoSettingsPickerOption,
+  ExpoSettingsSwitch,
+} from "../src/features/settings/ExpoSettingsControls";
 import {
   setDictionarySourcePreferenceIds,
   useDictionarySourcePreferenceIds,
@@ -103,7 +109,45 @@ const styles = StyleSheet.create({
   disabledControl: {
     opacity: 0.5,
   },
+  controlSlot: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexShrink: 0,
+    justifyContent: "flex-end",
+  },
+  pickerControlSlot: {
+    maxWidth: 156,
+    minWidth: 116,
+    width: "42%",
+  },
+  segmentedControlSlot: {
+    alignSelf: "stretch",
+    marginTop: 12,
+  },
+  valueControlSlot: {
+    maxWidth: "52%",
+  },
 });
+
+const ttsSpeedOptions: ExpoSettingsPickerOption<number>[] = [
+  0.5, 0.75, 1, 1.25, 1.5, 2,
+].map((value) => ({ label: `${value}x`, value }));
+
+const podcastSpeedOptions: ExpoSettingsPickerOption<number>[] = [
+  0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
+].map((value) => ({ label: `${value}x`, value }));
+
+const podcastKeymapModeOptions: ExpoSettingsPickerOption<"standard" | "vim">[] = [
+  { label: "Standard", value: "standard" },
+  { label: "Vim", value: "vim" },
+];
+
+const realtimeCaptionProviderOptions: ExpoSettingsPickerOption<string>[] = [
+  { label: "Backend default", value: "" },
+  { label: "Voxtral", value: "voxtral" },
+  { label: "Fun-ASR", value: "fun_asr" },
+  { label: "Xfyun RTASR", value: "xfyun_rtasr" },
+];
 
 const formatCacheBytes = (bytes: number | null | undefined) => {
   const safeBytes = Math.max(0, Number(bytes) || 0);
@@ -134,6 +178,107 @@ const getPlaybackCacheSummary = (
   return `${formatCacheBytes(info.sizeBytes)} / ${formatCacheBytes(info.maxSizeBytes)}`;
 };
 
+const Section = ({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) => (
+  <View className="mb-8">
+    <Text className="text-text-primary text-lg font-serif font-bold mb-4">
+      {title}
+    </Text>
+    <View style={styles.sectionShell}>{children}</View>
+  </View>
+);
+
+const Item = memo(function SettingsItem({
+  icon: Icon,
+  label,
+  value,
+  onPress,
+  isSwitch,
+  switchValue,
+  onSwitch,
+  pickerValue,
+  pickerOptions,
+  onPickerChange,
+  segmentedValue,
+  segmentedOptions,
+  onSegmentedChange,
+}: any) {
+  const hasNativeControl = Boolean(pickerOptions || segmentedOptions || isSwitch);
+  if (segmentedOptions) {
+    return (
+      <View className="py-4" style={styles.rowShell}>
+        <View className="flex-row items-center pr-3">
+          <Icon size={20} color={colorTokens.text.muted} />
+          <Text className="text-text-primary ml-3 font-medium" numberOfLines={1}>
+            {label}
+          </Text>
+        </View>
+        <View style={styles.segmentedControlSlot}>
+          <ExpoSettingsSegmentedControl
+            onValueChange={onSegmentedChange}
+            options={segmentedOptions}
+            value={segmentedValue}
+          />
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      disabled={hasNativeControl}
+      className="flex-row items-center justify-between py-4"
+      style={styles.rowShell}
+    >
+      <View className="flex-1 flex-row items-center pr-3">
+        <Icon size={20} color={colorTokens.text.muted} />
+        <Text className="text-text-primary ml-3 font-medium" numberOfLines={1}>
+          {label}
+        </Text>
+      </View>
+      <View
+        style={[
+          styles.controlSlot,
+          pickerOptions || segmentedOptions
+            ? styles.pickerControlSlot
+            : styles.valueControlSlot,
+        ]}
+      >
+        {isSwitch ? (
+          <ExpoSettingsSwitch
+            onValueChange={onSwitch}
+            value={Boolean(switchValue)}
+          />
+        ) : pickerOptions ? (
+          <ExpoSettingsPicker
+            onValueChange={onPickerChange}
+            options={pickerOptions}
+            value={pickerValue}
+          />
+        ) : (
+          <>
+            {value && (
+              <Text
+                className="text-text-secondary text-sm mr-2"
+                numberOfLines={1}
+              >
+                {value}
+              </Text>
+            )}
+            <ChevronRight size={16} color={colorTokens.text.muted} />
+          </>
+        )}
+      </View>
+    </TouchableOpacity>
+  );
+});
+
 export default function SettingsScreen() {
   const { logout, user, changePassword, isLoading, refreshUser } =
     useAuthStore();
@@ -149,7 +294,6 @@ export default function SettingsScreen() {
     markerModePrefetchExplanation,
     focusListeningQuickMarkEnabled,
     focusListeningTranscriptRevealOnDemand,
-    activeWordbookWords,
     backendOverrideEnabled,
     backendBaseUrl,
     realtimeCaptionProvider,
@@ -181,6 +325,7 @@ export default function SettingsScreen() {
   const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookMessage, setWordbookMessage] = useState("");
+  const updatingWordbookIdsRef = useRef(new Set<number>());
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
   const [accountsLoaded, setAccountsLoaded] = useState(false);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
@@ -198,6 +343,38 @@ export default function SettingsScreen() {
     DictionarySourceSummary[]
   >([]);
   const [dictionaryMessage, setDictionaryMessage] = useState("");
+  const settingsScrollViewRef = useRef<ScrollView>(null);
+  const pendingScrollUnlockFrameRef = useRef<number | null>(null);
+
+  const cancelPendingScrollUnlock = useCallback(() => {
+    if (pendingScrollUnlockFrameRef.current !== null) {
+      cancelAnimationFrame(pendingScrollUnlockFrameRef.current);
+      pendingScrollUnlockFrameRef.current = null;
+    }
+  }, []);
+
+  const setSettingsScrollEnabledNative = useCallback((enabled: boolean) => {
+    settingsScrollViewRef.current?.setNativeProps({ scrollEnabled: enabled });
+  }, []);
+
+  const handleDictionaryDragActiveChange = useCallback(
+    (active: boolean) => {
+      cancelPendingScrollUnlock();
+
+      if (active) {
+        setSettingsScrollEnabledNative(false);
+        return;
+      }
+
+      pendingScrollUnlockFrameRef.current = requestAnimationFrame(() => {
+        pendingScrollUnlockFrameRef.current = requestAnimationFrame(() => {
+          setSettingsScrollEnabledNative(true);
+          pendingScrollUnlockFrameRef.current = null;
+        });
+      });
+    },
+    [cancelPendingScrollUnlock, setSettingsScrollEnabledNative],
+  );
 
   const activeWordbooks = wordbooks.filter((book) => book.is_active);
   const activeAccount =
@@ -310,6 +487,8 @@ export default function SettingsScreen() {
     };
   }, []);
 
+  useEffect(() => cancelPendingScrollUnlock, [cancelPendingScrollUnlock]);
+
   const handleLogout = () => {
     void (async () => {
       await logout();
@@ -418,35 +597,16 @@ export default function SettingsScreen() {
     setNotificationsEnabled(value);
   };
 
-  const cycleSpeed = () => {
-    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
-    const nextIndex = (speeds.indexOf(ttsRate) + 1) % speeds.length;
-    setTtsRate(speeds[nextIndex]);
-  };
-
-  const cyclePodcastSpeed = () => {
-    const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
-    const nextIndex = (speeds.indexOf(podcastSpeed) + 1) % speeds.length;
-    setPodcastSpeed(speeds[nextIndex]);
-  };
-
-  const getRealtimeCaptionProviderLabel = (provider: string) => {
-    if (provider === "voxtral") return "Voxtral";
-    if (provider === "fun_asr") return "Fun-ASR";
-    if (provider === "xfyun_rtasr") return "Xfyun RTASR";
-    return "Backend default";
-  };
-
-  const cycleRealtimeCaptionProvider = () => {
-    const providers = ["", "voxtral", "fun_asr", "xfyun_rtasr"];
-    const currentIndex = providers.indexOf(realtimeCaptionProvider || "");
-    const nextIndex = (Math.max(0, currentIndex) + 1) % providers.length;
-    setRealtimeCaptionProvider(providers[nextIndex] || "");
-  };
-
-  const cyclePodcastKeymapMode = () => {
-    setPodcastKeymapMode(podcastKeymapMode === "vim" ? "standard" : "vim");
-  };
+  const normalizedPodcastKeymapMode =
+    podcastKeymapMode === "vim" ? "vim" : "standard";
+  const realtimeCaptionProviderValues = realtimeCaptionProviderOptions.map(
+    (option) => option.value,
+  );
+  const normalizedRealtimeCaptionProvider = realtimeCaptionProviderValues.includes(
+    realtimeCaptionProvider || "",
+  )
+    ? realtimeCaptionProvider || ""
+    : "";
 
   const handleClearPlaybackCache = () => {
     Alert.alert(
@@ -563,24 +723,32 @@ export default function SettingsScreen() {
   };
 
   const handleToggleWordbook = async (bookId: number) => {
+    if (updatingWordbookIdsRef.current.has(bookId)) return;
+
     const currentActiveIds = activeWordbooks.map((book) => book.id);
     const nextActiveIds = currentActiveIds.includes(bookId)
       ? currentActiveIds.filter((id) => id !== bookId)
       : [...currentActiveIds, bookId];
+    const previousWordbooks = wordbooks;
 
-    setWordbookBusy(true);
     setWordbookMessage("");
+    updatingWordbookIdsRef.current.add(bookId);
+    setWordbooks((items) =>
+      items.map((book) =>
+        book.id === bookId ? { ...book, is_active: !book.is_active } : book,
+      ),
+    );
     try {
       await userSettingsApi.setActiveWordbooks(nextActiveIds);
-      await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
-      setWordbookMessage("Active wordbooks updated.");
+      await syncActiveWordbookWords();
     } catch (error) {
+      setWordbooks(previousWordbooks);
       console.error("Failed to update wordbooks", error);
       setWordbookMessage(
         error instanceof Error ? error.message : "Failed to update wordbooks.",
       );
     } finally {
-      setWordbookBusy(false);
+      updatingWordbookIdsRef.current.delete(bookId);
     }
   };
 
@@ -621,62 +789,6 @@ export default function SettingsScreen() {
     );
   };
 
-  const Section = ({ title, children }: any) => (
-    <View className="mb-8">
-      <Text className="text-text-primary text-lg font-serif font-bold mb-4">
-        {title}
-      </Text>
-      <View style={styles.sectionShell}>{children}</View>
-    </View>
-  );
-
-  const Item = ({
-    icon: Icon,
-    label,
-    value,
-    onPress,
-    isLast,
-    isSwitch,
-    switchValue,
-    onSwitch,
-  }: any) => (
-    <TouchableOpacity
-      onPress={onPress}
-      disabled={isSwitch}
-      className="flex-row items-center justify-between py-4"
-      style={styles.rowShell}
-    >
-      <View className="flex-row items-center">
-        <Icon size={20} color={colorTokens.text.muted} />
-        <Text className="text-text-primary ml-3 font-medium">{label}</Text>
-      </View>
-      <View className="flex-row items-center">
-        {isSwitch ? (
-          <Switch
-            trackColor={{
-              false: colorTokens.text.secondary,
-              true: colorTokens.text.primary,
-            }}
-            thumbColor={
-              switchValue
-                ? colorTokens.surface.raised
-                : colorTokens.surface.canvas
-            }
-            onValueChange={onSwitch}
-            value={switchValue}
-          />
-        ) : (
-          <>
-            {value && (
-              <Text className="text-text-secondary text-sm mr-2">{value}</Text>
-            )}
-            <ChevronRight size={16} color={colorTokens.text.muted} />
-          </>
-        )}
-      </View>
-    </TouchableOpacity>
-  );
-
   const formInputClass = "rounded-xl p-3 text-text-primary";
 
   return (
@@ -685,7 +797,10 @@ export default function SettingsScreen() {
       className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
-      <ScrollView className="flex-1 px-6 pt-6">
+      <ScrollView
+        ref={settingsScrollViewRef}
+        className="flex-1 px-6 pt-6"
+      >
         <Text className="text-text-primary text-3xl font-serif font-bold mb-8">
           Settings
         </Text>
@@ -848,8 +963,9 @@ export default function SettingsScreen() {
           <Item
             icon={Clock}
             label="TTS Speed"
-            value={`${ttsRate}x`}
-            onPress={cycleSpeed}
+            pickerValue={ttsRate}
+            pickerOptions={ttsSpeedOptions}
+            onPickerChange={setTtsRate}
           />
           <Item
             icon={Bell}
@@ -878,8 +994,9 @@ export default function SettingsScreen() {
           <Item
             icon={Gauge}
             label="Podcast Shortcut Mode"
-            value={podcastKeymapMode === "vim" ? "Vim" : "Standard"}
-            onPress={cyclePodcastKeymapMode}
+            segmentedValue={normalizedPodcastKeymapMode}
+            segmentedOptions={podcastKeymapModeOptions}
+            onSegmentedChange={setPodcastKeymapMode}
           />
           <Item
             icon={Gauge}
@@ -936,25 +1053,6 @@ export default function SettingsScreen() {
               </TouchableOpacity>
             </View>
 
-            <Text className="text-text-muted text-xs leading-5">
-              Import a txt/csv word list. The file name becomes the wordbook
-              name, and active books highlight matching words in mobile reading
-              and intensive player.
-            </Text>
-
-            {activeWordbooks.length > 0 ? (
-              <View
-                className="rounded-xl border border-border-subtle bg-surface-canvas px-3 py-2"
-                style={nativeWindFallbacks.borderSubtle}
-              >
-                <Text className="text-text-secondary text-xs leading-5">
-                  {activeWordbooks.length} active wordbook
-                  {activeWordbooks.length > 1 ? "s" : ""}: {"\n"}
-                  {activeWordbooks.map((book) => book.name).join(", ")}
-                </Text>
-              </View>
-            ) : null}
-
             <View
               className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden"
               style={nativeWindFallbacks.borderSubtle}
@@ -993,36 +1091,16 @@ export default function SettingsScreen() {
                         </View>
                         <Text className="text-text-muted text-xs mt-1">
                           {book.word_count} words
-                          {book.is_active ? " • active in highlights" : ""}
                         </Text>
                       </View>
                       <View className="flex-row items-center gap-2">
-                        <TouchableOpacity
-                          onPress={() => {
+                        <ExpoSettingsCheckbox
+                          disabled={wordbookBusy}
+                          onValueChange={() => {
                             void handleToggleWordbook(book.id);
                           }}
-                          disabled={wordbookBusy}
-                          className={`rounded-lg border px-2.5 py-1.5 ${
-                            book.is_active
-                              ? "border-action-primary-bg/30 bg-action-primary-bg/10"
-                              : "border-border-subtle bg-surface-card"
-                          }`}
-                          style={
-                            book.is_active
-                              ? nativeWindFallbacks.primarySoft
-                              : nativeWindFallbacks.borderSubtle
-                          }
-                        >
-                          <Text
-                            className={`text-[10px] font-bold uppercase ${
-                              book.is_active
-                                ? "text-action-primary-bg"
-                                : "text-text-secondary"
-                            }`}
-                          >
-                            {book.is_active ? "Enabled" : "Enable"}
-                          </Text>
-                        </TouchableOpacity>
+                          value={book.is_active}
+                        />
                         <TouchableOpacity
                           onPress={() => {
                             void handleDeleteWordbook(book);
@@ -1040,10 +1118,6 @@ export default function SettingsScreen() {
               )}
             </View>
 
-            <Text className="text-text-muted text-xs">
-              Active highlighted words: {activeWordbookWords.length}
-            </Text>
-
             {wordbookMessage ? (
               <Text className="text-action-primary-bg text-xs leading-5">
                 {wordbookMessage}
@@ -1057,6 +1131,7 @@ export default function SettingsScreen() {
             dictionaryMessage={dictionaryMessage}
             dictionarySources={dictionarySources}
             enabledDictionarySourceIds={effectiveDictionarySourceIds}
+            onDragActiveChange={handleDictionaryDragActiveChange}
             onSetEnabledDictionarySourceIds={setDictionarySourcePreferenceIds}
           />
         </Section>
@@ -1101,8 +1176,9 @@ export default function SettingsScreen() {
           <Item
             icon={Gauge}
             label="Default Podcast Speed"
-            value={`${podcastSpeed}x`}
-            onPress={cyclePodcastSpeed}
+            pickerValue={podcastSpeed}
+            pickerOptions={podcastSpeedOptions}
+            onPickerChange={setPodcastSpeed}
           />
           <Item
             icon={Cloud}
@@ -1114,8 +1190,9 @@ export default function SettingsScreen() {
           <Item
             icon={Cloud}
             label="Live CC Provider"
-            value={getRealtimeCaptionProviderLabel(realtimeCaptionProvider)}
-            onPress={cycleRealtimeCaptionProvider}
+            pickerValue={normalizedRealtimeCaptionProvider}
+            pickerOptions={realtimeCaptionProviderOptions}
+            onPickerChange={setRealtimeCaptionProvider}
           />
           <View className="p-4 rounded-xl" style={styles.rowShell}>
             <View className="flex-row items-start justify-between gap-3">

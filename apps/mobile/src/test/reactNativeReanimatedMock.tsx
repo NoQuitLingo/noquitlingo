@@ -36,6 +36,11 @@ export const withSpring = <T,>(
 
 export const cancelAnimation = () => undefined;
 
+export const isWorkletFunction = () => false;
+
+export const isSharedValue = (value: unknown) =>
+  Boolean(value && typeof value === "object" && "value" in value);
+
 export const runOnJS = <T extends (...args: never[]) => unknown>(fn: T) => fn;
 
 export const runOnUI = <T extends (...args: never[]) => unknown>(fn: T) => fn;
