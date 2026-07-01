@@ -3,13 +3,16 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDictionarySourceSelectionEnabled } from "@lumoralingo/shared";
 
 import SettingsPage from "./SettingsPage";
+import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
 const settingsMocks = vi.hoisted(() => ({
@@ -56,7 +59,36 @@ vi.mock("../components/layout/AppTopNav", () => ({
 }));
 
 vi.mock("../components/layout/AccountMenu", () => ({
-  AccountMenu: () => <div>Account manager</div>,
+  AccountMenu: () => (
+    <div>
+      <div>Account Actions</div>
+      <div>Accounts</div>
+      <button type="button">Change Password</button>
+      <button type="button">Add Account</button>
+      <button type="button">Log out</button>
+      <div>Account manager</div>
+    </div>
+  ),
+}));
+
+vi.mock("../context/AuthContext", () => ({
+  useAuth: () => ({
+    user: { username: "Ada", email: "ada@example.com" },
+  }),
+}));
+
+vi.mock("../auth/accountProfiles", () => ({
+  readAccountRegistry: () => ({
+    activeAccountId: "account-1",
+    accounts: [
+      {
+        id: "account-1",
+        email: "ada@example.com",
+        backendBaseUrl: "http://127.0.0.1:8000",
+      },
+    ],
+    tokensByAccountId: {},
+  }),
 }));
 
 vi.mock("../context/GlobalContext", () => ({
@@ -106,6 +138,32 @@ function renderSettingsPage() {
       <SettingsPage />
     </MemoryRouter>,
   );
+}
+
+function setSettingsViewport(isMobile: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    configurable: true,
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: isMobile && query.includes("max-width"),
+      media: query,
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+}
+
+function sectionNamed(name: string) {
+  const heading = screen.getByRole("heading", { name });
+  const section = heading.closest("section");
+  if (!section) {
+    throw new Error(`Missing section for ${name}`);
+  }
+  return within(section);
 }
 
 function createDictionaryImportCapabilities(
@@ -187,12 +245,355 @@ describe("SettingsPage Storybook opener", () => {
       createDictionaryImportCapabilities(),
     );
     settingsMocks.dictionaryListLocalImportJobs.mockResolvedValue([]);
+    setSettingsViewport(false);
   });
 
   it("shows account management inside settings for mobile web", async () => {
+    const user = userEvent.setup();
+    setSettingsViewport(true);
+
     renderSettingsPage();
 
+    expect(await screen.findByRole("button", { name: /Account/i })).toBeInTheDocument();
+    expect(screen.getByText("Ada")).toBeInTheDocument();
+    expect(screen.getByText("http://127.0.0.1:8000")).toBeInTheDocument();
+    expect(screen.queryByText("Account manager")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Account/i }));
+
     expect(await screen.findByText("Account manager")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Back/i })).toBeInTheDocument();
+  });
+
+  it("groups settings by the shared settings information architecture", async () => {
+    renderSettingsPage();
+
+    expect(await screen.findByText("App & UI")).toBeInTheDocument();
+    expect(screen.getByText("Learning")).toBeInTheDocument();
+    expect(screen.getByText("Content & Playback")).toBeInTheDocument();
+    expect(screen.getByText("System")).toBeInTheDocument();
+    expect(screen.queryByText("General Preferences")).not.toBeInTheDocument();
+    expect(screen.queryByText("Podcast Defaults")).not.toBeInTheDocument();
+  });
+
+  it("places key settings under the shared groups", async () => {
+    renderSettingsPage();
+
+    expect(await screen.findByText("App & UI")).toBeInTheDocument();
+
+    expect(sectionNamed("App & UI").getByText("Auto-Pronunciation")).toBeInTheDocument();
+    expect(sectionNamed("App & UI").queryByText("Auto Add Lookup to Review")).not.toBeInTheDocument();
+
+    const learning = sectionNamed("Learning");
+    expect(learning.getByText("Auto Add Lookup to Review")).toBeInTheDocument();
+    expect(learning.getByText("Marker Mode Prefetch Explanation")).toBeInTheDocument();
+    expect(learning.getByText("Shared Wordbooks")).toBeInTheDocument();
+    expect(learning.getByText("Active Dictionaries")).toBeInTheDocument();
+    expect(learning.getByText("Focus Listening Quick Mark")).toBeInTheDocument();
+
+    const contentPlayback = sectionNamed("Content & Playback");
+    expect(contentPlayback.getByText("Default Playback Speed")).toBeInTheDocument();
+    expect(contentPlayback.getByText("Podcast Audio Proxy")).toBeInTheDocument();
+    expect(contentPlayback.getByText("Realtime Caption Provider")).toBeInTheDocument();
+    expect(contentPlayback.queryByText("Focus Listening Quick Mark")).not.toBeInTheDocument();
+
+    const system = sectionNamed("System");
+    expect(system.getByText("Backend Override")).toBeInTheDocument();
+    expect(system.getByText("Design System")).toBeInTheDocument();
+    expect(system.queryByText("Realtime Caption Provider")).not.toBeInTheDocument();
+  });
+
+  it("keeps desktop runtime settings under System", async () => {
+    settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+      platform: "win32",
+      appVersion: "1.2.3",
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      dictionaryMode: "sidecar",
+      dictionaryBaseUrl: "http://127.0.0.1:8001",
+      dictionaryIsLocal: true,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "C:/logs",
+    });
+
+    renderSettingsPage();
+
+    expect(await screen.findByText("App Version")).toBeInTheDocument();
+    const system = sectionNamed("System");
+    expect(system.getByText("App Version")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Desktop Runtime" })).not.toBeInTheDocument();
+  });
+
+  it("uses a native-style category index on mobile web", async () => {
+    const user = userEvent.setup();
+    setSettingsViewport(true);
+
+    renderSettingsPage();
+
+    expect(await screen.findByRole("button", { name: /Account/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Preferences/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Learning & Intensive Player/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Shared Wordbooks/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Dictionaries/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Podcast/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Backend Connection/i })).toBeInTheDocument();
+    expect(screen.queryByText("Auto-Pronunciation")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Shared Wordbooks/i }));
+
+    expect(screen.getByRole("button", { name: /Back/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Shared Wordbooks" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Preferences/i })).not.toBeInTheDocument();
+    expect(screen.queryByText("Active Dictionaries")).not.toBeInTheDocument();
+  });
+
+  it("matches native mobile wordbooks and dictionaries detail grouping", async () => {
+    const user = userEvent.setup();
+    setSettingsViewport(true);
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "oxford",
+          display_name: "Oxford",
+          kind: "mdx",
+          status: "ready",
+          capabilities: ["entry"],
+          entry_count: 1200,
+        },
+      ],
+    });
+
+    renderSettingsPage();
+
+    await user.click(await screen.findByRole("button", { name: /Shared Wordbooks/i }));
+
+    expect(screen.getByRole("heading", { level: 2, name: "Shared Wordbooks" })).toBeInTheDocument();
+    expect(screen.getByText("Import File")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Refresh wordbooks/i })).toBeInTheDocument();
+    expect(screen.queryByText(/File name becomes wordbook name/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Active words total/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Back/i }));
+    await user.click(screen.getByRole("button", { name: /Dictionaries/i }));
+
+    expect(screen.getByRole("heading", { level: 2, name: "Dictionaries" })).toBeInTheDocument();
+    expect(await screen.findByText("Oxford")).toBeInTheDocument();
+    expect(screen.queryByText("Active Dictionaries")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Custom dictionary/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Scan/i })).not.toBeInTheDocument();
+  });
+
+  it("uses native-style wordbook checkboxes and dictionary reorder handles", async () => {
+    const user = userEvent.setup();
+    setSettingsViewport(true);
+    settingsMocks.getWordbooks.mockResolvedValue({
+      items: [{ id: 1, name: "Core", word_count: 12, is_active: true }],
+    });
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "collins",
+          display_name: "Collins",
+          kind: "mdx",
+          status: "ready",
+          capabilities: ["entry"],
+          entry_count: 2000,
+        },
+        {
+          source_id: "ldoce",
+          display_name: "LDOCE",
+          kind: "mdx",
+          status: "ready",
+          capabilities: ["entry"],
+          entry_count: 1000,
+        },
+      ],
+    });
+
+    renderSettingsPage();
+
+    await user.click(await screen.findByRole("button", { name: /Shared Wordbooks/i }));
+    expect(await screen.findByText("Core")).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Core wordbook/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Enabled$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Enable$/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /Back/i }));
+    await user.click(screen.getByRole("button", { name: /Dictionaries/i }));
+
+    expect(await screen.findByRole("button", { name: /Reorder Collins dictionary source/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Move Collins up/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Move Collins down/i })).not.toBeInTheDocument();
+  });
+
+  it("keeps desktop shared wordbooks concise with icon-only refresh", async () => {
+    settingsMocks.getWordbooks.mockResolvedValue({
+      items: [{ id: 1, name: "Core", word_count: 12, is_active: true }],
+    });
+
+    renderSettingsPage();
+
+    expect(await screen.findByRole("heading", { name: "Shared Wordbooks" })).toBeInTheDocument();
+    expect(screen.getByText("Import File")).toBeInTheDocument();
+    expect(screen.queryByText(/File name becomes wordbook name/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Active words total/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Refresh wordbooks/i })).toHaveTextContent("");
+  });
+
+  it("lays out shared wordbook actions in one compact row", async () => {
+    renderSettingsPage();
+
+    const refreshButton = await screen.findByRole("button", {
+      name: /Refresh wordbooks/i,
+    });
+    const actionRow = refreshButton.parentElement;
+
+    expect(actionRow).toHaveClass("flex");
+    expect(actionRow).toHaveTextContent("Import File");
+  });
+
+  it("uses drag handles instead of arrow controls for desktop active dictionaries", async () => {
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "collins",
+          display_name: "Collins",
+          kind: "mdx",
+          status: "ready",
+          capabilities: ["entry"],
+          entry_count: 2000,
+        },
+        {
+          source_id: "ldoce",
+          display_name: "LDOCE",
+          kind: "mdx",
+          status: "ready",
+          capabilities: ["entry"],
+          entry_count: 1000,
+        },
+      ],
+    });
+
+    renderSettingsPage();
+
+    expect(await screen.findByRole("button", { name: /Reorder Collins dictionary source/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Move Collins up/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Move Collins down/i })).not.toBeInTheDocument();
+  });
+
+  it("uses dnd-kit sortable handles for desktop dictionary rows", async () => {
+    settingsMocks.globalSettings.enabledDictionarySourceIds = [
+      "free_ecdict",
+      "local_collins",
+      "local_ldoce",
+    ];
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "local_collins",
+          display_name: "Local Collins",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "local_ldoce",
+          display_name: "Local LDOCE",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "free_ecdict",
+          display_name: "Free ECDICT",
+          kind: "free",
+          format: "ecdict",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+      ],
+    });
+
+    renderSettingsPage();
+
+    expect(
+      await screen.findByRole("button", {
+        name: /reorder local collins dictionary source/i,
+      }),
+    ).toHaveAttribute("aria-roledescription", "sortable");
+  });
+
+  it("uses dnd-kit sortable handles on mobile web", async () => {
+    const user = userEvent.setup();
+    setSettingsViewport(true);
+    settingsMocks.globalSettings.enabledDictionarySourceIds = [
+      "free_ecdict",
+      "local_collins",
+      "local_ldoce",
+    ];
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "local_collins",
+          display_name: "Local Collins",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "local_ldoce",
+          display_name: "Local LDOCE",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "free_ecdict",
+          display_name: "Free ECDICT",
+          kind: "free",
+          format: "ecdict",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+      ],
+    });
+
+    renderSettingsPage();
+    await user.click(await screen.findByRole("button", { name: /Dictionaries/i }));
+    await screen.findByRole("checkbox", {
+      name: /local collins dictionary source/i,
+    });
+
+    expect(
+      screen.getByRole("button", {
+        name: /reorder local collins dictionary source/i,
+      }),
+    ).toHaveAttribute("aria-roledescription", "sortable");
   });
 
   it("shows the Storybook opener in Vite dev mode", async () => {
@@ -523,146 +924,45 @@ describe("SettingsPage Storybook opener", () => {
     vi.useRealTimers();
   });
 
-  it("saves dictionary sources in the order selected with move controls", async () => {
-    settingsMocks.globalSettings.enabledDictionarySourceIds = [
-      "free_ecdict",
-      "local_collins",
-      "local_ldoce",
-    ];
-    settingsMocks.dictionaryListSources.mockResolvedValue({
-      items: [
-        {
-          source_id: "local_collins",
-          display_name: "Local Collins",
-          kind: "local",
-          format: "legacy-sqlite-structured",
-          capabilities: ["entry"],
-          status: "ready",
-          entry_count: 10,
-          artifact_version: 1,
-          license: { redistributable: false },
-        },
-        {
-          source_id: "local_ldoce",
-          display_name: "Local LDOCE",
-          kind: "local",
-          format: "legacy-sqlite-structured",
-          capabilities: ["entry"],
-          status: "ready",
-          entry_count: 10,
-          artifact_version: 1,
-          license: { redistributable: false },
-        },
-        {
-          source_id: "free_ecdict",
-          display_name: "Free ECDICT",
-          kind: "free",
-          format: "ecdict",
-          capabilities: ["entry"],
-          status: "ready",
-          entry_count: 10,
-          artifact_version: 1,
-          license: { redistributable: true },
-        },
-      ],
-    });
-
-    renderSettingsPage();
-    await screen.findByRole("checkbox", {
-      name: /local collins dictionary source/i,
-    });
-    vi.useFakeTimers();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /move local collins up/i }),
-    );
-
-    act(() => {
-      vi.advanceTimersByTime(800);
-    });
-
-    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
-      "enabledDictionarySourceIds",
-      ["local_collins", "free_ecdict", "local_ldoce"],
-    );
-
-    vi.useRealTimers();
+  it("computes dictionary sources in the order selected with sortable drag", () => {
+    expect(
+      reorderDictionarySourceSelection(
+        ["free_ecdict", "local_collins", "local_ldoce"],
+        ["free_ecdict", "local_collins", "local_ldoce"],
+        "local_collins",
+        "free_ecdict",
+      ),
+    ).toEqual(["local_collins", "free_ecdict", "local_ldoce"]);
   });
 
-  it("reactivates a dictionary at its previous custom position", async () => {
-    settingsMocks.globalSettings.enabledDictionarySourceIds = [
+  it("reactivates a dictionary at its previous custom position", () => {
+    const readySourceIds = [
       "free_ecdict",
       "local_collins",
       "local_ldoce",
     ];
-    settingsMocks.dictionaryListSources.mockResolvedValue({
-      items: [
-        {
-          source_id: "local_collins",
-          display_name: "Local Collins",
-          kind: "local",
-          format: "legacy-sqlite-structured",
-          capabilities: ["entry"],
-          status: "ready",
-          entry_count: 10,
-          artifact_version: 1,
-          license: { redistributable: false },
-        },
-        {
-          source_id: "local_ldoce",
-          display_name: "Local LDOCE",
-          kind: "local",
-          format: "legacy-sqlite-structured",
-          capabilities: ["entry"],
-          status: "ready",
-          entry_count: 10,
-          artifact_version: 1,
-          license: { redistributable: false },
-        },
-        {
-          source_id: "free_ecdict",
-          display_name: "Free ECDICT",
-          kind: "free",
-          format: "ecdict",
-          capabilities: ["entry"],
-          status: "ready",
-          entry_count: 10,
-          artifact_version: 1,
-          license: { redistributable: true },
-        },
-      ],
-    });
-
-    renderSettingsPage();
-    await screen.findByRole("checkbox", {
-      name: /local collins dictionary source/i,
-    });
-    vi.useFakeTimers();
-
-    fireEvent.click(
-      screen.getByRole("button", { name: /move local collins up/i }),
+    const preferredOrder = reorderDictionarySourceSelection(
+      readySourceIds,
+      readySourceIds,
+      "local_collins",
+      "free_ecdict",
     );
-    fireEvent.click(
-      screen.getByRole("checkbox", {
-        name: /local collins dictionary source/i,
-      }),
+    const disabled = setDictionarySourceSelectionEnabled(
+      preferredOrder,
+      readySourceIds,
+      "local_collins",
+      false,
+      preferredOrder,
     );
-    fireEvent.click(
-      screen.getByRole("checkbox", {
-        name: /local collins dictionary source/i,
-      }),
+    const reenabled = setDictionarySourceSelectionEnabled(
+      disabled,
+      readySourceIds,
+      "local_collins",
+      true,
+      preferredOrder,
     );
 
-    act(() => {
-      vi.advanceTimersByTime(800);
-    });
-
-    expect(settingsMocks.updateSetting).toHaveBeenLastCalledWith(
-      "enabledDictionarySourceIds",
-      ["local_collins", "free_ecdict", "local_ldoce"],
-    );
-
-    vi.useRealTimers();
+    expect(reenabled).toEqual(["local_collins", "free_ecdict", "local_ldoce"]);
   });
 
   it("scans and starts a local dictionary build job", async () => {

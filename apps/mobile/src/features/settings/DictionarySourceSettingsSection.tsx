@@ -323,6 +323,9 @@ export function DictionarySourceSettingsSection({
     ) {
       return;
     }
+    if (draftDictionarySourceIds.length === 0) {
+      return;
+    }
     setDraftDictionarySourceIds(persistedDictionarySourceIds);
   }, [
     draftDictionarySourceIdsKey,

@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native/pure";
-import { Platform } from "react-native";
+import { Alert, Platform } from "react-native";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
 import {
@@ -39,6 +39,7 @@ const settingsMocks = vi.hoisted(() => ({
 const expoUiMockState = vi.hoisted(() => ({
   hostStyles: [] as unknown[],
   pickerStyles: [] as unknown[],
+  pickerItemStyles: [] as unknown[],
   pickerItemMounts: new Map<string, number>(),
   segmentedControlProps: [] as {
     values?: string[];
@@ -67,12 +68,23 @@ const expoUiMockState = vi.hoisted(() => ({
     value?: boolean;
     onCheckedChange?: (value: boolean) => void;
   }[],
+  composeDropdownMenuProps: [] as {
+    containerColor?: unknown;
+    expanded?: boolean;
+    modifiers?: unknown[];
+  }[],
+  composeTextFieldProps: [] as {
+    colors?: Record<string, unknown>;
+    enabled?: boolean;
+    modifiers?: unknown[];
+  }[],
   switchProps: [] as {
     disabled?: boolean;
     modifiers?: unknown[];
     value?: boolean;
     onValueChange?: (value: boolean) => void;
   }[],
+  menuActions: [] as unknown[],
 }));
 
 const storeMockState = vi.hoisted(() => ({
@@ -103,6 +115,7 @@ const notifySettingsListeners = () => {
 
 vi.mock("expo-router", () => ({
   useRouter: () => ({
+    back: vi.fn(),
     push: settingsMocks.push,
     replace: settingsMocks.replace,
   }),
@@ -117,16 +130,20 @@ vi.mock("lucide-react-native", () => ({
   Bell: () => null,
   BookOpen: () => null,
   Check: () => null,
+  ChevronLeft: () => null,
   ChevronRight: () => null,
   Clock: () => null,
   Cloud: () => null,
+  Database: () => null,
   Gauge: () => null,
   Key: () => null,
+  ListChecks: () => null,
   LogOut: () => null,
   Plus: () => null,
   RefreshCw: () => null,
   Trash2: () => null,
   Upload: () => null,
+  User: () => null,
   Volume2: () => null,
   X: () => null,
 }));
@@ -188,7 +205,71 @@ vi.mock("@expo/ui", async () => {
 });
 
 vi.mock("@expo/ui/jetpack-compose", async () => {
-  const { Text } = await import("react-native");
+  const { Text, View } = await import("react-native");
+
+  const Host = ({ children }: { children?: React.ReactNode }) => <View>{children}</View>;
+
+  const ExposedDropdownMenuBox = ({ children }: { children?: React.ReactNode }) => (
+    <View>{children}</View>
+  );
+
+  const ExposedDropdownMenu = ({
+    children,
+    containerColor,
+    expanded,
+    modifiers,
+  }: {
+    children?: React.ReactNode;
+    containerColor?: unknown;
+    expanded?: boolean;
+    modifiers?: unknown[];
+  }) => {
+    expoUiMockState.composeDropdownMenuProps.push({ containerColor, expanded, modifiers });
+    return <View>{children}</View>;
+  };
+
+  const TextField = ({
+    colors,
+    enabled,
+    modifiers,
+  }: {
+    colors?: Record<string, unknown>;
+    enabled?: boolean;
+    modifiers?: unknown[];
+  }) => {
+    expoUiMockState.composeTextFieldProps.push({ colors, enabled, modifiers });
+    return <Text>Compose TextField</Text>;
+  };
+
+  const ComposeText = ({
+    children,
+    color,
+  }: {
+    children?: React.ReactNode;
+    color?: string;
+  }) => <Text style={{ color }}>{children}</Text>;
+
+  const DropdownMenuItem = ({
+    children,
+    elementColors,
+    onClick,
+  }: {
+    children?: React.ReactNode;
+    elementColors?: Record<string, unknown>;
+    onClick?: () => void;
+  }) => (
+    <Text accessibilityRole="button" onPress={onClick}>
+      {elementColors?.textColor ? null : null}
+      {children}
+    </Text>
+  );
+
+  DropdownMenuItem.Text = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
+
+  const useNativeState = <T,>(initialValue: T) => ({
+    set: vi.fn(),
+    value: initialValue,
+  });
 
   const Checkbox = ({
     colors,
@@ -232,11 +313,23 @@ vi.mock("@expo/ui/jetpack-compose", async () => {
     );
   };
 
-  return { Checkbox, Switch };
+  return {
+    Checkbox,
+    DropdownMenuItem,
+    ExposedDropdownMenu,
+    ExposedDropdownMenuBox,
+    Host,
+    Switch,
+    Text: ComposeText,
+    TextField,
+    useNativeState,
+  };
 });
 
 vi.mock("@expo/ui/jetpack-compose/modifiers", () => ({
+  menuAnchor: () => ({ type: "menuAnchor" }),
   testID: (value: string) => ({ type: "testID", value }),
+  width: (value: number) => ({ type: "width", value }),
 }));
 
 vi.mock("@expo/ui/swift-ui/modifiers", () => ({
@@ -310,11 +403,14 @@ vi.mock("@expo/ui/community/picker", async () => {
   Picker.Item = ({
     label,
     onSelect,
+    style,
   }: {
     label: string;
     onSelect?: () => void;
+    style?: unknown;
     value: string | number;
   }) => {
+    expoUiMockState.pickerItemStyles.push(style);
     ReactModule.useEffect(() => {
       expoUiMockState.pickerItemMounts.set(
         label,
@@ -330,6 +426,65 @@ vi.mock("@expo/ui/community/picker", async () => {
   };
 
   return { Picker };
+});
+
+vi.mock("@expo/ui/community/menu", async () => {
+  const ReactModule = await import("react");
+  const { Text, TouchableOpacity, View } = await import("react-native");
+
+  type MenuAction = {
+    id?: string;
+    title: string;
+    subactions?: MenuAction[];
+  };
+
+  const renderAction = (
+    action: MenuAction,
+    onPressAction?: (event: { nativeEvent: { event: string } }) => void,
+  ): React.ReactNode => (
+    <ReactModule.Fragment key={action.id ?? action.title}>
+      <Text
+        accessibilityRole="button"
+        onPress={() =>
+          onPressAction?.({ nativeEvent: { event: action.id ?? action.title } })
+        }
+      >
+        {action.title}
+      </Text>
+      {action.subactions?.map((subaction) => renderAction(subaction, onPressAction))}
+    </ReactModule.Fragment>
+  );
+
+  const MenuView = ({
+    actions,
+    children,
+    onPressAction,
+    testID,
+  }: {
+    actions: MenuAction[];
+    children?: React.ReactNode;
+    onPressAction?: (event: { nativeEvent: { event: string } }) => void;
+    testID?: string;
+  }) => {
+    const [open, setOpen] = ReactModule.useState(false);
+    expoUiMockState.menuActions.push(actions);
+    return (
+      <View>
+        <TouchableOpacity
+          accessibilityLabel={testID}
+          onPress={() => setOpen(true)}
+          testID={testID}
+        >
+          {children}
+        </TouchableOpacity>
+        {open ? (
+          <View>{actions.map((action) => renderAction(action, onPressAction))}</View>
+        ) : null}
+      </View>
+    );
+  };
+
+  return { default: MenuView, MenuView };
 });
 
 vi.mock("@lumoralingo/api", () => ({
@@ -425,7 +580,15 @@ vi.mock("../../../src/features/settings/DesignSystemSettingsRow", () => ({
   DesignSystemSettingsRow: () => null,
 }));
 
-import SettingsScreen from "../../../app/settings";
+import SettingsScreen, {
+  AccountSettingsScreen,
+  BackendSettingsScreen,
+  DictionariesSettingsScreen,
+  PreferencesSettingsScreen,
+  LearningSettingsScreen,
+  PodcastSettingsScreen,
+  WordbooksSettingsScreen,
+} from "./SettingsScreens";
 
 function deferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -438,14 +601,19 @@ function deferred<T>() {
 describe("SettingsScreen saved accounts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.spyOn(Alert, "alert").mockImplementation(() => undefined);
     expoUiMockState.hostStyles = [];
     expoUiMockState.pickerStyles = [];
+    expoUiMockState.pickerItemStyles = [];
     expoUiMockState.pickerItemMounts.clear();
     expoUiMockState.segmentedControlProps = [];
     expoUiMockState.checkboxProps = [];
     expoUiMockState.composeCheckboxProps = [];
     expoUiMockState.composeSwitchProps = [];
+    expoUiMockState.composeDropdownMenuProps = [];
+    expoUiMockState.composeTextFieldProps = [];
     expoUiMockState.switchProps = [];
+    expoUiMockState.menuActions = [];
     storeMockState.listeners.clear();
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastKeymapMode = "default";
@@ -460,6 +628,112 @@ describe("SettingsScreen saved accounts", () => {
     });
   });
 
+  it("shows only settings categories on the first layer", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<SettingsScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Account")).toBeTruthy();
+    });
+
+    expect(screen.getAllByText("Account")).toHaveLength(1);
+    expect(screen.getByText("App & UI")).toBeTruthy();
+    expect(screen.getByText("Learning")).toBeTruthy();
+    expect(screen.getByText("Content & Playback")).toBeTruthy();
+    expect(screen.getByText("System")).toBeTruthy();
+    expect(screen.getByText("Preferences")).toBeTruthy();
+    expect(screen.getByText("Learning & Intensive Player")).toBeTruthy();
+    expect(screen.getByText("Shared Wordbooks")).toBeTruthy();
+    expect(screen.queryByText("Categories")).toBeNull();
+    expect(screen.queryByText("Auto-Pronounce")).toBeNull();
+    expect(screen.queryByText("TTS Speed")).toBeNull();
+
+    fireEvent.press(screen.getByText("Preferences"));
+
+    expect(settingsMocks.push).toHaveBeenCalledWith("/settings/preferences");
+  });
+
+  it.each([
+    ["Preferences", <PreferencesSettingsScreen />],
+    ["Shared Wordbooks", <WordbooksSettingsScreen />],
+    ["Dictionaries", <DictionariesSettingsScreen />],
+    ["Podcast", <PodcastSettingsScreen />],
+  ])("does not duplicate the %s second-level menu title", async (title, element) => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(element);
+    await waitFor(() => {
+      expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
+    });
+
+    expect(screen.getAllByText(title)).toHaveLength(1);
+  });
+
+  it("keeps non-duplicate second-level section headings", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<LearningSettingsScreen />);
+    await waitFor(() => {
+      expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
+    });
+    expect(screen.getAllByText("Learning")).toHaveLength(1);
+    expect(screen.getAllByText("Learning & Intensive Player")).toHaveLength(1);
+  });
+
+  it("keeps backend detail and section headings distinct", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<BackendSettingsScreen />);
+    await waitFor(() => {
+      expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
+    });
+    expect(screen.getAllByText("Backend")).toHaveLength(1);
+    expect(screen.getAllByText("Backend Connection")).toHaveLength(1);
+  });
+
+  it("aligns podcast playback cache with the other podcast rows", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    const rendered = renderWithProviders(<PodcastSettingsScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Playback Cache")).toBeTruthy();
+    });
+
+    expect(rendered.getByTestId("podcast-playback-cache-row").props.className).toBe("py-4");
+  });
+
   it("does not show the empty saved accounts state while accounts are loading", async () => {
     const registry = deferred<{
       version: number;
@@ -470,7 +744,7 @@ describe("SettingsScreen saved accounts", () => {
     }>();
     settingsMocks.readMobileAccountRegistry.mockReturnValue(registry.promise);
 
-    renderWithProviders(<SettingsScreen />);
+    renderWithProviders(<AccountSettingsScreen />);
 
     await waitFor(() => {
       expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
@@ -504,11 +778,14 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
 
-    renderWithProviders(<SettingsScreen />);
+    renderWithProviders(<AccountSettingsScreen />);
 
     await waitFor(() => {
       expect(screen.getByText("reader@test.com")).toBeTruthy();
     });
+
+    expect(screen.getByText("http://127.0.0.1:8000")).toBeTruthy();
+    expect(screen.getByText("Change Password")).toBeTruthy();
 
     expect(screen.queryByText("Loading saved accounts...")).toBeNull();
 
@@ -517,6 +794,211 @@ describe("SettingsScreen saved accounts", () => {
       activeWords.resolve({ words: [] });
       sources.resolve({ items: [] });
     });
+  });
+
+  it("keeps the active account out of the saved accounts list", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: "acct_1",
+      migratedLegacy: true,
+      accounts: [
+        {
+          id: "acct_1",
+          email: "reader@test.com",
+          backendBaseUrl: "http://127.0.0.1:8000",
+          status: "active",
+          createdAt: "2026-06-30T00:00:00.000Z",
+          lastUsedAt: "2026-06-30T00:00:00.000Z",
+        },
+        {
+          id: "acct_2",
+          email: "second@test.com",
+          backendBaseUrl: "http://127.0.0.1:8000",
+          status: "active",
+          createdAt: "2026-06-30T00:00:00.000Z",
+          lastUsedAt: "2026-06-30T00:00:00.000Z",
+        },
+      ],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<AccountSettingsScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("second@test.com")).toBeTruthy();
+    });
+
+    expect(screen.queryByLabelText("Switch to reader@test.com")).toBeNull();
+    expect(screen.queryByLabelText("Delete reader@test.com")).toBeNull();
+    expect(screen.getByText("second@test.com")).toBeTruthy();
+    expect(screen.getByLabelText("Switch to second@test.com")).toBeTruthy();
+  });
+
+  it("confirms saved account removal with a native alert", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: "acct_1",
+      migratedLegacy: true,
+      accounts: [
+        {
+          id: "acct_1",
+          email: "reader@test.com",
+          backendBaseUrl: "http://127.0.0.1:8000",
+          status: "active",
+          createdAt: "2026-06-30T00:00:00.000Z",
+          lastUsedAt: "2026-06-30T00:00:00.000Z",
+        },
+        {
+          id: "acct_2",
+          email: "second@test.com",
+          backendBaseUrl: "http://127.0.0.1:8000",
+          status: "active",
+          createdAt: "2026-06-30T00:00:00.000Z",
+          lastUsedAt: "2026-06-30T00:00:00.000Z",
+        },
+      ],
+      tokensByAccountId: {},
+    });
+    settingsMocks.removeMobileAccountById.mockResolvedValue({
+      version: 1,
+      activeAccountId: "acct_1",
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<AccountSettingsScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("second@test.com")).toBeTruthy();
+    });
+    fireEvent.press(screen.getByLabelText("Delete second@test.com"));
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "Remove Account",
+      "Delete second@test.com from this device? Its saved session will be removed.",
+      expect.arrayContaining([
+        expect.objectContaining({ text: "Cancel" }),
+        expect.objectContaining({ text: "Delete", style: "destructive" }),
+      ]),
+    );
+
+    const alertButtons = vi.mocked(Alert.alert).mock.calls.at(-1)?.[2] ?? [];
+    await act(async () => {
+      alertButtons.find((button) => button.text === "Delete")?.onPress?.();
+    });
+
+    await waitFor(() => {
+      expect(settingsMocks.removeMobileAccountById).toHaveBeenCalledWith(
+        "acct_2",
+      );
+    });
+  });
+
+  it("shows password validation in a native alert", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<AccountSettingsScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("Change Password")).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText("Change Password"));
+
+    expect(screen.getByText("Current Password")).toBeTruthy();
+    expect(screen.getByText("New Password")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Update"));
+
+    expect(Alert.alert).toHaveBeenCalledWith(
+      "Password Required",
+      "Please fill in all fields.",
+    );
+  });
+
+  it("refreshes shared wordbooks after switching accounts", async () => {
+    settingsMocks.readMobileAccountRegistry
+      .mockResolvedValueOnce({
+        version: 1,
+        activeAccountId: "acct_1",
+        migratedLegacy: true,
+        accounts: [
+          {
+            id: "acct_1",
+            email: "reader@test.com",
+            backendBaseUrl: "http://127.0.0.1:8000",
+            status: "active",
+            createdAt: "2026-06-30T00:00:00.000Z",
+            lastUsedAt: "2026-06-30T00:00:00.000Z",
+          },
+          {
+            id: "acct_2",
+            email: "second@test.com",
+            backendBaseUrl: "http://127.0.0.1:8000",
+            status: "active",
+            createdAt: "2026-06-30T00:00:00.000Z",
+            lastUsedAt: "2026-06-30T00:00:00.000Z",
+          },
+        ],
+        tokensByAccountId: {},
+      })
+      .mockResolvedValueOnce({
+        version: 1,
+        activeAccountId: "acct_2",
+        migratedLegacy: true,
+        accounts: [
+          {
+            id: "acct_1",
+            email: "reader@test.com",
+            backendBaseUrl: "http://127.0.0.1:8000",
+            status: "active",
+            createdAt: "2026-06-30T00:00:00.000Z",
+            lastUsedAt: "2026-06-30T00:00:00.000Z",
+          },
+          {
+            id: "acct_2",
+            email: "second@test.com",
+            backendBaseUrl: "http://127.0.0.1:8000",
+            status: "active",
+            createdAt: "2026-06-30T00:00:00.000Z",
+            lastUsedAt: "2026-06-30T00:00:00.000Z",
+          },
+        ],
+        tokensByAccountId: {},
+      });
+    settingsMocks.activateMobileAccountById.mockResolvedValue({
+      version: 1,
+      activeAccountId: "acct_2",
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    settingsMocks.getWordbooks
+      .mockResolvedValueOnce({
+        items: [{ id: 1, name: "Old Account Words", word_count: 3, is_active: true }],
+      })
+      .mockResolvedValueOnce({
+        items: [{ id: 2, name: "New Account Words", word_count: 7, is_active: true }],
+      });
+
+    renderWithProviders(<AccountSettingsScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("second@test.com")).toBeTruthy();
+    });
+    fireEvent.press(screen.getByLabelText("Switch to second@test.com"));
+
+    await waitFor(() => {
+      expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(2);
+    });
+    expect(settingsMocks.getActiveWordbookWords).toHaveBeenCalledTimes(2);
   });
 
   it("updates TTS speed from the native picker options", async () => {
@@ -528,7 +1010,7 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
 
-    renderWithProviders(<SettingsScreen />);
+    renderWithProviders(<PreferencesSettingsScreen />);
 
     await waitFor(() => {
       expect(screen.getByText("TTS Speed")).toBeTruthy();
@@ -540,7 +1022,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(settingsMocks.setTtsRate).toHaveBeenCalledWith(1.25);
   });
 
-  it("keeps native picker containers within the settings row width", () => {
+  it("themes native picker backgrounds with settings surface colors", () => {
     render(
       <ExpoSettingsPicker
         onValueChange={settingsMocks.setTtsRate}
@@ -553,8 +1035,65 @@ describe("SettingsScreen saved accounts", () => {
     );
 
     expect(expoUiMockState.pickerStyles).toContainEqual(
-      expect.arrayContaining([expect.objectContaining({ maxWidth: "100%" })]),
+      expect.arrayContaining([
+        expect.objectContaining({ maxWidth: "100%" }),
+        expect.objectContaining({ backgroundColor: colorTokens.surface.subtle }),
+      ]),
     );
+    expect(expoUiMockState.pickerItemStyles).toContainEqual(
+      expect.objectContaining({
+        color: colorTokens.text.primary,
+      }),
+    );
+  });
+
+  it("themes android picker dropdown container backgrounds", () => {
+    const originalPlatform = Platform.OS;
+    Object.defineProperty(Platform, "OS", {
+      configurable: true,
+      value: "android",
+    });
+
+    try {
+      render(
+        <ExpoSettingsPicker
+          onValueChange={settingsMocks.setTtsRate}
+          options={[
+            { label: "1x", value: 1 },
+            { label: "1.25x", value: 1.25 },
+          ]}
+          value={1}
+        />,
+      );
+      fireEvent(screen.getByText("Compose TextField"), "layout", {
+        nativeEvent: { layout: { width: 156 } },
+      });
+
+      expect(expoUiMockState.composeTextFieldProps.at(-1)?.colors).toEqual(
+        expect.objectContaining({
+          focusedContainerColor: colorTokens.surface.subtle,
+          unfocusedContainerColor: colorTokens.surface.subtle,
+        }),
+      );
+      expect(expoUiMockState.composeDropdownMenuProps.at(-1)).toEqual(
+        expect.objectContaining({
+          containerColor: colorTokens.surface.subtle,
+        }),
+      );
+      expect(expoUiMockState.composeTextFieldProps.at(-1)?.modifiers).toContainEqual({
+        type: "width",
+        value: 156,
+      });
+      expect(expoUiMockState.composeDropdownMenuProps.at(-1)?.modifiers).toContainEqual({
+        type: "width",
+        value: 156,
+      });
+    } finally {
+      Object.defineProperty(Platform, "OS", {
+        configurable: true,
+        value: originalPlatform,
+      });
+    }
   });
 
   it("uses neutral active colors for settings native controls", () => {
@@ -617,7 +1156,7 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
 
-    renderWithProviders(<SettingsScreen />);
+    renderWithProviders(<PreferencesSettingsScreen />);
 
     await waitFor(() => {
       expect(screen.getByText("TTS Speed")).toBeTruthy();
@@ -643,7 +1182,7 @@ describe("SettingsScreen saved accounts", () => {
       tokensByAccountId: {},
     });
 
-    renderWithProviders(<SettingsScreen />);
+    renderWithProviders(<LearningSettingsScreen />);
 
     await waitFor(() => {
       expect(screen.getByText("Podcast Shortcut Mode")).toBeTruthy();
@@ -675,7 +1214,7 @@ describe("SettingsScreen saved accounts", () => {
     });
     settingsMocks.setActiveWordbooks.mockReturnValue(activeWordbooks.promise);
 
-    renderWithProviders(<SettingsScreen />);
+    renderWithProviders(<WordbooksSettingsScreen />);
 
     await waitFor(() => {
       expect(screen.getByText("Travel")).toBeTruthy();

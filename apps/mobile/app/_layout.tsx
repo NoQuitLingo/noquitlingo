@@ -197,6 +197,10 @@ function RootContent() {
         <Stack.Screen name="voice" />
         <Stack.Screen name="voice-lab" />
         <Stack.Screen name="sources" />
+        <Stack.Screen
+          name="settings"
+          options={{ animation: "slide_from_right" }}
+        />
         <Stack.Screen name="sentence-study" />
         <Stack.Screen name="review-queue" />
         <Stack.Screen name="weak-points" />

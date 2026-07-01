@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   ArrowLeftRight,
-  Check,
+  Key,
   LogOut,
   Trash2,
   User,
@@ -11,6 +11,7 @@ import {
 
 import {
   activateAccountById,
+  changePassword,
   getCurrentUser,
   initializeAuthBaseUrlFromStorage,
 } from "../../api/auth";
@@ -39,6 +40,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   );
   const [accountPendingRemoval, setAccountPendingRemoval] =
     useState<AccountProfile | null>(null);
+  const [passwordDialogOpen, setPasswordDialogOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [passwordMessage, setPasswordMessage] = useState("");
+  const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [activeAccountId, setActiveAccountId] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<AccountProfile[]>([]);
 
@@ -73,6 +79,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const profileInitial = (
     activeAccount?.email || userName || userEmail || "L"
   )[0].toUpperCase();
+  const activeBackendLabel = activeAccount?.backendBaseUrl || "No backend selected";
 
   const handleAddAccount = () => {
     navigate(buildAddAccountLoginPath());
@@ -163,6 +170,34 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     }
   };
 
+  const handleChangePassword = async () => {
+    if (isChangingPassword) return;
+    if (!currentPassword || !newPassword) {
+      setPasswordMessage("Enter both current and new password.");
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordMessage("New password must be at least 8 characters.");
+      return;
+    }
+
+    setIsChangingPassword(true);
+    setPasswordMessage("");
+    try {
+      await changePassword(currentPassword, newPassword);
+      setPasswordMessage("Password updated.");
+      setCurrentPassword("");
+      setNewPassword("");
+      setPasswordDialogOpen(false);
+    } catch (error) {
+      setPasswordMessage(
+        error instanceof Error ? error.message : "Password change failed.",
+      );
+    } finally {
+      setIsChangingPassword(false);
+    }
+  };
+
   const itemClass =
     mode === "settings"
       ? "rounded-xl border border-border-default bg-surface-raised/70 px-3 py-3"
@@ -170,102 +205,99 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
 
   if (mode === "settings") {
     return (
-      <div className="divide-y divide-border-default">
-        <div className="flex items-center gap-3 pb-4">
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-action-primary-bg text-sm font-bold text-text-inverse">
-              {profileInitial}
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-text-primary">
-                {userName}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-text-muted">
-                {activeAccount?.email || userEmail || "No active session"}
-              </p>
-              {activeAccountId ? (
-                <p className="mt-1 text-[10px] font-mono uppercase tracking-wider text-action-primary-bg">
-                  Active account
-                </p>
-              ) : null}
-            </div>
+      <div className="space-y-8">
+        <div className="flex flex-col items-center text-center">
+          <div
+            aria-label="Account avatar"
+            className="flex h-20 w-20 items-center justify-center rounded-full bg-text-primary text-2xl font-bold text-text-inverse"
+          >
+            {profileInitial}
           </div>
-          <div className="flex shrink-0 items-center gap-1">
+          <p className="mt-4 max-w-full truncate text-lg font-semibold text-text-primary">
+            {userName || activeAccount?.email || "No active session"}
+          </p>
+          <p className="mt-1 max-w-full truncate text-sm text-text-muted">
+            {activeBackendLabel}
+          </p>
+        </div>
+
+        <section>
+          <h3 className="mb-4 text-lg font-serif font-bold text-text-primary">
+            Account Actions
+          </h3>
+          <div className="divide-y divide-border-default">
+            <button
+              type="button"
+              onClick={() => setPasswordDialogOpen(true)}
+              className="flex w-full cursor-pointer items-center justify-between py-4 text-left text-text-primary transition-colors hover:text-action-primary-bg"
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <Key className="h-5 w-5 shrink-0 text-text-muted" />
+                <span className="truncate font-medium">Change Password</span>
+              </span>
+            </button>
             <button
               type="button"
               onClick={handleAddAccount}
               disabled={
                 isSwitchingAccount || isLoggingOut || Boolean(removingAccountId)
               }
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-border-default bg-surface-card text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
-              aria-label="Add account"
-              title="Add account"
+              className="flex w-full cursor-pointer items-center justify-between py-4 text-left text-text-primary transition-colors hover:text-action-primary-bg disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <UserPlus className="h-4 w-4" />
+              <span className="flex min-w-0 items-center gap-3">
+                <UserPlus className="h-5 w-5 shrink-0 text-text-muted" />
+                <span className="truncate font-medium">Add Account</span>
+              </span>
             </button>
             <button
               type="button"
               onClick={() => void handleLogout()}
               disabled={isLoggingOut}
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg border border-status-error-fg/30 text-status-error-fg transition-colors hover:bg-status-error-fg/10 disabled:cursor-not-allowed disabled:opacity-60"
-              aria-label="Log out"
-              title="Log out"
+              className="flex w-full cursor-pointer items-center justify-between py-4 text-left text-text-primary transition-colors hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <LogOut className="h-4 w-4" />
+              <span className="flex min-w-0 items-center gap-3">
+                <LogOut className="h-5 w-5 shrink-0 text-text-muted" />
+                <span className="truncate font-medium">
+                  {isLoggingOut ? "Logging out..." : "Log out"}
+                </span>
+              </span>
             </button>
           </div>
-        </div>
+        </section>
 
-        <div className="pt-4">
-          <p className="text-[10px] font-mono uppercase tracking-wider text-text-muted">
-            Saved accounts
-          </p>
-          {accounts.length > 0 ? (
-            <div className="mt-2 overflow-hidden rounded-xl border border-border-default bg-surface-raised/70">
+        <section>
+          <h3 className="mb-4 text-lg font-serif font-bold text-text-primary">
+            Accounts
+          </h3>
+          {switchableAccounts.length > 0 ? (
+            <div className="overflow-hidden rounded-xl border border-border-default bg-surface-raised/70">
               <div className="divide-y divide-border-default">
-              {accounts.map((account) => {
-                const isActive = account.id === activeAccountId;
+              {switchableAccounts.map((account) => {
                 const isRemovingThis = removingAccountId === account.id;
+                const switching = isSwitchingAccount;
                 return (
                   <div
                     key={account.id}
-                    className="flex items-center gap-3 px-3 py-3"
+                    className="flex items-center gap-3 px-3 py-4"
                   >
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-card text-xs font-bold text-text-secondary">
-                      {account.email[0]?.toUpperCase() || "U"}
-                    </div>
-                    <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => void handleSwitchAccount(account)}
+                      disabled={isSwitchingAccount || Boolean(removingAccountId)}
+                      className="min-w-0 flex-1 cursor-pointer text-left disabled:cursor-not-allowed disabled:opacity-60"
+                      aria-label={`Switch to ${account.email}`}
+                    >
                       <p className="truncate text-sm font-semibold text-text-primary">
                         {account.email}
                       </p>
-                      <p className="mt-0.5 truncate text-[11px] font-mono uppercase tracking-wide text-text-muted">
-                        {getBackendTag(account.backendBaseUrl)} -{" "}
-                        {account.backendBaseUrl}
+                      <p className="mt-1 truncate text-xs text-text-muted">
+                        {switching ? "Switching..." : account.backendBaseUrl}
                       </p>
-                    </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      {isActive ? (
-                        <span
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg"
-                          aria-label="Active account"
-                          title="Active account"
-                        >
-                          <Check className="h-4 w-4" />
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => void handleSwitchAccount(account)}
-                          disabled={
-                            isSwitchingAccount || Boolean(removingAccountId)
-                          }
-                          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border-default bg-surface-card text-text-primary transition-colors hover:bg-surface-canvas disabled:cursor-not-allowed disabled:opacity-60"
-                          aria-label={`Switch to ${account.email}`}
-                          title="Switch account"
-                        >
-                          <ArrowLeftRight className="h-3.5 w-3.5 text-text-muted" />
-                        </button>
-                      )}
+                      <p className="mt-1 truncate text-xs text-text-muted">
+                        Tap to switch account
+                      </p>
+                    </button>
+                    <ArrowLeftRight className="h-4 w-4 shrink-0 text-text-muted" />
                       <button
                         type="button"
                         onClick={() => setAccountPendingRemoval(account)}
@@ -280,7 +312,6 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                           <Trash2 className="h-4 w-4" />
                         )}
                       </button>
-                    </div>
                   </div>
                 );
               })}
@@ -288,10 +319,42 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
             </div>
           ) : (
             <p className="mt-2 rounded-xl border border-border-default bg-surface-raised/70 px-3 py-3 text-sm text-text-muted">
-              No saved accounts on this device.
+              No other saved accounts on this device.
             </p>
           )}
-        </div>
+        </section>
+
+        <ConfirmDialog
+          isOpen={passwordDialogOpen}
+          onClose={() => setPasswordDialogOpen(false)}
+          title="Change Password"
+          message={
+            <div className="space-y-3">
+              <input
+                type="password"
+                value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                placeholder="Current password"
+                className="h-10 w-full rounded-lg border border-border-default bg-surface-card px-3 text-sm text-text-primary outline-none"
+              />
+              <input
+                type="password"
+                value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                placeholder="New password"
+                className="h-10 w-full rounded-lg border border-border-default bg-surface-card px-3 text-sm text-text-primary outline-none"
+              />
+              {passwordMessage ? (
+                <p className="text-xs text-text-muted">{passwordMessage}</p>
+              ) : null}
+            </div>
+          }
+          confirmText={isChangingPassword ? "Updating..." : "Update"}
+          confirmDisabled={isChangingPassword}
+          onConfirm={() => {
+            void handleChangePassword();
+          }}
+        />
 
         <ConfirmDialog
           isOpen={accountPendingRemoval !== null}

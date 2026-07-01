@@ -1,19 +1,44 @@
-import type { ChangeEvent, ComponentType, ReactNode } from "react";
+import type {
+  ChangeEvent,
+  ComponentType,
+  ReactNode,
+} from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  type DragEndEvent,
+  type DragStartEvent,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import {
   ChevronDown,
-  ArrowDown,
-  ArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  BookOpen,
   Volume2,
   Gauge,
-  Monitor,
+  Cloud,
+  Database,
   FolderOpen,
+  GripVertical,
+  Trash2,
   FileUp,
-  BookOpen,
   RefreshCw,
   Check,
   User,
+  ListChecks,
 } from "lucide-react";
 import {
   dictionaryApi,
@@ -28,6 +53,7 @@ import {
   normalizeDictionarySourceSelection,
   setDictionarySourceSelectionEnabled,
 } from "@lumoralingo/shared";
+import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { useGlobalState } from "../context/GlobalContext";
 import {
   createWordbook,
@@ -47,6 +73,8 @@ import {
 } from "../utils/desktopBridge";
 import AppTopNav from "../components/layout/AppTopNav";
 import { AccountMenu } from "../components/layout/AccountMenu";
+import { readAccountRegistry, type AccountProfile } from "../auth/accountProfiles";
+import { useAuth } from "../context/AuthContext";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
 // --- Reusable Components for Scalability ---
@@ -70,11 +98,121 @@ const SettingsSection = ({
       {title}
     </h2>
 
-    <div className="space-y-5 sm:space-y-8 divide-y divide-border-default">
+    <div className="space-y-5 sm:space-y-6">
       {children}
     </div>
   </section>
 );
+
+type MobileSettingsGroup =
+  | "account"
+  | "preferences"
+  | "learning"
+  | "wordbooks"
+  | "dictionaries"
+  | "podcast"
+  | "backend";
+
+const useIsMobileSettingsViewport = () => {
+  const getSnapshot = () =>
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(max-width: 767px)").matches;
+  const [isMobile, setIsMobile] = useState(getSnapshot);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+
+    const query = window.matchMedia("(max-width: 767px)");
+    const handleChange = () => setIsMobile(query.matches);
+    handleChange();
+    query.addEventListener?.("change", handleChange);
+    return () => query.removeEventListener?.("change", handleChange);
+  }, []);
+
+  return isMobile;
+};
+
+const MobileCategoryRow = ({
+  icon: Icon,
+  title,
+  summary,
+  onClick,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  title: string;
+  summary: string;
+  onClick: () => void;
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="flex w-full items-center justify-between gap-3 py-4 text-left"
+  >
+    <span className="flex min-w-0 flex-1 items-center gap-3">
+      <Icon className="h-5 w-5 shrink-0 text-text-muted" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium text-text-primary">
+          {title}
+        </span>
+        <span className="mt-1 block truncate text-xs text-text-muted">
+          {summary}
+        </span>
+      </span>
+    </span>
+    <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" />
+  </button>
+);
+
+const MobileAccountSummaryRow = ({
+  onClick,
+}: {
+  onClick: () => void;
+}) => {
+  const { user } = useAuth() as {
+    user?: { username?: string; email?: string } | null;
+  };
+  const [activeAccount, setActiveAccount] = useState<AccountProfile | null>(null);
+
+  useEffect(() => {
+    const registry = readAccountRegistry();
+    setActiveAccount(
+      registry.accounts.find((account) => account.id === registry.activeAccountId) ||
+        null,
+    );
+  }, []);
+
+  const displayName =
+    user?.username || user?.email || activeAccount?.email || "No active session";
+  const backendLabel = activeAccount?.backendBaseUrl || "No backend selected";
+  const profileInitial = displayName[0]?.toUpperCase() || "U";
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="mb-6 flex w-full items-center gap-3 text-left"
+    >
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-text-primary text-lg font-bold text-text-inverse">
+        {profileInitial}
+      </span>
+      <span className="min-w-0 flex-1 pr-3">
+        <span className="mb-1 block text-xs font-semibold uppercase text-text-muted">
+          Account
+        </span>
+        <span className="block truncate text-base font-semibold text-text-primary">
+          {displayName}
+        </span>
+        <span className="mt-1 block truncate text-xs text-text-muted">
+          {backendLabel}
+        </span>
+      </span>
+      <ChevronRight className="h-4 w-4 shrink-0 text-text-muted" />
+    </button>
+  );
+};
 
 interface SettingsRowProps {
   title: string;
@@ -546,6 +684,182 @@ const Select = ({
   );
 };
 
+type DictionarySourceListMode = "mobile" | "desktop";
+
+interface SortableDictionarySourceRowProps {
+  source: DictionarySourceSummary;
+  enabled: boolean;
+  lockedOn: boolean;
+  queryable: boolean;
+  rowMode: DictionarySourceListMode;
+  activeDictionarySourceCount: number;
+  draggingSourceId: string | null;
+  onToggle: (sourceId: string, nextEnabled: boolean) => void;
+}
+
+const SortableDictionarySourceRow = ({
+  source,
+  enabled,
+  lockedOn,
+  queryable,
+  rowMode,
+  activeDictionarySourceCount,
+  draggingSourceId,
+  onToggle,
+}: SortableDictionarySourceRowProps) => {
+  const canReorder = enabled && activeDictionarySourceCount > 1;
+  const rowInteractionDisabled = !queryable || lockedOn;
+  const rowVisuallyDisabled = !queryable;
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    setActivatorNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: source.source_id, disabled: !canReorder });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    zIndex: isDragging ? 1 : undefined,
+  };
+  const handleProps = canReorder ? { ...attributes, ...listeners } : {};
+  const rowDisabledClass = isDragging || draggingSourceId === source.source_id
+    ? "opacity-70"
+    : rowVisuallyDisabled
+      ? rowMode === "desktop"
+        ? "opacity-50"
+        : "opacity-55"
+      : "";
+
+  if (rowMode === "mobile") {
+    return (
+      <div
+        ref={setNodeRef}
+        style={style}
+        className={`flex items-start gap-3 bg-surface-canvas px-3 py-3 ${rowDisabledClass}`}
+      >
+        <button
+          type="button"
+          ref={setActivatorNodeRef}
+          aria-label={`Reorder ${source.display_name} dictionary source`}
+          disabled={!canReorder}
+          className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-card hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
+          title="Drag to reorder"
+          {...handleProps}
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={enabled}
+          aria-disabled={rowInteractionDisabled}
+          aria-label={`${source.display_name} dictionary source`}
+          onClick={() => onToggle(source.source_id, !enabled)}
+          disabled={!queryable}
+          className={`flex min-w-0 flex-1 items-start justify-between gap-3 text-left ${
+            rowInteractionDisabled ? "cursor-not-allowed" : "cursor-pointer"
+          }`}
+        >
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-2">
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-text-muted" />
+              <span className="truncate text-sm font-medium text-text-primary">
+                {source.display_name}
+              </span>
+            </span>
+            <span className="mt-1 block text-xs text-text-muted">
+              {source.kind}
+              {typeof source.entry_count === "number"
+                ? ` - ${source.entry_count.toLocaleString()} entries`
+                : ""}
+            </span>
+          </span>
+          <span
+            aria-hidden="true"
+            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors ${
+              enabled
+                ? "border-text-primary bg-text-primary text-text-inverse"
+                : "border-border-default bg-surface-card text-transparent"
+            } ${rowVisuallyDisabled ? "opacity-60" : ""}`}
+          >
+            {enabled ? <Check className="h-4 w-4" /> : null}
+          </span>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`flex w-full items-center gap-2 bg-surface-raised/30 px-3 py-2.5 ${rowDisabledClass}`}
+    >
+      <button
+        type="button"
+        ref={setActivatorNodeRef}
+        aria-label={`Reorder ${source.display_name} dictionary source`}
+        disabled={!canReorder}
+        className="inline-flex h-10 w-8 shrink-0 touch-none cursor-grab items-center justify-center rounded-lg text-text-muted transition hover:bg-surface-card hover:text-text-secondary active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
+        title="Drag to reorder"
+        {...handleProps}
+      >
+        <GripVertical className="h-4 w-4" />
+      </button>
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={enabled}
+        aria-disabled={rowInteractionDisabled}
+        aria-label={`${source.display_name} dictionary source`}
+        onClick={() => onToggle(source.source_id, !enabled)}
+        disabled={!queryable}
+        title={
+          lockedOn
+            ? "At least one dictionary source must stay active."
+            : queryable
+              ? enabled
+                ? "Turn off dictionary source"
+                : "Turn on dictionary source"
+              : "Dictionary source is not ready for lookup."
+        }
+        className={`flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/50 ${
+          queryable && !lockedOn
+            ? "cursor-pointer hover:bg-surface-card"
+            : "cursor-not-allowed"
+        }`}
+      >
+        <div className="min-w-0 flex-1 px-1 py-1">
+          <div className="truncate text-sm text-text-primary">
+            {source.display_name}
+          </div>
+          <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-text-muted">
+            <span>{source.source_id}</span>
+            <span>{source.kind}</span>
+            <span>{source.status}</span>
+            {typeof source.entry_count === "number" ? (
+              <span>{source.entry_count.toLocaleString()} entries</span>
+            ) : null}
+          </div>
+        </div>
+        <span
+          aria-hidden="true"
+          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors ${
+            enabled
+              ? "border-text-primary bg-text-primary text-text-inverse"
+              : "border-border-default bg-surface-card text-transparent"
+          } ${rowVisuallyDisabled ? "opacity-60" : ""}`}
+        >
+          {enabled ? <Check className="h-4 w-4" /> : null}
+        </span>
+      </button>
+    </div>
+  );
+};
+
 // --- Main Page ---
 
 const SettingsPage = () => {
@@ -863,36 +1177,6 @@ const SettingsPage = () => {
     if (next.includes(sourceId)) {
       rememberDictionarySourceOrder(next);
     }
-    setDraftDictionarySourceIds(next);
-    scheduleDictionarySourceSave(next);
-  };
-
-  const moveDictionarySource = (sourceId: string, direction: -1 | 1) => {
-    const current =
-      dictionarySourceIdsRef.current.length > 0
-        ? dictionarySourceIdsRef.current
-        : activeDictionarySourceIds;
-    const currentReadySourceIds = normalizeDictionarySourceSelection(
-      current,
-      readyDictionarySourceIds,
-    );
-    const sourceIndex = currentReadySourceIds.indexOf(sourceId);
-    const targetIndex = sourceIndex + direction;
-    if (
-      sourceIndex < 0 ||
-      targetIndex < 0 ||
-      targetIndex >= currentReadySourceIds.length
-    ) {
-      return;
-    }
-    const next = [...currentReadySourceIds];
-    [next[sourceIndex], next[targetIndex]] = [
-      next[targetIndex],
-      next[sourceIndex],
-    ];
-    dictionarySourceInteractionVersionRef.current += 1;
-    dictionarySourceIdsRef.current = next;
-    rememberDictionarySourceOrder(next);
     setDraftDictionarySourceIds(next);
     scheduleDictionarySourceSave(next);
   };
@@ -1303,6 +1587,240 @@ const SettingsPage = () => {
     }
   };
 
+  const isMobileSettingsViewport = useIsMobileSettingsViewport();
+  const [mobileSettingsGroup, setMobileSettingsGroup] =
+    useState<MobileSettingsGroup | null>(null);
+  const [draggingDictionarySourceId, setDraggingDictionarySourceId] =
+    useState<string | null>(null);
+  const isDesktopSettingsLayout = !isMobileSettingsViewport;
+  const dictionarySortSensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: 6 },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  );
+
+  useEffect(() => {
+    if (!isMobileSettingsViewport) {
+      setMobileSettingsGroup(null);
+    }
+  }, [isMobileSettingsViewport]);
+
+  const showSettingsGroup = (group: MobileSettingsGroup) =>
+    isDesktopSettingsLayout || mobileSettingsGroup === group;
+  const showLearningSection =
+    isDesktopSettingsLayout ||
+    mobileSettingsGroup === "learning" ||
+    mobileSettingsGroup === "wordbooks" ||
+    mobileSettingsGroup === "dictionaries";
+  const showLearningRows =
+    isDesktopSettingsLayout || mobileSettingsGroup === "learning";
+  const showWordbookRows =
+    isDesktopSettingsLayout || mobileSettingsGroup === "wordbooks";
+  const showDictionaryRows =
+    isDesktopSettingsLayout || mobileSettingsGroup === "dictionaries";
+  const learningSectionTitle = isDesktopSettingsLayout
+    ? "Learning"
+    : mobileSettingsGroup === "wordbooks"
+      ? "Shared Wordbooks"
+      : mobileSettingsGroup === "dictionaries"
+        ? "Dictionaries"
+        : "Learning & Intensive Player";
+  const learningSectionIcon = mobileSettingsGroup === "wordbooks"
+    ? BookOpen
+    : mobileSettingsGroup === "dictionaries"
+      ? Database
+      : ListChecks;
+
+  const moveDictionarySourceTo = (sourceId: string, targetSourceId: string) => {
+    const current =
+      dictionarySourceIdsRef.current.length > 0
+        ? dictionarySourceIdsRef.current
+        : activeDictionarySourceIds;
+    const nextSourceIds = reorderDictionarySourceSelection(
+      current,
+      readyDictionarySourceIds,
+      sourceId,
+      targetSourceId,
+    );
+    if (areDictionarySourceSelectionsEqual(current, nextSourceIds)) {
+      return;
+    }
+    dictionarySourceInteractionVersionRef.current += 1;
+    dictionarySourceIdsRef.current = nextSourceIds;
+    rememberDictionarySourceOrder(nextSourceIds);
+    setDraftDictionarySourceIds(nextSourceIds);
+    scheduleDictionarySourceSave(nextSourceIds);
+  };
+
+  const handleDictionarySortStart = (event: DragStartEvent) => {
+    setDraggingDictionarySourceId(String(event.active.id));
+  };
+
+  const handleDictionarySortEnd = (event: DragEndEvent) => {
+    setDraggingDictionarySourceId(null);
+    const activeSourceId = String(event.active.id);
+    const overSourceId = event.over?.id ? String(event.over.id) : "";
+    if (overSourceId) {
+      moveDictionarySourceTo(activeSourceId, overSourceId);
+    }
+  };
+
+  const handleDictionarySortCancel = () => {
+    setDraggingDictionarySourceId(null);
+  };
+
+  const renderDictionarySourceList = (rowMode: DictionarySourceListMode) => (
+    <DndContext
+      sensors={dictionarySortSensors}
+      collisionDetection={closestCenter}
+      onDragStart={handleDictionarySortStart}
+      onDragEnd={handleDictionarySortEnd}
+      onDragCancel={handleDictionarySortCancel}
+    >
+      <SortableContext
+        items={orderedDictionarySources.map((source) => source.source_id)}
+        strategy={verticalListSortingStrategy}
+      >
+        <div
+          className={
+            rowMode === "desktop"
+              ? `max-h-72 overscroll-contain divide-y divide-border ${
+                  draggingDictionarySourceId
+                    ? "overflow-hidden"
+                    : "overflow-x-hidden overflow-y-auto"
+                }`
+              : `divide-y divide-border ${
+                  draggingDictionarySourceId ? "overflow-hidden" : "overflow-x-hidden"
+                }`
+          }
+        >
+          {orderedDictionarySources.map((source) => {
+            const queryable = isQueryableDictionarySource(source);
+            const enabled =
+              queryable && activeDictionarySourceIds.includes(source.source_id);
+            const lockedOn = enabled && activeDictionarySourceIds.length <= 1;
+            return (
+              <SortableDictionarySourceRow
+                key={source.source_id}
+                source={source}
+                enabled={enabled}
+                lockedOn={lockedOn}
+                queryable={queryable}
+                rowMode={rowMode}
+                activeDictionarySourceCount={activeDictionarySourceIds.length}
+                draggingSourceId={draggingDictionarySourceId}
+                onToggle={setDictionarySourceEnabled}
+              />
+            );
+          })}
+        </div>
+      </SortableContext>
+    </DndContext>
+  );
+
+  const renderWordbookActiveCheckbox = (book: WordbookSummary) => (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={book.is_active}
+      aria-label={`${book.name} wordbook`}
+      onClick={() => {
+        void handleToggleActiveWordbook(book.id);
+      }}
+      disabled={wordbookBusy}
+      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors ${
+        book.is_active
+          ? "border-text-primary bg-text-primary text-text-inverse"
+          : "border-border-default bg-surface-card text-transparent"
+      } disabled:cursor-not-allowed disabled:opacity-60`}
+    >
+      {book.is_active ? <Check className="h-4 w-4" /> : null}
+    </button>
+  );
+
+  const renderMobileSettingsIndex = () => (
+    <div className="space-y-7 md:hidden">
+      <MobileAccountSummaryRow onClick={() => setMobileSettingsGroup("account")} />
+
+      <div className="space-y-6">
+        <div>
+          <div className="mb-1 text-xs font-semibold uppercase text-text-muted">
+            App & UI
+          </div>
+          <MobileCategoryRow
+            icon={Volume2}
+            title="Preferences"
+            summary="Pronunciation, TTS, reminders"
+            onClick={() => setMobileSettingsGroup("preferences")}
+          />
+        </div>
+        <div>
+          <div className="mb-1 text-xs font-semibold uppercase text-text-muted">
+            Learning
+          </div>
+          <MobileCategoryRow
+            icon={ListChecks}
+            title="Learning & Intensive Player"
+            summary="Review capture and focus listening"
+            onClick={() => setMobileSettingsGroup("learning")}
+          />
+          <MobileCategoryRow
+            icon={BookOpen}
+            title="Shared Wordbooks"
+            summary={`${wordbooks.length} wordbook${wordbooks.length === 1 ? "" : "s"}`}
+            onClick={() => setMobileSettingsGroup("wordbooks")}
+          />
+          <MobileCategoryRow
+            icon={Database}
+            title="Dictionaries"
+            summary={`${activeDictionarySourceIds.length} enabled`}
+            onClick={() => setMobileSettingsGroup("dictionaries")}
+          />
+        </div>
+        <div>
+          <div className="mb-1 text-xs font-semibold uppercase text-text-muted">
+            Content & Playback
+          </div>
+          <MobileCategoryRow
+            icon={Gauge}
+            title="Podcast"
+            summary={`${settings.podcastSpeed}x playback`}
+            onClick={() => setMobileSettingsGroup("podcast")}
+          />
+        </div>
+        <div>
+          <div className="mb-1 text-xs font-semibold uppercase text-text-muted">
+            System
+          </div>
+          <MobileCategoryRow
+            icon={Cloud}
+            title="Backend Connection"
+            summary={
+              settings.backendOverrideEnabled
+                ? settings.backendBaseUrl || "Override enabled"
+                : "Default backend"
+            }
+            onClick={() => setMobileSettingsGroup("backend")}
+          />
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderMobileBackHeader = () => (
+    <button
+      type="button"
+      onClick={() => setMobileSettingsGroup(null)}
+      className="mb-4 inline-flex items-center gap-2 text-sm font-medium text-text-primary md:hidden"
+    >
+      <ChevronLeft className="h-5 w-5" />
+      Back
+    </button>
+  );
+
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="settings" />
@@ -1323,14 +1841,21 @@ const SettingsPage = () => {
 
         <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:p-12 md:pb-12">
           <div className="space-y-8 animate-in slide-in-from-bottom-10 duration-700">
-            <div className="lg:hidden">
+            {isMobileSettingsViewport && !mobileSettingsGroup
+              ? renderMobileSettingsIndex()
+              : null}
+            {isMobileSettingsViewport && mobileSettingsGroup
+              ? renderMobileBackHeader()
+              : null}
+
+            {isMobileSettingsViewport && showSettingsGroup("account") ? (
               <SettingsSection title="Account" icon={User}>
                 <AccountMenu mode="settings" />
               </SettingsSection>
-            </div>
+            ) : null}
 
-            {/* General Settings */}
-            <SettingsSection title="General Preferences" icon={Volume2}>
+            {showSettingsGroup("preferences") ? (
+            <SettingsSection title={isDesktopSettingsLayout ? "App & UI" : "Preferences"} icon={Volume2}>
               <SettingsRow
                 title="Auto-Pronunciation"
                 description="Automatically play audio pronunciation when clicking words in Reading Mode or Sentence Study."
@@ -1341,6 +1866,13 @@ const SettingsPage = () => {
                   onChange={(val) => updateSetting("autoPronounce", val)}
                 />
               </SettingsRow>
+            </SettingsSection>
+            ) : null}
+
+            {showLearningSection ? (
+            <SettingsSection title={learningSectionTitle} icon={learningSectionIcon}>
+              {showLearningRows ? (
+              <>
               <SettingsRow
                 title="Auto Add Lookup to Review"
                 description="When you click query words/phrases in Reading, automatically add them to the review queue by sentence context."
@@ -1365,112 +1897,20 @@ const SettingsPage = () => {
                   }
                 />
               </SettingsRow>
-
-              <SettingsRow
-                title="Backend Override"
-                description="When enabled, API and WebSocket calls use a custom backend origin instead of runtime defaults."
-                layout="inline"
-              >
-                <Toggle
-                  value={settings.backendOverrideEnabled ?? false}
-                  onChange={(val) =>
-                    updateSetting("backendOverrideEnabled", val)
-                  }
-                />
-              </SettingsRow>
-
-              {settings.backendOverrideEnabled ? (
-                <SettingsRow
-                  title="Backend Base URL"
-                  description="Ingress origin only (example: https://your-domain.com). Do not include /api path."
-                >
-                  <input
-                    type="url"
-                    value={settings.backendBaseUrl || ""}
-                    onChange={(e) =>
-                      updateSetting("backendBaseUrl", e.target.value)
-                    }
-                    placeholder="https://your-domain.com"
-                    className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
-                  />
-                </SettingsRow>
+              </>
               ) : null}
-
-              <SettingsRow
-                title="Realtime Caption Provider"
-                description="Live CC provider. Backend default follows server configuration; cloud providers require backend credentials and enablement."
-              >
-                <Select
-                  options={REALTIME_PROVIDER_OPTIONS}
-                  value={settings.realtimeCaptionProvider || ""}
-                  onChange={(value) =>
-                    updateSetting("realtimeCaptionProvider", String(value))
-                  }
-                  mode="dropdown"
-                  getOptionLabel={getRealtimeProviderLabel}
-                />
-              </SettingsRow>
-
-              <SettingsRow
-                title="Realtime Caption WS URL"
-                description="Upstream realtime caption service URL. Leave empty to use the backend default."
-              >
-                <input
-                  type="url"
-                  value={settings.realtimeCaptionWsUrl || ""}
-                  onChange={(e) =>
-                    updateSetting("realtimeCaptionWsUrl", e.target.value)
-                  }
-                  placeholder="ws://127.0.0.1:8001/v1/realtime"
-                  className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
-                />
-              </SettingsRow>
-
-              <SettingsRow
-                title="Transcription Remote URL"
-                description="Remote transcription endpoint. Leave empty to use this backend's local/default transcription engine."
-              >
-                <input
-                  type="url"
-                  value={settings.transcriptionRemoteUrl || ""}
-                  onChange={(e) =>
-                    updateSetting("transcriptionRemoteUrl", e.target.value)
-                  }
-                  placeholder="http://127.0.0.1:8000/api/transcribe"
-                  className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
-                />
-              </SettingsRow>
-
-              {shouldShowStorybookOpener(import.meta.env) ? (
-                <SettingsRow
-                  title="Design System"
-                  description="Open the local Storybook review surface. Run pnpm --filter @lumoralingo/web storybook first."
-                >
-                  <button
-                    type="button"
-                    onClick={openDesignSystemStorybook}
-                    className="w-full rounded-xl border border-border bg-surface-raised px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-card"
-                  >
-                    Open Design System
-                  </button>
-                </SettingsRow>
-              ) : null}
-
-              <SettingsRow
-                title="Shared Wordbooks"
-                description="Import a txt/csv file to create or update a wordbook. The file name is used as the wordbook name."
-                contentMode="full"
-              >
-                <div className="w-full space-y-3">
+              {showWordbookRows && !isDesktopSettingsLayout ? (
+              <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
+                <div className="flex gap-2">
                   <label
-                    className={`h-10 w-full inline-flex items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
+                    className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
                       wordbookBusy
                         ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
                         : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
                     }`}
                   >
                     <FileUp className="h-4 w-4" />
-                    {wordbookBusy ? "Importing..." : "Import Wordbook File"}
+                    {wordbookBusy ? "Working..." : "Import File"}
                     <input
                       type="file"
                       accept=".txt,.csv,text/plain,text/csv"
@@ -1479,11 +1919,99 @@ const SettingsPage = () => {
                       className="hidden"
                     />
                   </label>
+                  <button
+                    type="button"
+                    aria-label="Refresh wordbooks"
+                    onClick={() => {
+                      void refreshWordbooks();
+                    }}
+                    disabled={wordbookBusy}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-text-muted transition hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${wordbookBusy ? "animate-spin" : ""}`} />
+                  </button>
+                </div>
 
-                  <p className="text-xs text-text-muted">
-                    File name becomes wordbook name automatically. Re-importing
-                    the same file name updates that wordbook.
-                  </p>
+                <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">
+                  {wordbooks.length === 0 ? (
+                    <div className="px-3 py-3 text-sm text-text-muted">
+                      No wordbooks yet. Import a file to create one.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-border">
+                      {wordbooks.map((book) => (
+                        <div key={book.id} className="flex items-center gap-3 px-3 py-3">
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-sm font-medium text-text-primary">
+                              {book.name}
+                            </div>
+                            <div className="text-xs text-text-muted">
+                              {book.word_count} words
+                            </div>
+                          </div>
+                          {renderWordbookActiveCheckbox(book)}
+                          <button
+                            type="button"
+                            aria-label={`Delete ${book.name}`}
+                            onClick={() => {
+                              setWordbookDeleteTarget(book);
+                            }}
+                            disabled={wordbookBusy}
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {wordbookMessage ? (
+                  <div className="text-xs text-action-primary-bg">
+                    {wordbookMessage}
+                  </div>
+                ) : null}
+              </div>
+              ) : null}
+              {showWordbookRows && isDesktopSettingsLayout ? (
+              <SettingsRow
+                title="Shared Wordbooks"
+                description=""
+                contentMode="full"
+              >
+                <div className="w-full space-y-3">
+                  <div className="flex gap-2">
+                    <label
+                      className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
+                        wordbookBusy
+                          ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
+                          : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
+                      }`}
+                    >
+                      <FileUp className="h-4 w-4" />
+                      {wordbookBusy ? "Working..." : "Import File"}
+                      <input
+                        type="file"
+                        accept=".txt,.csv,text/plain,text/csv"
+                        onChange={handleImportWordbookFile}
+                        disabled={wordbookBusy}
+                        className="hidden"
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      aria-label="Refresh wordbooks"
+                      onClick={() => {
+                        void refreshWordbooks();
+                      }}
+                      disabled={wordbookBusy}
+                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-text-primary transition hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <RefreshCw className={`h-4 w-4 ${wordbookBusy ? "animate-spin" : ""}`} />
+                    </button>
+                  </div>
 
                   {activeWordbookCount > 0 ? (
                     <div className="rounded-lg border border-border bg-surface-raised/40 px-3 py-2 text-xs text-text-muted break-words">
@@ -1518,20 +2046,7 @@ const SettingsPage = () => {
                               </div>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  void handleToggleActiveWordbook(book.id);
-                                }}
-                                disabled={wordbookBusy}
-                                className={`rounded-md border px-2.5 py-1 text-xs transition-colors ${
-                                  book.is_active
-                                    ? "border-action-primary-bg/30 bg-action-primary-bg/10 text-action-primary-bg"
-                                    : "border-border text-text-muted hover:text-text-primary hover:bg-surface-card"
-                                } disabled:cursor-not-allowed`}
-                              >
-                                {book.is_active ? "Enabled" : "Enable"}
-                              </button>
+                                {renderWordbookActiveCheckbox(book)}
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1549,11 +2064,6 @@ const SettingsPage = () => {
                     )}
                   </div>
 
-                  <div className="text-xs text-text-muted">
-                    Active words total:{" "}
-                    {settings.activeWordbookWords?.length || 0}
-                  </div>
-
                   {wordbookMessage ? (
                     <div className="text-xs text-action-primary-bg">
                       {wordbookMessage}
@@ -1561,9 +2071,28 @@ const SettingsPage = () => {
                   ) : null}
                 </div>
               </SettingsRow>
-            </SettingsSection>
+              ) : null}
+              {showDictionaryRows && !isDesktopSettingsLayout ? (
+              <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
+                <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">
+                  {dictionarySources.length === 0 ? (
+                    <div className="px-3 py-3 text-sm text-text-muted">
+                      No runtime dictionary artifacts are registered.
+                    </div>
+                  ) : (
+                    renderDictionarySourceList("mobile")
+                  )}
+                </div>
 
-            <SettingsSection title="Dictionaries" icon={BookOpen}>
+                {dictionaryMessage ? (
+                  <div className="text-xs text-action-primary-bg">
+                    {dictionaryMessage}
+                  </div>
+                ) : null}
+              </div>
+              ) : null}
+              {showDictionaryRows && isDesktopSettingsLayout ? (
+              <>
               <SettingsRow
                 title="Active Dictionaries"
                 description="Switch ready dictionary sources on or off for lookup. Changes save automatically; at least one ready source stays active."
@@ -1576,123 +2105,7 @@ const SettingsPage = () => {
                         No runtime dictionary artifacts are registered.
                       </div>
                     ) : (
-                      <div className="max-h-72 overflow-y-auto divide-y divide-border">
-                        {orderedDictionarySources.map((source) => {
-                          const queryable =
-                            source.status === "ready" &&
-                            source.capabilities.includes("entry");
-                          const enabled =
-                            queryable &&
-                            activeDictionarySourceIds.includes(
-                              source.source_id,
-                            );
-                          const activeSourceIndex =
-                            activeDictionarySourceIds.indexOf(source.source_id);
-                          const lockedOn =
-                            enabled && activeDictionarySourceIds.length <= 1;
-                          const rowInteractionDisabled = !queryable || lockedOn;
-                          const rowVisuallyDisabled = !queryable;
-                          return (
-                            <div
-                              key={source.source_id}
-                              className={`flex w-full items-center gap-2 px-3 py-2.5 transition-colors ${
-                                rowVisuallyDisabled ? "opacity-50" : ""
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                role="checkbox"
-                                aria-checked={enabled}
-                                aria-disabled={rowInteractionDisabled}
-                                aria-label={`${source.display_name} dictionary source`}
-                                onClick={() =>
-                                  setDictionarySourceEnabled(
-                                    source.source_id,
-                                    !enabled,
-                                  )
-                                }
-                                disabled={!queryable}
-                                title={
-                                  lockedOn
-                                    ? "At least one dictionary source must stay active."
-                                    : queryable
-                                      ? enabled
-                                        ? "Turn off dictionary source"
-                                        : "Turn on dictionary source"
-                                      : "Dictionary source is not ready for lookup."
-                                }
-                                className={`flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/50 ${
-                                  queryable && !lockedOn
-                                    ? "cursor-pointer hover:bg-surface-card"
-                                    : queryable
-                                      ? "cursor-not-allowed"
-                                      : "cursor-not-allowed"
-                                }`}
-                              >
-                                <div className="min-w-0 flex-1 px-1 py-1">
-                                  <div className="truncate text-sm text-text-primary">
-                                    {source.display_name}
-                                  </div>
-                                  <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-text-muted">
-                                    <span>{source.source_id}</span>
-                                    <span>{source.kind}</span>
-                                    <span>{source.status}</span>
-                                    {typeof source.entry_count === "number" ? (
-                                      <span>
-                                        {source.entry_count.toLocaleString()}{" "}
-                                        entries
-                                      </span>
-                                    ) : null}
-                                  </div>
-                                </div>
-                                <span
-                                  aria-hidden="true"
-                                  className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors ${
-                                    enabled
-                                      ? "border-text-primary bg-text-primary text-text-inverse"
-                                      : "border-border-default bg-surface-card text-transparent"
-                                  } ${rowVisuallyDisabled ? "opacity-60" : ""}`}
-                                >
-                                  {enabled ? (
-                                    <Check className="h-4 w-4" />
-                                  ) : null}
-                                </span>
-                              </button>
-                              <div className="flex shrink-0 gap-1">
-                                <button
-                                  type="button"
-                                  aria-label={`Move ${source.display_name} up`}
-                                  title="Move up"
-                                  disabled={!enabled || activeSourceIndex <= 0}
-                                  onClick={() =>
-                                    moveDictionarySource(source.source_id, -1)
-                                  }
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface-raised text-text-muted transition hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                  <ArrowUp className="h-4 w-4" />
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label={`Move ${source.display_name} down`}
-                                  title="Move down"
-                                  disabled={
-                                    !enabled ||
-                                    activeSourceIndex < 0 ||
-                                    activeSourceIndex >=
-                                      activeDictionarySourceIds.length - 1
-                                  }
-                                  onClick={() =>
-                                    moveDictionarySource(source.source_id, 1)
-                                  }
-                                  className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface-raised text-text-muted transition hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                                >
-                                  <ArrowDown className="h-4 w-4" />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+                      renderDictionarySourceList("desktop")
                     )}
                   </div>
 
@@ -2106,40 +2519,11 @@ const SettingsPage = () => {
                   ) : null}
                 </div>
               </SettingsRow>
-            </SettingsSection>
+              </>
+              ) : null}
 
-            {/* Podcast Settings */}
-            <SettingsSection title="Podcast Defaults" icon={Gauge}>
-              <SettingsRow
-                title="Default Playback Speed"
-                description="Set the preferred playback speed for all podcast episodes. This will be applied when starting a new episode."
-              >
-                <Select
-                  options={SPEED_OPTIONS}
-                  value={settings.podcastSpeed}
-                  mode="dropdown"
-                  onChange={(val) =>
-                    updateSetting(
-                      "podcastSpeed",
-                      typeof val === "number" ? val : 1,
-                    )
-                  }
-                />
-              </SettingsRow>
-
-              <SettingsRow
-                title="Podcast Audio Proxy"
-                description="Route podcast playback and downloads through the current backend. Turn off to connect to podcast audio hosts directly and avoid backend bandwidth."
-                layout="inline"
-              >
-                <Toggle
-                  value={settings.podcastProxyPlaybackEnabled ?? false}
-                  onChange={(val) =>
-                    updateSetting("podcastProxyPlaybackEnabled", val)
-                  }
-                />
-              </SettingsRow>
-
+              {showLearningRows ? (
+              <>
               <SettingsRow
                 title="Intensive Shortcut Mode"
                 description="Choose keyboard behavior for podcast intensive listening. Standard uses common keys, Vim enables j/k movement and quick jump flow."
@@ -2201,10 +2585,138 @@ const SettingsPage = () => {
                   }
                 />
               </SettingsRow>
+              </>
+              ) : null}
             </SettingsSection>
+            ) : null}
 
-            {(desktopInfoLoading || desktopInfo) && (
-              <SettingsSection title="Desktop Runtime" icon={Monitor}>
+            {showSettingsGroup("podcast") ? (
+            <SettingsSection title={isDesktopSettingsLayout ? "Content & Playback" : "Podcast"} icon={Gauge}>
+              <SettingsRow
+                title="Default Playback Speed"
+                description="Set the preferred playback speed for all podcast episodes. This will be applied when starting a new episode."
+              >
+                <Select
+                  options={SPEED_OPTIONS}
+                  value={settings.podcastSpeed}
+                  mode="dropdown"
+                  onChange={(val) =>
+                    updateSetting(
+                      "podcastSpeed",
+                      typeof val === "number" ? val : 1,
+                    )
+                  }
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                title="Podcast Audio Proxy"
+                description="Route podcast playback and downloads through the current backend. Turn off to connect to podcast audio hosts directly and avoid backend bandwidth."
+                layout="inline"
+              >
+                <Toggle
+                  value={settings.podcastProxyPlaybackEnabled ?? false}
+                  onChange={(val) =>
+                    updateSetting("podcastProxyPlaybackEnabled", val)
+                  }
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                title="Realtime Caption Provider"
+                description="Live CC provider. Backend default follows server configuration; cloud providers require backend credentials and enablement."
+              >
+                <Select
+                  options={REALTIME_PROVIDER_OPTIONS}
+                  value={settings.realtimeCaptionProvider || ""}
+                  onChange={(value) =>
+                    updateSetting("realtimeCaptionProvider", String(value))
+                  }
+                  mode="dropdown"
+                  getOptionLabel={getRealtimeProviderLabel}
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                title="Realtime Caption WS URL"
+                description="Upstream realtime caption service URL. Leave empty to use the backend default."
+              >
+                <input
+                  type="url"
+                  value={settings.realtimeCaptionWsUrl || ""}
+                  onChange={(e) =>
+                    updateSetting("realtimeCaptionWsUrl", e.target.value)
+                  }
+                  placeholder="ws://127.0.0.1:8001/v1/realtime"
+                  className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
+                />
+              </SettingsRow>
+
+              <SettingsRow
+                title="Transcription Remote URL"
+                description="Remote transcription endpoint. Leave empty to use this backend's local/default transcription engine."
+              >
+                <input
+                  type="url"
+                  value={settings.transcriptionRemoteUrl || ""}
+                  onChange={(e) =>
+                    updateSetting("transcriptionRemoteUrl", e.target.value)
+                  }
+                  placeholder="http://127.0.0.1:8000/api/transcribe"
+                  className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
+                />
+              </SettingsRow>
+            </SettingsSection>
+            ) : null}
+
+            {showSettingsGroup("backend") ? (
+            <SettingsSection title={isDesktopSettingsLayout ? "System" : "Backend Connection"} icon={Cloud}>
+              <SettingsRow
+                title="Backend Override"
+                description="When enabled, API and WebSocket calls use a custom backend origin instead of runtime defaults."
+                layout="inline"
+              >
+                <Toggle
+                  value={settings.backendOverrideEnabled ?? false}
+                  onChange={(val) =>
+                    updateSetting("backendOverrideEnabled", val)
+                  }
+                />
+              </SettingsRow>
+
+              {settings.backendOverrideEnabled ? (
+                <SettingsRow
+                  title="Backend Base URL"
+                  description="Ingress origin only (example: https://your-domain.com). Do not include /api path."
+                >
+                  <input
+                    type="url"
+                    value={settings.backendBaseUrl || ""}
+                    onChange={(e) =>
+                      updateSetting("backendBaseUrl", e.target.value)
+                    }
+                    placeholder="https://your-domain.com"
+                    className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
+                  />
+                </SettingsRow>
+              ) : null}
+
+              {shouldShowStorybookOpener(import.meta.env) ? (
+                <SettingsRow
+                  title="Design System"
+                  description="Open the local Storybook review surface. Run pnpm --filter @lumoralingo/web storybook first."
+                >
+                  <button
+                    type="button"
+                    onClick={openDesignSystemStorybook}
+                    className="w-full rounded-xl border border-border bg-surface-raised px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-card"
+                  >
+                    Open Design System
+                  </button>
+                </SettingsRow>
+              ) : null}
+              {(desktopInfoLoading || desktopInfo) ? (
+                <>
                 {desktopInfoLoading && (
                   <div className="pt-2 text-sm text-text-secondary">
                     Loading runtime info...
@@ -2315,8 +2827,10 @@ const SettingsPage = () => {
                     ) : null}
                   </>
                 )}
-              </SettingsSection>
-            )}
+                </>
+              ) : null}
+            </SettingsSection>
+            ) : null}
           </div>
         </div>
       </div>
