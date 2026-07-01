@@ -81,7 +81,24 @@ describe("PodcastPlaylistModal under Jest", () => {
     expect(onSelectPlaylist).not.toHaveBeenCalled();
   });
 
-  it("shows playlist feedback messages", () => {
+  it("closes when the backdrop is pressed", () => {
+    const onClose = jest.fn();
+
+    render(
+      <PodcastPlaylistModal
+        {...makeProps({
+          playlists: [makePlaylist()],
+          onClose,
+        })}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("playlist-modal-backdrop"));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not render success feedback messages", () => {
     render(
       <PodcastPlaylistModal
         {...makeProps({
@@ -92,6 +109,6 @@ describe("PodcastPlaylistModal under Jest", () => {
       />,
     );
 
-    expect(screen.getByText("Added to playlist")).toBeTruthy();
+    expect(screen.queryByText("Added to playlist")).toBeNull();
   });
 });

@@ -315,8 +315,8 @@ export default function PodcastPlayerScreen() {
   const [playlistSaving, setPlaylistSaving] = useState(false);
   const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
   const [playlistFeedbackTone, setPlaylistFeedbackTone] = useState<
-    "success" | "error" | "info"
-  >("success");
+    "error" | "info"
+  >("info");
   const [isTranscriptionStarting, setIsTranscriptionStarting] = useState(false);
   const [liveCaptions, liveCaptionDispatch] = useReducer(
     reduceMobileLiveCaptionState,
@@ -884,7 +884,6 @@ export default function PodcastPlayerScreen() {
   const handleAddToPlaylist = async () => {
     collapseAdjustmentControl();
     setPlaylistFeedback(null);
-    setPlaylistFeedbackTone("success");
     setPlaylists(await getPlaylists());
     setPlaylistModalOpen(true);
   };
@@ -927,10 +926,9 @@ export default function PodcastPlayerScreen() {
         return;
       }
 
-      const playlist = await addEpisodeToPlaylist(playlistId, id);
+      await addEpisodeToPlaylist(playlistId, id);
       setPlaylists(await getPlaylists());
-      setPlaylistFeedbackTone("success");
-      setPlaylistFeedback(`Added to ${playlist.name}`);
+      setPlaylistFeedback(null);
     } catch (error) {
       console.error(error);
       setPlaylistFeedbackTone("error");
@@ -945,10 +943,9 @@ export default function PodcastPlayerScreen() {
 
     try {
       setPlaylistSaving(true);
-      const playlist = await createPlaylistWithEpisode(name, id);
+      await createPlaylistWithEpisode(name, id);
       setPlaylists(await getPlaylists());
-      setPlaylistFeedbackTone("success");
-      setPlaylistFeedback(`Added to ${playlist.name}`);
+      setPlaylistFeedback(null);
     } catch (error) {
       console.error(error);
       setPlaylistFeedbackTone("error");

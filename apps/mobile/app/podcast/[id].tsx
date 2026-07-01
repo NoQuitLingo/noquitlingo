@@ -90,8 +90,8 @@ export default function PodcastDetailScreen() {
   const [playlistSaving, setPlaylistSaving] = useState(false);
   const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
   const [playlistFeedbackTone, setPlaylistFeedbackTone] = useState<
-    "success" | "error" | "info"
-  >("success");
+    "error" | "info"
+  >("info");
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const { ids: favoriteIds } = useFavoriteEpisodeIds(podcastQueryOptions);
   const favoriteIdSet = useMemo(
@@ -304,7 +304,6 @@ export default function PodcastDetailScreen() {
   const handleAddToPlaylist = async (episodeId: number) => {
     setPlaylistTargetEpisodeId(episodeId);
     setPlaylistFeedback(null);
-    setPlaylistFeedbackTone("success");
     setPlaylists(await getPlaylists());
     setPlaylistModalOpen(true);
   };
@@ -333,13 +332,9 @@ export default function PodcastDetailScreen() {
         return;
       }
 
-      const playlist = await addEpisodeToPlaylist(
-        playlistId,
-        playlistTargetEpisodeId,
-      );
+      await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId);
       setPlaylists(await getPlaylists());
-      setPlaylistFeedbackTone("success");
-      setPlaylistFeedback(`Added to ${playlist.name}`);
+      setPlaylistFeedback(null);
     } catch (e) {
       console.error(e);
       setPlaylistFeedbackTone("error");
@@ -354,10 +349,9 @@ export default function PodcastDetailScreen() {
 
     try {
       setPlaylistSaving(true);
-      const playlist = await createPlaylistWithEpisode(name, playlistTargetEpisodeId);
+      await createPlaylistWithEpisode(name, playlistTargetEpisodeId);
       setPlaylists(await getPlaylists());
-      setPlaylistFeedbackTone("success");
-      setPlaylistFeedback(`Added to ${playlist.name}`);
+      setPlaylistFeedback(null);
     } catch (e) {
       console.error(e);
       setPlaylistFeedbackTone("error");

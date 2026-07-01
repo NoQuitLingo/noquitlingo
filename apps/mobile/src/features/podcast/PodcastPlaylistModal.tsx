@@ -3,6 +3,8 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
@@ -16,7 +18,6 @@ import {
   STYLE_PLAYER_FLOATING_SURFACE,
   STYLE_TINT_DANGER,
   STYLE_TINT_PRIMARY,
-  STYLE_TINT_SUCCESS,
 } from "../../components/podcast/podcastStyles";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
@@ -51,6 +52,7 @@ export function PodcastPlaylistModal({
   const [name, setName] = useState("");
   const trimmedName = name.trim();
   const hasPlaylists = playlists.length > 0;
+  const shouldShowFeedback = Boolean(feedbackMessage && feedbackTone !== "success");
 
   useEffect(() => {
     if (!visible) {
@@ -75,6 +77,13 @@ export function PodcastPlaylistModal({
         className="flex-1 justify-end px-4 pb-6"
         style={STYLE_MODAL_BACKDROP}
       >
+        <Pressable
+          testID="playlist-modal-backdrop"
+          accessibilityRole="button"
+          accessibilityLabel="Close playlist chooser backdrop"
+          onPress={onClose}
+          style={StyleSheet.absoluteFill}
+        />
         <View
           className="rounded-3xl border bg-surface-card p-4"
           style={STYLE_PLAYER_FLOATING_SURFACE}
@@ -102,23 +111,19 @@ export function PodcastPlaylistModal({
             </TouchableOpacity>
           </View>
 
-          {feedbackMessage ? (
+          {shouldShowFeedback ? (
             <View
               className="mb-3 flex-row items-center gap-2 rounded-xl border px-3 py-2"
               style={
                 feedbackTone === "error"
                   ? STYLE_TINT_DANGER
-                  : feedbackTone === "info"
-                    ? STYLE_TINT_PRIMARY
-                    : STYLE_TINT_SUCCESS
+                  : STYLE_TINT_PRIMARY
               }
             >
               {feedbackTone === "error" ? (
                 <X size={15} color={colorTokens.status.error} />
-              ) : feedbackTone === "info" ? (
-                <ListMusic size={15} color={colorTokens.status.info} />
               ) : (
-                <Check size={15} color={colorTokens.status.success} />
+                <ListMusic size={15} color={colorTokens.status.info} />
               )}
               <Text className="text-text-primary flex-1 text-sm font-semibold">
                 {feedbackMessage}
