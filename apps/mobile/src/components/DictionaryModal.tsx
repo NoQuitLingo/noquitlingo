@@ -345,9 +345,10 @@ export const DictionaryExplanationSection = memo(
         </View>
         {contextExplanation ? (
           <SimpleMarkdown
+            compact
             style={{
               color: colorTokens.text.primary,
-              lineHeight: 28,
+              lineHeight: 22,
               fontSize: 16,
             }}
           >

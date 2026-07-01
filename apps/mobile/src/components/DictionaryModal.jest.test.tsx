@@ -1,4 +1,5 @@
 import React from "react";
+import { StyleSheet, Text } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { vocabularyApi } from "@lumoralingo/api";
 
@@ -65,6 +66,33 @@ describe("DictionaryBodySection fallback states", () => {
 
     expect(screen.queryByText("Word not found")).toBeNull();
     expect(screen.queryByText("Failed to load definition")).toBeNull();
+  });
+});
+
+describe("DictionaryExplanationSection layout", () => {
+  it("renders context markdown with compact mobile line height", () => {
+    const { UNSAFE_getAllByType } = render(
+      <DictionaryExplanationSection
+        contextExplanation={"A short **context** note."}
+        isExplaining={false}
+        isPhrase={false}
+        generatedImage={null}
+        isGeneratingImage={false}
+        imagePrompt={null}
+        selectedWord="context"
+        explainStyle="default"
+        onExplainStyle={jest.fn()}
+        onGenerateImage={jest.fn()}
+        onScrollToTop={jest.fn()}
+      />,
+    );
+
+    const markdownLine = UNSAFE_getAllByType(Text).find((node) => {
+      const style = StyleSheet.flatten(node.props.style);
+      return style?.lineHeight === 22 && style?.fontSize === 16;
+    });
+
+    expect(markdownLine).toBeTruthy();
   });
 });
 
