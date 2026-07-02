@@ -16,11 +16,22 @@ jest.mock("expo-image", () => ({
 }));
 
 const mockPlay = jest.fn();
-const mockCreateAudioPlayer = jest.fn((_source: unknown, _options: unknown) => ({
-  play: mockPlay,
-  pause: jest.fn(),
-  remove: jest.fn(),
-}));
+const mockPlayers: Array<{
+  addListener: jest.Mock;
+  pause: jest.Mock;
+  play: jest.Mock;
+  remove: jest.Mock;
+}> = [];
+const mockCreateAudioPlayer = jest.fn((_source: unknown, _options: unknown) => {
+  const player = {
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+    play: mockPlay,
+    pause: jest.fn(),
+    remove: jest.fn(),
+  };
+  mockPlayers.push(player);
+  return player;
+});
 
 jest.mock("expo-audio", () => ({
   createAudioPlayer: (source: unknown, options: unknown) =>
@@ -58,6 +69,7 @@ describe("DictionaryResults rendering", () => {
   beforeEach(() => {
     mockCreateAudioPlayer.mockClear();
     mockPlay.mockClear();
+    mockPlayers.length = 0;
   });
 
   it("exports a memoized result tree for stable dictionary props", () => {
@@ -370,5 +382,41 @@ describe("DictionaryResults rendering", () => {
       );
     });
     expect(mockPlay).toHaveBeenCalled();
+  });
+
+  it("stops the previous dictionary audio player before starting another clip", async () => {
+    render(
+      <DictionaryResults
+        word="humanities"
+        source="Local LDOCE"
+        entries={[
+          {
+            headword: "humanity",
+            pronunciation_uk: "hju-mane-ti",
+            pronunciation_us: "hju-mane-ti",
+            audio_uk: {
+              api_url: "/dict/resource?path=hwd/bre/4/humanity0205.mp3",
+            },
+            audio_us: {
+              api_url: "/dict/resource?path=hwd/ame/e/humanity.mp3",
+            },
+            senses: [],
+          },
+        ] as never[]}
+      />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Play UK audio"));
+    await waitFor(() => expect(mockPlayers).toHaveLength(1));
+
+    fireEvent.press(screen.getByLabelText("Play US audio"));
+    await waitFor(() => expect(mockPlayers).toHaveLength(2));
+
+    expect(mockPlayers[0].pause).toHaveBeenCalled();
+    expect(mockPlayers[0].remove).toHaveBeenCalled();
+    expect(mockPlayers[1].addListener).toHaveBeenCalledWith(
+      "playbackStatusUpdate",
+      expect.any(Function),
+    );
   });
 });

@@ -1,6 +1,10 @@
 import React, { memo, useState } from "react";
 import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from "react-native";
-import { createAudioPlayer } from "expo-audio";
+import {
+  createAudioPlayer,
+  type AudioPlayer,
+  type AudioStatus,
+} from "expo-audio";
 import { Image } from "expo-image";
 import { Volume2, ChevronDown, ChevronRight } from "lucide-react-native";
 import { authService } from "@lumoralingo/api";
@@ -29,6 +33,7 @@ type DictionaryPhrasalVerb =
     };
 
 type DictionaryAudio = DictionaryDisplayAudio;
+type AudioSubscription = ReturnType<AudioPlayer["addListener"]>;
 type DictionaryInflection = Partial<DictionaryDisplayInflection> & {
   form?: string;
   label?: string;
@@ -155,9 +160,31 @@ const isBackendAudioUrl = (url: string) => {
   }
 };
 
+let currentDictionaryAudioPlayer: AudioPlayer | null = null;
+let currentDictionaryAudioSubscription: AudioSubscription | null = null;
+
+const stopDictionaryAudioPlayback = () => {
+  const subscription = currentDictionaryAudioSubscription;
+  currentDictionaryAudioSubscription = null;
+  subscription?.remove();
+
+  const player = currentDictionaryAudioPlayer;
+  currentDictionaryAudioPlayer = null;
+  if (!player) return;
+
+  try {
+    player.pause();
+    player.remove();
+  } catch {
+    // Ignore teardown races from short clips finishing while a new one starts.
+  }
+};
+
 const playDictionaryAudio = async (audio: DictionaryAudio) => {
   const uri = resolveAudioUrl(playableAudioUrl(audio));
   if (!uri) return;
+
+  stopDictionaryAudioPlayback();
 
   const token = isBackendAudioUrl(uri)
     ? await authService.getAccessToken().catch(() => null)
@@ -167,6 +194,15 @@ const playDictionaryAudio = async (audio: DictionaryAudio) => {
     : { uri };
 
   const player = createAudioPlayer(source, { updateInterval: 500 });
+  currentDictionaryAudioPlayer = player;
+  currentDictionaryAudioSubscription = player.addListener(
+    "playbackStatusUpdate",
+    (status: AudioStatus) => {
+      if (!status.isLoaded || !status.didJustFinish) return;
+      if (currentDictionaryAudioPlayer !== player) return;
+      stopDictionaryAudioPlayback();
+    },
+  );
   player.play();
 };
 
