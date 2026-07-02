@@ -10,6 +10,8 @@ import {
   DictionaryExplanationSection,
   DictionaryModalHeader,
   DictionaryTabBar,
+  getLoopedDictionaryTabs,
+  getSourceTabScrollX,
 } from "./DictionaryModal";
 
 jest.mock("lucide-react-native", () => ({
@@ -118,10 +120,33 @@ describe("DictionaryTabBar layout", () => {
       />,
     );
 
-    expect(screen.getByText("free_ecdict")).toBeTruthy();
+    expect(screen.getAllByText("free_ecdict").length).toBeGreaterThan(0);
     expect(screen.getByText("local_collins")).toBeTruthy();
     expect(screen.getByText("Usages (0)")).toBeTruthy();
     expect(screen.getByText("History (0)")).toBeTruthy();
+  });
+
+  it("repeats the first dictionary after the last source for circular switching", () => {
+    const dictionaryTabs = [
+      { key: "source:first", label: "First", entries: [{}] },
+      { key: "source:second", label: "Second", entries: [{}] },
+      { key: "source:third", label: "Third", entries: [{}] },
+      { key: "source:fourth", label: "Fourth", entries: [{}] },
+    ];
+
+    expect(getLoopedDictionaryTabs(dictionaryTabs).map((tab) => tab.label)).toEqual([
+      "First",
+      "Second",
+      "Third",
+      "Fourth",
+      "First",
+    ]);
+  });
+
+  it("aligns the active dictionary tab to the left edge after switching", () => {
+    expect(getSourceTabScrollX(0)).toBe(0);
+    expect(getSourceTabScrollX(1)).toBe(120);
+    expect(getSourceTabScrollX(3)).toBe(360);
   });
 });
 

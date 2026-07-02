@@ -44,6 +44,7 @@ import { colorTokens, rgbaToken } from "../styles/tokens";
 type ActiveTab = string;
 
 const SECONDARY_LOOKUP_DELAY_MS = 450;
+const SOURCE_TAB_SCROLL_STEP = 120;
 
 const dictionaryTabStyles = StyleSheet.create({
   sourceTabsContent: {
@@ -70,6 +71,14 @@ interface DictionaryDisplayTab {
   label: string;
   entries: any[];
 }
+
+export const getSourceTabScrollX = (sourceIndex: number) =>
+  Math.max(0, sourceIndex) * SOURCE_TAB_SCROLL_STEP;
+
+export const getLoopedDictionaryTabs = (dictionaryTabs: DictionaryDisplayTab[]) => {
+  if (dictionaryTabs.length <= 1) return dictionaryTabs;
+  return [...dictionaryTabs, dictionaryTabs[0]];
+};
 
 interface DictionaryModalProps {
   visible: boolean;
@@ -482,6 +491,24 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
   historyCount: number;
   onTabChange: (tab: ActiveTab) => void;
 }) {
+  const sourceTabsRef = useRef<ScrollView>(null);
+  const loopedDictionaryTabs = useMemo(
+    () => getLoopedDictionaryTabs(dictionaryTabs),
+    [dictionaryTabs],
+  );
+
+  useEffect(() => {
+    const activeSourceIndex = dictionaryTabs.findIndex(
+      (tab) => tab.key === effectiveTab,
+    );
+    if (activeSourceIndex < 0) return;
+
+    sourceTabsRef.current?.scrollTo({
+      x: getSourceTabScrollX(activeSourceIndex),
+      animated: true,
+    });
+  }, [dictionaryTabs, effectiveTab]);
+
   if (!selectedWord) return null;
 
   return (
@@ -491,14 +518,15 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
     >
       <View className="flex-row items-stretch">
         <ScrollView
+          ref={sourceTabsRef}
           horizontal
           showsHorizontalScrollIndicator={false}
           className="flex-1"
           contentContainerStyle={dictionaryTabStyles.sourceTabsContent}
         >
-          {dictionaryTabs.map((tab) => (
+          {loopedDictionaryTabs.map((tab, index) => (
             <TouchableOpacity
-              key={tab.key}
+              key={index === dictionaryTabs.length ? `${tab.key}:loop` : tab.key}
               onPress={() => onTabChange(tab.key)}
               className={`py-3 px-2 ${
                 effectiveTab === tab.key
