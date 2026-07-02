@@ -5,6 +5,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Mapping, TypeVar
+from urllib.parse import urlparse
 
 from lumoralingo_dictionary.artifacts.reader import DictionaryArtifactReader
 from lumoralingo_dictionary.runtime.cache import BoundedResultCache
@@ -154,6 +155,7 @@ class DictionarySourceRegistry:
             result = await task
         finally:
             self._inflight.pop(key, None)
+        result = await self._resolve_empty_cross_reference(source_id, word, result)
         self._cache.set(key, result)
         return result
 
@@ -161,12 +163,16 @@ class DictionarySourceRegistry:
         await self.load()
         state = self._get_state(source_id)
         if state.status != "ready" or state.reader is None:
-            return DictionaryLookupResponse(
-                source_id=state.manifest.source_id,
-                word=word,
-                found=False,
-                artifact_version=state.manifest.artifact_version,
-            ).model_dump_json().encode("utf-8")
+            return (
+                DictionaryLookupResponse(
+                    source_id=state.manifest.source_id,
+                    word=word,
+                    found=False,
+                    artifact_version=state.manifest.artifact_version,
+                )
+                .model_dump_json()
+                .encode("utf-8")
+            )
 
         key = (source_id, _lookup_cache_word(word))
         cached = self._json_cache.get(key)
@@ -188,6 +194,10 @@ class DictionarySourceRegistry:
             result = await task
         finally:
             self._json_inflight.pop(key, None)
+        if _lookup_response_needs_cross_reference_resolution(result):
+            result = (
+                (await self.lookup(source_id, word)).model_dump_json().encode("utf-8")
+            )
         self._json_cache.set(key, result)
         return result
 
@@ -337,6 +347,64 @@ class DictionarySourceRegistry:
             return await operation()
         async with semaphore:
             return await operation()
+
+    async def _resolve_empty_cross_reference(
+        self,
+        source_id: str,
+        word: str,
+        result: DictionaryLookupResponse,
+    ) -> DictionaryLookupResponse:
+        if not _entry_needs_cross_reference_resolution(result):
+            return result
+
+        link = result.entry.links[0]  # type: ignore[union-attr]
+        target_word = _cross_reference_target_word(link)
+        target_sense_index = _cross_reference_target_sense_index(link)
+        if not target_word or _lookup_cache_word(target_word) == _lookup_cache_word(
+            word
+        ):
+            return result
+
+        target_result = await self.lookup(source_id, target_word)
+        if not target_result.found or target_result.entry is None:
+            return result
+
+        target_entry = target_result.entry
+        resolved_senses = target_entry.senses
+        if target_sense_index is not None:
+            resolved_senses = [
+                sense
+                for sense in target_entry.senses
+                if sense.index == target_sense_index
+            ]
+        if not resolved_senses:
+            return result
+
+        resolved_entry = result.entry.model_copy(deep=True)  # type: ignore[union-attr]
+        resolved_entry.senses = resolved_senses
+        resolved_entry.definitions = [
+            definition for sense in resolved_senses for definition in sense.definitions
+        ]
+        resolved_entry.translations = [
+            translation
+            for sense in resolved_senses
+            for translation in sense.translations
+        ]
+        resolved_entry.examples = [
+            example for sense in resolved_senses for example in sense.examples
+        ]
+        resolved_entry.metadata = {
+            **resolved_entry.metadata,
+            "resolved_cross_reference": {
+                "target": target_word,
+                **(
+                    {"sense_index": target_sense_index}
+                    if target_sense_index is not None
+                    else {}
+                ),
+            },
+        }
+        return result.model_copy(update={"entry": resolved_entry}, deep=True)
 
     def _source_semaphore(self, source_id: str) -> asyncio.Semaphore | None:
         limit = self.source_concurrency_limits.get(
@@ -505,3 +573,86 @@ def _normalize_warmup_words(words: list[str]) -> list[str]:
 
 def _lookup_cache_word(word: str) -> str:
     return " ".join((word or "").strip().split())
+
+
+def _lookup_response_needs_cross_reference_resolution(payload: bytes) -> bool:
+    try:
+        data = json.loads(payload)
+    except Exception:
+        return False
+    entry = data.get("entry") if isinstance(data, dict) else None
+    if not isinstance(entry, dict) or not data.get("found"):
+        return False
+    return _entry_dict_needs_cross_reference_resolution(entry)
+
+
+def _entry_needs_cross_reference_resolution(result: DictionaryLookupResponse) -> bool:
+    if not result.found or result.entry is None:
+        return False
+    entry = result.entry
+    if any(
+        (
+            entry.senses,
+            entry.definitions,
+            entry.translations,
+            entry.examples,
+            entry.phrases,
+            entry.idioms,
+            entry.collocations,
+            entry.related_terms,
+        )
+    ):
+        return False
+    return len(entry.links) == 1 and entry.links[0].type == "cross_reference"
+
+
+def _entry_dict_needs_cross_reference_resolution(entry: dict[str, Any]) -> bool:
+    if any(
+        entry.get(key)
+        for key in (
+            "senses",
+            "definitions",
+            "translations",
+            "examples",
+            "phrases",
+            "idioms",
+            "collocations",
+            "related_terms",
+        )
+    ):
+        return False
+    links = entry.get("links")
+    return (
+        isinstance(links, list)
+        and len(links) == 1
+        and isinstance(links[0], dict)
+        and links[0].get("type") == "cross_reference"
+    )
+
+
+def _cross_reference_target_word(link: Any) -> str | None:
+    target = getattr(link, "target", None)
+    if isinstance(target, str) and target.strip():
+        return _lookup_cache_word(target)
+
+    href = getattr(link, "href", None)
+    if not isinstance(href, str) or not href.strip():
+        return None
+    parsed = urlparse(href.strip())
+    if parsed.scheme != "entry":
+        return None
+    return _lookup_cache_word(f"{parsed.netloc}{parsed.path}".replace("_", " ")) or None
+
+
+def _cross_reference_target_sense_index(link: Any) -> int | None:
+    href = getattr(link, "href", None)
+    if not isinstance(href, str) or not href.strip():
+        return None
+    parsed = urlparse(href.strip())
+    if parsed.scheme != "entry" or not parsed.fragment:
+        return None
+    suffix = parsed.fragment.rsplit("_", 1)[-1]
+    try:
+        return int(suffix)
+    except ValueError:
+        return None

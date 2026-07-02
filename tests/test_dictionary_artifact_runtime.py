@@ -129,6 +129,104 @@ def _write_fixture_artifact(root: Path, source_id: str = "free_ecdict") -> Path:
     return source_dir
 
 
+def _write_cross_reference_fixture_artifact(
+    root: Path,
+    source_id: str = "local_collins",
+) -> Path:
+    source_dir = root / source_id
+    source_dir.mkdir(parents=True)
+    manifest = {
+        "source_id": source_id,
+        "display_name": "Local Collins",
+        "kind": "local",
+        "format": "fixture",
+        "artifact_version": 1,
+        "artifact_file": "dictionary.db",
+        "compiler_version": "test",
+        "parser_version": "test",
+        "entry_count": 2,
+        "capabilities": ["entry"],
+        "license": {"name": "Fixture", "redistributable": False},
+    }
+    (source_dir / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+    subject_entry = DictionaryEntry(
+        source_id=source_id,
+        word="subject",
+        headword="subject",
+        senses=[
+            {
+                "index": 13,
+                "part_of_speech": "PREP-PHRASE",
+                "definitions": [
+                    {
+                        "text": "If an event will take place subject to a condition, it will take place only if that thing happens."
+                    }
+                ],
+                "examples": [
+                    {"text": "They agreed to a summit, subject to certain conditions."}
+                ],
+            }
+        ],
+    )
+    subject_to_entry = DictionaryEntry(
+        source_id=source_id,
+        word="subject to",
+        headword="subject to",
+        links=[
+            {
+                "type": "cross_reference",
+                "label": "subject",
+                "target": "subject",
+                "href": "entry://subject#subject_13",
+                "relation": "cross_reference",
+                "source_text": "subject",
+            }
+        ],
+    )
+
+    conn = sqlite3.connect(source_dir / "dictionary.db")
+    initialize_artifact_schema(conn)
+    for entry_id, word, entry in (
+        (1, "subject", subject_entry),
+        (2, "subject to", subject_to_entry),
+    ):
+        payload_json = dump_entry_payload_json(entry)
+        conn.execute(
+            """
+            INSERT INTO entries
+            (id, word, word_lower, entry_key, redirect_to, source_record_hash, source_ref)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (entry_id, word, word.lower(), word, None, f"hash-{entry_id}", word),
+        )
+        conn.execute(
+            "INSERT INTO lookup_keys (key, key_lower, entry_id, relation) VALUES (?, ?, ?, ?)",
+            (word, word.lower(), entry_id, "exact"),
+        )
+        conn.execute(
+            """
+            INSERT INTO materialized_entries
+            (entry_id, payload_json, payload_size_bytes, schema_version, compiler_version,
+             source_record_hash, coverage_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                entry_id,
+                payload_json,
+                len(payload_json),
+                "entry.v1",
+                "test",
+                f"hash-{entry_id}",
+                None,
+                datetime.now(timezone.utc).isoformat(),
+            ),
+        )
+    conn.commit()
+    conn.close()
+    return source_dir
+
+
 def test_dictionary_artifact_manifest_validates_source_id() -> None:
     manifest = DictionaryArtifactManifest(
         source_id="free_ecdict",
@@ -251,6 +349,47 @@ async def test_dictionary_source_registry_loads_manifest_and_looks_up(tmp_path: 
     assert lookup.found is True
     assert lookup.entry is not None
     assert lookup.entry.senses[0].definitions[0].text == "to move quickly on foot"
+
+
+@pytest.mark.asyncio
+async def test_dictionary_source_registry_resolves_empty_cross_reference_to_target_sense(
+    tmp_path: Path,
+):
+    _write_cross_reference_fixture_artifact(tmp_path)
+    registry = DictionarySourceRegistry(tmp_path)
+
+    lookup = await registry.lookup("local_collins", "subject to")
+
+    assert lookup.found is True
+    assert lookup.entry is not None
+    assert lookup.entry.word == "subject to"
+    assert lookup.entry.headword == "subject to"
+    assert len(lookup.entry.senses) == 1
+    assert lookup.entry.senses[0].index == 13
+    assert (
+        lookup.entry.senses[0]
+        .definitions[0]
+        .text.startswith("If an event will take place subject to a condition")
+    )
+    assert lookup.entry.links[0].href == "entry://subject#subject_13"
+
+
+@pytest.mark.asyncio
+async def test_dictionary_source_registry_fast_json_resolves_empty_cross_reference(
+    tmp_path: Path,
+):
+    _write_cross_reference_fixture_artifact(tmp_path)
+    registry = DictionarySourceRegistry(tmp_path)
+
+    payload = await registry.lookup_response_json_bytes("local_collins", "subject to")
+    lookup = json.loads(payload)
+
+    assert lookup["found"] is True
+    assert lookup["entry"]["word"] == "subject to"
+    assert lookup["entry"]["senses"][0]["index"] == 13
+    assert lookup["entry"]["senses"][0]["definitions"][0]["text"].startswith(
+        "If an event will take place subject to a condition"
+    )
 
 
 @pytest.mark.asyncio
