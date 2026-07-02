@@ -1,5 +1,5 @@
 import React, { memo, useState } from "react";
-import { View, Text, TouchableOpacity, ScrollView } from "react-native";
+import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from "react-native";
 import { createAudioPlayer } from "expo-audio";
 import { Image } from "expo-image";
 import { Volume2, ChevronDown, ChevronRight } from "lucide-react-native";
@@ -14,7 +14,7 @@ import type {
 } from "@lumoralingo/shared";
 import { getApiBaseUrl } from "../lib/platform-init";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
-import { colorTokens } from "../styles/tokens";
+import { colorTokens, rgbaToken } from "../styles/tokens";
 
 type DictionaryPhrasalVerb =
   | string
@@ -339,6 +339,31 @@ const FieldChips = memo(function FieldChips({
         </View>
       ))}
     </View>
+  );
+});
+
+const HeaderChips = memo(function HeaderChips({
+  values,
+}: {
+  values: Array<string | undefined>;
+}) {
+  const labels = uniqueLabels(values);
+  if (labels.length === 0) return null;
+
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      testID="dictionary-entry-header-tags"
+      style={{ flexGrow: 0, flexShrink: 1 }}
+      contentContainerStyle={{ gap: 6, alignItems: "center" }}
+    >
+      {labels.map((label) => (
+        <View key={label} className="px-1.5 py-0.5 bg-surface-raised rounded">
+          <Text className="text-text-secondary text-xs">{labelText(label)}</Text>
+        </View>
+      ))}
+    </ScrollView>
   );
 });
 
@@ -772,10 +797,7 @@ const EntryHeader = memo(function EntryHeader({
             </Text>
           </View>
         )}
-        <FieldChips
-          values={[...(entry.labels || []), ...(entry.tags || [])]}
-          className=""
-        />
+        <HeaderChips values={[...(entry.labels || []), ...(entry.tags || [])]} />
       </View>
       <EntryPronunciations entry={entry} />
       <EntryInflections inflections={entry.inflections} />
@@ -1252,7 +1274,12 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
       {expanded ? (
         <View className="mt-2 p-3 bg-surface-raised rounded space-y-2">
           {examples.slice(0, 8).map((example, idx) => (
-            <View key={idx} className="flex-row items-start gap-2">
+            <View
+              key={idx}
+              testID="dictionary-extra-example-row"
+              className="flex-row items-start gap-2"
+              style={idx > 0 ? styles.extraExampleSeparatedRow : undefined}
+            >
               {example.source ? (
                 <Text className="text-text-muted text-xs">{example.source}</Text>
               ) : null}
@@ -1341,6 +1368,15 @@ const DictionaryResults = memo(function DictionaryResults({
       ))}
     </View>
   );
+});
+
+const styles = StyleSheet.create({
+  extraExampleSeparatedRow: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: rgbaToken(colorTokens.border.defaultRgb, 0.72),
+    marginTop: 10,
+    paddingTop: 10,
+  },
 });
 
 export default DictionaryResults;

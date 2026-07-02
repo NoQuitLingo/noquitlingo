@@ -1,4 +1,5 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { toDictionaryDisplayEntry } from "@lumoralingo/shared";
 
@@ -70,6 +71,29 @@ describe("DictionaryResults rendering", () => {
 
     expect(screen.getByText("much")).toBeTruthy();
     expect(screen.getByText("a large amount")).toBeTruthy();
+  });
+
+  it("keeps ECDICT entry tags on a single horizontal row", () => {
+    render(
+      <DictionaryResults
+        word="stipulate"
+        source="Free ECDICT"
+        entries={[
+          {
+            source_id: "free_ecdict",
+            headword: "stipulate",
+            tags: ["toefl", "ielts", "gre"],
+            senses: [{ definition: "specify as a condition", index: 1 }],
+          },
+        ]}
+      />,
+    );
+
+    const tagRow = screen.getByTestId("dictionary-entry-header-tags");
+    expect(tagRow.props.horizontal).toBe(true);
+    expect(screen.getByText("toefl")).toBeTruthy();
+    expect(screen.getByText("ielts")).toBeTruthy();
+    expect(screen.getByText("gre")).toBeTruthy();
   });
 
   it("renders Collins phrasal verbs when the API returns plain strings", () => {
@@ -252,6 +276,37 @@ describe("DictionaryResults rendering", () => {
     );
 
     expect(screen.getByText("translation-only gloss")).toBeTruthy();
+  });
+
+  it("separates expanded extra examples with light dividers", () => {
+    render(
+      <DictionaryResults
+        word="context"
+        source="Local LDOCE"
+        entries={[
+          {
+            headword: "context",
+            senses: [],
+            extra_examples: [
+              { text: "The clue depends on context." },
+              { text: "Read the word in context." },
+              { text: "Context changes the tone." },
+            ],
+          },
+        ] as never[]}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("Extra Examples"));
+
+    const rows = screen.getAllByTestId("dictionary-extra-example-row");
+    expect(rows).toHaveLength(3);
+    expect(StyleSheet.flatten(rows[0].props.style)?.borderTopWidth).toBeFalsy();
+    expect(StyleSheet.flatten(rows[1].props.style)).toMatchObject({
+      borderTopWidth: StyleSheet.hairlineWidth,
+      paddingTop: 10,
+      marginTop: 10,
+    });
   });
 
   it("groups inferred headword audio by region without duplicating IPA", () => {
