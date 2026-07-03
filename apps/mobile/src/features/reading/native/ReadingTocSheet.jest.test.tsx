@@ -26,6 +26,10 @@ describe("ReadingTocSheet", () => {
         visible={true}
         toc={toc}
         currentSourceId="epub:book:1"
+        tocProgressBySourceId={{
+          "epub:book:0": { status: "completed", progressPercent: 100 },
+          "epub:book:1": { status: "in_progress", progressPercent: 45 },
+        }}
         onClose={jest.fn()}
         onSelectSourceId={jest.fn()}
       />,
@@ -33,7 +37,9 @@ describe("ReadingTocSheet", () => {
 
     expect(screen.getByTestId("toc-row-part-1")).toBeTruthy();
     expect(screen.getByTestId("toc-row-chapter-1")).toBeTruthy();
+    expect(screen.getByTestId("toc-progress-chapter-1").props.children).toBe("Done");
     expect(screen.getByTestId("toc-current-chapter-2")).toBeTruthy();
+    expect(screen.queryByText("45%")).toBeNull();
     expect(screen.getByTestId("toc-unavailable-appendix")).toBeTruthy();
   });
 

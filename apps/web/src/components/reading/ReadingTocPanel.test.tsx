@@ -21,6 +21,10 @@ describe("ReadingTocPanel", () => {
       <ReadingTocPanel
         toc={toc}
         currentSourceId="epub:book:1"
+        tocProgressBySourceId={{
+          "epub:book:0": { status: "completed", progressPercent: 100 },
+          "epub:book:1": { status: "in_progress", progressPercent: 45 },
+        }}
         onClose={() => {}}
         onSelectSourceId={() => {}}
       />,
@@ -31,6 +35,8 @@ describe("ReadingTocPanel", () => {
     expect(html).toContain("Chapter 1");
     expect(html).toContain('data-depth="1"');
     expect(html).toContain('aria-current="page"');
+    expect(html).toContain("Done");
+    expect(html).not.toContain("45%");
     expect(html).toContain("Unavailable");
   });
 

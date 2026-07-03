@@ -125,7 +125,10 @@ import {
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { ReadingReviewSheet } from "../../src/features/reading/native/ReadingReviewSheet";
-import { ReadingTocSheet } from "../../src/features/reading/native/ReadingTocSheet";
+import {
+  ReadingTocSheet,
+  type ReadingTocProgress,
+} from "../../src/features/reading/native/ReadingTocSheet";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
@@ -157,6 +160,49 @@ type PendingReaderCollocationWindow = {
   direction: ReadingScrollDirection;
   firstIndex: number;
   lastIndex: number;
+};
+
+type ReadingUnitProgressItem = {
+  source_id?: string | null;
+  status?: "not_started" | "in_progress" | "completed" | null;
+  sentence_count?: number | null;
+  progress_total?: number | null;
+  content_progress?: {
+    current_index?: number | null;
+    total?: number | null;
+  } | null;
+  reading_progress?: {
+    current_index?: number | null;
+    total?: number | null;
+  } | null;
+};
+
+const buildReadingTocProgressMap = (
+  units: ReadingUnitProgressItem[],
+): Record<string, ReadingTocProgress> => {
+  const progressBySourceId: Record<string, ReadingTocProgress> = {};
+  units.forEach((unit) => {
+    const sourceId = unit.source_id?.trim();
+    if (!sourceId) return;
+    const total = Math.max(
+      Number(unit.content_progress?.total) || 0,
+      Number(unit.reading_progress?.total) || 0,
+      Number(unit.progress_total) || 0,
+      Number(unit.sentence_count) || 0,
+    );
+    const current = Math.max(
+      Number(unit.content_progress?.current_index) || 0,
+      Number(unit.reading_progress?.current_index) || 0,
+    );
+    progressBySourceId[sourceId] = {
+      status: unit.status,
+      progressPercent:
+        total > 0
+          ? Math.round(Math.min(100, Math.max(0, (current / total) * 100)))
+          : null,
+    };
+  });
+  return progressBySourceId;
 };
 
 const buildSentenceRangeAroundIndex = (
@@ -354,6 +400,9 @@ function ReadingScreen() {
   const [suppressedLookupTexts, setSuppressedLookupTexts] = useState<string[]>(
     [],
   );
+  const [tocProgressBySourceId, setTocProgressBySourceId] = useState<
+    Record<string, ReadingTocProgress>
+  >({});
   const [accessToken, setAccessToken] = useState("");
   const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<
     number | null
@@ -643,10 +692,43 @@ function ReadingScreen() {
     () => countNavigableEpubTocItems(tocItems),
     [tocItems],
   );
+  const tocSourceItemId = useMemo(() => {
+    const value = article?.metadata?.source_item_id || article?.metadata?.filename;
+    return typeof value === "string" ? value.trim() : "";
+  }, [article?.metadata?.filename, article?.metadata?.source_item_id]);
   const adjacentTocSections = useMemo(
     () => getAdjacentNavigableEpubTocItems(tocItems, articleSourceId),
     [articleSourceId, tocItems],
   );
+
+  useEffect(() => {
+    if (!tocSourceItemId || tocNavigableCount <= 0) {
+      setTocProgressBySourceId({});
+      return;
+    }
+
+    let isActive = true;
+    const limit = Math.max(80, tocNavigableCount);
+    readingApi
+      .getArticlesWithStatus(tocSourceItemId, { limit, offset: 0, mode: "reading" })
+      .then((response) => {
+        if (!isActive) return;
+        const units = Array.isArray((response as { units?: unknown }).units)
+          ? ((response as { units: ReadingUnitProgressItem[] }).units)
+          : [];
+        setTocProgressBySourceId(buildReadingTocProgressMap(units));
+      })
+      .catch((error) => {
+        console.error("Failed to load reading TOC progress:", error);
+        if (isActive) {
+          setTocProgressBySourceId({});
+        }
+      });
+
+    return () => {
+      isActive = false;
+    };
+  }, [tocNavigableCount, tocSourceItemId]);
 
   const suppressedLookupTextSet = useMemo(
     () => new Set(suppressedLookupTexts),
@@ -2368,6 +2450,7 @@ function ReadingScreen() {
         visible={tocVisible}
         toc={tocItems}
         currentSourceId={articleSourceId}
+        tocProgressBySourceId={tocProgressBySourceId}
         onClose={() => setTocVisible(false)}
         onSelectSourceId={handleTocSelect}
       />

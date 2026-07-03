@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { subscribeContentProgressChanged } from "@lumoralingo/shared";
 
 import { ACCOUNT_REGISTRY_STORAGE_KEY } from "../auth/accountProfiles";
 import ReadingTracker, { getPendingReadingProgress } from "./ReadingTracker";
@@ -98,6 +99,8 @@ describe("ReadingTracker", () => {
   });
 
   it("writes sentence anchors through content progress", async () => {
+    const progressListener = vi.fn();
+    const unsubscribe = subscribeContentProgressChanged(progressListener);
     const api = {
       post: vi.fn().mockResolvedValue({ status: "ok" }),
       put: vi.fn().mockResolvedValue({
@@ -119,6 +122,13 @@ describe("ReadingTracker", () => {
       source_id: "epub:book id:0",
       anchor: { kind: "sentence", index: 2 },
     });
+    expect(progressListener).toHaveBeenCalledWith({
+      sourceType: "epub",
+      sourceId: "epub:book id:0",
+      status: "progress",
+      origin: "web",
+    });
+    unsubscribe();
   });
 
   it("posts reading activity deltas separately from progress", async () => {

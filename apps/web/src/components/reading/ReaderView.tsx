@@ -27,7 +27,10 @@ import ReadingVirtualizedRenderer, {
 import PageReadingRenderer, {
   type PageReadingLoadedSection,
 } from "./PageReadingRenderer";
-import ReadingTocPanel, { type ReadingTocItemAction } from "./ReadingTocPanel";
+import ReadingTocPanel, {
+  type ReadingTocItemAction,
+  type ReadingTocProgress,
+} from "./ReadingTocPanel";
 import { resolveReadingClickAction } from "./clickDelegation";
 import { removeLeadingDuplicateTitleHeading } from "./titleDedup";
 import { getWebReaderChromeState } from "./readerMode";
@@ -128,6 +131,7 @@ interface ReaderViewProps {
   onTocFragmentHandled?: () => void;
   reviewWorkspaceHeader?: ReactNode;
   suppressReadingControls?: boolean;
+  tocProgressBySourceId?: Record<string, ReadingTocProgress>;
 }
 
 /**
@@ -164,6 +168,7 @@ const ReaderView = ({
   onTocFragmentHandled,
   reviewWorkspaceHeader,
   suppressReadingControls = false,
+  tocProgressBySourceId,
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -1133,6 +1138,7 @@ const ReaderView = ({
           <ReadingTocPanel
             toc={tocItems}
             currentSourceId={article.id}
+            tocProgressBySourceId={tocProgressBySourceId}
             onClose={() => setTocOpen(false)}
             onSelectSourceId={handleTocSelect}
           />

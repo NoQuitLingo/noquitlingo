@@ -4,6 +4,7 @@ import type {
   ContentProgressRequest,
   ContentProgressResponse,
 } from "@lumoralingo/api";
+import { notifyContentProgressChanged } from "@lumoralingo/shared";
 
 import {
   getActiveAccountBackendOrigin,
@@ -291,6 +292,12 @@ export default class ReadingTracker {
       ) {
         this.sourceId = response.source_id;
       }
+      notifyContentProgressChanged({
+        sourceType: "epub",
+        sourceId: response?.source_id || request.source_id,
+        status: response?.is_completed ? "finished" : "progress",
+        origin: "web",
+      });
     } catch (error) {
       const status = getErrorStatus(error);
       if (status !== null && status >= 400 && status < 500) {

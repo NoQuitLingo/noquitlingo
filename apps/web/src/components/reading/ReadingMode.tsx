@@ -10,8 +10,11 @@ import { useLocation, useNavigate } from "react-router-dom";
 import ReadingTracker, {
   getPendingReadingProgress,
 } from "../../utils/ReadingTracker";
+import { createContentProgressApiClient } from "../../utils/contentProgressAdapter";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import ArticleListView from "./ArticleListView";
 import ReaderView from "./ReaderView";
+import type { ReadingTocProgress } from "./ReadingTocPanel";
 import { ReadingContentReviewSidebar } from "./ReadingContentReviewSidebar";
 import { ReadingConfirmDialog } from "./ReadingConfirmDialog";
 import { ReadingLookupPanel } from "./ReadingLookupPanel";
@@ -27,9 +30,9 @@ import type {
 import type { LookupSelectionContext } from "@lumoralingo/shared";
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
-import { apiGet, apiPut } from "../../api/auth";
 import {
   apiPost,
+  apiPut,
   deleteVocabularyLookup,
   getUnfamiliarItems,
   getVocabularyLookupLogs,
@@ -37,11 +40,20 @@ import {
   type VocabularyLookupLogItem,
 } from "../../api/client";
 import {
-  getEpubCatalog,
-  getEpubUnitsWithStatus,
+  getReadingCatalog,
+  getReadingUnitsWithStatus,
   getReadingBundle,
   markReadingUnitCompleted,
-} from "../../api/reading";
+  pickAndImportDesktopLocalTextContent,
+} from "../../utils/readingContentAdapter";
+import {
+  abandonContentReviewSession,
+  completeContentReviewSession,
+  getContentReviewQueue,
+  startContentReviewSession,
+  type ContentReviewEntityId,
+} from "../../utils/contentReviewAdapter";
+import { recordDesktopLocalLookupEvent } from "../../utils/localLearningEvents";
 import { resolveReadingBootstrapTarget } from "./bootstrap";
 import {
   applyLookupToStudySets,
@@ -52,7 +64,11 @@ import {
 } from "./markerMode";
 import { mapVocabularyLookupLogsToItems } from "./lookupItems";
 import { getReadingReviewSessionArticleId } from "./reviewState";
-import { useCollocationLoader } from "@lumoralingo/shared";
+import {
+  flattenEpubToc,
+  subscribeContentProgressChanged,
+  useCollocationLoader,
+} from "@lumoralingo/shared";
 import type { EpubTocItem } from "@lumoralingo/shared";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { createCollocationFilterCache } from "./collocationFilterCache";
@@ -123,16 +139,17 @@ interface BookItem {
 }
 
 interface ReadingContentReviewQueueItem {
-  id: number;
+  id: ContentReviewEntityId;
   content_scope_id: string;
 }
 
 const buildReadingContentReviewUrl = (item: ReadingContentReviewQueueItem) =>
-  `/reading?source_id=${encodeURIComponent(item.content_scope_id)}&review_item_id=${item.id}&review_mode=content_review`;
+  `/reading?source_id=${encodeURIComponent(item.content_scope_id)}&review_item_id=${encodeURIComponent(String(item.id))}&review_mode=content_review`;
 
 interface ArticleListItem {
   source_id: string;
   id?: string;
+  source_type?: SourceType | string;
   title: string;
   sentence_count?: number;
   progress_total?: number;
@@ -204,6 +221,33 @@ interface SweepResponse {
   recommendation?: SweepRecommendation;
 }
 
+const buildTocProgressBySourceId = (
+  items: ArticleListItem[],
+): Record<string, ReadingTocProgress> => {
+  const progressBySourceId: Record<string, ReadingTocProgress> = {};
+  items.forEach((article) => {
+    const sourceId = article.source_id?.trim();
+    if (!sourceId) return;
+    const total = Math.max(
+      Number(article.content_progress?.total) || 0,
+      Number(article.reading_progress?.total) || 0,
+      Number(article.progress_total) || 0,
+      Number(article.sentence_count) || 0,
+    );
+    const current = Math.max(
+      Number(article.content_progress?.current_index) || 0,
+      Number(article.reading_progress?.current_index) || 0,
+    );
+    const progressPercent =
+      total > 0 ? Math.round(Math.min(100, Math.max(0, (current / total) * 100))) : null;
+    progressBySourceId[sourceId] = {
+      status: article.status,
+      progressPercent,
+    };
+  });
+  return progressBySourceId;
+};
+
 interface ConfirmAction {
   isOpen: boolean;
   title: string;
@@ -230,6 +274,15 @@ interface LightboxImage {
 const ReadingMode = () => {
   const location = useLocation();
   const navigate = useNavigate();
+  const desktopRuntime = useOptionalDesktopRuntime();
+  const readingTrackerApi = useMemo(
+    () => createContentProgressApiClient(api, desktopRuntime?.settings ?? null),
+    [desktopRuntime?.settings],
+  );
+  const runtimeSettings = desktopRuntime?.settings ?? null;
+  const isDesktopLocalOnly =
+    Boolean(desktopRuntime?.isDesktop) &&
+    desktopRuntime?.desktopRuntimeMode === "local-only";
   const bootstrapTarget = useMemo(
     () => resolveReadingBootstrapTarget(location.search),
     [location.search],
@@ -238,9 +291,8 @@ const ReadingMode = () => {
     bootstrapTarget.reviewMode === "content_review" &&
     bootstrapTarget.reviewItemId !== null;
   const reviewItemId = bootstrapTarget.reviewItemId;
-  const [activeReviewItemId, setActiveReviewItemId] = useState<number | null>(
-    reviewItemId,
-  );
+  const [activeReviewItemId, setActiveReviewItemId] =
+    useState<ContentReviewEntityId | null>(reviewItemId);
 
   // --- State ---
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
@@ -259,8 +311,12 @@ const ReadingMode = () => {
     fragment: string;
     depth?: number;
   } | null>(null);
+  const [readerTocProgressBySourceId, setReaderTocProgressBySourceId] = useState<
+    Record<string, ReadingTocProgress>
+  >({});
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMoreArticles, setIsLoadingMoreArticles] = useState(false);
+  const [isImportingLocalText, setIsImportingLocalText] = useState(false);
 
   // Books
   const [books, setBooks] = useState<BookItem[]>([]);
@@ -348,7 +404,8 @@ const ReadingMode = () => {
   }, [lookupItems]);
   const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
   const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
-  const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
+  const [reviewSessionId, setReviewSessionId] =
+    useState<ContentReviewEntityId | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
   const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
   const [reviewSignals, setReviewSignals] = useState<ReadingReviewSignalMap>(
@@ -598,7 +655,7 @@ const ReadingMode = () => {
   const fetchBooks = useCallback(async (preferredBookId?: string) => {
     setIsLoading(true);
     try {
-      const data = await getEpubCatalog();
+      const data = await getReadingCatalog(runtimeSettings);
       const items = (data.items || []) as BookItem[];
       setBooks(items);
 
@@ -631,7 +688,7 @@ const ReadingMode = () => {
       console.error("Failed to fetch books:", e);
     }
     setIsLoading(false);
-  }, []);
+  }, [runtimeSettings]);
 
   // --- Actions ---
   const sortArticleListItems = useCallback((items: ArticleListItem[]) => {
@@ -659,10 +716,14 @@ const ReadingMode = () => {
       }
       try {
         // Use merged endpoint for better performance (single request instead of two)
-        const data = (await getEpubUnitsWithStatus(filename, {
-          limit: READING_UNITS_PAGE_SIZE,
-          offset,
-        })) as ArticleListResponse;
+        const data = (await getReadingUnitsWithStatus(
+          filename,
+          {
+            limit: READING_UNITS_PAGE_SIZE,
+            offset,
+          },
+          runtimeSettings,
+        )) as ArticleListResponse;
         const articlesData = Array.isArray(data.units) ? data.units : [];
         const responseOffset = Number.isFinite(Number(data.offset))
           ? Number(data.offset)
@@ -693,7 +754,7 @@ const ReadingMode = () => {
         }
       }
     },
-    [sortArticleListItems],
+    [runtimeSettings, sortArticleListItems],
   );
 
   const handleMarkArticleRead = useCallback(
@@ -714,9 +775,16 @@ const ReadingMode = () => {
       }
 
       const anchorKind = article.progress_unit === "page" ? "page" : "sentence";
+      const sourceType = article.source_type || "epub";
       setMarkingReadSourceIds((prev) => new Set(prev).add(sourceId));
       try {
-        await markReadingUnitCompleted({ sourceId, anchorKind, total });
+        await markReadingUnitCompleted({
+          sourceId,
+          sourceType,
+          anchorKind,
+          total,
+          settings: runtimeSettings,
+        });
         const updatedAt = new Date().toISOString();
         setArticles((prev) =>
           prev.map((item) =>
@@ -746,7 +814,7 @@ const ReadingMode = () => {
         });
       }
     },
-    [addToast, isContentReviewMode],
+    [addToast, isContentReviewMode, runtimeSettings],
   );
 
   // Fetch articles when book changes
@@ -850,9 +918,13 @@ const ReadingMode = () => {
       cancelDeferredLookupLogHydration();
       setIsLoading(true);
       try {
-        const data = (await getReadingBundle(sourceId, {
-          includeSentences: false,
-        })) as ReadingArticleData;
+        const data = (await getReadingBundle(
+          sourceId,
+          {
+            includeSentences: false,
+          },
+          runtimeSettings,
+        )) as ReadingArticleData;
 
         if (
           isUnmountedRef.current ||
@@ -930,7 +1002,10 @@ const ReadingMode = () => {
               (response.items || []).forEach((item) => {
                 const normalized = normalizeLookupText(item.text || "");
                 if (!normalized) return;
-                if (item.item_type === "phrase" || normalized.includes(" ")) {
+                if (
+                  item.item_type === "phrase" ||
+                  normalized.includes(" ")
+                ) {
                   baseline.phraseSet.add(normalized);
                   return;
                 }
@@ -946,7 +1021,10 @@ const ReadingMode = () => {
               (response.items || []).forEach((item) => {
                 const normalized = (item.text || "").toLowerCase().trim();
                 if (!normalized) return;
-                if (item.item_type === "phrase" || normalized.includes(" ")) {
+                if (
+                  item.item_type === "phrase" ||
+                  normalized.includes(" ")
+                ) {
                   nextPhraseSet.add(normalized);
                   return;
                 }
@@ -1090,7 +1168,7 @@ const ReadingMode = () => {
             title: data.title,
             sentences: collectArticleSentences(data),
           },
-          api,
+          readingTrackerApi,
         );
 
         trackerRef.current = tracker;
@@ -1119,12 +1197,48 @@ const ReadingMode = () => {
       collectArticleSentences,
       fetchLookupLogsPageForSource,
       fetchRemainingLookupLogsForSource,
+      isDesktopLocalOnly,
       isContentReviewMode,
+      readingTrackerApi,
+      runtimeSettings,
       resolveSentenceIndex,
       scheduleDeferredLookupLogHydration,
       shutdownTracker,
     ],
   );
+
+  const handleImportLocalText = useCallback(async () => {
+    if (!isDesktopLocalOnly || isImportingLocalText) {
+      return;
+    }
+
+    setIsImportingLocalText(true);
+    try {
+      const result = await pickAndImportDesktopLocalTextContent();
+      if (!result) {
+        return;
+      }
+      setBooks((prev) => {
+        const next = prev.filter((book) => book.id !== result.item.id);
+        return [result.item, ...next];
+      });
+      setSelectedBookFilename(result.item.id);
+      setArticles([result.unit]);
+      setArticleListPage({ total: 1, nextOffset: 1, hasMore: false });
+      addToast("Text imported to local library", "success");
+      await loadArticle(result.unit.source_id);
+    } catch (error) {
+      console.error("Failed to import local text:", error);
+      addToast("Failed to import text", "error");
+    } finally {
+      setIsImportingLocalText(false);
+    }
+  }, [
+    addToast,
+    isDesktopLocalOnly,
+    isImportingLocalText,
+    loadArticle,
+  ]);
 
   // --- Effects ---
 
@@ -1204,7 +1318,7 @@ const ReadingMode = () => {
     let cancelled = false;
     setIsReviewSessionLoading(true);
 
-    void apiPost(`/api/content-review/items/${activeReviewItemId}/sessions`, {})
+    void startContentReviewSession(activeReviewItemId, runtimeSettings)
       .then((response) => {
         if (
           cancelled ||
@@ -1212,10 +1326,12 @@ const ReadingMode = () => {
         ) {
           return;
         }
-        const nextSessionId = Number(
-          (response as { review_session_id?: number }).review_session_id,
-        );
-        if (!Number.isFinite(nextSessionId)) {
+        const nextSessionId = response?.review_session_id;
+        if (
+          nextSessionId === undefined ||
+          nextSessionId === null ||
+          String(nextSessionId).trim() === ""
+        ) {
           throw new Error("Missing review_session_id");
         }
         setReviewSessionId(nextSessionId);
@@ -1246,6 +1362,7 @@ const ReadingMode = () => {
     activeReviewItemId,
     isContentReviewMode,
     reviewSessionId,
+    runtimeSettings,
     selectedArticleId,
   ]);
 
@@ -1446,6 +1563,7 @@ const ReadingMode = () => {
         if (!normalizedText || !sourceId) {
           return;
         }
+        const sourceType = selectedArticle?.source_type || "epub";
 
         const fallbackKey = `${sourceId}:${sentenceIndex}:${normalizedText}`;
         const optimisticKey = `temp:${fallbackKey}:${Date.now()}`;
@@ -1477,39 +1595,54 @@ const ReadingMode = () => {
           };
         });
 
-        void apiPost("/api/vocabulary/log", {
-          word: normalizedText,
-          context_sentence: sentence,
-          source_type: "epub",
-          source_id: sourceId,
-        })
-          .then((logRes) => {
-            const lookupId =
-              logRes && typeof logRes.id === "number" ? logRes.id : undefined;
-            if (!lookupId) {
-              return;
-            }
-            setLookupItems((prev) =>
-              attachLookupId(prev, optimisticKey, lookupId),
-            );
-          })
-          .catch((error) => {
-            console.error("Failed to log marker-mode lookup:", error);
-            addToast("Lookup saved locally, sync failed", "warning");
+        if (isDesktopLocalOnly) {
+          void recordDesktopLocalLookupEvent({
+            sourceType,
+            sourceId,
+            word: normalizedText,
+            contextSentence: sentence,
+            sentenceIndex,
+          }).catch((error) => {
+            console.error("Failed to write local lookup event:", error);
+            addToast("Lookup stayed visible, but local save failed", "warning");
           });
+        } else {
+          void apiPost("/api/vocabulary/log", {
+            word: normalizedText,
+            context_sentence: sentence,
+            source_type: sourceType,
+            source_id: sourceId,
+          })
+            .then((logRes) => {
+              const lookupId =
+                logRes && typeof logRes.id === "number"
+                  ? logRes.id
+                  : undefined;
+              if (!lookupId) {
+                return;
+              }
+              setLookupItems((prev) =>
+                attachLookupId(prev, optimisticKey, lookupId),
+              );
+            })
+            .catch((error) => {
+              console.error("Failed to log marker-mode lookup:", error);
+              addToast("Lookup saved locally, sync failed", "warning");
+            });
+        }
 
-        if (settings.markerModePrefetchExplanation) {
+        if (!isDesktopLocalOnly && settings.markerModePrefetchExplanation) {
           prefetchContextExplanation(normalizedText, sentence, "default");
         }
         return;
       }
 
-      if (settings.autoPronounce) {
+      if (!isDesktopLocalOnly && settings.autoPronounce) {
         playTtsAudio(word);
       }
 
       hookHandleWordClick(word, sentence, keyWord, {
-        sourceType: "epub",
+        sourceType: selectedArticle?.source_type || "epub",
         sourceId: selectedArticle?.id || null,
       });
       if (isContentReviewMode && selectedArticle?.id) {
@@ -1560,6 +1693,7 @@ const ReadingMode = () => {
     [
       effectiveMarkerModeEnabled,
       hookHandleWordClick,
+      isDesktopLocalOnly,
       isContentReviewMode,
       playTtsAudio,
       resolveSentenceIndex,
@@ -1818,30 +1952,33 @@ const ReadingMode = () => {
 
     setIsReviewSubmitting(true);
     try {
-      await apiPost(
-        `/api/content-review/items/${activeReviewItemId}/complete`,
+      await completeContentReviewSession(
         {
-          review_session_id: reviewSessionId,
-          signal_count: reviewSignalsList.length,
+          itemId: activeReviewItemId,
+          reviewSessionId,
+          signalCount: reviewSignalsList.length,
           signals: reviewSignalsList,
-          result_summary: {
+          resultSummary: {
             source_id: selectedArticle?.id || "",
             title: selectedArticle?.title || "",
             signal_count: reviewSignalsList.length,
           },
         },
+        runtimeSettings,
       );
       addToast("Reading review scheduled", "success");
       requestReviewWorkspaceRefresh();
       try {
-        const queue = (await apiGet(
-          "/api/content-review/reading/queue?limit=2",
-        )) as { items?: ReadingContentReviewQueueItem[] };
+        const queue = await getContentReviewQueue(
+          "reading_chapter",
+          2,
+          runtimeSettings,
+        );
         const nextItem = (queue.items || []).find(
-          (item) => Number(item.id) !== activeReviewItemId,
+          (item) => String(item.id) !== String(activeReviewItemId),
         );
         if (nextItem) {
-          setActiveReviewItemId(Number(nextItem.id));
+          setActiveReviewItemId(nextItem.id);
           navigate(buildReadingContentReviewUrl(nextItem));
           await loadArticle(nextItem.content_scope_id);
         } else {
@@ -1865,6 +2002,7 @@ const ReadingMode = () => {
     navigate,
     reviewSessionId,
     reviewSignalsList,
+    runtimeSettings,
     selectedArticle?.id,
     selectedArticle?.title,
   ]);
@@ -1880,15 +2018,19 @@ const ReadingMode = () => {
 
     setIsReviewSubmitting(true);
     try {
-      await apiPost(`/api/content-review/items/${activeReviewItemId}/abandon`, {
-        review_session_id: reviewSessionId,
-        result_summary: {
-          source_id: selectedArticle?.id || "",
-          title: selectedArticle?.title || "",
-          signal_count: reviewSignalsList.length,
-          reason: "manual_abandon",
+      await abandonContentReviewSession(
+        {
+          itemId: activeReviewItemId,
+          reviewSessionId,
+          resultSummary: {
+            source_id: selectedArticle?.id || "",
+            title: selectedArticle?.title || "",
+            signal_count: reviewSignalsList.length,
+            reason: "manual_abandon",
+          },
         },
-      });
+        runtimeSettings,
+      );
       addToast("Reading review reset to stage 0", "warning");
       requestReviewWorkspaceRefresh();
       navigate("/review?tab=reading");
@@ -1905,6 +2047,7 @@ const ReadingMode = () => {
     navigate,
     reviewSessionId,
     reviewSignalsList.length,
+    runtimeSettings,
     selectedArticle?.id,
     selectedArticle?.title,
   ]);
@@ -1964,6 +2107,53 @@ const ReadingMode = () => {
     };
   }, [isContentReviewMode, selectedArticle]);
 
+  const tocProgressSourceItemId = useMemo(() => {
+    const value =
+      selectedArticle?.metadata?.source_item_id ||
+      selectedArticle?.metadata?.filename ||
+      selectedBookFilename;
+    return typeof value === "string" ? value.trim() : "";
+  }, [selectedArticle?.metadata, selectedBookFilename]);
+
+  const refreshReaderTocProgress = useCallback(async () => {
+    if (!tocProgressSourceItemId) return;
+    const tocCount = Array.isArray(selectedArticle?.metadata?.toc)
+      ? selectedArticle.metadata.toc.length
+      : 0;
+    const data = (await getReadingUnitsWithStatus(
+      tocProgressSourceItemId,
+      { limit: Math.max(READING_UNITS_PAGE_SIZE, tocCount), offset: 0 },
+      runtimeSettings,
+    )) as ArticleListResponse;
+    setReaderTocProgressBySourceId(
+      buildTocProgressBySourceId(Array.isArray(data.units) ? data.units : []),
+    );
+  }, [runtimeSettings, selectedArticle?.metadata?.toc, tocProgressSourceItemId]);
+
+  useEffect(() => {
+    return subscribeContentProgressChanged((event) => {
+      if (event.sourceType !== "epub") return;
+      const sourceId = event.sourceId?.trim();
+      if (!sourceId || !selectedArticle?.id) return;
+      const tocItems = Array.isArray(selectedArticle.metadata?.toc)
+        ? selectedArticle.metadata.toc
+        : [];
+      const sourceBelongsToReader =
+        sourceId === selectedArticle.id ||
+        flattenEpubToc(tocItems).some(({ item }) => item.source_id === sourceId);
+      if (!sourceBelongsToReader) return;
+      void refreshReaderTocProgress();
+    });
+  }, [refreshReaderTocProgress, selectedArticle]);
+
+  const tocProgressBySourceId = useMemo<Record<string, ReadingTocProgress>>(
+    () => ({
+      ...buildTocProgressBySourceId(articles),
+      ...readerTocProgressBySourceId,
+    }),
+    [articles, readerTocProgressBySourceId],
+  );
+
   const handleTocFragmentHandled = useCallback(() => {
     setPendingTocFragmentTarget((prev) => {
       if (!prev || prev.sourceId !== selectedArticle?.id) {
@@ -2002,6 +2192,10 @@ const ReadingMode = () => {
         isLoading={isLoading}
         onArticleClick={(sourceId) => loadArticle(sourceId)}
         onArticleMarkRead={handleMarkArticleRead}
+        onImportLocalText={
+          isDesktopLocalOnly ? handleImportLocalText : undefined
+        }
+        isImportingLocalText={isImportingLocalText}
         markingReadSourceIds={markingReadSourceIds}
         books={books}
         selectedBookFilename={selectedBookFilename}
@@ -2074,6 +2268,7 @@ const ReadingMode = () => {
         onTocFragmentHandled={handleTocFragmentHandled}
         reviewWorkspaceHeader={null}
         suppressReadingControls={isContentReviewMode}
+        tocProgressBySourceId={tocProgressBySourceId}
       />
 
       {!isContentReviewMode ? (

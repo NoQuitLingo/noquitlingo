@@ -11,11 +11,27 @@ export type ReadingTocItemAction =
   | { type: "current"; sourceId: string; fragment?: string | null; depth?: number }
   | { type: "navigate"; sourceId: string; fragment?: string | null; depth?: number };
 
+export type ReadingTocProgress = {
+  status?: "not_started" | "in_progress" | "completed" | null;
+  progressPercent?: number | null;
+};
+
 interface ReadingTocPanelProps {
   toc: EpubTocItem[];
   currentSourceId: string;
+  tocProgressBySourceId?: Record<string, ReadingTocProgress>;
   onClose: () => void;
   onSelectSourceId: (action: ReadingTocItemAction) => void;
+}
+
+function getTocProgressLabel(progress?: ReadingTocProgress | null) {
+  if (!progress) return null;
+  if (progress.status === "completed") return "Done";
+  const percent = Math.round(Number(progress.progressPercent) || 0);
+  if (progress.status === "in_progress" || percent > 0) {
+    return `${Math.max(1, Math.min(99, percent))}%`;
+  }
+  return null;
 }
 
 export function resolveReadingTocItemAction(
@@ -34,6 +50,7 @@ export function resolveReadingTocItemAction(
 const ReadingTocPanel = ({
   toc,
   currentSourceId,
+  tocProgressBySourceId = {},
   onClose,
   onSelectSourceId,
 }: ReadingTocPanelProps) => {
@@ -84,6 +101,9 @@ const ReadingTocPanel = ({
             {flatItems.map(({ item, depth }) => {
               const action = resolveReadingTocItemAction(item, currentSourceId);
               const isCurrent = activeItem?.id === item.id;
+              const progressLabel = item.source_id
+                ? getTocProgressLabel(tocProgressBySourceId[item.source_id])
+                : null;
               return (
                 <button
                   key={item.id}
@@ -112,6 +132,10 @@ const ReadingTocPanel = ({
                   {isCurrent ? (
                     <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider">
                       Current
+                    </span>
+                  ) : progressLabel ? (
+                    <span className="shrink-0 rounded-full border border-border bg-surface-raised px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                      {progressLabel}
                     </span>
                   ) : !action ? (
                     <span className="shrink-0 text-[10px] uppercase tracking-wider">

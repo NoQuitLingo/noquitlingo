@@ -21,16 +21,32 @@ export type ReadingTocItemAction =
   | { type: "current"; sourceId: string }
   | { type: "navigate"; sourceId: string };
 
+export type ReadingTocProgress = {
+  status?: "not_started" | "in_progress" | "completed" | null;
+  progressPercent?: number | null;
+};
+
 interface ReadingTocSheetProps {
   visible: boolean;
   toc: EpubTocItem[];
   currentSourceId: string;
+  tocProgressBySourceId?: Record<string, ReadingTocProgress>;
   onClose: () => void;
   onSelectSourceId: (sourceId: string, actionType: ReadingTocItemAction["type"]) => void;
 }
 
 // Keep a little context above the current chapter when auto-scrolling.
 const AUTO_SCROLL_TOP_OFFSET = 96;
+
+function getTocProgressLabel(progress?: ReadingTocProgress | null) {
+  if (!progress) return null;
+  if (progress.status === "completed") return "Done";
+  const percent = Math.round(Number(progress.progressPercent) || 0);
+  if (progress.status === "in_progress" || percent > 0) {
+    return `${Math.max(1, Math.min(99, percent))}%`;
+  }
+  return null;
+}
 
 export function resolveReadingTocItemAction(
   item: EpubTocItem,
@@ -48,6 +64,7 @@ export function ReadingTocSheet({
   visible,
   toc,
   currentSourceId,
+  tocProgressBySourceId = {},
   onClose,
   onSelectSourceId,
 }: ReadingTocSheetProps) {
@@ -126,6 +143,9 @@ export function ReadingTocSheet({
               flatItems.map(({ item, depth }) => {
                 const action = resolveReadingTocItemAction(item, currentSourceId);
                 const isCurrent = activeItem?.id === item.id;
+                const progressLabel = item.source_id
+                  ? getTocProgressLabel(tocProgressBySourceId[item.source_id])
+                  : null;
                 return (
                   <Pressable
                     key={item.id}
@@ -160,6 +180,10 @@ export function ReadingTocSheet({
                       {isCurrent ? (
                         <Text testID={`toc-current-${item.id}`} style={styles.badge}>
                           Current
+                        </Text>
+                      ) : progressLabel ? (
+                        <Text testID={`toc-progress-${item.id}`} style={styles.progressBadge}>
+                          {progressLabel}
                         </Text>
                       ) : !action ? (
                         <Text testID={`toc-unavailable-${item.id}`} style={styles.mutedBadge}>
@@ -303,6 +327,20 @@ const styles = StyleSheet.create({
   mutedBadge: {
     color: colorTokens.action.secondaryBg,
     fontSize: 10,
+    letterSpacing: 0.7,
+    textTransform: "uppercase",
+  },
+  progressBadge: {
+    overflow: "hidden",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colorTokens.border.default,
+    backgroundColor: colorTokens.surface.card,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    color: colorTokens.text.muted,
+    fontSize: 10,
+    fontWeight: "700",
     letterSpacing: 0.7,
     textTransform: "uppercase",
   },

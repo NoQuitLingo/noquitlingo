@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToastProvider } from "../ui";
 import ReadingMode from "./ReadingMode";
+import { notifyContentProgressChanged } from "@lumoralingo/shared";
 
 function createDeferred<T>() {
   let resolve: (value: T) => void = () => undefined;
@@ -35,15 +36,17 @@ const sharedMocks = vi.hoisted(() => ({
 }));
 
 const apiPostMock = vi.hoisted(() => vi.fn());
+const apiPutMock = vi.hoisted(() => vi.fn());
 
 const apiAuthMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiPost: apiPostMock,
-  apiPut: vi.fn(),
+  apiPut: apiPutMock,
 }));
 
 const apiClientMocks = vi.hoisted(() => ({
   apiPost: apiPostMock,
+  apiPut: apiPutMock,
   deleteVocabularyLookup: vi.fn(),
   getUnfamiliarItems: vi.fn(),
   getVocabularyLookupLogs: vi.fn(),
@@ -62,6 +65,10 @@ vi.mock("./ReaderView", () => ({
     customWordbookBanner?: string | null;
     onDismissCustomWordbookBanner?: () => void;
     reviewWorkspaceHeader?: React.ReactNode;
+    tocProgressBySourceId?: Record<
+      string,
+      { status?: string | null; progressPercent?: number | null }
+    >;
   }) => (
     <div>
       <div>{props.reviewWorkspaceHeader}</div>
@@ -83,6 +90,9 @@ vi.mock("./ReaderView", () => ({
         {Array.from(props.article.studyPhraseSet || [])
           .sort()
           .join(", ")}
+      </div>
+      <div data-testid="toc-progress-props">
+        {JSON.stringify(props.tocProgressBySourceId || {})}
       </div>
       <button type="button" onClick={props.onBackToLibrary}>
         Back
@@ -119,6 +129,14 @@ vi.mock("./WordInspector", () => ({
       Mark selected known
     </button>
   ),
+}));
+
+vi.mock("../../utils/readingContentAdapter", () => ({
+  getReadingCatalog: readingApiMocks.getEpubCatalog,
+  getReadingUnitsWithStatus: readingApiMocks.getEpubUnitsWithStatus,
+  getReadingBundle: readingApiMocks.getReadingBundle,
+  markReadingUnitCompleted: readingApiMocks.markReadingUnitCompleted,
+  pickAndImportDesktopLocalTextContent: vi.fn(),
 }));
 
 vi.mock("../../api/reading", () => readingApiMocks);
@@ -445,6 +463,7 @@ describe("ReadingMode behavior", () => {
     expect(readingApiMocks.getReadingBundle).toHaveBeenCalledWith(
       "epub:book-one:0",
       { includeSentences: false },
+      null,
     );
     await waitFor(() => {
       expect(readingTrackerMocks.construct).toHaveBeenCalledWith(
@@ -453,6 +472,140 @@ describe("ReadingMode behavior", () => {
           sentences: ["The rule was opaque."],
         }),
         expect.anything(),
+      );
+    });
+  });
+
+  it("hydrates TOC progress while directly opening a chapter", async () => {
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:1",
+      title: "Chapter Two",
+      source_type: "epub",
+      blocks: [],
+      sentences: [],
+      metadata: {
+        source_item_id: "book-one",
+        toc: [
+          { id: "chapter-1", title: "Chapter One", source_id: "epub:book-one:0" },
+          { id: "chapter-2", title: "Chapter Two", source_id: "epub:book-one:1" },
+        ],
+      },
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+    readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-one:0",
+          status: "completed",
+          sentence_count: 10,
+          content_progress: { current_index: 10, total: 10 },
+        },
+        {
+          source_id: "epub:book-one:1",
+          status: "in_progress",
+          sentence_count: 20,
+          content_progress: { current_index: 5, total: 20 },
+        },
+      ],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A1"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText("Chapter Two")).toBeVisible();
+    await waitFor(() => {
+      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
+        "book-one",
+        { limit: 80, offset: 0 },
+        null,
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId("toc-progress-props")).toHaveTextContent(
+        '"epub:book-one:0":{"status":"completed","progressPercent":100}',
+      );
+    });
+  });
+
+  it("refreshes TOC progress after the current EPUB progress changes", async () => {
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:1",
+      title: "Chapter Two",
+      source_type: "epub",
+      blocks: [],
+      sentences: [],
+      metadata: {
+        source_item_id: "book-one",
+        toc: [
+          { id: "chapter-1", title: "Chapter One", source_id: "epub:book-one:0" },
+          { id: "chapter-2", title: "Chapter Two", source_id: "epub:book-one:1" },
+        ],
+      },
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+    readingApiMocks.getEpubUnitsWithStatus
+      .mockResolvedValueOnce({
+        units: [
+          {
+            source_id: "epub:book-one:1",
+            status: "in_progress",
+            sentence_count: 20,
+            content_progress: { current_index: 5, total: 20 },
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        units: [
+          {
+            source_id: "epub:book-one:1",
+            status: "completed",
+            sentence_count: 20,
+            content_progress: { current_index: 20, total: 20 },
+          },
+        ],
+      });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A1"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText("Chapter Two")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByTestId("toc-progress-props")).toHaveTextContent(
+        '"epub:book-one:1":{"status":"in_progress","progressPercent":25}',
+      );
+    });
+
+    act(() => {
+      notifyContentProgressChanged({
+        sourceType: "epub",
+        sourceId: "epub:book-one:1",
+        status: "finished",
+        origin: "web",
+      });
+    });
+
+    await waitFor(() => {
+      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledTimes(2);
+      expect(screen.getByTestId("toc-progress-props")).toHaveTextContent(
+        '"epub:book-one:1":{"status":"completed","progressPercent":100}',
       );
     });
   });
@@ -593,6 +746,7 @@ describe("ReadingMode behavior", () => {
       expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
         "book-one",
         { limit: 80, offset: 0 },
+        null,
       );
     });
   });
@@ -631,8 +785,10 @@ describe("ReadingMode behavior", () => {
 
     expect(readingApiMocks.markReadingUnitCompleted).toHaveBeenCalledWith({
       sourceId: "epub:book-one:0",
+      sourceType: "epub",
       anchorKind: "sentence",
       total: 12,
+      settings: null,
     });
     expect(readingApiMocks.getReadingBundle).not.toHaveBeenCalled();
     expect(await screen.findByText("COMPLETED")).toBeVisible();
@@ -695,6 +851,7 @@ describe("ReadingMode behavior", () => {
     expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalledWith(
       "book-one",
       { limit: 80, offset: 0 },
+      null,
     );
 
     await user.click(
@@ -705,6 +862,7 @@ describe("ReadingMode behavior", () => {
     expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenLastCalledWith(
       "book-one",
       { limit: 80, offset: 1 },
+      null,
     );
   });
 
@@ -1001,6 +1159,7 @@ describe("ReadingMode behavior", () => {
       expect(readingApiMocks.getReadingBundle).toHaveBeenCalledWith(
         "epub:book-one:1",
         { includeSentences: false },
+        null,
       );
     });
     await waitFor(() => {
