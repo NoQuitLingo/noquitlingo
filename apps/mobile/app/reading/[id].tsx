@@ -17,6 +17,7 @@ import {
   useArticleReader,
   useCollocationLoader,
   filterCollocationsByLevel,
+  buildEnrichedEpubToc,
   countNavigableEpubTocItems,
   getAdjacentNavigableEpubTocItems,
   type EpubTocItem,
@@ -154,6 +155,7 @@ const ANCHOR_COLLOCATION_AFTER = 15;
 const NEAR_ANCHOR_COLLOCATION_BEFORE = 2;
 const NEAR_ANCHOR_COLLOCATION_AFTER = 8;
 const READER_COLLOCATION_WINDOW_FLUSH_DELAY_MS = 180;
+const READING_TOC_UNITS_LIMIT = 500;
 
 type PendingReaderCollocationWindow = {
   articleSourceId: string;
@@ -163,6 +165,8 @@ type PendingReaderCollocationWindow = {
 };
 
 type ReadingUnitProgressItem = {
+  index?: number | null;
+  title?: string | null;
   source_id?: string | null;
   status?: "not_started" | "in_progress" | "completed" | null;
   sentence_count?: number | null;
@@ -175,6 +179,10 @@ type ReadingUnitProgressItem = {
     current_index?: number | null;
     total?: number | null;
   } | null;
+};
+
+type ReadingTocUnitItem = ReadingUnitProgressItem & {
+  title: string;
 };
 
 const buildReadingTocProgressMap = (
@@ -403,6 +411,7 @@ function ReadingScreen() {
   const [tocProgressBySourceId, setTocProgressBySourceId] = useState<
     Record<string, ReadingTocProgress>
   >({});
+  const [tocUnits, setTocUnits] = useState<ReadingTocUnitItem[]>([]);
   const [accessToken, setAccessToken] = useState("");
   const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<
     number | null
@@ -684,9 +693,13 @@ function ReadingScreen() {
     return id || "";
   }, [article?.source_id, id]);
 
-  const tocItems = useMemo<EpubTocItem[]>(
+  const rawTocItems = useMemo<EpubTocItem[]>(
     () => (Array.isArray(article?.metadata?.toc) ? article.metadata.toc : []),
     [article?.metadata?.toc],
+  );
+  const tocItems = useMemo<EpubTocItem[]>(
+    () => buildEnrichedEpubToc(rawTocItems, tocUnits),
+    [rawTocItems, tocUnits],
   );
   const tocNavigableCount = useMemo(
     () => countNavigableEpubTocItems(tocItems),
@@ -702,33 +715,44 @@ function ReadingScreen() {
   );
 
   useEffect(() => {
-    if (!tocSourceItemId || tocNavigableCount <= 0) {
+    if (!tocSourceItemId) {
       setTocProgressBySourceId({});
+      setTocUnits([]);
       return;
     }
 
     let isActive = true;
-    const limit = Math.max(80, tocNavigableCount);
     readingApi
-      .getArticlesWithStatus(tocSourceItemId, { limit, offset: 0, mode: "reading" })
+      .getArticlesWithStatus(tocSourceItemId, {
+        limit: READING_TOC_UNITS_LIMIT,
+        offset: 0,
+        mode: "reading",
+      })
       .then((response) => {
         if (!isActive) return;
         const units = Array.isArray((response as { units?: unknown }).units)
           ? ((response as { units: ReadingUnitProgressItem[] }).units)
           : [];
+        setTocUnits(
+          units.filter(
+            (unit): unit is ReadingTocUnitItem =>
+              typeof unit.title === "string" && unit.title.trim().length > 0,
+          ),
+        );
         setTocProgressBySourceId(buildReadingTocProgressMap(units));
       })
       .catch((error) => {
         console.error("Failed to load reading TOC progress:", error);
         if (isActive) {
           setTocProgressBySourceId({});
+          setTocUnits([]);
         }
       });
 
     return () => {
       isActive = false;
     };
-  }, [tocNavigableCount, tocSourceItemId]);
+  }, [tocSourceItemId]);
 
   const suppressedLookupTextSet = useMemo(
     () => new Set(suppressedLookupTexts),

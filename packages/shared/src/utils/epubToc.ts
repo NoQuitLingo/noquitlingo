@@ -8,6 +8,19 @@ export type EpubTocItem = {
   children?: EpubTocItem[] | null;
 };
 
+export type EpubTocUnit = {
+  index?: number | null;
+  title: string;
+  source_id?: string | null;
+};
+
+export type EpubTocUnitGroup<TUnit extends EpubTocUnit = EpubTocUnit> = {
+  id: string;
+  title: string;
+  tocItem?: EpubTocItem | null;
+  units: TUnit[];
+};
+
 export type FlattenedEpubTocItem = {
   item: EpubTocItem;
   depth: number;
@@ -27,6 +40,70 @@ function hasSourceId(item: EpubTocItem): boolean {
   return typeof item.source_id === "string" && item.source_id.trim().length > 0;
 }
 
+function parseSourceIdIndex(sourceId: string | null | undefined): number | null {
+  const value = sourceId?.trim();
+  if (!value) return null;
+  const match = value.match(/:(\d+)$/);
+  if (!match) return null;
+  const index = Number(match[1]);
+  return Number.isFinite(index) ? index : null;
+}
+
+function getTocItemIndex(item: EpubTocItem): number | null {
+  const explicit = Number(item.chapter_index);
+  if (Number.isFinite(explicit)) {
+    return explicit;
+  }
+  return parseSourceIdIndex(item.source_id);
+}
+
+function getUnitIndex(unit: EpubTocUnit): number | null {
+  const explicit = Number(unit.index);
+  if (Number.isFinite(explicit)) {
+    return explicit;
+  }
+  return parseSourceIdIndex(unit.source_id);
+}
+
+function sortedUnits<TUnit extends EpubTocUnit>(units: TUnit[]): TUnit[] {
+  return [...units].sort((a, b) => {
+    const aIndex = getUnitIndex(a);
+    const bIndex = getUnitIndex(b);
+    if (aIndex !== null && bIndex !== null) return aIndex - bIndex;
+    if (aIndex !== null) return -1;
+    if (bIndex !== null) return 1;
+    return a.title.localeCompare(b.title);
+  });
+}
+
+function getNavigableTocSections(items: EpubTocItem[]) {
+  return flattenEpubToc(items)
+    .map(({ item }) => {
+      const index = getTocItemIndex(item);
+      return index === null ? null : { item, index };
+    })
+    .filter((entry): entry is { item: EpubTocItem; index: number } => entry !== null)
+    .sort((a, b) => a.index - b.index);
+}
+
+function sourceIdKey(value: string | null | undefined): string | null {
+  const sourceId = value?.trim();
+  return sourceId || null;
+}
+
+function unitToGeneratedTocItem(unit: EpubTocUnit): EpubTocItem {
+  const sourceId = sourceIdKey(unit.source_id);
+  const index = getUnitIndex(unit);
+  const idSuffix = sourceId || (index !== null ? String(index) : unit.title);
+  return {
+    id: `generated-unit-${idSuffix}`,
+    title: unit.title,
+    source_id: sourceId,
+    chapter_index: index,
+    children: [],
+  };
+}
+
 export function flattenEpubToc(
   items: EpubTocItem[] | null | undefined,
   depth = 0,
@@ -40,6 +117,143 @@ export function flattenEpubToc(
     { item, depth, parentIds },
     ...flattenEpubToc(getChildren(item), depth + 1, [...parentIds, item.id]),
   ]);
+}
+
+export function groupEpubUnitsByToc<TUnit extends EpubTocUnit>(
+  toc: EpubTocItem[] | null | undefined,
+  units: TUnit[] | null | undefined,
+): EpubTocUnitGroup<TUnit>[] {
+  const orderedUnits = sortedUnits(Array.isArray(units) ? units : []);
+  if (orderedUnits.length === 0) return [];
+
+  const tocItems = Array.isArray(toc) ? toc : [];
+  const sections = getNavigableTocSections(tocItems);
+  if (sections.length === 0) {
+    return [{ id: "generated-sections", title: "Sections", tocItem: null, units: orderedUnits }];
+  }
+
+  const groups: EpubTocUnitGroup<TUnit>[] = [];
+  const firstSectionIndex = sections[0].index;
+  const frontMatter = orderedUnits.filter((unit) => {
+    const index = getUnitIndex(unit);
+    return index !== null && index < firstSectionIndex;
+  });
+  if (frontMatter.length > 0) {
+    groups.push({
+      id: "generated-front-matter",
+      title: "Front Matter",
+      tocItem: null,
+      units: frontMatter,
+    });
+  }
+
+  sections.forEach((section, position) => {
+    const next = sections[position + 1];
+    const sectionUnits = orderedUnits.filter((unit) => {
+      const index = getUnitIndex(unit);
+      if (index === null) return false;
+      return index >= section.index && (!next || index < next.index);
+    });
+    if (sectionUnits.length === 0) return;
+    groups.push({
+      id: section.item.id,
+      title: section.item.title,
+      tocItem: section.item,
+      units: sectionUnits,
+    });
+  });
+
+  const groupedSourceIds = new Set(
+    groups.flatMap((group) => group.units.map((unit) => sourceIdKey(unit.source_id))).filter(Boolean),
+  );
+  const ungrouped = orderedUnits.filter((unit) => {
+    const sourceId = sourceIdKey(unit.source_id);
+    return sourceId ? !groupedSourceIds.has(sourceId) : getUnitIndex(unit) === null;
+  });
+  if (ungrouped.length > 0) {
+    groups.push({
+      id: "generated-additional-sections",
+      title: "Additional Sections",
+      tocItem: null,
+      units: ungrouped,
+    });
+  }
+
+  return groups;
+}
+
+export function buildEnrichedEpubToc(
+  toc: EpubTocItem[] | null | undefined,
+  units: EpubTocUnit[] | null | undefined,
+): EpubTocItem[] {
+  const tocItems = Array.isArray(toc) ? toc : [];
+  const orderedUnits = sortedUnits(Array.isArray(units) ? units : []);
+  if (orderedUnits.length === 0) return tocItems;
+
+  const sections = getNavigableTocSections(tocItems);
+  if (sections.length === 0) {
+    return orderedUnits.map(unitToGeneratedTocItem);
+  }
+
+  const rangeByItem = new Map<EpubTocItem, { start: number; end: number | null }>();
+  sections.forEach((section, position) => {
+    rangeByItem.set(section.item, {
+      start: section.index,
+      end: sections[position + 1]?.index ?? null,
+    });
+  });
+
+  const representedSourceIds = new Set(
+    flattenEpubToc(tocItems)
+      .map(({ item }) => sourceIdKey(item.source_id))
+      .filter((sourceId): sourceId is string => sourceId !== null),
+  );
+
+  const supplementUnitsForItem = (item: EpubTocItem) => {
+    const range = rangeByItem.get(item);
+    if (!range) return [];
+    return orderedUnits.filter((unit) => {
+      const sourceId = sourceIdKey(unit.source_id);
+      if (sourceId && representedSourceIds.has(sourceId)) return false;
+      const index = getUnitIndex(unit);
+      if (index === null) return false;
+      return index >= range.start && (range.end === null || index < range.end);
+    });
+  };
+
+  const enrichItem = (item: EpubTocItem): EpubTocItem => {
+    const officialChildren = (Array.isArray(item.children) ? item.children : []).map(
+      enrichItem,
+    );
+    const generatedChildren = supplementUnitsForItem(item).map(unitToGeneratedTocItem);
+    return {
+      ...item,
+      children: [...officialChildren, ...generatedChildren],
+    };
+  };
+
+  const firstSectionIndex = sections[0].index;
+  const frontMatterChildren = orderedUnits
+    .filter((unit) => {
+      const sourceId = sourceIdKey(unit.source_id);
+      if (sourceId && representedSourceIds.has(sourceId)) return false;
+      const index = getUnitIndex(unit);
+      return index !== null && index < firstSectionIndex;
+    })
+    .map(unitToGeneratedTocItem);
+
+  return [
+    ...(frontMatterChildren.length > 0
+      ? [
+          {
+            id: "generated-front-matter",
+            title: "Front Matter",
+            children: frontMatterChildren,
+          },
+        ]
+      : []),
+    ...tocItems.map(enrichItem),
+  ];
 }
 
 export function findActiveEpubTocItem(

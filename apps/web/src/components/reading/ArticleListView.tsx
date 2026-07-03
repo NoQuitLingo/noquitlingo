@@ -1,5 +1,6 @@
 import UnifiedArticleListView from "../shared/UnifiedArticleListView";
 import { BookOpen } from "lucide-react";
+import type { EpubTocItem } from "@lumoralingo/shared";
 
 interface StudyProgress {
   studied_count: number;
@@ -15,6 +16,7 @@ interface ReadingProgress {
 
 interface ArticleItem {
   source_id: string;
+  index?: number;
   title: string;
   preview?: string;
   status?: "completed" | "in_progress" | "not_started";
@@ -36,6 +38,7 @@ interface BookItem {
 
 interface ArticleListViewProps {
   articles: ArticleItem[];
+  toc?: EpubTocItem[];
   totalArticleCount?: number;
   isLoading?: boolean;
   books?: BookItem[];

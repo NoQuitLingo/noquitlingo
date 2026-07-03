@@ -115,6 +115,57 @@ describe("UnifiedArticleListMobile mark read action", () => {
 });
 
 describe("UnifiedArticleListMobile loading transitions", () => {
+  it("groups reading units under official TOC headings", async () => {
+    mockSentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "book-a", title: "Book A", article_count: 3 }],
+    });
+    mockSentenceStudyApi.getArticles.mockResolvedValue({
+      toc: [
+        {
+          id: "economics-choice",
+          title: "Economics and Choice",
+          source_id: "epub:book-a@u2:3",
+          chapter_index: 3,
+        },
+        {
+          id: "trade-offs",
+          title: "Trade-Offs and Opportunity Cost",
+          source_id: "epub:book-a@u2:8",
+          chapter_index: 8,
+        },
+      ],
+      units: [
+        {
+          source_id: "epub:book-a@u2:3",
+          title: "WHAT IS ECONOMICS?",
+          index: 3,
+          sentence_count: 1,
+          status: "not_started",
+        },
+        {
+          source_id: "epub:book-a@u2:4",
+          title: "STUDYING SCARCITY",
+          index: 4,
+          sentence_count: 1,
+          status: "not_started",
+        },
+        {
+          source_id: "epub:book-a@u2:8",
+          title: "TRADE-OFFS AND OPPORTUNITY COST",
+          index: 8,
+          sentence_count: 1,
+          status: "not_started",
+        },
+      ],
+    });
+
+    renderReadingList();
+
+    expect(await screen.findByText("Economics and Choice")).toBeTruthy();
+    expect(screen.getByText("STUDYING SCARCITY")).toBeTruthy();
+    expect(screen.queryByText("Chapter 04")).toBeNull();
+  });
+
   it("does not fetch every book's chapter status before the book picker opens", async () => {
     mockSentenceStudyApi.getBooks.mockResolvedValue({
       items: [

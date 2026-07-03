@@ -1,5 +1,7 @@
 import type { ComponentType, ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
+import { groupEpubUnitsByToc } from "@lumoralingo/shared";
+import type { EpubTocItem } from "@lumoralingo/shared";
 import {
   BookOpen,
   ChevronLeft,
@@ -39,6 +41,7 @@ interface ReadingProgress {
 
 interface ArticleItem {
   source_id: string;
+  index?: number;
   title: string;
   preview?: string;
   status?: ArticleStatus;
@@ -71,6 +74,7 @@ interface PodcastContextState {
 
 interface UnifiedArticleListViewProps {
   articles: ArticleItem[];
+  toc?: EpubTocItem[];
   totalArticleCount?: number;
   books?: BookItem[];
   selectedBookId?: string;
@@ -131,6 +135,7 @@ const getStatusConfig = (status?: ArticleStatus) => {
 const UnifiedArticleListView = ({
   // Data
   articles,
+  toc = [],
   totalArticleCount,
   books = [],
   selectedBookId, // Can be filename or ID
@@ -242,6 +247,11 @@ const UnifiedArticleListView = ({
   const nonCompletedArticles = filteredArticles.filter(
     (a) => a.status !== "completed",
   );
+  const tocArticleGroups = useMemo(() => {
+    if (!Array.isArray(toc) || toc.length === 0) return [];
+    return groupEpubUnitsByToc(toc, filteredArticles);
+  }, [filteredArticles, toc]);
+  const shouldGroupByToc = filteredArticles.length > 0 && tocArticleGroups.length > 0;
   const [now] = useState(() => Date.now());
 
   // Handle apply preferences
@@ -290,6 +300,10 @@ const UnifiedArticleListView = ({
     // Calculate display index based on original full list to keep numbering consistent
     const originalIndex = articles.indexOf(article);
     const displayIdx = originalIndex + 1;
+    const explicitIndex = Number(article.index);
+    const unitNumber = Number.isFinite(explicitIndex)
+      ? Math.max(0, explicitIndex) + 1
+      : displayIdx;
 
     // Check if this is the best match
     const isBestMatch = article.source_id === bestMatchSourceId;
@@ -337,13 +351,13 @@ const UnifiedArticleListView = ({
               <statusConfig.Icon size={14} className={statusConfig.iconClass} />
             )}
             <span className="opacity-30 text-[10px] font-mono text-text-muted group-hover:text-action-primary-bg transition-colors">
-              {String(displayIdx).padStart(2, "0")}
+              {String(unitNumber).padStart(2, "0")}
             </span>
           </div>
 
           <div className="relative z-10 flex items-center gap-2 mb-3 md:mb-6 w-full pr-20">
             <span className="px-2 py-1 bg-surface-raised text-action-primary-bg text-[10px] font-bold uppercase tracking-wider border border-border group-hover:border-action-primary-bg/50 rounded transition-colors">
-              Chapter {displayIdx}
+              Unit {String(unitNumber).padStart(2, "0")}
             </span>
             {/* Status Badge */}
             {statusConfig.badgeText && (
@@ -608,27 +622,54 @@ const UnifiedArticleListView = ({
           </div>
         ) : (
           <>
-            {/* Non-Completed Articles Section */}
-            {nonCompletedArticles.length > 0 && (
+            {shouldGroupByToc ? (
+              <div className="space-y-10 md:space-y-14 max-w-[1920px]">
+                {tocArticleGroups.map((group) => (
+                  <section
+                    key={group.id}
+                    role="region"
+                    aria-label={group.title}
+                    className="space-y-4 md:space-y-6"
+                  >
+                    <h2 className="text-sm font-bold text-text-muted uppercase tracking-[0.2em] flex items-center gap-4">
+                      {group.title}
+                      <div className="h-[1px] bg-border flex-grow"></div>
+                      <span className="text-text-secondary">
+                        {group.units.length}
+                      </span>
+                    </h2>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-6">
+                      {group.units.map((article, idx) =>
+                        renderArticleCard(article, idx),
+                      )}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            ) : (
               <>
-                <h2 className="text-sm font-bold text-text-muted uppercase tracking-[0.2em] mb-4 md:mb-8 flex items-center gap-4">
-                  01. To Read
-                  <div className="h-[1px] bg-border flex-grow"></div>
-                  <span className="text-text-secondary">
-                    {nonCompletedArticles.length}
-                  </span>
-                </h2>
+                {/* Non-Completed Articles Section */}
+                {nonCompletedArticles.length > 0 && (
+                  <>
+                    <h2 className="text-sm font-bold text-text-muted uppercase tracking-[0.2em] mb-4 md:mb-8 flex items-center gap-4">
+                      01. To Read
+                      <div className="h-[1px] bg-border flex-grow"></div>
+                      <span className="text-text-secondary">
+                        {nonCompletedArticles.length}
+                      </span>
+                    </h2>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-6 max-w-[1920px] mb-8 md:mb-16">
-                  {nonCompletedArticles.map((article, idx) =>
-                    renderArticleCard(article, idx),
-                  )}
-                </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-6 max-w-[1920px] mb-8 md:mb-16">
+                      {nonCompletedArticles.map((article, idx) =>
+                        renderArticleCard(article, idx),
+                      )}
+                    </div>
+                  </>
+                )}
+
               </>
             )}
-
-            {/* Completed Articles Section */}
-            {completedArticles.length > 0 && (
+            {!shouldGroupByToc && completedArticles.length > 0 && (
               <>
                 <h2 className="text-sm font-bold text-action-primary-bg/70 uppercase tracking-[0.2em] mb-4 md:mb-8 flex items-center gap-4">
                   <Check size={14} className="text-action-primary-bg" />
@@ -646,7 +687,6 @@ const UnifiedArticleListView = ({
                 </div>
               </>
             )}
-
             {hasMore && filteredArticles.length > 0 && (
               <div className="flex justify-center py-8">
                 <button

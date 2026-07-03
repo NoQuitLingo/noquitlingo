@@ -57,6 +57,7 @@ vi.mock("./ReaderView", () => ({
   default: (props: {
     article: {
       title: string;
+      metadata?: { toc?: unknown[] };
       studyWordSet?: Set<string>;
       studyPhraseSet?: Set<string>;
     };
@@ -93,6 +94,9 @@ vi.mock("./ReaderView", () => ({
       </div>
       <div data-testid="toc-progress-props">
         {JSON.stringify(props.tocProgressBySourceId || {})}
+      </div>
+      <div data-testid="toc-props">
+        {JSON.stringify(props.article.metadata?.toc || [])}
       </div>
       <button type="button" onClick={props.onBackToLibrary}>
         Back
@@ -532,6 +536,68 @@ describe("ReadingMode behavior", () => {
     await waitFor(() => {
       expect(screen.getByTestId("toc-progress-props")).toHaveTextContent(
         '"epub:book-one:0":{"status":"completed","progressPercent":100}',
+      );
+    });
+  });
+
+  it("passes an enriched TOC with parsed units nested below official sections", async () => {
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one@u2:4",
+      title: "Studying Scarcity",
+      source_type: "epub",
+      blocks: [],
+      sentences: [],
+      metadata: {
+        source_item_id: "book-one",
+        toc: [
+          {
+            id: "what-is-economics",
+            title: "What is Economics?",
+            source_id: "epub:book-one@u2:3",
+            chapter_index: 3,
+          },
+          {
+            id: "trade-offs",
+            title: "Trade-Offs and Opportunity Cost",
+            source_id: "epub:book-one@u2:8",
+            chapter_index: 8,
+          },
+        ],
+      },
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+    readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({
+      units: [
+        { index: 3, title: "WHAT IS ECONOMICS?", source_id: "epub:book-one@u2:3" },
+        { index: 4, title: "STUDYING SCARCITY", source_id: "epub:book-one@u2:4" },
+        { index: 5, title: "MICROECONOMICS", source_id: "epub:book-one@u2:5" },
+        {
+          index: 8,
+          title: "TRADE-OFFS AND OPPORTUNITY COST",
+          source_id: "epub:book-one@u2:8",
+        },
+      ],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%40u2%3A4"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText("Studying Scarcity")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByTestId("toc-props")).toHaveTextContent(
+        '"title":"STUDYING SCARCITY","source_id":"epub:book-one@u2:4"',
+      );
+      expect(screen.getByTestId("toc-props")).toHaveTextContent(
+        '"title":"MICROECONOMICS","source_id":"epub:book-one@u2:5"',
       );
     });
   });

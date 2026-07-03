@@ -44,7 +44,6 @@ import {
   getReadingUnitsWithStatus,
   getReadingBundle,
   markReadingUnitCompleted,
-  pickAndImportDesktopLocalTextContent,
 } from "../../utils/readingContentAdapter";
 import {
   abandonContentReviewSession,
@@ -65,6 +64,7 @@ import {
 import { mapVocabularyLookupLogsToItems } from "./lookupItems";
 import { getReadingReviewSessionArticleId } from "./reviewState";
 import {
+  buildEnrichedEpubToc,
   flattenEpubToc,
   subscribeContentProgressChanged,
   useCollocationLoader,
@@ -110,6 +110,7 @@ const normalizeLookupText = (value: string) =>
 const CUSTOM_WORDBOOK_BANNER_DISMISSED_KEY =
   "reading_custom_wordbook_banner_dismissed_v1";
 const READING_UNITS_PAGE_SIZE = 80;
+const READING_TOC_UNITS_LIMIT = 500;
 const LOOKUP_LOG_PAGE_SIZE = 500;
 const DEFERRED_LOOKUP_LOG_DELAY_MS = 1200;
 
@@ -149,6 +150,7 @@ const buildReadingContentReviewUrl = (item: ReadingContentReviewQueueItem) =>
 interface ArticleListItem {
   source_id: string;
   id?: string;
+  index?: number;
   source_type?: SourceType | string;
   title: string;
   sentence_count?: number;
@@ -174,6 +176,7 @@ interface ArticleListItem {
 
 interface ArticleListResponse {
   units?: ArticleListItem[];
+  toc?: EpubTocItem[];
   total_units?: number;
   offset?: number;
   limit?: number;
@@ -314,9 +317,10 @@ const ReadingMode = () => {
   const [readerTocProgressBySourceId, setReaderTocProgressBySourceId] = useState<
     Record<string, ReadingTocProgress>
   >({});
+  const [readerTocUnits, setReaderTocUnits] = useState<ArticleListItem[]>([]);
+  const [articleListToc, setArticleListToc] = useState<EpubTocItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMoreArticles, setIsLoadingMoreArticles] = useState(false);
-  const [isImportingLocalText, setIsImportingLocalText] = useState(false);
 
   // Books
   const [books, setBooks] = useState<BookItem[]>([]);
@@ -712,6 +716,9 @@ const ReadingMode = () => {
       } else {
         setIsLoading(true);
         setArticles([]);
+        setReaderTocUnits([]);
+        setReaderTocProgressBySourceId({});
+        setArticleListToc([]);
         setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
       }
       try {
@@ -725,6 +732,7 @@ const ReadingMode = () => {
           runtimeSettings,
         )) as ArticleListResponse;
         const articlesData = Array.isArray(data.units) ? data.units : [];
+        const tocData = Array.isArray(data.toc) ? data.toc : [];
         const responseOffset = Number.isFinite(Number(data.offset))
           ? Number(data.offset)
           : offset;
@@ -743,7 +751,19 @@ const ReadingMode = () => {
           articlesData.forEach((item) => merged.set(item.source_id, item));
           return sortArticleListItems(Array.from(merged.values()));
         });
+        setReaderTocUnits((prev) => {
+          if (!append) {
+            return articlesData;
+          }
+          const merged = new Map<string, ArticleListItem>();
+          prev.forEach((item) => merged.set(item.source_id, item));
+          articlesData.forEach((item) => merged.set(item.source_id, item));
+          return sortArticleListItems(Array.from(merged.values()));
+        });
         setArticleListPage({ total: totalUnits, nextOffset, hasMore });
+        if (!append) {
+          setArticleListToc(tocData);
+        }
       } catch (e) {
         console.error(e);
       } finally {
@@ -1206,39 +1226,6 @@ const ReadingMode = () => {
       shutdownTracker,
     ],
   );
-
-  const handleImportLocalText = useCallback(async () => {
-    if (!isDesktopLocalOnly || isImportingLocalText) {
-      return;
-    }
-
-    setIsImportingLocalText(true);
-    try {
-      const result = await pickAndImportDesktopLocalTextContent();
-      if (!result) {
-        return;
-      }
-      setBooks((prev) => {
-        const next = prev.filter((book) => book.id !== result.item.id);
-        return [result.item, ...next];
-      });
-      setSelectedBookFilename(result.item.id);
-      setArticles([result.unit]);
-      setArticleListPage({ total: 1, nextOffset: 1, hasMore: false });
-      addToast("Text imported to local library", "success");
-      await loadArticle(result.unit.source_id);
-    } catch (error) {
-      console.error("Failed to import local text:", error);
-      addToast("Failed to import text", "error");
-    } finally {
-      setIsImportingLocalText(false);
-    }
-  }, [
-    addToast,
-    isDesktopLocalOnly,
-    isImportingLocalText,
-    loadArticle,
-  ]);
 
   // --- Effects ---
 
@@ -2095,17 +2082,24 @@ const ReadingMode = () => {
       ? pendingTocFragmentTarget.depth
       : null;
   const readerArticle = useMemo(() => {
-    if (!selectedArticle || !isContentReviewMode) {
-      return selectedArticle;
+    if (!selectedArticle) {
+      return null;
     }
 
-    const metadataWithoutResume = { ...(selectedArticle.metadata || {}) };
-    delete metadataWithoutResume.resume_anchor;
+    const metadata = { ...(selectedArticle.metadata || {}) };
+    if (isContentReviewMode) {
+      delete metadata.resume_anchor;
+    }
+    const rawToc = Array.isArray(metadata.toc) ? metadata.toc : [];
+    const tocUnits = readerTocUnits.length > 0 ? readerTocUnits : articles;
+    if (rawToc.length > 0 || tocUnits.length > 0) {
+      metadata.toc = buildEnrichedEpubToc(rawToc, tocUnits);
+    }
     return {
       ...selectedArticle,
-      metadata: metadataWithoutResume,
+      metadata,
     };
-  }, [isContentReviewMode, selectedArticle]);
+  }, [articles, isContentReviewMode, readerTocUnits, selectedArticle]);
 
   const tocProgressSourceItemId = useMemo(() => {
     const value =
@@ -2117,18 +2111,17 @@ const ReadingMode = () => {
 
   const refreshReaderTocProgress = useCallback(async () => {
     if (!tocProgressSourceItemId) return;
-    const tocCount = Array.isArray(selectedArticle?.metadata?.toc)
-      ? selectedArticle.metadata.toc.length
-      : 0;
     const data = (await getReadingUnitsWithStatus(
       tocProgressSourceItemId,
-      { limit: Math.max(READING_UNITS_PAGE_SIZE, tocCount), offset: 0 },
+      { limit: READING_TOC_UNITS_LIMIT, offset: 0 },
       runtimeSettings,
     )) as ArticleListResponse;
+    const units = Array.isArray(data.units) ? data.units : [];
+    setReaderTocUnits(units);
     setReaderTocProgressBySourceId(
-      buildTocProgressBySourceId(Array.isArray(data.units) ? data.units : []),
+      buildTocProgressBySourceId(units),
     );
-  }, [runtimeSettings, selectedArticle?.metadata?.toc, tocProgressSourceItemId]);
+  }, [runtimeSettings, tocProgressSourceItemId]);
 
   useEffect(() => {
     return subscribeContentProgressChanged((event) => {
@@ -2188,14 +2181,13 @@ const ReadingMode = () => {
     return (
       <ArticleListView
         articles={articles}
+        toc={articleListToc}
         totalArticleCount={articleListPage.total}
         isLoading={isLoading}
         onArticleClick={(sourceId) => loadArticle(sourceId)}
         onArticleMarkRead={handleMarkArticleRead}
-        onImportLocalText={
-          isDesktopLocalOnly ? handleImportLocalText : undefined
-        }
-        isImportingLocalText={isImportingLocalText}
+        onImportLocalText={undefined}
+        isImportingLocalText={false}
         markingReadSourceIds={markingReadSourceIds}
         books={books}
         selectedBookFilename={selectedBookFilename}

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildEnrichedEpubToc,
   countNavigableEpubTocItems,
   findActiveEpubTocItem,
   flattenEpubToc,
   getAdjacentNavigableEpubTocItems,
+  groupEpubUnitsByToc,
   type EpubTocItem,
 } from "./epubToc";
 
@@ -58,5 +60,89 @@ describe("epubToc helpers", () => {
       previous: null,
       next: null,
     });
+  });
+
+  it("nests parsed reading units under the official TOC section that covers their index range", () => {
+    const officialToc: EpubTocItem[] = [
+      {
+        id: "official-what-is-economics",
+        title: "What is Economics?",
+        source_id: "epub:book@u2:3",
+        chapter_index: 3,
+      },
+      {
+        id: "official-trade-offs",
+        title: "Trade-Offs and Opportunity Cost",
+        source_id: "epub:book@u2:8",
+        chapter_index: 8,
+      },
+    ];
+    const units = [
+      { index: 1, title: "Title Page", source_id: "epub:book@u2:1" },
+      { index: 3, title: "WHAT IS ECONOMICS?", source_id: "epub:book@u2:3" },
+      { index: 4, title: "STUDYING SCARCITY", source_id: "epub:book@u2:4" },
+      { index: 5, title: "MICROECONOMICS", source_id: "epub:book@u2:5" },
+      { index: 8, title: "TRADE-OFFS AND OPPORTUNITY COST", source_id: "epub:book@u2:8" },
+      { index: 9, title: "CONSIDERING OPPORTUNITY COST", source_id: "epub:book@u2:9" },
+    ];
+
+    const enriched = buildEnrichedEpubToc(officialToc, units);
+
+    expect(enriched.map((item) => item.title)).toEqual([
+      "Front Matter",
+      "What is Economics?",
+      "Trade-Offs and Opportunity Cost",
+    ]);
+    expect(enriched[0]?.children?.map((item) => item.title)).toEqual([
+      "Title Page",
+    ]);
+    expect(enriched[1]?.children?.map((item) => item.title)).toEqual([
+      "STUDYING SCARCITY",
+      "MICROECONOMICS",
+    ]);
+    expect(enriched[2]?.children?.map((item) => item.title)).toEqual([
+      "CONSIDERING OPPORTUNITY COST",
+    ]);
+    expect(countNavigableEpubTocItems(enriched)).toBe(6);
+  });
+
+  it("groups parsed units for the outer reading list using official TOC ranges", () => {
+    const officialToc: EpubTocItem[] = [
+      {
+        id: "official-what-is-economics",
+        title: "What is Economics?",
+        source_id: "epub:book@u2:3",
+        chapter_index: 3,
+      },
+      {
+        id: "official-trade-offs",
+        title: "Trade-Offs and Opportunity Cost",
+        source_id: "epub:book@u2:8",
+        chapter_index: 8,
+      },
+    ];
+    const units = [
+      { index: 1, title: "Title Page", source_id: "epub:book@u2:1" },
+      { index: 3, title: "WHAT IS ECONOMICS?", source_id: "epub:book@u2:3" },
+      { index: 4, title: "STUDYING SCARCITY", source_id: "epub:book@u2:4" },
+      { index: 8, title: "TRADE-OFFS AND OPPORTUNITY COST", source_id: "epub:book@u2:8" },
+    ];
+
+    expect(
+      groupEpubUnitsByToc(officialToc, units).map((group) => ({
+        title: group.title,
+        unitTitles: group.units.map((unit) => unit.title),
+      })),
+    ).toEqual([
+      { title: "Front Matter", unitTitles: ["Title Page"] },
+      {
+        title: "What is Economics?",
+        unitTitles: ["WHAT IS ECONOMICS?", "STUDYING SCARCITY"],
+      },
+      {
+        title: "Trade-Offs and Opportunity Cost",
+        unitTitles: ["TRADE-OFFS AND OPPORTUNITY COST"],
+      },
+    ]);
   });
 });

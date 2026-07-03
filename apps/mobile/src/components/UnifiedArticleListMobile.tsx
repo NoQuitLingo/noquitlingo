@@ -19,8 +19,10 @@ import {
 } from "lucide-react-native";
 import { contentProgressApi, sentenceStudyApi } from "@lumoralingo/api";
 import {
+  groupEpubUnitsByToc,
   getEpubUnitMetricLabel,
   isSentenceStudyCapableArticle,
+  type EpubTocItem,
 } from "@lumoralingo/shared";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../styles/surfaces";
@@ -424,6 +426,7 @@ export default function UnifiedArticleListMobile({
 }: UnifiedArticleListMobileProps) {
   const [books, setBooks] = useState<BookItem[]>([]);
   const [articles, setArticles] = useState<ArticleItem[]>([]);
+  const [articleListToc, setArticleListToc] = useState<EpubTocItem[]>([]);
   const [loadedArticlesBookId, setLoadedArticlesBookId] = useState<
     string | null
   >(null);
@@ -594,6 +597,7 @@ export default function UnifiedArticleListMobile({
     } = {}) => {
       if (!selectedBookId) {
         setArticles([]);
+        setArticleListToc([]);
         setLoadedArticlesBookId(null);
         setArticleLoadError(null);
         setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
@@ -615,6 +619,7 @@ export default function UnifiedArticleListMobile({
 
       if (isMobileBookUnavailable(selectedBook, metricType)) {
         setArticles([]);
+        setArticleListToc([]);
         setLoadedArticlesBookId(requestBookId);
         setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
         setIsLoadingMoreArticles(false);
@@ -630,6 +635,7 @@ export default function UnifiedArticleListMobile({
         setIsLoadingMoreArticles(false);
         setIsLoadingArticles(true);
         setArticles([]);
+        setArticleListToc([]);
         setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
       } else {
         setIsLoadingMoreArticles(false);
@@ -646,6 +652,9 @@ export default function UnifiedArticleListMobile({
         const loadedArticles = (data.units ||
           data.articles ||
           []) as ArticleItem[];
+        const tocData = Array.isArray((data as Record<string, unknown>).toc)
+          ? ((data as { toc: EpubTocItem[] }).toc)
+          : [];
         const filteredArticles = filterArticlesForMetric(
           loadedArticles,
           metricType,
@@ -676,6 +685,9 @@ export default function UnifiedArticleListMobile({
           });
           return Array.from(merged.values());
         });
+        if (!append) {
+          setArticleListToc(tocData);
+        }
         const responseOffset = Number.isFinite(Number(data.offset))
           ? Number(data.offset)
           : requestOffset;
@@ -715,6 +727,7 @@ export default function UnifiedArticleListMobile({
   useEffect(() => {
     if (!selectedBookId) {
       setArticles([]);
+      setArticleListToc([]);
       setArticleLoadError(null);
       setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
       return;
@@ -809,6 +822,21 @@ export default function UnifiedArticleListMobile({
     };
   }, [articles]);
 
+  const tocArticleGroups = useMemo(() => {
+    if (metricType !== "words" || articleListToc.length === 0) return [];
+    return groupEpubUnitsByToc(
+      articleListToc,
+      articles.map((article) => {
+        const index = Number(article.index);
+        return {
+          ...article,
+          index: Number.isFinite(index) ? index : null,
+        };
+      }),
+    );
+  }, [articleListToc, articles, metricType]);
+  const shouldGroupArticlesByToc = tocArticleGroups.length > 0;
+
   const resolveSourceId = useCallback(
     (item: ArticleItem) => {
       if (item.source_id) return item.source_id;
@@ -872,14 +900,18 @@ export default function UnifiedArticleListMobile({
 
   const articleListRows = useMemo<ArticleListRow[]>(() => {
     const rows: ArticleListRow[] = [];
-    const pushSection = (sectionTitle: string, data: ArticleItem[]) => {
+    const pushSection = (
+      sectionTitle: string,
+      data: ArticleItem[],
+      isCompletedSection = sectionTitle.includes("Completed"),
+    ) => {
       if (data.length === 0) return;
       rows.push({
         kind: "section",
         key: `section:${sectionTitle}`,
         title: sectionTitle,
         count: data.length,
-        isCompleted: sectionTitle.includes("Completed"),
+        isCompleted: isCompletedSection,
         addTopMargin: rows.length > 0,
       });
       data.forEach((item) => {
@@ -894,6 +926,13 @@ export default function UnifiedArticleListMobile({
       });
     };
 
+    if (shouldGroupArticlesByToc) {
+      tocArticleGroups.forEach((group) => {
+        pushSection(group.title, group.units, false);
+      });
+      return rows;
+    }
+
     pushSection("01. To Read", nonCompletedArticles);
     pushSection(
       `${nonCompletedArticles.length > 0 ? "02." : "01."} Completed`,
@@ -901,7 +940,13 @@ export default function UnifiedArticleListMobile({
     );
 
     return rows;
-  }, [completedArticles, nonCompletedArticles, resolveSourceId]);
+  }, [
+    completedArticles,
+    nonCompletedArticles,
+    resolveSourceId,
+    shouldGroupArticlesByToc,
+    tocArticleGroups,
+  ]);
 
   const renderArticleListRow = useCallback(
     ({ item: row }: { item: ArticleListRow }) => {
@@ -932,6 +977,12 @@ export default function UnifiedArticleListMobile({
       const isCompleted = item.status === "completed";
       const isMarkingRead = markingReadSourceIds.has(sourceId);
       const canMarkRead = getMobileArticleProgressTotal(item) > 0;
+      const unitNumber = Number(item.index) + 1;
+      const fallbackChapterLabel = Number.isFinite(unitNumber)
+        ? `${shouldGroupArticlesByToc ? "Unit" : "Chapter"} ${unitNumber.toString().padStart(2, "0")}`
+        : shouldGroupArticlesByToc
+          ? "Unit"
+          : "Chapter";
 
       return (
         <TouchableOpacity
@@ -942,8 +993,7 @@ export default function UnifiedArticleListMobile({
           <View className="flex-row justify-between items-start">
             <View className="flex-1 mr-4">
               <Text className="text-text-secondary text-xs font-mono mb-1">
-                {item.chapter ||
-                  `Chapter ${(Number(item.index) + 1).toString().padStart(2, "0")}`}
+                {item.chapter || fallbackChapterLabel}
               </Text>
               <Text
                 className="text-text-primary text-lg font-serif mb-2"
@@ -1032,6 +1082,7 @@ export default function UnifiedArticleListMobile({
       markingReadSourceIds,
       metricType,
       onArticlePress,
+      shouldGroupArticlesByToc,
       showMarkRead,
     ],
   );
