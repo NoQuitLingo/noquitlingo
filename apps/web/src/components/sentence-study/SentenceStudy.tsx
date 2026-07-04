@@ -15,7 +15,10 @@ import type { Collocation } from "../content/types";
 import { useNavigate } from "react-router-dom";
 
 // Local imports
-import sentenceStudyApi from "./api";
+import sentenceStudyApi, {
+  getSentenceStudyItemId,
+  getSentenceStudySourceType,
+} from "./api";
 import { getUnfamiliarItems } from "../../api/client";
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
 import WordInspector from "../reading/WordInspector";
@@ -572,10 +575,9 @@ const SentenceStudy = () => {
         }
 
         // URL parameter navigation
-        if (urlSourceId && urlSourceId.startsWith("epub:")) {
-          const parts = urlSourceId.split(":");
-          if (parts.length >= 3) {
-            const itemId = parts[1];
+        if (urlSourceId) {
+          const itemId = getSentenceStudyItemId(urlSourceId);
+          if (itemId) {
             const book = booksList.find(
               (b) => b.id === itemId || b.filename === itemId,
             );
@@ -600,10 +602,9 @@ const SentenceStudy = () => {
         }
 
         // Restore last session
-        if (lastSession?.source_id?.startsWith("epub:")) {
-          const parts = lastSession.source_id.split(":");
-          if (parts.length >= 3) {
-            const itemId = parts[1];
+        if (lastSession?.source_id) {
+          const itemId = getSentenceStudyItemId(lastSession.source_id);
+          if (itemId) {
             const book = booksList.find(
               (b) => b.id === itemId || b.filename === itemId,
             );
@@ -1070,7 +1071,7 @@ const SentenceStudy = () => {
         sentence || flatSentences[currentIndex]?.text || "",
         keyWord,
         {
-          sourceType: "epub",
+          sourceType: getSentenceStudySourceType(currentArticle?.id),
           sourceId: currentArticle?.id || null,
         },
       );
@@ -1096,7 +1097,7 @@ const SentenceStudy = () => {
       0;
 
     await sentenceStudyApi.recordLearning({
-      source_type: "epub",
+      source_type: getSentenceStudySourceType(currentArticle.id),
       source_id: currentArticle.id,
       sentence_index: currentIndex,
       sentence_text: currentSentence?.text,
@@ -1213,7 +1214,7 @@ const SentenceStudy = () => {
           .length || 0;
 
       await sentenceStudyApi.recordLearning({
-        source_type: "epub",
+        source_type: getSentenceStudySourceType(currentArticle.id),
         source_id: currentArticle.id,
         sentence_index: currentIndex,
         sentence_text: currentSentence?.text,

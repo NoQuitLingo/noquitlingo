@@ -60,13 +60,15 @@ def has_xfyun_rtasr_credentials() -> bool:
 
 def get_enabled_realtime_caption_providers() -> list[str]:
     providers: list[str] = []
-    configured = settings.REALTIME_CAPTION_ENABLED_PROVIDERS or [VOXTRAL_PROVIDER]
+    configured = settings.REALTIME_CAPTION_ENABLED_PROVIDERS
+    if configured is None:
+        configured = [VOXTRAL_PROVIDER]
     for provider in configured:
         provider_id = _provider_id(provider)
         if provider_id not in PROVIDER_LABELS or provider_id in providers:
             continue
         providers.append(provider_id)
-    return providers or [VOXTRAL_PROVIDER]
+    return providers
 
 
 def normalize_realtime_provider(provider: str | None) -> str:

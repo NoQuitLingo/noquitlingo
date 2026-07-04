@@ -6,12 +6,27 @@ import {
   apiDelete,
   apiGet,
   apiPost as authApiPost,
+  apiPut as authApiPut,
   getAuthBaseUrl,
 } from "./auth";
 
 export const apiPost = async (...args: Parameters<typeof authApiPost>) => {
   const response = await authApiPost(...args);
   if (args[0] === "/api/vocabulary/log") {
+    invalidateUnfamiliarItemsCache();
+  }
+  if (args[0] === "/api/review/create") {
+    invalidateUnfamiliarItemsCache();
+  }
+  if (args[0] === "/api/proficiency/sweep") {
+    invalidateUnfamiliarItemsCache();
+  }
+  return response;
+};
+
+export const apiPut = async (...args: Parameters<typeof authApiPut>) => {
+  const response = await authApiPut(...args);
+  if (args[0] === "/api/proficiency/word") {
     invalidateUnfamiliarItemsCache();
   }
   return response;
@@ -248,6 +263,16 @@ export const getUnfamiliarItems = (
   sort: UnfamiliarSortType = "recent",
   limit: number = 100,
   offset: number = 0,
+  query?: string,
+): Promise<UnfamiliarItemsResponse> => {
+  return getRemoteUnfamiliarItems(type, sort, limit, offset, query);
+};
+
+const getRemoteUnfamiliarItems = (
+  type: UnfamiliarItemType,
+  sort: UnfamiliarSortType,
+  limit: number,
+  offset: number,
   query?: string,
 ): Promise<UnfamiliarItemsResponse> => {
   const normalizedQuery = query?.trim() ?? "";

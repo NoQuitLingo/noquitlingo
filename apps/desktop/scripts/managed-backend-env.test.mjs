@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { buildManagedBackendContentEnv } from "../out/main/managedBackendEnv.js";
+import {
+  buildManagedBackendContentEnv,
+  buildSqliteDatabaseUrl,
+} from "../out/main/managedBackendEnv.js";
+import { buildManagedDictionaryEnv } from "../out/main/managedDictionaryEnv.js";
 
 const root = "C:\\content\\nce-content-download-local";
 
@@ -46,3 +50,169 @@ assert.equal(existingArchiveEnv.COMIC_ARCHIVE_BUNDLED_TOOL, "D:\\Existing\\7z.ex
 
 const blankArchiveEnv = buildManagedBackendContentEnv({}, root, " ");
 assert.equal(blankArchiveEnv.COMIC_ARCHIVE_BUNDLED_TOOL, undefined);
+
+const localDatabasePath =
+  "C:\\Users\\Ada\\AppData\\Roaming\\LumoraLingo\\local\\lumoralingo.sqlite";
+assert.equal(
+  buildSqliteDatabaseUrl(localDatabasePath),
+  "sqlite+aiosqlite:///C:/Users/Ada/AppData/Roaming/LumoraLingo/local/lumoralingo.sqlite",
+);
+
+const localOnlyEnv = buildManagedBackendContentEnv(
+  { DATABASE_URL: "postgresql+asyncpg://localhost/cloud" },
+  root,
+  "",
+  {
+    desktopRuntimeMode: "local-only",
+    localDatabasePath,
+  },
+);
+assert.equal(
+  localOnlyEnv.DATABASE_URL,
+  "sqlite+aiosqlite:///C:/Users/Ada/AppData/Roaming/LumoraLingo/local/lumoralingo.sqlite",
+);
+assert.equal(localOnlyEnv.LUMORALINGO_LOCAL_DATABASE_PATH, localDatabasePath);
+assert.equal(localOnlyEnv.DEFAULT_TTS_PROVIDER, "disabled");
+assert.equal(localOnlyEnv.CONTENT_OCR_PROVIDER, "disabled");
+assert.equal(localOnlyEnv.TRANSCRIPTION_LOCAL_ENGINE, "disabled");
+assert.equal(localOnlyEnv.TRANSCRIPTION_REMOTE_URL, "");
+assert.equal(localOnlyEnv.REALTIME_CAPTION_PROVIDER, "disabled");
+assert.equal(localOnlyEnv.REALTIME_CAPTION_ENABLED_PROVIDERS, "[]");
+assert.equal(localOnlyEnv.DEEPSEEK_API_KEY, "");
+assert.equal(localOnlyEnv.MINIMAX_API_KEY, "");
+assert.equal(localOnlyEnv.DASHSCOPE_API_KEY, "");
+assert.equal(localOnlyEnv.ZHIPU_API_KEY, "");
+assert.equal(localOnlyEnv.ENABLE_IMAGE_GENERATION, "false");
+
+const cloudEnv = buildManagedBackendContentEnv(
+  { DATABASE_URL: "postgresql+asyncpg://localhost/cloud" },
+  root,
+  "",
+  {
+    desktopRuntimeMode: "cloud",
+    localDatabasePath,
+  },
+);
+assert.equal(cloudEnv.DATABASE_URL, "postgresql+asyncpg://localhost/cloud");
+assert.equal(cloudEnv.LUMORALINGO_LOCAL_DATABASE_PATH, undefined);
+
+const providerEnv = buildManagedBackendContentEnv(
+  {},
+  root,
+  "",
+  {
+    desktopRuntimeMode: "local-only",
+    localDatabasePath,
+    providerSettings: {
+      ai: {
+        mode: "remote",
+        provider: "deepseek",
+        endpointUrl: "http://127.0.0.1:11434/v1",
+        configured: true,
+      },
+      voice: {
+        mode: "remote",
+        provider: "deepgram",
+        configured: true,
+      },
+      ocr: {
+        mode: "local",
+        provider: "local",
+        configured: true,
+      },
+      transcription: {
+        mode: "local",
+        provider: "faster_whisper",
+        endpointUrl: "http://127.0.0.1:9000/api/transcribe",
+        configured: true,
+      },
+      realtime_caption: {
+        mode: "local",
+        provider: "fun_asr",
+        endpointUrl: "ws://127.0.0.1:8001/v1/realtime",
+        configured: true,
+      },
+    },
+  },
+);
+assert.equal(providerEnv.LLM_PROVIDER, "deepseek");
+assert.equal(providerEnv.DEEPSEEK_BASE_URL, "http://127.0.0.1:11434/v1");
+assert.equal(providerEnv.DEFAULT_TTS_PROVIDER, "deepgram");
+assert.equal(providerEnv.CONTENT_OCR_PROVIDER, "local");
+assert.equal(providerEnv.TRANSCRIPTION_LOCAL_ENGINE, "faster_whisper");
+assert.equal(
+  providerEnv.TRANSCRIPTION_REMOTE_URL,
+  "http://127.0.0.1:9000/api/transcribe",
+);
+assert.equal(providerEnv.REALTIME_CAPTION_PROVIDER, "fun_asr");
+assert.equal(
+  providerEnv.REALTIME_CAPTION_DEFAULT_WS_URL,
+  "ws://127.0.0.1:8001/v1/realtime",
+);
+
+const dictionaryArtifactDir =
+  "C:\\Users\\Ada\\Dictionaries\\runtime-artifacts";
+const dictionaryEnv = buildManagedDictionaryEnv(
+  { EXISTING_VALUE: "kept" },
+  {
+    dictionaryArtifactDir,
+    localImportOutputRoot:
+      "C:\\Users\\Ada\\AppData\\Roaming\\LumoraLingo\\dictionary-local-import-artifacts",
+    localImportWorkDir:
+      "C:\\Users\\Ada\\AppData\\Roaming\\LumoraLingo\\dictionary-local-imports",
+    localImportAllowedRoots: [
+      "C:\\Users\\Ada\\Documents",
+      "C:\\Users\\Ada\\Documents",
+      "",
+    ],
+    enableLocalImport: true,
+  },
+);
+assert.equal(dictionaryEnv.EXISTING_VALUE, "kept");
+assert.equal(dictionaryEnv.DICTIONARY_ARTIFACTS_DIR, dictionaryArtifactDir);
+assert.equal(dictionaryEnv.DICTIONARY_LOCAL_IMPORT_ENABLED, "true");
+assert.equal(
+  dictionaryEnv.DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS,
+  "C:\\Users\\Ada\\Documents",
+);
+assert.equal(
+  dictionaryEnv.DICTIONARY_LOCAL_IMPORT_OUTPUT_ROOT,
+  "C:\\Users\\Ada\\AppData\\Roaming\\LumoraLingo\\dictionary-local-import-artifacts",
+);
+assert.equal(
+  dictionaryEnv.DICTIONARY_LOCAL_IMPORT_WORK_DIR,
+  "C:\\Users\\Ada\\AppData\\Roaming\\LumoraLingo\\dictionary-local-imports",
+);
+
+const existingDictionaryEnv = buildManagedDictionaryEnv(
+  {
+    DICTIONARY_ARTIFACTS_DIR: "D:\\Existing\\Artifacts",
+    DICTIONARY_LOCAL_IMPORT_ENABLED: "false",
+    DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS: "D:\\Existing\\Roots",
+    DICTIONARY_LOCAL_IMPORT_OUTPUT_ROOT: "D:\\Existing\\Output",
+    DICTIONARY_LOCAL_IMPORT_WORK_DIR: "D:\\Existing\\Work",
+  },
+  {
+    localImportOutputRoot: "D:\\New\\Output",
+    localImportWorkDir: "D:\\New\\Work",
+    localImportAllowedRoots: ["D:\\New\\Roots"],
+    enableLocalImport: true,
+  },
+);
+assert.equal(
+  existingDictionaryEnv.DICTIONARY_ARTIFACTS_DIR,
+  "D:\\Existing\\Artifacts",
+);
+assert.equal(existingDictionaryEnv.DICTIONARY_LOCAL_IMPORT_ENABLED, "false");
+assert.equal(
+  existingDictionaryEnv.DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS,
+  "D:\\Existing\\Roots",
+);
+assert.equal(
+  existingDictionaryEnv.DICTIONARY_LOCAL_IMPORT_OUTPUT_ROOT,
+  "D:\\Existing\\Output",
+);
+assert.equal(
+  existingDictionaryEnv.DICTIONARY_LOCAL_IMPORT_WORK_DIR,
+  "D:\\Existing\\Work",
+);

@@ -6,6 +6,7 @@ vi.mock("./backendEndpoint", () => ({
 
 import {
   buildContentAssetUrl,
+  rememberDesktopLocalProfileForResourceUrls,
   resolveBackendResourceUrl,
   resolveCoverImageUrl,
 } from "./mediaUrl";
@@ -86,6 +87,35 @@ describe("resolveBackendResourceUrl", () => {
 
     expect(url).toBe(
       "https://api.example.com/api/content/cover-asset?cover_id=reading-cover&variant=thumb&v=7&token=demo-token",
+    );
+  });
+
+  it("appends local profile fallback to content asset URLs", () => {
+    rememberDesktopLocalProfileForResourceUrls({
+      localProfileId: "local-profile-1",
+    });
+
+    const url = resolveBackendResourceUrl(
+      "/api/content/asset?path=cover.jpg",
+    );
+
+    expect(url).toBe(
+      "https://api.example.com/api/content/asset?path=cover.jpg&local_profile_id=local-profile-1",
+    );
+  });
+
+  it("keeps token and local profile fallbacks together for desktop Local-Only assets", () => {
+    localStorage.setItem("access_token", "demo-token");
+    rememberDesktopLocalProfileForResourceUrls({
+      localProfileId: "local-profile-1",
+    });
+
+    const url = resolveBackendResourceUrl(
+      "/api/content/asset?path=cover.jpg",
+    );
+
+    expect(url).toBe(
+      "https://api.example.com/api/content/asset?path=cover.jpg&token=demo-token&local_profile_id=local-profile-1",
     );
   });
 

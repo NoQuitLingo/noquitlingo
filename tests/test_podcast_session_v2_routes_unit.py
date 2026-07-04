@@ -77,18 +77,18 @@ async def test_v2_start_ingest_end_routes(monkeypatch):
         reason="heartbeat",
     )
 
-    ingested = await router.ingest_session_v2(req, user=None, db=object())
+    ingested = await router.ingest_session_v2(req, user_id=None, db=object())
     assert ingested["accepted"] is True
     assert ingested["last_seq"] == 2
 
-    ended = await router.end_session_v2(req, user=None, db=object())
+    ended = await router.end_session_v2(req, user_id=None, db=object())
     assert ended["accepted"] is True
     assert ended["server_total_active_seconds"] == 15
 
     with pytest.raises(HTTPException) as ingest_missing:
         await router.ingest_session_v2(
             req.model_copy(update={"session_id": 404}),
-            user=None,
+            user_id=None,
             db=object(),
         )
     assert ingest_missing.value.status_code == 404
@@ -96,7 +96,7 @@ async def test_v2_start_ingest_end_routes(monkeypatch):
     with pytest.raises(HTTPException) as end_missing:
         await router.end_session_v2(
             req.model_copy(update={"session_id": 404}),
-            user=None,
+            user_id=None,
             db=object(),
         )
     assert end_missing.value.status_code == 404

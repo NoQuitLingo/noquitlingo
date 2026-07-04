@@ -76,6 +76,13 @@ const navMocks = vi.hoisted(() => ({
   preloadPodcastRoute: vi.fn(),
 }));
 
+const desktopRuntimeMocks = vi.hoisted(() => ({
+  runtime: null as {
+    isDesktop: boolean;
+    desktopRuntimeMode: "unset" | "cloud" | "local-only" | "self-hosted";
+  } | null,
+}));
+
 vi.mock("react-router-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-router-dom")>();
   return {
@@ -83,6 +90,10 @@ vi.mock("react-router-dom", async (importOriginal) => {
     useNavigate: () => navMocks.navigate,
   };
 });
+
+vi.mock("../context/DesktopRuntimeContext", () => ({
+  useOptionalDesktopRuntime: () => desktopRuntimeMocks.runtime,
+}));
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
@@ -137,6 +148,7 @@ describe("NavDashboard behavior", () => {
     navMocks.getPodcastFeeds.mockReset();
     navMocks.getEpubUnitsWithStatus.mockReset();
     navMocks.preloadPodcastRoute.mockReset();
+    desktopRuntimeMocks.runtime = null;
 
     navMocks.subscribeContentProgressChanged.mockReturnValue(() => undefined);
     navMocks.preloadPodcastRoute.mockResolvedValue(undefined);
@@ -788,6 +800,46 @@ describe("NavDashboard behavior", () => {
       screen.getAllByRole("button", { name: /Open Visual Reading/i })[0],
     ).toBeVisible();
     expect(screen.queryByText("Start Reading")).not.toBeInTheDocument();
+  });
+
+  it("keeps unified no-history setup actions visible in desktop Local-Only mode", async () => {
+    const user = userEvent.setup();
+    desktopRuntimeMocks.runtime = {
+      isDesktop: true,
+      desktopRuntimeMode: "local-only",
+    };
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByText("Add a source to start learning"),
+    ).toBeVisible();
+    expect(
+      screen.getByText(
+        /Choose a reading source, podcast, audiobook, or comic/i,
+      ),
+    ).toBeVisible();
+    expect(
+      screen.getAllByRole("button", { name: /Find Podcasts/i })[0],
+    ).toBeVisible();
+    expect(
+      screen.getAllByRole("button", { name: /Open Sources/i })[0],
+    ).toBeVisible();
+    expect(
+      screen.getAllByRole("button", { name: /Open Visual Reading/i })[0],
+    ).toBeVisible();
+    expect(screen.getByText(/Add an audiobook/i)).toBeVisible();
+
+    await user.click(
+      screen.getAllByRole("button", { name: /Find Podcasts/i })[0],
+    );
+    expect(navMocks.navigate).toHaveBeenCalledWith("/podcast/search");
   });
 
   it("shows setup cards for empty home collections", async () => {

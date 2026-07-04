@@ -1,9 +1,9 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone as dt_timezone
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import column
-from sqlalchemy.dialects import postgresql
+from sqlalchemy.dialects import postgresql, sqlite
 
 from app.database import performance, performance_aggregations
 
@@ -25,10 +25,15 @@ class _ExecResult:
 
 
 class _FakeSession:
-    def __init__(self, results=None, error=None):
+    def __init__(self, results=None, error=None, dialect_name=None):
         self._results = list(results or [])
         self._error = error
         self.statement = None
+        self.bind = (
+            SimpleNamespace(dialect=SimpleNamespace(name=dialect_name))
+            if dialect_name
+            else None
+        )
 
     async def execute(self, stmt):
         self.statement = stmt
@@ -138,6 +143,58 @@ def test_day_bucket_expression_uses_local_date_for_timestamptz_columns():
     )
 
     assert compiled == "date_trunc('day', timezone('Asia/Shanghai', occurred_at))"
+
+
+def test_day_bucket_expression_uses_sqlite_date_for_local_database():
+    session = _FakeSession(dialect_name="sqlite")
+    expr = performance_aggregations._day_bucket_expr(
+        session, "Asia/Shanghai", column("occurred_at")
+    )
+    compiled = str(
+        expr.compile(dialect=sqlite.dialect(), compile_kwargs={"literal_binds": True})
+    )
+
+    assert compiled == "date(occurred_at)"
+
+
+@pytest.mark.asyncio
+async def test_daily_study_time_sqlite_buckets_event_rows_by_user_timezone():
+    event_time = datetime(2026, 1, 1, 16, 30, tzinfo=dt_timezone.utc)
+    session = _FakeSession(
+        dialect_name="sqlite",
+        results=[
+            _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
+            _ExecResult(rows=[(event_time, 30)]),
+            _ExecResult(rows=[(event_time, 1500), (event_time, 700)]),
+            _ExecResult(rows=[(event_time, "normal", 40)]),
+            _ExecResult(rows=[(event_time, "intensive", 20)]),
+            _ExecResult(rows=[]),
+        ],
+    )
+
+    out = await performance_aggregations.fetch_daily_study_data(
+        session=session,
+        cutoff=datetime(2026, 1, 1, tzinfo=dt_timezone.utc),
+        user_id="u1",
+        timezone="Asia/Shanghai",
+    )
+
+    assert out["daily"] == [
+        {
+            "date": "2026-01-02",
+            "sentence_study": 0,
+            "reading": 0,
+            "visual_reading": 0,
+            "voice": 30,
+            "review": 2,
+            "podcast_normal": 40,
+            "podcast_intensive": 20,
+            "podcast": 60,
+            "total": 92,
+        }
+    ]
 
 
 @pytest.mark.asyncio

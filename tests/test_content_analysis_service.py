@@ -1,6 +1,8 @@
 import hashlib
+from types import SimpleNamespace
 
 import pytest
+from sqlalchemy.dialects import sqlite
 
 from app.services.content.core.content_analysis import (
     FIRST_WORDS_LIMIT,
@@ -78,6 +80,38 @@ async def test_analyze_article_returns_none_on_invalid_json(monkeypatch):
     monkeypatch.setattr(module.llm_service, "chat_complete", fake_chat_complete)
 
     assert await service._analyze_article("Title", "some content") is None
+
+
+@pytest.mark.asyncio
+async def test_record_persistent_failure_uses_sqlite_conflict_target(monkeypatch):
+    service = ContentAnalysisService()
+    statements = []
+
+    class FakeSession:
+        bind = SimpleNamespace(dialect=SimpleNamespace(name="sqlite"))
+
+        async def execute(self, stmt):
+            statements.append(stmt)
+
+        async def commit(self):
+            return None
+
+    class FakeSessionContext:
+        async def __aenter__(self):
+            return FakeSession()
+
+        async def __aexit__(self, exc_type, exc_val, exc_tb):
+            return None
+
+    from app.services.content.core import content_analysis as module
+
+    monkeypatch.setattr(module, "AsyncSessionLocal", lambda: FakeSessionContext())
+
+    await service._record_persistent_failure("hash-1", "Title", "failure")
+
+    sql = str(statements[0].compile(dialect=sqlite.dialect()))
+    assert "ON CONFLICT (title_hash)" in sql
+    assert "ON CONSTRAINT" not in sql
 
 
 @pytest.mark.asyncio

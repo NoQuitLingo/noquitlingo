@@ -7,7 +7,10 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: "src/main/index.ts",
+          desktopSettings: "src/main/desktopSettings.ts",
+          desktopProfileStore: "src/main/desktopProfileStore.ts",
           managedBackendEnv: "src/main/managedBackendEnv.ts",
+          managedDictionaryEnv: "src/main/managedDictionaryEnv.ts",
         },
       },
     },

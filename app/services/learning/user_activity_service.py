@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta
-from typing import Any, Sequence, cast
+from typing import Any, Sequence
 
 from sqlalchemy import desc, func, select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.upsert import insert_for_session, on_conflict_do_nothing_for_session
 from app.models.learning.analytics_schemas import (
     AnalyticsBatchResponse,
     AnalyticsEventInput,
@@ -88,13 +88,14 @@ class UserActivityService:
             pending_keys.add(event.dedupe_key)
 
         if rows_to_insert:
-            result = await db.execute(
-                insert(UserActionEvent)
-                .values(rows_to_insert)
-                .on_conflict_do_nothing(
-                    index_elements=[UserActionEvent.user_id, UserActionEvent.dedupe_key]
-                )
+            stmt = insert_for_session(db, UserActionEvent).values(rows_to_insert)
+            stmt = on_conflict_do_nothing_for_session(
+                stmt,
+                db,
+                constraint="uq_user_action_events_user_dedupe",
+                index_elements=[UserActionEvent.user_id, UserActionEvent.dedupe_key],
             )
+            result = await db.execute(stmt)
             result_any: Any = result
             inserted_count = int(result_any.rowcount or 0)
             response.accepted += inserted_count

@@ -1,11 +1,18 @@
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+import pytest
+from sqlalchemy import select
 
 from app.api.routers.content_interfaces import content_ocr
-from app.models.content.content_schemas import ContentOcrJobResponse, ContentOcrTarget
+from app.models.content.content_schemas import (
+    ContentOcrJobCreateRequest,
+    ContentOcrJobResponse,
+)
+from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.services.content.ocr.cache_store import InMemoryContentOcrCacheStore
 from app.services.content.ocr.content_ocr_service import ContentOcrService
 from app.services.content.ocr.providers import FakeContentOcrProvider
+from app.services import desktop_local_mutation_service
 
 
 class _ComicProvider:
@@ -175,6 +182,46 @@ def test_start_content_ocr_job_route_returns_queued_job():
     assert payload["job_id"] == 11
     assert payload["source_id"] == "comic:comic-id:0"
     assert payload["status"] == "queued"
+
+
+@pytest.mark.asyncio
+async def test_start_content_ocr_job_records_provider_job_for_local_outbox(
+    db_session,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        desktop_local_mutation_service.settings,
+        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "local-test.sqlite",
+    )
+    content_ocr.content_ocr_job_service = _FakeOcrJobService()
+
+    response = await content_ocr.start_content_ocr_job(
+        ContentOcrJobCreateRequest(source_id="comic:comic-id:0", force=True),
+        user_id="u1",
+        db=db_session,
+    )
+
+    assert response.job_id == 11
+    result = await db_session.execute(select(DesktopLocalMutation))
+    rows = result.scalars().all()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.mutation_class == "provider_job"
+    assert row.domain == "content_ocr"
+    assert row.entity_type == "item_job"
+    assert row.entity_id == "11"
+    assert row.operation == "start"
+    assert row.payload_json == {
+        "job_id": 11,
+        "source_id": "comic:comic-id:0",
+        "source_type": "comic",
+        "scope": "item",
+        "trigger": "manual_item_batch",
+        "status": "queued",
+        "force": True,
+        "provider_upload_policy": "requires_configured_provider",
+    }
 
 
 def test_start_content_ocr_job_route_passes_force_rescan():

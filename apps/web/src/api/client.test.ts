@@ -4,6 +4,7 @@ vi.mock("./auth", () => ({
   apiDelete: vi.fn(),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
+  apiPut: vi.fn(),
   getAuthBaseUrl: vi.fn(),
 }));
 
@@ -28,6 +29,8 @@ import {
   deleteVocabularyLookup,
   explainInContext,
   getUnfamiliarItems,
+  getWordContexts,
+  getWordUsages,
   invalidateUnfamiliarItemsCache,
   type UnfamiliarItemsResponse,
   type UnfamiliarItemType,
@@ -39,7 +42,6 @@ const mockedApiGet = vi.mocked(apiGet);
 const mockedApiPost = vi.mocked(authApiPost);
 const mockedGetAuthBaseUrl = vi.mocked(getAuthBaseUrl);
 const mockedReadAccountRegistry = vi.mocked(readAccountRegistry);
-
 type GetUnfamiliarItemsArgs = [
   type: UnfamiliarItemType,
   sort: UnfamiliarSortType,
@@ -228,6 +230,29 @@ describe("getUnfamiliarItems request cache", () => {
       response,
       response,
     ]);
+  });
+
+  it("loads word contexts and usages through vocabulary endpoints", async () => {
+    mockedApiGet.mockResolvedValue([]);
+
+    await getWordContexts("focus", {
+      limit: 5,
+      excludeSentence: "Skip this focus sentence.",
+      sourceType: "epub",
+      sourceId: "epub:book-a:1",
+      scope: "current_book",
+    });
+    await getWordUsages("focus", {
+      limit: 10,
+      sourceType: "podcast",
+    });
+
+    expect(mockedApiGet).toHaveBeenCalledWith(
+      "/api/vocabulary/contexts?word=focus&limit=5&exclude_sentence=Skip+this+focus+sentence.&source_type=epub&source_id=epub%3Abook-a%3A1&scope=current_book",
+    );
+    expect(mockedApiGet).toHaveBeenCalledWith(
+      "/api/vocabulary/usages?word=focus&limit=10&source_type=podcast",
+    );
   });
 
   it("refreshes identical requests after the TTL expires", async () => {
@@ -459,6 +484,28 @@ describe("getUnfamiliarItems request cache", () => {
     expect(mockedApiPost).toHaveBeenCalledWith("/api/vocabulary/log", {
       word: "focus",
       source_type: "reading",
+    });
+  });
+
+  it("posts proficiency sweep through the shared API", async () => {
+    mockedApiPost.mockResolvedValueOnce({
+      marked_count: 2,
+      recommendation: null,
+    });
+
+    await expect(
+      clientApiPost("/api/proficiency/sweep", {
+        swept_words: ["Focus", " focus ", "Deep Work"],
+        inspected_words: ["hard"],
+      }),
+    ).resolves.toEqual({
+      marked_count: 2,
+      recommendation: null,
+    });
+
+    expect(mockedApiPost).toHaveBeenCalledWith("/api/proficiency/sweep", {
+      swept_words: ["Focus", " focus ", "Deep Work"],
+      inspected_words: ["hard"],
     });
   });
 

@@ -1,4 +1,5 @@
 export type ReviewModeId = "sentence" | "reading" | "podcast";
+export type ContentReviewEntityId = number | string;
 
 export interface SentencePreviewItem {
   id: number;
@@ -16,7 +17,7 @@ export interface SentenceQueueData {
 }
 
 export interface ContentReviewWorkspaceItem {
-  id: number;
+  id: ContentReviewEntityId;
   title: string;
   subtitle?: string | null;
   content_scope_id: string;
@@ -101,7 +102,7 @@ export const selectReviewWorkspaceMode = (
 };
 
 export const buildReadingReviewHref = (item: ContentReviewWorkspaceItem) =>
-  `/reading?source_id=${encodeURIComponent(item.content_scope_id)}&review_item_id=${item.id}&review_mode=content_review`;
+  `/reading?source_id=${encodeURIComponent(item.content_scope_id)}&review_item_id=${encodeURIComponent(String(item.id))}&review_mode=content_review`;
 
 export const buildReviewWorkspaceTabHref = (mode: ReviewModeId) =>
   `/review?tab=${mode}`;

@@ -32,6 +32,21 @@ describe("App route guardrails", () => {
     }
   });
 
+  it("protects dynamic content routes so Local-Only capability guards can run", () => {
+    for (const routePath of [
+      "/pdf/:itemId",
+      "/mobile-pdf/:itemId",
+      "/review/podcast/:itemId",
+      "/podcast/feed/:feedId",
+      "/podcast/playlist/:playlistId",
+      "/audiobook/:bookId",
+      "/comic/:itemId",
+      "/player/:sourceType/:contentId",
+    ]) {
+      expect(getRouteElementBlock(routePath)).toContain("<ProtectedRoute>");
+    }
+  });
+
   it("does not expose Practice as a top-level product route", () => {
     expect(appSource).not.toContain('path="/practice"');
   });

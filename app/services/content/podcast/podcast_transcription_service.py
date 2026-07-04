@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.db import AsyncSessionLocal
 from app.core.datetime_utils import parse_datetime_string, utc_now
+from app.db.upsert import for_update_kwargs_if_supported
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeedSubscription
 from app.services.transcription import AudioInput
 from app.services.transcription.job_limiter import (
@@ -310,7 +311,11 @@ async def queue_episode_transcription(
     run_job_fn: Optional[Callable[..., Any]] = None,
     job_limiter: Optional[BoundedJobLimiter] = None,
 ) -> str:
-    episode = await db.get(PodcastEpisode, episode_id, with_for_update=True)
+    episode = await db.get(
+        PodcastEpisode,
+        episode_id,
+        **for_update_kwargs_if_supported(db),
+    )
     if not episode:
         raise EpisodeNotFoundError("Episode not found")
 

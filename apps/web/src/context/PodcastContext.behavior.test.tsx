@@ -9,6 +9,9 @@ const mocks = vi.hoisted(() => ({
   getLocalPosition: vi.fn(),
   getLatestPosition: vi.fn(),
   syncPosition: vi.fn(),
+  isDesktopRuntime: vi.fn(() => false),
+  useOptionalDesktopRuntime: vi.fn<() => any>(() => null),
+  usePodcastDownloadManager: vi.fn(),
   trackerInstances: [] as Array<{
     episodeId: number;
     start: ReturnType<typeof vi.fn>;
@@ -16,6 +19,13 @@ const mocks = vi.hoisted(() => ({
     ingest: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
   }>,
+  settings: {
+    podcastSpeed: 1,
+    podcastProxyPlaybackEnabled: false,
+    realtimeCaptionProvider: "",
+    realtimeCaptionWsUrl: "",
+    desktopContentDownloadDir: "",
+  },
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
@@ -26,13 +36,7 @@ vi.mock("@lumoralingo/shared", () => ({
 vi.mock("./GlobalContext", () => ({
   useGlobalState: () => ({
     state: {
-      settings: {
-        podcastSpeed: 1,
-        podcastProxyPlaybackEnabled: false,
-        realtimeCaptionProvider: "",
-        realtimeCaptionWsUrl: "",
-        desktopContentDownloadDir: "",
-      },
+      settings: mocks.settings,
     },
     actions: { updateSetting: vi.fn() },
   }),
@@ -51,19 +55,15 @@ vi.mock("../components/ui", () => ({
 }));
 
 vi.mock("../utils/desktopBridge", () => ({
-  isDesktopRuntime: () => false,
+  isDesktopRuntime: mocks.isDesktopRuntime,
+}));
+
+vi.mock("./DesktopRuntimeContext", () => ({
+  useOptionalDesktopRuntime: mocks.useOptionalDesktopRuntime,
 }));
 
 vi.mock("./podcast/usePodcastDownloadManager", () => ({
-  usePodcastDownloadManager: () => ({
-    downloadState: {},
-    offlineEpisodes: new Set(),
-    storageInfo: null,
-    startDownload: vi.fn(),
-    cancelDownload: vi.fn(),
-    removeDownload: vi.fn(),
-    clearAllDownloads: vi.fn(),
-  }),
+  usePodcastDownloadManager: mocks.usePodcastDownloadManager,
 }));
 
 vi.mock("../views/player/podcastAudioSource", () => ({
@@ -259,6 +259,7 @@ async function startPlaylist() {
 describe("PodcastProvider playlist completion", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    vi.clearAllMocks();
     mocks.trackerInstances.length = 0;
     mocks.notifyContentProgressChanged.mockClear();
     mocks.savePositionLocal.mockResolvedValue(undefined);
@@ -269,6 +270,22 @@ describe("PodcastProvider playlist completion", () => {
     });
     mocks.getLatestPosition.mockResolvedValue({ position: 0 });
     mocks.syncPosition.mockResolvedValue(undefined);
+    mocks.isDesktopRuntime.mockReturnValue(false);
+    mocks.useOptionalDesktopRuntime.mockReturnValue(null);
+    mocks.settings.podcastSpeed = 1;
+    mocks.settings.podcastProxyPlaybackEnabled = false;
+    mocks.settings.realtimeCaptionProvider = "";
+    mocks.settings.realtimeCaptionWsUrl = "";
+    mocks.settings.desktopContentDownloadDir = "";
+    mocks.usePodcastDownloadManager.mockReturnValue({
+      downloadState: {},
+      offlineEpisodes: new Set(),
+      storageInfo: null,
+      startDownload: vi.fn(),
+      cancelDownload: vi.fn(),
+      removeDownload: vi.fn(),
+      clearAllDownloads: vi.fn(),
+    });
     mocks.resolvePodcastAudioSource.mockImplementation(
       (episodeId: number, audioUrl: string) =>
         Promise.resolve({ audioUrl, source: `episode-${episodeId}` }),
@@ -276,6 +293,9 @@ describe("PodcastProvider playlist completion", () => {
     vi.mocked(podcastApi.getEpisodesBatch).mockResolvedValue([
       { episode: firstEpisode, feed },
     ] as never);
+    vi.mocked(podcastApi.getCurrentPodcastListNext).mockResolvedValue(
+      null as never,
+    );
     audio = new MockAudio();
     vi.stubGlobal("Audio", vi.fn(() => audio));
     latestPodcast = null;
@@ -334,8 +354,61 @@ describe("PodcastProvider playlist completion", () => {
     });
     await finishMetadataLoad();
 
-    expect(mocks.getLatestPosition).toHaveBeenCalledWith(secondEpisode.id);
+    expect(mocks.getLatestPosition).toHaveBeenCalledWith(secondEpisode.id, {
+      desktopLocal: false,
+    });
     expect(audio.currentTime).toBe(37.5);
+  });
+
+  it("uses desktop-local progress and does not fall back to remote next in Local-Only mode", async () => {
+    mocks.isDesktopRuntime.mockReturnValue(true);
+    mocks.settings.podcastProxyPlaybackEnabled = true;
+    mocks.useOptionalDesktopRuntime.mockReturnValue({
+      desktopRuntimeMode: "local-only",
+    });
+
+    await startPlaylist();
+    expect(mocks.usePodcastDownloadManager).toHaveBeenCalledWith(
+      expect.objectContaining({
+        useBackendAudioProxy: false,
+        allowBackendMetadataLookup: false,
+      }),
+    );
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledWith(
+      firstEpisode.id,
+      firstEpisode.audio_url,
+      { proxyPlaybackEnabled: false },
+    );
+    expect(mocks.trackerInstances).toHaveLength(0);
+
+    await act(async () => {
+      audio.currentTime = 60;
+      audio.ended = true;
+      audio.dispatch("ended");
+      await flushPromises();
+    });
+    await finishMetadataLoad();
+
+    expect(mocks.getLatestPosition).toHaveBeenCalledWith(secondEpisode.id, {
+      desktopLocal: true,
+    });
+    expect(mocks.syncPosition).not.toHaveBeenCalled();
+
+    await act(async () => {
+      audio.currentTime = 60;
+      audio.ended = true;
+      audio.dispatch("ended");
+      await flushPromises();
+    });
+
+    expect(podcastApi.getCurrentPodcastListNext).not.toHaveBeenCalled();
+    expect(mocks.savePositionLocal).toHaveBeenCalledWith(
+      secondEpisode.id,
+      60,
+      1,
+      true,
+      { desktopLocal: true, durationSeconds: 60 },
+    );
   });
 
   it("continues the playlist after near-end fallback when ended is missed", async () => {

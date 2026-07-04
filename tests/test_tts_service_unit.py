@@ -3,7 +3,7 @@ import logging
 import pytest
 
 from app.config import settings
-from app.services.voice.tts import TTSService
+from app.services.voice.tts import TTSProviderUnavailable, TTSService
 
 
 @pytest.mark.asyncio
@@ -38,6 +38,21 @@ async def test_generate_audio_deepgram_provider_requires_api_key(monkeypatch):
     monkeypatch.setattr(service, "_generate_edge", _edge)
 
     with pytest.raises(RuntimeError, match="DEEPGRAM_API_KEY"):
+        await service.generate_audio("hello")
+
+
+@pytest.mark.asyncio
+async def test_generate_audio_disabled_provider_does_not_fallback_to_edge(monkeypatch):
+    service = TTSService()
+    monkeypatch.setattr(settings, "DEFAULT_TTS_PROVIDER", "disabled", raising=False)
+    monkeypatch.setattr(settings, "DEEPGRAM_API_KEY", "configured-key")
+
+    async def _edge(_text, _voice):
+        raise AssertionError("Edge fallback should not be used when TTS is disabled")
+
+    monkeypatch.setattr(service, "_generate_edge", _edge)
+
+    with pytest.raises(TTSProviderUnavailable, match="TTS provider is disabled"):
         await service.generate_audio("hello")
 
 

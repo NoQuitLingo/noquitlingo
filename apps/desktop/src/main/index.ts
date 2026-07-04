@@ -9,16 +9,15 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import {
   appendFile as appendFileAsync,
   mkdir as mkdirAsync,
   rename as renameAsync,
   rm as rmAsync,
   stat as statAsync,
-  writeFile as writeFileAsync,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   IPC_CHANNELS,
@@ -27,6 +26,9 @@ import {
   type RuntimeInfo,
 } from "../shared/ipc";
 import {
+  getDesktopProfileStorePath,
+  getDesktopLocalBackendDatabasePath,
+  getDesktopLocalDictionaryArtifactsPath,
   getDesktopLogBackupPath,
   getDesktopLogDir,
   getDesktopLogPath,
@@ -58,7 +60,17 @@ import {
   type StartupIssue,
 } from "./managedBackend";
 import { buildManagedBackendContentEnv } from "./managedBackendEnv";
+import { buildManagedDictionaryEnv } from "./managedDictionaryEnv";
 import { createManagedDictionaryServiceController } from "./managedDictionaryService";
+import {
+  normalizeDictionaryArtifactDirFromSettings,
+  readDesktopSettingsSnapshotFromPath,
+  writeDesktopSettingsSnapshotToPath,
+} from "./desktopSettings";
+import {
+  createDesktopProfileStore,
+  type DesktopProfileStore,
+} from "./desktopProfileStore";
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
@@ -68,6 +80,7 @@ let smokeExitScheduled = false;
 let isQuitting = false;
 let logWriteChain: Promise<void> = Promise.resolve();
 let logWriteCount = 0;
+let desktopProfileStore: DesktopProfileStore | null = null;
 
 const LOG_ROTATION_MAX_BYTES = 5 * 1024 * 1024;
 const LOG_ROTATION_CHECK_INTERVAL = 200;
@@ -75,6 +88,15 @@ const DIAGNOSTICS_SAFE_IPC_CHANNELS = new Set<string>([
   IPC_CHANNELS.openLogDir,
   IPC_CHANNELS.retryLoad,
 ]);
+const userDataDirOverride = process.env.LUMORALINGO_DESKTOP_USER_DATA_DIR?.trim();
+if (userDataDirOverride) {
+  app.setPath("userData", userDataDirOverride);
+  app.setPath("sessionData", join(userDataDirOverride, "session"));
+}
+if (parseBool(process.env.LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION)) {
+  app.disableHardwareAcceleration();
+  app.commandLine.appendSwitch("disable-gpu");
+}
 
 const desktopAutoUpdater = createDesktopAutoUpdater({
   isPackaged: app.isPackaged,
@@ -152,35 +174,44 @@ function resolveMainWindowIconPath(): string | undefined {
   return undefined;
 }
 
-function readDesktopSettingsSnapshot(): Record<string, unknown> | null {
-  try {
-    const settingsPath = getDesktopSettingsPath();
-    if (!existsSync(settingsPath)) {
-      return null;
-    }
+function readDesktopSettingsSnapshot() {
+  return readDesktopSettingsSnapshotFromPath(
+    getDesktopSettingsPath(),
+    logDesktop,
+  );
+}
 
-    const raw = readFileSync(settingsPath, "utf8");
-    const parsed = JSON.parse(raw);
-    if (!isRecord(parsed)) {
-      return null;
-    }
-    return parsed;
-  } catch (error) {
-    logDesktop(
-      `Failed to read desktop settings snapshot: ${error instanceof Error ? error.message : String(error)}`,
-    );
-    return null;
+function getDesktopProfileStore(): DesktopProfileStore {
+  if (!desktopProfileStore) {
+    desktopProfileStore = createDesktopProfileStore({
+      databasePath: getDesktopProfileStorePath(),
+      logDesktop,
+    });
   }
+  return desktopProfileStore;
 }
 
 function getManagedBackendEnv(): NodeJS.ProcessEnv {
   const snapshot = readDesktopSettingsSnapshot();
   const contentDownloadDir = normalizeContentDownloadDirFromSettings(snapshot);
+  const localBackendDatabasePath = getDesktopLocalBackendDatabasePath();
+  if (snapshot.desktopRuntimeMode === "local-only") {
+    mkdirSync(dirname(localBackendDatabasePath), { recursive: true });
+  }
   const env = buildManagedBackendContentEnv(
     process.env,
     contentDownloadDir,
     resolveBundledComicArchiveToolPath(),
+    {
+      desktopRuntimeMode: snapshot.desktopRuntimeMode,
+      localDatabasePath: localBackendDatabasePath,
+      providerSettings: snapshot.providerSettings,
+    },
   );
+  if (snapshot.desktopRuntimeMode === "local-only") {
+    const profile = getDesktopProfileStore().ensureLocalProfile();
+    env.LUMORALINGO_LOCAL_PROFILE_ID = profile.localProfileId;
+  }
   env.DICTIONARY_QUERY_MODE = "remote";
   env.DICTIONARY_SERVICE_MANAGED = "false";
   env.DICTIONARY_SERVICE_BASE_URL =
@@ -209,10 +240,18 @@ function resolveBundledComicArchiveToolPath(): string {
 }
 
 function getManagedDictionaryEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
   const snapshot = readDesktopSettingsSnapshot();
   const contentDownloadDir = normalizeContentDownloadDirFromSettings(snapshot);
+  const configuredArtifactDir = normalizeDictionaryArtifactDirFromSettings(snapshot);
+  const localOnlyDefaultArtifactDir =
+    snapshot.desktopRuntimeMode === "local-only"
+      ? getDesktopLocalDictionaryArtifactsPath()
+      : "";
+  const dictionaryArtifactDir =
+    configuredArtifactDir || localOnlyDefaultArtifactDir;
   const allowedRoots = new Set<string>();
+  let localImportOutputRoot = "";
+  let localImportWorkDir = "";
 
   for (const name of ["downloads", "documents", "desktop", "temp"] as const) {
     try {
@@ -229,18 +268,11 @@ function getManagedDictionaryEnv(): NodeJS.ProcessEnv {
     const userDataRoot = app.getPath("userData");
     if (userDataRoot) {
       allowedRoots.add(userDataRoot);
-      if (!env.DICTIONARY_LOCAL_IMPORT_OUTPUT_ROOT) {
-        env.DICTIONARY_LOCAL_IMPORT_OUTPUT_ROOT = join(
-          userDataRoot,
-          "dictionary-local-import-artifacts",
-        );
-      }
-      if (!env.DICTIONARY_LOCAL_IMPORT_WORK_DIR) {
-        env.DICTIONARY_LOCAL_IMPORT_WORK_DIR = join(
-          userDataRoot,
-          "dictionary-local-imports",
-        );
-      }
+      localImportOutputRoot = join(
+        userDataRoot,
+        "dictionary-local-import-artifacts",
+      );
+      localImportWorkDir = join(userDataRoot, "dictionary-local-imports");
     }
   } catch {
     // Ignore unavailable userData roots.
@@ -250,15 +282,13 @@ function getManagedDictionaryEnv(): NodeJS.ProcessEnv {
     allowedRoots.add(contentDownloadDir);
   }
 
-  if (!env.DICTIONARY_LOCAL_IMPORT_ENABLED) {
-    env.DICTIONARY_LOCAL_IMPORT_ENABLED = "true";
-  }
-  if (!env.DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS && allowedRoots.size > 0) {
-    env.DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS =
-      Array.from(allowedRoots).join(",");
-  }
-
-  return env;
+  return buildManagedDictionaryEnv(process.env, {
+    dictionaryArtifactDir,
+    localImportOutputRoot,
+    localImportWorkDir,
+    localImportAllowedRoots: Array.from(allowedRoots),
+    enableLocalImport: true,
+  });
 }
 
 function parseBool(value: string | undefined): boolean {
@@ -613,24 +643,60 @@ async function applyManagedBackendSettingsChange(
 ): Promise<void> {
   const previousDir = normalizeContentDownloadDirFromSettings(previousSettings);
   const nextDir = normalizeContentDownloadDirFromSettings(nextSettings);
-  if (previousDir === nextDir) {
+  const previousDictionaryArtifactDir =
+    normalizeDictionaryArtifactDirFromSettings(previousSettings);
+  const nextDictionaryArtifactDir =
+    normalizeDictionaryArtifactDirFromSettings(nextSettings);
+  const previousRuntimeMode =
+    typeof previousSettings?.desktopRuntimeMode === "string"
+      ? previousSettings.desktopRuntimeMode
+      : "";
+  const nextRuntimeMode =
+    typeof nextSettings.desktopRuntimeMode === "string"
+      ? nextSettings.desktopRuntimeMode
+      : "";
+  const backendEnvironmentChanged =
+    previousDir !== nextDir || previousRuntimeMode !== nextRuntimeMode;
+  const dictionaryEnvironmentChanged =
+    previousDictionaryArtifactDir !== nextDictionaryArtifactDir ||
+    previousRuntimeMode !== nextRuntimeMode;
+
+  if (!backendEnvironmentChanged && !dictionaryEnvironmentChanged) {
     return;
   }
 
-  const mode = managedBackendController.getBackendMode();
-  if (mode === "off" || mode === "external") {
-    return;
+  if (dictionaryEnvironmentChanged) {
+    const dictionaryMode = managedDictionaryServiceController.getDictionaryMode();
+    if (dictionaryMode !== "off" && dictionaryMode !== "external") {
+      logDesktop(
+        `Desktop dictionary settings changed. Reloading managed dictionary service (${dictionaryMode}) to apply updated artifact environment.`,
+      );
+      await managedDictionaryServiceController.stop();
+      const startupIssue = await managedDictionaryServiceController.startIfNeeded();
+      if (startupIssue) {
+        logDesktop(
+          `Managed dictionary restart after settings update failed: ${startupIssue.title} - ${startupIssue.message}`,
+        );
+      }
+    }
   }
 
-  logDesktop(
-    `Content settings changed. Reloading managed backend (${mode}) to apply updated content directories.`,
-  );
-  await managedBackendController.stop();
-  const startupIssue = await managedBackendController.startIfNeeded();
-  if (startupIssue) {
+  if (backendEnvironmentChanged) {
+    const mode = managedBackendController.getBackendMode();
+    if (mode === "off" || mode === "external") {
+      return;
+    }
+
     logDesktop(
-      `Managed backend restart after settings update failed: ${startupIssue.title} - ${startupIssue.message}`,
+      `Desktop runtime settings changed. Reloading managed backend (${mode}) to apply updated runtime/database/content environment.`,
     );
+    await managedBackendController.stop();
+    const startupIssue = await managedBackendController.startIfNeeded();
+    if (startupIssue) {
+      logDesktop(
+        `Managed backend restart after settings update failed: ${startupIssue.title} - ${startupIssue.message}`,
+      );
+    }
   }
 }
 
@@ -759,15 +825,24 @@ function applyPermissionSecurity(win: BrowserWindow): void {
 }
 
 function getRuntimeInfo(): RuntimeInfo {
+  const snapshot = readDesktopSettingsSnapshot();
   const backendBaseUrl = getEffectiveBackendBaseUrl();
   const dictionaryBaseUrl =
     managedDictionaryServiceController.getDictionaryBaseUrl();
+  const configuredContentRoot = normalizeContentDownloadDirFromSettings(snapshot);
+  const inheritedContentRoot =
+    typeof process.env.CONTENT_ROOT === "string" ? process.env.CONTENT_ROOT.trim() : "";
   return {
     platform: process.platform,
     appVersion: app.getVersion(),
+    desktopRuntimeMode: snapshot.desktopRuntimeMode,
+    cloudSyncEnabled: snapshot.cloudSyncEnabled,
+    localMergeRequired: snapshot.localMergeRequired,
+    recoveryFallback: false,
     backendMode: managedBackendController.getBackendMode(),
     backendBaseUrl,
     backendIsLocal: isLoopbackHttpUrl(backendBaseUrl),
+    contentRoot: configuredContentRoot || inheritedContentRoot || undefined,
     dictionaryMode: managedDictionaryServiceController.getDictionaryMode(),
     dictionaryBaseUrl,
     dictionaryIsLocal: isLoopbackHttpUrl(dictionaryBaseUrl),
@@ -1108,6 +1183,53 @@ ipcMain.handle(IPC_CHANNELS.getRuntimeInfo, (event) => {
   return getRuntimeInfo();
 });
 
+ipcMain.handle(IPC_CHANNELS.profileStoreGetStatus, (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.profileStoreGetStatus);
+  try {
+    return getDesktopProfileStore().getStatus();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logDesktop(`Desktop local store unavailable: ${message}`);
+    return {
+      available: false,
+      databasePath: getDesktopProfileStorePath(),
+      schemaVersion: 1,
+      profileCount: 0,
+      pendingSyncCount: 0,
+      lastError: message,
+    };
+  }
+});
+
+ipcMain.handle(IPC_CHANNELS.localProfileGet, (event) => {
+  assertTrustedIpcSender(event, IPC_CHANNELS.localProfileGet);
+  try {
+    return getDesktopProfileStore().getLocalProfile();
+  } catch (error) {
+    logDesktop(
+      `Failed to read local profile: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    return null;
+  }
+});
+
+ipcMain.handle(
+  IPC_CHANNELS.localProfileEnsure,
+  (event, request: unknown) => {
+    assertTrustedIpcSender(event, IPC_CHANNELS.localProfileEnsure);
+    try {
+      return getDesktopProfileStore().ensureLocalProfile(
+        isRecord(request) ? request : {},
+      );
+    } catch (error) {
+      logDesktop(
+        `Failed to ensure local profile: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  },
+);
+
 ipcMain.handle(IPC_CHANNELS.upsertTask, (_event, rawTask: unknown) => {
   assertTrustedIpcSender(_event, IPC_CHANNELS.upsertTask);
   const updated = desktopTaskStore.upsert(rawTask);
@@ -1155,13 +1277,11 @@ ipcMain.handle(
     try {
       const previousSettings = readDesktopSettingsSnapshot();
       const settingsPath = getDesktopSettingsPath();
-      await mkdirAsync(app.getPath("userData"), { recursive: true });
-      await writeFileAsync(
+      const nextSettings = await writeDesktopSettingsSnapshotToPath(
         settingsPath,
-        JSON.stringify(rawSettings, null, 2),
-        "utf8",
+        rawSettings,
       );
-      await applyManagedBackendSettingsChange(previousSettings, rawSettings);
+      await applyManagedBackendSettingsChange(previousSettings, nextSettings);
       return true;
     } catch (error) {
       logDesktop(
@@ -1317,7 +1437,10 @@ ipcMain.handle(IPC_CHANNELS.windowClose, (event) => {
   return true;
 });
 
-const lockAcquired = app.requestSingleInstanceLock();
+const allowMultiInstance = parseBool(
+  process.env.LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE,
+);
+const lockAcquired = allowMultiInstance || app.requestSingleInstanceLock();
 
 if (!lockAcquired) {
   app.quit();
@@ -1406,6 +1529,8 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   isQuitting = true;
+  desktopProfileStore?.close();
+  desktopProfileStore = null;
   void managedBackendController.stop();
   void managedDictionaryServiceController.stop();
 });

@@ -1,0 +1,75 @@
+import "@testing-library/jest-dom/vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import PodcastChannelDiscovery from "./PodcastChannelDiscovery";
+
+const setOnline = (online: boolean) => {
+  Object.defineProperty(window.navigator, "onLine", {
+    configurable: true,
+    value: online,
+  });
+};
+
+const createApi = () => ({
+  getCategories: vi.fn().mockResolvedValue([]),
+  getTrendingPodcasts: vi.fn().mockResolvedValue([]),
+  searchPodcasts: vi.fn().mockResolvedValue([
+    {
+      itunes_id: 1,
+      title: "Science English",
+      author: "Lumora",
+      episode_count: 12,
+      rss_url: "https://example.test/feed.xml",
+    },
+  ]),
+  subscribeToPodcast: vi.fn().mockResolvedValue({}),
+});
+
+describe("PodcastChannelDiscovery network behavior", () => {
+  afterEach(() => {
+    setOnline(true);
+    vi.clearAllMocks();
+  });
+
+  it("keeps Local-Only discovery on the page but skips network requests while offline", async () => {
+    setOnline(false);
+    const api = createApi();
+    const onNotify = vi.fn();
+
+    render(<PodcastChannelDiscovery api={api} onNotify={onNotify} />);
+
+    expect(
+      await screen.findByText(
+        "Podcast discovery needs a network connection. Your local podcast library is still available.",
+      ),
+    ).toBeInTheDocument();
+    expect(api.getCategories).not.toHaveBeenCalled();
+    expect(api.getTrendingPodcasts).not.toHaveBeenCalled();
+    expect(onNotify).toHaveBeenCalledWith(
+      expect.stringContaining("Podcast discovery needs a network connection"),
+      "info",
+    );
+  });
+
+  it("uses the discovery API when the device is online", async () => {
+    setOnline(true);
+    const api = createApi();
+
+    render(<PodcastChannelDiscovery api={api} />);
+
+    await waitFor(() => expect(api.getTrendingPodcasts).toHaveBeenCalled());
+
+    fireEvent.change(screen.getByPlaceholderText("Search podcasts..."), {
+      target: { value: "science" },
+    });
+    fireEvent.submit(screen.getByPlaceholderText("Search podcasts...").closest("form")!);
+
+    await waitFor(() =>
+      expect(api.searchPodcasts).toHaveBeenCalledWith("science", {
+        category: undefined,
+      }),
+    );
+    expect(await screen.findByText("Science English")).toBeInTheDocument();
+  });
+});

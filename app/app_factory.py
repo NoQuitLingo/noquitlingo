@@ -116,6 +116,40 @@ async def _check_startup_database_ready() -> bool:
     return True
 
 
+async def _ensure_startup_local_schema() -> bool:
+    if not settings.DESKTOP_LOCAL_SCHEMA_AUTO_CREATE:
+        return True
+
+    from app.db.local_schema import (
+        ensure_local_sqlite_schema,
+        is_desktop_local_sqlite_database,
+    )
+
+    if not is_desktop_local_sqlite_database(
+        database_url=settings.DATABASE_URL,
+        local_database_path=settings.LUMORALINGO_LOCAL_DATABASE_PATH,
+    ):
+        return True
+
+    try:
+        from app.core.db import engine
+
+        await ensure_local_sqlite_schema(
+            engine,
+            schema_marker=settings.DESKTOP_LOCAL_SCHEMA_MARKER,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Desktop local SQLite schema initialization failed for %s. "
+            "DB-backed startup tasks are disabled for this process. Error: %s",
+            _database_target_label(),
+            _format_startup_exception(exc),
+        )
+        return False
+
+    return True
+
+
 async def _run_cache_sweep_once() -> dict[str, int]:
     global cache_service, sweep_in_memory_caches
 
@@ -160,6 +194,8 @@ async def lifespan(app: FastAPI):
     background_tasks.append(("dictionary_loader", dictionary_load_task))
 
     database_ready = await _check_startup_database_ready()
+    if database_ready:
+        database_ready = await _ensure_startup_local_schema()
     app.state.database_ready = database_ready
 
     if settings.AUI_ENABLED:

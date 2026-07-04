@@ -58,6 +58,18 @@ export function getDesktopSettingsPath(): string {
   return join(app.getPath("userData"), "desktop-settings.json");
 }
 
+export function getDesktopProfileStorePath(): string {
+  return join(app.getPath("userData"), "lumoralingo.sqlite");
+}
+
+export function getDesktopLocalBackendDatabasePath(): string {
+  return join(app.getPath("userData"), "local", "lumoralingo.sqlite");
+}
+
+export function getDesktopLocalDictionaryArtifactsPath(): string {
+  return join(app.getPath("userData"), "local", "dictionary-artifacts");
+}
+
 export function getDesktopTasksPath(): string {
   return join(app.getPath("userData"), "desktop-tasks.json");
 }

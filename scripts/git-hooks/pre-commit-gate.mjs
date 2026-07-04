@@ -57,6 +57,14 @@ function isWebSourceFile(filePath) {
   return filePath.startsWith("apps/web/");
 }
 
+function isLocalOnlyNetworkContractSourceFile(filePath) {
+  return (
+    filePath.startsWith("apps/web/") ||
+    filePath.startsWith("packages/shared/src/") ||
+    filePath === "packages/shared/package.json"
+  );
+}
+
 function isMobileScopeFile(filePath) {
   return (
     isRootJsConfig(filePath) ||
@@ -202,6 +210,16 @@ export function planPreCommitCommands(files) {
         "web:lint-asset-url",
         ["pnpm", "--filter", "@lumoralingo/web", "run", "lint:asset-url"],
         ["web"],
+      ),
+    );
+  }
+
+  if (stagedFiles.some(isLocalOnlyNetworkContractSourceFile)) {
+    add(
+      command(
+        "web:lint-local-network",
+        ["pnpm", "--filter", "@lumoralingo/web", "run", "lint:local-network"],
+        ["web", "shared"],
       ),
     );
   }

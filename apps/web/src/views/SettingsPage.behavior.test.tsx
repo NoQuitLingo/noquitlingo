@@ -45,6 +45,11 @@ const settingsMocks = vi.hoisted(() => ({
   pickDesktopDirectory: vi.fn(),
   openDesktopLogDirectory: vi.fn(),
   exportDesktopDiagnosticsBundle: vi.fn(),
+  saveBlobWithDesktopDialog: vi.fn(),
+  getDesktopLocalBackupPayloadFromApi: vi.fn(),
+  getDesktopLocalRuntimeFromApi: vi.fn(),
+  loadDesktopSettingsSnapshot: vi.fn(),
+  saveDesktopSettingsSnapshot: vi.fn(),
   dictionaryListSources: vi.fn(),
   dictionaryGetLocalImportCapabilities: vi.fn(),
   dictionaryPlanLocalImport: vi.fn(),
@@ -115,11 +120,20 @@ vi.mock("../utils/desktopBridge", () => ({
   exportDesktopDiagnosticsBundle: settingsMocks.exportDesktopDiagnosticsBundle,
   getDesktopRuntimeInfo: settingsMocks.getDesktopRuntimeInfo,
   getDesktopSystemPath: settingsMocks.getDesktopSystemPath,
+  loadDesktopSettingsSnapshot: settingsMocks.loadDesktopSettingsSnapshot,
   pickDesktopDirectory: settingsMocks.pickDesktopDirectory,
   openDesktopLogDirectory: settingsMocks.openDesktopLogDirectory,
+  saveBlobWithDesktopDialog: settingsMocks.saveBlobWithDesktopDialog,
+  saveDesktopSettingsSnapshot: settingsMocks.saveDesktopSettingsSnapshot,
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("../api/desktopLocalBackup", () => ({
+  getDesktopLocalBackupPayloadFromApi:
+    settingsMocks.getDesktopLocalBackupPayloadFromApi,
+  getDesktopLocalRuntimeFromApi: settingsMocks.getDesktopLocalRuntimeFromApi,
+}));
+
+vi.mock("../api/dictionary", () => ({
   dictionaryApi: {
     listSources: settingsMocks.dictionaryListSources,
     getLocalImportCapabilities:
@@ -191,6 +205,44 @@ function createDictionaryImportCapabilities(
   };
 }
 
+function createLocalBackupPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    format: "lumoralingo.desktop-local-backup.v1",
+    generatedAt: "2026-07-02T00:00:00.000Z",
+    schemaVersion: 1,
+    includesMediaBodies: false,
+    mediaPolicy: {
+      defaultExportExcludesMediaBodies: true,
+      mediaArchiveIsSeparateExplicitAction: true,
+    },
+    localProfile: {
+      localProfileId: "profile-1",
+      deviceId: "device-1",
+      displayName: "Offline User",
+      cloudAccountId: null,
+      bindingState: "local_only",
+      createdAt: "2026-07-02T00:00:00.000Z",
+      updatedAt: "2026-07-02T00:00:00.000Z",
+    },
+    mergePreview: {
+      canMerge: { count: 3, bytes: 4096 },
+      metadataOnly: { count: 1, bytes: 1024 },
+      localOnly: { count: 2, bytes: 2048 },
+      optionalUpload: { count: 0, bytes: 0 },
+      pendingMutationCount: 2,
+      conflictCount: 1,
+    },
+    excludedMedia: {
+      resourceCount: 2,
+      bytes: 2048,
+      reason: "Media bodies are excluded.",
+    },
+    counts: { resources: 2, sync: 2 },
+    data: {},
+    ...overrides,
+  };
+}
+
 describe("SettingsPage Storybook opener", () => {
   afterEach(() => {
     vi.useRealTimers();
@@ -228,6 +280,11 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.pickDesktopDirectory.mockReset();
     settingsMocks.openDesktopLogDirectory.mockReset();
     settingsMocks.exportDesktopDiagnosticsBundle.mockReset();
+    settingsMocks.saveBlobWithDesktopDialog.mockReset();
+    settingsMocks.getDesktopLocalBackupPayloadFromApi.mockReset();
+    settingsMocks.getDesktopLocalRuntimeFromApi.mockReset();
+    settingsMocks.loadDesktopSettingsSnapshot.mockReset();
+    settingsMocks.saveDesktopSettingsSnapshot.mockReset();
     settingsMocks.dictionaryListSources.mockReset();
     settingsMocks.dictionaryGetLocalImportCapabilities.mockReset();
     settingsMocks.dictionaryPlanLocalImport.mockReset();
@@ -240,6 +297,13 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.getActiveWordbookWords.mockResolvedValue({ words: [] });
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue(null);
     settingsMocks.getDesktopSystemPath.mockResolvedValue("");
+    settingsMocks.saveBlobWithDesktopDialog.mockResolvedValue(false);
+    settingsMocks.getDesktopLocalBackupPayloadFromApi.mockResolvedValue(null);
+    settingsMocks.getDesktopLocalRuntimeFromApi.mockRejectedValue(
+      new Error("runtime unavailable"),
+    );
+    settingsMocks.loadDesktopSettingsSnapshot.mockResolvedValue(null);
+    settingsMocks.saveDesktopSettingsSnapshot.mockResolvedValue(true);
     settingsMocks.dictionaryListSources.mockResolvedValue({ items: [] });
     settingsMocks.dictionaryGetLocalImportCapabilities.mockResolvedValue(
       createDictionaryImportCapabilities(),
@@ -323,6 +387,198 @@ describe("SettingsPage Storybook opener", () => {
     const system = sectionNamed("System");
     expect(system.getByText("App Version")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Desktop Runtime" })).not.toBeInTheDocument();
+  });
+
+  it("shows the backend runtime content root without persisting Downloads fallback", async () => {
+    settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+      platform: "win32",
+      appVersion: "1.2.3",
+      desktopRuntimeMode: "local-only",
+      backendMode: "external",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      contentRoot: "C:\\from-electron\\content",
+      dictionaryMode: "sidecar",
+      dictionaryBaseUrl: "http://127.0.0.1:8001",
+      dictionaryIsLocal: true,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "C:/logs",
+    });
+    settingsMocks.getDesktopSystemPath.mockResolvedValue("C:\\Users\\Ada\\Downloads");
+    settingsMocks.getDesktopLocalRuntimeFromApi.mockResolvedValue({
+      content_root: "C:\\tmp\\lumora-local\\content",
+    });
+
+    renderSettingsPage();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Current path: C:\\tmp\\lumora-local\\content/),
+      ).toBeInTheDocument();
+    });
+    await waitFor(() => {
+      expect(settingsMocks.getDesktopSystemPath).toHaveBeenCalledWith("downloads");
+    });
+    expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
+      "desktopContentDownloadDir",
+      "C:\\Users\\Ada\\Downloads",
+    );
+  });
+
+  it("exports a Desktop Local-Only backup without media bodies", async () => {
+    const user = userEvent.setup();
+    settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+      platform: "win32",
+      appVersion: "1.2.3",
+      desktopRuntimeMode: "local-only",
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      dictionaryMode: "sidecar",
+      dictionaryBaseUrl: "http://127.0.0.1:8001",
+      dictionaryIsLocal: true,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "C:/logs",
+    });
+    settingsMocks.getDesktopLocalBackupPayloadFromApi.mockResolvedValue(
+      createLocalBackupPayload(),
+    );
+    settingsMocks.saveBlobWithDesktopDialog.mockResolvedValue(true);
+
+    renderSettingsPage();
+
+    expect(await screen.findByText("Local Backup")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Media files are not included in this JSON backup/i),
+    ).toBeInTheDocument();
+    expect(await screen.findByText("Pending changes")).toBeInTheDocument();
+    expect(screen.getByText("Conflicts")).toBeInTheDocument();
+    expect(screen.getByText(/2 files \/ 2\.0 KB/i)).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("button", { name: /Export Local Backup/i }),
+    );
+
+    await waitFor(() => {
+      expect(settingsMocks.saveBlobWithDesktopDialog).toHaveBeenCalledTimes(1);
+    });
+    expect(
+      await screen.findByText(/Local backup exported\. Media files were not included/i),
+    ).toBeInTheDocument();
+  });
+
+  it("saves Desktop Local-Only provider configuration under desktop settings", async () => {
+    const user = userEvent.setup();
+    settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+      platform: "win32",
+      appVersion: "1.2.3",
+      desktopRuntimeMode: "local-only",
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      dictionaryMode: "sidecar",
+      dictionaryBaseUrl: "http://127.0.0.1:8001",
+      dictionaryIsLocal: true,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "C:/logs",
+    });
+    settingsMocks.loadDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "local-only",
+      backendBaseUrl: "",
+      cloudSyncEnabled: false,
+      localMergeRequired: false,
+      providerSettings: {},
+    });
+
+    renderSettingsPage();
+
+    expect(await screen.findByText("Local Providers")).toBeInTheDocument();
+
+    await user.selectOptions(
+      screen.getByLabelText("AI provider mode"),
+      "local",
+    );
+    const endpointInput = screen.getByLabelText("AI provider endpoint");
+    await user.type(endpointInput, "http://127.0.0.1:11434");
+    fireEvent.blur(endpointInput);
+
+    await waitFor(() => {
+      expect(settingsMocks.saveDesktopSettingsSnapshot).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          providerSettings: expect.objectContaining({
+            ai: expect.objectContaining({
+              mode: "local",
+              endpointUrl: "http://127.0.0.1:11434",
+              configured: true,
+            }),
+          }),
+        }),
+      );
+    });
+    expect(
+      await screen.findByText("Local provider settings saved."),
+    ).toBeInTheDocument();
+  });
+
+  it("saves a Desktop local dictionary runtime artifact directory", async () => {
+    const user = userEvent.setup();
+    settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+      platform: "win32",
+      appVersion: "1.2.3",
+      desktopRuntimeMode: "local-only",
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      dictionaryMode: "sidecar",
+      dictionaryBaseUrl: "http://127.0.0.1:8011",
+      dictionaryIsLocal: true,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "C:/logs",
+    });
+    settingsMocks.loadDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "local-only",
+      backendBaseUrl: "",
+      cloudSyncEnabled: false,
+      localMergeRequired: false,
+      dictionaryArtifactDir: "C:\\Old\\Artifacts",
+      providerSettings: {
+        ai: {
+          mode: "local",
+          provider: "ollama",
+          endpointUrl: "http://127.0.0.1:11434",
+          configured: true,
+        },
+      },
+    });
+    settingsMocks.pickDesktopDirectory.mockResolvedValue("C:\\Dicts\\runtime");
+
+    renderSettingsPage();
+
+    const title = await screen.findByText("Runtime Artifact Directory");
+    const row = title.closest(".pt-4");
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByText("C:\\Old\\Artifacts")).toBeInTheDocument();
+
+    await user.click(
+      within(row as HTMLElement).getByRole("button", { name: /choose/i }),
+    );
+
+    await waitFor(() => {
+      expect(settingsMocks.saveDesktopSettingsSnapshot).toHaveBeenCalledWith(
+        expect.objectContaining({
+          dictionaryArtifactDir: "C:\\Dicts\\runtime",
+          providerSettings: expect.objectContaining({
+            ai: expect.objectContaining({ provider: "ollama" }),
+          }),
+        }),
+      );
+    });
+    expect(settingsMocks.pickDesktopDirectory).toHaveBeenCalledWith(
+      "Choose dictionary runtime artifact folder",
+    );
+    expect(
+      await screen.findByText(/Dictionary artifact directory saved/i),
+    ).toBeInTheDocument();
   });
 
   it("uses a native-style category index on mobile web", async () => {

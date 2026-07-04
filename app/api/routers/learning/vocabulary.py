@@ -1,18 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, desc
-from typing import Any, Dict, List, Literal, Optional, Set
+from typing import List, Literal, Optional, Set
 from datetime import timedelta
 import hashlib
 
 from app.core.db import get_db
 from app.core.datetime_utils import utc_now
-from app.models.orm import (
-    VocabLearningLog,
-    ReviewItem,
-    WordProficiency,
-    User,
-)
+from app.models.orm import VocabLearningLog, ReviewItem, WordProficiency
 from app.services.learning.vocabulary_service import (
     fetch_word_contexts,
     fetch_word_usages,
@@ -26,12 +21,15 @@ from app.models.learning.vocabulary_schemas import (
     VocabularyLogItem,
     VocabularyLogRequest,
 )
-from app.api.deps.auth import get_current_user
+from app.api.deps.auth import get_current_user_id
 from app.services.core.cache_invalidation import (
     invalidate_lookup_log_write,
     invalidate_vocab_review_content,
 )
 from app.services.core.cache_service import cache_service
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
+)
 
 router = APIRouter(prefix="/api/vocabulary", tags=["vocabulary"])
 
@@ -47,7 +45,7 @@ def _hash_token(value: Optional[str]) -> str:
 async def log_vocabulary_lookup(
     payload: VocabularyLogRequest,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Log a vocabulary lookup event.
@@ -61,7 +59,7 @@ async def log_vocabulary_lookup(
     cutoff_time = utc_now() - timedelta(seconds=60)
 
     existing_stmt = select(VocabLearningLog).where(
-        VocabLearningLog.user_id == current_user.user_id_str,
+        VocabLearningLog.user_id == user_id,
         VocabLearningLog.word == normalized_word,
         VocabLearningLog.context_sentence
         == normalized_sentence,  # Check exact sentence, not source_id
@@ -75,7 +73,7 @@ async def log_vocabulary_lookup(
         return {"status": "duplicate_skipped", "id": existing_log.id}
 
     log_entry = VocabLearningLog(
-        user_id=current_user.user_id_str,
+        user_id=user_id,
         word=normalized_word,
         source_type=payload.source_type,
         source_id=payload.source_id,
@@ -85,20 +83,37 @@ async def log_vocabulary_lookup(
     db.add(log_entry)
     await db.commit()
 
-    await invalidate_lookup_log_write(current_user.user_id_str)
+    await invalidate_lookup_log_write(user_id)
 
-    return {"status": "logged", "id": log_entry.id}
+    response = {"status": "logged", "id": log_entry.id}
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="append_only_event",
+        domain="learning",
+        entity_type="vocabulary_lookup_log",
+        entity_id=str(log_entry.id),
+        operation="log",
+        payload={
+            **response,
+            "word": normalized_word,
+            "source_type": payload.source_type,
+            "source_id": payload.source_id,
+            "context_sentence": normalized_sentence,
+        },
+    )
+    return response
 
 
 @router.delete("/logs/{log_id}", response_model=VocabularyDeleteResponse)
 async def delete_lookup_log(
     log_id: int,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    user_id: str = Depends(get_current_user_id),
 ):
     stmt = select(VocabLearningLog).where(
         VocabLearningLog.id == log_id,
-        VocabLearningLog.user_id == current_user.user_id_str,
+        VocabLearningLog.user_id == user_id,
     )
     result = await db.execute(stmt)
     log_entry = result.scalar_one_or_none()
@@ -114,7 +129,7 @@ async def delete_lookup_log(
 
     if normalized_word and normalized_sentence and source_id:
         review_stmt = select(ReviewItem).where(
-            ReviewItem.user_id == current_user.user_id_str,
+            ReviewItem.user_id == user_id,
             ReviewItem.source_id == source_id,
             ReviewItem.sentence_text == normalized_sentence,
         )
@@ -140,14 +155,30 @@ async def delete_lookup_log(
     await db.delete(log_entry)
     await db.commit()
 
-    await invalidate_vocab_review_content(current_user.user_id_str)
+    await invalidate_vocab_review_content(user_id)
 
-    return VocabularyDeleteResponse(
+    response = VocabularyDeleteResponse(
         status="deleted",
         deleted_log_id=log_id,
         review_item_updated=review_item_updated,
         review_item_deleted=review_item_deleted,
     )
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="versioned_user_authored_record",
+        domain="learning",
+        entity_type="vocabulary_lookup_log",
+        entity_id=str(log_id),
+        operation="delete",
+        payload={
+            **response.model_dump(mode="json"),
+            "word": normalized_word,
+            "source_id": source_id,
+            "context_sentence": normalized_sentence,
+        },
+    )
+    return response
 
 
 @router.get("/logs", response_model=List[VocabularyLogItem])
@@ -156,12 +187,12 @@ async def get_lookup_logs(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    user_id: str = Depends(get_current_user_id),
 ):
     offset_value = int(getattr(offset, "default", offset))
     stmt = (
         select(VocabLearningLog)
-        .where(VocabLearningLog.user_id == current_user.user_id_str)
+        .where(VocabLearningLog.user_id == user_id)
         .order_by(desc(VocabLearningLog.created_at), desc(VocabLearningLog.id))
         .offset(offset_value)
         .limit(limit)
@@ -179,7 +210,7 @@ async def get_lookup_logs(
     }
     if lookup_words:
         mastered_stmt = select(WordProficiency.word).where(
-            WordProficiency.user_id == current_user.user_id_str,
+            WordProficiency.user_id == user_id,
             WordProficiency.status == "mastered",
             WordProficiency.word.in_(lookup_words),
         )
@@ -209,7 +240,7 @@ async def get_word_contexts(
     word: str,
     limit: int = 50,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Lookup history for a specific item.
@@ -217,7 +248,7 @@ async def get_word_contexts(
     """
     return await fetch_word_contexts(
         db=db,
-        user_id=current_user.user_id_str,
+        user_id=user_id,
         word=word,
         limit=limit,
     )
@@ -232,17 +263,17 @@ async def get_word_usages(
     source_id: Optional[str] = Query(default=None),
     scope: Literal["all", "current_book"] = Query(default="all"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    user_id: str = Depends(get_current_user_id),
 ):
     """
     Explore other usages for a word/collocation, regardless of prior lookup history.
     """
-    vocab_ver = await cache_service.get_version("vocab", current_user.user_id_str)
+    vocab_ver = await cache_service.get_version("vocab", user_id)
     key = cache_service.namespaced(
         "vocab",
         "usages",
         "u",
-        current_user.user_id_str,
+        user_id,
         "ver",
         str(vocab_ver),
         "w",
@@ -265,7 +296,7 @@ async def get_word_usages(
 
     usages = await fetch_word_usages(
         db=db,
-        user_id=current_user.user_id_str,
+        user_id=user_id,
         word=word,
         limit=limit,
         exclude_sentence=exclude_sentence,
@@ -280,7 +311,7 @@ async def get_word_usages(
 
 @router.get("/difficult-words", response_model=DifficultWordsResponse)
 async def get_difficult_words(
-    db: AsyncSession = Depends(get_db), current_user: User = Depends(get_current_user)
+    db: AsyncSession = Depends(get_db), user_id: str = Depends(get_current_user_id)
 ):
     """
     Compatibility wrapper for legacy clients that expect `{ words: string[] }`.
@@ -289,7 +320,7 @@ async def get_difficult_words(
     """
     unfamiliar = await fetch_unfamiliar_items(
         db=db,
-        user_id=current_user.user_id_str,
+        user_id=user_id,
         limit=100,
         offset=0,
         item_type="all",
@@ -307,11 +338,11 @@ async def get_unfamiliar_items(
     sort: Literal["recent", "count", "difficulty"] = Query(default="recent"),
     q: Optional[str] = Query(default=None, max_length=120),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
+    user_id: str = Depends(get_current_user_id),
 ):
     return await fetch_unfamiliar_items(
         db=db,
-        user_id=current_user.user_id_str,
+        user_id=user_id,
         limit=limit,
         offset=offset,
         item_type=item_type,

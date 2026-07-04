@@ -379,6 +379,11 @@ export default function NavDashboard() {
       })),
     [collectionCounts],
   );
+  const visibleCollections = collections;
+  const visibleCollectionIds = useMemo<CollectionId[]>(
+    () => visibleCollections.map((collection) => collection.id),
+    [visibleCollections],
+  );
 
   const homePreviewSources = useMemo<Record<CollectionId, SourceCard[]>>(() => {
     void sourcePreviewRefreshKey;
@@ -444,7 +449,7 @@ export default function NavDashboard() {
         view,
         activeCollection,
         activeSource: activeSourceCard,
-        collections,
+        collections: visibleCollections,
         continueItems,
         sourcePreviews: learningContextSourcePreviews,
         loading: loading || sourceSummaryLoading,
@@ -453,13 +458,13 @@ export default function NavDashboard() {
     [
       activeCollection,
       activeSourceCard,
-      collections,
       continueItems,
       error,
       learningContextSourcePreviews,
       loading,
       sourceSummaryLoading,
       sourcesError,
+      visibleCollections,
       view,
     ],
   );
@@ -679,7 +684,7 @@ export default function NavDashboard() {
     }
 
     const actions: NavNoHistoryTaskHeroAction[] = [];
-    for (const collectionId of Object.keys(COLLECTION_META) as CollectionId[]) {
+    for (const collectionId of visibleCollectionIds) {
       if ((collectionCounts[collectionId] || 0) <= 0) continue;
       actions.push({
         id: collectionId,
@@ -944,7 +949,7 @@ export default function NavDashboard() {
                   </div>
                 ) : (
                   <div className="space-y-6 sm:space-y-7">
-                    {collections.map((collection) => {
+                    {visibleCollections.map((collection) => {
                       const previews = homePreviewSources[collection.id];
                       const emptyMeta = COLLECTION_EMPTY_META[collection.id];
                       const pullOffset =

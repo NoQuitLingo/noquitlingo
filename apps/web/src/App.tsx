@@ -8,8 +8,13 @@ import {
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
 import { GlobalProvider } from "./context/GlobalContext";
 import { AuthProvider, useAuth } from "./context/AuthContext";
+import {
+  DesktopRuntimeProvider,
+  useDesktopRuntime,
+} from "./context/DesktopRuntimeContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { isAddAccountLoginMode } from "./views/auth/loginRouteMode";
+import DesktopFirstRun from "./components/desktop/DesktopFirstRun";
 
 // Auth Pages
 const LoginPage = lazy(() =>
@@ -210,7 +215,14 @@ function AppRoutes() {
             </ProtectedRoute>
           }
         />
-        <Route path="/mobile-pdf/:itemId" element={<MobilePdfReaderView />} />
+        <Route
+          path="/mobile-pdf/:itemId"
+          element={
+            <ProtectedRoute>
+              <MobilePdfReaderView />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/sentence-study"
           element={
@@ -527,19 +539,75 @@ function RouteLearningContextBridge() {
   return null;
 }
 
-function App() {
+function RuntimeLoadingState() {
   return (
-    <AuthProvider>
+    <div className="min-h-screen flex items-center justify-center bg-surface-canvas">
+      <div className="w-12 h-12 border-4 border-action-primary-bg/30 border-t-action-primary-bg rounded-full animate-spin" />
+    </div>
+  );
+}
+
+function DesktopRuntimeGate({ children }: { children: ReactNode }) {
+  const desktopRuntime = useDesktopRuntime();
+
+  if (desktopRuntime.loading) {
+    return <RuntimeLoadingState />;
+  }
+
+  if (
+    desktopRuntime.isDesktop &&
+    desktopRuntime.desktopRuntimeMode === "unset"
+  ) {
+    return <DesktopFirstRun />;
+  }
+
+  return children;
+}
+
+function RuntimeScopedApp() {
+  const desktopRuntime = useDesktopRuntime();
+  const routeContent = (
+    <>
+      <RouteLearningContextBridge />
+      <AppRoutes />
+    </>
+  );
+
+  if (
+    desktopRuntime.isDesktop &&
+    desktopRuntime.desktopRuntimeMode === "local-only"
+  ) {
+    return (
       <GlobalProvider>
         <PodcastProvider>
-          <BrowserRouter>
-            <RouteLearningContextBridge />
-            <AppRoutes />
-            <PlayerBar />
-          </BrowserRouter>
+          {routeContent}
+          <PlayerBar />
         </PodcastProvider>
       </GlobalProvider>
-    </AuthProvider>
+    );
+  }
+
+  return (
+    <GlobalProvider>
+      <PodcastProvider>
+        {routeContent}
+        <PlayerBar />
+      </PodcastProvider>
+    </GlobalProvider>
+  );
+}
+
+function App() {
+  return (
+    <DesktopRuntimeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <DesktopRuntimeGate>
+            <RuntimeScopedApp />
+          </DesktopRuntimeGate>
+        </BrowserRouter>
+      </AuthProvider>
+    </DesktopRuntimeProvider>
   );
 }
 

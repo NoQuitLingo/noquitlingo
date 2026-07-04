@@ -2,6 +2,7 @@ from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy.dialects import sqlite
 
 from app.services.content.podcast.podcast_favorite_service import PodcastFavoriteService
 
@@ -29,12 +30,15 @@ class _ExecResult:
 
 
 class _FakeDB:
-    def __init__(self, results):
+    def __init__(self, results, dialect_name: str = "postgresql"):
         self._results = list(results)
         self.commits = 0
         self.deleted = []
+        self.statements = []
+        self.bind = SimpleNamespace(dialect=SimpleNamespace(name=dialect_name))
 
     async def execute(self, _stmt):
+        self.statements.append(_stmt)
         return self._results.pop(0)
 
     async def commit(self):
@@ -62,6 +66,25 @@ async def test_set_episode_favorite_is_idempotent():
     assert first is True
     assert second is True
     assert db.commits == 2
+
+
+@pytest.mark.asyncio
+async def test_set_episode_favorite_uses_sqlite_conflict_target_for_sqlite_sessions():
+    service = PodcastFavoriteService()
+    db = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none=9),
+            _ExecResult(),
+        ],
+        dialect_name="sqlite",
+    )
+
+    result = await service.set_episode_favorite(db=db, user_id="u1", episode_id=9)
+
+    assert result is True
+    sql = str(db.statements[1].compile(dialect=sqlite.dialect()))
+    assert "ON CONFLICT (user_id, episode_id)" in sql
+    assert "ON CONSTRAINT" not in sql
 
 
 @pytest.mark.asyncio

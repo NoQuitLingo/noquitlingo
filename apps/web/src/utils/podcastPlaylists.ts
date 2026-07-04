@@ -11,6 +11,10 @@ import {
   renamePodcastPlaylist,
   type PodcastPlaylistResponse,
 } from "../api/podcast";
+import type {
+  LocalPodcastEpisodeLike,
+  LocalPodcastFeedLike,
+} from "./podcastLocalAdapter";
 
 export interface PodcastPlaylistItem {
   episodeId: number;
@@ -139,7 +143,11 @@ export async function renamePlaylist(
 export async function addEpisodeToPlaylist(
   playlistId: string,
   episodeId: number,
+  episode?: LocalPodcastEpisodeLike | null,
+  feed?: LocalPodcastFeedLike | null,
 ): Promise<PodcastPlaylist> {
+  void episode;
+  void feed;
   return fromServerPlaylist(
     await addEpisodeToPodcastPlaylist(playlistId, episodeId),
   );

@@ -40,14 +40,14 @@ import {
   User,
   ListChecks,
 } from "lucide-react";
-import {
-  dictionaryApi,
-  type LocalDictionaryImportCapabilitiesResponse,
-  type LocalDictionaryImportJobResponse,
-  type LocalDictionaryImportPlanResponse,
-  type LocalDictionaryImportPlanSource,
-  type DictionarySourceSummary,
+import type {
+  LocalDictionaryImportCapabilitiesResponse,
+  LocalDictionaryImportJobResponse,
+  LocalDictionaryImportPlanResponse,
+  LocalDictionaryImportPlanSource,
+  DictionarySourceSummary,
 } from "@lumoralingo/api";
+import { dictionaryApi } from "../api/dictionary";
 import {
   areDictionarySourceSelectionsEqual,
   normalizeDictionarySourceSelection,
@@ -68,9 +68,21 @@ import {
   exportDesktopDiagnosticsBundle,
   getDesktopRuntimeInfo,
   getDesktopSystemPath,
+  loadDesktopSettingsSnapshot,
   pickDesktopDirectory,
   openDesktopLogDirectory,
+  saveBlobWithDesktopDialog,
+  saveDesktopSettingsSnapshot,
+  type DesktopLocalBackupPayload,
+  type DesktopProviderConfig,
+  type DesktopProviderDomain,
+  type DesktopProviderMode,
+  type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
+import {
+  getDesktopLocalBackupPayloadFromApi,
+  getDesktopLocalRuntimeFromApi,
+} from "../api/desktopLocalBackup";
 import AppTopNav from "../components/layout/AppTopNav";
 import { AccountMenu } from "../components/layout/AccountMenu";
 import { readAccountRegistry, type AccountProfile } from "../auth/accountProfiles";
@@ -327,9 +339,14 @@ interface WebSettings {
 interface DesktopRuntimeInfo {
   platform: string;
   appVersion: string;
+  desktopRuntimeMode?: "unset" | "cloud" | "local-only" | "self-hosted";
+  cloudSyncEnabled?: boolean;
+  localMergeRequired?: boolean;
+  recoveryFallback?: boolean;
   backendMode: string;
   backendBaseUrl: string;
   backendIsLocal: boolean;
+  contentRoot?: string;
   dictionaryMode: "external" | "managed" | "sidecar" | "off";
   dictionaryBaseUrl: string;
   dictionaryIsLocal: boolean;
@@ -345,6 +362,50 @@ const ACTIVE_DICTIONARY_IMPORT_STATUSES = new Set([
 
 const DICTIONARY_SOURCE_SAVE_DELAY_MS = 800;
 
+const DESKTOP_PROVIDER_ROWS: Array<{
+  domain: DesktopProviderDomain;
+  label: string;
+  description: string;
+  endpointPlaceholder: string;
+}> = [
+  {
+    domain: "ai",
+    label: "AI",
+    description: "LLM explanations, coaching, and generation tasks.",
+    endpointPlaceholder: "http://127.0.0.1:11434",
+  },
+  {
+    domain: "voice",
+    label: "Voice",
+    description: "Speech-to-text, text-to-speech, and voice practice.",
+    endpointPlaceholder: "ws://127.0.0.1:8765",
+  },
+  {
+    domain: "ocr",
+    label: "OCR",
+    description: "Visual reading and image-backed text extraction.",
+    endpointPlaceholder: "http://127.0.0.1:9001",
+  },
+  {
+    domain: "transcription",
+    label: "Transcription",
+    description: "Podcast and audiobook transcript generation.",
+    endpointPlaceholder: "http://127.0.0.1:9000/api/transcribe",
+  },
+  {
+    domain: "realtime_caption",
+    label: "Live Captions",
+    description: "Realtime captioning for supported playback surfaces.",
+    endpointPlaceholder: "ws://127.0.0.1:8001/v1/realtime",
+  },
+];
+
+const DESKTOP_PROVIDER_MODE_OPTIONS: DesktopProviderMode[] = [
+  "disabled",
+  "local",
+  "remote",
+];
+
 const TERMINAL_DICTIONARY_IMPORT_STATUSES = new Set([
   "succeeded",
   "completed_with_errors",
@@ -354,6 +415,64 @@ const TERMINAL_DICTIONARY_IMPORT_STATUSES = new Set([
 
 const isQueryableDictionarySource = (source: DictionarySourceSummary) =>
   source.status === "ready" && source.capabilities.includes("entry");
+
+const formatBackupBytes = (bytes: number) => {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return "0 B";
+  }
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  return `${value >= 10 || unitIndex === 0 ? value.toFixed(0) : value.toFixed(1)} ${units[unitIndex]}`;
+};
+
+const createDefaultDesktopSettingsSnapshot = (
+  desktopInfo: DesktopRuntimeInfo | null,
+): DesktopSettingsSnapshot => ({
+  desktopRuntimeMode: desktopInfo?.desktopRuntimeMode || "unset",
+  backendBaseUrl: desktopInfo?.backendBaseUrl || "",
+  backendOverrideEnabled: false,
+  cloudSyncEnabled: desktopInfo?.cloudSyncEnabled ?? false,
+  localMergeRequired: desktopInfo?.localMergeRequired ?? false,
+  dictionaryArtifactDir: "",
+  providerSettings: {},
+});
+
+const normalizeDesktopProviderConfig = (
+  config: Partial<DesktopProviderConfig> = {},
+): DesktopProviderConfig => {
+  const mode = DESKTOP_PROVIDER_MODE_OPTIONS.includes(
+    config.mode || "disabled",
+  )
+    ? config.mode || "disabled"
+    : "disabled";
+  const provider =
+    typeof config.provider === "string" ? config.provider.trim() : "";
+  const endpointUrl =
+    typeof config.endpointUrl === "string" ? config.endpointUrl.trim() : "";
+  return {
+    mode,
+    provider,
+    endpointUrl,
+    configured: mode !== "disabled" && Boolean(provider || endpointUrl),
+  };
+};
+
+const getDesktopProviderConfig = (
+  snapshot: DesktopSettingsSnapshot | null,
+  domain: DesktopProviderDomain,
+): DesktopProviderConfig =>
+  normalizeDesktopProviderConfig(snapshot?.providerSettings?.[domain]);
+
+const getProviderModeLabel = (mode: DesktopProviderMode) => {
+  if (mode === "local") return "Local endpoint";
+  if (mode === "remote") return "Remote endpoint";
+  return "Disabled";
+};
 
 const getFreeDictionarySourceIds = (
   sources: DictionarySourceSummary[],
@@ -867,8 +986,16 @@ const SettingsPage = () => {
   const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
     null,
   );
+  const [desktopSettingsSnapshot, setDesktopSettingsSnapshot] =
+    useState<DesktopSettingsSnapshot | null>(null);
   const [desktopDownloadsPath, setDesktopDownloadsPath] = useState("");
+  const [backendContentRoot, setBackendContentRoot] = useState("");
   const [desktopActionMessage, setDesktopActionMessage] = useState("");
+  const [providerSettingsSaving, setProviderSettingsSaving] = useState(false);
+  const [localBackupPreview, setLocalBackupPreview] =
+    useState<DesktopLocalBackupPayload | null>(null);
+  const [localBackupLoading, setLocalBackupLoading] = useState(false);
+  const [localBackupExportBusy, setLocalBackupExportBusy] = useState(false);
   const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
   const [wordbookMessage, setWordbookMessage] = useState("");
   const [wordbookBusy, setWordbookBusy] = useState(false);
@@ -990,6 +1117,11 @@ const SettingsPage = () => {
   )
     ? dictionaryImportPlan.validation.issues
     : [];
+  const dictionaryImportPlanWarnings = Array.isArray(
+    dictionaryImportPlan?.validation?.warnings,
+  )
+    ? dictionaryImportPlan.validation.warnings
+    : [];
   const hasBlockingDictionaryImportIssues =
     Number(dictionaryImportPlan?.validation?.issue_count || 0) > 0;
   const activeDictionaryImportJobs = dictionaryImportJobs.filter((job) =>
@@ -1001,13 +1133,22 @@ const SettingsPage = () => {
   const dictionaryImportAvailable =
     dictionaryImportCapabilities?.available === true;
   const isDesktopApp = Boolean(desktopInfo);
+  const desktopLocalOnlyMode =
+    desktopInfo?.desktopRuntimeMode === "local-only";
+  const canUseDesktopLocalBackup = isDesktopApp && desktopLocalOnlyMode;
+  const canConfigureDesktopLocalProviders =
+    isDesktopApp && desktopLocalOnlyMode;
   const desktopBackendIsLocal = desktopInfo?.backendIsLocal === true;
   const desktopDictionaryIsLocal = desktopInfo?.dictionaryIsLocal === true;
-  const canUseDesktopLocalDictionaryImport =
+  const canConfigureDesktopDictionaryArtifacts =
+    isDesktopApp && desktopDictionaryIsLocal;
+  const shouldProbeLocalDictionaryImportService =
+    isDesktopApp && desktopBackendIsLocal && desktopDictionaryIsLocal;
+  const canUseLocalDictionaryImportService =
     dictionaryImportAvailable &&
-    isDesktopApp &&
-    desktopBackendIsLocal &&
-    desktopDictionaryIsLocal;
+    shouldProbeLocalDictionaryImportService;
+  const canUseDesktopLocalDictionaryImport =
+    canUseLocalDictionaryImportService;
   const canUseServerDictionaryImport =
     dictionaryImportAvailable && !canUseDesktopLocalDictionaryImport;
   const canShowDictionaryImportBuilder =
@@ -1021,22 +1162,57 @@ const SettingsPage = () => {
       ? "Server Import And Build"
       : "Custom Dictionaries";
   const dictionaryImportRowDescription = canUseDesktopLocalDictionaryImport
-    ? "Scan local MDX/MDD folders, build dictionary artifacts, and inspect build jobs before enabling queryable sources."
+    ? "Scan local dictionary folders through the Python dictionary service, build normalized runtime artifacts, and inspect build jobs before enabling queryable sources."
     : canUseServerDictionaryImport
       ? "Build dictionaries from source files already available on the configured server-side dictionary roots."
       : "Custom dictionary builds require Desktop local mode or a self-hosted server-side dictionary import setup.";
   const dictionaryImportUnavailableMessage =
     dictionaryImportCapabilities?.message ||
     "Dictionary import capability has not been checked yet.";
+  const desktopDictionaryArtifactDir =
+    typeof desktopSettingsSnapshot?.dictionaryArtifactDir === "string"
+      ? desktopSettingsSnapshot.dictionaryArtifactDir.trim()
+      : "";
   const contentRootDir = settings.desktopContentDownloadDir?.trim() || "";
+  const runtimeContentRoot =
+    backendContentRoot || desktopInfo?.contentRoot?.trim() || "";
   const effectiveContentRoot =
-    contentRootDir || desktopDownloadsPath || "system Downloads folder";
+    runtimeContentRoot ||
+    contentRootDir ||
+    desktopDownloadsPath ||
+    "system Downloads folder";
   const wordbookTopActionBusy = wordbookImportBusy || wordbookRefreshBusy;
   const wordbookDeleteActionBusy = wordbookImportBusy || wordbookDeleteBusy;
   const audiobookLibraryDir =
     effectiveContentRoot === "system Downloads folder"
       ? "<system Downloads>/library/audiobooks"
       : `${effectiveContentRoot.replace(/[\\/]$/, "")}/library/audiobooks`;
+  const localBackupSummaryItems = localBackupPreview
+    ? [
+        {
+          label: "Pending changes",
+          value: localBackupPreview.mergePreview.pendingMutationCount,
+        },
+        {
+          label: "Mergeable metadata",
+          value: localBackupPreview.mergePreview.metadataOnly.count,
+        },
+        {
+          label: "Local-only media",
+          value: localBackupPreview.mergePreview.localOnly.count,
+        },
+        {
+          label: "Conflicts",
+          value: localBackupPreview.mergePreview.conflictCount,
+        },
+        {
+          label: "Media excluded",
+          value: `${localBackupPreview.excludedMedia.resourceCount.toLocaleString()} files / ${formatBackupBytes(
+            localBackupPreview.excludedMedia.bytes,
+          )}`,
+        },
+      ]
+    : [];
 
   const getPreferredDictionarySourceOrder = () =>
     normalizeDictionarySourceSelection(
@@ -1200,6 +1376,12 @@ const SettingsPage = () => {
   const refreshDictionaryImportCapabilities = async () => {
     setDictionaryImportCapabilityLoading(true);
     try {
+      if (shouldProbeLocalDictionaryImportService) {
+        const capabilities = await dictionaryApi.getLocalImportCapabilities();
+        setDictionaryImportCapabilities(capabilities);
+        return capabilities;
+      }
+
       const capabilities = await dictionaryApi.getLocalImportCapabilities();
       setDictionaryImportCapabilities(capabilities);
       return capabilities;
@@ -1373,14 +1555,218 @@ const SettingsPage = () => {
     }
   };
 
+  const refreshDesktopLocalBackupPreview = async (
+    options: { silent?: boolean } = {},
+  ) => {
+    if (!canUseDesktopLocalBackup) {
+      setLocalBackupPreview(null);
+      return;
+    }
+
+    setLocalBackupLoading(true);
+    try {
+      const payload = await getDesktopLocalBackupPayloadFromApi();
+      setLocalBackupPreview(payload);
+    } catch (error) {
+      setLocalBackupPreview(null);
+      if (!options.silent) {
+        setDesktopActionMessage(
+          error instanceof Error
+            ? error.message
+            : "Failed to refresh local backup preview.",
+        );
+      }
+    } finally {
+      setLocalBackupLoading(false);
+    }
+  };
+
+  const handleExportDesktopLocalBackup = async () => {
+    if (!canUseDesktopLocalBackup) {
+      setDesktopActionMessage(
+        "Local backup export is only available in Desktop Local-Only mode.",
+      );
+      return;
+    }
+
+    setLocalBackupExportBusy(true);
+    try {
+      const payload = await getDesktopLocalBackupPayloadFromApi();
+      const settingsSnapshot = await loadDesktopSettingsSnapshot();
+      const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+      const exported = await saveBlobWithDesktopDialog({
+        title: "Export Local Backup",
+        defaultFileName: `lumoralingo-local-backup-${timestamp}.json`,
+        filters: [{ name: "JSON Files", extensions: ["json"] }],
+        blob: new Blob(
+          [
+            JSON.stringify(
+              {
+                ...payload,
+                desktopSettings: settingsSnapshot ?? {},
+              },
+              null,
+              2,
+            ),
+          ],
+          { type: "application/json" },
+        ),
+      });
+      if (exported) {
+        setDesktopActionMessage(
+          "Local backup exported. Media files were not included.",
+        );
+        void refreshDesktopLocalBackupPreview({ silent: true });
+      } else {
+        setDesktopActionMessage("Local backup export cancelled or failed.");
+      }
+    } catch (error) {
+      setDesktopActionMessage(
+        error instanceof Error ? error.message : "Failed to export backup.",
+      );
+    } finally {
+      setLocalBackupExportBusy(false);
+    }
+  };
+
+  const buildDesktopProviderSettingsSnapshot = (
+    domain: DesktopProviderDomain,
+    patch: Partial<DesktopProviderConfig>,
+  ): DesktopSettingsSnapshot => {
+    const base =
+      desktopSettingsSnapshot || createDefaultDesktopSettingsSnapshot(desktopInfo);
+    const current = getDesktopProviderConfig(base, domain);
+    const nextConfig = normalizeDesktopProviderConfig({
+      ...current,
+      ...patch,
+    });
+    return {
+      ...base,
+      providerSettings: {
+        ...(base.providerSettings || {}),
+        [domain]: nextConfig,
+      },
+    };
+  };
+
+  const updateDesktopProviderDraft = (
+    domain: DesktopProviderDomain,
+    patch: Partial<DesktopProviderConfig>,
+  ) => {
+    setDesktopSettingsSnapshot((current) => {
+      const base =
+        current || createDefaultDesktopSettingsSnapshot(desktopInfo);
+      const currentConfig = getDesktopProviderConfig(base, domain);
+      return {
+        ...base,
+        providerSettings: {
+          ...(base.providerSettings || {}),
+          [domain]: normalizeDesktopProviderConfig({
+            ...currentConfig,
+            ...patch,
+          }),
+        },
+      };
+    });
+  };
+
+  const saveDesktopProviderConfig = async (
+    domain: DesktopProviderDomain,
+    patch: Partial<DesktopProviderConfig> = {},
+  ) => {
+    if (!canConfigureDesktopLocalProviders) {
+      setDesktopActionMessage(
+        "Local provider configuration is only available in Desktop Local-Only mode.",
+      );
+      return;
+    }
+
+    const nextSnapshot = buildDesktopProviderSettingsSnapshot(domain, patch);
+    setDesktopSettingsSnapshot(nextSnapshot);
+    setProviderSettingsSaving(true);
+    try {
+      const saved = await saveDesktopSettingsSnapshot(nextSnapshot);
+      setDesktopActionMessage(
+        saved
+          ? "Local provider settings saved."
+          : "Local provider settings could not be saved.",
+      );
+    } catch (error) {
+      setDesktopActionMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to save local provider settings.",
+      );
+    } finally {
+      setProviderSettingsSaving(false);
+    }
+  };
+
+  const saveDesktopDictionaryArtifactDir = async (directory: string) => {
+    if (!canConfigureDesktopDictionaryArtifacts) {
+      setDesktopActionMessage(
+        "Local dictionary artifacts can be configured only when Desktop is using a local dictionary service.",
+      );
+      return;
+    }
+
+    const base =
+      desktopSettingsSnapshot || createDefaultDesktopSettingsSnapshot(desktopInfo);
+    const nextSnapshot: DesktopSettingsSnapshot = {
+      ...base,
+      dictionaryArtifactDir: directory.trim(),
+    };
+    setDesktopSettingsSnapshot(nextSnapshot);
+    try {
+      const saved = await saveDesktopSettingsSnapshot(nextSnapshot);
+      setDesktopActionMessage(
+        saved
+          ? "Dictionary artifact directory saved. The local dictionary service will use normalized runtime artifacts from that folder."
+          : "Dictionary artifact directory could not be saved.",
+      );
+      if (saved) {
+        void refreshDictionarySources();
+        void refreshDictionaryImportCapabilities();
+      }
+    } catch (error) {
+      setDesktopActionMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to save dictionary artifact directory.",
+      );
+    }
+  };
+
+  const handleChooseDictionaryArtifactDir = async () => {
+    if (!canConfigureDesktopDictionaryArtifacts) {
+      setDesktopActionMessage(
+        "Local dictionary artifacts can be configured only when Desktop is using a local dictionary service.",
+      );
+      return;
+    }
+    const selected = await pickDesktopDirectory(
+      "Choose dictionary runtime artifact folder",
+    );
+    if (!selected) {
+      return;
+    }
+    await saveDesktopDictionaryArtifactDir(selected);
+  };
+
   useEffect(() => {
     let cancelled = false;
 
     (async () => {
       try {
-        const runtimeInfo = await getDesktopRuntimeInfo();
+        const [runtimeInfo, settingsSnapshot] = await Promise.all([
+          getDesktopRuntimeInfo(),
+          loadDesktopSettingsSnapshot(),
+        ]);
         if (!cancelled && runtimeInfo) {
           setDesktopInfo(runtimeInfo);
+        }
+        if (!cancelled) {
+          setDesktopSettingsSnapshot(settingsSnapshot);
         }
       } finally {
         if (!cancelled) {
@@ -1393,6 +1779,32 @@ const SettingsPage = () => {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!isDesktopApp) {
+      setBackendContentRoot("");
+      return;
+    }
+
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const runtime = await getDesktopLocalRuntimeFromApi();
+        if (!cancelled) {
+          setBackendContentRoot(runtime?.content_root?.trim() || "");
+        }
+      } catch {
+        if (!cancelled) {
+          setBackendContentRoot("");
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isDesktopApp, desktopInfo?.backendBaseUrl, desktopInfo?.desktopRuntimeMode]);
 
   useEffect(() => {
     if (desktopInfoLoading) {
@@ -1410,16 +1822,44 @@ const SettingsPage = () => {
       if (fallbackDir) {
         setDesktopDownloadsPath(fallbackDir);
       }
+    })();
 
-      if (fallbackDir && !settings.desktopContentDownloadDir) {
-        updateSetting("desktopContentDownloadDir", fallbackDir);
+    return () => {
+      cancelled = true;
+    };
+  }, [desktopInfoLoading]);
+
+  useEffect(() => {
+    if (!canUseDesktopLocalBackup) {
+      setLocalBackupPreview(null);
+      setLocalBackupLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLocalBackupLoading(true);
+
+    (async () => {
+      try {
+        const payload = await getDesktopLocalBackupPayloadFromApi();
+        if (!cancelled) {
+          setLocalBackupPreview(payload);
+        }
+      } catch {
+        if (!cancelled) {
+          setLocalBackupPreview(null);
+        }
+      } finally {
+        if (!cancelled) {
+          setLocalBackupLoading(false);
+        }
       }
     })();
 
     return () => {
       cancelled = true;
     };
-  }, [desktopInfoLoading, settings.desktopContentDownloadDir, updateSetting]);
+  }, [canUseDesktopLocalBackup]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1445,12 +1885,12 @@ const SettingsPage = () => {
   useEffect(() => {
     void refreshDictionarySources();
     // Source discovery is user-triggered after initial settings load.
-  }, []);
+  }, [dictionaryImportAvailable]);
 
   useEffect(() => {
     void refreshDictionaryImportCapabilities();
     // Import capability is checked once on settings load.
-  }, []);
+  }, [shouldProbeLocalDictionaryImportService]);
 
   useEffect(() => {
     if (!dictionaryImportAvailable) {
@@ -2088,7 +2528,7 @@ const SettingsPage = () => {
                 <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">
                   {dictionarySources.length === 0 ? (
                     <div className="px-3 py-3 text-sm text-text-muted">
-                      No runtime dictionary artifacts are registered.
+                      No dictionary sources are registered.
                     </div>
                   ) : (
                     renderDictionarySourceList("mobile")
@@ -2113,7 +2553,7 @@ const SettingsPage = () => {
                   <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
                     {dictionarySources.length === 0 ? (
                       <div className="px-3 py-3 text-sm text-text-muted">
-                        No runtime dictionary artifacts are registered.
+                        No dictionary sources are registered.
                       </div>
                     ) : (
                       renderDictionarySourceList("desktop")
@@ -2127,6 +2567,31 @@ const SettingsPage = () => {
                   ) : null}
                 </div>
               </SettingsRow>
+
+              {canConfigureDesktopDictionaryArtifacts ? (
+                <SettingsRow
+                  title="Runtime Artifact Directory"
+                  description="Load normalized LumoraLingo dictionary runtime artifacts from this folder. Raw MDX/MDD files must be converted by a build job before lookup."
+                  contentMode="full"
+                >
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div className="min-h-10 flex-1 rounded-lg border border-border bg-surface-raised px-3 py-2 font-mono text-sm text-text-primary">
+                      {desktopDictionaryArtifactDir ||
+                        "Desktop local default artifact folder"}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void handleChooseDictionaryArtifactDir();
+                      }}
+                      className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-text-primary transition hover:bg-surface-card"
+                    >
+                      <FolderOpen className="h-4 w-4" />
+                      Choose
+                    </button>
+                  </div>
+                </SettingsRow>
+              ) : null}
 
               <SettingsRow
                 title={dictionaryImportRowTitle}
@@ -2249,9 +2714,7 @@ const SettingsPage = () => {
                                     ),
                                   )
                                 }
-                                disabled={
-                                  dictionaryImportPlanSources.length === 0
-                                }
+                                disabled={dictionaryImportPlanSources.length === 0}
                                 className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
                               >
                                 Select All
@@ -2296,9 +2759,23 @@ const SettingsPage = () => {
                             </div>
                           ) : null}
 
+                          {dictionaryImportPlanWarnings.length > 0 ? (
+                            <div className="space-y-1 border-b border-border px-3 py-2 text-xs text-status-warning-fg">
+                              {dictionaryImportPlanWarnings
+                                .slice(0, 4)
+                                .map((warning, index) => (
+                                  <div
+                                    key={`${describeImportIssue(warning)}-${index}`}
+                                  >
+                                    {describeImportIssue(warning)}
+                                  </div>
+                                ))}
+                            </div>
+                          ) : null}
+
                           {dictionaryImportPlanSources.length === 0 ? (
                             <div className="px-3 py-3 text-sm text-text-muted">
-                              No MDX dictionary sources were discovered.
+                              No dictionary sources were discovered.
                             </div>
                           ) : (
                             <div className="max-h-64 overflow-y-auto divide-y divide-border">
@@ -2317,9 +2794,7 @@ const SettingsPage = () => {
                                         type="checkbox"
                                         checked={selected}
                                         onChange={() =>
-                                          toggleImportPlanSource(
-                                            source.source_id,
-                                          )
+                                          toggleImportPlanSource(source.source_id)
                                         }
                                         className="mt-1 h-4 w-4 rounded border-border text-action-primary-bg focus:ring-action-primary-bg"
                                       />
@@ -2802,6 +3277,181 @@ const SettingsPage = () => {
                         Export Bundle
                       </button>
                     </SettingsRow>
+
+                    {canUseDesktopLocalBackup ? (
+                      <SettingsRow
+                        title="Local Backup"
+                        description="Export Local-Only learning data, settings, metadata, offline changes, and conflict state as JSON."
+                        contentMode="full"
+                      >
+                        <div className="space-y-3">
+                          <p className="text-sm text-text-muted">
+                            Media files are not included in this JSON backup.
+                            Imported and downloaded files stay on this device
+                            unless a separate media archive action is added.
+                          </p>
+
+                          <div className="flex flex-wrap gap-2 text-xs text-text-secondary">
+                            {localBackupLoading ? (
+                              <span className="font-mono text-text-muted">
+                                Loading preview...
+                              </span>
+                            ) : localBackupSummaryItems.length > 0 ? (
+                              localBackupSummaryItems.map((item) => (
+                                <span
+                                  key={item.label}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-raised px-2.5 py-1"
+                                >
+                                  <span className="text-text-muted">
+                                    {item.label}
+                                  </span>
+                                  <span className="font-mono text-text-primary">
+                                    {typeof item.value === "number"
+                                      ? item.value.toLocaleString()
+                                      : item.value}
+                                  </span>
+                                </span>
+                              ))
+                            ) : (
+                              <span className="font-mono text-text-muted">
+                                No local backup preview available.
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void handleExportDesktopLocalBackup()}
+                              disabled={localBackupExportBusy}
+                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              <FileUp className="h-4 w-4" />
+                              {localBackupExportBusy
+                                ? "Exporting..."
+                                : "Export Local Backup"}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void refreshDesktopLocalBackupPreview()
+                              }
+                              disabled={localBackupLoading}
+                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              <RefreshCw className="h-4 w-4" />
+                              Refresh Preview
+                            </button>
+                          </div>
+                        </div>
+                      </SettingsRow>
+                    ) : null}
+
+                    {canConfigureDesktopLocalProviders ? (
+                      <SettingsRow
+                        title="Local Providers"
+                        description="Configure provider-backed AI, voice, OCR, transcription, and Live CC features. Remote endpoints may send selected content outside this device when invoked."
+                        contentMode="full"
+                      >
+                        <div className="space-y-3">
+                          {DESKTOP_PROVIDER_ROWS.map((row) => {
+                            const providerConfig = getDesktopProviderConfig(
+                              desktopSettingsSnapshot,
+                              row.domain,
+                            );
+                            return (
+                              <div
+                                key={row.domain}
+                                className="grid min-w-0 gap-3 overflow-hidden rounded-lg border border-border bg-surface-raised p-3 md:grid-cols-2 md:items-start"
+                              >
+                                <div className="min-w-0 md:col-span-2">
+                                  <div className="text-sm font-medium text-text-primary">
+                                    {row.label}
+                                  </div>
+                                  <div className="mt-1 text-xs leading-relaxed text-text-muted">
+                                    {row.description}
+                                  </div>
+                                </div>
+                                <label className="min-w-0">
+                                  <span className="mb-1 block text-xs font-medium text-text-muted">
+                                    Mode
+                                  </span>
+                                  <select
+                                    aria-label={`${row.label} provider mode`}
+                                    value={providerConfig.mode}
+                                    onChange={(event) => {
+                                      void saveDesktopProviderConfig(row.domain, {
+                                        mode: event.target
+                                          .value as DesktopProviderMode,
+                                      });
+                                    }}
+                                    className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"
+                                  >
+                                    {DESKTOP_PROVIDER_MODE_OPTIONS.map(
+                                      (mode) => (
+                                        <option key={mode} value={mode}>
+                                          {getProviderModeLabel(mode)}
+                                        </option>
+                                      ),
+                                    )}
+                                  </select>
+                                </label>
+                                <label className="min-w-0">
+                                  <span className="mb-1 block text-xs font-medium text-text-muted">
+                                    Provider
+                                  </span>
+                                  <input
+                                    aria-label={`${row.label} provider name`}
+                                    type="text"
+                                    value={providerConfig.provider || ""}
+                                    onChange={(event) =>
+                                      updateDesktopProviderDraft(row.domain, {
+                                        provider: event.target.value,
+                                      })
+                                    }
+                                    onBlur={() =>
+                                      void saveDesktopProviderConfig(row.domain)
+                                    }
+                                    placeholder="optional"
+                                    className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"
+                                  />
+                                </label>
+                                <label className="min-w-0 md:col-span-2">
+                                  <span className="mb-1 block text-xs font-medium text-text-muted">
+                                    Endpoint
+                                  </span>
+                                  <input
+                                    aria-label={`${row.label} provider endpoint`}
+                                    type={
+                                      row.endpointPlaceholder.startsWith("ws")
+                                        ? "text"
+                                        : "url"
+                                    }
+                                    value={providerConfig.endpointUrl || ""}
+                                    onChange={(event) =>
+                                      updateDesktopProviderDraft(row.domain, {
+                                        endpointUrl: event.target.value,
+                                      })
+                                    }
+                                    onBlur={() =>
+                                      void saveDesktopProviderConfig(row.domain)
+                                    }
+                                    placeholder={row.endpointPlaceholder}
+                                    className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 font-mono text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"
+                                  />
+                                </label>
+                              </div>
+                            );
+                          })}
+
+                          {providerSettingsSaving ? (
+                            <p className="text-xs font-mono text-text-muted">
+                              Saving local provider settings...
+                            </p>
+                          ) : null}
+                        </div>
+                      </SettingsRow>
+                    ) : null}
 
                     <SettingsRow
                       title="Content Root Directory"

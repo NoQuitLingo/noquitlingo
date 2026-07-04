@@ -16,6 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
 
 from app.core.db import Base
+from app.db.indexes import partial_index
 
 
 class ContentReviewItem(Base):
@@ -136,12 +137,12 @@ class ContentReviewSession(Base):
             "review_item_id",
             "started_at",
         ),
-        Index(
+        partial_index(
             "uq_content_review_active_session",
             "review_item_id",
             "user_id",
             unique=True,
-            postgresql_where=text("status = 'active'"),
+            where=text("status = 'active'"),
         ),
     )
 

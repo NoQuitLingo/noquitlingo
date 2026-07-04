@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { apiDelete, apiGet, apiPost } from "./auth";
 import {
@@ -14,6 +14,10 @@ vi.mock("./auth", () => ({
 }));
 
 describe("contentAnnotations api", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
   it("lists PDF annotations through the content annotations endpoint", async () => {
     await getContentAnnotations("pdf", "pdf:book-one:0");
 
@@ -44,5 +48,33 @@ describe("contentAnnotations api", () => {
       color: "blue",
     });
     expect(apiDelete).toHaveBeenCalledWith("/api/content/annotations/42");
+  });
+
+  it("keeps PDF annotation mutations on the shared content annotations endpoint", async () => {
+    await getContentAnnotations("pdf", "pdf:book-one:0");
+    await createContentAnnotation({
+      source_type: "pdf",
+      source_id: "pdf:book-one:0",
+      annotation_type: "highlight",
+      page_index: 2,
+      text: "selected phrase",
+      rects: [{ left: 0.1, top: 0.2, width: 0.3, height: 0.04 }],
+      color: "blue",
+    });
+    await deleteContentAnnotation(7);
+
+    expect(apiGet).toHaveBeenCalledWith(
+      "/api/content/annotations?source_type=pdf&source_id=pdf%3Abook-one%3A0",
+    );
+    expect(apiPost).toHaveBeenCalledWith("/api/content/annotations", {
+      source_type: "pdf",
+      source_id: "pdf:book-one:0",
+      annotation_type: "highlight",
+      page_index: 2,
+      text: "selected phrase",
+      rects: [{ left: 0.1, top: 0.2, width: 0.3, height: 0.04 }],
+      color: "blue",
+    });
+    expect(apiDelete).toHaveBeenCalledWith("/api/content/annotations/7");
   });
 });

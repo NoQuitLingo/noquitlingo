@@ -37,6 +37,11 @@ interface LatestPositionResult {
   timestamp?: number;
 }
 
+type LocalProgressOptions = {
+  desktopLocal?: boolean;
+  durationSeconds?: number | null;
+};
+
 export function resolveLatestPositionFromSources({
   local,
   server,
@@ -60,6 +65,10 @@ export function resolveLatestPositionFromSources({
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
+
+function hasIndexedDB(): boolean {
+  return typeof indexedDB !== "undefined";
+}
 
 function openDB() {
   if (dbPromise) return dbPromise;
@@ -118,40 +127,87 @@ export async function savePositionLocal(
   position: number,
   playbackRate = 1.0,
   isFinished = false,
+  options: LocalProgressOptions = {},
 ) {
+  let saved: LocalPositionRecord | undefined;
   try {
-    const db = await openDB();
-    return await new Promise<LocalPositionRecord>((resolve, reject) => {
-      const transaction = db.transaction(STORES.POSITIONS, "readwrite");
-      const store = transaction.objectStore(STORES.POSITIONS);
-      const existingRequest = store.get(episodeId);
+    if (!options.desktopLocal && hasIndexedDB()) {
+      const db = await openDB();
+      saved = await new Promise<LocalPositionRecord>((resolve, reject) => {
+        const transaction = db.transaction(STORES.POSITIONS, "readwrite");
+        const store = transaction.objectStore(STORES.POSITIONS);
+        const existingRequest = store.get(episodeId);
 
-      existingRequest.onsuccess = () => {
-        const existing = existingRequest.result as LocalPositionRecord | undefined;
-        const data: LocalPositionRecord = {
-          episodeId,
-          position,
-          isFinished: Boolean(isFinished || existing?.isFinished),
-          timestamp: Date.now(),
-          deviceId: getDeviceId(),
-          deviceType: getDeviceType(),
-          playbackRate,
+        existingRequest.onsuccess = () => {
+          const existing = existingRequest.result as
+            | LocalPositionRecord
+            | undefined;
+          const data: LocalPositionRecord = {
+            episodeId,
+            position,
+            isFinished: Boolean(isFinished || existing?.isFinished),
+            timestamp: Date.now(),
+            deviceId: getDeviceId(),
+            deviceType: getDeviceType(),
+            playbackRate,
+          };
+
+          const request = store.put(data);
+          request.onsuccess = () => resolve(data);
+          request.onerror = () => reject(request.error);
         };
-
-        const request = store.put(data);
-        request.onsuccess = () => resolve(data);
-        request.onerror = () => reject(request.error);
-      };
-      existingRequest.onerror = () => reject(existingRequest.error);
-    });
+        existingRequest.onerror = () => reject(existingRequest.error);
+      });
+    }
   } catch (error) {
-    console.error("Failed to save local position:", error);
-    return undefined;
+    console.error("Failed to save IndexedDB position:", error);
   }
+
+  const progressRecord =
+    saved ??
+    ({
+      episodeId,
+      position,
+      isFinished,
+      timestamp: Date.now(),
+      deviceId: getDeviceId(),
+      deviceType: getDeviceType(),
+      playbackRate,
+    } satisfies LocalPositionRecord);
+
+  let desktopSaved = false;
+  if (options.desktopLocal) {
+    try {
+      await podcastApi.syncPosition(episodeId, {
+        position: progressRecord.position,
+        duration: options.durationSeconds ?? undefined,
+        timestamp: progressRecord.timestamp,
+        playbackRate: progressRecord.playbackRate,
+        isFinished: progressRecord.isFinished,
+        deviceId: progressRecord.deviceId,
+        deviceType: progressRecord.deviceType,
+      });
+      desktopSaved = true;
+    } catch (error) {
+      console.error("Failed to save Local-Only sidecar position:", error);
+    }
+  }
+
+  return saved ?? (desktopSaved ? progressRecord : undefined);
 }
 
-export async function getLocalPosition(episodeId: number) {
+export async function getLocalPosition(
+  episodeId: number,
+  options: LocalProgressOptions = {},
+) {
   try {
+    if (options.desktopLocal) {
+      return null;
+    }
+    if (!hasIndexedDB()) {
+      return null;
+    }
+
     const db = await openDB();
     return await new Promise<LocalPositionRecord | null>((resolve, reject) => {
       const transaction = db.transaction(STORES.POSITIONS, "readonly");
@@ -170,9 +226,10 @@ export async function getLocalPosition(episodeId: number) {
 
 export async function getLatestPosition(
   episodeId: number,
+  options: LocalProgressOptions = {},
 ): Promise<LatestPositionResult> {
   try {
-    const local = await getLocalPosition(episodeId);
+    const local = await getLocalPosition(episodeId, options);
 
     let server: ServerPosition | null = null;
     try {

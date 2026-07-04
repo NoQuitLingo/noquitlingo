@@ -44,6 +44,9 @@ from app.models.learning.sentence_study_schemas import (
 )
 from app.api.deps.auth import get_current_user_id
 from app.services.core.log_collector import log_collector, LogLevel, LogCategory
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
+)
 
 router = APIRouter(prefix="/api/sentence-study", tags=["sentence-study"])
 
@@ -297,12 +300,26 @@ async def record_learning(
     db: AsyncSession = Depends(get_db),
 ):
     """Record a sentence learning result."""
-    return await sentence_study_recording_service.record_learning_command(
+    result = await sentence_study_recording_service.record_learning_command(
         db=db,
         user_id=user_id,
         req=req,
         diagnosis_service=sentence_study_service,
     )
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="append_only_event",
+        domain="learning",
+        entity_type="sentence_study_record",
+        entity_id=f"{req.source_id}:{req.sentence_index}",
+        operation="record",
+        payload={
+            "request": req.model_dump(mode="json"),
+            "response": result,
+        },
+    )
+    return result
 
 
 @router.post("/simplify")
@@ -634,11 +651,25 @@ async def complete_review(
 
     await db.commit()
 
-    return {
+    response = {
         "status": "ok",
         "next_review": record.scheduled_review.isoformat(),
         "review_count": record.review_count,
     }
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="append_only_event",
+        domain="learning",
+        entity_type="sentence_study_review",
+        entity_id=str(req.record_id),
+        operation="complete",
+        payload={
+            "request": req.model_dump(mode="json"),
+            "response": response,
+        },
+    )
+    return response
 
 
 @router.get("/profile", response_model=ProfileResponse)

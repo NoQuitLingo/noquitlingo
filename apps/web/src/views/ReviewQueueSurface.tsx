@@ -34,9 +34,9 @@ export interface ReviewQueueItem {
 }
 
 export interface ReviewContextData {
-  previous_sentence?: string;
+  previous_sentence?: string | null;
   target_sentence: string;
-  next_sentence?: string;
+  next_sentence?: string | null;
 }
 
 export type ReviewQueueCollocation = Collocation;

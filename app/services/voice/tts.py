@@ -11,6 +11,10 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 
+class TTSProviderUnavailable(RuntimeError):
+    pass
+
+
 class TTSService:
     def __init__(self):
         # Deepgram voice options (Aura models)
@@ -26,6 +30,11 @@ class TTSService:
         Deepgram first when configured, then Edge TTS fallback.
         """
         provider = self._normalize_provider(settings.DEFAULT_TTS_PROVIDER)
+
+        if provider == "disabled":
+            raise TTSProviderUnavailable(
+                "TTS provider is disabled. Configure a voice provider to enable speech synthesis."
+            )
 
         if provider == "edge":
             return await self._generate_edge(text, voice)
@@ -67,9 +76,9 @@ class TTSService:
         normalized = (provider or "auto").strip().lower()
         if normalized == "edge_tts":
             normalized = "edge"
-        if normalized not in {"auto", "edge", "deepgram"}:
+        if normalized not in {"auto", "edge", "deepgram", "disabled"}:
             raise ValueError(
-                f"Unsupported DEFAULT_TTS_PROVIDER={provider!r}; expected auto, edge, or deepgram"
+                f"Unsupported DEFAULT_TTS_PROVIDER={provider!r}; expected auto, edge, deepgram, or disabled"
             )
         return normalized
 

@@ -31,8 +31,12 @@ vi.mock("../../utils/podcastOfflineScope", () => ({
 
 vi.mock("../../utils/desktopBridge", () => ({
   getDesktopSystemPath: vi.fn(async () => "D:/Downloads"),
+  getDesktopLocalPodcastEpisodesBatch: vi.fn(async () => []),
+  getDesktopLocalPodcastFeedDetail: vi.fn(async () => null),
+  isDesktopRuntime: () => true,
   listDesktopTasks: vi.fn(async () => []),
   removeDesktopTask: vi.fn(async () => undefined),
+  upsertDesktopLocalPodcastEpisode: vi.fn(async () => null),
   upsertDesktopTask: vi.fn(async () => undefined),
 }));
 

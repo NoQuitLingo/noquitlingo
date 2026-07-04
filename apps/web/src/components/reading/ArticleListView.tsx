@@ -46,9 +46,11 @@ interface ArticleListViewProps {
   onBookSelect: (bookId: string) => void;
   onArticleClick: (sourceId: string) => void;
   onArticleMarkRead?: (article: ArticleItem) => void | Promise<void>;
+  onImportLocalText?: () => void | Promise<void>;
   markingReadSourceIds?: Set<string>;
   onLoadMore?: () => void;
   isLoadingMore?: boolean;
+  isImportingLocalText?: boolean;
   hasMore?: boolean;
 }
 

@@ -3,8 +3,6 @@ Review System API Router for SM-2 based spaced repetition.
 Endpoints for managing review queue, completing reviews, and memory curve statistics.
 """
 
-from typing import List, Optional, Dict, Any
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,15 +15,12 @@ from app.models.learning.review_schemas import (
     CompleteReviewResponse,
     CreateReviewRequest,
     CreateReviewResponse,
-    MemoryCurveDebugBucket,
-    MemoryCurveDebugLog,
     MemoryCurveDebugResponse,
     MemoryCurvePoint,
     MemoryCurveResponse,
     ReviewContextResponse,
     ReviewQueueItem,
     ReviewQueueResponse,
-    ReviewScheduleItem,
     ReviewScheduleResponse,
 )
 from app.api.deps.auth import get_current_user_id
@@ -43,6 +38,9 @@ from app.services.core.source_id import parse_epub_source_id
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     build_shelf_cover_resource,
+)
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
 )
 
 router = APIRouter(prefix="/api/review", tags=["review"])
@@ -330,7 +328,7 @@ async def undo_last_review(
     except review_command_service.ReviewItemNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    return ReviewQueueItem(
+    response = ReviewQueueItem(
         id=item.id,
         source_id=item.source_id,
         sentence_index=item.sentence_index,
@@ -342,6 +340,17 @@ async def undo_last_review(
         next_review_at=item.next_review_at.isoformat(),
         created_at=item.created_at.isoformat(),
     )
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="append_only_event",
+        domain="learning",
+        entity_type="review_item",
+        entity_id=str(item.id),
+        operation="undo_last",
+        payload=response.model_dump(mode="json"),
+    )
+    return response
 
 
 @router.post("/complete", response_model=CompleteReviewResponse)
@@ -365,12 +374,26 @@ async def complete_review(
     except review_command_service.ReviewItemNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    return CompleteReviewResponse(
+    response = CompleteReviewResponse(
         next_review_at=item.next_review_at.isoformat(),
         new_interval=item.interval_days,
         new_ef=item.easiness_factor,
         repetition=item.repetition,
     )
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="append_only_event",
+        domain="learning",
+        entity_type="review_item",
+        entity_id=str(req.item_id),
+        operation="complete",
+        payload={
+            "request": req.model_dump(mode="json"),
+            "response": response.model_dump(mode="json"),
+        },
+    )
+    return response
 
 
 @router.post("/create", response_model=CreateReviewResponse)
@@ -386,9 +409,23 @@ async def create_review_item(
         req=req,
     )
 
-    return CreateReviewResponse(
+    response = CreateReviewResponse(
         id=item.id, next_review_at=item.next_review_at.isoformat()
     )
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="append_only_event",
+        domain="learning",
+        entity_type="review_item",
+        entity_id=str(item.id),
+        operation="create",
+        payload={
+            "request": req.model_dump(mode="json"),
+            "response": response.model_dump(mode="json"),
+        },
+    )
+    return response
 
 
 @router.get("/memory-curve", response_model=MemoryCurveResponse)

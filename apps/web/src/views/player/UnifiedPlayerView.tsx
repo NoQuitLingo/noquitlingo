@@ -91,6 +91,7 @@ import {
   emitLearningContextEvent,
   useLearningContextSource,
 } from "../../utils/learningContext";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 
 interface AudioSegment {
   index: number;
@@ -226,6 +227,8 @@ export default function UnifiedPlayerView() {
     state: { settings },
     actions: { updateSetting },
   } = useGlobalState();
+  const desktopRuntime = useOptionalDesktopRuntime();
+  const localOnlyMode = desktopRuntime?.desktopRuntimeMode === "local-only";
 
   // Audio Player State Tracking
   const wasPlayingRef = useRef(false);
@@ -338,7 +341,10 @@ export default function UnifiedPlayerView() {
     sourceType,
     contentId,
     audiobookTrackIndex,
-    podcastProxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
+    podcastProxyPlaybackEnabled: localOnlyMode
+      ? false
+      : settings.podcastProxyPlaybackEnabled,
+    desktopLocal: localOnlyMode,
   });
 
   const sortedUnclearMarks = useMemo(
@@ -604,6 +610,7 @@ export default function UnifiedPlayerView() {
     bundle,
     audioState,
     audioActions,
+    desktopLocal: localOnlyMode,
   });
   const audioActionsRef = useRef(audioActions);
   const audioSnapshotRef = useRef({

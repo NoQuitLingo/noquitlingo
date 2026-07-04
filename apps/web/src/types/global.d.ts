@@ -6,6 +6,8 @@ declare global {
   interface ImportMetaEnv {
     readonly VITE_API_BASE_URL?: string;
     readonly VITE_WS_URL?: string;
+    readonly VITE_LUMORALINGO_CLOUD_API_ORIGIN?: string;
+    readonly VITE_OFFICIAL_CLOUD_API_ORIGIN?: string;
   }
 
   interface ImportMeta {

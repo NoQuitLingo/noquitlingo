@@ -18,10 +18,11 @@ def _fresh_transcription_limiter(monkeypatch):
 
 
 class _FakeDB:
-    def __init__(self, episode):
+    def __init__(self, episode, dialect_name: str = "postgresql"):
         self._episode = episode
         self.commits = 0
         self.get_calls = []
+        self.bind = SimpleNamespace(dialect=SimpleNamespace(name=dialect_name))
 
     async def get(self, model, episode_id, **kwargs):
         _ = model
@@ -65,6 +66,30 @@ async def test_queue_transcription_sets_pending_and_starts_background_task():
     assert db.commits == 1
     assert len(created_tasks) == 1
     assert db.get_calls[0]["kwargs"].get("with_for_update") is True
+
+
+@pytest.mark.asyncio
+async def test_queue_transcription_skips_for_update_for_sqlite_sessions():
+    created_tasks = []
+
+    def fake_create_task(coro):
+        created_tasks.append(coro)
+        coro.close()
+        return SimpleNamespace()
+
+    episode = SimpleNamespace(
+        id=11, transcript_status="none", audio_url="https://audio"
+    )
+    db = _FakeDB(episode, dialect_name="sqlite")
+
+    status = await transcription_service.queue_episode_transcription(
+        db=db,
+        episode_id=11,
+        create_task_fn=fake_create_task,
+    )
+
+    assert status == "pending"
+    assert "with_for_update" not in db.get_calls[0]["kwargs"]
 
 
 @pytest.mark.asyncio

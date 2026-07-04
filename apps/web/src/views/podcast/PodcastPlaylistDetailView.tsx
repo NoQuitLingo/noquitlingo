@@ -11,6 +11,7 @@ import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import * as podcastApi from "../../api/podcast";
 import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { usePodcast } from "../../context/PodcastContext";
 import {
   getPlaylistById,
@@ -20,6 +21,8 @@ import {
   renamePlaylist,
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
+import { getLocalPodcastEpisodesBatch } from "../../utils/podcastLocalAdapter";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
@@ -60,6 +63,10 @@ export default function PodcastPlaylistDetailView() {
   const [loading, setLoading] = useState(true);
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [renameValue, setRenameValue] = useState("");
+  const desktopRuntimeState = useOptionalDesktopRuntime();
+  const localOnlyMode =
+    isDesktopRuntime() &&
+    desktopRuntimeState?.desktopRuntimeMode === "local-only";
 
   const episodeIds = useMemo(
     () => playlist?.items.map((item) => item.episodeId) ?? [],
@@ -97,23 +104,24 @@ export default function PodcastPlaylistDetailView() {
 
       try {
         setLoading(true);
-        const data = (await podcastApi.getEpisodesBatch(
-          episodeIds,
-        )) as EpisodeBatchItem[];
+        const data = localOnlyMode
+          ? await getLocalPodcastEpisodesBatch(episodeIds)
+          : ((await podcastApi.getEpisodesBatch(
+              episodeIds,
+            )) as EpisodeBatchItem[]);
 
-        const existingIds = data.map((item) => item.episode.id);
-        const { playlist: prunedPlaylist, removedCount } =
-          await pruneMissingEpisodesFromPlaylist(
-            playlist.id,
-            existingIds,
-          );
+        if (!localOnlyMode) {
+          const existingIds = data.map((item) => item.episode.id);
+          const { playlist: prunedPlaylist, removedCount } =
+            await pruneMissingEpisodesFromPlaylist(playlist.id, existingIds);
 
-        if (removedCount > 0) {
-          setPlaylist(prunedPlaylist);
-          addToast(
-            `${removedCount} unavailable episode${removedCount > 1 ? "s" : ""} removed from playlist`,
-            "info",
-          );
+          if (removedCount > 0) {
+            setPlaylist(prunedPlaylist);
+            addToast(
+              `${removedCount} unavailable episode${removedCount > 1 ? "s" : ""} removed from playlist`,
+              "info",
+            );
+          }
         }
 
         const indexMap = new Map<number, number>();
@@ -135,7 +143,7 @@ export default function PodcastPlaylistDetailView() {
     }
 
     void loadItems();
-  }, [playlist, episodeIdsKey, episodeIds, addToast]);
+  }, [playlist, episodeIdsKey, episodeIds, addToast, localOnlyMode]);
 
   async function refreshPlaylist() {
     setPlaylist(await getPlaylistById(playlistId));

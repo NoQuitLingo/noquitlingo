@@ -218,19 +218,28 @@ function joinDesktopPath(basePath: string, fileName: string): string {
 
 export async function loadOfflineEpisodeIds(
   desktopRuntime: boolean,
+  options: { allowBackendMetadataLookup?: boolean } = {},
 ): Promise<number[]> {
   if (desktopRuntime) {
     await pruneInvalidDesktopExportedAudioRecords();
-    await removeDesktopRecordsMismatchingCurrentBackend();
+    const allowBackendMetadataLookup =
+      options.allowBackendMetadataLookup !== false;
+    if (allowBackendMetadataLookup) {
+      await removeDesktopRecordsMismatchingCurrentBackend();
+    }
     const indexedIds = await listDesktopExportedAudioEpisodeIdsAsync();
     if (indexedIds.length > 0) {
       return indexedIds;
     }
 
-    await restoreDesktopExportedAudioPathsFromSearchDirectories({
-      resolveExpectedTitles: async (episodeIds) =>
-        (await fetchCurrentBackendEpisodeTitleMap(episodeIds)) || new Map(),
-    });
+    await restoreDesktopExportedAudioPathsFromSearchDirectories(
+      allowBackendMetadataLookup
+        ? {
+            resolveExpectedTitles: async (episodeIds) =>
+              (await fetchCurrentBackendEpisodeTitleMap(episodeIds)) || new Map(),
+          }
+        : undefined,
+    );
     return listDesktopExportedAudioEpisodeIdsAsync();
   }
   return getOfflineEpisodeIds();

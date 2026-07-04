@@ -14,6 +14,9 @@ from app.models.learning.wordbook_schemas import (
     WordbookSummary,
 )
 from app.services.learning.wordbook_settings_service import wordbook_settings_service
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
+)
 
 router = APIRouter(prefix="/api/settings/wordbooks", tags=["wordbooks"])
 
@@ -59,7 +62,18 @@ async def create_wordbook(
         summary = _to_summary(book, 0)
     else:
         summary = _to_summary(matched[0], matched[1])
-    return WordbookCreateResponse(item=summary)
+    response = WordbookCreateResponse(item=summary)
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="versioned_user_authored_record",
+        domain="learning",
+        entity_type="wordbook",
+        entity_id=str(summary.id),
+        operation="create",
+        payload=response.model_dump(mode="json"),
+    )
+    return response
 
 
 @router.post("/{book_id}/import", response_model=WordbookImportResponse)
@@ -86,11 +100,25 @@ async def import_wordbook_file(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    return WordbookImportResponse(
+    response = WordbookImportResponse(
         book_id=book_id,
         imported_count=imported_count,
         total_count=total_count,
     )
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="versioned_user_authored_record",
+        domain="learning",
+        entity_type="wordbook",
+        entity_id=str(book_id),
+        operation="import_words",
+        payload={
+            **response.model_dump(mode="json"),
+            "filename": file.filename or "",
+        },
+    )
+    return response
 
 
 @router.patch("/active", response_model=WordbookSetActiveResponse)
@@ -108,7 +136,17 @@ async def set_active_wordbooks(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    return WordbookSetActiveResponse(active_book_ids=active_ids)
+    response = WordbookSetActiveResponse(active_book_ids=active_ids)
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="versioned_user_authored_record",
+        domain="learning",
+        entity_type="wordbook_active_selection",
+        operation="set_active",
+        payload=response.model_dump(mode="json"),
+    )
+    return response
 
 
 @router.delete("/{book_id}")
@@ -121,7 +159,18 @@ async def delete_wordbook(
         await wordbook_settings_service.delete_wordbook(db, user_id, book_id)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    return {"status": "ok", "book_id": book_id}
+    response = {"status": "ok", "book_id": book_id}
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="versioned_user_authored_record",
+        domain="learning",
+        entity_type="wordbook",
+        entity_id=str(book_id),
+        operation="delete",
+        payload=response,
+    )
+    return response
 
 
 @router.get("/active-words", response_model=WordbookActiveWordsResponse)

@@ -7,7 +7,7 @@ type ReadingContentReviewSidebarProps = {
   isReviewSessionLoading: boolean;
   isReviewSubmitting: boolean;
   isMobileOpen: boolean;
-  reviewSessionId: number | null;
+  reviewSessionId: number | string | null;
   reviewSignalCount: number;
   title: string;
   orderedLookupItems: ReadingLookupItem[];

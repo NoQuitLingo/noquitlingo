@@ -16,6 +16,7 @@ export interface UserProfile {
 const ACCESS_TOKEN_KEY = "access_token";
 const TOKEN_EXPIRY_KEY = "token_expiry";
 const REFRESH_TOKEN_KEY = "refresh_token";
+type RequestHeadersProvider = () => HeadersInit | Promise<HeadersInit>;
 
 const getErrorMessageFromPayload = (
   payload: unknown,
@@ -49,10 +50,15 @@ const getErrorMessageFromPayload = (
   return { message: fallback, details: payload };
 };
 
+function toRequestHeaders(headers?: HeadersInit): Headers {
+  return new Headers(headers || {});
+}
+
 export class AuthService {
   private storage: TokenStorage;
   private baseUrl: string = "";
   private refreshPromise: Promise<any> | null = null;
+  private requestHeadersProvider: RequestHeadersProvider | null = null;
 
   constructor(storage: TokenStorage = localStorageAdapter) {
     this.storage = storage;
@@ -78,6 +84,24 @@ export class AuthService {
 
   getBaseUrl(): string {
     return this.baseUrl;
+  }
+
+  setRequestHeadersProvider(provider: RequestHeadersProvider | null) {
+    this.requestHeadersProvider = provider;
+  }
+
+  private async applyRequestHeadersProvider(headers: Headers): Promise<Headers> {
+    if (!this.requestHeadersProvider) {
+      return headers;
+    }
+
+    const providedHeaders = new Headers(await this.requestHeadersProvider());
+    providedHeaders.forEach((value, key) => {
+      if (!headers.has(key)) {
+        headers.set(key, value);
+      }
+    });
+    return headers;
   }
 
   private getFullUrl(path: string): string {
@@ -379,9 +403,11 @@ export class AuthService {
       }
     }
 
-    const headers: HeadersInit = { ...(options.headers || {}) };
+    const headers = await this.applyRequestHeadersProvider(
+      toRequestHeaders(options.headers),
+    );
     if (token) {
-      (headers as any).Authorization = `Bearer ${token}`;
+      headers.set("Authorization", `Bearer ${token}`);
     }
 
     const fullUrl = this.getFullUrl(url);
@@ -392,7 +418,11 @@ export class AuthService {
       try {
         await this.refreshAccessToken();
         token = await this.getAccessToken();
-        (headers as any).Authorization = `Bearer ${token}`;
+        if (token) {
+          headers.set("Authorization", `Bearer ${token}`);
+        } else {
+          headers.delete("Authorization");
+        }
         return await fetch(fullUrl, { ...options, headers });
       } catch {
         // Refresh failed
@@ -453,10 +483,10 @@ export class AuthService {
     data?: any,
     options?: RequestInit,
   ): Promise<T> {
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-      ...(options?.headers || {}),
-    };
+    const headers = toRequestHeaders(options?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
 
     const response = await this.authFetch(url, {
       ...options,
@@ -475,10 +505,10 @@ export class AuthService {
     data?: any,
     options?: RequestInit,
   ): Promise<T> {
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-      ...(options?.headers || {}),
-    };
+    const headers = toRequestHeaders(options?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
 
     const response = await this.authFetch(url, {
       ...options,
@@ -508,10 +538,10 @@ export class AuthService {
     data?: any,
     options?: RequestInit,
   ): Promise<T> {
-    const headers: HeadersInit = {
-      "Content-Type": "application/json",
-      ...(options?.headers || {}),
-    };
+    const headers = toRequestHeaders(options?.headers);
+    if (!headers.has("Content-Type")) {
+      headers.set("Content-Type", "application/json");
+    }
 
     const response = await this.authFetch(url, {
       ...options,

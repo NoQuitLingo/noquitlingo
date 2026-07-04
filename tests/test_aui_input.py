@@ -1,5 +1,6 @@
 import pytest
 import asyncio
+from app.services.aui import aui_input as aui_input_module
 from app.services.aui.aui_input import AUIInputService, AUIUserInput
 
 # NOTE: This test relies on SQLite fallback logic in AUIInputService
@@ -43,6 +44,19 @@ async def test_input_timeout(input_service):
 
     result = await input_service.wait_for_input(session_id, timeout=0.1)
     assert result is None
+
+
+@pytest.mark.asyncio
+async def test_listener_skips_sqlite_database_url(input_service, monkeypatch):
+    monkeypatch.setattr(
+        aui_input_module.settings,
+        "DATABASE_URL",
+        "sqlite+aiosqlite:///local.db",
+    )
+
+    await input_service.start_listener()
+
+    assert input_service._listener_task is None
 
 
 @pytest.mark.asyncio

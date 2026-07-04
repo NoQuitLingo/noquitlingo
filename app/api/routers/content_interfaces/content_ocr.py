@@ -17,6 +17,9 @@ from app.services.content.ocr.content_ocr_service import (
     ContentOcrError,
     ContentOcrService,
 )
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
+)
 
 router = APIRouter()
 content_ocr_service = ContentOcrService()
@@ -56,7 +59,7 @@ async def scan_content_ocr(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        return await content_ocr_service.scan(
+        response = await content_ocr_service.scan(
             source_id=request.source_id,
             target=request.target,
             trigger=request.trigger,
@@ -64,6 +67,25 @@ async def scan_content_ocr(
             user_id=user_id,
             db=db,
         )
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="provider_job",
+            domain="content_ocr",
+            entity_type="target_scan",
+            entity_id=f"{request.source_id}:{request.target.kind}:{request.target.id}",
+            operation="scan",
+            payload={
+                "source_id": request.source_id,
+                "target": request.target.model_dump(mode="json"),
+                "trigger": request.trigger,
+                "force": request.force,
+                "status": response.status,
+                "job_id": response.job_id,
+                "provider_upload_policy": "requires_configured_provider",
+            },
+        )
+        return response
     except ContentOcrError as exc:
         raise _map_ocr_error(exc) from exc
 
@@ -77,12 +99,32 @@ async def start_content_ocr_job(
     try:
         if request.scope != "item":
             raise HTTPException(status_code=400, detail="Unsupported OCR job scope")
-        return await content_ocr_job_service.start_item_job(
+        response = await content_ocr_job_service.start_item_job(
             db,
             user_id=user_id,
             source_id=request.source_id,
             force=request.force,
         )
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="provider_job",
+            domain="content_ocr",
+            entity_type="item_job",
+            entity_id=str(response.job_id),
+            operation="start",
+            payload={
+                "job_id": response.job_id,
+                "source_id": response.source_id,
+                "source_type": response.source_type,
+                "scope": response.scope,
+                "trigger": response.trigger,
+                "status": response.status,
+                "force": request.force,
+                "provider_upload_policy": "requires_configured_provider",
+            },
+        )
+        return response
     except ContentOcrError as exc:
         raise _map_ocr_error(exc) from exc
 

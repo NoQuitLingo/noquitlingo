@@ -3,9 +3,10 @@ import logging
 from typing import Dict, Any, Optional
 from pydantic import BaseModel, Field
 import asyncpg
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 
+from app.db.capabilities import capabilities_for_session, capabilities_for_url
 from app.models.orm import AUIInputRecord
 from app.config import settings
 
@@ -60,6 +61,15 @@ class AUIInputService:
         if self._listener_task and not self._listener_task.done():
             return
 
+        capabilities = capabilities_for_url(str(settings.DATABASE_URL))
+        if capabilities.dialect != "postgresql":
+            logger.info(
+                "AUI LISTEN/NOTIFY listener is unavailable for %s databases; "
+                "using direct dispatch fallback.",
+                capabilities.dialect,
+            )
+            return
+
         logger.info("Starting AUI Postgres Listener...")
         self._shutdown_event.clear()
         self._listener_task = asyncio.create_task(self._listen_loop())
@@ -93,6 +103,15 @@ class AUIInputService:
         conn = None
         while not self._shutdown_event.is_set():
             try:
+                capabilities = capabilities_for_url(str(settings.DATABASE_URL))
+                if capabilities.dialect != "postgresql":
+                    logger.info(
+                        "Stopping AUI listener loop because %s does not support "
+                        "LISTEN/NOTIFY.",
+                        capabilities.dialect,
+                    )
+                    return
+
                 # Extract clean connection params from database URL
                 # DATABASE_URL format: postgresql+asyncpg://user:pass@host:port/dbname
                 db_url = str(settings.DATABASE_URL).replace("+asyncpg", "")
@@ -188,11 +207,7 @@ class AUIInputService:
             await db.commit()  # Commit to save record
 
             # 2. Send Notification
-            is_postgres = True
-
-            # Check dialect if possible (Mock sessions might not have bind set up same way)
-            if db.bind and getattr(db.bind.dialect, "name", "") == "sqlite":
-                is_postgres = False
+            is_postgres = capabilities_for_session(db).dialect == "postgresql"
 
             if is_postgres:
                 try:
@@ -256,8 +271,6 @@ class AUIInputService:
             if session_id in self._waiting_queues and queue.empty():
                 del self._waiting_queues[session_id]
 
-
-from sqlalchemy import func
 
 # Singleton accessor
 input_service = AUIInputService.get_instance()

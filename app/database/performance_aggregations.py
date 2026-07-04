@@ -1,5 +1,5 @@
 from calendar import monthrange
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
 
@@ -7,6 +7,7 @@ from sqlalchemy import and_, func, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.core import SentenceLearningRecord
+from app.db.capabilities import dialect_name_from_session
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastFeed,
@@ -307,6 +308,39 @@ def _day_trunc_tz(user_tz: str, col):
     return func.date_trunc("day", func.timezone(user_tz, col))
 
 
+def _day_bucket_expr(session: AsyncSession, user_tz: str, col):
+    if dialect_name_from_session(session) == "sqlite":
+        return func.date(col)
+    return _day_trunc_tz(user_tz, col)
+
+
+def _bucket_day_key(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, datetime):
+        return value.date().isoformat()
+    if isinstance(value, date):
+        return value.isoformat()
+    text = str(value)
+    return text[:10] if len(text) >= 10 else None
+
+
+def _event_local_day_key(value: Any, *, user_tz: str) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value.isoformat()
+    if not isinstance(value, datetime):
+        text = str(value).replace("Z", "+00:00")
+        try:
+            value = datetime.fromisoformat(text)
+        except ValueError:
+            return _bucket_day_key(value)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=dt_timezone.utc)
+    return value.astimezone(ZoneInfo(user_tz)).date().isoformat()
+
+
 def _result_row_value(row, attr: str, index: int, default=None):
     value = getattr(row, attr, None)
     if value is not None:
@@ -321,6 +355,25 @@ def _normalize_podcast_listening_mode(mode: Any) -> str:
     return "intensive" if str(mode or "").lower() == "intensive" else "normal"
 
 
+def _add_podcast_seconds(
+    *,
+    day_key: str | None,
+    raw_mode: Any,
+    seconds: int,
+    podcast_normal_days: dict[str, int],
+    podcast_intensive_days: dict[str, int],
+):
+    if day_key is None:
+        return
+    mode = _normalize_podcast_listening_mode(raw_mode)
+    if mode == "intensive":
+        podcast_intensive_days[day_key] = (
+            podcast_intensive_days.get(day_key, 0) + seconds
+        )
+    else:
+        podcast_normal_days[day_key] = podcast_normal_days.get(day_key, 0) + seconds
+
+
 def _add_podcast_day_seconds(
     row,
     *,
@@ -328,21 +381,17 @@ def _add_podcast_day_seconds(
     podcast_intensive_days: dict[str, int],
 ):
     day = _result_row_value(row, "day", 0)
-    if day is None:
-        return
-
     raw_mode = _result_row_value(row, "listening_mode", 1, "normal")
     mode = _normalize_podcast_listening_mode(raw_mode)
     seconds_index = 2 if isinstance(raw_mode, str) else 1
     seconds = int(_result_row_value(row, "total_seconds", seconds_index, 0) or 0)
-    day_key = day.date().isoformat()
-
-    if mode == "intensive":
-        podcast_intensive_days[day_key] = (
-            podcast_intensive_days.get(day_key, 0) + seconds
-        )
-    else:
-        podcast_normal_days[day_key] = podcast_normal_days.get(day_key, 0) + seconds
+    _add_podcast_seconds(
+        day_key=_bucket_day_key(day),
+        raw_mode=mode,
+        seconds=seconds,
+        podcast_normal_days=podcast_normal_days,
+        podcast_intensive_days=podcast_intensive_days,
+    )
 
 
 async def fetch_daily_study_data(
@@ -354,6 +403,7 @@ async def fetch_daily_study_data(
     granularity: str = "day",
 ) -> Dict[str, Any]:
     user_tz = timezone
+    is_sqlite = dialect_name_from_session(session) == "sqlite"
 
     sentence_stmt = (
         select(
@@ -415,93 +465,210 @@ async def fetch_daily_study_data(
         row[0].isoformat(): row[1] or 0 for row in visual_reading_res
     }
 
-    voice_stmt = (
-        select(
-            _day_trunc_tz(user_tz, VoiceSession.started_at).label("day"),
-            func.sum(VoiceSession.total_active_seconds),
-        )
-        .where(
-            and_(
-                VoiceSession.started_at >= cutoff,
-                VoiceSession.user_id == user_id,
+    if is_sqlite:
+        voice_stmt = (
+            select(
+                VoiceSession.started_at.label("day"),
+                VoiceSession.total_active_seconds,
             )
+            .where(
+                and_(
+                    VoiceSession.started_at >= cutoff,
+                    VoiceSession.user_id == user_id,
+                )
+            )
+            .order_by(VoiceSession.started_at.asc())
         )
-        .group_by("day")
-        .order_by("day")
-    )
+    else:
+        voice_stmt = (
+            select(
+                _day_bucket_expr(session, user_tz, VoiceSession.started_at).label(
+                    "day"
+                ),
+                func.sum(VoiceSession.total_active_seconds),
+            )
+            .where(
+                and_(
+                    VoiceSession.started_at >= cutoff,
+                    VoiceSession.user_id == user_id,
+                )
+            )
+            .group_by("day")
+            .order_by("day")
+        )
     voice_res = await session.execute(voice_stmt)
-    voice_days = {row[0].date().isoformat(): row[1] or 0 for row in voice_res}
+    if is_sqlite:
+        voice_days: dict[str, int] = {}
+        for row in voice_res:
+            day_key = _event_local_day_key(row[0], user_tz=user_tz)
+            if day_key is not None:
+                voice_days[day_key] = voice_days.get(day_key, 0) + int(row[1] or 0)
+    else:
+        voice_days = {
+            key: row[1] or 0
+            for row in voice_res
+            if (key := _bucket_day_key(row[0])) is not None
+        }
 
-    review_stmt = (
-        select(
-            _day_trunc_tz(user_tz, ReviewLog.reviewed_at).label("day"),
-            func.sum(ReviewLog.duration_ms),
-        )
-        .join(ReviewItem)
-        .where(and_(ReviewLog.reviewed_at >= cutoff, ReviewItem.user_id == user_id))
-        .group_by("day")
-        .order_by("day")
-    )
-    review_res = await session.execute(review_stmt)
-    review_days = {
-        row[0].date().isoformat(): (row[1] or 0) // 1000 for row in review_res
-    }
-
-    podcast_v1_stmt = (
-        select(
-            _day_trunc_tz(user_tz, PodcastListeningSession.started_at).label("day"),
-            PodcastListeningSession.listening_mode.label("listening_mode"),
-            func.sum(PodcastListeningSession.total_active_seconds).label(
-                "total_seconds"
-            ),
-        )
-        .where(
-            and_(
-                PodcastListeningSession.started_at >= cutoff,
-                PodcastListeningSession.user_id == user_id,
-                PodcastListeningSession.tracking_version == 1,
+    if is_sqlite:
+        review_stmt = (
+            select(
+                ReviewLog.reviewed_at.label("day"),
+                ReviewLog.duration_ms,
             )
+            .join(ReviewItem)
+            .where(
+                and_(ReviewLog.reviewed_at >= cutoff, ReviewItem.user_id == user_id)
+            )
+            .order_by(ReviewLog.reviewed_at.asc())
         )
-        .group_by("day", PodcastListeningSession.listening_mode)
-        .order_by("day")
-    )
+    else:
+        review_stmt = (
+            select(
+                _day_bucket_expr(session, user_tz, ReviewLog.reviewed_at).label("day"),
+                func.sum(ReviewLog.duration_ms),
+            )
+            .join(ReviewItem)
+            .where(
+                and_(ReviewLog.reviewed_at >= cutoff, ReviewItem.user_id == user_id)
+            )
+            .group_by("day")
+            .order_by("day")
+        )
+    review_res = await session.execute(review_stmt)
+    if is_sqlite:
+        review_ms_days: dict[str, int] = {}
+        for row in review_res:
+            day_key = _event_local_day_key(row[0], user_tz=user_tz)
+            if day_key is not None:
+                review_ms_days[day_key] = review_ms_days.get(day_key, 0) + int(
+                    row[1] or 0
+                )
+        review_days = {
+            day_key: total_ms // 1000 for day_key, total_ms in review_ms_days.items()
+        }
+    else:
+        review_days = {
+            key: (row[1] or 0) // 1000
+            for row in review_res
+            if (key := _bucket_day_key(row[0])) is not None
+        }
+
+    if is_sqlite:
+        podcast_v1_stmt = (
+            select(
+                PodcastListeningSession.started_at.label("day"),
+                PodcastListeningSession.listening_mode.label("listening_mode"),
+                PodcastListeningSession.total_active_seconds.label("total_seconds"),
+            )
+            .where(
+                and_(
+                    PodcastListeningSession.started_at >= cutoff,
+                    PodcastListeningSession.user_id == user_id,
+                    PodcastListeningSession.tracking_version == 1,
+                )
+            )
+            .order_by(PodcastListeningSession.started_at.asc())
+        )
+    else:
+        podcast_v1_stmt = (
+            select(
+                _day_bucket_expr(
+                    session, user_tz, PodcastListeningSession.started_at
+                ).label("day"),
+                PodcastListeningSession.listening_mode.label("listening_mode"),
+                func.sum(PodcastListeningSession.total_active_seconds).label(
+                    "total_seconds"
+                ),
+            )
+            .where(
+                and_(
+                    PodcastListeningSession.started_at >= cutoff,
+                    PodcastListeningSession.user_id == user_id,
+                    PodcastListeningSession.tracking_version == 1,
+                )
+            )
+            .group_by("day", PodcastListeningSession.listening_mode)
+            .order_by("day")
+        )
     podcast_v1_res = await session.execute(podcast_v1_stmt)
     podcast_normal_days: dict[str, int] = {}
     podcast_intensive_days: dict[str, int] = {}
     for row in podcast_v1_res:
-        _add_podcast_day_seconds(
-            row,
-            podcast_normal_days=podcast_normal_days,
-            podcast_intensive_days=podcast_intensive_days,
-        )
-
-    podcast_v2_stmt = (
-        select(
-            _day_trunc_tz(user_tz, PodcastListeningDelta.occurred_at).label("day"),
-            PodcastListeningSession.listening_mode.label("listening_mode"),
-            func.sum(PodcastListeningDelta.delta_seconds).label("total_seconds"),
-        )
-        .join(
-            PodcastListeningSession,
-            PodcastListeningDelta.session_id == PodcastListeningSession.id,
-        )
-        .where(
-            and_(
-                PodcastListeningDelta.occurred_at >= cutoff,
-                PodcastListeningDelta.user_id == user_id,
-                PodcastListeningSession.tracking_version == 2,
+        if is_sqlite:
+            _add_podcast_seconds(
+                day_key=_event_local_day_key(row[0], user_tz=user_tz),
+                raw_mode=row[1],
+                seconds=int(row[2] or 0),
+                podcast_normal_days=podcast_normal_days,
+                podcast_intensive_days=podcast_intensive_days,
             )
+        else:
+            _add_podcast_day_seconds(
+                row,
+                podcast_normal_days=podcast_normal_days,
+                podcast_intensive_days=podcast_intensive_days,
+            )
+
+    if is_sqlite:
+        podcast_v2_stmt = (
+            select(
+                PodcastListeningDelta.occurred_at.label("day"),
+                PodcastListeningSession.listening_mode.label("listening_mode"),
+                PodcastListeningDelta.delta_seconds.label("total_seconds"),
+            )
+            .join(
+                PodcastListeningSession,
+                PodcastListeningDelta.session_id == PodcastListeningSession.id,
+            )
+            .where(
+                and_(
+                    PodcastListeningDelta.occurred_at >= cutoff,
+                    PodcastListeningDelta.user_id == user_id,
+                    PodcastListeningSession.tracking_version == 2,
+                )
+            )
+            .order_by(PodcastListeningDelta.occurred_at.asc())
         )
-        .group_by("day", PodcastListeningSession.listening_mode)
-        .order_by("day")
-    )
+    else:
+        podcast_v2_stmt = (
+            select(
+                _day_bucket_expr(
+                    session, user_tz, PodcastListeningDelta.occurred_at
+                ).label("day"),
+                PodcastListeningSession.listening_mode.label("listening_mode"),
+                func.sum(PodcastListeningDelta.delta_seconds).label("total_seconds"),
+            )
+            .join(
+                PodcastListeningSession,
+                PodcastListeningDelta.session_id == PodcastListeningSession.id,
+            )
+            .where(
+                and_(
+                    PodcastListeningDelta.occurred_at >= cutoff,
+                    PodcastListeningDelta.user_id == user_id,
+                    PodcastListeningSession.tracking_version == 2,
+                )
+            )
+            .group_by("day", PodcastListeningSession.listening_mode)
+            .order_by("day")
+        )
     podcast_v2_res = await session.execute(podcast_v2_stmt)
     for row in podcast_v2_res:
-        _add_podcast_day_seconds(
-            row,
-            podcast_normal_days=podcast_normal_days,
-            podcast_intensive_days=podcast_intensive_days,
-        )
+        if is_sqlite:
+            _add_podcast_seconds(
+                day_key=_event_local_day_key(row[0], user_tz=user_tz),
+                raw_mode=row[1],
+                seconds=int(row[2] or 0),
+                podcast_normal_days=podcast_normal_days,
+                podcast_intensive_days=podcast_intensive_days,
+            )
+        else:
+            _add_podcast_day_seconds(
+                row,
+                podcast_normal_days=podcast_normal_days,
+                podcast_intensive_days=podcast_intensive_days,
+            )
 
     podcast_channel_v1_stmt = (
         select(

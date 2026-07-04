@@ -3,7 +3,11 @@
  * Enhanced with playback speed control and improved styling.
  */
 
-import { usePodcast } from "../../context/PodcastContext";
+import {
+  usePodcast,
+  type PlaybackQueueItem,
+} from "../../context/PodcastContext";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { useLocation } from "react-router-dom";
 import {
   Play,
@@ -48,6 +52,7 @@ const loadDefaultCurrentList = () => podcastApi.getCurrentPodcastList(25);
 type PlayerBarEpisode = {
   id: number;
   title: string;
+  audio_url: string;
   image_url?: string | null;
   artwork?: {
     thumbnail_url?: string | null;
@@ -191,6 +196,77 @@ function buildPlaybackContextFromCurrentList(
   };
 }
 
+function buildLocalCurrentListFromPlaybackSnapshot({
+  currentEpisode,
+  currentFeed,
+  playbackQueue,
+  playbackQueueIndex,
+  playbackContext,
+}: {
+  currentEpisode: PlayerBarEpisode;
+  currentFeed: PlayerBarFeed | null;
+  playbackQueue: PlaybackQueueItem[] | null;
+  playbackQueueIndex: number;
+  playbackContext: PodcastPlaybackContext;
+}): PodcastCurrentListResponse {
+  const fallbackFeed = currentFeed ?? { id: 0, title: "Podcast" };
+  const queueItems = playbackQueue?.map((item) => ({
+    episode: item.episode,
+    feed: item.feed,
+  }));
+  const queueContainsCurrent = Boolean(
+    queueItems?.some((item) => item.episode.id === currentEpisode.id),
+  );
+  const items = queueContainsCurrent
+    ? queueItems ?? []
+    : [{ episode: currentEpisode, feed: fallbackFeed }];
+  const matchedQueueIndex =
+    playbackQueueIndex >= 0 &&
+    playbackQueueIndex < items.length &&
+    items[playbackQueueIndex]?.episode.id === currentEpisode.id
+      ? playbackQueueIndex
+      : items.findIndex((item) => item.episode.id === currentEpisode.id);
+  const currentItem =
+    matchedQueueIndex >= 0
+      ? items[matchedQueueIndex]
+      : { episode: currentEpisode, feed: fallbackFeed };
+
+  let sourceType: PodcastCurrentListResponse["source_type"] = "single";
+  let sourceId: string | null = String(currentEpisode.id);
+  let sourceName: string | null =
+    playbackContext.mode === "single"
+      ? playbackContext.sourceName ?? fallbackFeed.title
+      : fallbackFeed.title;
+  let sourceOrder: PodcastCurrentListResponse["source_order"] = null;
+
+  if (playbackContext.mode === "playlist") {
+    sourceType = "playlist";
+    sourceId = playbackContext.playlistId;
+    sourceName =
+      playbackContext.sourceName ?? playbackContext.playlistName ?? "Playlist";
+    sourceOrder = playbackContext.sourceOrder ?? null;
+  } else if (playbackContext.mode === "channel") {
+    sourceType = "channel";
+    sourceId = String(playbackContext.feedId);
+    sourceName =
+      playbackContext.sourceName ?? playbackContext.feedTitle ?? fallbackFeed.title;
+    sourceOrder = playbackContext.sourceOrder ?? null;
+  }
+
+  return {
+    source_type: sourceType,
+    source_id: sourceId,
+    source_name: sourceName,
+    source_order: sourceOrder,
+    order_mode: "ordered",
+    current_episode_id: currentEpisode.id,
+    current_episode: currentItem,
+    upcoming: matchedQueueIndex >= 0 ? items.slice(matchedQueueIndex + 1) : [],
+    items,
+    is_complete: true,
+  };
+}
+
 function CurrentPlayingBarsIcon() {
   return (
     <span
@@ -301,9 +377,13 @@ export function CurrentPodcastListPanel({
 
 export default function PlayerBar() {
   const { pathname } = useLocation();
+  const desktopRuntimeState = useOptionalDesktopRuntime();
   const {
     currentEpisode,
     currentFeed,
+    currentPlaybackQueue,
+    currentPlaybackQueueIndex,
+    currentPlaybackContext,
     isPlaying,
     isLoading,
     currentTime,
@@ -319,6 +399,21 @@ export default function PlayerBar() {
     startLiveCaptions,
     stopLiveCaptions,
   } = usePodcast();
+  const localOnlyMode = desktopRuntimeState?.desktopRuntimeMode === "local-only";
+  const loadLocalCurrentList = () => {
+    if (!currentEpisode) {
+      return Promise.reject(new Error("No active podcast episode."));
+    }
+    return Promise.resolve(
+      buildLocalCurrentListFromPlaybackSnapshot({
+        currentEpisode,
+        currentFeed,
+        playbackQueue: currentPlaybackQueue,
+        playbackQueueIndex: currentPlaybackQueueIndex,
+        playbackContext: currentPlaybackContext,
+      }),
+    );
+  };
 
   return (
     <PlayerBarSurface
@@ -337,6 +432,7 @@ export default function PlayerBar() {
       stop={stop}
       setPlaybackRate={setPlaybackRate}
       playEpisode={playEpisode}
+      loadCurrentList={localOnlyMode ? loadLocalCurrentList : undefined}
       startLiveCaptions={startLiveCaptions}
       stopLiveCaptions={stopLiveCaptions}
     />

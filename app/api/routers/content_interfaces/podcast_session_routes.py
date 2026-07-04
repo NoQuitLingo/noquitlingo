@@ -1,13 +1,13 @@
 import math
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps.auth import get_current_user, get_current_user_id
+from app.api.deps.auth import get_current_user_id, get_optional_current_user_id
 from app.core.db import get_db
-from app.models.orm import User
 from app.models.content.podcast_schemas import (
     DeviceInfo,
     DeviceListResponse,
@@ -32,10 +32,19 @@ from app.services.content.podcast.podcast_playback_context_service import (
     podcast_playback_context_service,
 )
 from app.services.content.podcast.podcast_service import podcast_service
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
+)
 
 router = APIRouter()
 NATIVE_CATCHUP_MIN_OCCURRED_AT_MS = 946684800000  # 2000-01-01T00:00:00Z
 NATIVE_CATCHUP_MAX_CLOCK_SKEW = timedelta(days=1)
+
+
+def _json_payload(value: Any) -> Any:
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json")
+    return value
 
 
 def _position_seconds(state) -> float:
@@ -96,6 +105,28 @@ async def start_session_v2(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="append_only_event",
+        domain="podcast",
+        entity_type="listening_session",
+        entity_id=str(session.id),
+        operation="start",
+        payload={
+            "local_session_id": session.id,
+            "episode_id": req.episode_id,
+            "listening_mode": req.listening_mode,
+            "playback_mode": req.playback_mode,
+            "playlist_id": req.playlist_id,
+            "source_type": req.source_type,
+            "source_id": req.source_id,
+            "order_mode": req.order_mode,
+            "source_order": req.source_order,
+            "started_at": session.started_at.isoformat(),
+            "tracking_version": 2,
+        },
+    )
     return {
         "session_id": session.id,
         "session_token": session_token,
@@ -111,7 +142,7 @@ async def update_current_list_context(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        return await podcast_playback_context_service.record_source_playback(
+        response = await podcast_playback_context_service.record_source_playback(
             db,
             user_id=user_id,
             source_type=req.source_type,
@@ -122,6 +153,20 @@ async def update_current_list_context(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="current_position_state",
+        domain="podcast",
+        entity_type="playback_context",
+        entity_id=req.source_id or req.source_type,
+        operation="update",
+        payload={
+            **req.model_dump(mode="json"),
+            "response": _json_payload(response),
+        },
+    )
+    return response
 
 
 @router.get("/current-list", response_model=PodcastCurrentListResponse)
@@ -182,10 +227,9 @@ async def get_current_list_next_episode(
 @router.post("/session/ingest-v2", response_model=ListeningSnapshotIngestV2Response)
 async def ingest_session_v2(
     req: ListeningSnapshotIngestV2Request,
-    user: User | None = Depends(get_current_user),
+    user_id: str | None = Depends(get_optional_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    user_id = str(user.id) if user else None
     try:
         result = await podcast_service.ingest_listening_snapshot_v2(
             db,
@@ -207,16 +251,37 @@ async def ingest_session_v2(
 
     if not result:
         raise HTTPException(status_code=404, detail="Session not found")
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id or "session-token",
+        mutation_class="append_only_event",
+        domain="podcast",
+        entity_type="listening_session_snapshot",
+        entity_id=str(req.session_id),
+        operation="ingest",
+        payload={
+            "local_session_id": req.session_id,
+            "seq": req.seq,
+            "client_ts_ms": req.client_ts_ms,
+            "position_seconds": req.position_seconds,
+            "duration_seconds": req.duration_seconds,
+            "playback_rate": req.playback_rate,
+            "is_playing": req.is_playing,
+            "is_interacting": req.is_interacting,
+            "reason": req.reason,
+            "is_finished": req.is_finished,
+            "result": result,
+        },
+    )
     return result
 
 
 @router.post("/session/end-v2", response_model=ListeningSnapshotIngestV2Response)
 async def end_session_v2(
     req: ListeningSnapshotIngestV2Request,
-    user: User | None = Depends(get_current_user),
+    user_id: str | None = Depends(get_optional_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    user_id = str(user.id) if user else None
     try:
         result = await podcast_service.end_listening_session_v2(
             db,
@@ -238,6 +303,28 @@ async def end_session_v2(
 
     if not result:
         raise HTTPException(status_code=404, detail="Session not found")
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id or "session-token",
+        mutation_class="append_only_event",
+        domain="podcast",
+        entity_type="listening_session_snapshot",
+        entity_id=str(req.session_id),
+        operation="end",
+        payload={
+            "local_session_id": req.session_id,
+            "seq": req.seq,
+            "client_ts_ms": req.client_ts_ms,
+            "position_seconds": req.position_seconds,
+            "duration_seconds": req.duration_seconds,
+            "playback_rate": req.playback_rate,
+            "is_playing": req.is_playing,
+            "is_interacting": req.is_interacting,
+            "reason": req.reason,
+            "is_finished": req.is_finished,
+            "result": result,
+        },
+    )
     return result
 
 
@@ -273,7 +360,22 @@ async def sync_completion_position(
         device_type=request.device_type,
         playback_rate=request.playback_rate,
     )
-    return _typed_sync_response(result)
+    response = _typed_sync_response(result)
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="current_position_state",
+        domain="podcast",
+        entity_type="episode_position",
+        entity_id=str(episode_id),
+        operation="completion_sync",
+        payload={
+            "episode_id": episode_id,
+            **request.model_dump(mode="json"),
+            "response": response.model_dump(mode="json"),
+        },
+    )
+    return response
 
 
 @router.post(
@@ -297,7 +399,22 @@ async def repair_position(
         playback_rate=request.playback_rate,
         expected=request.expected.model_dump(),
     )
-    return _typed_sync_response(result)
+    response = _typed_sync_response(result)
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="current_position_state",
+        domain="podcast",
+        entity_type="episode_position",
+        entity_id=str(episode_id),
+        operation="progress_repair",
+        payload={
+            "episode_id": episode_id,
+            **request.model_dump(mode="json"),
+            "response": response.model_dump(mode="json"),
+        },
+    )
+    return response
 
 
 @router.post(
@@ -336,6 +453,20 @@ async def record_native_listening_catchup(
             occurred_at=occurred_at,
             playback_rate=request.playback_rate,
             listening_mode=request.listening_mode,
+        )
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="append_only_event",
+            domain="podcast",
+            entity_type="native_listening_catchup",
+            entity_id=request.idempotency_key,
+            operation="record",
+            payload={
+                "episode_id": episode_id,
+                **request.model_dump(mode="json"),
+                "result": result,
+            },
         )
         return NativeListeningCatchupResponse(**result)
     except (OverflowError, ValueError) as exc:
@@ -380,8 +511,29 @@ async def sync_position(
             message="Position not updated (server has newer data)",
         )
 
-    response = _position_response(state=result, conflict_resolved=False)
-    return response.model_copy(update={"server_timestamp": time.time() * 1000})
+    response = _position_response(state=result, conflict_resolved=False).model_copy(
+        update={"server_timestamp": time.time() * 1000}
+    )
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="current_position_state",
+        domain="podcast",
+        entity_type="episode_position",
+        entity_id=str(episode_id),
+        operation="sync",
+        payload={
+            "episode_id": episode_id,
+            "position_seconds": request.position_seconds,
+            "duration": request.duration,
+            "is_finished": request.is_finished,
+            "device_id": request.device_id,
+            "device_type": request.device_type,
+            "playback_rate": request.playback_rate,
+            "response": response.model_dump(mode="json"),
+        },
+    )
+    return response
 
 
 @router.get("/devices")

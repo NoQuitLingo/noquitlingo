@@ -101,6 +101,64 @@ describe("useWordExplainer lookup logging", () => {
     );
   });
 
+  it("uses an injected dictionary lookup client instead of remote dictionary APIs", async () => {
+    const dictionaryLookupClient = {
+      listSources: vi.fn(async () => ({
+        items: [
+          {
+            source_id: "local_demo",
+            display_name: "Local Demo",
+            kind: "local",
+            status: "ready",
+            capabilities: ["entry"],
+          },
+        ],
+      })),
+      lookupSources: vi.fn(async (word: string, sourceIds?: string[]) => ({
+        word,
+        found: true,
+        results: [
+          {
+            source_id: sourceIds?.[0] || "local_demo",
+            word,
+            found: true,
+            entry: { headword: word },
+          },
+        ],
+      })),
+    };
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({
+        logLookups: false,
+        dictionarySourceIds: ["local_demo"],
+        dictionaryLookupClient,
+      });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    act(() => {
+      hook.handleWordClick("Offline", "Offline lookup works.");
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(dictionaryLookupClient.listSources).toHaveBeenCalled();
+    expect(dictionaryLookupClient.lookupSources).toHaveBeenCalledWith(
+      "offline",
+      ["local_demo"],
+    );
+    expect(apiGet).not.toHaveBeenCalledWith(
+      expect.stringContaining("/api/dictionary/sources"),
+    );
+  });
+
   it("keeps global vocabulary logging enabled by default", async () => {
     let hook!: ReturnType<typeof useWordExplainer>;
 

@@ -4,6 +4,9 @@ export const IPC_CHANNELS = {
   openLogDir: "desktop:open-log-dir",
   openExternal: "desktop:open-external",
   getRuntimeInfo: "desktop:get-runtime-info",
+  profileStoreGetStatus: "desktop:profile-store:get-status",
+  localProfileGet: "desktop:local-profile:get",
+  localProfileEnsure: "desktop:local-profile:ensure",
   upsertTask: "desktop:task-upsert",
   removeTask: "desktop:task-remove",
   listTasks: "desktop:task-list",
@@ -59,12 +62,53 @@ export type DesktopRendererLogPayload = {
   timestamp: string;
 };
 
+export type DesktopRuntimeMode =
+  | "unset"
+  | "cloud"
+  | "local-only"
+  | "self-hosted";
+
+export type DesktopProviderDomain =
+  | "ai"
+  | "voice"
+  | "ocr"
+  | "transcription"
+  | "realtime_caption";
+
+export type DesktopProviderMode = "disabled" | "local" | "remote";
+
+export type DesktopProviderConfig = {
+  mode: DesktopProviderMode;
+  provider?: string;
+  endpointUrl?: string;
+  configured: boolean;
+};
+
+export type DesktopProviderSettings = Partial<
+  Record<DesktopProviderDomain, DesktopProviderConfig>
+>;
+
+export type DesktopSettingsSnapshot = Record<string, unknown> & {
+  desktopRuntimeMode: DesktopRuntimeMode;
+  backendBaseUrl: string;
+  backendOverrideEnabled?: boolean;
+  cloudSyncEnabled: boolean;
+  localMergeRequired: boolean;
+  dictionaryArtifactDir?: string;
+  providerSettings?: DesktopProviderSettings;
+};
+
 export type RuntimeInfo = {
   platform: NodeJS.Platform;
   appVersion: string;
+  desktopRuntimeMode: DesktopRuntimeMode;
+  cloudSyncEnabled: boolean;
+  localMergeRequired: boolean;
+  recoveryFallback: boolean;
   backendMode: string;
   backendBaseUrl: string;
   backendIsLocal: boolean;
+  contentRoot?: string;
   dictionaryMode: "external" | "managed" | "sidecar" | "off";
   dictionaryBaseUrl: string;
   dictionaryIsLocal: boolean;
@@ -72,14 +116,42 @@ export type RuntimeInfo = {
   logPath: string;
 };
 
+export type LocalProfileBindingState =
+  | "local_only"
+  | "cloud_login_no_merge"
+  | "merge_pending"
+  | "merged";
+
+export type DesktopLocalProfile = {
+  localProfileId: string;
+  deviceId: string;
+  displayName: string;
+  cloudAccountId: string | null;
+  bindingState: LocalProfileBindingState;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type EnsureLocalProfileRequest = {
+  displayName?: string;
+  bindingState?: LocalProfileBindingState;
+};
+
+export type DesktopProfileStoreStatus = {
+  available: boolean;
+  databasePath: string;
+  schemaVersion: number;
+  profileCount: number;
+  pendingSyncCount: number;
+  lastError?: string;
+};
+
+export type DesktopTaskCategory = "download" | "transcript";
+export type DesktopTaskStatus = "in_progress" | "error" | "done";
 export type DesktopTaskSummary = {
   running: number;
   failed: number;
 };
-
-export type DesktopTaskStatus = "in_progress" | "error" | "done";
-
-export type DesktopTaskCategory = "download" | "transcript";
 
 export type DesktopTaskRecord = {
   id: string;
@@ -212,6 +284,11 @@ export type LumoraDesktopApi = {
   openLogDir: () => Promise<string>;
   openExternal: (url: string) => Promise<boolean>;
   getRuntimeInfo: () => Promise<RuntimeInfo>;
+  profileStoreGetStatus: () => Promise<DesktopProfileStoreStatus>;
+  getLocalProfile: () => Promise<DesktopLocalProfile | null>;
+  ensureLocalProfile: (
+    request?: EnsureLocalProfileRequest,
+  ) => Promise<DesktopLocalProfile | null>;
   upsertTask: (task: DesktopTaskInput) => Promise<boolean>;
   removeTask: (taskId: string) => Promise<boolean>;
   listTasks: () => Promise<DesktopTaskRecord[]>;

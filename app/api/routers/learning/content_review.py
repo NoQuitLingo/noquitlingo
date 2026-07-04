@@ -19,6 +19,9 @@ from app.models.learning.content_review_schemas import (
     UpdateContentReviewProgressResponse,
 )
 from app.services.learning import content_review_service
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
+)
 
 router = APIRouter(prefix="/api/content-review", tags=["content-review"])
 
@@ -73,7 +76,23 @@ async def enqueue_podcast_content_review_item(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    return EnqueuePodcastContentReviewResponse(item_id=item_id, created=created)
+    response = EnqueuePodcastContentReviewResponse(item_id=item_id, created=created)
+    if created:
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="append_only_event",
+            domain="learning",
+            entity_type="content_review_item",
+            entity_id=str(item_id),
+            operation="enqueue_podcast",
+            payload={
+                "episode_id": episode_id,
+                "request": req.model_dump(mode="json"),
+                "response": response.model_dump(mode="json"),
+            },
+        )
+    return response
 
 
 @router.get("/podcast/queue", response_model=ContentReviewQueueResponse)
@@ -147,7 +166,22 @@ async def update_content_review_session_progress(
     except content_review_service.ContentReviewItemUnavailableError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
-    return UpdateContentReviewProgressResponse(**payload)
+    response = UpdateContentReviewProgressResponse(**payload)
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="current_position_state",
+        domain="learning",
+        entity_type="content_review_session",
+        entity_id=str(session_id),
+        operation="update_progress",
+        payload={
+            "item_id": item_id,
+            "request": req.model_dump(mode="json"),
+            "response": response.model_dump(mode="json"),
+        },
+    )
+    return response
 
 
 @router.get("/items/{item_id}", response_model=ContentReviewItemResponse)
@@ -205,7 +239,22 @@ async def complete_content_review_item(
     ) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    return ContentReviewSessionResultResponse(**payload)
+    response = ContentReviewSessionResultResponse(**payload)
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="append_only_event",
+        domain="learning",
+        entity_type="content_review_session",
+        entity_id=str(req.review_session_id),
+        operation="complete",
+        payload={
+            "item_id": item_id,
+            "request": req.model_dump(mode="json"),
+            "response": response.model_dump(mode="json"),
+        },
+    )
+    return response
 
 
 @router.post(
@@ -231,4 +280,19 @@ async def abandon_content_review_item(
     ) as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    return ContentReviewSessionResultResponse(**payload)
+    response = ContentReviewSessionResultResponse(**payload)
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="append_only_event",
+        domain="learning",
+        entity_type="content_review_session",
+        entity_id=str(req.review_session_id),
+        operation="abandon",
+        payload={
+            "item_id": item_id,
+            "request": req.model_dump(mode="json"),
+            "response": response.model_dump(mode="json"),
+        },
+    )
+    return response

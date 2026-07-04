@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
 import { dirname, join } from "node:path";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
 
@@ -45,20 +47,40 @@ function delay(ms) {
 
 async function run() {
   const server = await startFixtureServer();
-  const electronApp = await electron.launch({
-    args: [mainEntry],
-    env: {
-      ...process.env,
-      LUMORALINGO_DESKTOP_WEB_URL: BASE_URL,
-      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-      LUMORALINGO_DESKTOP_TRAY: "true",
-    },
-  });
+  const userDataDir = mkdtempSync(join(tmpdir(), "lumoralingo-desktop-e2e-"));
+  let electronApp;
+  let runError;
 
   try {
+    electronApp = await electron.launch({
+      args: [
+        "--no-sandbox",
+        "--disable-gpu",
+        "--disable-gpu-compositing",
+        "--disable-software-rasterizer",
+        "--disable-dev-shm-usage",
+        `--user-data-dir=${userDataDir}`,
+        mainEntry,
+      ],
+      env: {
+        ...process.env,
+        LUMORALINGO_DESKTOP_WEB_URL: BASE_URL,
+        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
+        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
+        LUMORALINGO_DESKTOP_TRAY: "true",
+        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+      },
+    });
+
     const window = await electronApp.firstWindow();
-    await window.waitForURL(`${BASE_URL}/`);
+    await window.waitForFunction(
+      (baseUrl) =>
+        window.location.href === `${baseUrl}/` &&
+        document.querySelector("#app")?.textContent === "desktop-e2e-ready",
+      BASE_URL,
+    );
 
     const runtimeInfo = await window.evaluate(async () => {
       return window.lumoraDesktop?.getRuntimeInfo
@@ -120,6 +142,42 @@ async function run() {
       "task center IPC APIs should upsert/list/remove records",
     );
 
+    const localProfileAck = await window.evaluate(async () => {
+      const shell = window.lumoraDesktop;
+      if (
+        !shell?.profileStoreGetStatus ||
+        !shell?.getLocalProfile ||
+        !shell?.ensureLocalProfile
+      ) {
+        return false;
+      }
+
+      const initialStatus = await shell.profileStoreGetStatus();
+      if (!initialStatus?.available || initialStatus.schemaVersion !== 1) {
+        return false;
+      }
+
+      const profile = await shell.ensureLocalProfile({
+        displayName: "Desktop E2E Local Profile",
+        bindingState: "local_only",
+      });
+      if (!profile?.localProfileId || profile.bindingState !== "local_only") {
+        return false;
+      }
+
+      const loadedProfile = await shell.getLocalProfile();
+      const finalStatus = await shell.profileStoreGetStatus();
+      return (
+        loadedProfile?.localProfileId === profile.localProfileId &&
+        finalStatus?.profileCount === 1 &&
+        finalStatus.pendingSyncCount === 0
+      );
+    });
+    assert.equal(
+      localProfileAck,
+      true,
+      "desktop local profile IPC should support profile/status bootstrap",
+    );
     const fileOpsAck = await window.evaluate(async () => {
       const shell = window.lumoraDesktop;
       if (
@@ -180,9 +238,25 @@ async function run() {
     );
 
     process.stdout.write("Desktop runtime E2E passed.\n");
+  } catch (error) {
+    runError = error;
+    throw error;
   } finally {
-    await electronApp.close();
+    if (runError) {
+      const logPath = join(userDataDir, "logs", "desktop-main.log");
+      if (existsSync(logPath)) {
+        process.stderr.write("--- desktop-main.log ---\n");
+        process.stderr.write(readFileSync(logPath, "utf8"));
+        process.stderr.write("--- end desktop-main.log ---\n");
+      } else {
+        process.stderr.write(`Desktop log not found at ${logPath}\n`);
+      }
+    }
+    if (electronApp) {
+      await electronApp.close();
+    }
     await new Promise((resolve) => server.close(resolve));
+    rmSync(userDataDir, { force: true, recursive: true });
   }
 }
 

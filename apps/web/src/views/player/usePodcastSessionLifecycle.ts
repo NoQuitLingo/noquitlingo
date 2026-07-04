@@ -71,12 +71,60 @@ type PodcastAudioState = Pick<
 >;
 
 type PodcastAudioActions = Pick<AudioPlayerActions, "seekTo">;
+type SavePodcastPosition = typeof savePositionLocal;
+type SyncPodcastPosition = typeof podcastApi.syncPosition;
 
 interface UsePodcastSessionLifecycleOptions {
   sourceType: string | undefined;
   bundle: ContentBundle | null;
   audioState: PodcastAudioState;
   audioActions: PodcastAudioActions;
+  desktopLocal?: boolean;
+}
+
+interface PersistPodcastPositionFromPlayerOptions {
+  episodeId: number;
+  position: number;
+  playbackRate: number;
+  durationSeconds: number;
+  isFinished?: boolean;
+  desktopLocal?: boolean;
+  savePosition?: SavePodcastPosition;
+  syncPosition?: SyncPodcastPosition;
+}
+
+export async function persistPodcastPositionFromPlayer({
+  episodeId,
+  position,
+  playbackRate,
+  durationSeconds,
+  isFinished = false,
+  desktopLocal = false,
+  savePosition = savePositionLocal,
+  syncPosition = podcastApi.syncPosition,
+}: PersistPodcastPositionFromPlayerOptions): Promise<void> {
+  const localPos = await savePosition(
+    episodeId,
+    position,
+    playbackRate,
+    isFinished,
+    {
+      desktopLocal,
+      durationSeconds,
+    },
+  );
+
+  if (!localPos || desktopLocal) return;
+
+  await syncPosition(episodeId, {
+    position: localPos.position,
+    timestamp: localPos.timestamp,
+    deviceId: localPos.deviceId,
+    deviceType: localPos.deviceType,
+    playbackRate: localPos.playbackRate,
+    isFinished,
+    duration: durationSeconds,
+  });
 }
 
 export function usePodcastSessionLifecycle({
@@ -84,6 +132,7 @@ export function usePodcastSessionLifecycle({
   bundle,
   audioState,
   audioActions,
+  desktopLocal = false,
 }: UsePodcastSessionLifecycleOptions) {
   const podcastSessionIdRef = useRef<number | null>(null);
   const podcastSessionTrackerRef = useRef<PodcastSessionTracker | null>(null);
@@ -180,25 +229,13 @@ export function usePodcastSessionLifecycle({
       const position = podcastCurrentTimeRef.current || 0;
       if (position <= 0) return;
 
-      void savePositionLocal(
+      void persistPodcastPositionFromPlayer({
         episodeId,
         position,
-        audioState.playbackRate,
-        false,
-      )
-        .then((localPos) => {
-          if (!localPos) return;
-          void podcastApi.syncPosition(episodeId, {
-            position: localPos.position,
-            timestamp: localPos.timestamp,
-            deviceId: localPos.deviceId,
-            deviceType: localPos.deviceType,
-            playbackRate: localPos.playbackRate,
-            isFinished: false,
-            duration: Math.round(audioState.duration || 0),
-          });
-        })
-        .catch((error: unknown) => {
+        playbackRate: audioState.playbackRate,
+        durationSeconds: Math.round(audioState.duration || 0),
+        desktopLocal,
+      }).catch((error: unknown) => {
           console.warn("[UnifiedPlayer] Position sync failed:", error);
         });
     }, 5000);
@@ -212,6 +249,7 @@ export function usePodcastSessionLifecycle({
     audioState.isPlaying,
     audioState.playbackRate,
     audioState.duration,
+    desktopLocal,
   ]);
 
   useEffect(() => {
@@ -238,21 +276,13 @@ export function usePodcastSessionLifecycle({
     const position = podcastCurrentTimeRef.current || 0;
     if (position <= 0) return;
 
-    void savePositionLocal(episodeId, position, audioState.playbackRate, false)
-      .then(async (localPos) => {
-        if (!localPos) return;
-        const payload = {
-          position: localPos.position,
-          timestamp: localPos.timestamp,
-          deviceId: localPos.deviceId,
-          deviceType: localPos.deviceType,
-          playbackRate: localPos.playbackRate,
-          isFinished: false,
-          duration: Math.round(audioState.duration || 0),
-        };
-        await podcastApi.syncPosition(episodeId, payload);
-      })
-      .catch((error: unknown) => {
+    void persistPodcastPositionFromPlayer({
+      episodeId,
+      position,
+      playbackRate: audioState.playbackRate,
+      durationSeconds: Math.round(audioState.duration || 0),
+      desktopLocal,
+    }).catch((error: unknown) => {
         console.warn("[UnifiedPlayer] Pause sync failed:", error);
       });
   }, [
@@ -261,6 +291,7 @@ export function usePodcastSessionLifecycle({
     audioState.isPlaying,
     audioState.playbackRate,
     audioState.duration,
+    desktopLocal,
   ]);
 
   useEffect(() => {

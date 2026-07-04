@@ -83,7 +83,7 @@ async def test_log_vocabulary_lookup_duplicate_and_create(monkeypatch):
             context_sentence=" A sentence ",
         ),
         db=db_dup,
-        current_user=user,
+        user_id=user.user_id_str,
     )
     assert out == {"status": "duplicate_skipped", "id": 11}
     assert db_dup.commits == 0
@@ -99,7 +99,7 @@ async def test_log_vocabulary_lookup_duplicate_and_create(monkeypatch):
             context_sentence=" A sentence ",
         ),
         db=db_new,
-        current_user=user,
+        user_id=user.user_id_str,
     )
     assert out2["status"] == "logged"
     assert db_new.commits == 1
@@ -152,7 +152,9 @@ async def test_word_contexts_and_usages_delegate(monkeypatch):
 
     monkeypatch.setattr(router, "cache_service", _FakeCache())
 
-    c = await router.get_word_contexts("run", limit=5, db=object(), current_user=user)
+    c = await router.get_word_contexts(
+        "run", limit=5, db=object(), user_id=user.user_id_str
+    )
     u = await router.get_word_usages(
         "run",
         limit=3,
@@ -161,7 +163,7 @@ async def test_word_contexts_and_usages_delegate(monkeypatch):
         source_id="epub:book-a@u2:3",
         scope="current_book",
         db=object(),
-        current_user=user,
+        user_id=user.user_id_str,
     )
     assert len(c) == 1
     assert c[0].id == 3
@@ -174,7 +176,7 @@ async def test_delete_lookup_log_not_found():
     db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
 
     with pytest.raises(HTTPException) as exc:
-        await router.delete_lookup_log(log_id=999, db=db, current_user=user)
+        await router.delete_lookup_log(log_id=999, db=db, user_id=user.user_id_str)
 
     assert exc.value.status_code == 404
 
@@ -198,7 +200,7 @@ async def test_delete_lookup_log_removes_scoped_review_highlight():
         ]
     )
 
-    out = await router.delete_lookup_log(log_id=10, db=db, current_user=user)
+    out = await router.delete_lookup_log(log_id=10, db=db, user_id=user.user_id_str)
 
     assert out.status == "deleted"
     assert out.review_item_updated is True
@@ -225,7 +227,7 @@ async def test_delete_lookup_log_deletes_review_item_when_empty():
         ]
     )
 
-    out = await router.delete_lookup_log(log_id=11, db=db, current_user=user)
+    out = await router.delete_lookup_log(log_id=11, db=db, user_id=user.user_id_str)
 
     assert out.review_item_updated is False
     assert out.review_item_deleted is True
@@ -253,7 +255,7 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
         source_id="epub:book:0",
         limit=20,
         db=db,
-        current_user=user,
+        user_id=user.user_id_str,
     )
 
     assert len(out) == 1
@@ -272,7 +274,7 @@ async def test_get_lookup_logs_supports_offset_param():
         limit=20,
         offset=40,
         db=db,
-        current_user=user,
+        user_id=user.user_id_str,
     )
 
     assert out == []
@@ -315,7 +317,7 @@ async def test_get_difficult_words_projects_canonical_unfamiliar_items(monkeypat
 
     out = await router.get_difficult_words(
         db=db,
-        current_user=user,
+        user_id=user.user_id_str,
     )
 
     assert out.words == ["hard", "phrase one"]
@@ -411,7 +413,7 @@ async def test_get_unfamiliar_items_aggregation_and_sorting():
         sort="recent",
         q=None,
         db=_build_unfamiliar_db(),
-        current_user=user,
+        user_id=user.user_id_str,
     )
     assert recent.total >= 3
     apple = next(item for item in recent.items if item.text == "apple")
@@ -433,7 +435,7 @@ async def test_get_unfamiliar_items_aggregation_and_sorting():
         sort="count",
         q=None,
         db=_build_unfamiliar_db(),
-        current_user=user,
+        user_id=user.user_id_str,
     )
     assert by_count.items[0].encounter_count >= by_count.items[-1].encounter_count
 
@@ -444,7 +446,7 @@ async def test_get_unfamiliar_items_aggregation_and_sorting():
         sort="difficulty",
         q=None,
         db=_build_unfamiliar_db(),
-        current_user=user,
+        user_id=user.user_id_str,
     )
     assert by_difficulty.items[0].difficulty_score >= (
         by_difficulty.items[-1].difficulty_score or 0.0
@@ -457,7 +459,7 @@ async def test_get_unfamiliar_items_aggregation_and_sorting():
         sort="recent",
         q="kick",
         db=_build_unfamiliar_db(),
-        current_user=user,
+        user_id=user.user_id_str,
     )
     assert filtered_phrase.total == 1
     assert filtered_phrase.items[0].text == "kick off"

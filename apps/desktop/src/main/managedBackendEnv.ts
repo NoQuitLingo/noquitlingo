@@ -1,7 +1,171 @@
+export type ManagedBackendLocalDatabaseOptions = {
+  desktopRuntimeMode?: string;
+  localDatabasePath?: string;
+  providerSettings?: DesktopProviderSettings;
+};
+
+export type DesktopProviderDomain =
+  | "ai"
+  | "voice"
+  | "ocr"
+  | "transcription"
+  | "realtime_caption";
+
+export type DesktopProviderMode = "disabled" | "local" | "remote";
+
+export type DesktopProviderConfig = {
+  mode?: DesktopProviderMode;
+  provider?: string;
+  endpointUrl?: string;
+  configured?: boolean;
+};
+
+export type DesktopProviderSettings = Partial<
+  Record<DesktopProviderDomain, DesktopProviderConfig>
+>;
+
+function normalizeText(value: string | undefined): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function normalizeProviderName(value: string | undefined): string {
+  return normalizeText(value).toLowerCase();
+}
+
+function isProviderConfigEnabled(
+  config: DesktopProviderConfig | undefined,
+): boolean {
+  if (!config || config.mode === "disabled") {
+    return false;
+  }
+  return (
+    config.configured === true ||
+    Boolean(normalizeText(config.provider)) ||
+    Boolean(normalizeText(config.endpointUrl))
+  );
+}
+
+function applyDesktopProviderEnv(
+  env: NodeJS.ProcessEnv,
+  providerSettings: DesktopProviderSettings | undefined,
+): void {
+  if (!providerSettings) {
+    return;
+  }
+
+  const ai = providerSettings.ai;
+  if (isProviderConfigEnabled(ai)) {
+    const provider = normalizeProviderName(ai?.provider);
+    const endpointUrl = normalizeText(ai?.endpointUrl);
+    if (["deepseek", "minimax", "dashscope"].includes(provider)) {
+      env.LLM_PROVIDER = provider;
+    }
+    if (endpointUrl && provider === "deepseek") {
+      env.DEEPSEEK_BASE_URL = endpointUrl;
+    } else if (endpointUrl && provider === "minimax") {
+      env.MINIMAX_BASE_URL = endpointUrl;
+    } else if (endpointUrl && provider === "dashscope") {
+      env.DASHSCOPE_COMPATIBLE_BASE_URL = endpointUrl;
+    }
+  }
+
+  const voice = providerSettings.voice;
+  if (isProviderConfigEnabled(voice)) {
+    const provider = normalizeProviderName(voice?.provider);
+    if (["auto", "edge", "deepgram"].includes(provider)) {
+      env.DEFAULT_TTS_PROVIDER = provider;
+    }
+  }
+
+  const ocr = providerSettings.ocr;
+  if (isProviderConfigEnabled(ocr)) {
+    const provider = normalizeProviderName(ocr?.provider);
+    if (["local", "official_api", "disabled", "fake"].includes(provider)) {
+      env.CONTENT_OCR_PROVIDER = provider;
+    }
+  }
+
+  const transcription = providerSettings.transcription;
+  if (isProviderConfigEnabled(transcription)) {
+    const provider = normalizeProviderName(transcription?.provider);
+    const endpointUrl = normalizeText(transcription?.endpointUrl);
+    if (["sensevoice", "faster_whisper"].includes(provider)) {
+      env.TRANSCRIPTION_LOCAL_ENGINE = provider;
+    }
+    if (endpointUrl) {
+      env.TRANSCRIPTION_REMOTE_URL = endpointUrl;
+    }
+  }
+
+  const realtimeCaption = providerSettings.realtime_caption;
+  if (isProviderConfigEnabled(realtimeCaption)) {
+    const provider = normalizeProviderName(realtimeCaption?.provider);
+    const endpointUrl = normalizeText(realtimeCaption?.endpointUrl);
+    if (provider) {
+      env.REALTIME_CAPTION_PROVIDER = provider;
+    }
+    if (endpointUrl) {
+      env.REALTIME_CAPTION_DEFAULT_WS_URL = endpointUrl;
+    }
+  }
+}
+
+function applyLocalOnlyProviderDefaults(
+  env: NodeJS.ProcessEnv,
+  providerSettings: DesktopProviderSettings | undefined,
+): void {
+  if (!isProviderConfigEnabled(providerSettings?.ai)) {
+    env.DEEPSEEK_API_KEY = "";
+    env.MINIMAX_API_KEY = "";
+    env.DASHSCOPE_API_KEY = "";
+    env.ZHIPU_API_KEY = "";
+    env.ENABLE_IMAGE_GENERATION = "false";
+  }
+
+  if (!isProviderConfigEnabled(providerSettings?.voice)) {
+    env.DEFAULT_TTS_PROVIDER = "disabled";
+    env.DEEPGRAM_API_KEY = "";
+  }
+
+  if (!isProviderConfigEnabled(providerSettings?.ocr)) {
+    env.CONTENT_OCR_PROVIDER = "disabled";
+    env.BAIDU_AISTUDIO_ACCESS_TOKEN = "";
+  }
+
+  if (!isProviderConfigEnabled(providerSettings?.transcription)) {
+    env.TRANSCRIPTION_LOCAL_ENGINE = "disabled";
+    env.TRANSCRIPTION_REMOTE_URL = "";
+    env.TRANSCRIPTION_REMOTE_PROVIDER = "";
+    env.TRANSCRIPTION_REMOTE_API_KEY = "";
+    env.TRANSCRIPTION_REMOTE_MODEL = "";
+  }
+
+  if (!isProviderConfigEnabled(providerSettings?.realtime_caption)) {
+    env.REALTIME_CAPTION_PROVIDER = "disabled";
+    env.REALTIME_CAPTION_ENABLED_PROVIDERS = "[]";
+    env.REALTIME_CAPTION_API_KEY = "";
+  }
+}
+
+export function buildSqliteDatabaseUrl(databasePath: string): string {
+  const normalized = databasePath.trim().replace(/\\/g, "/");
+  if (!normalized) {
+    return "";
+  }
+  if (/^[A-Za-z]:\//.test(normalized)) {
+    return `sqlite+aiosqlite:///${normalized}`;
+  }
+  if (normalized.startsWith("/")) {
+    return `sqlite+aiosqlite:////${normalized.slice(1)}`;
+  }
+  return `sqlite+aiosqlite:///${normalized}`;
+}
+
 export function buildManagedBackendContentEnv(
   baseEnv: NodeJS.ProcessEnv,
   contentDownloadDir: string,
   bundledArchiveToolPath = "",
+  localDatabaseOptions: ManagedBackendLocalDatabaseOptions = {},
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...baseEnv };
   const normalizedDir = contentDownloadDir.trim();
@@ -16,6 +180,23 @@ export function buildManagedBackendContentEnv(
   ) {
     env.COMIC_ARCHIVE_BUNDLED_TOOL = normalizedBundledArchiveToolPath;
   }
+
+  const localDatabasePath = localDatabaseOptions.localDatabasePath?.trim() || "";
+  const isLocalOnly =
+    localDatabaseOptions.desktopRuntimeMode === "local-only" &&
+    Boolean(localDatabasePath);
+  if (
+    localDatabaseOptions.desktopRuntimeMode === "local-only" &&
+    localDatabasePath
+  ) {
+    env.DATABASE_URL = buildSqliteDatabaseUrl(localDatabasePath);
+    env.LUMORALINGO_LOCAL_DATABASE_PATH = localDatabasePath;
+  }
+
+  if (isLocalOnly) {
+    applyLocalOnlyProviderDefaults(env, localDatabaseOptions.providerSettings);
+  }
+  applyDesktopProviderEnv(env, localDatabaseOptions.providerSettings);
 
   return env;
 }

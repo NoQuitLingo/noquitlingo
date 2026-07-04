@@ -455,6 +455,24 @@ def test_build_review_cover_metadata_keeps_existing_without_new_candidates():
     assert metadata == {"thumbnail_url": "https://example.com/existing-thumb.jpg"}
 
 
+def test_build_session_result_payload_normalizes_naive_result_next_due_at():
+    service = _load_service_module()
+    naive_next_due_at = datetime(2026, 7, 3, 8, 30)
+    session = SimpleNamespace(
+        id=700,
+        status="completed",
+        result_stage=2,
+        result_next_due_at=naive_next_due_at,
+        signal_count=1,
+        result_summary={},
+    )
+
+    payload = service.build_session_result_payload(session=session, review_item_id=7)
+
+    assert payload["result_next_due_at"].tzinfo is not None
+    assert payload["result_next_due_at"].utcoffset().total_seconds() == 0
+
+
 @pytest.mark.asyncio
 async def test_complete_content_review_session_derives_signal_count_from_signals(
     monkeypatch,
@@ -658,6 +676,43 @@ async def test_start_content_review_session_rejects_unavailable_items(monkeypatc
             user_id="u1",
             item_id=9,
         )
+
+
+@pytest.mark.asyncio
+async def test_start_content_review_session_accepts_sqlite_naive_due_timestamp(
+    db_session,
+):
+    from app.models.orm import ContentReviewItem
+
+    service = _load_service_module()
+    item = ContentReviewItem(
+        user_id="u1",
+        review_type="reading_chapter",
+        source_type="epub",
+        content_scope_id="epub:sqlite-book:0",
+        title="SQLite Chapter",
+        status="active",
+        current_stage=0,
+        next_due_at=(datetime.now(UTC) - timedelta(minutes=5)).replace(tzinfo=None),
+        metadata_json={"total_sentences": 3},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    item_id = item.id
+    await db_session.commit()
+    db_session.expunge_all()
+
+    returned_item, session, resumed = await service.start_content_review_session(
+        db=db_session,
+        user_id="u1",
+        item_id=item_id,
+        commit=False,
+    )
+
+    assert returned_item.id == item_id
+    assert returned_item.next_due_at.tzinfo is not None
+    assert session.status == "active"
+    assert resumed is False
 
 
 @pytest.mark.asyncio

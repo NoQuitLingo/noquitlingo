@@ -9,6 +9,9 @@ from app.models.content.content_annotation_schemas import (
     ContentAnnotationResponse,
 )
 from app.services.content.core import content_annotation_service
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
+)
 
 
 router = APIRouter()
@@ -39,7 +42,18 @@ async def post_content_annotation(
     db: AsyncSession = Depends(get_db),
 ) -> ContentAnnotationResponse:
     row = await content_annotation_service.create_annotation(db, user_id=user_id, req=req)
-    return content_annotation_service.to_response(row)
+    response = content_annotation_service.to_response(row)
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="versioned_user_authored_record",
+        domain="content",
+        entity_type="annotation",
+        entity_id=str(response.id),
+        operation="create",
+        payload=response.model_dump(mode="json"),
+    )
+    return response
 
 
 @router.delete("/api/content/annotations/{annotation_id}")
@@ -52,5 +66,15 @@ async def delete_content_annotation(
         db,
         user_id=user_id,
         annotation_id=annotation_id,
+    )
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="versioned_user_authored_record",
+        domain="content",
+        entity_type="annotation",
+        entity_id=str(annotation_id),
+        operation="delete",
+        payload={"id": annotation_id},
     )
     return {"status": "ok"}

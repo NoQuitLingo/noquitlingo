@@ -44,6 +44,24 @@ interface DictionarySourceSummary {
   } | null;
 }
 
+export interface DictionarySourceListResult {
+  items: DictionarySourceSummary[];
+}
+
+export interface DictionaryMultiLookupResult {
+  word: string;
+  found: boolean;
+  results: unknown[];
+}
+
+export interface DictionaryLookupClient {
+  listSources: () => Promise<DictionarySourceListResult>;
+  lookupSources: (
+    word: string,
+    sourceIds?: string[],
+  ) => Promise<DictionaryMultiLookupResult>;
+}
+
 export interface LookupSourceMeta {
   sourceType?: string;
   sourceId?: string | null;
@@ -76,6 +94,7 @@ export interface UseWordExplainerOptions {
   dictionarySourceIds?: string[];
   getDictionarySourceIds?: () => string[] | null | undefined;
   defaultDictionarySourceMode?: "freePreferred" | "allReady";
+  dictionaryLookupClient?: DictionaryLookupClient;
 }
 
 export interface ExplainWordPayload {
@@ -276,6 +295,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     dictionarySourceIds,
     getDictionarySourceIds,
     defaultDictionarySourceMode = "freePreferred",
+    dictionaryLookupClient,
   } = options;
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
@@ -345,7 +365,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     setIsInspecting(true);
 
     type DictionaryLookupConfig = {
-      query: string;
+      sourceIds: string[];
       sourceMetaById: Map<string, DictionarySourceSummary>;
       skipLookup: boolean;
     };
@@ -360,7 +380,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
     const loadDictionaryLookupConfig =
       async (): Promise<DictionaryLookupConfig> => {
-        const sourcesResponse = await apiGet("/api/dictionary/sources");
+        const sourcesResponse = dictionaryLookupClient
+          ? await dictionaryLookupClient.listSources()
+          : await apiGet("/api/dictionary/sources");
         const sourceItems: DictionarySourceSummary[] = Array.isArray(
           sourcesResponse?.items,
         )
@@ -385,15 +407,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
                 readyEntrySourceIds.includes(sourceId),
               )
             : defaultSourceIds;
-        const query =
-          sourceIds.length > 0
-            ? `?${sourceIds
-                .map((sourceId) => `source_id=${encodeURIComponent(sourceId)}`)
-                .join("&")}`
-            : "";
 
         return {
-          query,
+          sourceIds,
           sourceMetaById: new Map(
             sourceItems.map((source) => [source.source_id, source]),
           ),
@@ -423,9 +439,23 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           };
         }
 
-        const lookupResponse = await apiGet(
-          `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${lookupConfig.query}`,
-        );
+        const lookupResponse = dictionaryLookupClient
+          ? await dictionaryLookupClient.lookupSources(
+              word,
+              lookupConfig.sourceIds,
+            )
+          : await apiGet(
+              `/api/dictionary/sources/lookup/${encodeURIComponent(word)}${
+                lookupConfig.sourceIds.length > 0
+                  ? `?${lookupConfig.sourceIds
+                      .map(
+                        (sourceId) =>
+                          `source_id=${encodeURIComponent(sourceId)}`,
+                      )
+                      .join("&")}`
+                  : ""
+              }`,
+            );
         const lookupResults = Array.isArray(lookupResponse?.results)
           ? lookupResponse.results
           : [];
@@ -700,6 +730,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     logLookups,
     dictionarySourceIdsKey,
     defaultDictionarySourceMode,
+    dictionaryLookupClient,
     getDictionarySourceIds,
   ]);
 

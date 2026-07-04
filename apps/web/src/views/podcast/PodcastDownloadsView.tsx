@@ -36,7 +36,13 @@ import {
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
 import { usePodcast } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import * as podcastApi from "../../api/podcast";
+import {
+  addPodcastFavoriteEpisode,
+  getPodcastFavoriteEpisodeIds,
+  removePodcastFavoriteEpisode,
+} from "../../utils/podcastFavorites";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import {
   getTranscriptDesktopButtonClass,
@@ -55,6 +61,10 @@ import {
   removeDesktopTask,
   upsertDesktopTask,
 } from "../../utils/desktopBridge";
+import {
+  cacheDesktopLocalPodcastEpisode,
+  getLocalPodcastEpisodesBatch,
+} from "../../utils/podcastLocalAdapter";
 import { runPodcastLocalTranscriptionFlow } from "./runPodcastLocalTranscriptionFlow";
 import {
   createTranscriptActionController,
@@ -172,6 +182,10 @@ export default function PodcastDownloadsView() {
   const desktopTaskSyncReadyRef = useRef(false);
   const pollTranscriptStatusRef = useRef<(episodeId: number) => void>(() => {});
   const desktopRuntime = isDesktopRuntime();
+  const desktopRuntimeState = useOptionalDesktopRuntime();
+  const localOnlyMode =
+    desktopRuntime && desktopRuntimeState?.desktopRuntimeMode === "local-only";
+  const runtimeReady = !desktopRuntime || !desktopRuntimeState?.loading;
   const [retranscribingEpisodeIds, setRetranscribingEpisodeIds] = useState<
     Record<number, boolean>
   >({});
@@ -216,6 +230,13 @@ export default function PodcastDownloadsView() {
       )?.episode.id ?? null,
     [episodes, resolveEpisodeTranscriptStatus],
   );
+  const playlistDialogItem = useMemo(
+    () =>
+      playlistDialogEpisode
+        ? episodes.find((item) => item.episode.id === playlistDialogEpisode.id)
+        : null,
+    [episodes, playlistDialogEpisode],
+  );
   const dismissTranscriptActionHint = useCallback(() => {
     dismissTranscriptLongPressHint();
     setShowTranscriptActionHint(false);
@@ -242,10 +263,8 @@ export default function PodcastDownloadsView() {
 
   const loadFavoriteIds = useCallback(async () => {
     try {
-      const result = (await podcastApi.getFavoriteEpisodeIds()) as {
-        episode_ids?: number[];
-      };
-      setFavoriteEpisodeIds(new Set(result.episode_ids || []));
+      const result = await getPodcastFavoriteEpisodeIds();
+      setFavoriteEpisodeIds(new Set(result));
     } catch {
       setFavoriteEpisodeIds(new Set());
     }
@@ -253,6 +272,9 @@ export default function PodcastDownloadsView() {
 
   // Load offline episodes
   const loadEpisodes = useCallback(async () => {
+    if (!runtimeReady) {
+      return;
+    }
     const allIds = episodeMetadataIdsKey
       ? episodeMetadataIdsKey.split(",").map((id) => Number(id))
       : [];
@@ -265,10 +287,9 @@ export default function PodcastDownloadsView() {
 
     setLoading(true);
     try {
-      // Efficiently fetch details for all episodes in one batch request
-      const episodesData = (await podcastApi.getEpisodesBatch(
-        allIds,
-      )) as EpisodeBatchItem[];
+      const episodesData = localOnlyMode
+        ? await getLocalPodcastEpisodesBatch(allIds)
+        : ((await podcastApi.getEpisodesBatch(allIds)) as EpisodeBatchItem[]);
 
       // Sort by recently added (reverse order of allIds)
       // offlineEpisodes preserves insertion order (oldest -> newest)
@@ -289,7 +310,7 @@ export default function PodcastDownloadsView() {
     } finally {
       setLoading(false);
     }
-  }, [episodeMetadataIdsKey]);
+  }, [episodeMetadataIdsKey, localOnlyMode, runtimeReady]);
 
   useEffect(() => {
     // Metadata reloads only when the ordered episode ID set changes; progress renders from downloadState.
@@ -520,10 +541,11 @@ export default function PodcastDownloadsView() {
 
   const handleToggleFavorite = async (episodeId: number) => {
     const isFavorite = favoriteEpisodeIds.has(episodeId);
+    const item = episodes.find((entry) => entry.episode.id === episodeId);
     try {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: true }));
       if (isFavorite) {
-        await podcastApi.removeFavoriteEpisode(episodeId);
+        await removePodcastFavoriteEpisode(episodeId);
         setFavoriteEpisodeIds((prev) => {
           const next = new Set(prev);
           next.delete(episodeId);
@@ -531,7 +553,7 @@ export default function PodcastDownloadsView() {
         });
         addToast("Removed from favorites", "info");
       } else {
-        await podcastApi.addFavoriteEpisode(episodeId);
+        await addPodcastFavoriteEpisode(item?.episode || episodeId, item?.feed);
         setFavoriteEpisodeIds((prev) => {
           const next = new Set(prev);
           next.add(episodeId);
@@ -550,6 +572,8 @@ export default function PodcastDownloadsView() {
   // Handle intensive listening mode button click
   const handleIntensiveListening = useCallback(
     async (episode: PodcastEpisode, forceRestart = false) => {
+      const item = episodes.find((entry) => entry.episode.id === episode.id);
+      const feed = item?.feed;
       const status = resolveEpisodeTranscriptStatus(
         episode.id,
         episode.transcript_status,
@@ -586,11 +610,16 @@ export default function PodcastDownloadsView() {
           clearRetranscribingEpisode(episode.id);
         }
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
+        void cacheDesktopLocalPodcastEpisode(
+          { ...episode, transcript_status: "pending" },
+          feed,
+        );
 
         await runPodcastLocalTranscriptionFlow({
           episodeId: episode.id,
           needsDownload: !offlineEpisodes.has(episode.id),
           ensureDownloaded: async () => {
+            void cacheDesktopLocalPodcastEpisode(episode, feed);
             await startDownload(episode);
           },
           onStage: (stage) => {
@@ -628,6 +657,10 @@ export default function PodcastDownloadsView() {
 
         clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
+        void cacheDesktopLocalPodcastEpisode(
+          { ...episode, transcript_status: "completed" },
+          feed,
+        );
         setEpisodes((prev) =>
           prev.map((item) =>
             item.episode.id === episode.id
@@ -648,6 +681,10 @@ export default function PodcastDownloadsView() {
       } catch (e: unknown) {
         clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
+        void cacheDesktopLocalPodcastEpisode(
+          { ...episode, transcript_status: "failed" },
+          feed,
+        );
         addToast(getErrorMessage(e), "error");
       }
     },
@@ -656,6 +693,7 @@ export default function PodcastDownloadsView() {
       addToast,
       clearRetranscribingEpisode,
       dismissTranscriptActionHint,
+      episodes,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
       settings.transcriptionRemoteUrl,
@@ -734,9 +772,11 @@ export default function PodcastDownloadsView() {
     async (episodeId: number) => {
       const poll = async () => {
         try {
-          const items = (await podcastApi.getEpisodesBatch([
-            episodeId,
-          ])) as EpisodeBatchItem[];
+          const items = localOnlyMode
+            ? await getLocalPodcastEpisodesBatch([episodeId])
+            : ((await podcastApi.getEpisodesBatch([
+                episodeId,
+              ])) as EpisodeBatchItem[]);
           const item = items?.[0];
           if (!item) return;
 
@@ -774,7 +814,7 @@ export default function PodcastDownloadsView() {
 
       poll();
     },
-    [addToast, clearRetranscribingEpisode],
+    [addToast, clearRetranscribingEpisode, localOnlyMode],
   );
 
   pollTranscriptStatusRef.current = pollTranscriptStatus;
@@ -980,6 +1020,7 @@ export default function PodcastDownloadsView() {
                         icon: <RefreshCw className="w-4 h-4" />,
                         onClick: () => {
                           setSwipedEpisodeId(null);
+                          void cacheDesktopLocalPodcastEpisode(ep, item.feed);
                           void startDownload(ep);
                         },
                         className:
@@ -1153,6 +1194,7 @@ export default function PodcastDownloadsView() {
                         <button
                           onClick={(e: MouseEvent<HTMLButtonElement>) => {
                             e.stopPropagation();
+                            void cacheDesktopLocalPodcastEpisode(ep, item.feed);
                             void startDownload(ep);
                           }}
                           className="flex-shrink-0 p-3 text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/20"
@@ -1228,6 +1270,8 @@ export default function PodcastDownloadsView() {
           onClose={() => setPlaylistDialogEpisode(null)}
           episodeId={playlistDialogEpisode?.id ?? null}
           episodeTitle={playlistDialogEpisode?.title}
+          episode={playlistDialogEpisode}
+          feed={playlistDialogItem?.feed ?? null}
         />
       </div>
     </PodcastLayout>

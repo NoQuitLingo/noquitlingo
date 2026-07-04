@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-const DEFAULT_BACKEND_HEALTH_URL = "http://127.0.0.1:8000/api/performance";
+const DEFAULT_BACKEND_HEALTH_URL = "http://127.0.0.1:8000/readyz";
 
 export type BackendMode = "external" | "managed" | "sidecar" | "off";
 
@@ -72,6 +72,7 @@ export function createManagedBackendController({
   const getBackendBaseUrl = (): string => {
     const healthUrl = getBackendHealthUrl();
     return healthUrl
+      .replace(/\/readyz$/, "")
       .replace(/\/api\/performance$/, "")
       .replace(/\/healthz$/, "");
   };

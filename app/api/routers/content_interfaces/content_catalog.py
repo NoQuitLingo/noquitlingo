@@ -10,7 +10,6 @@ from app.models.content.content_schemas import SourceType
 from app.services.core.cache_service import cache_service
 from app.services.content.core import content_catalog_service
 from app.services.content.index import content_index_query_service
-from app.services.content_providers.comic.provider import ComicProvider
 
 router = APIRouter()
 
@@ -19,6 +18,7 @@ READING_UNIT_SUMMARY_FIELDS = {
     "title",
     "preview",
     "source_id",
+    "source_type",
     "sentence_count",
     "progress_total",
     "content_profile",
@@ -100,7 +100,11 @@ async def _list_content_units_response(
     user_id: str,
     db: AsyncSession,
 ):
-    if source_type in {SourceType.COMIC.value, SourceType.PDF.value}:
+    if source_type in {
+        SourceType.COMIC.value,
+        SourceType.PDF.value,
+        SourceType.PLAIN_TEXT.value,
+    }:
         return await content_index_query_service.list_indexed_units(
             db=db,
             user_id=user_id,
@@ -135,7 +139,11 @@ async def _list_content_units_with_status_response(
     user_id: str,
     db: AsyncSession,
 ):
-    if source_type in {SourceType.COMIC.value, SourceType.PDF.value}:
+    if source_type in {
+        SourceType.COMIC.value,
+        SourceType.PDF.value,
+        SourceType.PLAIN_TEXT.value,
+    }:
         return await content_index_query_service.list_indexed_units(
             db=db,
             user_id=user_id,
@@ -230,6 +238,13 @@ async def get_content_catalog(
 
     if source_type == SourceType.PDF.value:
         items = await content_index_query_service.list_indexed_pdf_catalog(
+            db=db,
+            user_id=user_id,
+        )
+        return {"source_type": source_type, "items": items}
+
+    if source_type == SourceType.PLAIN_TEXT.value:
+        items = await content_index_query_service.list_indexed_plain_text_catalog(
             db=db,
             user_id=user_id,
         )

@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
   ChevronLeft,
+  FilePlus2,
   Headphones,
   Images,
   Loader2,
@@ -14,11 +15,11 @@ import {
   type LocalSourceLibrarySource,
   type SourceDownloadItem,
   type SourceShelfItem,
-  sourcesApi,
 } from "@lumoralingo/api";
 
 import AppTopNav from "../components/layout/AppTopNav";
 import { resolveListCoverImageUrl } from "../utils/coverResource";
+import { sourceLibraryAdapter } from "../utils/sourceLibraryAdapter";
 import {
   backButtonClass,
   CoverCard,
@@ -41,18 +42,22 @@ const formatSourceTypeShortLabel = (
   sourceType: LocalSourceLibrarySource["source_type"],
 ) => {
   if (sourceType === "reading") return "Books";
+  if (sourceType === "podcast") return "Podcasts";
   if (sourceType === "visual-reading") return "Comics";
   return "Audio";
 };
 
 const getSourceIcon = (sourceType: LocalSourceLibrarySource["source_type"]) => {
-  if (sourceType === "audiobook") return Headphones;
+  if (sourceType === "audiobook" || sourceType === "podcast") return Headphones;
   if (sourceType === "visual-reading") return Images;
   return BookOpen;
 };
 
+const BUILTIN_LOCAL_READING_SOURCE_ID = "builtin:reading:local";
+
 const BUILTIN_LOCAL_SOURCE_IDS = new Set([
-  "builtin:reading:local",
+  BUILTIN_LOCAL_READING_SOURCE_ID,
+  "builtin:podcast:local",
   "builtin:visual-reading:local",
   "builtin:audiobook:local",
 ]);
@@ -128,6 +133,7 @@ const formatShelfModeLabel = (mode: string) => {
 
 const getShelfModeDescription = (mode: string) => {
   if (mode === "reading") return "Open the local reading workspace for this book.";
+  if (mode === "podcast") return "Open the local podcast library for this feed.";
   if (mode === "sentence_study") return "Study this book through sentence-level practice.";
   if (mode === "visual_reading") return "Open the visual reader with saved page progress.";
   if (mode === "audiobook_casual") return "Listen casually from the audiobook player.";
@@ -297,6 +303,7 @@ const indexBadgeClass = (tone: string) => {
 
 const getShelfModeIcon = (mode: string) => {
   if (mode === "sentence_study") return Target;
+  if (mode === "podcast") return Headphones;
   if (mode.startsWith("audiobook")) return Headphones;
   if (mode === "visual_reading") return Images;
   return BookOpen;
@@ -305,6 +312,7 @@ const getShelfModeIcon = (mode: string) => {
 const getCollectionIdForShelf = (
   sourceType: LocalSourceLibrarySource["source_type"] | undefined,
 ): SourceCard["collectionId"] => {
+  if (sourceType === "podcast") return "podcast";
   if (sourceType === "audiobook") return "audiobook";
   if (sourceType === "visual-reading") return "visual-reading";
   return "reading";
@@ -313,6 +321,7 @@ const getCollectionIdForShelf = (
 const getSourceTypeForShelf = (
   sourceType: LocalSourceLibrarySource["source_type"] | undefined,
 ): SourceCard["sourceType"] => {
+  if (sourceType === "podcast") return "podcast";
   if (sourceType === "audiobook") return "audiobook";
   if (sourceType === "visual-reading") return "comic";
   return "epub";
@@ -695,6 +704,8 @@ export default function SourceLibraryView() {
   const [loading, setLoading] = useState(true);
   const [loadingMoreShelf, setLoadingMoreShelf] = useState(false);
   const [refreshingShelf, setRefreshingShelf] = useState(false);
+  const [importingLocalText, setImportingLocalText] = useState(false);
+  const [canImportLocalText, setCanImportLocalText] = useState(false);
   const [shelfIndexingActive, setShelfIndexingActive] = useState(false);
   const [readingIndexProgressLabel, setReadingIndexProgressLabel] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -736,8 +747,8 @@ export default function SourceLibraryView() {
     setMessage(null);
     try {
       const [library, downloadList] = await Promise.all([
-        sourcesApi.getLocalSourceLibrary({ itemsLimit: 0 }),
-        sourcesApi.listDownloads(),
+        sourceLibraryAdapter.getLocalSourceLibrary({ itemsLimit: 0 }),
+        sourceLibraryAdapter.listDownloads(),
       ]);
       const nextSources = Array.isArray(library.sources)
         ? library.sources.filter(isBuiltinLocalSource).map((source) => ({
@@ -770,6 +781,10 @@ export default function SourceLibraryView() {
     void loadData();
   }, [loadData]);
 
+  useEffect(() => {
+    setCanImportLocalText(sourceLibraryAdapter.canImportLocalTextContent());
+  }, []);
+
   const loadSourcePage = useCallback(async ({
     collectionKey,
     offset,
@@ -786,7 +801,7 @@ export default function SourceLibraryView() {
     setLoadingMoreShelf(true);
     setMessage(null);
     try {
-      const library = await sourcesApi.getLocalSourceLibrary({
+      const library = await sourceLibraryAdapter.getLocalSourceLibrary({
         collectionKey,
         itemsLimit: LOCAL_LIBRARY_PAGE_SIZE,
         itemsOffset: offset,
@@ -990,7 +1005,7 @@ export default function SourceLibraryView() {
       let shouldPollActively =
         hasPendingReadingIndexesRef.current || shelfIndexingActiveRef.current;
       try {
-        const status = await sourcesApi.getContentIndexStatus({ scope: "reading" });
+        const status = await sourceLibraryAdapter.getContentIndexStatus({ scope: "reading" });
         if (cancelled) return;
 
         const isRunning = status.status === "running";
@@ -1083,7 +1098,7 @@ export default function SourceLibraryView() {
     setReadingIndexProgressLabel("Indexing shelf");
     setRefreshingShelf(true);
     try {
-      await sourcesApi.refreshContentIndex({ scope: "reading", wait: false });
+      await sourceLibraryAdapter.refreshContentIndex({ scope: "reading", wait: false });
       await loadData({ showLoading: false });
     } catch (error) {
       setShelfIndexingActiveValue(false);
@@ -1093,6 +1108,28 @@ export default function SourceLibraryView() {
       setRefreshingShelf(false);
     }
   }, [loadData, setShelfIndexingActiveValue]);
+
+  const handleImportLocalText = useCallback(async () => {
+    if (importingLocalText) return;
+    setMessage(null);
+    setImportingLocalText(true);
+    try {
+      const result = await sourceLibraryAdapter.importLocalTextContent();
+      if (!result) {
+        return;
+      }
+      setActiveSourceId(BUILTIN_LOCAL_READING_SOURCE_ID);
+      setActiveLibraryCollectionKey(null);
+      setSelectedItemId(null);
+      updateLibrarySearchParams(BUILTIN_LOCAL_READING_SOURCE_ID, null);
+      await loadData({ showLoading: false });
+      setMessage(`Imported "${result.unit.title || result.item.title}" to Local Reading.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Failed to import text.");
+    } finally {
+      setImportingLocalText(false);
+    }
+  }, [importingLocalText, loadData, updateLibrarySearchParams]);
 
   const handleSelectItem = useCallback(
     (item: SourceShelfItem) => {
@@ -1112,7 +1149,7 @@ export default function SourceLibraryView() {
         return;
       }
       try {
-        const data = await sourcesApi.openItem(item.item_db_id, mode);
+        const data = await sourceLibraryAdapter.openItem(item.item_db_id, mode);
         const query = new URLSearchParams(data.query ?? {}).toString();
         navigate(query ? `${data.path}?${query}` : data.path);
       } catch (error) {
@@ -1163,30 +1200,50 @@ export default function SourceLibraryView() {
                 Local Library
               </h1>
             </div>
-            <button
-              type="button"
-              aria-label={shelfActionAriaLabel}
-              onClick={() => void handleRefreshShelf()}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-action-primary-bg/40 bg-action-primary-bg text-text-inverse shadow-accent transition-colors hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-70 sm:h-10 sm:w-auto sm:max-w-[18rem] sm:gap-2 sm:px-4 sm:text-sm sm:font-semibold"
-              disabled={shelfActionBusy}
-            >
-              <span className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
-                <RefreshCw
-                  className={`absolute inset-0 h-4 w-4 transition-opacity ${
-                    shelfActionBusy ? "opacity-0" : "opacity-100"
-                  }`}
-                />
-                <RefreshCw
-                  data-testid="shelf-refresh-spinner"
-                  className={`absolute inset-0 h-4 w-4 animate-spin transition-opacity ${
-                    shelfActionBusy ? "opacity-100" : "opacity-0"
-                  }`}
-                />
-              </span>
-              <span className="hidden min-w-0 truncate sm:block">
-                {shelfActionLabel}
-              </span>
-            </button>
+            <div className="flex shrink-0 items-center gap-2">
+              {canImportLocalText ? (
+                <button
+                  type="button"
+                  aria-label="Import local text"
+                  onClick={() => void handleImportLocalText()}
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary shadow-soft transition-colors hover:border-action-primary-bg/50 hover:bg-action-primary-bg/10 hover:text-action-primary-bg disabled:cursor-not-allowed disabled:opacity-70 sm:h-10 sm:w-auto sm:gap-2 sm:px-4 sm:text-sm sm:font-semibold"
+                  disabled={loading || importingLocalText}
+                >
+                  {importingLocalText ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <FilePlus2 className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span className="hidden sm:block">
+                    {importingLocalText ? "Importing..." : "Import Text"}
+                  </span>
+                </button>
+              ) : null}
+              <button
+                type="button"
+                aria-label={shelfActionAriaLabel}
+                onClick={() => void handleRefreshShelf()}
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-action-primary-bg/40 bg-action-primary-bg text-text-inverse shadow-accent transition-colors hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-70 sm:h-10 sm:w-auto sm:max-w-[18rem] sm:gap-2 sm:px-4 sm:text-sm sm:font-semibold"
+                disabled={shelfActionBusy}
+              >
+                <span className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
+                  <RefreshCw
+                    className={`absolute inset-0 h-4 w-4 transition-opacity ${
+                      shelfActionBusy ? "opacity-0" : "opacity-100"
+                    }`}
+                  />
+                  <RefreshCw
+                    data-testid="shelf-refresh-spinner"
+                    className={`absolute inset-0 h-4 w-4 animate-spin transition-opacity ${
+                      shelfActionBusy ? "opacity-100" : "opacity-0"
+                    }`}
+                  />
+                </span>
+                <span className="hidden min-w-0 truncate sm:block">
+                  {shelfActionLabel}
+                </span>
+              </button>
+            </div>
           </header>
 
           {message ? (
@@ -1267,7 +1324,7 @@ export default function SourceLibraryView() {
                 No local library sources
               </h2>
               <p className="mt-1 text-sm text-text-muted">
-                Add content under the configured local library folders, then refresh the shelf.
+                Import local text or add content under the configured local library folders, then refresh the shelf.
               </p>
             </div>
           )}

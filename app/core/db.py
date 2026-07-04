@@ -1,10 +1,11 @@
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import DeclarativeBase
-from typing import AsyncGenerator, Optional
+from typing import AsyncGenerator
 from contextlib import asynccontextmanager
 import logging
 
 from app.config import settings
+from app.db.pragmas import build_engine_connect_args, install_sqlite_pragmas
 
 logger = logging.getLogger(__name__)
 
@@ -15,10 +16,9 @@ engine = create_async_engine(
     settings.DATABASE_URL,
     echo=settings.SQL_ECHO,
     future=True,
-    connect_args={"server_settings": {"timezone": "UTC"}}
-    if settings.DATABASE_URL.startswith("postgresql+asyncpg://")
-    else {},
+    connect_args=build_engine_connect_args(settings.DATABASE_URL),
 )
+install_sqlite_pragmas(engine, database_url=settings.DATABASE_URL)
 
 # Create Session Factory
 AsyncSessionLocal = async_sessionmaker(

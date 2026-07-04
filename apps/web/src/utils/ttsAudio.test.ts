@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { authFetchMock } = vi.hoisted(() => ({
+const { authFetchMock, desktopBridgeMock } = vi.hoisted(() => ({
   authFetchMock: vi.fn(),
+  desktopBridgeMock: {
+    isDesktopRuntime: vi.fn(),
+    loadDesktopSettingsSnapshot: vi.fn(),
+  },
 }));
 
 vi.mock("../api/auth", () => ({
   authFetch: authFetchMock,
 }));
+
+vi.mock("./desktopBridge", () => desktopBridgeMock);
 
 import { playAuthenticatedTts, stopAndReleaseTts } from "./ttsAudio";
 
@@ -26,6 +32,10 @@ class MockAudio {
 describe("ttsAudio", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    desktopBridgeMock.isDesktopRuntime.mockReturnValue(false);
+    desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "cloud",
+    });
 
     Object.defineProperty(globalThis, "URL", {
       configurable: true,
@@ -52,6 +62,19 @@ describe("ttsAudio", () => {
     expect(authFetchMock).toHaveBeenCalledWith("/api/tts?text=ecommerce");
     expect(handle.audio.play).toHaveBeenCalledTimes(1);
     expect(handle.objectUrl).toBe("blob:tts-audio");
+  });
+
+  it("does not call remote TTS in Desktop Local-Only mode", async () => {
+    desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
+    desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "local-only",
+    });
+
+    await expect(playAuthenticatedTts("local only")).rejects.toThrow(
+      "TTS playback in Local-Only mode needs a configured voice provider adapter",
+    );
+
+    expect(authFetchMock).not.toHaveBeenCalled();
   });
 
   it("throws on non-ok TTS response and revokes object URL", async () => {

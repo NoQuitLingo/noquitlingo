@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
+from app.db.upsert import with_for_update_if_supported
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastEpisodeProgress,
@@ -359,7 +360,7 @@ class PodcastFeedService:
     ) -> int:
         stmt = select(PodcastFeed).where(PodcastFeed.id == feed_id)
         if lock or skip_locked:
-            stmt = stmt.with_for_update(skip_locked=skip_locked)
+            stmt = with_for_update_if_supported(stmt, db, skip_locked=skip_locked)
         result = await db.execute(stmt)
         feed = result.scalar_one_or_none()
 

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../utils/desktopBridge", () => ({
   getDesktopRuntimeInfo: vi.fn(async () => null),
   isDesktopRuntime: vi.fn(() => false),
+  loadDesktopSettingsSnapshot: vi.fn(async () => ({ desktopRuntimeMode: "cloud" })),
 }));
 
 import {
@@ -12,6 +13,7 @@ import {
 import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
+  loadDesktopSettingsSnapshot,
 } from "../../utils/desktopBridge";
 
 describe("runPodcastLocalTranscriptionFlow", () => {
@@ -19,6 +21,9 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     vi.clearAllMocks();
     vi.mocked(getDesktopRuntimeInfo).mockResolvedValue(null);
     vi.mocked(isDesktopRuntime).mockReturnValue(false);
+    vi.mocked(loadDesktopSettingsSnapshot).mockResolvedValue({
+      desktopRuntimeMode: "cloud",
+    });
     vi.unstubAllGlobals();
   });
 
@@ -90,6 +95,32 @@ describe("runPodcastLocalTranscriptionFlow", () => {
         saveTranscriptionResult: vi.fn(),
       }),
     ).rejects.toThrow("Couldn't find downloaded audio for transcription.");
+  });
+
+  it("blocks Local-Only transcription before remote transcript persistence can run", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(loadDesktopSettingsSnapshot).mockResolvedValue({
+      desktopRuntimeMode: "local-only",
+    });
+    const ensureDownloaded = vi.fn();
+    const resolveLocalFilePath = vi.fn();
+    const runLocalTranscription = vi.fn();
+
+    await expect(
+      runPodcastLocalTranscriptionFlow({
+        episodeId: 42,
+        needsDownload: true,
+        ensureDownloaded,
+        resolveLocalFilePath,
+        runLocalTranscription,
+      }),
+    ).rejects.toThrow(
+      "Podcast transcript generation in Local-Only mode needs the local transcript artifact adapter before it can run.",
+    );
+
+    expect(ensureDownloaded).not.toHaveBeenCalled();
+    expect(resolveLocalFilePath).not.toHaveBeenCalled();
+    expect(runLocalTranscription).not.toHaveBeenCalled();
   });
 
   it("uses the desktop app origin and submits local_file_path for local transcription jobs", async () => {

@@ -7,12 +7,18 @@ import {
   getPlaylists,
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
+import type {
+  LocalPodcastEpisodeLike,
+  LocalPodcastFeedLike,
+} from "../../utils/podcastLocalAdapter";
 
 interface PlaylistPickerDialogProps {
   isOpen: boolean;
   onClose: () => void;
   episodeId: number | null;
   episodeTitle?: string;
+  episode?: LocalPodcastEpisodeLike | null;
+  feed?: LocalPodcastFeedLike | null;
 }
 
 const getErrorMessage = (error: unknown): string => {
@@ -25,6 +31,8 @@ export default function PlaylistPickerDialog({
   onClose,
   episodeId,
   episodeTitle,
+  episode,
+  feed,
 }: PlaylistPickerDialogProps) {
   const { addToast } = useToast();
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
@@ -72,7 +80,7 @@ export default function PlaylistPickerDialog({
       const before = playlist.items.some(
         (item) => item.episodeId === episodeId,
       );
-      await addEpisodeToPlaylist(playlist.id, episodeId);
+      await addEpisodeToPlaylist(playlist.id, episodeId, episode, feed);
       const message = before
         ? `Already in ${playlist.name}`
         : `Added to ${playlist.name}`;
@@ -91,7 +99,7 @@ export default function PlaylistPickerDialog({
     try {
       setSaving(true);
       const playlist = await createPlaylist(normalizedName);
-      await addEpisodeToPlaylist(playlist.id, episodeId);
+      await addEpisodeToPlaylist(playlist.id, episodeId, episode, feed);
       addToast(`Added to ${playlist.name}`, "success");
       setPlaylists(await getPlaylists());
       setNewPlaylistName("");

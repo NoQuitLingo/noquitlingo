@@ -7,6 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
+from app.db.upsert import with_for_update_if_supported
 from app.models.content.podcast_orm import PodcastEpisode, PodcastEpisodeProgress
 from app.services.core.cache_service import cache_service
 
@@ -225,12 +226,11 @@ class PodcastProgressService:
         timestamp = ensure_utc_datetime(timestamp) or utc_now()
         position = max(0.0, float(position_seconds or 0.0))
         duration = max(0.0, float(duration_seconds or 0.0))
-        result = await db.execute(
-            select(PodcastEpisodeProgress).where(
-                PodcastEpisodeProgress.user_id == str(user_id),
-                PodcastEpisodeProgress.episode_id == int(episode_id),
-            ).with_for_update()
+        progress_stmt = select(PodcastEpisodeProgress).where(
+            PodcastEpisodeProgress.user_id == str(user_id),
+            PodcastEpisodeProgress.episode_id == int(episode_id),
         )
+        result = await db.execute(with_for_update_if_supported(progress_stmt, db))
         progress = result.scalar_one_or_none()
         transitioned_to_finished = False
         if progress is None:
@@ -357,12 +357,11 @@ class PodcastProgressService:
     ) -> PodcastPositionSyncResult:
         position = max(0.0, float(position_seconds or 0.0))
         duration = max(0.0, float(duration_seconds or 0.0))
-        result = await db.execute(
-            select(PodcastEpisodeProgress).where(
-                PodcastEpisodeProgress.user_id == str(user_id),
-                PodcastEpisodeProgress.episode_id == int(episode_id),
-            ).with_for_update()
+        progress_stmt = select(PodcastEpisodeProgress).where(
+            PodcastEpisodeProgress.user_id == str(user_id),
+            PodcastEpisodeProgress.episode_id == int(episode_id),
         )
+        result = await db.execute(with_for_update_if_supported(progress_stmt, db))
         progress = result.scalar_one_or_none()
         expects_existing = bool(expected.get("exists"))
 

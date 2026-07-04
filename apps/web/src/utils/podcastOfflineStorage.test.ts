@@ -246,6 +246,35 @@ describe("downloadEpisodeForRuntime", () => {
     expect(ids).toEqual([]);
   });
 
+  it("skips backend metadata validation when loading Local-Only desktop downloads", async () => {
+    listDesktopExportedAudioEpisodeIdsAsyncMock
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([
+      {
+        episodeId: 20599,
+        record: {
+          path: "D:/Downloads/podcasts/20599_knowing when to quit.mp3",
+          size: 4096,
+          mtimeMs: 99,
+          updatedAt: "2026-06-04T00:00:00.000Z",
+        },
+      },
+    ]);
+
+    const ids = await loadOfflineEpisodeIds(true, {
+      allowBackendMetadataLookup: false,
+    });
+
+    expect(authFetchMock).not.toHaveBeenCalled();
+    expect(listDesktopExportedAudioRecordsAsyncMock).not.toHaveBeenCalled();
+    expect(removeDesktopExportedAudioPathMock).not.toHaveBeenCalled();
+    expect(
+      restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
+    ).toHaveBeenCalledWith(undefined);
+    expect(ids).toEqual([]);
+  });
+
   it("skips network download when desktop episode already exists locally", async () => {
     getValidatedDesktopExportedAudioPathMock.mockResolvedValue(
       "D:/Downloads/podcasts/ep.mp3",

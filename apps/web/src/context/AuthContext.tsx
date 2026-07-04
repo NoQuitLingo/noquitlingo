@@ -14,6 +14,7 @@ import {
   logout as apiLogout,
   login as apiLogin,
 } from "../api/auth";
+import { useDesktopRuntime } from "./DesktopRuntimeContext";
 
 interface AuthUser {
   id?: number | string;
@@ -40,25 +41,76 @@ const getErrorMessage = (error: unknown): string => {
 };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const desktopRuntime = useDesktopRuntime();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   // Check authentication on mount
   useEffect(() => {
+    let cancelled = false;
+
     async function checkAuth() {
+      if (desktopRuntime.loading) {
+        setLoading(true);
+        return;
+      }
+
+      if (desktopRuntime.isDesktop) {
+        if (desktopRuntime.desktopRuntimeMode === "unset") {
+          setUser(null);
+          setError(null);
+          setLoading(false);
+          return;
+        }
+
+        if (desktopRuntime.desktopRuntimeMode === "local-only") {
+          const profile = desktopRuntime.localProfile;
+          setUser(
+            profile
+              ? {
+                  id: `local:${profile.localProfileId}`,
+                  username: profile.displayName,
+                  localProfileId: profile.localProfileId,
+                  isLocalProfile: true,
+                }
+              : null,
+          );
+          setError(null);
+          setLoading(false);
+          return;
+        }
+      }
+
+      setLoading(true);
       try {
         const userData = await getCurrentUser();
+        if (cancelled) {
+          return;
+        }
         setUser(userData as AuthUser | null);
       } catch (err: unknown) {
+        if (cancelled) {
+          return;
+        }
         console.error("Auth check failed:", err);
         setError(getErrorMessage(err));
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
     checkAuth();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    desktopRuntime.desktopRuntimeMode,
+    desktopRuntime.isDesktop,
+    desktopRuntime.loading,
+    desktopRuntime.localProfile,
+  ]);
 
   // Listen for session expiration events from axios client
   useEffect(() => {
@@ -90,12 +142,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    if (
+      desktopRuntime.isDesktop &&
+      desktopRuntime.desktopRuntimeMode === "local-only"
+    ) {
+      setUser(null);
+      return;
+    }
+
     try {
       await apiLogout();
     } finally {
       setUser(null);
     }
-  }, []);
+  }, [desktopRuntime.desktopRuntimeMode, desktopRuntime.isDesktop]);
 
   const value = {
     user,

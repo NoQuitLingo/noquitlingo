@@ -673,6 +673,7 @@ async def _build_content_source_summary(
                     continue
                 source_format = _safe_title(detail.get("source_format"), "").lower()
                 is_pdf = source_format == "pdf"
+                is_plain_text = source_format == "plain_text"
                 target_collection = "visual-reading" if is_pdf else "reading"
                 if target_collection not in target_collections:
                     continue
@@ -685,8 +686,20 @@ async def _build_content_source_summary(
                     cover_repaired = cover_repaired or repaired
                     collection_summary.previews.append(
                         SourceCollectionPreviewItem(
-                            id=f"pdf:{item.item_id}:0" if is_pdf else f"epub:{item.item_id}",
-                            source_type="pdf" if is_pdf else "epub",
+                            id=(
+                                f"pdf:{item.item_id}:0"
+                                if is_pdf
+                                else f"plain_text:{item.item_id}:0"
+                                if is_plain_text
+                                else f"epub:{item.item_id}"
+                            ),
+                            source_type=(
+                                "pdf"
+                                if is_pdf
+                                else "plain_text"
+                                if is_plain_text
+                                else "epub"
+                            ),
                             item_id=item.item_id,
                             title=_safe_title(item.title, "Untitled"),
                             subtitle=_safe_title(

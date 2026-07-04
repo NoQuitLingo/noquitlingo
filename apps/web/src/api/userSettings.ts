@@ -24,6 +24,20 @@ export interface WordbookActiveWordsResponse {
   total: number;
 }
 
+export function parseWordbookFileText(text: string): string[] {
+  const seen = new Set<string>();
+  const words: string[] = [];
+  for (const raw of text.split(/[\n\r,;\t]+/)) {
+    const word = raw.trim().replace(/\s+/g, " ").toLowerCase();
+    if (!word || seen.has(word)) {
+      continue;
+    }
+    seen.add(word);
+    words.push(word);
+  }
+  return words;
+}
+
 export const getWordbooks = async () => {
   return apiGet("/api/settings/wordbooks") as Promise<WordbookListResponse>;
 };

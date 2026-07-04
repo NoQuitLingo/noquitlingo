@@ -32,6 +32,9 @@ export interface GlobalSettings {
   collocationDisplayLevel: "basic" | "core" | "full";
   backendOverrideEnabled: boolean;
   backendBaseUrl: string;
+  desktopRuntimeMode: "unset" | "cloud" | "local-only" | "self-hosted";
+  cloudSyncEnabled: boolean;
+  localMergeRequired: boolean;
   realtimeCaptionProvider: string;
   realtimeCaptionWsUrl: string;
   transcriptionRemoteUrl: string;
@@ -67,6 +70,9 @@ export const DEFAULT_SETTINGS = {
   collocationDisplayLevel: "core" as const,
   backendOverrideEnabled: false,
   backendBaseUrl: "",
+  desktopRuntimeMode: "unset" as const,
+  cloudSyncEnabled: false,
+  localMergeRequired: false,
   realtimeCaptionProvider: "",
   realtimeCaptionWsUrl: "",
   transcriptionRemoteUrl: "",
@@ -148,10 +154,15 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
             ...(desktopSnapshot as DesktopSettingsSnapshot),
           };
 
-          // Keep renderer-local backend routing choice authoritative.
-          // Desktop snapshot can be stale and should not silently flip API origin.
-          merged.backendOverrideEnabled = prev.backendOverrideEnabled;
-          merged.backendBaseUrl = prev.backendBaseUrl;
+          if (merged.desktopRuntimeMode === "local-only") {
+            merged.backendOverrideEnabled = false;
+            merged.backendBaseUrl = "";
+          } else {
+            // Keep renderer-local backend routing choice authoritative.
+            // Desktop snapshot can be stale and should not silently flip API origin.
+            merged.backendOverrideEnabled = prev.backendOverrideEnabled;
+            merged.backendBaseUrl = prev.backendBaseUrl;
+          }
 
           return merged;
         });

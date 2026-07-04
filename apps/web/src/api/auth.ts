@@ -20,9 +20,15 @@ import {
   setActiveAccount,
   syncLegacyTokenFromActiveAccount,
 } from "../auth/accountProfiles";
+import {
+  getDesktopLocalProfile,
+  isDesktopRuntime,
+  loadDesktopSettingsSnapshot,
+} from "../utils/desktopBridge";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
 export const MOBILE_PDF_BACKEND_ORIGIN_STORAGE_KEY = "lumoralingo_mobile_pdf_backend_origin";
+const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 interface BackendOverrideSettingsLike {
@@ -245,15 +251,100 @@ export const logout = authService.logout.bind(authService);
 export const getCurrentUser = authService.getCurrentUser.bind(authService);
 export const changePassword = authService.changePassword.bind(authService);
 
+async function getDesktopLocalProfileHeaders(): Promise<Record<string, string>> {
+  try {
+    if (!isDesktopRuntime()) {
+      return {};
+    }
+    const snapshot = await loadDesktopSettingsSnapshot();
+    if (snapshot?.desktopRuntimeMode !== "local-only") {
+      return {};
+    }
+    const profile = await getDesktopLocalProfile();
+    if (!profile?.localProfileId) {
+      return {};
+    }
+    return { [LOCAL_PROFILE_ID_HEADER]: profile.localProfileId };
+  } catch {
+    return {};
+  }
+}
+
+authService.setRequestHeadersProvider(getDesktopLocalProfileHeaders);
+
+async function withDesktopLocalProfileHeader(
+  options?: RequestInit,
+): Promise<RequestInit> {
+  const localHeaders = await getDesktopLocalProfileHeaders();
+  if (!Object.keys(localHeaders).length) {
+    return options || {};
+  }
+
+  const headers = new Headers(options?.headers || {});
+  for (const [key, value] of Object.entries(localHeaders)) {
+    headers.set(key, value);
+  }
+  return { ...(options || {}), headers };
+}
+
 // Low-level fetch (for streaming, special cases)
-export const authFetch = sharedAuthFetch;
+export async function authFetch(
+  url: string,
+  options: RequestInit = {},
+): Promise<Response> {
+  return sharedAuthFetch(url, await withDesktopLocalProfileHeader(options));
+}
 
 // Convenience methods (recommended for most use cases)
-export const apiGet = sharedApiGet;
-export const apiPost = sharedApiPost;
-export const apiPut = sharedApiPut;
-export const apiDelete = sharedApiDelete;
-export const apiPatch = sharedApiPatch;
+export async function apiGet<T = any>(
+  url: string,
+  options?: RequestInit,
+): Promise<T> {
+  return sharedApiGet<T>(url, await withDesktopLocalProfileHeader(options));
+}
+
+export async function apiPost<T = any>(
+  url: string,
+  data?: unknown,
+  options?: RequestInit,
+): Promise<T> {
+  return sharedApiPost<T>(
+    url,
+    data,
+    await withDesktopLocalProfileHeader(options),
+  );
+}
+
+export async function apiPut<T = any>(
+  url: string,
+  data?: unknown,
+  options?: RequestInit,
+): Promise<T> {
+  return sharedApiPut<T>(
+    url,
+    data,
+    await withDesktopLocalProfileHeader(options),
+  );
+}
+
+export async function apiDelete<T = any>(
+  url: string,
+  options?: RequestInit,
+): Promise<T> {
+  return sharedApiDelete<T>(url, await withDesktopLocalProfileHeader(options));
+}
+
+export async function apiPatch<T = any>(
+  url: string,
+  data?: unknown,
+  options?: RequestInit,
+): Promise<T> {
+  return sharedApiPatch<T>(
+    url,
+    data,
+    await withDesktopLocalProfileHeader(options),
+  );
+}
 
 // Error class
 export { ApiError };

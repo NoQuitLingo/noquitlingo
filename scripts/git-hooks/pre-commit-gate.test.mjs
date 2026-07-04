@@ -19,7 +19,12 @@ describe("pre-commit gate planner", () => {
   it("plans Web tests plus Web static guardrails for Web source changes", () => {
     assert.deepEqual(
       ids(planPreCommitCommands(["apps/web/src/components/layout/AppTopNav.tsx"])),
-      ["web:test", "web:lint-colors", "web:lint-asset-url"],
+      [
+        "web:test",
+        "web:lint-colors",
+        "web:lint-asset-url",
+        "web:lint-local-network",
+      ],
     );
   });
 
@@ -77,6 +82,7 @@ describe("pre-commit gate planner", () => {
         "web:test",
         "web:lint-colors",
         "web:lint-asset-url",
+        "web:lint-local-network",
         "security:frontend-endpoint-audit",
       ],
     );
@@ -99,7 +105,13 @@ describe("pre-commit gate planner", () => {
           "packages/shared/src/hooks/useFoo.ts",
         ]),
       ),
-      ["web:test", "api:test", "api:typecheck", "shared:test"],
+      [
+        "web:test",
+        "web:lint-local-network",
+        "api:test",
+        "api:typecheck",
+        "shared:test",
+      ],
     );
   });
 

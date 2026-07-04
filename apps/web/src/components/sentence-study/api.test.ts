@@ -1,62 +1,133 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { apiGetMock, apiPostMock, apiPutMock } = vi.hoisted(() => ({
+const {
+  apiGetMock,
+  apiPostMock,
+  apiPutMock,
+  authFetchMock,
+  contentProgressAdapterMock,
+  desktopBridgeMock,
+  dictionaryApiMock,
+  readingAdapterMock,
+} = vi.hoisted(() => ({
   apiGetMock: vi.fn(),
   apiPostMock: vi.fn(),
   apiPutMock: vi.fn(),
+  authFetchMock: vi.fn(),
+  contentProgressAdapterMock: {
+    getProgress: vi.fn(),
+    putProgress: vi.fn(),
+    postActivity: vi.fn(),
+  },
+  desktopBridgeMock: {
+    getDesktopLocalSentenceStudyHighlights: vi.fn(),
+    getDesktopLocalSentenceStudyProgress: vi.fn(),
+    isDesktopRuntime: vi.fn(),
+    loadDesktopSettingsSnapshot: vi.fn(),
+    recordDesktopLocalSentenceStudyLearning: vi.fn(),
+    updateDesktopLocalWordProficiency: vi.fn(),
+  },
+  dictionaryApiMock: {
+    lookupSources: vi.fn(),
+  },
+  readingAdapterMock: {
+    getReadingBundle: vi.fn(),
+    getReadingCatalog: vi.fn(),
+    getReadingUnitsWithStatus: vi.fn(),
+  },
 }));
 
 vi.mock("../../api/auth", () => ({
-  authFetch: vi.fn(),
+  authFetch: authFetchMock,
   apiGet: apiGetMock,
   apiPost: apiPostMock,
   apiPut: apiPutMock,
 }));
 
-import sentenceStudyApi from "./api";
+vi.mock("../../api/dictionary", () => ({
+  dictionaryApi: dictionaryApiMock,
+}));
+
+vi.mock("../../utils/contentProgressAdapter", () => ({
+  contentProgressAdapter: contentProgressAdapterMock,
+}));
+
+vi.mock("../../utils/readingContentAdapter", () => readingAdapterMock);
+
+vi.mock("../../utils/desktopBridge", () => desktopBridgeMock);
+
+import sentenceStudyApi, {
+  getSentenceStudyItemId,
+  getSentenceStudySourceType,
+} from "./api";
 
 describe("sentenceStudyApi content progress", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    desktopBridgeMock.isDesktopRuntime.mockReturnValue(false);
+    desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "cloud",
+    });
   });
 
-  it("gets shared content progress for the source", async () => {
-    apiGetMock.mockResolvedValue({ anchor: null, updated_at: null });
+  it("infers source type and item id from source ids", () => {
+    expect(getSentenceStudySourceType("plain_text:item-1:0")).toBe(
+      "plain_text",
+    );
+    expect(getSentenceStudySourceType("epub:book:2")).toBe("epub");
+    expect(getSentenceStudySourceType("book-without-prefix")).toBe("epub");
+    expect(getSentenceStudyItemId("plain_text:item-1:0")).toBe("item-1");
+    expect(getSentenceStudyItemId("book-without-prefix")).toBeNull();
+  });
+
+  it("gets shared content progress for the remote EPUB source", async () => {
+    contentProgressAdapterMock.getProgress.mockResolvedValue({
+      anchor: null,
+      updated_at: null,
+    });
 
     await sentenceStudyApi.getContentProgress("epub:book id:2");
 
-    expect(apiGetMock).toHaveBeenCalledWith(
-      "/api/content/progress?source_type=epub&source_id=epub%3Abook%20id%3A2",
+    expect(contentProgressAdapterMock.getProgress).toHaveBeenCalledWith(
+      "epub",
+      "epub:book id:2",
+      null,
     );
   });
 
-  it("writes current sentence anchors to shared content progress", async () => {
-    apiPutMock.mockResolvedValue({});
+  it("writes current sentence anchors to remote shared content progress", async () => {
+    contentProgressAdapterMock.putProgress.mockResolvedValue({});
 
     await sentenceStudyApi.putContentProgress("epub:book:2", 7);
 
-    expect(apiPutMock).toHaveBeenCalledWith("/api/content/progress", {
-      source_type: "epub",
-      source_id: "epub:book:2",
-      anchor: { kind: "sentence", index: 7 },
-    });
+    expect(contentProgressAdapterMock.putProgress).toHaveBeenCalledWith(
+      {
+        source_type: "epub",
+        source_id: "epub:book:2",
+        anchor: { kind: "sentence", index: 7 },
+      },
+      null,
+    );
   });
 
-  it("posts sentence study activity deltas", async () => {
-    apiPostMock.mockResolvedValue({ status: "ok" });
+  it("posts remote sentence study activity deltas", async () => {
+    contentProgressAdapterMock.postActivity.mockResolvedValue({ status: "ok" });
 
     await sentenceStudyApi.postContentActivity("epub:book:2", "2026-04-30", 30);
 
-    expect(apiPostMock).toHaveBeenCalledWith("/api/content/activity", {
-      source_type: "epub",
-      source_id: "epub:book:2",
-      mode: "sentence_study",
-      local_date: "2026-04-30",
-      active_seconds_delta: 30,
-    });
+    expect(contentProgressAdapterMock.postActivity).toHaveBeenCalledWith(
+      {
+        source_type: "epub",
+        source_id: "epub:book:2",
+        mode: "sentence_study",
+        local_date: "2026-04-30",
+        active_seconds_delta: 30,
+      },
+      null,
+    );
   });
 
-  it("requests article units through a query item id", async () => {
+  it("requests remote article units through a query item id", async () => {
     apiGetMock.mockResolvedValue({ units: [] });
 
     await sentenceStudyApi.getArticles(
@@ -66,5 +137,190 @@ describe("sentenceStudyApi content progress", () => {
     expect(apiGetMock).toHaveBeenCalledWith(
       "/api/content/units/epub?item_id=01_economist%2Fte_2026.02.28%2FTheEconomist.2026.02.28.epub&include_status=true",
     );
+  });
+
+  it("uses desktop-local content and progress adapters in Local-Only mode", async () => {
+    const settings = { desktopRuntimeMode: "local-only" as const };
+    desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
+    desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue(settings);
+    readingAdapterMock.getReadingCatalog.mockResolvedValueOnce({ items: [] });
+    readingAdapterMock.getReadingUnitsWithStatus.mockResolvedValueOnce({
+      units: [{ source_id: "plain_text:item-1:0" }],
+    });
+    readingAdapterMock.getReadingBundle.mockResolvedValueOnce({
+      id: "plain_text:item-1:0",
+      source_type: "plain_text",
+      blocks: [],
+    });
+    contentProgressAdapterMock.getProgress.mockResolvedValueOnce({
+      source_type: "plain_text",
+      source_id: "plain_text:item-1:0",
+      anchor: null,
+      updated_at: null,
+    });
+    contentProgressAdapterMock.putProgress.mockResolvedValueOnce({
+      source_type: "plain_text",
+      source_id: "plain_text:item-1:0",
+      anchor: { kind: "sentence", index: 2 },
+      updated_at: "2026-07-02T00:00:00.000Z",
+    });
+    contentProgressAdapterMock.postActivity.mockResolvedValueOnce({
+      status: "ok",
+    });
+
+    await sentenceStudyApi.getBooks();
+    await sentenceStudyApi.getArticles("item-1");
+    await sentenceStudyApi.getArticle("plain_text:item-1:0");
+    await sentenceStudyApi.getContentProgress("plain_text:item-1:0");
+    await sentenceStudyApi.putContentProgress("plain_text:item-1:0", 2);
+    await sentenceStudyApi.postContentActivity(
+      "plain_text:item-1:0",
+      "2026-07-02",
+      45,
+    );
+
+    expect(readingAdapterMock.getReadingCatalog).toHaveBeenCalledWith(settings);
+    expect(readingAdapterMock.getReadingUnitsWithStatus).toHaveBeenCalledWith(
+      "item-1",
+      undefined,
+      settings,
+    );
+    expect(readingAdapterMock.getReadingBundle).toHaveBeenCalledWith(
+      "plain_text:item-1:0",
+      { includeSentences: true },
+      settings,
+    );
+    expect(contentProgressAdapterMock.getProgress).toHaveBeenCalledWith(
+      "plain_text",
+      "plain_text:item-1:0",
+      settings,
+    );
+    expect(contentProgressAdapterMock.putProgress).toHaveBeenCalledWith(
+      {
+        source_type: "plain_text",
+        source_id: "plain_text:item-1:0",
+        anchor: { kind: "sentence", index: 2 },
+      },
+      settings,
+    );
+    expect(contentProgressAdapterMock.postActivity).toHaveBeenCalledWith(
+      {
+        source_type: "plain_text",
+        source_id: "plain_text:item-1:0",
+        mode: "sentence_study",
+        local_date: "2026-07-02",
+        active_seconds_delta: 45,
+      },
+      settings,
+    );
+    expect(apiGetMock).not.toHaveBeenCalled();
+  });
+
+  it("records Local-Only sentence study learning and highlights through sidecar APIs", async () => {
+    const settings = { desktopRuntimeMode: "local-only" as const };
+    desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
+    desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue(settings);
+    apiPostMock.mockResolvedValue({
+      status: "recorded",
+      source_id: "plain_text:item-1:0",
+      sentence_index: 0,
+    });
+    apiGetMock
+      .mockResolvedValueOnce({
+        studied_count: 1,
+        clear_count: 0,
+        unclear_count: 1,
+        current_index: 1,
+      })
+      .mockResolvedValueOnce({
+        word_clicks: ["offline"],
+        phrase_clicks: ["works offline"],
+        unclear_sentences: [{ sentence_index: 0, unclear_choice: "meaning" }],
+        studied_count: 1,
+        clear_count: 0,
+        unclear_count: 1,
+        is_complete: true,
+      });
+
+    await sentenceStudyApi.recordLearning({
+      source_id: "plain_text:item-1:0",
+      sentence_index: "0",
+      sentence_text: "Works offline.",
+      initial_response: "unclear",
+      word_clicks: [" offline ", 42],
+      phrase_clicks: ["works offline"],
+    });
+    await sentenceStudyApi.getProgress("plain_text:item-1:0");
+    await sentenceStudyApi.getStudyHighlights("plain_text:item-1:0", 1);
+
+    expect(apiPostMock).toHaveBeenCalledWith("/api/sentence-study/record", {
+      source_id: "plain_text:item-1:0",
+      sentence_index: "0",
+      sentence_text: "Works offline.",
+      initial_response: "unclear",
+      word_clicks: [" offline ", 42],
+      phrase_clicks: ["works offline"],
+    });
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/sentence-study/plain_text%3Aitem-1%3A0/progress",
+    );
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/sentence-study/plain_text%3Aitem-1%3A0/study-highlights?total_sentences=1",
+    );
+  });
+
+  it("fetches dictionary entries through the web dictionary API", async () => {
+    dictionaryApiMock.lookupSources.mockResolvedValueOnce({
+      word: "offline",
+      found: true,
+      results: [
+        { source_id: "empty", word: "offline", found: false, entry: null },
+        {
+          source_id: "local_demo",
+          word: "offline",
+          found: true,
+          entry: { headword: "offline" },
+        },
+      ],
+    });
+
+    await expect(sentenceStudyApi.getDictionary("offline")).resolves.toEqual({
+      source_id: "local_demo",
+      word: "offline",
+      found: true,
+      entry: { headword: "offline" },
+    });
+
+    expect(dictionaryApiMock.lookupSources).toHaveBeenCalledWith("offline");
+  });
+
+  it("keeps Local-Only AI helpers from calling remote APIs", async () => {
+    const settings = { desktopRuntimeMode: "local-only" as const };
+    desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
+    desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue(settings);
+
+    const overview = await sentenceStudyApi.getOverview(
+      "Local",
+      "One sentence.",
+      1,
+    );
+    const simplify = await sentenceStudyApi.simplifyStreaming({
+      sentence: "One sentence.",
+      stage: 2,
+    });
+    const collocations = await sentenceStudyApi.detectCollocations(
+      "One sentence.",
+    );
+
+    expect(overview.ok).toBe(true);
+    await expect(overview.json()).resolves.toMatchObject({
+      key_topics: [],
+    });
+    expect(simplify.headers.get("content-type")).toContain(
+      "text/event-stream",
+    );
+    expect(collocations).toEqual({ collocations: [] });
+    expect(authFetchMock).not.toHaveBeenCalled();
+    expect(apiPostMock).not.toHaveBeenCalled();
   });
 });

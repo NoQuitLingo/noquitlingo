@@ -1,0 +1,103 @@
+import pytest
+
+from app.api.routers.content_interfaces import content_bundle, source_shelf
+from app.models.content.content_schemas import ContentAnchor
+from app.models.content.source_subscription_schemas import LearningMode, OpenItemRequest
+from app.services.content.core import content_progress_service
+from app.services.content.index import content_index_query_service
+from app.services.content.plain_text_local_service import import_plain_text_content
+
+
+@pytest.mark.asyncio
+async def test_imported_plain_text_uses_indexed_content_contract(db_session):
+    result = await import_plain_text_content(
+        db_session,
+        user_id="local-user",
+        title="Desk Notes",
+        text="One sentence. Two sentence.\n\nThird sentence.",
+        file_name="desk-notes.txt",
+        mime_type="text/plain",
+    )
+
+    item_id = result["item"]["id"]
+    source_id = result["unit"]["source_id"]
+    assert item_id.startswith("plain-text-")
+    assert source_id == f"plain_text:{item_id}:0"
+    assert result["bundle"]["sentence_count"] == 3
+    assert result["unit"]["source_type"] == "plain_text"
+
+    catalog = await content_index_query_service.list_indexed_plain_text_catalog(
+        db_session,
+        user_id="local-user",
+    )
+    assert catalog[0]["id"] == item_id
+    assert catalog[0]["source_id"] == source_id
+
+    units = await content_index_query_service.list_indexed_units(
+        db_session,
+        user_id="local-user",
+        source_type="plain_text",
+        item_id=item_id,
+        include_status=True,
+    )
+    unit = units["units"][0]
+    assert unit["source_type"] == "plain_text"
+    assert unit["sentence_count"] == 3
+    assert unit["status"] == "not_started"
+
+    bundle = await content_bundle.get_content_bundle(
+        source_id,
+        include_sentences=True,
+        user_id="local-user",
+        db=db_session,
+    )
+    assert bundle["id"] == source_id
+    assert bundle["source_type"] == "plain_text"
+    assert [sentence["text"] for sentence in bundle["sentences"]] == [
+        "One sentence.",
+        "Two sentence.",
+        "Third sentence.",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_plain_text_open_and_progress_are_backend_owned(db_session):
+    result = await import_plain_text_content(
+        db_session,
+        user_id="local-user",
+        title="Progress Notes",
+        text="First. Second. Third.",
+    )
+    item_id = result["item"]["id"]
+    item_db_id = result["unit"]["item_db_id"]
+    source_id = result["unit"]["source_id"]
+
+    opened = await source_shelf.open_item(
+        item_db_id,
+        OpenItemRequest(mode=LearningMode.READING),
+        user_id="local-user",
+        db=db_session,
+    )
+    assert opened.path == "/reading"
+    assert opened.query == {"book_id": item_id}
+
+    progress = await content_progress_service.save_content_progress(
+        db_session,
+        user_id="local-user",
+        source_type="plain_text",
+        source_id=source_id,
+        anchor=ContentAnchor(kind="sentence", index=1),
+    )
+    assert progress.source_type == "plain_text"
+    assert progress.source_id == source_id
+    assert progress.anchor_index == 1
+
+    units = await content_index_query_service.list_indexed_units(
+        db_session,
+        user_id="local-user",
+        source_type="plain_text",
+        item_id=item_id,
+        include_status=True,
+    )
+    assert units["units"][0]["status"] == "in_progress"
+    assert units["units"][0]["content_progress"]["current_index"] == 2

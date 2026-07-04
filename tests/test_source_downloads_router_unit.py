@@ -1,8 +1,11 @@
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import select
 
+from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.models.orm import ContentSource, DownloadRecord, SourceItem
+from app.services import desktop_local_mutation_service
 from app.services.content.core.resource_paths import ContentResourcePaths
 from app.services.content.subscription import source_subscription_downloads as download_ops
 from app.services.content.subscription import source_subscription_service
@@ -89,6 +92,57 @@ async def test_download_remote_reading_item_without_existing_download(
     assert payload["mode"] == "reading"
     assert payload["status"] == "completed"
     assert payload["local_path"].replace("\\", "/").endswith("remote-book.epub")
+
+
+@pytest.mark.asyncio
+async def test_download_remote_reading_item_records_metadata_and_local_artifact_outbox(
+    client, db_session, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(
+        desktop_local_mutation_service.settings,
+        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "local-test.sqlite",
+    )
+    paths = ContentResourcePaths.from_root(tmp_path / "content")
+    monkeypatch.setattr(download_ops, "content_paths", paths)
+    monkeypatch.setattr(
+        source_subscription_service,
+        "content_paths",
+        SimpleNamespace(downloaded_reading=paths.downloaded_reading),
+    )
+
+    item = await _add_remote_reading_item(db_session)
+
+    async def fake_download_native_resource(url, target_path):
+        assert url == "https://example.com/remote-book.epub"
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_bytes(b"epub-bytes")
+        return len(b"epub-bytes"), len(b"epub-bytes"), "etag-test"
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "_download_native_resource",
+        fake_download_native_resource,
+    )
+
+    response = await client.post(f"/api/shelf/items/{item.id}/download")
+
+    assert response.status_code == 200
+    download = response.json()["download"]
+    result = await db_session.execute(
+        select(DesktopLocalMutation).order_by(DesktopLocalMutation.id)
+    )
+    rows = result.scalars().all()
+    assert [(row.mutation_class, row.entity_type, row.operation) for row in rows] == [
+        ("metadata_only_resource", "native_download", "record"),
+        ("local_only_artifact", "native_download_file", "cache_complete"),
+    ]
+    assert rows[0].payload_json["download_id"] == download["download_id"]
+    assert rows[0].payload_json["body_upload_policy"] == "never_by_default"
+    assert rows[1].payload_json["download_id"] == download["download_id"]
+    assert rows[1].payload_json["bytes"] == len(b"epub-bytes")
+    assert rows[1].payload_json["has_local_path"] is True
+    assert "local_path" not in rows[1].payload_json
 
 
 @pytest.mark.asyncio

@@ -4,21 +4,16 @@
 
 import { useState, useEffect } from "react";
 import { Play, Clock, Loader2 } from "lucide-react";
-import * as podcastApi from "../../api/podcast";
 import type { PodcastEpisode, PodcastFeed } from "../../context/PodcastContext";
 import { usePodcast } from "../../context/PodcastContext";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
+import {
+  podcastLibraryAdapter,
+  type PodcastRecentlyPlayedItem,
+} from "../../utils/podcastLibraryAdapter";
 
-interface RecentlyPlayedItem {
-  episode: PodcastEpisode & {
-    duration_seconds?: number;
-    position_seconds?: number;
-    progress_percent?: number | null;
-    is_finished?: boolean;
-  };
-  feed: PodcastFeed;
-  last_played_at?: string | null;
-}
+type RecentlyPlayedItem = PodcastRecentlyPlayedItem;
 
 function formatTime(seconds: number) {
   if (!seconds || !isFinite(seconds) || seconds < 0) return "0:00";
@@ -34,18 +29,20 @@ function formatProgress(position: number, duration: number) {
 
 export default function RecentlyPlayed() {
   const { playEpisode, currentEpisode, currentTime, duration } = usePodcast();
+  const desktopRuntime = useOptionalDesktopRuntime();
   const [items, setItems] = useState<RecentlyPlayedItem[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     void loadRecentlyPlayed();
-  }, []);
+  }, [desktopRuntime?.settings]);
 
   async function loadRecentlyPlayed() {
     try {
       setLoading(true);
-      const data = (await podcastApi.getRecentlyPlayed(
+      const data = (await podcastLibraryAdapter.getRecentlyPlayed(
         5,
+        desktopRuntime?.settings,
       )) as RecentlyPlayedItem[];
 
       const filtered = data.filter((item) => {

@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
+from app.db.upsert import with_for_update_if_supported
 from app.models.learning.learning_orm import (
     PracticeDay,
     PracticeMemory,
@@ -202,14 +203,11 @@ class PracticeService:
         payload: PracticeStepCreate,
         commit: bool = True,
     ) -> PracticeStep:
-        await db.execute(
-            select(PracticeSession.id)
-            .where(
-                PracticeSession.user_id == user_id,
-                PracticeSession.id == session_id,
-            )
-            .with_for_update()
+        session_lock_stmt = select(PracticeSession.id).where(
+            PracticeSession.user_id == user_id,
+            PracticeSession.id == session_id,
         )
+        await db.execute(with_for_update_if_supported(session_lock_stmt, db))
         next_order_result = await db.execute(
             select(func.coalesce(func.max(PracticeStep.step_order), 0) + 1).where(
                 PracticeStep.session_id == session_id,

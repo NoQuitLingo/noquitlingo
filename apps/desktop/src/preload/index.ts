@@ -19,6 +19,9 @@ import type {
   CancelPodcastEpisodeDownloadToPathRequest,
   PodcastDownloadProgressPayload,
   WriteTextFileRequest,
+  EnsureLocalProfileRequest,
+  DesktopLocalProfile,
+  DesktopProfileStoreStatus,
   LumoraDesktopApi,
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
@@ -43,6 +46,27 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
   getRuntimeInfo: async () => {
     const info = await ipcRenderer.invoke(IPC_CHANNELS.getRuntimeInfo);
     return info;
+  },
+  profileStoreGetStatus: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.profileStoreGetStatus);
+    return result as DesktopProfileStoreStatus;
+  },
+  getLocalProfile: async () => {
+    const result = await ipcRenderer.invoke(IPC_CHANNELS.localProfileGet);
+    if (!result || typeof result !== "object") {
+      return null;
+    }
+    return result as DesktopLocalProfile;
+  },
+  ensureLocalProfile: async (request?: EnsureLocalProfileRequest) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.localProfileEnsure,
+      request,
+    );
+    if (!result || typeof result !== "object") {
+      return null;
+    }
+    return result as DesktopLocalProfile;
   },
   upsertTask: async (task: DesktopTaskInput) => {
     const result = await ipcRenderer.invoke(IPC_CHANNELS.upsertTask, task);

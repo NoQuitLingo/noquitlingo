@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 
-import { apiGet } from "../../api/auth";
+import { getContentReviewQueue } from "../../utils/contentReviewAdapter";
+import {
+  getReviewQueue,
+  shouldUseDesktopLocalLearning,
+} from "../../utils/learningStateAdapter";
 import {
   mergeReviewWorkspaceData,
   type ContentReviewWorkspaceItem,
@@ -46,23 +50,13 @@ export function useReviewWorkspaceData(
     setLoading(true);
     setError(null);
 
-    void Promise.all([
-      apiGet("/api/review/queue?limit=4") as Promise<{
-        count?: number;
-        items?: SentencePreviewItem[];
-      }>,
-      apiGet("/api/content-review/reading/queue?limit=20") as Promise<{
-        due_count?: number;
-        total_count?: number;
-        items?: ContentReviewWorkspaceItem[];
-      }>,
-      apiGet("/api/content-review/podcast/queue?limit=20") as Promise<{
-        due_count?: number;
-        total_count?: number;
-        items?: ContentReviewWorkspaceItem[];
-      }>,
-    ])
-      .then(([sentence, reading, podcast]) => {
+    void (async () => {
+      const localOnly = await shouldUseDesktopLocalLearning();
+      if (localOnly) {
+        const [sentence, reading] = await Promise.all([
+          getReviewQueue(4),
+          getContentReviewQueue("reading_chapter", 20),
+        ]);
         if (cancelled) return;
         setData(
           mergeReviewWorkspaceData({
@@ -76,13 +70,52 @@ export function useReviewWorkspaceData(
               items: reading.items || [],
             },
             podcast: {
-              dueCount: podcast.due_count || 0,
-              totalCount: podcast.total_count || 0,
-              items: podcast.items || [],
+              dueCount: 0,
+              totalCount: 0,
+              items: [],
             },
           }),
         );
-      })
+        return;
+      }
+
+      const [sentence, reading, podcast] = await Promise.all([
+        getReviewQueue(4) as Promise<{
+          count?: number;
+          items?: SentencePreviewItem[];
+        }>,
+        getContentReviewQueue("reading_chapter", 20) as Promise<{
+          due_count?: number;
+          total_count?: number;
+          items?: ContentReviewWorkspaceItem[];
+        }>,
+        getContentReviewQueue("podcast_episode", 20) as Promise<{
+          due_count?: number;
+          total_count?: number;
+          items?: ContentReviewWorkspaceItem[];
+        }>,
+      ]);
+
+      if (cancelled) return;
+      setData(
+        mergeReviewWorkspaceData({
+          sentence: {
+            dueCount: sentence.count || 0,
+            items: sentence.items || [],
+          },
+          reading: {
+            dueCount: reading.due_count || 0,
+            totalCount: reading.total_count || 0,
+            items: reading.items || [],
+          },
+          podcast: {
+            dueCount: podcast.due_count || 0,
+            totalCount: podcast.total_count || 0,
+            items: podcast.items || [],
+          },
+        }),
+      );
+    })()
       .catch((nextError) => {
         if (cancelled) return;
         console.error("Failed to load review workspace data:", nextError);

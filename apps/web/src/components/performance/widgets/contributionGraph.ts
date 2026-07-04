@@ -17,8 +17,6 @@ interface ResponsiveBlockSizeInput {
   maxSize?: number;
 }
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
 const toDateKey = (date: Date): string => {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -32,8 +30,11 @@ const startOfDay = (date: Date): Date => {
   return copy;
 };
 
-const addDays = (date: Date, days: number): Date =>
-  new Date(date.getTime() + days * DAY_MS);
+const addDays = (date: Date, days: number): Date => {
+  const copy = new Date(date);
+  copy.setDate(copy.getDate() + days);
+  return copy;
+};
 
 const parseDateKey = (dateKey: string): Date => {
   const [year, month, day] = dateKey.split("-").map((part) => Number(part));

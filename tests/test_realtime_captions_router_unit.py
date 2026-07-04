@@ -157,6 +157,25 @@ def test_normalize_realtime_provider_rejects_disabled_provider(monkeypatch):
         raise AssertionError("Expected HTTPException")
 
 
+def test_realtime_caption_config_allows_explicit_empty_provider_list(monkeypatch):
+    monkeypatch.setattr(router.settings, "REALTIME_CAPTION_PROVIDER", "disabled")
+    monkeypatch.setattr(router.settings, "REALTIME_CAPTION_ENABLED_PROVIDERS", [])
+
+    assert router.get_enabled_realtime_caption_providers() == []
+    assert router.get_realtime_caption_config() == {
+        "default_provider": "",
+        "providers": [],
+    }
+
+    try:
+        router.normalize_realtime_provider(None)
+    except HTTPException as exc:
+        assert exc.status_code == 400
+        assert "not enabled" in exc.detail
+    else:
+        raise AssertionError("Expected HTTPException")
+
+
 def test_realtime_caption_config_omits_fun_asr_without_dashscope_key(monkeypatch):
     monkeypatch.setattr(router.settings, "REALTIME_CAPTION_PROVIDER", "fun_asr")
     monkeypatch.setattr(

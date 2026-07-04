@@ -7,6 +7,7 @@ const {
   windowListeners,
   documentListeners,
   storage,
+  desktopBridgeMock,
 } = vi.hoisted(() => ({
   batchEventsMock: vi.fn(async () => ({
     accepted: 1,
@@ -19,6 +20,10 @@ const {
   windowListeners: new Map<string, (event?: Event) => void>(),
   documentListeners: new Map<string, (event?: Event) => void>(),
   storage: new Map<string, string>(),
+  desktopBridgeMock: {
+    isDesktopRuntime: vi.fn(() => false),
+    loadDesktopSettingsSnapshot: vi.fn<() => Promise<any>>(async () => null),
+  },
 }));
 
 vi.mock("@lumoralingo/api", () => ({
@@ -30,6 +35,8 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
+vi.mock("./desktopBridge", () => desktopBridgeMock);
+
 import {
   createAnalyticsTracker,
   getAnalyticsTrackerDebugSnapshot,
@@ -40,6 +47,8 @@ describe("analyticsTracker", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
+    desktopBridgeMock.isDesktopRuntime.mockReturnValue(false);
+    desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue(null);
     windowListeners.clear();
     documentListeners.clear();
     storage.clear();
@@ -173,6 +182,37 @@ describe("analyticsTracker", () => {
     await listener?.();
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    tracker.dispose();
+  });
+
+  it("does not send remote analytics in Desktop Local-Only mode", async () => {
+    desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
+    desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "local-only",
+    });
+    const tracker = createAnalyticsTracker({
+      flushIntervalMs: 5000,
+      maxBatchSize: 10,
+    });
+
+    tracker.trackEvent({
+      event_name: "reading_session_start",
+      module: "reading",
+      action: "start",
+    });
+
+    await tracker.flushNow();
+
+    expect(batchEventsMock).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
+    const snapshot = getAnalyticsTrackerDebugSnapshot();
+    expect(snapshot.queueLength).toBe(0);
+    expect(snapshot.flushHistory[0]).toEqual(
+      expect.objectContaining({
+        transport: "local-disabled",
+        success: true,
+      }),
+    );
     tracker.dispose();
   });
 

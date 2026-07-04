@@ -26,6 +26,9 @@ from app.services.content.podcast.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
     get_podcast_artwork_asset,
 )
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
+)
 
 from .podcast_common import (
     PODCAST_CATEGORIES,
@@ -44,6 +47,10 @@ def _podcast_artwork_unavailable_response() -> Response:
         status_code=404,
         headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
     )
+
+
+def _feed_payload(feed: FeedResponse) -> dict:
+    return feed.model_dump(mode="json")
 
 
 @router.get("/proxy/image")
@@ -176,9 +183,9 @@ async def subscribe_to_podcast(
     db: AsyncSession = Depends(get_db),
 ) -> FeedResponse:
     try:
-        feed, _ = await podcast_service.subscribe(db, user_id, req.rss_url)
+        feed, is_new = await podcast_service.subscribe(db, user_id, req.rss_url)
         episode_count = await podcast_service.get_feed_episode_count(db, feed.id)
-        return FeedResponse(
+        response = FeedResponse(
             id=feed.id,
             title=feed.title,
             description=feed.description,
@@ -189,6 +196,18 @@ async def subscribe_to_podcast(
             category=feed.category,
             artwork=build_feed_artwork(feed),
         )
+        if is_new:
+            await record_desktop_local_mutation_if_enabled(
+                db,
+                user_id=user_id,
+                mutation_class="versioned_user_authored_record",
+                domain="podcast",
+                entity_type="feed_subscription",
+                entity_id=str(feed.id),
+                operation="subscribe",
+                payload=_feed_payload(response),
+            )
+        return response
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -202,6 +221,16 @@ async def unsubscribe_from_podcast(
     success = await podcast_service.unsubscribe(db, user_id, feed_id)
     if not success:
         raise HTTPException(status_code=404, detail="Feed not found")
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="versioned_user_authored_record",
+        domain="podcast",
+        entity_type="feed_subscription",
+        entity_id=str(feed_id),
+        operation="unsubscribe",
+        payload={"feed_id": feed_id},
+    )
     return {"success": True}
 
 
@@ -281,6 +310,16 @@ async def import_opml(
         raise HTTPException(status_code=400, detail="Invalid file encoding") from exc
 
     result = await podcast_service.import_opml(db, user_id, opml_text)
+    if result.get("imported", 0) > 0:
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="versioned_user_authored_record",
+            domain="podcast",
+            entity_type="opml_subscription_import",
+            operation="import",
+            payload=result,
+        )
     return OPMLImportResult(**result)
 
 
@@ -387,6 +426,22 @@ async def import_opml_streaming(
                     + "\n\n"
                 )
 
+        if imported > 0:
+            await record_desktop_local_mutation_if_enabled(
+                db,
+                user_id=user_id,
+                mutation_class="versioned_user_authored_record",
+                domain="podcast",
+                entity_type="opml_subscription_import",
+                operation="import_stream",
+                payload={
+                    "total": len(feeds),
+                    "imported": imported,
+                    "skipped": skipped,
+                    "failed": failed,
+                },
+            )
+
         yield (
             "data: "
             + json.dumps(
@@ -476,6 +531,16 @@ async def add_episode_favorite(
     success = await podcast_service.set_episode_favorite(db, user_id, episode_id)
     if not success:
         raise HTTPException(status_code=404, detail="Episode not found")
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="versioned_user_authored_record",
+        domain="podcast",
+        entity_type="favorite_episode",
+        entity_id=str(episode_id),
+        operation="set",
+        payload={"episode_id": episode_id, "is_favorite": True},
+    )
     return FavoriteToggleResponse(success=True, episode_id=episode_id, is_favorite=True)
 
 
@@ -485,7 +550,18 @@ async def remove_episode_favorite(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> FavoriteToggleResponse:
-    await podcast_service.remove_episode_favorite(db, user_id, episode_id)
+    removed = await podcast_service.remove_episode_favorite(db, user_id, episode_id)
+    if removed:
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="versioned_user_authored_record",
+            domain="podcast",
+            entity_type="favorite_episode",
+            entity_id=str(episode_id),
+            operation="remove",
+            payload={"episode_id": episode_id, "is_favorite": False},
+        )
     return FavoriteToggleResponse(
         success=True, episode_id=episode_id, is_favorite=False
     )

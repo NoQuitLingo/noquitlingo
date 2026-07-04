@@ -563,9 +563,13 @@ class PodcastService:
 
         for feed_info in feeds:
             try:
-                # We can safely discard the return value here as we just want to subscribe
-                await self.subscribe(db, user_id, feed_info["rss_url"])
-                imported += 1
+                _feed, is_new_subscription = await self.subscribe(
+                    db, user_id, feed_info["rss_url"]
+                )
+                if is_new_subscription:
+                    imported += 1
+                else:
+                    skipped += 1
             except Exception as e:
                 errors.append(
                     {

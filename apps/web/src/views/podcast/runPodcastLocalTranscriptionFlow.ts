@@ -1,6 +1,7 @@
 import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
+  loadDesktopSettingsSnapshot,
 } from "../../utils/desktopBridge";
 import { saveTranscriptionResult } from "../../api/podcast";
 import { resolveTranscriptLocalFilePath } from "./resolveTranscriptLocalFilePath";
@@ -66,6 +67,18 @@ async function resolveLocalTranscriptionRuntimeOrigin(): Promise<string> {
   }
 
   return "http://127.0.0.1:8000";
+}
+
+async function isDesktopLocalOnlyMode(): Promise<boolean> {
+  if (!isDesktopRuntime()) {
+    return false;
+  }
+  try {
+    const settings = await loadDesktopSettingsSnapshot();
+    return settings?.desktopRuntimeMode === "local-only";
+  } catch {
+    return false;
+  }
 }
 
 async function pollLocalTranscriptionJob(
@@ -157,6 +170,15 @@ export async function runPodcastLocalTranscriptionFlow({
   onStage,
   transcriptionRemoteUrl,
 }: RunPodcastLocalTranscriptionFlowInput): Promise<PodcastLocalTranscriptionResult> {
+  if (
+    persistTranscriptionResult === saveTranscriptionResult &&
+    (await isDesktopLocalOnlyMode())
+  ) {
+    throw new Error(
+      "Podcast transcript generation in Local-Only mode needs the local transcript artifact adapter before it can run.",
+    );
+  }
+
   if (needsDownload) {
     onStage?.("downloading");
     await ensureDownloaded();

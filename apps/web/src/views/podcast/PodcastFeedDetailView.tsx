@@ -31,6 +31,12 @@ import {
   Search,
 } from "lucide-react";
 import * as podcastApi from "../../api/podcast";
+import {
+  addPodcastFavoriteEpisode,
+  getPodcastFavoriteEpisodeIds,
+  removePodcastFavoriteEpisode,
+} from "../../utils/podcastFavorites";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { usePodcast } from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
@@ -56,6 +62,11 @@ import {
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
+import {
+  cacheDesktopLocalPodcastEpisode,
+  getLocalPodcastEpisodesBatch,
+  getLocalPodcastFeedDetail,
+} from "../../utils/podcastLocalAdapter";
 import { runPodcastLocalTranscriptionFlow } from "./runPodcastLocalTranscriptionFlow";
 import {
   createTranscriptActionController,
@@ -171,6 +182,10 @@ export default function PodcastFeedDetailView() {
     state: { settings },
   } = useGlobalState();
   const desktopRuntime = isDesktopRuntime();
+  const desktopRuntimeState = useOptionalDesktopRuntime();
+  const localOnlyMode =
+    desktopRuntime && desktopRuntimeState?.desktopRuntimeMode === "local-only";
+  const runtimeReady = !desktopRuntime || !desktopRuntimeState?.loading;
 
   const [feed, setFeed] = useState<PodcastFeed | null>(null);
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([]);
@@ -236,6 +251,35 @@ export default function PodcastFeedDetailView() {
   const pollTranscriptStatusRef = useRef<(episodeId: number) => void>(() => {});
   const didInitProgressFilterRef = useRef(false);
 
+  async function fetchFeedDetail(
+    limit: number,
+    nextOffset: number,
+    query: string,
+    progressFilterOverride: EpisodeProgressFilter,
+  ): Promise<FeedDetailResponse> {
+    if (localOnlyMode) {
+      const result = await getLocalPodcastFeedDetail(
+        feedId,
+        limit,
+        nextOffset,
+        query,
+        progressFilterOverride,
+      );
+      if (!result) {
+        throw new Error("Local podcast feed not found");
+      }
+      return result;
+    }
+
+    return (await podcastApi.getFeedDetail(
+      feedId,
+      limit,
+      nextOffset,
+      query,
+      progressFilterOverride,
+    )) as FeedDetailResponse;
+  }
+
   // Update refs on every render
   lastTimeRef.current = currentTime;
   lastDurationRef.current = duration;
@@ -278,6 +322,7 @@ export default function PodcastFeedDetailView() {
   const [showSwipeHint] = useState(shouldShowSwipeHint);
 
   useEffect(() => {
+    if (!runtimeReady) return;
     skipEpisodeQueryLoadFeedIdRef.current = feedId;
     setSearchInput("");
     setEpisodeQuery("");
@@ -285,9 +330,10 @@ export default function PodcastFeedDetailView() {
     void loadFeedRef.current(true, "", progressFilter);
     void loadFavoriteIds();
     checkedSizeIdsRef.current.clear();
-  }, [feedId]);
+  }, [feedId, runtimeReady]);
 
   useEffect(() => {
+    if (!runtimeReady) return;
     if (skipEpisodeQueryLoadFeedIdRef.current === feedId) {
       if (!episodeQuery.trim()) {
         skipEpisodeQueryLoadFeedIdRef.current = null;
@@ -296,16 +342,17 @@ export default function PodcastFeedDetailView() {
     }
     if (!feedId) return;
     void loadFeedRef.current(false, episodeQuery, progressFilter);
-  }, [episodeQuery, feedId]);
+  }, [episodeQuery, feedId, runtimeReady]);
 
   useEffect(() => {
+    if (!runtimeReady) return;
     if (!didInitProgressFilterRef.current) {
       didInitProgressFilterRef.current = true;
       return;
     }
     if (!feedId) return;
     void loadFeedRef.current(false, episodeQuery, progressFilter);
-  }, [progressFilter]);
+  }, [progressFilter, runtimeReady]);
 
   useEffect(() => {
     episodeQueryRef.current = episodeQuery;
@@ -351,13 +398,12 @@ export default function PodcastFeedDetailView() {
           let mergedEpisodes = episodes;
 
           while (cursor < totalEpisodes) {
-            const result = (await podcastApi.getFeedDetail(
-              feedId,
+            const result = await fetchFeedDetail(
               PAGE_SIZE,
               cursor,
               "",
               progressFilter,
-            )) as FeedDetailResponse;
+            );
             if (!result.episodes || result.episodes.length === 0) {
               break;
             }
@@ -449,6 +495,7 @@ export default function PodcastFeedDetailView() {
 
   // Lazy load file sizes for episodes that miss them (common in some feeds)
   useEffect(() => {
+    if (localOnlyMode) return;
     if (!episodes.length) return;
 
     const missingSizeIds = episodes
@@ -481,7 +528,7 @@ export default function PodcastFeedDetailView() {
 
       return () => clearTimeout(timer);
     }
-  }, [episodes]);
+  }, [episodes, localOnlyMode]);
 
   async function loadFeed(
     reset = false,
@@ -496,13 +543,12 @@ export default function PodcastFeedDetailView() {
         setEpisodes([]);
       }
 
-      const result = (await podcastApi.getFeedDetail(
-        feedId,
+      const result = await fetchFeedDetail(
         PAGE_SIZE,
         0,
         query,
         progressFilterOverride,
-      )) as FeedDetailResponse;
+      );
 
       setFeed(result.feed);
       setEpisodes(result.episodes);
@@ -523,10 +569,8 @@ export default function PodcastFeedDetailView() {
 
   async function loadFavoriteIds() {
     try {
-      const result = (await podcastApi.getFavoriteEpisodeIds()) as {
-        episode_ids?: number[];
-      };
-      setFavoriteEpisodeIds(new Set(result.episode_ids || []));
+      const result = await getPodcastFavoriteEpisodeIds();
+      setFavoriteEpisodeIds(new Set(result));
     } catch {
       setFavoriteEpisodeIds(new Set());
     }
@@ -537,13 +581,12 @@ export default function PodcastFeedDetailView() {
 
     try {
       setLoadingMore(true);
-      const result = (await podcastApi.getFeedDetail(
-        feedId,
+      const result = await fetchFeedDetail(
         PAGE_SIZE,
         offset,
         episodeQuery,
         progressFilter,
-      )) as FeedDetailResponse;
+      );
 
       setEpisodes((prev) => [...prev, ...result.episodes]);
       setOffset((prev) => prev + result.episodes.length);
@@ -566,6 +609,14 @@ export default function PodcastFeedDetailView() {
   }, [searchInput]);
 
   async function handleRefresh() {
+    if (localOnlyMode) {
+      addToast(
+        "Feed refresh requires network sync. Local feed metadata is shown as saved.",
+        "info",
+      );
+      return;
+    }
+
     try {
       setRefreshing(true);
       const result = await podcastApi.refreshFeed(feedId);
@@ -582,6 +633,12 @@ export default function PodcastFeedDetailView() {
   }
 
   async function handleSubscribe() {
+    if (localOnlyMode) {
+      addToast("This feed is already saved in the local podcast library.", "info");
+      setIsSubscribed(true);
+      return;
+    }
+
     try {
       setSubscribing(true);
       await podcastApi.subscribeToPodcast(feed?.rss_url ?? "");
@@ -688,10 +745,11 @@ export default function PodcastFeedDetailView() {
 
   async function handleToggleFavorite(episodeId: number) {
     const isFavorite = favoriteEpisodeIds.has(episodeId);
+    const episode = episodes.find((item) => item.id === episodeId);
     try {
       setFavoriteLoading((prev) => ({ ...prev, [episodeId]: true }));
       if (isFavorite) {
-        await podcastApi.removeFavoriteEpisode(episodeId);
+        await removePodcastFavoriteEpisode(episodeId);
         setFavoriteEpisodeIds((prev) => {
           const next = new Set(prev);
           next.delete(episodeId);
@@ -699,7 +757,7 @@ export default function PodcastFeedDetailView() {
         });
         addToast("Removed from favorites", "info");
       } else {
-        await podcastApi.addFavoriteEpisode(episodeId);
+        await addPodcastFavoriteEpisode(episode || episodeId, feed);
         setFavoriteEpisodeIds((prev) => {
           const next = new Set(prev);
           next.add(episodeId);
@@ -800,11 +858,16 @@ export default function PodcastFeedDetailView() {
           clearRetranscribingEpisode(episode.id);
         }
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "pending" }));
+        void cacheDesktopLocalPodcastEpisode(
+          { ...episode, transcript_status: "pending" },
+          feed,
+        );
 
         await runPodcastLocalTranscriptionFlow({
           episodeId: episode.id,
           needsDownload: !offlineEpisodes.has(episode.id),
           ensureDownloaded: async () => {
+            void cacheDesktopLocalPodcastEpisode(episode, feed);
             await startDownload(episode);
           },
           onStage: (stage) => {
@@ -842,6 +905,10 @@ export default function PodcastFeedDetailView() {
 
         clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "completed" }));
+        void cacheDesktopLocalPodcastEpisode(
+          { ...episode, transcript_status: "completed" },
+          feed,
+        );
         setEpisodes((prev) =>
           prev.map((item) =>
             item.id === episode.id
@@ -857,6 +924,10 @@ export default function PodcastFeedDetailView() {
       } catch (e: unknown) {
         clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
+        void cacheDesktopLocalPodcastEpisode(
+          { ...episode, transcript_status: "failed" },
+          feed,
+        );
         addToast(getErrorMessage(e), "error");
       }
     },
@@ -866,6 +937,7 @@ export default function PodcastFeedDetailView() {
       clearRetranscribingEpisode,
       desktopRuntime,
       dismissTranscriptActionHint,
+      feed,
       offlineEpisodes,
       resolveEpisodeTranscriptStatus,
       settings.transcriptionRemoteUrl,
@@ -878,10 +950,11 @@ export default function PodcastFeedDetailView() {
     async (episodeId: number) => {
       const poll = async () => {
         try {
-          // Use batch endpoint to get episode details
-          const items = (await podcastApi.getEpisodesBatch([
-            episodeId,
-          ])) as EpisodeBatchItem[];
+          const items = localOnlyMode
+            ? await getLocalPodcastEpisodesBatch([episodeId])
+            : ((await podcastApi.getEpisodesBatch([
+                episodeId,
+              ])) as EpisodeBatchItem[]);
           const item = items?.[0];
           if (!item) return;
 
@@ -918,7 +991,7 @@ export default function PodcastFeedDetailView() {
 
       poll();
     },
-    [addToast, clearRetranscribingEpisode],
+    [addToast, clearRetranscribingEpisode, localOnlyMode],
   );
 
   pollTranscriptStatusRef.current = pollTranscriptStatus;
@@ -1052,9 +1125,11 @@ export default function PodcastFeedDetailView() {
       }
 
       // Start download
+      void cacheDesktopLocalPodcastEpisode(episode, feed);
       startDownload(episode);
     },
     [
+      feed,
       offlineEpisodes,
       downloadState,
       removeDownload,
@@ -1258,17 +1333,21 @@ export default function PodcastFeedDetailView() {
         <div className="flex items-start gap-4 p-4 sm:gap-5 sm:p-5 bg-surface-card/95 backdrop-blur-md border border-border rounded-2xl relative overflow-hidden group">
           <div className="absolute inset-0 bg-gradient-to-r from-action-primary-bg/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
 
-          <button
-            type="button"
-            onClick={() => handleRefresh()}
-            disabled={isRefreshing}
-            className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-card/95 text-text-secondary backdrop-blur transition-colors hover:bg-surface-raised hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
-            aria-label={isRefreshing ? "Refreshing podcast" : "Refresh podcast"}
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
-            />
-          </button>
+          {!localOnlyMode && (
+            <button
+              type="button"
+              onClick={() => handleRefresh()}
+              disabled={isRefreshing}
+              className="absolute right-3 top-3 z-20 flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface-card/95 text-text-secondary backdrop-blur transition-colors hover:bg-surface-raised hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
+              aria-label={
+                isRefreshing ? "Refreshing podcast" : "Refresh podcast"
+              }
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
+              />
+            </button>
+          )}
 
           {feedArtworkUrl ? (
             <div className="relative group/image flex-shrink-0">
@@ -1302,6 +1381,12 @@ export default function PodcastFeedDetailView() {
               <span className="text-action-primary-bg font-mono bg-action-primary-bg/10 px-2 py-1 rounded border border-action-primary-bg/20">
                 {totalEpisodes} EPISODES
               </span>
+              {localOnlyMode && (
+                <span className="flex items-center gap-1.5 text-text-secondary font-mono bg-surface-raised px-2 py-1 rounded border border-border">
+                  <HardDrive className="w-3 h-3" />
+                  LOCAL FEED
+                </span>
+              )}
               {offlineEpisodes.size > 0 && (
                 <span className="flex items-center gap-1.5 text-status-success-fg font-mono bg-status-success-fg/10 px-2 py-1 rounded border border-status-success-fg/20">
                   <CloudOff className="w-3 h-3" />
@@ -1312,7 +1397,7 @@ export default function PodcastFeedDetailView() {
 
             <div className="space-y-3">
               <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
-                {!isSubscribed && (
+                {!localOnlyMode && !isSubscribed && (
                   <button
                     onClick={handleSubscribe}
                     disabled={subscribing}
@@ -1665,6 +1750,8 @@ export default function PodcastFeedDetailView() {
         onClose={() => setPlaylistDialogEpisode(null)}
         episodeId={playlistDialogEpisode?.id ?? null}
         episodeTitle={playlistDialogEpisode?.title}
+        episode={playlistDialogEpisode}
+        feed={feed}
       />
     </div>
   );

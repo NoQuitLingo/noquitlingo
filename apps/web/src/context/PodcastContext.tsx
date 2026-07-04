@@ -16,6 +16,7 @@ import {
   useMemo,
 } from "react";
 import { useGlobalState } from "./GlobalContext";
+import { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import * as podcastApi from "../api/podcast";
 import { useToast } from "../components/ui";
 import {
@@ -112,6 +113,9 @@ type PodcastPlaybackContext =
 interface PodcastContextValue {
   currentEpisode: PodcastEpisode | null;
   currentFeed: PodcastFeed | null;
+  currentPlaybackQueue: PlaybackQueueItem[] | null;
+  currentPlaybackQueueIndex: number;
+  currentPlaybackContext: PodcastPlaybackContext;
   playbackErrorEpisodeId: number | null;
   isPlaying: boolean;
   isLoading: boolean;
@@ -163,6 +167,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     actions: { updateSetting },
   } = useGlobalState();
   const desktopRuntime = isDesktopRuntime();
+  const desktopRuntimeState = useOptionalDesktopRuntime();
+  const localOnlyMode =
+    desktopRuntime && desktopRuntimeState?.desktopRuntimeMode === "local-only";
 
   // Current track info
   const [currentEpisode, setCurrentEpisode] = useState<PodcastEpisode | null>(
@@ -289,8 +296,21 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   const playbackQueueRef = useRef<PlaybackQueueItem[] | null>(null);
   const playbackContextRef = useRef<PodcastPlaybackContext>({ mode: "single" });
   const queueIndexRef = useRef(-1);
+  const [currentPlaybackQueue, setCurrentPlaybackQueue] = useState<
+    PlaybackQueueItem[] | null
+  >(null);
+  const [currentPlaybackQueueIndex, setCurrentPlaybackQueueIndex] = useState(-1);
+  const [currentPlaybackContext, setCurrentPlaybackContext] =
+    useState<PodcastPlaybackContext>({ mode: "single" });
   const playNextInQueueRef = useRef<(() => Promise<void>) | null>(null);
   const pendingLoadedMetadataHandlerRef = useRef<(() => void) | null>(null);
+
+  const clearPlaybackQueue = useCallback(() => {
+    playbackQueueRef.current = null;
+    queueIndexRef.current = -1;
+    setCurrentPlaybackQueue(null);
+    setCurrentPlaybackQueueIndex(-1);
+  }, []);
 
   const {
     downloadState,
@@ -307,7 +327,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       ? String(user?.id || user?.email || user?.username || "auth")
       : "anon",
     desktopContentDownloadDir: settings.desktopContentDownloadDir,
-    useBackendAudioProxy: settings.podcastProxyPlaybackEnabled,
+    useBackendAudioProxy: localOnlyMode
+      ? false
+      : settings.podcastProxyPlaybackEnabled,
+    allowBackendMetadataLookup: !localOnlyMode,
     updateDesktopContentDownloadDir: (path) => {
       updateSetting("desktopContentDownloadDir", path);
     },
@@ -439,7 +462,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         finalPosition,
         playbackRateRef.current,
         true,
+        { desktopLocal: localOnlyMode, durationSeconds: dur || finalPosition },
       ).catch(console.error);
+      if (localOnlyMode) {
+        notifyFinishedProgress();
+      }
 
       // Best-effort server updates (may fail offline)
       const tracker = sessionTrackerRef.current;
@@ -458,21 +485,23 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      const localPos = await getLocalPosition(episode.id);
-      if (localPos) {
-        try {
-          await podcastApi.syncPosition(episode.id, {
-            ...localPos,
-            duration: Math.round(dur || finalPosition),
-          });
-          notifyFinishedProgress();
-        } catch (error) {
-          console.warn("Failed to sync final position/duration:", error);
+      if (!localOnlyMode) {
+        const localPos = await getLocalPosition(episode.id);
+        if (localPos) {
+          try {
+            await podcastApi.syncPosition(episode.id, {
+              ...localPos,
+              duration: Math.round(dur || finalPosition),
+            });
+            notifyFinishedProgress();
+          } catch (error) {
+            console.warn("Failed to sync final position/duration:", error);
+          }
         }
       }
       return true;
     },
-    [publishCurrentTimeImmediate],
+    [localOnlyMode, publishCurrentTimeImmediate],
   );
 
   useEffect(() => {
@@ -824,14 +853,20 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     const localSaveInterval = setInterval(() => {
       if (isPlaying && audioRef.current) {
         const position = audioRef.current.currentTime;
-        savePositionLocal(currentEpisode.id, position, playbackRate).catch(
-          (e) => console.warn("[Podcast] Local save failed:", e),
-        );
+        savePositionLocal(currentEpisode.id, position, playbackRate, false, {
+          desktopLocal: localOnlyMode,
+          durationSeconds: Number.isFinite(audioRef.current.duration)
+            ? audioRef.current.duration
+            : null,
+        }).catch((e) => console.warn("[Podcast] Local save failed:", e));
       }
     }, 1000);
 
     // 2. Lower-frequency Cloud Sync (5s)
     const cloudSyncInterval = setInterval(async () => {
+      if (localOnlyMode) {
+        return;
+      }
       if (isPlaying && sessionTrackerRef.current) {
         void sessionTrackerRef.current
           .ingest("heartbeat")
@@ -876,15 +911,21 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           pos,
           playbackRate,
           isFinishing,
+          {
+            desktopLocal: localOnlyMode,
+            durationSeconds: Number.isFinite(dur) ? dur : null,
+          },
         );
-        const localPos = await getLocalPosition(currentEpisode.id);
-        if (localPos) {
-          podcastApi
-            .syncPosition(currentEpisode.id, {
-              ...localPos,
-              duration: Math.round(dur),
-            })
-            .catch(console.error);
+        if (!localOnlyMode) {
+          const localPos = await getLocalPosition(currentEpisode.id);
+          if (localPos) {
+            podcastApi
+              .syncPosition(currentEpisode.id, {
+                ...localPos,
+                duration: Math.round(dur),
+              })
+              .catch(console.error);
+          }
         }
       }
     };
@@ -919,6 +960,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   }, [
     currentEpisode,
     isPlaying,
+    localOnlyMode,
     sessionId,
     playbackRate,
     sendSessionUpdateBeacon,
@@ -986,20 +1028,25 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         const currentIndex = effectiveQueue.findIndex(
           (item) => item.episode.id === episode.id,
         );
-        playbackQueueRef.current = currentIndex >= 0 ? effectiveQueue : null;
-        queueIndexRef.current = currentIndex;
+        const nextQueue = currentIndex >= 0 ? effectiveQueue : null;
+        playbackQueueRef.current = nextQueue;
+        queueIndexRef.current = nextQueue ? currentIndex : -1;
+        setCurrentPlaybackQueue(nextQueue);
+        setCurrentPlaybackQueueIndex(nextQueue ? currentIndex : -1);
       } else {
-        playbackQueueRef.current = null;
-        queueIndexRef.current = -1;
+        clearPlaybackQueue();
       }
       playbackContextRef.current = effectivePlaybackContext;
+      setCurrentPlaybackContext(effectivePlaybackContext);
 
       // Get resume position (use provided startPosition or fetch from API)
       let resumePosition = startPosition;
       if (resumePosition === null) {
         try {
           // Use getLatestPosition which checks local and server (with conflict resolution)
-          const { position, isFinished } = await getLatestPosition(episode.id);
+          const { position, isFinished } = await getLatestPosition(episode.id, {
+            desktopLocal: localOnlyMode,
+          });
           resumePosition = isFinished ? 0 : position || 0;
         } catch (e) {
           console.error("Failed to get position:", e);
@@ -1048,29 +1095,34 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           publishCurrentTimeImmediate(audio.currentTime || 0);
         }
 
-        // Start session
-        try {
-          const tracker = new PodcastSessionTracker({
-            episodeId: episode.id,
-            listeningMode: "normal",
-            playbackContext: effectivePlaybackContext,
-            getSnapshot: () => {
-              const node = audioRef.current;
-              return {
-                positionSeconds: node?.currentTime || 0,
-                playbackRate: playbackRateRef.current || 1,
-                isPlaying: Boolean(node && !node.paused),
-              };
-            },
-          });
-          sessionTrackerRef.current = tracker;
+        // Start server session only when a remote backend is the authority.
+        if (!localOnlyMode) {
+          try {
+            const tracker = new PodcastSessionTracker({
+              episodeId: episode.id,
+              listeningMode: "normal",
+              playbackContext: effectivePlaybackContext,
+              getSnapshot: () => {
+                const node = audioRef.current;
+                return {
+                  positionSeconds: node?.currentTime || 0,
+                  playbackRate: playbackRateRef.current || 1,
+                  isPlaying: Boolean(node && !node.paused),
+                };
+              },
+            });
+            sessionTrackerRef.current = tracker;
 
-          const started = await tracker.start();
-          setSessionId(started.session_id);
-        } catch (e) {
+            const started = await tracker.start();
+            setSessionId(started.session_id);
+          } catch (e) {
+            sessionTrackerRef.current = null;
+            setSessionId(null);
+            console.error("Failed to start session:", e);
+          }
+        } else {
           sessionTrackerRef.current = null;
           setSessionId(null);
-          console.error("Failed to start session:", e);
         }
 
         // Apply playback rate
@@ -1109,7 +1161,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           episode.id,
           episode.audio_url,
           {
-            proxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
+            proxyPlaybackEnabled: localOnlyMode
+              ? false
+              : settings.podcastProxyPlaybackEnabled,
           },
         );
         const fallbackSrc = episode.audio_url;
@@ -1160,6 +1214,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       }
     },
     [
+      clearPlaybackQueue,
+      localOnlyMode,
       playbackRate,
       publishCurrentTimeImmediate,
       settings.podcastProxyPlaybackEnabled,
@@ -1173,6 +1229,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
     if (!queue || currentIndex < 0) {
       if (context.mode !== "playlist" && context.mode !== "channel") return;
+      if (localOnlyMode) return;
       try {
         const nextItem = await podcastApi.getCurrentPodcastListNext(
           currentEpisodeRef.current?.id,
@@ -1200,8 +1257,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     }
 
     if (context.mode !== "playlist" && context.mode !== "channel") {
-      playbackQueueRef.current = null;
-      queueIndexRef.current = -1;
+      clearPlaybackQueue();
+      return;
+    }
+    if (localOnlyMode) {
+      clearPlaybackQueue();
       return;
     }
 
@@ -1210,17 +1270,15 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         currentEpisodeRef.current?.id,
       );
       if (!nextItem?.episode || !nextItem.feed) {
-        playbackQueueRef.current = null;
-        queueIndexRef.current = -1;
+        clearPlaybackQueue();
         return;
       }
       await playEpisode(nextItem.episode, nextItem.feed, null, null, context);
     } catch (error) {
       console.warn("Failed to resolve next podcast source item:", error);
-      playbackQueueRef.current = null;
-      queueIndexRef.current = -1;
+      clearPlaybackQueue();
     }
-  }, [playEpisode]);
+  }, [clearPlaybackQueue, localOnlyMode, playEpisode]);
 
   useEffect(() => {
     playNextInQueueRef.current = playNextInQueue;
@@ -1363,9 +1421,10 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     setPlaybackErrorEpisodeId(null);
     listenedSecondsRef.current = 0;
     activeListeningSinceRef.current = null;
-    playbackQueueRef.current = null;
-    queueIndexRef.current = -1;
-  }, [publishCurrentTimeImmediate]);
+    clearPlaybackQueue();
+    playbackContextRef.current = { mode: "single" };
+    setCurrentPlaybackContext({ mode: "single" });
+  }, [clearPlaybackQueue, publishCurrentTimeImmediate]);
 
   const clearLiveCaptions = useCallback(() => {
     setLiveCaptions((state) => reduceLiveCaptionState(state, { type: "clear" }));
@@ -1460,6 +1519,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     // Playback State
     currentEpisode,
     currentFeed,
+    currentPlaybackQueue,
+    currentPlaybackQueueIndex,
+    currentPlaybackContext,
     playbackErrorEpisodeId,
     isPlaying,
     isLoading,

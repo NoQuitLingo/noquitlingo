@@ -20,7 +20,7 @@ class ContentAnchor(BaseModel):
 
 
 class ContentProgressRequest(BaseModel):
-    source_type: Literal["epub", "comic", "pdf"]
+    source_type: Literal["epub", "comic", "pdf", "plain_text"]
     source_id: str
     anchor: ContentAnchor
 
@@ -35,7 +35,7 @@ class ContentProgressResponse(BaseModel):
 
 
 class ContentActivityRequest(BaseModel):
-    source_type: Literal["epub", "comic", "pdf"]
+    source_type: Literal["epub", "comic", "pdf", "plain_text"]
     source_id: str
     mode: Literal["reading", "sentence_study"]
     local_date: date

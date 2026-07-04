@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.upsert import with_for_update_if_supported
 from app.models.content.podcast_orm import (
     PodcastListeningDelta,
     PodcastListeningSession,
@@ -91,7 +92,7 @@ class PodcastSessionService:
         )
         if user_id is not None:
             stmt = stmt.where(PodcastListeningSession.user_id == user_id)
-        stmt = stmt.with_for_update()
+        stmt = with_for_update_if_supported(stmt, db)
 
         result = await db.execute(stmt)
         session = result.scalar_one_or_none()

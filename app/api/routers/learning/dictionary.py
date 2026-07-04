@@ -282,6 +282,11 @@ async def api_dict_context(
         return {"explanation": "An error occurred while generating explanation."}
 
 
+@router.post("/api/dictionary/lookup")
+async def removed_api_dictionary_lookup_adapter():
+    raise HTTPException(status_code=404, detail="Dictionary lookup adapter removed")
+
+
 @router.get("/api/dictionary/sources", response_model=DictionarySourceListResponse)
 async def list_dictionary_sources() -> DictionarySourceListResponse:
     return await dictionary_source_service.list_sources()

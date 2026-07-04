@@ -4,10 +4,15 @@ from typing import Literal
 
 from fastapi import HTTPException
 from sqlalchemy import case, func, select, update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
+from app.db.upsert import (
+    insert_for_session,
+    on_conflict_do_nothing_for_session,
+    on_conflict_do_update_for_session,
+    with_for_update_if_supported,
+)
 from app.models.content.content_schemas import ContentAnchor, SourceType
 from app.models.orm import (
     ContentActivityDaily,
@@ -27,8 +32,8 @@ from app.services.learning.progress_cursor_service import (
 )
 
 
-SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub", "comic", "pdf"}
-SUPPORTED_ACTIVITY_SOURCE_TYPES = {"epub", "comic", "pdf"}
+SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub", "comic", "pdf", "plain_text"}
+SUPPORTED_ACTIVITY_SOURCE_TYPES = {"epub", "comic", "pdf", "plain_text"}
 SUPPORTED_ACTIVITY_MODES = {"reading", "sentence_study"}
 MAX_ACTIVITY_DELTA_SECONDS = 300
 MAX_READING_WORDS_PER_SECOND = 8
@@ -356,6 +361,11 @@ async def resolve_content_unit_progress_metadata(
         return await _resolve_comic_unit_progress_metadata(db=db, source_id=source_id)
     if source_type == SourceType.PDF.value:
         return await _resolve_pdf_unit_progress_metadata(db=db, source_id=source_id)
+    if source_type == SourceType.PLAIN_TEXT.value:
+        return await _resolve_plain_text_unit_progress_metadata(
+            db=db,
+            source_id=source_id,
+        )
     if source_type != SourceType.EPUB.value:
         raise HTTPException(
             status_code=400,
@@ -460,7 +470,35 @@ async def _resolve_pdf_unit_progress_metadata(
     return _metadata_from_unit(unit)
 
 
-async def _sync_epub_progress_cursor(
+async def _resolve_plain_text_unit_progress_metadata(
+    *,
+    db: AsyncSession,
+    source_id: str,
+) -> ContentUnitProgressMetadata:
+    parsed = parse_source_id(source_id)
+    if not parsed or parsed.source_type != SourceType.PLAIN_TEXT.value:
+        raise HTTPException(status_code=400, detail="Invalid plain_text source_id")
+    result = await db.execute(
+        select(SourceItemUnit)
+        .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(ContentSource.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID)
+        .where(ContentSource.status == "active")
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.item_id == parsed.item_id)
+        .where(SourceItem.status == "active")
+        .where(SourceItemUnit.source_type == SourceType.PLAIN_TEXT.value)
+        .where(SourceItemUnit.unit_index == parsed.unit_index)
+        .where(SourceItemUnit.status == "active")
+        .limit(1)
+    )
+    unit = result.scalar_one_or_none()
+    if unit is None:
+        raise HTTPException(status_code=404, detail="Plain text unit not found")
+    return _metadata_from_unit(unit)
+
+
+async def _sync_sentence_progress_cursor(
     db: AsyncSession,
     *,
     user_id: str,
@@ -468,7 +506,7 @@ async def _sync_epub_progress_cursor(
     total: int,
 ) -> bool:
     if (
-        progress.source_type != SourceType.EPUB.value
+        progress.source_type not in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}
         or progress.anchor_kind != "sentence"
     ):
         return False
@@ -477,7 +515,7 @@ async def _sync_epub_progress_cursor(
     await upsert_progress_cursor(
         db,
         user_id=user_id,
-        source_type=SourceType.EPUB.value,
+        source_type=progress.source_type,
         content_id=progress.source_id,
         track_index=0,
         position_seconds=float(progress_index + 1),
@@ -521,7 +559,7 @@ async def save_content_progress(
         SourceType.PDF.value,
     }
     is_completed = is_page_completion_source and anchor.index + 1 >= metadata.total
-    stmt = pg_insert(ContentProgress).values(
+    stmt = insert_for_session(db, ContentProgress).values(
         user_id=user_id,
         source_type=source_type,
         source_id=metadata.canonical_source_id,
@@ -538,8 +576,11 @@ async def save_content_progress(
         "updated_at": now,
     }
     if is_page_completion_source:
-        stmt = stmt.on_conflict_do_update(
+        stmt = on_conflict_do_update_for_session(
+            stmt,
+            db,
             constraint="uq_content_progress_user_source",
+            index_elements=["user_id", "source_type", "source_id"],
             set_={
                 **update_values,
                 "is_completed": ContentProgress.is_completed
@@ -551,8 +592,11 @@ async def save_content_progress(
             },
         ).returning(ContentProgress)
     else:
-        stmt = stmt.on_conflict_do_update(
+        stmt = on_conflict_do_update_for_session(
+            stmt,
+            db,
             constraint="uq_content_progress_user_source",
+            index_elements=["user_id", "source_type", "source_id"],
             set_=update_values,
         ).returning(ContentProgress)
     result = await db.execute(stmt)
@@ -567,7 +611,7 @@ async def save_content_progress(
         )
         if existing is None:
             raise HTTPException(status_code=500, detail="Content progress write failed")
-        if await _sync_epub_progress_cursor(
+        if await _sync_sentence_progress_cursor(
             db,
             user_id=user_id,
             progress=existing,
@@ -576,7 +620,7 @@ async def save_content_progress(
             await db.commit()
             await cache_service.bump_version("content", user_id)
         return existing
-    await _sync_epub_progress_cursor(
+    await _sync_sentence_progress_cursor(
         db,
         user_id=user_id,
         progress=progress,
@@ -585,7 +629,7 @@ async def save_content_progress(
     await db.commit()
     await cache_service.bump_version("content", user_id)
     if (
-        source_type == SourceType.EPUB.value
+        source_type in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}
         and metadata.progress_unit == "sentence"
         and metadata.total > 0
         and anchor.index + 1 >= metadata.total
@@ -644,7 +688,7 @@ async def record_content_activity(
     new_counted_total: int | None = None
     new_counted_anchor_index: int | None = None
     if (
-        source_type == SourceType.EPUB.value
+        source_type in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}
         and mode == "reading"
         and anchor is not None
         and anchor.kind == "sentence"
@@ -659,13 +703,13 @@ async def record_content_activity(
         unit_word_count = await db.scalar(
             select(SourceItemUnit.word_count).where(
                 SourceItemUnit.source_id == metadata.canonical_source_id,
-                SourceItemUnit.source_type == SourceType.EPUB.value,
+                SourceItemUnit.source_type == source_type,
                 SourceItemUnit.status == "active",
             )
         )
-        progress_insert = pg_insert(ContentProgress).values(
+        progress_insert = insert_for_session(db, ContentProgress).values(
             user_id=user_id,
-            source_type=SourceType.EPUB.value,
+            source_type=source_type,
             source_id=metadata.canonical_source_id,
             anchor_kind=anchor.kind,
             anchor_index=anchor.index,
@@ -673,18 +717,20 @@ async def record_content_activity(
             created_at=now,
             updated_at=now,
         )
-        progress_insert = progress_insert.on_conflict_do_nothing(
-            constraint="uq_content_progress_user_source"
+        progress_insert = on_conflict_do_nothing_for_session(
+            progress_insert,
+            db,
+            constraint="uq_content_progress_user_source",
+            index_elements=["user_id", "source_type", "source_id"],
         )
         await db.execute(progress_insert)
+        progress_stmt = select(ContentProgress).where(
+            ContentProgress.user_id == user_id,
+            ContentProgress.source_type == source_type,
+            ContentProgress.source_id == metadata.canonical_source_id,
+        )
         progress_result = await db.execute(
-            select(ContentProgress)
-            .where(
-                ContentProgress.user_id == user_id,
-                ContentProgress.source_type == SourceType.EPUB.value,
-                ContentProgress.source_id == metadata.canonical_source_id,
-            )
-            .with_for_update()
+            with_for_update_if_supported(progress_stmt, db)
         )
         locked_progress = progress_result.scalar_one_or_none()
         previous_counted_total = int(
@@ -706,7 +752,7 @@ async def record_content_activity(
         if word_count_delta > 0:
             new_counted_total = previous_counted_total + word_count_delta
             new_counted_anchor_index = anchor.index
-    stmt = pg_insert(ContentActivityDaily).values(
+    stmt = insert_for_session(db, ContentActivityDaily).values(
         user_id=user_id,
         source_type=source_type,
         source_id=metadata.canonical_source_id,
@@ -717,8 +763,11 @@ async def record_content_activity(
         created_at=now,
         updated_at=now,
     )
-    stmt = stmt.on_conflict_do_update(
+    stmt = on_conflict_do_update_for_session(
+        stmt,
+        db,
         constraint="uq_content_activity_daily_user_source_mode_date",
+        index_elements=["user_id", "source_type", "source_id", "mode", "local_date"],
         set_={
             "active_seconds": ContentActivityDaily.active_seconds
             + active_seconds_delta,
@@ -734,7 +783,7 @@ async def record_content_activity(
             update(ContentProgress)
             .where(
                 ContentProgress.user_id == user_id,
-                ContentProgress.source_type == SourceType.EPUB.value,
+                ContentProgress.source_type == source_type,
                 ContentProgress.source_id == metadata.canonical_source_id,
             )
             .values(

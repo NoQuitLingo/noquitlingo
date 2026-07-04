@@ -7,7 +7,7 @@ from fastapi.responses import StreamingResponse
 import io
 
 from app.api.deps.auth import get_current_user_id
-from app.services.voice.tts import tts_service
+from app.services.voice.tts import TTSProviderUnavailable, tts_service
 
 router = APIRouter(prefix="/api/tts", tags=["TTS"])
 
@@ -47,5 +47,7 @@ async def text_to_speech(
                 "X-Accel-Buffering": "no",
             },
         )
+    except TTSProviderUnavailable as e:
+        raise HTTPException(status_code=503, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"TTS generation failed: {str(e)}")

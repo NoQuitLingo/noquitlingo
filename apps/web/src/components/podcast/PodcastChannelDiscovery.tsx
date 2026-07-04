@@ -1,4 +1,11 @@
-import { useEffect, useState, type FormEvent, type MouseEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type MouseEvent,
+} from "react";
 import { Check, Headphones, Loader2, Plus, Search } from "lucide-react";
 
 import * as podcastApi from "../../api/podcast";
@@ -42,6 +49,14 @@ const defaultPodcastDiscoveryApi: PodcastChannelDiscoveryApi = {
     podcastApi.subscribeToPodcast as PodcastChannelDiscoveryApi["subscribeToPodcast"],
 };
 
+const NETWORK_REQUIRED_MESSAGE =
+  "Podcast discovery needs a network connection. Local playlists, favorites, OPML feeds, and downloaded episodes are still available.";
+
+const isNetworkUnavailable = () =>
+  typeof navigator !== "undefined" &&
+  typeof navigator.onLine === "boolean" &&
+  navigator.onLine === false;
+
 const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) return error.message;
   return "Unknown error";
@@ -74,12 +89,52 @@ export default function PodcastChannelDiscovery({
     useState<PodcastCategory | null>(null);
   const [trending, setTrending] = useState<PodcastSearchItem[]>([]);
   const [previewing, setPreviewing] = useState<number | null>(null);
+  const [networkUnavailable, setNetworkUnavailable] =
+    useState(isNetworkUnavailable);
+  const networkNoticeShownRef = useRef(false);
+
+  const notifyNetworkUnavailable = useCallback(() => {
+    setNetworkUnavailable(true);
+    if (networkNoticeShownRef.current) return;
+    networkNoticeShownRef.current = true;
+    onNotify?.(NETWORK_REQUIRED_MESSAGE, "info");
+  }, [onNotify]);
+
+  const ensureNetworkAvailable = useCallback(() => {
+    if (isNetworkUnavailable()) {
+      notifyNetworkUnavailable();
+      return false;
+    }
+    setNetworkUnavailable(false);
+    networkNoticeShownRef.current = false;
+    return true;
+  }, [notifyNetworkUnavailable]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setNetworkUnavailable(false);
+      networkNoticeShownRef.current = false;
+    };
+    const handleOffline = () => {
+      notifyNetworkUnavailable();
+    };
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, [notifyNetworkUnavailable]);
 
   useEffect(() => {
     setQuery(initialQuery);
   }, [initialQuery]);
 
   useEffect(() => {
+    if (!ensureNetworkAvailable()) {
+      setCategories([]);
+      return;
+    }
     void api
       .getCategories()
       .then((data) => {
@@ -91,7 +146,7 @@ export default function PodcastChannelDiscovery({
           "error",
         );
       });
-  }, [api, onNotify]);
+  }, [api, ensureNetworkAvailable, onNotify]);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -104,6 +159,11 @@ export default function PodcastChannelDiscovery({
   }, [selectedCategory]);
 
   async function loadTrending() {
+    if (!ensureNetworkAvailable()) {
+      setLoading(false);
+      setTrending([]);
+      return;
+    }
     try {
       setLoading(true);
       const data = (await api.getTrendingPodcasts({
@@ -118,6 +178,11 @@ export default function PodcastChannelDiscovery({
   }
 
   async function performSearch(searchQuery: string) {
+    if (!ensureNetworkAvailable()) {
+      setLoading(false);
+      setResults([]);
+      return;
+    }
     try {
       setLoading(true);
       const data = (await api.searchPodcasts(searchQuery, {
@@ -148,6 +213,7 @@ export default function PodcastChannelDiscovery({
   ) {
     e.stopPropagation();
     if (!podcast.rss_url || subscribing[podcast.itunes_id]) return;
+    if (!ensureNetworkAvailable()) return;
 
     try {
       setSubscribing((prev) => ({ ...prev, [podcast.itunes_id]: true }));
@@ -167,6 +233,7 @@ export default function PodcastChannelDiscovery({
       onNotify?.("Cannot preview this podcast (missing RSS)", "error");
       return;
     }
+    if (!ensureNetworkAvailable()) return;
 
     try {
       setPreviewing(podcast.itunes_id);
@@ -209,7 +276,7 @@ export default function PodcastChannelDiscovery({
         </div>
         <button
           type="submit"
-          disabled={loading}
+          disabled={loading || networkUnavailable}
           className={
             compact
               ? "px-4 py-3 flex items-center justify-center bg-action-primary-bg text-text-inverse rounded-xl disabled:opacity-50"
@@ -259,6 +326,13 @@ export default function PodcastChannelDiscovery({
             <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
               Searching iTunes...
             </span>
+          </div>
+        ) : networkUnavailable ? (
+          <div className="text-center py-12 border border-dashed border-border rounded-2xl">
+            <p className="text-text-muted text-sm">
+              Podcast discovery needs a network connection. Your local podcast
+              library is still available.
+            </p>
           </div>
         ) : displayList.length > 0 ? (
           <>

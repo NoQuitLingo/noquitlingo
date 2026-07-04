@@ -107,7 +107,10 @@ vi.mock("../../components/podcast/PlaylistPickerDialog", () => ({
 }));
 
 vi.mock("../../utils/desktopBridge", () => ({
+  getDesktopLocalPodcastEpisodesBatch: vi.fn(async () => []),
+  getDesktopLocalPodcastFeedDetail: vi.fn(async () => null),
   isDesktopRuntime: () => false,
+  upsertDesktopLocalPodcastEpisode: vi.fn(async () => null),
 }));
 
 vi.mock("./runPodcastLocalTranscriptionFlow", () => ({

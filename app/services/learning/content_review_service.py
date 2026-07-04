@@ -1,14 +1,14 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any, Dict, Iterable, Mapping, Sequence
+from typing import Any, Dict, Mapping, Sequence
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.core.datetime_utils import utc_now
+from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.models.orm import (
     ContentReviewItem,
@@ -112,6 +112,18 @@ def build_review_cover_metadata(
 
 def _set_response_metadata(item: Any, metadata: Mapping[str, Any]) -> None:
     set_committed_value(item, "metadata_json", dict(metadata))
+
+
+def _normalize_item_response_datetimes(item: ContentReviewItem | None) -> None:
+    if item is None:
+        return
+    for attr in ("next_due_at", "last_reviewed_at", "created_at", "updated_at"):
+        normalized = ensure_utc_datetime(getattr(item, attr, None))
+        if normalized is not None:
+            if hasattr(item, "_sa_instance_state"):
+                set_committed_value(item, attr, normalized)
+            else:
+                setattr(item, attr, normalized)
 
 
 async def hydrate_review_queue_cover_metadata(
@@ -328,7 +340,9 @@ async def get_content_review_item(
         ContentReviewItem.user_id == user_id,
     )
     result = await db.execute(stmt)
-    return result.scalar_one_or_none()
+    item = result.scalar_one_or_none()
+    _normalize_item_response_datetimes(item)
+    return item
 
 
 async def get_content_review_signals(
@@ -379,6 +393,8 @@ async def get_due_queue(
     ).limit(limit)
     due_result = await db.execute(due_stmt)
     items = list(due_result.scalars().all())
+    for item in items:
+        _normalize_item_response_datetimes(item)
 
     due_count_stmt = (
         select(func.count())
@@ -441,9 +457,10 @@ async def upsert_content_review_item(
                 0, min(int(current_stage), len(STAGE_INTERVAL_DAYS) - 1)
             )
         if next_due_at is not None:
-            existing.next_due_at = next_due_at
+            existing.next_due_at = ensure_utc_datetime(next_due_at) or utc_now()
         existing.metadata_json = _merge_metadata(existing.metadata_json, metadata)
         await _finalize_write(db, existing, commit=commit)
+        _normalize_item_response_datetimes(existing)
         return existing, False
 
     item = ContentReviewItem(
@@ -455,13 +472,14 @@ async def upsert_content_review_item(
         subtitle=subtitle,
         status=status,
         current_stage=max(0, min(int(current_stage or 0), len(STAGE_INTERVAL_DAYS) - 1)),
-        next_due_at=next_due_at or utc_now(),
+        next_due_at=ensure_utc_datetime(next_due_at) or utc_now(),
         metadata_json=dict(metadata or {}),
     )
     db.add(item)
 
     try:
         await _finalize_write(db, item, commit=commit)
+        _normalize_item_response_datetimes(item)
         return item, True
     except IntegrityError:
         await db.rollback()
@@ -478,6 +496,7 @@ async def upsert_content_review_item(
             retry_existing.metadata_json, metadata
         )
         await _finalize_write(db, retry_existing, commit=commit)
+        _normalize_item_response_datetimes(retry_existing)
         return retry_existing, False
 
 
@@ -719,7 +738,7 @@ def build_session_result_payload(
         "review_session_id": session.id,
         "status": session.status,
         "result_stage": session.result_stage,
-        "result_next_due_at": session.result_next_due_at,
+        "result_next_due_at": ensure_utc_datetime(session.result_next_due_at),
         "signal_count": int(session.signal_count or 0),
         "result_summary": dict(session.result_summary or {}),
     }
@@ -735,7 +754,8 @@ async def start_content_review_session(
     now = utc_now()
     if item.status != "active":
         raise ContentReviewItemUnavailableError("Content review item is not active")
-    if item.next_due_at > now:
+    next_due_at = ensure_utc_datetime(item.next_due_at)
+    if next_due_at is not None and next_due_at > now:
         raise ContentReviewItemUnavailableError(
             "Content review item is not currently due"
         )
@@ -793,6 +813,7 @@ async def start_content_review_session(
             raise
         return item, retry_session, True
     await db.refresh(item)
+    _normalize_item_response_datetimes(item)
     return item, session, bool(inherited_progress_state)
 
 

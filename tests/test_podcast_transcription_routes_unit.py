@@ -3,8 +3,11 @@ import asyncio
 import pytest
 from fastapi import HTTPException
 from types import SimpleNamespace
+from sqlalchemy import select
 
 from app.api.routers.content_interfaces import podcast_transcription_routes as router
+from app.models.core.local_sync_orm import DesktopLocalMutation
+from app.services import desktop_local_mutation_service
 
 
 @pytest.mark.asyncio
@@ -46,6 +49,53 @@ async def test_save_transcription_result_returns_completed(monkeypatch):
     }
     assert response.status == "completed"
     assert response.message == "Transcript saved."
+
+
+@pytest.mark.asyncio
+async def test_save_transcription_result_records_metadata_only_outbox(
+    db_session,
+    monkeypatch,
+):
+    async def fake_save_episode_transcription_result(
+        *, db, episode_id, full_text, segments
+    ):
+        _ = (db, episode_id, full_text, segments)
+
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "save_episode_transcription_result",
+        fake_save_episode_transcription_result,
+    )
+    monkeypatch.setattr(
+        desktop_local_mutation_service.settings,
+        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "local-test.sqlite",
+    )
+
+    response = await router.save_transcription_result(
+        42,
+        req=router.SaveTranscriptionResultRequest(
+            full_text="hello world",
+            segments=[{"start": 0.0, "end": 1.5, "text": "Hello world"}],
+        ),
+        user_id="u1",
+        db=db_session,
+    )
+
+    assert response.status == "completed"
+    result = await db_session.execute(select(DesktopLocalMutation))
+    rows = result.scalars().all()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.mutation_class == "metadata_only_resource"
+    assert row.domain == "podcast_transcription"
+    assert row.entity_type == "episode_transcript"
+    assert row.entity_id == "42"
+    assert row.operation == "save_result"
+    assert row.payload_json["segment_count"] == 1
+    assert row.payload_json["transcript_bytes"] == len(b"hello world")
+    assert row.payload_json["body_upload_policy"] == "never_by_default"
+    assert "hello world" not in str(row.payload_json)
 
 
 @pytest.mark.asyncio
@@ -147,6 +197,106 @@ async def test_start_transcription_job_queues_with_server_config(monkeypatch):
     }
     assert response.status == "pending"
     assert response.message == "Transcription queued."
+
+
+@pytest.mark.asyncio
+async def test_start_transcription_job_records_provider_job_outbox(
+    db_session,
+    monkeypatch,
+):
+    async def fake_ensure_episode_transcription_access(*, db, user_id, episode_id):
+        _ = (db, user_id, episode_id)
+
+    async def fake_queue_episode_transcription(**kwargs):
+        _ = kwargs
+        return "pending"
+
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "ensure_episode_transcription_access",
+        fake_ensure_episode_transcription_access,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "queue_episode_transcription",
+        fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        desktop_local_mutation_service.settings,
+        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "local-test.sqlite",
+    )
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_URL", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_API_KEY", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_MODEL", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_LOCAL_ENGINE", "sensevoice")
+
+    response = await router.start_transcription_job(
+        42,
+        req=router.StartTranscriptionRequest(force=False),
+        user_id="u1",
+        db=db_session,
+    )
+
+    assert response.status == "pending"
+    result = await db_session.execute(select(DesktopLocalMutation))
+    rows = result.scalars().all()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.mutation_class == "provider_job"
+    assert row.domain == "podcast_transcription"
+    assert row.entity_type == "episode_transcription_job"
+    assert row.entity_id == "42"
+    assert row.operation == "queue"
+    assert row.payload_json == {
+        "episode_id": 42,
+        "force": False,
+        "status": "pending",
+        "execution_mode": "local",
+        "provider": "sensevoice",
+        "uses_remote_url": False,
+        "staged_audio_upload": False,
+        "provider_upload_policy": "requires_configured_provider",
+    }
+
+
+@pytest.mark.asyncio
+async def test_start_transcription_job_requires_configured_provider(monkeypatch):
+    async def fake_ensure_episode_transcription_access(**kwargs):
+        _ = kwargs
+        raise AssertionError("access check should not run when provider is disabled")
+
+    async def fake_queue_episode_transcription(**kwargs):
+        _ = kwargs
+        raise AssertionError("queue should not run when provider is disabled")
+
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_URL", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_LOCAL_ENGINE", "disabled")
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "ensure_episode_transcription_access",
+        fake_ensure_episode_transcription_access,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "queue_episode_transcription",
+        fake_queue_episode_transcription,
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        await router.start_transcription_job(
+            42,
+            req=router.StartTranscriptionRequest(force=False),
+            user_id="u1",
+            db=object(),
+        )
+
+    assert exc.value.status_code == 503
+    assert "provider is disabled" in exc.value.detail
 
 
 @pytest.mark.asyncio

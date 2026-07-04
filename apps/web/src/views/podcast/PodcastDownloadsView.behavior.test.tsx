@@ -47,9 +47,12 @@ vi.mock("../../api/podcast", () => ({
 }));
 
 vi.mock("../../utils/desktopBridge", () => ({
+  getDesktopLocalPodcastEpisodesBatch: vi.fn(async () => []),
+  getDesktopLocalPodcastFeedDetail: vi.fn(async () => null),
   isDesktopRuntime: () => false,
   listDesktopTasks: vi.fn(async () => []),
   removeDesktopTask: vi.fn(async () => undefined),
+  upsertDesktopLocalPodcastEpisode: vi.fn(async () => null),
   upsertDesktopTask: vi.fn(async () => undefined),
 }));
 

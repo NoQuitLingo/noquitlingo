@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ListMusic, Loader2, Play, Plus, Trash2 } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import * as podcastApi from "../../api/podcast";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { usePodcast } from "../../context/PodcastContext";
 import {
   createPlaylist,
@@ -10,6 +11,8 @@ import {
   getPlaylists,
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
+import { getLocalPodcastEpisodesBatch } from "../../utils/podcastLocalAdapter";
 import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
 import { getErrorMessage } from "./podcastFeedFormat";
 
@@ -51,6 +54,10 @@ export default function PodcastPlaylistsView() {
     null,
   );
   const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(null);
+  const desktopRuntimeState = useOptionalDesktopRuntime();
+  const localOnlyMode =
+    isDesktopRuntime() &&
+    desktopRuntimeState?.desktopRuntimeMode === "local-only";
 
   const loadPlaylists = useCallback(async () => {
     try {
@@ -96,9 +103,11 @@ export default function PodcastPlaylistsView() {
     try {
       setPlayingPlaylistId(playlist.id);
       const episodeIds = playlist.items.map((item) => item.episodeId);
-      const data = (await podcastApi.getEpisodesBatch(
-        episodeIds,
-      )) as EpisodeBatchItem[];
+      const data = localOnlyMode
+        ? await getLocalPodcastEpisodesBatch(episodeIds)
+        : ((await podcastApi.getEpisodesBatch(
+            episodeIds,
+          )) as EpisodeBatchItem[]);
       const indexMap = new Map<number, number>();
       episodeIds.forEach((id, index) => indexMap.set(id, index));
       const sorted = [...data].sort(

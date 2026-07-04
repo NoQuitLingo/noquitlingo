@@ -27,6 +27,19 @@ describe("resolveReadingBootstrapTarget", () => {
     });
   });
 
+  it("derives book id from plain text source", () => {
+    expect(
+      resolveReadingBootstrapTarget(
+        "?source_id=plain_text%3Aplain-text-item%3A0",
+      ),
+    ).toEqual({
+      sourceId: "plain_text:plain-text-item:0",
+      preferredBookId: "plain-text-item",
+      reviewMode: null,
+      reviewItemId: null,
+    });
+  });
+
   it("falls back to book_id when source_id is missing", () => {
     expect(resolveReadingBootstrapTarget("?book_id=fac03dbac40b30c7")).toEqual({
       sourceId: null,
@@ -58,7 +71,7 @@ describe("resolveReadingBootstrapTarget", () => {
       sourceId: "epub:book:0",
       preferredBookId: "book",
       reviewMode: "content_review",
-      reviewItemId: 12,
+      reviewItemId: "12",
     });
   });
 });

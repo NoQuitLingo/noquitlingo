@@ -62,8 +62,85 @@ export type DesktopBinaryFilePayload = {
 };
 
 export type DesktopSettingsSnapshot = Record<string, unknown> & {
+  desktopRuntimeMode?: "unset" | "cloud" | "local-only" | "self-hosted";
   backendOverrideEnabled?: boolean;
   backendBaseUrl?: string;
+  cloudSyncEnabled?: boolean;
+  localMergeRequired?: boolean;
+  dictionaryArtifactDir?: string;
+  providerSettings?: DesktopProviderSettings;
+};
+
+export type DesktopProviderDomain =
+  | "ai"
+  | "voice"
+  | "ocr"
+  | "transcription"
+  | "realtime_caption";
+
+export type DesktopProviderMode = "disabled" | "local" | "remote";
+
+export type DesktopProviderConfig = {
+  mode?: DesktopProviderMode;
+  provider?: string;
+  endpointUrl?: string;
+  configured?: boolean;
+};
+
+export type DesktopProviderSettings = Partial<
+  Record<DesktopProviderDomain, DesktopProviderConfig>
+>;
+
+export type DesktopLocalProfile = {
+  localProfileId: string;
+  deviceId: string;
+  displayName: string;
+  cloudAccountId: string | null;
+  bindingState:
+    | "local_only"
+    | "cloud_login_no_merge"
+    | "merge_pending"
+    | "merged";
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type DesktopMergePreview = {
+  canMerge: { count: number; bytes: number };
+  metadataOnly: { count: number; bytes: number };
+  localOnly: { count: number; bytes: number };
+  optionalUpload: { count: number; bytes: number };
+  pendingMutationCount: number;
+  conflictCount: number;
+};
+
+export type DesktopLocalBackupPayload = {
+  format: "lumoralingo.desktop-local-backup.v1";
+  generatedAt: string;
+  schemaVersion: number;
+  includesMediaBodies: false;
+  mediaPolicy: {
+    defaultExportExcludesMediaBodies: true;
+    mediaArchiveIsSeparateExplicitAction: true;
+  };
+  localProfile: DesktopLocalProfile | null;
+  mergePreview: DesktopMergePreview;
+  excludedMedia: {
+    resourceCount: number;
+    bytes: number;
+    reason: string;
+  };
+  counts: Record<string, number>;
+  data: Record<string, unknown>;
+};
+
+export type DesktopProfileStoreStatus = {
+  available: boolean;
+  databasePath: string;
+  schemaVersion: number;
+  profileCount: number;
+  pendingSyncCount: number;
+  lastError?: string;
 };
 
 type NativePathName =
@@ -96,15 +173,26 @@ export type DesktopApi = {
   getRuntimeInfo?: () => Promise<{
     platform: string;
     appVersion: string;
+    desktopRuntimeMode?: "unset" | "cloud" | "local-only" | "self-hosted";
+    cloudSyncEnabled?: boolean;
+    localMergeRequired?: boolean;
+    recoveryFallback?: boolean;
     backendMode: string;
     backendBaseUrl: string;
     backendIsLocal: boolean;
+    contentRoot?: string;
     dictionaryMode: "external" | "managed" | "sidecar" | "off";
     dictionaryBaseUrl: string;
     dictionaryIsLocal: boolean;
     appUrl: string;
     logPath: string;
   }>;
+  profileStoreGetStatus?: () => Promise<DesktopProfileStoreStatus>;
+  getLocalProfile?: () => Promise<DesktopLocalProfile | null>;
+  ensureLocalProfile?: (request?: {
+    displayName?: string;
+    bindingState?: DesktopLocalProfile["bindingState"];
+  }) => Promise<DesktopLocalProfile | null>;
   upsertTask?: (task: DesktopTaskInput) => Promise<boolean>;
   removeTask?: (taskId: string) => Promise<boolean>;
   listTasks?: () => Promise<DesktopTaskRecord[]>;
@@ -216,6 +304,33 @@ export async function getDesktopRuntimeInfo() {
     return null;
   }
   return desktopApi.getRuntimeInfo();
+}
+
+export async function getDesktopProfileStoreStatus(): Promise<DesktopProfileStoreStatus | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.profileStoreGetStatus) {
+    return null;
+  }
+  return desktopApi.profileStoreGetStatus();
+}
+
+export async function getDesktopLocalProfile(): Promise<DesktopLocalProfile | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.getLocalProfile) {
+    return null;
+  }
+  return desktopApi.getLocalProfile();
+}
+
+export async function ensureDesktopLocalProfile(request?: {
+  displayName?: string;
+  bindingState?: DesktopLocalProfile["bindingState"];
+}): Promise<DesktopLocalProfile | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.ensureLocalProfile) {
+    return null;
+  }
+  return desktopApi.ensureLocalProfile(request);
 }
 
 export async function upsertDesktopTask(

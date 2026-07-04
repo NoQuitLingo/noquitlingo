@@ -1,8 +1,27 @@
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { PlayerBarSurface } from "./PlayerBar";
+const playerBarMocks = vi.hoisted(() => ({
+  usePodcast: vi.fn(),
+  useOptionalDesktopRuntime: vi.fn<() => any>(() => null),
+  getCurrentPodcastList: vi.fn(),
+}));
+
+vi.mock("../../context/PodcastContext", () => ({
+  usePodcast: playerBarMocks.usePodcast,
+}));
+
+vi.mock("../../context/DesktopRuntimeContext", () => ({
+  useOptionalDesktopRuntime: playerBarMocks.useOptionalDesktopRuntime,
+}));
+
+vi.mock("../../api/podcast", () => ({
+  getCurrentPodcastList: playerBarMocks.getCurrentPodcastList,
+}));
+
+import PlayerBar, { PlayerBarSurface } from "./PlayerBar";
 import type {
   PodcastCurrentListResponse,
   PodcastPlaybackSourceOrder,
@@ -82,6 +101,11 @@ function renderSurface(
 }
 
 describe("PlayerBar current list behavior", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    playerBarMocks.useOptionalDesktopRuntime.mockReturnValue(null);
+  });
+
   it("waits for the first payload before opening the current-list panel", async () => {
     const user = userEvent.setup();
     let resolveList: ((list: PodcastCurrentListResponse) => void) | undefined;
@@ -185,6 +209,100 @@ describe("PlayerBar current list behavior", () => {
       expect.objectContaining({
         mode: "channel",
         sourceOrder,
+      }),
+    );
+  });
+
+  it("opens the current list from the local playback queue in Local-Only mode", async () => {
+    const user = userEvent.setup();
+    const playEpisode = vi.fn();
+    const firstEpisode = {
+      id: 1,
+      title: "Episode one",
+      audio_url: "blob:episode-one",
+      image_url: null,
+    };
+    const secondEpisode = {
+      id: 2,
+      title: "Episode two",
+      audio_url: "blob:episode-two",
+      image_url: null,
+    };
+    playerBarMocks.useOptionalDesktopRuntime.mockReturnValue({
+      desktopRuntimeMode: "local-only",
+    });
+    playerBarMocks.usePodcast.mockReturnValue({
+      currentEpisode: firstEpisode,
+      currentFeed: feed,
+      currentPlaybackQueue: [
+        { episode: firstEpisode, feed },
+        { episode: secondEpisode, feed },
+      ],
+      currentPlaybackQueueIndex: 0,
+      currentPlaybackContext: {
+        mode: "playlist",
+        playlistId: "local_playlist_1",
+        playlistName: "Local Queue",
+      },
+      playbackErrorEpisodeId: null,
+      isPlaying: true,
+      isLoading: false,
+      currentTime: 12,
+      duration: 120,
+      listenedSeconds: 12,
+      playbackRate: 1,
+      downloadState: {},
+      offlineEpisodes: new Set(),
+      storageInfo: null,
+      finishedEpisodes: new Set(),
+      playEpisode,
+      togglePlayPause: vi.fn(),
+      skip: vi.fn(),
+      seek: vi.fn(),
+      stop: vi.fn(),
+      setPlaybackRate: vi.fn(),
+      startDownload: vi.fn(),
+      cancelDownload: vi.fn(),
+      removeDownload: vi.fn(),
+      clearAllDownloads: vi.fn(),
+      liveCaptions: {
+        status: "idle",
+        partialText: "",
+        recentSegments: [],
+        isAvailable: true,
+      },
+      startLiveCaptions: vi.fn(),
+      stopLiveCaptions: vi.fn(),
+      clearLiveCaptions: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/podcast/feed/10"]}>
+        <PlayerBar />
+      </MemoryRouter>,
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Open current podcast list" }),
+    );
+
+    expect(playerBarMocks.getCurrentPodcastList).not.toHaveBeenCalled();
+    const panels = await screen.findAllByRole("dialog", {
+      name: "Current podcast list",
+    });
+    const panel = panels[0];
+    expect(within(panel).getByText("Episode two")).toBeInTheDocument();
+
+    await user.click(within(panel).getByRole("button", { name: /Episode two/ }));
+
+    expect(playEpisode).toHaveBeenCalledWith(
+      secondEpisode,
+      feed,
+      0,
+      null,
+      expect.objectContaining({
+        mode: "playlist",
+        playlistId: "local_playlist_1",
       }),
     );
   });

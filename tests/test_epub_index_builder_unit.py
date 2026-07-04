@@ -144,6 +144,7 @@ def test_build_epub_unit_index_entries_persists_logical_unit_metadata_and_v2_sou
         "filename": "book.epub",
         "article_index": 0,
         "sentence_count": 4,
+        "word_count": 4,
         "unit_model_version": 2,
         "href": "index_split_000.html#filepos100",
         "document_path": "index_split_000.html",

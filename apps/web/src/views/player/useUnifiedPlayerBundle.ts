@@ -12,6 +12,7 @@ interface UseUnifiedPlayerBundleParams {
   contentId: string | undefined;
   audiobookTrackIndex: number;
   podcastProxyPlaybackEnabled?: boolean;
+  desktopLocal?: boolean;
 }
 
 export function useUnifiedPlayerBundle({
@@ -19,6 +20,7 @@ export function useUnifiedPlayerBundle({
   contentId,
   audiobookTrackIndex,
   podcastProxyPlaybackEnabled = false,
+  desktopLocal = false,
 }: UseUnifiedPlayerBundleParams) {
   const [bundle, setBundle] = useState<ContentBundle | null>(null);
   const [loading, setLoading] = useState(true);
@@ -69,7 +71,9 @@ export function useUnifiedPlayerBundle({
           const episodeId = Number(contentId);
           if (Number.isFinite(episodeId) && episodeId > 0) {
             try {
-              const latest = await getLatestPosition(episodeId);
+              const latest = await getLatestPosition(episodeId, {
+                desktopLocal,
+              });
               if (cancelled) return;
               enrichedData = {
                 ...enrichedData,
@@ -206,6 +210,7 @@ export function useUnifiedPlayerBundle({
     contentId,
     audiobookTrackIndex,
     podcastProxyPlaybackEnabled,
+    desktopLocal,
   ]);
 
   useEffect(() => {

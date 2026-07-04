@@ -5,7 +5,8 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-from sqlalchemy.dialects.postgresql import Insert
+from sqlalchemy.dialects import sqlite
+from sqlalchemy.sql.dml import Insert
 from sqlalchemy.sql import Select
 
 from app.models.learning.analytics_schemas import AnalyticsEventInput
@@ -29,13 +30,16 @@ class _ExecResult:
 
 
 class _FakeDB:
-    def __init__(self):
+    def __init__(self, dialect_name: str = "postgresql"):
         self.added = []
         self.commits = 0
         self._rows = []
         self.duplicate_keys_to_skip = set()
+        self.statements = []
+        self.bind = SimpleNamespace(dialect=SimpleNamespace(name=dialect_name))
 
     async def execute(self, stmt: Any):
+        self.statements.append(stmt)
         if isinstance(stmt, Select):
             return _ExecResult(scalars_all=list(self._rows))
 
@@ -191,3 +195,24 @@ async def test_ingest_events_normalizes_timezone_aware_occurred_at():
     assert result.accepted == 1
     assert db._rows[0].occurred_at.tzinfo is UTC
     assert db._rows[0].occurred_at == aware_now.astimezone(UTC)
+
+
+@pytest.mark.asyncio
+async def test_ingest_events_uses_sqlite_conflict_target_for_sqlite_sessions():
+    db = _FakeDB(dialect_name="sqlite")
+    service = UserActivityService()
+    event = AnalyticsEventInput(
+        event_name="reading_session_start",
+        module="reading",
+        action="start",
+        source="desktop",
+        dedupe_key="sqlite-1",
+        occurred_at=datetime.utcnow(),
+    )
+
+    result = await service.ingest_events(cast(Any, db), "u1", [event])
+
+    assert result.accepted == 1
+    sql = str(db.statements[0].compile(dialect=sqlite.dialect()))
+    assert "ON CONFLICT (user_id, dedupe_key)" in sql
+    assert "ON CONSTRAINT" not in sql

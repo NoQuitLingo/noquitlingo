@@ -5,13 +5,21 @@ import { useCollocationLoader } from "@lumoralingo/shared";
 import { useWordExplainer } from "../hooks/useWordExplainer";
 import WordInspector from "../components/reading/WordInspector";
 import { filterCollocationsByLevel } from "../components/content/shared/collocationDifficulty";
-import { authFetch, apiGet, apiPost, ApiError } from "../api/auth";
+import { authFetch, ApiError } from "../api/auth";
 import { useToast } from "../components/ui";
 import AppTopNav from "../components/layout/AppTopNav";
 import { useGlobalState } from "../context/GlobalContext";
 import { usePodcast } from "../context/PodcastContext";
+import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { navigateBackOr } from "../utils/navigation";
 import { trackEvent } from "../utils/analyticsTracker";
+import {
+  completeReview,
+  getRandomReviewQueue,
+  getReviewContext,
+  getReviewQueue,
+  undoReview,
+} from "../utils/learningStateAdapter";
 import { ReviewQueueSurface } from "./ReviewQueueSurface";
 import { ReviewWorkspaceHeader } from "./reviewWorkspace/ReviewWorkspaceHeader";
 import {
@@ -35,9 +43,9 @@ interface ReviewQueueResponse {
 }
 
 interface ReviewContextData {
-  previous_sentence?: string;
+  previous_sentence?: string | null;
   target_sentence: string;
-  next_sentence?: string;
+  next_sentence?: string | null;
 }
 
 interface ReviewCompleteResult {
@@ -73,30 +81,23 @@ interface WordExplainerState {
 // API helpers for SM-2 review system
 const api = {
   async getQueue(limit = 20): Promise<ReviewQueueResponse> {
-    return apiGet(
-      `/api/review/queue?limit=${limit}`,
-    ) as Promise<ReviewQueueResponse>;
+    return getReviewQueue(limit);
   },
   async getRandomQueue(limit = 20): Promise<ReviewQueueResponse> {
-    return apiGet(
-      `/api/review/random?limit=${limit}`,
-    ) as Promise<ReviewQueueResponse>;
+    return getRandomReviewQueue(limit);
   },
   async complete(
     itemId: number,
     quality: number,
     durationMs = 0,
   ): Promise<ReviewCompleteResult> {
-    return apiPost("/api/review/complete", {
-      item_id: itemId,
-      quality,
-      duration_ms: durationMs,
-    }) as Promise<ReviewCompleteResult>;
+    return completeReview(itemId, quality, durationMs);
   },
   async getContext(itemId: number): Promise<ReviewContextData> {
-    return apiGet(
-      `/api/review/context/${itemId}`,
-    ) as Promise<ReviewContextData>;
+    return getReviewContext(itemId);
+  },
+  async undo(): Promise<ReviewQueueItem> {
+    return undoReview();
   },
 };
 
@@ -113,6 +114,10 @@ const ReviewQueue = () => {
     };
   };
   const { currentEpisode } = usePodcast() as { currentEpisode: unknown | null };
+  const desktopRuntime = useOptionalDesktopRuntime();
+  const isDesktopLocalOnly =
+    Boolean(desktopRuntime?.isDesktop) &&
+    desktopRuntime?.desktopRuntimeMode === "local-only";
   const [queue, setQueue] = useState<ReviewQueueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -392,6 +397,13 @@ const ReviewQueue = () => {
       const hasHighlights = highlightItems.length > 0;
 
       try {
+        if (isDesktopLocalOnly) {
+          setHelpContent(
+            "AI review help requires a configured provider in Local-Only mode.",
+          );
+          return;
+        }
+
         let res;
         // Stage 1 for highlighted items still focuses on the word/collocation
         if (hasHighlights && stage === 1) {
@@ -469,7 +481,7 @@ const ReviewQueue = () => {
         }
       }
     },
-    [currentItem, contextData],
+    [currentItem, contextData, isDesktopLocalOnly],
   );
 
   const handleForgot = useCallback(() => {
@@ -558,9 +570,7 @@ const ReviewQueue = () => {
     try {
       if (undoState.mode === "undo") {
         try {
-          const restoredItem = (await apiPost(
-            "/api/review/undo",
-          )) as ReviewQueueItem;
+          const restoredItem = await api.undo();
           trackEvent({
             event_name: "review_undo",
             module: "review",

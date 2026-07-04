@@ -7,6 +7,13 @@ interface ResolveBackendResourceOptions {
 }
 
 const ACCESS_TOKEN_STORAGE_KEY = "access_token";
+const DESKTOP_LOCAL_PROFILE_STORAGE_KEY =
+  "lumoralingo:desktop-local-profile-id";
+const LOCAL_PROFILE_QUERY_PARAM = "local_profile_id";
+
+type LocalProfileLike = {
+  localProfileId?: string | null;
+} | null;
 
 const isDataOrBlobUrl = (value: string): boolean =>
   /^(data:|blob:)/i.test(value);
@@ -26,6 +33,51 @@ const getStoredAccessToken = (): string => {
   }
   try {
     return storageCandidate.getItem(ACCESS_TOKEN_STORAGE_KEY)?.trim() || "";
+  } catch {
+    return "";
+  }
+};
+
+const getStorageCandidate = (): Storage | undefined => {
+  return typeof window !== "undefined"
+    ? window.localStorage
+    : typeof globalThis !== "undefined" && "localStorage" in globalThis
+      ? (globalThis.localStorage as Storage)
+      : undefined;
+};
+
+export const rememberDesktopLocalProfileForResourceUrls = (
+  profile: LocalProfileLike,
+): void => {
+  const storageCandidate = getStorageCandidate();
+  if (!storageCandidate) {
+    return;
+  }
+
+  const localProfileId = profile?.localProfileId?.trim() || "";
+  try {
+    if (localProfileId) {
+      storageCandidate.setItem(
+        DESKTOP_LOCAL_PROFILE_STORAGE_KEY,
+        localProfileId,
+      );
+    } else {
+      storageCandidate.removeItem(DESKTOP_LOCAL_PROFILE_STORAGE_KEY);
+    }
+  } catch {
+    // Resource URLs can still work through normal token/cookie auth.
+  }
+};
+
+const getStoredDesktopLocalProfileId = (): string => {
+  const storageCandidate = getStorageCandidate();
+  if (!storageCandidate) {
+    return "";
+  }
+  try {
+    return (
+      storageCandidate.getItem(DESKTOP_LOCAL_PROFILE_STORAGE_KEY)?.trim() || ""
+    );
   } catch {
     return "";
   }
@@ -106,27 +158,32 @@ const shouldAppendAssetToken = (
   );
 };
 
-const appendAccessTokenIfNeeded = (
+const appendAssetAuthFallbacksIfNeeded = (
   url: string,
   mode: AccessTokenFallbackMode,
 ): string => {
-  const token = getStoredAccessToken();
-  if (!token) {
-    return url;
-  }
-
   try {
     const parsed = new URL(url);
     if (!shouldAppendAssetToken(parsed.pathname, mode)) {
       return url;
     }
-    if (
+    const token = getStoredAccessToken();
+    const hasExplicitToken =
       parsed.searchParams.has("token") ||
-      parsed.searchParams.has("access_token")
-    ) {
-      return parsed.toString();
+      parsed.searchParams.has("access_token");
+    if (token && hasExplicitToken) {
+      // Keep the explicit token that the caller/server already supplied.
+    } else if (token) {
+      parsed.searchParams.set("token", token);
     }
-    parsed.searchParams.set("token", token);
+
+    const localProfileId = getStoredDesktopLocalProfileId();
+    if (
+      localProfileId &&
+      !parsed.searchParams.has(LOCAL_PROFILE_QUERY_PARAM)
+    ) {
+      parsed.searchParams.set(LOCAL_PROFILE_QUERY_PARAM, localProfileId);
+    }
     return parsed.toString();
   } catch {
     return url;
@@ -144,12 +201,12 @@ export const resolveBackendResourceUrl = (
 
   const mode = options.accessTokenFallback ?? "auto";
   if (isAbsoluteUrl(trimmed)) {
-    return appendAccessTokenIfNeeded(trimmed, mode);
+    return appendAssetAuthFallbacksIfNeeded(trimmed, mode);
   }
 
   const candidatePath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
   const resolved = resolveApiUrl(candidatePath);
-  return appendAccessTokenIfNeeded(resolved, mode);
+  return appendAssetAuthFallbacksIfNeeded(resolved, mode);
 };
 
 export const buildContentAssetUrl = (

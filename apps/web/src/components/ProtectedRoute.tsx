@@ -2,8 +2,11 @@
  * Protected Route - Redirects to login if not authenticated
  */
 import type { ReactNode } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useDesktopRuntime } from "../context/DesktopRuntimeContext";
+import OfflineRequirementState from "./desktop/OfflineRequirementState";
+import { getLocalOnlyRouteCapability } from "../utils/offlineCapabilities";
 
 interface ProtectedRouteProps {
   children: ReactNode;
@@ -16,9 +19,11 @@ interface AuthState {
 
 export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { isAuthenticated, loading } = useAuth() as AuthState;
+  const desktopRuntime = useDesktopRuntime();
+  const location = useLocation();
 
   // Show loading spinner while checking auth
-  if (loading) {
+  if (loading || desktopRuntime.loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-surface-canvas">
         <div className="flex flex-col items-center gap-4">
@@ -27,6 +32,30 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
         </div>
       </div>
     );
+  }
+
+  if (
+    desktopRuntime.isDesktop &&
+    desktopRuntime.desktopRuntimeMode === "local-only"
+  ) {
+    if (!desktopRuntime.localProfile) {
+      return (
+        <OfflineRequirementState
+          title="Local profile is not ready"
+          description="The desktop runtime did not return a local profile. Open Settings after retrying the desktop runtime."
+        />
+      );
+    }
+
+    const capability = getLocalOnlyRouteCapability(location.pathname, {
+      settings: desktopRuntime.settings,
+    });
+
+    if (capability.canRead || capability.canWrite || capability.canQueueMutation) {
+      return children;
+    }
+
+    return <OfflineRequirementState capability={capability} />;
   }
 
   if (!isAuthenticated) {

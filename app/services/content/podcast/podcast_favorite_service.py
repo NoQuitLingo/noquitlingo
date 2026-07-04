@@ -1,9 +1,9 @@
 from typing import Any, Dict, List
 
 from sqlalchemy import and_, select
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.upsert import insert_for_session, on_conflict_do_nothing_for_session
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastEpisodeProgress,
@@ -22,11 +22,19 @@ class PodcastFavoriteService:
         if episode_result.scalar_one_or_none() is None:
             return False
 
-        stmt = pg_insert(PodcastFavoriteEpisode).values(
+        stmt = insert_for_session(db, PodcastFavoriteEpisode).values(
             user_id=user_id,
             episode_id=episode_id,
         )
-        stmt = stmt.on_conflict_do_nothing(constraint="uq_podcast_favorite_episode")
+        stmt = on_conflict_do_nothing_for_session(
+            stmt,
+            db,
+            constraint="uq_podcast_favorite_episode",
+            index_elements=[
+                PodcastFavoriteEpisode.user_id,
+                PodcastFavoriteEpisode.episode_id,
+            ],
+        )
         await db.execute(stmt)
         await db.commit()
         return True

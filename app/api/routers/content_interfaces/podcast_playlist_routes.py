@@ -11,8 +11,35 @@ from app.models.content.podcast_schemas import (
     PodcastPlaylistResponse,
 )
 from app.services.content.podcast.podcast_playlist_service import podcast_playlist_service
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
+)
 
 router = APIRouter()
+
+
+def _playlist_payload(playlist: dict) -> dict:
+    return PodcastPlaylistResponse.model_validate(playlist).model_dump(mode="json")
+
+
+async def _record_playlist_mutation(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    playlist_id: str,
+    operation: str,
+    payload: dict,
+) -> None:
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="versioned_user_authored_record",
+        domain="podcast",
+        entity_type="playlist",
+        entity_id=playlist_id,
+        operation=operation,
+        payload=payload,
+    )
 
 
 @router.get("/playlists", response_model=list[PodcastPlaylistResponse])
@@ -34,7 +61,15 @@ async def create_podcast_playlist(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        return await podcast_playlist_service.create_playlist(db, user_id, req.name)
+        playlist = await podcast_playlist_service.create_playlist(db, user_id, req.name)
+        await _record_playlist_mutation(
+            db,
+            user_id=user_id,
+            playlist_id=playlist["id"],
+            operation="create",
+            payload=_playlist_payload(playlist),
+        )
+        return playlist
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -46,11 +81,20 @@ async def import_podcast_playlists(
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        return await podcast_playlist_service.import_playlists(
+        playlists = await podcast_playlist_service.import_playlists(
             db,
             user_id,
             [item.model_dump() for item in req.playlists],
         )
+        for playlist in playlists:
+            await _record_playlist_mutation(
+                db,
+                user_id=user_id,
+                playlist_id=playlist["id"],
+                operation="import",
+                payload=_playlist_payload(playlist),
+            )
+        return playlists
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -85,6 +129,13 @@ async def rename_podcast_playlist(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if playlist is None:
         raise HTTPException(status_code=404, detail="Playlist not found")
+    await _record_playlist_mutation(
+        db,
+        user_id=user_id,
+        playlist_id=playlist_id,
+        operation="rename",
+        payload=_playlist_payload(playlist),
+    )
     return playlist
 
 
@@ -100,6 +151,13 @@ async def delete_podcast_playlist(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if not success:
         raise HTTPException(status_code=404, detail="Playlist not found")
+    await _record_playlist_mutation(
+        db,
+        user_id=user_id,
+        playlist_id=playlist_id,
+        operation="delete",
+        payload={"id": playlist_id},
+    )
     return {"success": True}
 
 
@@ -121,6 +179,16 @@ async def add_episode_to_podcast_playlist(
     )
     if playlist is None:
         raise HTTPException(status_code=404, detail="Playlist or episode not found")
+    await _record_playlist_mutation(
+        db,
+        user_id=user_id,
+        playlist_id=playlist_id,
+        operation="add_episode",
+        payload={
+            **_playlist_payload(playlist),
+            "episode_id": episode_id,
+        },
+    )
     return playlist
 
 
@@ -142,6 +210,16 @@ async def remove_episode_from_podcast_playlist(
     )
     if playlist is None:
         raise HTTPException(status_code=404, detail="Playlist not found")
+    await _record_playlist_mutation(
+        db,
+        user_id=user_id,
+        playlist_id=playlist_id,
+        operation="remove_episode",
+        payload={
+            **_playlist_payload(playlist),
+            "episode_id": episode_id,
+        },
+    )
     return playlist
 
 
@@ -165,4 +243,15 @@ async def move_episode_in_podcast_playlist(
     )
     if playlist is None:
         raise HTTPException(status_code=404, detail="Playlist episode not found")
+    await _record_playlist_mutation(
+        db,
+        user_id=user_id,
+        playlist_id=playlist_id,
+        operation="move_episode",
+        payload={
+            **_playlist_payload(playlist),
+            "episode_id": episode_id,
+            "direction": req.direction,
+        },
+    )
     return playlist

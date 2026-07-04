@@ -28,6 +28,7 @@ from app.services.content.reading.remote_reading_cover_cache_service import (
     get_remote_reading_cover_asset,
     is_remote_reading_data_image_uri,
 )
+from app.services.content.plain_text_local_service import get_plain_text_bundle
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.epub.asset_service import resolve_document_href
@@ -367,6 +368,13 @@ async def get_content_bundle(
             **content_params,
         )
         return _build_core_bundle_payload(bundle, include_sentences=False)
+
+    if parsed.source_type == SourceType.PLAIN_TEXT.value:
+        return await get_plain_text_bundle(
+            db,
+            source_id=source_id,
+            include_sentences=include_sentences,
+        )
 
     if parsed.source_type != SourceType.EPUB.value:
         raise HTTPException(

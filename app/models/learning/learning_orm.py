@@ -17,6 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.sql import func
 from app.core.db import Base
+from app.db.indexes import partial_index
 
 
 class VocabLearningLog(Base):
@@ -515,12 +516,12 @@ class PracticeSession(Base):
         Index("idx_practice_sessions_user_started", "user_id", "started_at"),
         Index("idx_practice_sessions_day_started", "day_id", "started_at"),
         Index("idx_practice_sessions_source_session", "user_id", "source_session_id"),
-        Index(
+        partial_index(
             "uq_practice_active_continuation_source",
             "user_id",
             "source_session_id",
             unique=True,
-            postgresql_where=text(
+            where=text(
                 "origin = 'continuation' "
                 "AND status = 'active' "
                 "AND source_session_id IS NOT NULL"

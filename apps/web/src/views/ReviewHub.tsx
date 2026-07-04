@@ -15,6 +15,7 @@ import { CoverArtwork } from "./navDashboard/coverCard";
 import { resolveLargeCoverImageUrl } from "../utils/coverResource";
 import { ReviewModeNavigator } from "./reviewWorkspace/ReviewModeNavigator";
 import { useReviewWorkspaceData } from "./reviewWorkspace/useReviewWorkspaceData";
+import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import {
   buildReviewLaunchHref,
   normalizeReviewTab,
@@ -348,6 +349,10 @@ function ActiveModePanel({
 
 const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
   const location = useLocation();
+  const desktopRuntime = useOptionalDesktopRuntime();
+  const isDesktopLocalOnly =
+    Boolean(desktopRuntime?.isDesktop) &&
+    desktopRuntime?.desktopRuntimeMode === "local-only";
   const { data, loading, error } = useReviewWorkspaceData(initialData);
   const [recentMode, setRecentMode] = useState<ReviewModeId | null>(null);
 
@@ -355,7 +360,15 @@ const ReviewHub = ({ initialData, showTopNav = true }: ReviewHubProps) => {
     () => normalizeReviewTab(new URLSearchParams(location.search).get("tab")),
     [location.search],
   );
-  const activeMode = selectReviewWorkspaceMode(data, urlMode, recentMode);
+  const localOnlyUrlMode =
+    isDesktopLocalOnly && urlMode === "podcast" ? null : urlMode;
+  const localOnlyRecentMode =
+    isDesktopLocalOnly && recentMode === "podcast" ? null : recentMode;
+  const activeMode = selectReviewWorkspaceMode(
+    data,
+    localOnlyUrlMode,
+    localOnlyRecentMode,
+  );
 
   useEffect(() => {
     if (typeof window === "undefined") return;

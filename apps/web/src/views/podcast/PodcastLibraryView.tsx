@@ -19,7 +19,6 @@ import {
   MoreHorizontal,
   Trash2,
 } from "lucide-react";
-import * as podcastApi from "../../api/podcast";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import RecentlyPlayed from "../../components/podcast/RecentlyPlayed";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
@@ -29,34 +28,23 @@ import {
   saveBlobWithDesktopDialog,
   showDesktopNotification,
 } from "../../utils/desktopBridge";
+import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
+import {
+  podcastLibraryAdapter,
+  type PodcastLibraryFeed,
+  type PodcastOpmlImportProgress,
+  type PodcastOpmlImportReport,
+} from "../../utils/podcastLibraryAdapter";
 
-interface PodcastFeed {
-  id: number;
-  title: string;
-  author?: string | null;
-  image_url?: string | null;
-  artwork?: {
-    thumbnail_url?: string | null;
-    image_url?: string | null;
-    version?: string | null;
-  } | null;
-  episode_count?: number;
-}
+type PodcastFeed = PodcastLibraryFeed;
 
 interface ImportProgressState {
   current: number;
   total: number;
   title: string;
-}
-
-interface ImportEvent {
-  type?: string;
-  current?: number;
-  total?: number;
-  title?: string;
 }
 
 interface ImportReportError {
@@ -65,13 +53,9 @@ interface ImportReportError {
   error: string;
 }
 
-interface ImportReport {
-  imported: number;
-  skipped: number;
-  failed: number;
-  total: number;
+type ImportReport = PodcastOpmlImportReport & {
   errors?: ImportReportError[];
-}
+};
 
 const PODCAST_ACCESS_COUNT_KEY = "podcast_access_count";
 
@@ -102,6 +86,9 @@ export default function PodcastLibraryView() {
   const [unsubscribeTarget, setUnsubscribeTarget] =
     useState<PodcastFeed | null>(null);
   const desktopRuntime = isDesktopRuntime();
+  const desktopRuntimeState = useOptionalDesktopRuntime();
+  const desktopRuntimeMode = desktopRuntimeState?.desktopRuntimeMode ?? "cloud";
+  const localOnlyMode = desktopRuntime && desktopRuntimeMode === "local-only";
 
   const { addToast } = useToast();
 
@@ -112,7 +99,9 @@ export default function PodcastLibraryView() {
   async function loadFeeds() {
     try {
       setLoading(true);
-      const data = (await podcastApi.getSubscriptions()) as PodcastFeed[];
+      const data = await podcastLibraryAdapter.getSubscriptions(
+        desktopRuntimeState?.settings,
+      );
       const accessCounts = getPodcastAccessCounts();
       const sortedFeeds = [...data].sort(
         (a, b) => (accessCounts[b.id] || 0) - (accessCounts[a.id] || 0),
@@ -134,9 +123,9 @@ export default function PodcastLibraryView() {
       setImporting(true);
       setImportProgress({ current: 0, total: 0, title: "Parsing OPML..." });
 
-      const result = (await podcastApi.importOPMLStreaming(
+      const result = (await podcastLibraryAdapter.importOpmlFile(
         file,
-        (event: ImportEvent) => {
+        (event: PodcastOpmlImportProgress) => {
           switch (event.type) {
             case "start":
               setImportProgress({
@@ -161,7 +150,16 @@ export default function PodcastLibraryView() {
               break;
           }
         },
+        desktopRuntimeState?.settings,
       )) as ImportReport;
+
+      if (localOnlyMode) {
+        setImportProgress({
+          current: result.total,
+          total: result.total,
+          title: "Complete!",
+        });
+      }
 
       // Show detailed status
       const statusType = result.failed > 0 ? "warning" : "success";
@@ -211,7 +209,9 @@ export default function PodcastLibraryView() {
 
   async function handleExportOPML() {
     try {
-      const blob = await podcastApi.exportOPML();
+      const blob = await podcastLibraryAdapter.exportOpml(
+        desktopRuntimeState?.settings,
+      );
 
       if (desktopRuntime) {
         const saved = await saveBlobWithDesktopDialog({
@@ -249,11 +249,22 @@ export default function PodcastLibraryView() {
   async function handleConfirmUnsubscribe() {
     if (!unsubscribeTarget) return;
     try {
-      await podcastApi.unsubscribeFromPodcast(unsubscribeTarget.id);
+      await podcastLibraryAdapter.unsubscribe(
+        unsubscribeTarget.id,
+        desktopRuntimeState?.settings,
+      );
       setFeeds((prev) => prev.filter((feed) => feed.id !== unsubscribeTarget.id));
-      addToast(`Unsubscribed from ${unsubscribeTarget.title}`, "success");
+      addToast(
+        localOnlyMode
+          ? `Removed ${unsubscribeTarget.title} from local podcasts`
+          : `Unsubscribed from ${unsubscribeTarget.title}`,
+        "success",
+      );
     } catch (err: unknown) {
-      addToast("Unsubscribe failed: " + getErrorMessage(err), "error");
+      addToast(
+        `${localOnlyMode ? "Local feed removal" : "Unsubscribe"} failed: ${getErrorMessage(err)}`,
+        "error",
+      );
     } finally {
       setUnsubscribeTarget(null);
     }
@@ -462,11 +473,17 @@ export default function PodcastLibraryView() {
                 </p>
               </div>
               <button
-                onClick={() => navigate("/podcast/search")}
-                className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-action-primary-bg to-action-secondary-bg text-text-inverse font-medium rounded-lg hover:shadow-lg hover:shadow-action-primary-bg/20 transition-all"
-              >
-                <Plus className="w-5 h-5" />
-                Find Podcasts
+                  onClick={() => {
+                    if (localOnlyMode) {
+                      void handleDesktopImportOPML();
+                      return;
+                    }
+                    navigate("/podcast/search");
+                  }}
+                  className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-action-primary-bg to-action-secondary-bg text-text-inverse font-medium rounded-lg hover:shadow-lg hover:shadow-action-primary-bg/20 transition-all"
+                >
+                  <Plus className="w-5 h-5" />
+                {localOnlyMode ? "Import OPML to add podcasts" : "Find Podcasts"}
               </button>
             </div>
           )}
@@ -503,7 +520,7 @@ export default function PodcastLibraryView() {
                     {/* Dynamic Gradient Overlay */}
                     <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60 transition-opacity duration-300 group-hover:opacity-80" />
 
-                    {openFeedMenuId === feed.id ? (
+                        {!localOnlyMode && openFeedMenuId === feed.id ? (
                       <div
                         role="menu"
                         className="absolute right-2 top-2 z-30 flex w-8 flex-col items-center gap-1 bg-transparent"
@@ -535,7 +552,7 @@ export default function PodcastLibraryView() {
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                    ) : (
+                    ) : !localOnlyMode ? (
                       <button
                         type="button"
                         aria-label={`Podcast options for ${feed.title}`}
@@ -550,14 +567,14 @@ export default function PodcastLibraryView() {
                       >
                         <MoreHorizontal className="h-4 w-4" />
                       </button>
-                    )}
+                    ) : null}
 
                     {/* Play Indicator */}
                     <div className="absolute bottom-4 left-4 right-4 translate-y-4 opacity-0 group-hover:translate-y-0 group-hover:opacity-100 transition-all duration-300">
                       <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-action-primary-bg/20 border border-action-primary-bg/50 backdrop-blur-md shadow-lg">
                         <div className="w-2 h-2 rounded-full bg-action-primary-bg animate-pulse" />
                         <span className="text-[10px] font-bold tracking-wider text-action-primary-bg font-mono">
-                          VIEW FEED
+                          {localOnlyMode ? "LOCAL FEED" : "VIEW FEED"}
                         </span>
                       </div>
                     </div>

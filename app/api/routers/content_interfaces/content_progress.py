@@ -10,6 +10,9 @@ from app.models.content.content_schemas import (
     ContentProgressResponse,
 )
 from app.services.content.core import content_progress_service
+from app.services.desktop_local_mutation_service import (
+    record_desktop_local_mutation_if_enabled,
+)
 
 
 router = APIRouter()
@@ -79,11 +82,22 @@ async def put_content_progress(
         source_id=req.source_id,
         anchor=req.anchor,
     )
-    return _to_progress_response(
+    response = _to_progress_response(
         requested_source_type=req.source_type,
         requested_source_id=req.source_id,
         progress=progress,
     )
+    await record_desktop_local_mutation_if_enabled(
+        db,
+        user_id=user_id,
+        mutation_class="current_position_state",
+        domain="content",
+        entity_type="content_progress",
+        entity_id=f"{response.source_type}:{response.source_id}",
+        operation="put",
+        payload=response.model_dump(mode="json"),
+    )
+    return response
 
 
 @router.post("/api/content/activity")
@@ -92,14 +106,47 @@ async def post_content_activity(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
-    await content_progress_service.record_content_activity(
+    activity_kwargs = {
+        "user_id": user_id,
+        "source_type": req.source_type,
+        "source_id": req.source_id,
+        "mode": req.mode,
+        "local_date": req.local_date,
+        "active_seconds_delta": req.active_seconds_delta,
+    }
+    if req.anchor is not None:
+        activity_kwargs["anchor"] = req.anchor
+    activity = await content_progress_service.record_content_activity(
+        db,
+        **activity_kwargs,
+    )
+    activity_source_type = getattr(activity, "source_type", req.source_type)
+    activity_source_id = getattr(activity, "source_id", req.source_id)
+    activity_mode = getattr(activity, "mode", req.mode)
+    activity_local_date = getattr(activity, "local_date", req.local_date)
+    activity_local_date_text = (
+        activity_local_date.isoformat()
+        if hasattr(activity_local_date, "isoformat")
+        else str(activity_local_date)
+    )
+    await record_desktop_local_mutation_if_enabled(
         db,
         user_id=user_id,
-        source_type=req.source_type,
-        source_id=req.source_id,
-        mode=req.mode,
-        local_date=req.local_date,
-        active_seconds_delta=req.active_seconds_delta,
-        anchor=req.anchor,
+        mutation_class="append_only_event",
+        domain="content",
+        entity_type="content_activity",
+        entity_id=(
+            f"{activity_source_type}:{activity_source_id}:"
+            f"{activity_mode}:{activity_local_date_text}"
+        ),
+        operation="record",
+        payload={
+            "source_type": activity_source_type,
+            "source_id": activity_source_id,
+            "mode": activity_mode,
+            "local_date": activity_local_date_text,
+            "active_seconds_delta": req.active_seconds_delta,
+            "anchor": req.anchor.model_dump(mode="json") if req.anchor else None,
+        },
     )
     return {"status": "ok"}

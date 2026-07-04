@@ -11,12 +11,15 @@ import asyncio
 import hashlib
 import logging
 from typing import Optional, List, Dict, Any
-from pathlib import Path
 
 from sqlalchemy import select, func
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.core.db import AsyncSessionLocal
+from app.db.upsert import (
+    insert_for_session,
+    on_conflict_do_nothing_for_session,
+    on_conflict_do_update_for_session,
+)
 from app.models.orm import ArticleOverviewCache, ArticleAnalysisFailure
 from app.services.core.llm import llm_service
 from app.services.content_providers.epub_provider import EpubProvider
@@ -122,13 +125,15 @@ class ContentAnalysisService:
         """
         async with AsyncSessionLocal() as db:
             # Upsert logic: Update failure_count = failure_count + 1 on conflict
-            stmt = pg_insert(ArticleAnalysisFailure).values(
+            stmt = insert_for_session(db, ArticleAnalysisFailure).values(
                 title_hash=title_hash,
                 title=title,
                 failure_count=1,
                 last_error=str(error),
             )
-            stmt = stmt.on_conflict_do_update(
+            stmt = on_conflict_do_update_for_session(
+                stmt,
+                db,
                 index_elements=["title_hash"],
                 set_={
                     "failure_count": ArticleAnalysisFailure.failure_count + 1,
@@ -238,7 +243,7 @@ Respond in this exact JSON format (no markdown, no code blocks):
 
                 # Upsert to database
                 async with AsyncSessionLocal() as db:
-                    stmt = pg_insert(ArticleOverviewCache).values(
+                    stmt = insert_for_session(db, ArticleOverviewCache).values(
                         title_hash=title_hash,
                         title=title,
                         summary_en=result["summary_en"],
@@ -246,7 +251,11 @@ Respond in this exact JSON format (no markdown, no code blocks):
                         key_topics=result["key_topics"],
                         difficulty_hint=result["difficulty_hint"],
                     )
-                    stmt = stmt.on_conflict_do_nothing(index_elements=["title_hash"])
+                    stmt = on_conflict_do_nothing_for_session(
+                        stmt,
+                        db,
+                        index_elements=["title_hash"],
+                    )
                     await db.execute(stmt)
                     await db.commit()
 

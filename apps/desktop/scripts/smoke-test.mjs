@@ -1,14 +1,26 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
 import http from "node:http";
-import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright";
 
 const HOST = "127.0.0.1";
 const PORT = 4173;
 const TARGET_URL = `http://${HOST}:${PORT}`;
-const TIMEOUT_MS = 120000;
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const desktopRoot = join(__dirname, "..");
+const mainEntry = join(desktopRoot, "out", "main", "index.js");
 
 function startFixtureServer() {
   const server = http.createServer((_, res) => {
-    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+    res.writeHead(200, {
+      "Content-Type": "text/html; charset=utf-8",
+      "Cache-Control": "no-store",
+    });
     res.end(
       "<!doctype html><title>LumoraLingo Smoke</title><h1>desktop smoke ok</h1>",
     );
@@ -20,95 +32,64 @@ function startFixtureServer() {
   });
 }
 
-function runDesktopPreview() {
-  return new Promise((resolve, reject) => {
-    const env = {
-      ...process.env,
-      LUMORALINGO_DESKTOP_WEB_URL: TARGET_URL,
-      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-      LUMORALINGO_DESKTOP_TRAY: "false",
-      LUMORALINGO_DESKTOP_SMOKE_TEST_EXIT_AFTER_LOAD_MS: "1200",
-    };
+async function runDesktopSmoke() {
+  const userDataDir = mkdtempSync(join(tmpdir(), "lumoralingo-desktop-smoke-"));
+  let electronApp;
 
-    const child = spawn("pnpm --filter @lumoralingo/desktop preview", {
-      env,
-      shell: true,
-      stdio: ["ignore", "pipe", "pipe"],
+  try {
+    electronApp = await electron.launch({
+      args: [
+        "--no-sandbox",
+        "--disable-gpu",
+        "--disable-gpu-compositing",
+        "--disable-software-rasterizer",
+        "--disable-dev-shm-usage",
+        `--user-data-dir=${userDataDir}`,
+        mainEntry,
+      ],
+      env: {
+        ...process.env,
+        LUMORALINGO_DESKTOP_WEB_URL: TARGET_URL,
+        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
+        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
+        LUMORALINGO_DESKTOP_TRAY: "false",
+        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+      },
     });
 
-    let output = "";
-    let done = false;
+    const window = await electronApp.firstWindow();
+    await window.waitForFunction(
+      (targetUrl) =>
+        window.location.href === `${targetUrl}/` &&
+        document.querySelector("h1")?.textContent === "desktop smoke ok",
+      TARGET_URL,
+      { timeout: 30000 },
+    );
 
-    const finish = (error) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (error) {
-        reject(error);
-      } else {
-        resolve(output);
-      }
-    };
+    const runtimeInfo = await window.evaluate(async () =>
+      window.lumoraDesktop?.getRuntimeInfo
+        ? window.lumoraDesktop.getRuntimeInfo()
+        : null,
+    );
 
-    const timer = setTimeout(() => {
-      child.kill();
-      finish(new Error(`Smoke test timed out after ${TIMEOUT_MS}ms`));
-    }, TIMEOUT_MS);
-
-    child.stdout.on("data", (chunk) => {
-      output += chunk.toString();
-    });
-
-    child.stderr.on("data", (chunk) => {
-      output += chunk.toString();
-    });
-
-    child.on("error", (error) => {
-      finish(error);
-    });
-
-    child.on("exit", (code) => {
-      const loadedExpectedUrl = output.includes(
-        `Loading app URL: ${TARGET_URL}`,
-      );
-      const isKnownWindowsCiTeardownExit =
-        process.platform === "win32" &&
-        process.env.GITHUB_ACTIONS === "true" &&
-        code === 3221226525 &&
-        loadedExpectedUrl;
-
-      if (code !== 0 && !isKnownWindowsCiTeardownExit) {
-        finish(
-          new Error(`Desktop preview exited with code ${code}\n${output}`),
-        );
-        return;
-      }
-
-      if (!loadedExpectedUrl) {
-        finish(
-          new Error(
-            `Desktop smoke did not confirm URL load. Expected log for ${TARGET_URL}\n${output}`,
-          ),
-        );
-        return;
-      }
-
-      if (isKnownWindowsCiTeardownExit) {
-        output +=
-          "\n[smoke] Ignoring known Windows CI Electron teardown exit code 3221226525 after successful URL load.\n";
-      }
-
-      finish();
-    });
-  });
+    assert(runtimeInfo, "runtime info should be exposed through preload");
+    assert.equal(runtimeInfo.appUrl, TARGET_URL);
+    assert.equal(runtimeInfo.backendMode, "off");
+  } finally {
+    if (electronApp) {
+      await electronApp.close();
+    }
+    rmSync(userDataDir, { force: true, recursive: true });
+  }
 }
 
 const server = await startFixtureServer();
 
 try {
-  const output = await runDesktopPreview();
+  await runDesktopSmoke();
   process.stdout.write("Desktop smoke test passed.\n");
-  process.stdout.write(output);
 } finally {
   await new Promise((resolve) => server.close(resolve));
 }

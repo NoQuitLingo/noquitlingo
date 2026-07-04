@@ -13,11 +13,23 @@ import {
   removeOfflineEpisodeForRuntime,
 } from "../../utils/podcastOfflineStorage";
 import { getPodcastOfflineScope } from "../../utils/podcastOfflineScope";
+import { cacheDesktopLocalPodcastEpisode } from "../../utils/podcastLocalAdapter";
 
 export interface PodcastDownloadEpisode {
   id: number;
   title: string;
   audio_url: string;
+  image_url?: string | null;
+  artwork?: {
+    thumbnail_url?: string | null;
+    image_url?: string | null;
+  } | null;
+  published_at?: string | null;
+  duration_seconds?: number;
+  file_size?: number;
+  transcript_status?: string | null;
+  position_seconds?: number | null;
+  is_finished?: boolean | null;
 }
 
 export interface DownloadItemState {
@@ -44,6 +56,7 @@ interface UsePodcastDownloadManagerParams {
   scopeRefreshKey: string;
   desktopContentDownloadDir?: string;
   useBackendAudioProxy?: boolean;
+  allowBackendMetadataLookup?: boolean;
   updateDesktopContentDownloadDir: (path: string) => void;
   addToast: (
     message: string,
@@ -57,6 +70,7 @@ export const usePodcastDownloadManager = ({
   scopeRefreshKey,
   desktopContentDownloadDir,
   useBackendAudioProxy = false,
+  allowBackendMetadataLookup = true,
   updateDesktopContentDownloadDir,
   addToast,
 }: UsePodcastDownloadManagerParams) => {
@@ -85,7 +99,9 @@ export const usePodcastDownloadManager = ({
     setDownloadState({});
 
     void (async () => {
-      const ids = await loadOfflineEpisodeIds(desktopRuntime);
+      const ids = await loadOfflineEpisodeIds(desktopRuntime, {
+        allowBackendMetadataLookup,
+      });
       setOfflineEpisodes(new Set(ids));
     })();
     getStorageEstimate().then(setStorageInfo);
@@ -95,7 +111,13 @@ export const usePodcastDownloadManager = ({
         controller.abort(),
       );
     };
-  }, [authReady, desktopRuntime, offlineScopeHash, scopeRefreshKey]);
+  }, [
+    allowBackendMetadataLookup,
+    authReady,
+    desktopRuntime,
+    offlineScopeHash,
+    scopeRefreshKey,
+  ]);
 
   useEffect(() => {
     if (!desktopRuntime) {
@@ -324,6 +346,9 @@ export const usePodcastDownloadManager = ({
           return next;
         });
         setOfflineEpisodes((prev) => new Set([...prev, episodeId]));
+        if (desktopRuntime) {
+          void cacheDesktopLocalPodcastEpisode(episode);
+        }
         getStorageEstimate().then(setStorageInfo);
         addToast(`Downloaded "${episode.title}"`, "success");
       } catch (error) {

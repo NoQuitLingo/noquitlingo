@@ -1,5 +1,3 @@
-from types import SimpleNamespace
-
 import pytest
 from fastapi import HTTPException
 
@@ -56,7 +54,7 @@ async def test_v2_ingest_route_rejects_invalid_token(monkeypatch):
     )
 
     with pytest.raises(HTTPException) as exc:
-        await router.ingest_session_v2(_v2_req(), user=None, db=object())
+        await router.ingest_session_v2(_v2_req(), user_id=None, db=object())
     assert exc.value.status_code == 403
 
 
@@ -74,7 +72,7 @@ async def test_v2_ingest_route_rejects_foreign_session(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         await router.ingest_session_v2(
             _v2_req(),
-            user=SimpleNamespace(id=99),
+            user_id="99",
             db=object(),
         )
     assert exc.value.status_code == 404

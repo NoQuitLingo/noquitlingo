@@ -33,6 +33,7 @@ from app.services.content.reading.visual_reading_library_service import (
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 BUILTIN_VISUAL_READING_SOURCE_ID = "builtin:visual-reading:local"
 READING_INDEX_PENDING_STATUSES = {"discovered", "queued", "indexing"}
+PLAIN_TEXT_SOURCE_FORMAT = "plain_text"
 
 
 def _detail(item: SourceItem) -> dict[str, Any]:
@@ -73,7 +74,6 @@ async def _indexed_epub_items(
     )
     items: list[tuple[SourceItem, ContentSource]] = []
     for item, source in result.all():
-        filename = _filename(item)
         is_local = source.source_id == BUILTIN_READING_SOURCE_ID
         if is_local:
             items.append((item, source))
@@ -166,6 +166,39 @@ def _pdf_item_matches(item: SourceItem, item_reference: str) -> bool:
     return item_reference in {candidate for candidate in candidates if candidate}
 
 
+def _plain_text_item_matches(item: SourceItem, item_reference: str) -> bool:
+    detail = _detail(item)
+    candidates = {
+        item.item_id,
+        _filename(item),
+        str(detail.get("filename") or ""),
+        str(detail.get("text_hash") or ""),
+    }
+    return item_reference in {candidate for candidate in candidates if candidate}
+
+
+async def _indexed_plain_text_items(
+    db: AsyncSession, user_id: str
+) -> list[tuple[SourceItem, ContentSource]]:
+    _ = user_id
+    result = await db.execute(
+        select(SourceItem, ContentSource)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
+        .where(ContentSource.source_type == "reading")
+        .where(ContentSource.status == "active")
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.status == "active")
+        .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
+    )
+    items: list[tuple[SourceItem, ContentSource]] = []
+    for item, source in result.all():
+        detail = _detail(item)
+        if str(detail.get("source_format") or "").lower() == PLAIN_TEXT_SOURCE_FORMAT:
+            items.append((item, source))
+    return items
+
+
 async def _indexed_pdf_items(
     db: AsyncSession, user_id: str
 ) -> list[tuple[SourceItem, ContentSource]]:
@@ -215,6 +248,34 @@ async def list_indexed_pdf_catalog(
                 "indexed_pdf_item_id": detail.get("indexed_pdf_item_id"),
                 "index_status": detail.get("index_status"),
                 "page_count": detail.get("page_count"),
+            }
+        )
+    return items
+
+
+async def list_indexed_plain_text_catalog(
+    db: AsyncSession,
+    user_id: str,
+) -> list[dict[str, Any]]:
+    rows = await _indexed_plain_text_items(db, user_id)
+    items: list[dict[str, Any]] = []
+    for item, _source in rows:
+        detail = _detail(item)
+        items.append(
+            {
+                "id": item.item_id,
+                "filename": detail.get("filename") or item.item_id,
+                "title": item.title,
+                "cover_url": None,
+                "thumbnail_url": None,
+                "summary": item.summary,
+                "size_bytes": item.size_bytes,
+                "author": detail.get("author"),
+                "lang": detail.get("lang"),
+                "source_type": PLAIN_TEXT_SOURCE_FORMAT,
+                "source_format": PLAIN_TEXT_SOURCE_FORMAT,
+                "index_status": detail.get("index_status") or "indexed",
+                "source_id": f"{PLAIN_TEXT_SOURCE_FORMAT}:{item.item_id}:0",
             }
         )
     return items
@@ -285,6 +346,7 @@ def _unit_payload(unit: SourceItemUnit, *, lightweight: bool = False) -> dict[st
         "title": unit.title,
         "preview": unit.preview,
         "source_id": unit.source_id,
+        "source_type": unit.source_type,
         "sentence_count": int(detail.get("sentence_count") or 0),
         "progress_total": unit.progress_total,
         "content_profile": unit.content_profile,
@@ -302,13 +364,14 @@ async def _epub_progress_by_source_id(
     db: AsyncSession,
     user_id: str,
     source_ids: list[str],
+    source_type: str = "epub",
 ) -> dict[str, ContentProgress]:
     if not source_ids:
         return {}
     result = await db.execute(
         select(ContentProgress).where(
             ContentProgress.user_id == user_id,
-            ContentProgress.source_type == "epub",
+            ContentProgress.source_type == source_type,
             ContentProgress.source_id.in_(source_ids),
         )
     )
@@ -319,11 +382,13 @@ async def _attach_epub_unit_statuses(
     db: AsyncSession,
     user_id: str,
     units: list[dict[str, Any]],
+    source_type: str = "epub",
 ) -> None:
     progress_by_source_id = await _epub_progress_by_source_id(
         db,
         user_id,
         [str(unit.get("source_id") or "") for unit in units if unit.get("source_id")],
+        source_type=source_type,
     )
     for unit in units:
         progress_total = max(int(unit.get("progress_total") or 0), 0)
@@ -423,6 +488,18 @@ async def list_indexed_units(
         )
         item = row[0] if row is not None else None
         source = row[1] if row is not None else None
+    elif source_type == PLAIN_TEXT_SOURCE_FORMAT:
+        rows = await _indexed_plain_text_items(db, user_id)
+        row = next(
+            (
+                (candidate, source)
+                for candidate, source in rows
+                if _plain_text_item_matches(candidate, item_id)
+            ),
+            None,
+        )
+        item = row[0] if row is not None else None
+        source = row[1] if row is not None else None
     else:
         raise HTTPException(
             status_code=400, detail=f"Unsupported source_type: {source_type}"
@@ -473,8 +550,13 @@ async def list_indexed_units(
     if total_units <= 0:
         raise HTTPException(status_code=404, detail="Indexed content units not ready")
     unit_payloads = [_unit_payload(unit, lightweight=lightweight) for unit in units]
-    if include_status and source_type == "epub":
-        await _attach_epub_unit_statuses(db, user_id, unit_payloads)
+    if include_status and source_type in {"epub", PLAIN_TEXT_SOURCE_FORMAT}:
+        await _attach_epub_unit_statuses(
+            db,
+            user_id,
+            unit_payloads,
+            source_type=source_type,
+        )
 
     return {
         "source_type": source_type,

@@ -5,6 +5,8 @@ from typing import Annotated
 from pydantic import field_validator, Field, AliasChoices
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.db.local_schema import DEFAULT_LOCAL_SCHEMA_MARKER
+
 
 def _parse_string_list(v):
     if not isinstance(v, str):
@@ -150,6 +152,10 @@ class Settings(BaseSettings):
     DATABASE_URL: str = (
         "postgresql+asyncpg://postgres:postgres@localhost:5432/lumoralingo_practice"
     )
+    LUMORALINGO_LOCAL_DATABASE_PATH: str = ""
+    LUMORALINGO_LOCAL_PROFILE_ID: str = ""
+    DESKTOP_LOCAL_SCHEMA_AUTO_CREATE: bool = True
+    DESKTOP_LOCAL_SCHEMA_MARKER: str = DEFAULT_LOCAL_SCHEMA_MARKER
     # When true, SQLAlchemy logs executed SQL and bound parameters
     SQL_ECHO: bool = False
 
