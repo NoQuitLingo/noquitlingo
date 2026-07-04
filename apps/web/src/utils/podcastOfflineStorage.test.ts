@@ -33,7 +33,9 @@ const {
   authFetchMock: vi.fn(),
   saveBlobToDesktopPathMock: vi.fn(),
   downloadPodcastEpisodeToDesktopPathMock: vi.fn(),
-  getAccessTokenMock: vi.fn(async () => "access-token"),
+  getAccessTokenMock: vi.fn<() => Promise<string | null>>(
+    async () => "access-token",
+  ),
   isTokenExpiredMock: vi.fn(async () => false),
   refreshAccessTokenMock: vi.fn(async () => undefined),
   getAuthBaseUrlMock: vi.fn(() => "https://backend.example"),
