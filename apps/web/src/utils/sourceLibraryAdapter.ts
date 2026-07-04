@@ -7,8 +7,7 @@ import {
 } from "@lumoralingo/api";
 
 import { apiGet, apiPost } from "../api/auth";
-import { isDesktopRuntime, type DesktopSettingsSnapshot } from "./desktopBridge";
-import { pickAndImportDesktopLocalTextContent } from "./readingContentAdapter";
+import type { DesktopSettingsSnapshot } from "./desktopBridge";
 
 type GetLocalSourceLibraryOptions = {
   sourceId?: string | null;
@@ -25,17 +24,6 @@ type LocalSourceLibraryResponse = {
 type SourceDownloadListResponse = {
   schema_version: string;
   items: SourceDownloadItem[];
-};
-
-type LocalTextImportResult = {
-  item: {
-    id: string;
-    title: string;
-  };
-  unit: {
-    source_id: string;
-    title: string;
-  };
 };
 
 function ignoreDesktopSettings(settings?: DesktopSettingsSnapshot | null): void {
@@ -57,17 +45,6 @@ function getLocalSourceLibraryUrl(options?: GetLocalSourceLibraryOptions): strin
 }
 
 export const sourceLibraryAdapter = {
-  canImportLocalTextContent(): boolean {
-    return isDesktopRuntime();
-  },
-
-  async importLocalTextContent(): Promise<LocalTextImportResult | null> {
-    if (!isDesktopRuntime()) {
-      return null;
-    }
-    return pickAndImportDesktopLocalTextContent() as Promise<LocalTextImportResult | null>;
-  },
-
   async getLocalSourceLibrary(
     options?: GetLocalSourceLibraryOptions,
     settings?: DesktopSettingsSnapshot | null,

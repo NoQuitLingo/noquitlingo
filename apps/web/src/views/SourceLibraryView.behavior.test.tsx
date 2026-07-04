@@ -6,10 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SourceLibraryView from "./SourceLibraryView";
 
 const sourcesApiMocks = vi.hoisted(() => ({
-  canImportLocalTextContent: vi.fn(),
   getLocalSourceLibrary: vi.fn(),
   getContentIndexStatus: vi.fn(),
-  importLocalTextContent: vi.fn(),
   listDownloads: vi.fn(),
   openItem: vi.fn(),
   refreshContentIndex: vi.fn(),
@@ -114,8 +112,6 @@ describe("SourceLibraryView", () => {
   beforeEach(() => {
     sourcesApiMocks.getLocalSourceLibrary.mockReset();
     sourcesApiMocks.getContentIndexStatus.mockReset();
-    sourcesApiMocks.canImportLocalTextContent.mockReset();
-    sourcesApiMocks.importLocalTextContent.mockReset();
     sourcesApiMocks.listDownloads.mockReset();
     sourcesApiMocks.openItem.mockReset();
     sourcesApiMocks.refreshContentIndex.mockReset();
@@ -133,8 +129,6 @@ describe("SourceLibraryView", () => {
       stats: {},
     });
     sourcesApiMocks.listDownloads.mockResolvedValue({ items: [] });
-    sourcesApiMocks.canImportLocalTextContent.mockReturnValue(false);
-    sourcesApiMocks.importLocalTextContent.mockResolvedValue(null);
     sourcesApiMocks.openItem.mockResolvedValue({ path: "/reading", query: { book_id: "local-book" } });
     sourcesApiMocks.refreshContentIndex.mockResolvedValue({
       schema_version: "1.0",
@@ -1643,41 +1637,10 @@ describe("SourceLibraryView", () => {
     ]);
   });
 
-  it("imports local text from the source library and refreshes the local reading shelf", async () => {
-    const user = userEvent.setup();
-    sourcesApiMocks.canImportLocalTextContent.mockReturnValue(true);
-    sourcesApiMocks.getLocalSourceLibrary
-      .mockResolvedValueOnce({
-        schema_version: "1.0",
-        sources: [],
-      })
-      .mockResolvedValueOnce({
-        schema_version: "1.0",
-        sources: [
-          {
-            source_id: "builtin:reading:local",
-            source_type: "reading",
-            title: "Local Reading",
-            summary: "Imported text content available on this device.",
-            items: [
-              {
-                item_db_id: 31,
-                item_id: "imported-text",
-                title: "Imported Text",
-                item_type: "plain_text",
-                mode_capabilities: { reading: "native" },
-              },
-            ],
-          },
-        ],
-      });
-    sourcesApiMocks.importLocalTextContent.mockResolvedValueOnce({
-      item: { id: "imported-text", title: "Imported Text" },
-      unit: {
-        source_id: "plain_text:imported-text:0",
-        title: "Imported Text",
-      },
-      bundle: { id: "plain_text:imported-text:0" },
+  it("does not expose local text import from the source library", async () => {
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [],
     });
 
     render(
@@ -1690,16 +1653,7 @@ describe("SourceLibraryView", () => {
       await screen.findByRole("heading", { name: "No local library sources" }),
     ).toBeVisible();
 
-    await user.click(
-      screen.getByRole("button", { name: /import local text/i }),
-    );
-
-    expect(sourcesApiMocks.importLocalTextContent).toHaveBeenCalledTimes(1);
-    expect(
-      await screen.findByText('Imported "Imported Text" to Local Reading.'),
-    ).toBeVisible();
-    expect(screen.getAllByText("Imported Text").length).toBeGreaterThan(0);
-    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: /import local text/i })).toBeNull();
   });
 
   it("allows Reading but keeps Sentence Study disabled for too-large books", async () => {

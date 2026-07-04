@@ -140,7 +140,6 @@ vi.mock("../../utils/readingContentAdapter", () => ({
   getReadingUnitsWithStatus: readingApiMocks.getEpubUnitsWithStatus,
   getReadingBundle: readingApiMocks.getReadingBundle,
   markReadingUnitCompleted: readingApiMocks.markReadingUnitCompleted,
-  pickAndImportDesktopLocalTextContent: vi.fn(),
 }));
 
 vi.mock("../../api/reading", () => readingApiMocks);

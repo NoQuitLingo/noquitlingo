@@ -27,14 +27,14 @@ describe("resolveReadingBootstrapTarget", () => {
     });
   });
 
-  it("derives book id from plain text source", () => {
+  it("ignores plain text source ids", () => {
     expect(
       resolveReadingBootstrapTarget(
         "?source_id=plain_text%3Aplain-text-item%3A0",
       ),
     ).toEqual({
-      sourceId: "plain_text:plain-text-item:0",
-      preferredBookId: "plain-text-item",
+      sourceId: null,
+      preferredBookId: null,
       reviewMode: null,
       reviewItemId: null,
     });

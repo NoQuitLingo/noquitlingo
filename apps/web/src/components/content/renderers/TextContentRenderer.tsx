@@ -24,7 +24,7 @@ const EMPTY_COLLOCATIONS: Collocation[] = [];
 /**
  * 文本内容渲染器
  *
- * 支持类型: epub, rss, plain_text
+ * 支持类型: epub, rss
  *
  * 功能:
  * - Block-based 渲染 (heading, paragraph, image, subtitle)
@@ -39,8 +39,8 @@ export class TextContentRenderer implements ContentRenderer {
   canRender(bundle: ContentBundle): boolean {
     // 兼容处理：有些旧数据可能没有 blocks，但有 sentences
     // 或者 source_type 可能是 'epub:TheEconomist...' 这种复合格式
-    const type = bundle.source_type?.split(":")[0] || "plain_text";
-    return ["epub", "rss", "plain_text"].includes(type);
+    const type = bundle.source_type?.split(":")[0] || "epub";
+    return ["epub", "rss"].includes(type);
   }
 
   render(props: ContentRendererProps): React.ReactNode {

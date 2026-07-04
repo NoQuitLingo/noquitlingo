@@ -8,7 +8,6 @@ export type SourceType =
   | "epub"
   | "podcast"
   | "rss"
-  | "plain_text"
   | "audiobook" // Phase 2
   | "comic"; // Phase 3
 
@@ -368,7 +367,7 @@ export interface AudioSegmentBlockProps {
 // ============================================================
 
 export function isTextContent(bundle: ContentBundle): boolean {
-  return ["epub", "rss", "plain_text"].includes(bundle.source_type);
+  return ["epub", "rss"].includes(bundle.source_type);
 }
 
 export function isAudioContent(bundle: ContentBundle): boolean {

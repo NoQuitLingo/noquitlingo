@@ -7,7 +7,7 @@ interface ReadingBootstrapTarget {
 
 const parseReadingItemIdFromSourceId = (sourceId: string): string | null => {
   const trimmed = sourceId.trim();
-  if (!trimmed.startsWith("epub:") && !trimmed.startsWith("plain_text:")) {
+  if (!trimmed.startsWith("epub:")) {
     return null;
   }
   const segments = trimmed.split(":");
@@ -29,9 +29,18 @@ export const resolveReadingBootstrapTarget = (
   const reviewItemId = params.get("review_item_id")?.trim() || null;
 
   if (sourceId) {
+    const preferredBookId = parseReadingItemIdFromSourceId(sourceId);
+    if (!preferredBookId) {
+      return {
+        sourceId: null,
+        preferredBookId: null,
+        reviewMode,
+        reviewItemId,
+      };
+    }
     return {
       sourceId,
-      preferredBookId: parseReadingItemIdFromSourceId(sourceId),
+      preferredBookId,
       reviewMode,
       reviewItemId,
     };

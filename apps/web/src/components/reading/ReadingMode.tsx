@@ -2195,8 +2195,6 @@ const ReadingMode = () => {
         isLoading={isLoading}
         onArticleClick={(sourceId) => loadArticle(sourceId)}
         onArticleMarkRead={handleMarkArticleRead}
-        onImportLocalText={undefined}
-        isImportingLocalText={false}
         markingReadSourceIds={markingReadSourceIds}
         books={books}
         selectedBookFilename={selectedBookFilename}

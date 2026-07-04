@@ -3,7 +3,6 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
   ChevronLeft,
-  FilePlus2,
   Headphones,
   Images,
   Loader2,
@@ -704,8 +703,6 @@ export default function SourceLibraryView() {
   const [loading, setLoading] = useState(true);
   const [loadingMoreShelf, setLoadingMoreShelf] = useState(false);
   const [refreshingShelf, setRefreshingShelf] = useState(false);
-  const [importingLocalText, setImportingLocalText] = useState(false);
-  const [canImportLocalText, setCanImportLocalText] = useState(false);
   const [shelfIndexingActive, setShelfIndexingActive] = useState(false);
   const [readingIndexProgressLabel, setReadingIndexProgressLabel] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -780,10 +777,6 @@ export default function SourceLibraryView() {
   useEffect(() => {
     void loadData();
   }, [loadData]);
-
-  useEffect(() => {
-    setCanImportLocalText(sourceLibraryAdapter.canImportLocalTextContent());
-  }, []);
 
   const loadSourcePage = useCallback(async ({
     collectionKey,
@@ -1109,28 +1102,6 @@ export default function SourceLibraryView() {
     }
   }, [loadData, setShelfIndexingActiveValue]);
 
-  const handleImportLocalText = useCallback(async () => {
-    if (importingLocalText) return;
-    setMessage(null);
-    setImportingLocalText(true);
-    try {
-      const result = await sourceLibraryAdapter.importLocalTextContent();
-      if (!result) {
-        return;
-      }
-      setActiveSourceId(BUILTIN_LOCAL_READING_SOURCE_ID);
-      setActiveLibraryCollectionKey(null);
-      setSelectedItemId(null);
-      updateLibrarySearchParams(BUILTIN_LOCAL_READING_SOURCE_ID, null);
-      await loadData({ showLoading: false });
-      setMessage(`Imported "${result.unit.title || result.item.title}" to Local Reading.`);
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Failed to import text.");
-    } finally {
-      setImportingLocalText(false);
-    }
-  }, [importingLocalText, loadData, updateLibrarySearchParams]);
-
   const handleSelectItem = useCallback(
     (item: SourceShelfItem) => {
       if (activeSource?.source_type === "visual-reading") {
@@ -1201,24 +1172,6 @@ export default function SourceLibraryView() {
               </h1>
             </div>
             <div className="flex shrink-0 items-center gap-2">
-              {canImportLocalText ? (
-                <button
-                  type="button"
-                  aria-label="Import local text"
-                  onClick={() => void handleImportLocalText()}
-                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border bg-surface-card text-text-secondary shadow-soft transition-colors hover:border-action-primary-bg/50 hover:bg-action-primary-bg/10 hover:text-action-primary-bg disabled:cursor-not-allowed disabled:opacity-70 sm:h-10 sm:w-auto sm:gap-2 sm:px-4 sm:text-sm sm:font-semibold"
-                  disabled={loading || importingLocalText}
-                >
-                  {importingLocalText ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-                  )}
-                  <span className="hidden sm:block">
-                    {importingLocalText ? "Importing..." : "Import Text"}
-                  </span>
-                </button>
-              ) : null}
               <button
                 type="button"
                 aria-label={shelfActionAriaLabel}

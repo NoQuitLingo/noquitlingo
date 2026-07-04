@@ -13,7 +13,6 @@ import {
   Search,
   X,
   Sparkles,
-  Upload,
 } from "lucide-react";
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useToast } from "../ui";
@@ -82,13 +81,11 @@ interface UnifiedArticleListViewProps {
   onBookSelect: (bookId: string) => void;
   onArticleSelect: (sourceId: string) => void;
   onArticleMarkRead?: (article: ArticleItem) => void | Promise<void>;
-  onImportLocalText?: () => void | Promise<void>;
   markingReadSourceIds?: Set<string>;
   onLoadMore?: () => void;
   onBack?: () => void;
   isLoading?: boolean;
   isLoadingMore?: boolean;
-  isImportingLocalText?: boolean;
   hasMore?: boolean;
   title?: string;
   icon?: ComponentType<{ size?: number; className?: string }>;
@@ -147,7 +144,6 @@ const UnifiedArticleListView = ({
   onBookSelect,
   onArticleSelect,
   onArticleMarkRead,
-  onImportLocalText,
   markingReadSourceIds,
   onLoadMore,
   onBack, // Optional custom back handler
@@ -155,7 +151,6 @@ const UnifiedArticleListView = ({
   // Status
   isLoading,
   isLoadingMore = false,
-  isImportingLocalText = false,
   hasMore = false,
 
   // Configuration
@@ -569,23 +564,6 @@ const UnifiedArticleListView = ({
                       {recommendPrefs.topics.length}
                     </span>
                   )}
-                </button>
-              )}
-              {onImportLocalText && (
-                <button
-                  type="button"
-                  onClick={() => void onImportLocalText()}
-                  disabled={isImportingLocalText}
-                  className="h-12 px-4 rounded-xl font-medium text-sm flex items-center gap-2 bg-surface-card border border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-all disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isImportingLocalText ? (
-                    <Loader2 size={16} className="animate-spin" />
-                  ) : (
-                    <Upload size={16} />
-                  )}
-                  <span className="hidden md:inline">
-                    {isImportingLocalText ? "Importing" : "Import Text"}
-                  </span>
                 </button>
               )}
             </div>

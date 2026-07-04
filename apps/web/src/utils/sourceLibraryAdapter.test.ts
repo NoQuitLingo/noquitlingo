@@ -1,16 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { authApiMock, desktopBridgeMock, readingContentAdapterMock } =
+const { authApiMock } =
   vi.hoisted(() => ({
     authApiMock: {
       apiGet: vi.fn(),
       apiPost: vi.fn(),
-    },
-    desktopBridgeMock: {
-      isDesktopRuntime: vi.fn(),
-    },
-    readingContentAdapterMock: {
-      pickAndImportDesktopLocalTextContent: vi.fn(),
     },
   }));
 
@@ -19,19 +13,11 @@ vi.mock("../api/auth", () => ({
   apiPost: authApiMock.apiPost,
 }));
 
-vi.mock("./desktopBridge", () => desktopBridgeMock);
-
-vi.mock("./readingContentAdapter", () => readingContentAdapterMock);
-
 import { sourceLibraryAdapter } from "./sourceLibraryAdapter";
 
 describe("sourceLibraryAdapter", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    desktopBridgeMock.isDesktopRuntime.mockReturnValue(false);
-    readingContentAdapterMock.pickAndImportDesktopLocalTextContent.mockResolvedValue(
-      null,
-    );
   });
 
   it("delegates source library business data to shared source APIs", async () => {
@@ -94,25 +80,8 @@ describe("sourceLibraryAdapter", () => {
     );
   });
 
-  it("exposes local text import only in desktop runtime and delegates to Python-backed reading import", async () => {
-    expect(sourceLibraryAdapter.canImportLocalTextContent()).toBe(false);
-    await expect(sourceLibraryAdapter.importLocalTextContent()).resolves.toBeNull();
-    expect(
-      readingContentAdapterMock.pickAndImportDesktopLocalTextContent,
-    ).not.toHaveBeenCalled();
-
-    desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
-    readingContentAdapterMock.pickAndImportDesktopLocalTextContent.mockResolvedValueOnce({
-      item: { id: "plain-text-item", title: "Notes" },
-      unit: { source_id: "plain_text:plain-text-item:0", title: "Notes" },
-    });
-
-    expect(sourceLibraryAdapter.canImportLocalTextContent()).toBe(true);
-    await expect(sourceLibraryAdapter.importLocalTextContent()).resolves.toMatchObject({
-      item: { id: "plain-text-item" },
-    });
-    expect(
-      readingContentAdapterMock.pickAndImportDesktopLocalTextContent,
-    ).toHaveBeenCalledTimes(1);
+  it("does not expose local text import methods from the source library", () => {
+    expect("canImportLocalTextContent" in sourceLibraryAdapter).toBe(false);
+    expect("importLocalTextContent" in sourceLibraryAdapter).toBe(false);
   });
 });

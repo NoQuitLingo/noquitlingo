@@ -8,7 +8,6 @@ export function initializeRenderers(): void {
 
   rendererRegistry.register("epub", textRenderer);
   rendererRegistry.register("rss", textRenderer);
-  rendererRegistry.register("plain_text", textRenderer);
   rendererRegistry.register("audiobook", audioRenderer);
   rendererRegistry.setFallback(textRenderer);
 
