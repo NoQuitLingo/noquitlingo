@@ -184,17 +184,33 @@ export function planPreCommitCommands(files) {
   const commands = [];
   const stagedPythonFiles = stagedFiles.filter(isPythonFile);
   const hasPythonConfig = stagedFiles.some((file) => PYTHON_CONFIG_FILES.has(file));
+  const hasWebScope = stagedFiles.some(isWebScopeFile);
   const add = (nextCommand) => {
     if (!commands.some((existing) => existing.id === nextCommand.id)) {
       commands.push(nextCommand);
     }
   };
 
-  if (stagedFiles.some(isWebScopeFile)) {
+  if (hasWebScope) {
     add(command("web:test", ["pnpm", "--filter", "@lumoralingo/web", "test"], ["web"]));
+    add(
+      command(
+        "web:test-ui",
+        ["pnpm", "--filter", "@lumoralingo/web", "test:ui"],
+        ["web"],
+      ),
+    );
+    add(
+      command(
+        "web:typecheck",
+        ["pnpm", "--filter", "@lumoralingo/web", "typecheck"],
+        ["web"],
+      ),
+    );
+    add(command("web:lint", ["pnpm", "--filter", "@lumoralingo/web", "lint"], ["web"]));
   }
 
-  if (stagedFiles.some((file) => isWebSourceFile(file) || isTokenFile(file))) {
+  if (!hasWebScope && stagedFiles.some((file) => isWebSourceFile(file) || isTokenFile(file))) {
     add(
       command(
         "web:lint-colors",
@@ -204,7 +220,7 @@ export function planPreCommitCommands(files) {
     );
   }
 
-  if (stagedFiles.some(isWebSourceFile)) {
+  if (!hasWebScope && stagedFiles.some(isWebSourceFile)) {
     add(
       command(
         "web:lint-asset-url",
@@ -214,7 +230,7 @@ export function planPreCommitCommands(files) {
     );
   }
 
-  if (stagedFiles.some(isLocalOnlyNetworkContractSourceFile)) {
+  if (!hasWebScope && stagedFiles.some(isLocalOnlyNetworkContractSourceFile)) {
     add(
       command(
         "web:lint-local-network",

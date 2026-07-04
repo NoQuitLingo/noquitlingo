@@ -21,9 +21,9 @@ describe("pre-commit gate planner", () => {
       ids(planPreCommitCommands(["apps/web/src/components/layout/AppTopNav.tsx"])),
       [
         "web:test",
-        "web:lint-colors",
-        "web:lint-asset-url",
-        "web:lint-local-network",
+        "web:test-ui",
+        "web:typecheck",
+        "web:lint",
       ],
     );
   });
@@ -44,7 +44,9 @@ describe("pre-commit gate planner", () => {
       ),
       [
         "web:test",
-        "web:lint-colors",
+        "web:test-ui",
+        "web:typecheck",
+        "web:lint",
         "tokens:validate",
         "tokens:test",
         "tokens:check-generated",
@@ -80,9 +82,9 @@ describe("pre-commit gate planner", () => {
       ids(planPreCommitCommands(["apps/web/src/api/client.ts"])),
       [
         "web:test",
-        "web:lint-colors",
-        "web:lint-asset-url",
-        "web:lint-local-network",
+        "web:test-ui",
+        "web:typecheck",
+        "web:lint",
         "security:frontend-endpoint-audit",
       ],
     );
@@ -107,7 +109,9 @@ describe("pre-commit gate planner", () => {
       ),
       [
         "web:test",
-        "web:lint-local-network",
+        "web:test-ui",
+        "web:typecheck",
+        "web:lint",
         "api:test",
         "api:typecheck",
         "shared:test",
