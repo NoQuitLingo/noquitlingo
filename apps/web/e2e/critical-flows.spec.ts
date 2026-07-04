@@ -329,6 +329,9 @@ async function fulfillReadingRuntimeRoute(route: Route, url: URL) {
         ],
       });
       return true;
+    case "/api/content/catalog/plain_text":
+      await fulfillJson(route, { items: [] });
+      return true;
     case "/api/content/units/epub":
       await fulfillJson(route, {
         units: [
@@ -2756,7 +2759,7 @@ test("settings persists URL preferences and dictionary source selection", async 
 
   await page.goto("/settings");
 
-  await expect(page.getByRole("heading", { name: "General Preferences" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "App & UI" })).toBeVisible();
   await expect(page.getByText("Core Review Words").first()).toBeVisible();
   await expect(page.getByText("3 words")).toBeVisible();
 

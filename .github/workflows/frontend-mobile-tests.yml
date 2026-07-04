@@ -5,6 +5,10 @@ on:
   push:
     branches: [dev]
 
+concurrency:
+  group: frontend-mobile-tests-${{ github.event.pull_request.head.sha || github.sha }}
+  cancel-in-progress: true
+
 jobs:
   frontend-mobile-fast:
     runs-on: ubuntu-latest

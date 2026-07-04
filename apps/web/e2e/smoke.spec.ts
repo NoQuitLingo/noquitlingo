@@ -62,6 +62,7 @@ async function mockAuthenticatedNavApis(page: Page) {
       case "/api/downloads":
       case "/api/content/catalog/epub":
       case "/api/content/catalog/comic":
+      case "/api/content/catalog/plain_text":
         await fulfillJson(route, { items: [] });
         return;
       case "/api/content/source-summary":
@@ -132,6 +133,9 @@ async function mockAuthenticatedReadingApis(page: Page) {
             },
           ],
         });
+        return;
+      case "/api/content/catalog/plain_text":
+        await fulfillJson(route, { items: [] });
         return;
       case "/api/content/units/epub":
         if (url.searchParams.get("item_id") !== "time-machine") {

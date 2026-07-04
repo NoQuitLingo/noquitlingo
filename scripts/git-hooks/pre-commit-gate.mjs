@@ -131,6 +131,15 @@ function isFrontendEndpointFile(filePath) {
   );
 }
 
+function isWebE2eScopeFile(filePath) {
+  return (
+    filePath.startsWith("apps/web/e2e/") ||
+    filePath.startsWith("apps/web/playwright.config") ||
+    filePath === "apps/web/src/api/reading.ts" ||
+    filePath === "apps/web/src/utils/readingContentAdapter.ts"
+  );
+}
+
 function isDesktopScopeFile(filePath) {
   return startsWithAny(filePath, [
     "apps/desktop/src/",
@@ -317,6 +326,16 @@ export function planPreCommitCommands(files) {
         "security:frontend-endpoint-audit",
         ["uv", "run", "python", "scripts/security/frontend_endpoint_audit.py"],
         ["frontend-endpoint", "python"],
+      ),
+    );
+  }
+
+  if (stagedFiles.some(isWebE2eScopeFile)) {
+    add(
+      command(
+        "web:test-e2e",
+        ["pnpm", "--filter", "@lumoralingo/web", "test:e2e"],
+        ["web"],
       ),
     );
   }

@@ -182,6 +182,7 @@ export async function fulfillNavBootstrapRoute(route: Route, url: URL) {
       return true;
     case "/api/content/catalog/epub":
     case "/api/content/catalog/comic":
+    case "/api/content/catalog/plain_text":
       await fulfillJson(route, { items: [] });
       return true;
     case "/api/practice/today":

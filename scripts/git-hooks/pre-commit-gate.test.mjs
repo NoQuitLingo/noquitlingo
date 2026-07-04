@@ -90,6 +90,39 @@ describe("pre-commit gate planner", () => {
     );
   });
 
+  it("plans Web E2E only for browser-flow-sensitive Web changes", () => {
+    assert.deepEqual(
+      ids(planPreCommitCommands(["apps/web/src/api/reading.ts"])),
+      [
+        "web:test",
+        "web:test-ui",
+        "web:typecheck",
+        "web:lint",
+        "security:frontend-endpoint-audit",
+        "web:test-e2e",
+      ],
+    );
+    assert.deepEqual(
+      ids(planPreCommitCommands(["apps/web/e2e/smoke.spec.ts"])),
+      [
+        "web:test",
+        "web:test-ui",
+        "web:typecheck",
+        "web:lint",
+        "web:test-e2e",
+      ],
+    );
+    assert.deepEqual(
+      ids(planPreCommitCommands(["apps/web/src/components/layout/AppTopNav.tsx"])),
+      [
+        "web:test",
+        "web:test-ui",
+        "web:typecheck",
+        "web:lint",
+      ],
+    );
+  });
+
   it("plans Desktop typecheck and static security guardrails for Desktop source changes", () => {
     assert.deepEqual(ids(planPreCommitCommands(["apps/desktop/src/main/index.ts"])), [
       "desktop:typecheck",
