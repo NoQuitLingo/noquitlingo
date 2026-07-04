@@ -30,6 +30,10 @@ import {
   setDesktopExportedAudioPath,
 } from "./desktopAudioLibrary";
 
+const DESKTOP_LOCAL_PROFILE_STORAGE_KEY =
+  "lumoralingo:desktop-local-profile-id";
+const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
+
 type ProgressCallback = (received: number, total: number) => void;
 
 type EpisodeBatchResponseItem = {
@@ -151,6 +155,7 @@ function resolveDesktopDownloadUrl(path: string): string {
 }
 
 async function getDesktopDownloadHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = {};
   let token = await getAccessToken();
   if (token && (await isTokenExpired())) {
     try {
@@ -161,7 +166,22 @@ async function getDesktopDownloadHeaders(): Promise<Record<string, string>> {
     }
   }
 
-  return token ? { Authorization: `Bearer ${token}` } : {};
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  try {
+    const localProfileId = localStorage
+      .getItem(DESKTOP_LOCAL_PROFILE_STORAGE_KEY)
+      ?.trim();
+    if (localProfileId) {
+      headers[LOCAL_PROFILE_ID_HEADER] = localProfileId;
+    }
+  } catch {
+    // Authorization remains sufficient for normal account-backed downloads.
+  }
+
+  return headers;
 }
 
 async function withEpisodeLock<T>(

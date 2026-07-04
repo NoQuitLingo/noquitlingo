@@ -384,6 +384,12 @@ async def _user_can_access_source_item(
     item: SourceItem,
     source: ContentSource,
 ) -> bool:
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    owner_user_id = detail.get("owner_user_id")
+    if isinstance(owner_user_id, str) and owner_user_id != user_id:
+        return False
+    if str(detail.get("source_format") or "").lower() == "plain_text":
+        return owner_user_id == user_id
     if _is_builtin_local_source(source):
         return True
     if source.source_type == DiscoverSourceType.READING.value:
@@ -412,7 +418,14 @@ async def get_accessible_local_book_source_item(
         .limit(1)
     )
     result = await db.execute(stmt)
-    return result.scalar_one_or_none()
+    item = result.scalar_one_or_none()
+    if item is None:
+        return None
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    owner_user_id = detail.get("owner_user_id")
+    if isinstance(owner_user_id, str) and owner_user_id != user_id:
+        return None
+    return item
 
 
 async def get_accessible_remote_reading_cover_item(
@@ -608,6 +621,9 @@ async def _resolve_user_accessible_local_book_epub_filename(
         return None
 
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    owner_user_id = detail.get("owner_user_id")
+    if isinstance(owner_user_id, str) and owner_user_id != user_id:
+        return None
     if _local_book_index_blocks_reading(detail):
         return None
     if not isinstance(detail.get("local_book_id"), str):
@@ -636,6 +652,9 @@ async def _resolve_accessible_local_cache_epub(
     result = await db.execute(stmt)
     for item in result.scalars().all():
         detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+        owner_user_id = detail.get("owner_user_id")
+        if isinstance(owner_user_id, str) and owner_user_id != user_id:
+            continue
         candidates = (item.item_id, detail.get("epub_filename"), detail.get("filename"))
         if filename in candidates:
             if _local_book_index_blocks_reading(detail):

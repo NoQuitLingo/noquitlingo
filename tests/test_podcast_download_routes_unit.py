@@ -122,6 +122,31 @@ async def test_batch_playback_tokens_are_episode_scoped(monkeypatch):
         )
 
 
+@pytest.mark.asyncio
+async def test_download_media_token_accepts_local_profile_subject():
+    create_token = getattr(router, "create_podcast_playback_token", None)
+    download_user_dep = getattr(router, "get_podcast_download_user_id", None)
+    assert create_token is not None
+    assert download_user_dep is not None
+
+    media_token, _expires_at = create_token(
+        user_id="local:local-profile-1",
+        episode_id=42,
+    )
+
+    user_id = await download_user_dep(
+        episode_id=42,
+        authorization_token=None,
+        token_query=None,
+        access_token_query=None,
+        media_token=media_token,
+        refresh_token_cookie=None,
+        db=object(),
+    )
+
+    assert user_id == "local:local-profile-1"
+
+
 class _FakeStreamResponse:
     def __init__(self, status_code=200, headers=None, chunks=None):
         self.status_code = status_code

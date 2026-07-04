@@ -367,6 +367,345 @@
         ]
       }
     },
+    "/api/desktop-local/runtime": {
+      "get": {
+        "tags": [
+          "desktop-local"
+        ],
+        "summary": "Get Desktop Local Runtime",
+        "operationId": "get_desktop_local_runtime_api_desktop_local_runtime_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesktopLocalRuntimeResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/desktop-local/backup": {
+      "get": {
+        "tags": [
+          "desktop-local"
+        ],
+        "summary": "Get Desktop Local Backup",
+        "operationId": "get_desktop_local_backup_api_desktop_local_backup_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/desktop-local/mutation-classes": {
+      "get": {
+        "tags": [
+          "desktop-local"
+        ],
+        "summary": "Get Desktop Local Mutation Classes",
+        "operationId": "get_desktop_local_mutation_classes_api_desktop_local_mutation_classes_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/desktop-local/mutations": {
+      "post": {
+        "tags": [
+          "desktop-local"
+        ],
+        "summary": "Create Desktop Local Mutation",
+        "operationId": "create_desktop_local_mutation_api_desktop_local_mutations_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesktopLocalMutationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "desktop-local"
+        ],
+        "summary": "Get Desktop Local Mutations",
+        "operationId": "get_desktop_local_mutations_api_desktop_local_mutations_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "sync_state",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": "pending",
+              "title": "Sync State"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 500,
+              "minimum": 1,
+              "default": 100,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/desktop-local/merge-preview": {
+      "get": {
+        "tags": [
+          "desktop-local"
+        ],
+        "summary": "Get Desktop Local Merge Preview",
+        "operationId": "get_desktop_local_merge_preview_api_desktop_local_merge_preview_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "readiness"
+        ],
+        "summary": "Get Readyz",
+        "operationId": "get_readyz_readyz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReadinessResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/performance": {
       "get": {
         "summary": "Api Get Performance",
@@ -403,6 +742,22 @@
               "type": "string",
               "default": "day",
               "title": "Granularity"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -477,6 +832,22 @@
               "title": "Tz"
             },
             "description": "User's IANA timezone (e.g., Asia/Shanghai, America/New_York)"
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -546,6 +917,22 @@
             "schema": {
               "type": "string",
               "title": "Source Type"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -654,6 +1041,22 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -706,6 +1109,22 @@
               "type": "string",
               "title": "Item Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -757,6 +1176,22 @@
             "schema": {
               "type": "string",
               "title": "Item Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -901,6 +1336,22 @@
               ],
               "title": "Max Sequence"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -997,6 +1448,22 @@
             }
           },
           {
+            "name": "local_profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Local Profile Id"
+            }
+          },
+          {
             "name": "Range",
             "in": "header",
             "required": false,
@@ -1010,6 +1477,22 @@
                 }
               ],
               "title": "Range"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           },
           {
@@ -1110,6 +1593,22 @@
             }
           },
           {
+            "name": "local_profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Local Profile Id"
+            }
+          },
+          {
             "name": "Range",
             "in": "header",
             "required": false,
@@ -1123,6 +1622,22 @@
                 }
               ],
               "title": "Range"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           },
           {
@@ -1242,6 +1757,38 @@
             }
           },
           {
+            "name": "local_profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Local Profile Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          },
+          {
             "name": "refresh_token",
             "in": "cookie",
             "required": false,
@@ -1298,6 +1845,22 @@
               "type": "integer",
               "default": 5,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -1359,6 +1922,22 @@
               "type": "string",
               "title": "Target Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -1389,15 +1968,38 @@
       "post": {
         "summary": "Scan Content Ocr",
         "operationId": "scan_content_ocr_api_content_ocr_scan_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ContentOcrScanRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -1420,12 +2022,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/content/ocr/jobs": {
@@ -1435,6 +2032,24 @@
         "security": [
           {
             "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "requestBody": {
@@ -1497,6 +2112,22 @@
               "default": "item",
               "title": "Scope"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -1550,6 +2181,22 @@
               "type": "string",
               "title": "Source Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -1581,6 +2228,24 @@
         "security": [
           {
             "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "requestBody": {
@@ -1621,15 +2286,38 @@
       "post": {
         "summary": "Post Content Activity",
         "operationId": "post_content_activity_api_content_activity_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ContentActivityRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -1637,10 +2325,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "object",
                   "additionalProperties": {
                     "type": "string"
                   },
-                  "type": "object",
                   "title": "Response Post Content Activity Api Content Activity Post"
                 }
               }
@@ -1656,12 +2344,66 @@
               }
             }
           }
-        },
+        }
+      }
+    },
+    "/api/content/plain-text/import": {
+      "post": {
+        "summary": "Import Plain Text",
+        "operationId": "import_plain_text_api_content_plain_text_import_post",
         "security": [
           {
             "OAuth2PasswordBearer": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlainTextImportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/content/annotations": {
@@ -1690,6 +2432,22 @@
             "schema": {
               "type": "string",
               "title": "Source Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -1722,6 +2480,24 @@
         "security": [
           {
             "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "requestBody": {
@@ -1776,6 +2552,22 @@
               "type": "integer",
               "title": "Annotation Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -1827,6 +2619,22 @@
               "type": "string",
               "default": "reading",
               "title": "Scope"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -1885,6 +2693,22 @@
               "type": "boolean",
               "default": false,
               "title": "Wait"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -1949,6 +2773,22 @@
               "type": "integer",
               "default": 0,
               "title": "Track"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -2097,6 +2937,22 @@
               ],
               "title": "End"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -2129,6 +2985,29 @@
         "summary": "Api Reading Stats",
         "description": "Get reading statistics from content activity/progress state.",
         "operationId": "api_reading_stats_api_reading_stats_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2137,13 +3016,18 @@
                 "schema": {}
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/content/audiobook/": {
@@ -2239,6 +3123,22 @@
               "type": "string",
               "title": "Book Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -2281,6 +3181,22 @@
             "schema": {
               "type": "string",
               "title": "Book Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -2532,6 +3448,22 @@
               "minimum": 0,
               "default": 0,
               "title": "Track"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -2835,6 +3767,22 @@
               "default": "US",
               "title": "Country"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -2897,15 +3845,38 @@
         ],
         "summary": "Preview Podcast",
         "operationId": "preview_podcast_api_podcast_preview_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PreviewRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -2928,12 +3899,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/trending": {
@@ -2974,6 +3940,22 @@
               "default": 20,
               "title": "Limit"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -3011,15 +3993,38 @@
         ],
         "summary": "Subscribe To Podcast",
         "operationId": "subscribe_to_podcast_api_podcast_subscribe_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SubscribeRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -3042,12 +4047,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/feed/{feed_id}": {
@@ -3070,6 +4070,22 @@
             "schema": {
               "type": "integer",
               "title": "Feed Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -3165,6 +4181,22 @@
               "default": "all",
               "title": "Progress Filter"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -3198,27 +4230,55 @@
         ],
         "summary": "Get Subscriptions",
         "operationId": "get_subscriptions_api_podcast_feeds_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/FeedResponse"
                   },
-                  "type": "array",
                   "title": "Response Get Subscriptions Api Podcast Feeds Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/episodes/batch": {
@@ -3228,15 +4288,38 @@
         ],
         "summary": "Get Episodes Batch",
         "operationId": "get_episodes_batch_api_podcast_episodes_batch_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/BatchEpisodesRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -3257,12 +4340,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/feed/{feed_id}/refresh": {
@@ -3285,6 +4363,22 @@
             "schema": {
               "type": "integer",
               "title": "Feed Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -3317,15 +4411,38 @@
         ],
         "summary": "Check Episode Sizes",
         "operationId": "check_episode_sizes_api_podcast_episodes_check_size_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CheckSizeRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -3346,12 +4463,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/opml/import": {
@@ -3361,15 +4473,38 @@
         ],
         "summary": "Import Opml",
         "operationId": "import_opml_api_podcast_opml_import_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_import_opml_api_podcast_opml_import_post"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -3392,12 +4527,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/opml/import/stream": {
@@ -3407,15 +4537,38 @@
         ],
         "summary": "Import Opml Streaming",
         "operationId": "import_opml_streaming_api_podcast_opml_import_stream_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_import_opml_streaming_api_podcast_opml_import_stream_post"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -3436,12 +4589,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/opml/export": {
@@ -3451,6 +4599,29 @@
         ],
         "summary": "Export Opml",
         "operationId": "export_opml_api_podcast_opml_export_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3459,13 +4630,18 @@
                 "schema": {}
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/recently-played": {
@@ -3489,6 +4665,22 @@
               "type": "integer",
               "default": 10,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -3521,6 +4713,29 @@
         ],
         "summary": "Cleanup Unsubscribed Progress",
         "operationId": "cleanup_unsubscribed_progress_api_podcast_progress_cleanup_unsubscribed_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3529,13 +4744,18 @@
                 "schema": {}
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/favorites": {
@@ -3569,6 +4789,22 @@
               "type": "integer",
               "default": 0,
               "title": "Offset"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -3607,6 +4843,29 @@
         ],
         "summary": "Get Favorite Ids",
         "operationId": "get_favorite_ids_api_podcast_favorites_ids_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -3617,13 +4876,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/episode/{episode_id}/favorite": {
@@ -3646,6 +4910,22 @@
             "schema": {
               "type": "integer",
               "title": "Episode Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -3692,6 +4972,22 @@
               "type": "integer",
               "title": "Episode Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -3725,27 +5021,55 @@
         ],
         "summary": "List Podcast Playlists",
         "operationId": "list_podcast_playlists_api_podcast_playlists_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/PodcastPlaylistResponse"
                   },
-                  "type": "array",
                   "title": "Response List Podcast Playlists Api Podcast Playlists Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       },
       "post": {
         "tags": [
@@ -3753,15 +5077,38 @@
         ],
         "summary": "Create Podcast Playlist",
         "operationId": "create_podcast_playlist_api_podcast_playlists_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PodcastPlaylistCreateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -3784,12 +5131,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/playlists/import": {
@@ -3799,15 +5141,38 @@
         ],
         "summary": "Import Podcast Playlists",
         "operationId": "import_podcast_playlists_api_podcast_playlists_import_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PodcastPlaylistImportRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -3815,10 +5180,10 @@
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/PodcastPlaylistResponse"
                   },
-                  "type": "array",
                   "title": "Response Import Podcast Playlists Api Podcast Playlists Import Post"
                 }
               }
@@ -3834,12 +5199,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/playlists/{playlist_id}": {
@@ -3862,6 +5222,22 @@
             "schema": {
               "type": "string",
               "title": "Playlist Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -3907,6 +5283,22 @@
             "schema": {
               "type": "string",
               "title": "Playlist Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -3963,6 +5355,22 @@
               "type": "string",
               "title": "Playlist Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -4017,6 +5425,22 @@
               "type": "integer",
               "title": "Episode Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -4070,6 +5494,22 @@
             "schema": {
               "type": "integer",
               "title": "Episode Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -4127,6 +5567,22 @@
               "type": "integer",
               "title": "Episode Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "requestBody": {
@@ -4170,15 +5626,38 @@
         ],
         "summary": "Start Session V2",
         "operationId": "start_session_v2_api_podcast_session_start_v2_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ListeningSessionRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -4201,12 +5680,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/current-list/context": {
@@ -4216,15 +5690,38 @@
         ],
         "summary": "Update Current List Context",
         "operationId": "update_current_list_context_api_podcast_current_list_context_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PodcastPlaybackContextUpdateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -4247,12 +5744,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/current-list": {
@@ -4276,6 +5768,22 @@
               "type": "integer",
               "default": 20,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -4331,6 +5839,22 @@
               ],
               "title": "Finished Episode Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -4372,15 +5896,38 @@
         ],
         "summary": "Ingest Session V2",
         "operationId": "ingest_session_v2_api_podcast_session_ingest_v2_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ListeningSnapshotIngestV2Request"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -4403,12 +5950,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/session/end-v2": {
@@ -4418,15 +5960,38 @@
         ],
         "summary": "End Session V2",
         "operationId": "end_session_v2_api_podcast_session_end_v2_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ListeningSnapshotIngestV2Request"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -4449,12 +6014,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/episode/{episode_id}/position": {
@@ -4477,6 +6037,22 @@
             "schema": {
               "type": "integer",
               "title": "Episode Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -4524,6 +6100,22 @@
             "schema": {
               "type": "integer",
               "title": "Episode Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -4582,6 +6174,22 @@
               "type": "integer",
               "title": "Episode Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "requestBody": {
@@ -4638,6 +6246,22 @@
             "schema": {
               "type": "integer",
               "title": "Episode Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -4696,6 +6320,22 @@
               "type": "integer",
               "title": "Episode Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "requestBody": {
@@ -4737,6 +6377,29 @@
         ],
         "summary": "List Devices",
         "operationId": "list_devices_api_podcast_devices_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -4745,13 +6408,18 @@
                 "schema": {}
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/podcast/episode/{episode_id}/position/resolve": {
@@ -4774,6 +6442,22 @@
             "schema": {
               "type": "integer",
               "title": "Episode Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -4864,6 +6548,22 @@
             }
           },
           {
+            "name": "local_profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Local Profile Id"
+            }
+          },
+          {
             "name": "media_token",
             "in": "query",
             "required": false,
@@ -4877,6 +6577,22 @@
                 }
               ],
               "title": "Media Token"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           },
           {
@@ -4971,6 +6687,22 @@
             }
           },
           {
+            "name": "local_profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Local Profile Id"
+            }
+          },
+          {
             "name": "media_token",
             "in": "query",
             "required": false,
@@ -4984,6 +6716,22 @@
                 }
               ],
               "title": "Media Token"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           },
           {
@@ -5080,6 +6828,38 @@
             }
           },
           {
+            "name": "local_profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Local Profile Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          },
+          {
             "name": "refresh_token",
             "in": "cookie",
             "required": false,
@@ -5164,6 +6944,38 @@
             }
           },
           {
+            "name": "local_profile_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Local Profile Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          },
+          {
             "name": "refresh_token",
             "in": "cookie",
             "required": false,
@@ -5235,6 +7047,22 @@
               "type": "integer",
               "title": "Episode Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "requestBody": {
@@ -5291,6 +7119,22 @@
             "schema": {
               "type": "integer",
               "title": "Episode Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -5389,6 +7233,22 @@
               "type": "integer",
               "title": "Episode Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "requestBody": {
@@ -5484,6 +7344,22 @@
               "minimum": 0,
               "default": 3,
               "title": "Preview Limit"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -5581,6 +7457,22 @@
               "default": 0,
               "title": "Items Offset"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -5625,6 +7517,22 @@
               "type": "integer",
               "title": "Item Db Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -5668,6 +7576,22 @@
             "schema": {
               "type": "integer",
               "title": "Item Db Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -5722,6 +7646,22 @@
             "schema": {
               "type": "integer",
               "title": "Item Db Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -5793,6 +7733,22 @@
               ],
               "title": "Mode"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -5823,6 +7779,29 @@
       "get": {
         "summary": "List Downloads",
         "operationId": "list_downloads_api_downloads_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -5833,13 +7812,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/downloads/{download_id}": {
@@ -5859,6 +7843,22 @@
             "schema": {
               "type": "integer",
               "title": "Download Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -5903,6 +7903,22 @@
             "schema": {
               "type": "integer",
               "title": "Download Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -5959,6 +7975,22 @@
               "type": "boolean",
               "default": false,
               "title": "Strict"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -6212,15 +8244,38 @@
         ],
         "summary": "Batch Events",
         "operationId": "batch_events_api_analytics_events_batch_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/AnalyticsBatchRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -6243,12 +8298,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/analytics/events": {
@@ -6352,6 +8402,22 @@
               ],
               "title": "End At"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -6402,6 +8468,22 @@
               "default": 14,
               "title": "Days"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -6450,6 +8532,22 @@
               "default": 20,
               "title": "Limit"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -6496,6 +8594,22 @@
             "schema": {
               "type": "integer",
               "title": "Episode Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -6554,6 +8668,22 @@
               "default": 20,
               "title": "Limit"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -6600,6 +8730,22 @@
             "schema": {
               "type": "integer",
               "title": "Item Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -6656,6 +8802,22 @@
             "schema": {
               "type": "integer",
               "title": "Session Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -6714,6 +8876,22 @@
               "type": "integer",
               "title": "Item Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -6760,6 +8938,22 @@
             "schema": {
               "type": "integer",
               "title": "Item Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -6811,6 +9005,22 @@
             "schema": {
               "type": "integer",
               "title": "Item Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -6868,6 +9078,22 @@
             "schema": {
               "type": "integer",
               "title": "Item Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -6984,15 +9210,38 @@
       "post": {
         "summary": "Api Dict Context",
         "operationId": "api_dict_context_api_dictionary_context_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DictionaryContextRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -7013,12 +9262,23 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
+        }
+      }
+    },
+    "/api/dictionary/lookup": {
+      "post": {
+        "summary": "Removed Api Dictionary Lookup Adapter",
+        "operationId": "removed_api_dictionary_lookup_adapter_api_dictionary_lookup_post",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
           }
-        ]
+        }
       }
     },
     "/api/dictionary/sources": {
@@ -7533,6 +9793,22 @@
               "default": "UTC",
               "title": "Timezone"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -7566,15 +9842,38 @@
         ],
         "summary": "Recommend Session",
         "operationId": "recommend_session_api_practice_sessions_recommend_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PracticeRecommendRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -7597,12 +9896,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/practice/days": {
@@ -7672,6 +9966,22 @@
               ],
               "title": "Filter"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -7718,6 +10028,22 @@
             "schema": {
               "type": "integer",
               "title": "Day Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -7766,6 +10092,22 @@
               "type": "integer",
               "title": "Session Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -7813,6 +10155,22 @@
               "type": "integer",
               "title": "Session Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -7859,6 +10217,22 @@
             "schema": {
               "type": "integer",
               "title": "Session Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -7917,6 +10291,22 @@
               "type": "integer",
               "title": "Session Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "requestBody": {
@@ -7973,6 +10363,22 @@
             "schema": {
               "type": "integer",
               "title": "Session Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -8031,6 +10437,22 @@
               "type": "integer",
               "title": "Session Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "requestBody": {
@@ -8088,6 +10510,22 @@
               "type": "integer",
               "title": "Session Id"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "requestBody": {
@@ -8144,6 +10582,22 @@
             "schema": {
               "type": "integer",
               "title": "Session Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -8212,6 +10666,22 @@
               "default": 20,
               "title": "Limit"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -8249,6 +10719,29 @@
         ],
         "summary": "Get Settings",
         "operationId": "get_settings_api_practice_settings_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -8259,13 +10752,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       },
       "put": {
         "tags": [
@@ -8273,15 +10771,38 @@
         ],
         "summary": "Update Settings",
         "operationId": "update_settings_api_practice_settings_put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PracticeSettingsUpdate"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -8304,12 +10825,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/last-session": {
@@ -8320,6 +10836,29 @@
         "summary": "Get Last Session",
         "description": "Get the user's last studied article/session.",
         "operationId": "get_last_session_api_sentence_study_last_session_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -8338,13 +10877,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/{source_id}/progress": {
@@ -8368,6 +10912,22 @@
             "schema": {
               "type": "string",
               "title": "Source Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -8427,6 +10987,22 @@
               "default": 0,
               "title": "Total Sentences"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -8461,15 +11037,38 @@
         "summary": "Record Learning",
         "description": "Record a sentence learning result.",
         "operationId": "record_learning_api_sentence_study_record_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/RecordRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -8490,12 +11089,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/simplify": {
@@ -8506,15 +11100,38 @@
         "summary": "Simplify Sentence",
         "description": "Generate simplified version of a sentence using streaming LLM.",
         "operationId": "simplify_sentence_api_sentence_study_simplify_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SimplifyRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -8535,12 +11152,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/overview": {
@@ -8551,15 +11163,38 @@
         "summary": "Generate Overview",
         "description": "Generate article overview with English summary and Chinese translation.\nCache priority: in-memory -> DB -> LLM generation.",
         "operationId": "generate_overview_api_sentence_study_overview_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/OverviewRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -8580,12 +11215,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/explain-word": {
@@ -8596,15 +11226,38 @@
         "summary": "Explain Word In Context",
         "description": "Stream LLM explanation of a word in its sentence context.",
         "operationId": "explain_word_in_context_api_sentence_study_explain_word_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ExplainWordRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -8625,12 +11278,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/explain-word-sync": {
@@ -8641,15 +11289,38 @@
         "summary": "Explain Word Sync",
         "description": "Non-streaming version for React Native mobile app.\nReturns complete JSON response with explanation.",
         "operationId": "explain_word_sync_api_sentence_study_explain_word_sync_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ExplainWordRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -8670,12 +11341,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/detect-collocations": {
@@ -8686,15 +11352,38 @@
         "summary": "Detect Collocations",
         "description": "Detect common collocations/phrases in a sentence using LLM.",
         "operationId": "detect_collocations_api_sentence_study_detect_collocations_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DetectCollocationsRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -8717,12 +11406,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/prefetch-collocations": {
@@ -8733,15 +11417,38 @@
         "summary": "Prefetch Collocations",
         "description": "Background prefetch collocations for upcoming sentences (lookahead).",
         "operationId": "prefetch_collocations_api_sentence_study_prefetch_collocations_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/PrefetchCollocationsRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -8762,12 +11469,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/detect-collocations-batch": {
@@ -8778,15 +11480,38 @@
         "summary": "Detect Collocations Batch",
         "description": "Detect collocations for multiple sentences at once (max 10).\nUseful for batch loading when scrolling through content.\nBackend has 3-layer cache (Memory -> DB -> LLM), so cached sentences return instantly.",
         "operationId": "detect_collocations_batch_api_sentence_study_detect_collocations_batch_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/DetectCollocationsBatchRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -8809,12 +11534,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/queue": {
@@ -8825,27 +11545,55 @@
         "summary": "Get Review Queue",
         "description": "Get sentences due for review (scheduled_review <= now).",
         "operationId": "get_review_queue_api_sentence_study_queue_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/app__models__learning__sentence_study_schemas__ReviewQueueItem"
                   },
-                  "type": "array",
                   "title": "Response Get Review Queue Api Sentence Study Queue Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/review": {
@@ -8856,15 +11604,38 @@
         "summary": "Complete Review",
         "description": "Complete a review and reschedule the sentence.",
         "operationId": "complete_review_api_sentence_study_review_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ReviewRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -8885,12 +11656,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/sentence-study/profile": {
@@ -8900,6 +11666,29 @@
         ],
         "summary": "Get User Profile",
         "operationId": "get_user_profile_api_sentence_study_profile_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -8910,13 +11699,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/proficiency/word": {
@@ -8927,15 +11721,38 @@
         "summary": "Update Word Proficiency",
         "description": "Explicitly update a word's status (e.g., Mark as Known).",
         "operationId": "update_word_proficiency_api_proficiency_word_put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/WordUpdatePayload"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -8956,12 +11773,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/proficiency/sweep": {
@@ -8972,15 +11784,38 @@
         "summary": "Sweep Words",
         "description": "Batch mark words as known (Sweep) and analyze frequency bands.",
         "operationId": "sweep_words_api_proficiency_sweep_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/SweepPayload"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -9001,12 +11836,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/review/debug/schedule": {
@@ -9031,6 +11861,22 @@
               "type": "integer",
               "default": 14,
               "title": "Days"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -9081,6 +11927,22 @@
               "default": 100,
               "title": "Limit"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -9128,6 +11990,22 @@
             "schema": {
               "type": "integer",
               "title": "Item Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -9178,6 +12056,22 @@
               "default": 20,
               "title": "Limit"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -9227,6 +12121,22 @@
               "default": 20,
               "title": "Limit"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -9261,6 +12171,29 @@
         "summary": "Undo Last Review",
         "description": "Undo the last review action for the user.\nRestores the item's state (interval, rep, EF) and deletes the log.",
         "operationId": "undo_last_review_api_review_undo_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -9271,13 +12204,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/review/complete": {
@@ -9288,15 +12226,38 @@
         "summary": "Complete Review",
         "description": "Complete a review and update SM-2 scheduling parameters.",
         "operationId": "complete_review_api_review_complete_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CompleteReviewRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -9319,12 +12280,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/review/create": {
@@ -9335,15 +12291,38 @@
         "summary": "Create Review Item",
         "description": "Create a new review item (typically called when user studies a sentence).",
         "operationId": "create_review_item_api_review_create_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/CreateReviewRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -9366,12 +12345,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/review/memory-curve": {
@@ -9382,6 +12356,29 @@
         "summary": "Get Memory Curve",
         "description": "Get memory curve statistics comparing theoretical Ebbinghaus curve\nwith user's actual retention rate at key time points.\n\nDelegates to shared function in app.database.performance.",
         "operationId": "get_memory_curve_api_review_memory_curve_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -9392,13 +12389,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/review/stats": {
@@ -9409,6 +12411,29 @@
         "summary": "Get Review Stats",
         "description": "Get overall review statistics for the user.",
         "operationId": "get_review_stats_api_review_stats_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -9417,13 +12442,18 @@
                 "schema": {}
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/vocabulary/log": {
@@ -9434,15 +12464,38 @@
         "summary": "Log Vocabulary Lookup",
         "description": "Log a vocabulary lookup event.\nPrevents duplicate logs for the same word AND same sentence within a short window (1 minute).\nDifferent sentences with the same word are always logged.",
         "operationId": "log_vocabulary_lookup_api_vocabulary_log_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/VocabularyLogRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "201": {
@@ -9463,12 +12516,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/vocabulary/logs/{log_id}": {
@@ -9491,6 +12539,22 @@
             "schema": {
               "type": "integer",
               "title": "Log Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -9569,6 +12633,22 @@
               "default": 0,
               "title": "Offset"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -9630,6 +12710,22 @@
               "type": "integer",
               "default": 50,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -9755,6 +12851,22 @@
               "default": "all",
               "title": "Scope"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -9793,6 +12905,29 @@
         "summary": "Get Difficult Words",
         "description": "Compatibility wrapper for legacy clients that expect `{ words: string[] }`.\n\nCanonical unfamiliar-item aggregation lives in `fetch_unfamiliar_items`.",
         "operationId": "get_difficult_words_api_vocabulary_difficult_words_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -9803,13 +12938,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/vocabulary/unfamiliar-items": {
@@ -9893,6 +13033,22 @@
                 }
               ],
               "title": "Q"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -10055,6 +13211,29 @@
         ],
         "summary": "List Wordbooks",
         "operationId": "list_wordbooks_api_settings_wordbooks_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -10065,13 +13244,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       },
       "post": {
         "tags": [
@@ -10079,15 +13263,38 @@
         ],
         "summary": "Create Wordbook",
         "operationId": "create_wordbook_api_settings_wordbooks_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/WordbookCreateRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -10110,12 +13317,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/settings/wordbooks/{book_id}/import": {
@@ -10138,6 +13340,22 @@
             "schema": {
               "type": "integer",
               "title": "Book Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -10182,15 +13400,38 @@
         ],
         "summary": "Set Active Wordbooks",
         "operationId": "set_active_wordbooks_api_settings_wordbooks_active_patch",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/WordbookSetActiveRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -10213,12 +13454,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/settings/wordbooks/{book_id}": {
@@ -10241,6 +13477,22 @@
             "schema": {
               "type": "integer",
               "title": "Book Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -10273,6 +13525,29 @@
         ],
         "summary": "Get Active Wordbook Words",
         "operationId": "get_active_wordbook_words_api_settings_wordbooks_active_words_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -10283,13 +13558,18 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/voice/token": {
@@ -10336,6 +13616,29 @@
         "summary": "Get Config",
         "description": "Get available providers, voices, and models.",
         "operationId": "get_config_api_voice_lab_config_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -10344,13 +13647,18 @@
                 "schema": {}
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/voice-lab/tts": {
@@ -10361,15 +13669,38 @@
         "summary": "Tts Endpoint",
         "description": "Generate speech from text.",
         "operationId": "tts_endpoint_api_voice_lab_tts_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/x-www-form-urlencoded": {
               "schema": {
                 "$ref": "#/components/schemas/Body_tts_endpoint_api_voice_lab_tts_post"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -10390,12 +13721,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/voice-lab/stt": {
@@ -10406,15 +13732,38 @@
         "summary": "Stt Endpoint",
         "description": "Transcribe audio file.",
         "operationId": "stt_endpoint_api_voice_lab_stt_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_stt_endpoint_api_voice_lab_stt_post"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -10435,12 +13784,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/voice-lab/assess": {
@@ -10451,15 +13795,38 @@
         "summary": "Assess Endpoint",
         "description": "Assess pronunciation quality.",
         "operationId": "assess_endpoint_api_voice_lab_assess_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
                 "$ref": "#/components/schemas/Body_assess_endpoint_api_voice_lab_assess_post"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -10480,12 +13847,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/voice-lab/llm": {
@@ -10496,15 +13858,38 @@
         "summary": "Llm Endpoint",
         "description": "Simple LLM wrapper for Voice Lab Conversation Loop.",
         "operationId": "llm_endpoint_api_voice_lab_llm_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/x-www-form-urlencoded": {
               "schema": {
                 "$ref": "#/components/schemas/Body_llm_endpoint_api_voice_lab_llm_post"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -10525,12 +13910,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/voice-session/start": {
@@ -10541,15 +13921,38 @@
         "summary": "Start Voice Session",
         "description": "Start a new voice learning session.",
         "operationId": "start_voice_session_api_voice_session_start_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/StartSessionRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -10572,12 +13975,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/voice-session/heartbeat": {
@@ -10588,15 +13986,38 @@
         "summary": "Update Voice Session",
         "description": "Update voice session with current metrics (called periodically).",
         "operationId": "update_voice_session_api_voice_session_heartbeat_put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/UpdateSessionRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -10617,12 +14038,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/voice-session/end": {
@@ -10633,15 +14049,38 @@
         "summary": "End Voice Session",
         "description": "End a voice learning session.",
         "operationId": "end_voice_session_api_voice_session_end_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/EndSessionRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -10662,12 +14101,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/tts": {
@@ -10705,6 +14139,22 @@
               "title": "Voice"
             },
             "description": "Optional voice name"
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -10737,15 +14187,38 @@
         "summary": "Interact",
         "description": "Handle user interaction in the recursive voice practice loop.\nUser sends intention (CONTINUE / HUH), and Server returns the next step and audio.",
         "operationId": "interact_api_voice_practice_interact_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/VoicePracticeRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -10768,12 +14241,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/voice-practice/next-content": {
@@ -10933,6 +14401,22 @@
               ],
               "title": "Sentence Idx"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -10981,6 +14465,22 @@
               "type": "integer",
               "default": 20,
               "title": "Limit"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -11034,6 +14534,22 @@
               "type": "string",
               "title": "Word"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -11066,15 +14582,38 @@
         "summary": "Generate Context",
         "description": "Generate a micro-scenario for a given word/example.",
         "operationId": "generate_context_api_voice_practice_context_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/ContextRequest"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -11097,12 +14636,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/context/{word}": {
@@ -11142,6 +14676,22 @@
                 }
               ],
               "title": "Context Type"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -11204,6 +14754,22 @@
               "type": "boolean",
               "default": true,
               "title": "Save"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -11273,6 +14839,22 @@
               ],
               "title": "Voice"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -11313,6 +14895,22 @@
             "schema": {
               "type": "integer",
               "title": "Context Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -11370,6 +14968,22 @@
               "type": "string",
               "title": "Word"
             }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -11417,6 +15031,22 @@
             "schema": {
               "type": "integer",
               "title": "Context Id"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -11539,6 +15169,22 @@
               "title": "Timestamp"
             },
             "description": "Audio timestamp in seconds (for podcast/audio sources)"
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -11584,6 +15230,22 @@
             "schema": {
               "type": "string",
               "title": "Word"
+            }
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
             }
           }
         ],
@@ -11642,6 +15304,22 @@
               "title": "Context Hash"
             },
             "description": "Context hash of the sentence"
+          },
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
           }
         ],
         "responses": {
@@ -11674,107 +15352,38 @@
         "summary": "Generate Image",
         "description": "Generate or retrieve cached image.",
         "operationId": "generate_image_api_generated_images_generate_post",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Lumora-Local-Profile-Id",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Lumora-Local-Profile-Id"
+            }
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/GenerateImageRequest"
               }
             }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
-      }
-    },
-    "/api/aui/debug/render": {
-      "post": {
-        "tags": [
-          "AUI Debug"
-        ],
-        "summary": "Debug Render Ui",
-        "description": "Simulate the Agent deciding to render a UI component.",
-        "operationId": "debug_render_ui_api_aui_debug_render_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DebugRenderRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AUIRenderPacket"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
-      }
-    },
-    "/api/aui/input": {
-      "post": {
-        "tags": [
-          "AUI Input"
-        ],
-        "summary": "Submit User Input to Agent",
-        "description": "Receives user interactions (clicks, form submits) and signals the waiting Agent.\nUsed for Human-in-the-Loop (HITL) flows where the agent pauses for user input.",
-        "operationId": "handle_aui_input_api_aui_input_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AUIUserInput"
-              }
-            }
-          },
-          "required": true
         },
         "responses": {
           "200": {
@@ -11874,108 +15483,6 @@
   },
   "components": {
     "schemas": {
-      "AUIComponent": {
-        "properties": {
-          "component": {
-            "type": "string",
-            "title": "Component"
-          },
-          "props": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Props"
-          }
-        },
-        "type": "object",
-        "required": [
-          "component"
-        ],
-        "title": "AUIComponent",
-        "description": "Base model for any UI component payload."
-      },
-      "AUIRenderPacket": {
-        "properties": {
-          "type": {
-            "type": "string",
-            "const": "aui_render",
-            "title": "Type",
-            "default": "aui_render"
-          },
-          "id": {
-            "type": "string",
-            "title": "Id"
-          },
-          "intention": {
-            "type": "string",
-            "title": "Intention"
-          },
-          "ui": {
-            "$ref": "#/components/schemas/AUIComponent"
-          },
-          "fallback_text": {
-            "type": "string",
-            "title": "Fallback Text"
-          },
-          "target_level": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Target Level"
-          }
-        },
-        "type": "object",
-        "required": [
-          "intention",
-          "ui",
-          "fallback_text"
-        ],
-        "title": "AUIRenderPacket",
-        "description": "The standard envelope for Agent-to-UI communication."
-      },
-      "AUIUserInput": {
-        "properties": {
-          "session_id": {
-            "type": "string",
-            "title": "Session Id",
-            "description": "Unique session identifier"
-          },
-          "action": {
-            "type": "string",
-            "title": "Action",
-            "description": "Action identifier (e.g., 'confirm', 'submit')"
-          },
-          "payload": {
-            "additionalProperties": true,
-            "type": "object",
-            "title": "Payload",
-            "description": "Additional data associated with the action"
-          },
-          "client_timestamp": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Client Timestamp",
-            "description": "Client-side timestamp"
-          }
-        },
-        "type": "object",
-        "required": [
-          "session_id",
-          "action"
-        ],
-        "title": "AUIUserInput",
-        "description": "Schema for user input sent from frontend to agent."
-      },
       "AbandonContentReviewRequest": {
         "properties": {
           "review_session_id": {
@@ -12889,7 +16396,8 @@
             "enum": [
               "epub",
               "comic",
-              "pdf"
+              "pdf",
+              "plain_text"
             ],
             "title": "Source Type"
           },
@@ -14491,7 +17999,8 @@
             "enum": [
               "epub",
               "comic",
-              "pdf"
+              "pdf",
+              "plain_text"
             ],
             "title": "Source Type"
           },
@@ -15278,29 +18787,90 @@
         ],
         "title": "CreateReviewResponse"
       },
-      "DebugRenderRequest": {
+      "DesktopLocalMutationRequest": {
         "properties": {
-          "intent": {
+          "client_mutation_id": {
             "type": "string",
-            "title": "Intent"
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Client Mutation Id"
           },
-          "data": {
+          "mutation_class": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Mutation Class"
+          },
+          "domain": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Domain"
+          },
+          "entity_type": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Entity Type"
+          },
+          "operation": {
+            "type": "string",
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Operation"
+          },
+          "entity_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 256
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entity Id"
+          },
+          "payload": {
             "additionalProperties": true,
             "type": "object",
-            "title": "Data"
+            "title": "Payload"
           },
-          "user_level": {
-            "type": "integer",
-            "title": "User Level",
-            "default": 1
+          "base_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version"
           }
         },
         "type": "object",
         "required": [
-          "intent",
-          "data"
+          "client_mutation_id",
+          "mutation_class",
+          "domain",
+          "entity_type",
+          "operation"
         ],
-        "title": "DebugRenderRequest"
+        "title": "DesktopLocalMutationRequest"
+      },
+      "DesktopLocalRuntimeResponse": {
+        "properties": {
+          "content_root": {
+            "type": "string",
+            "title": "Content Root"
+          }
+        },
+        "type": "object",
+        "required": [
+          "content_root"
+        ],
+        "title": "DesktopLocalRuntimeResponse"
       },
       "DetectCollocationsBatchRequest": {
         "properties": {
@@ -19104,6 +22674,56 @@
         "title": "PasswordChange",
         "description": "Change password while logged in."
       },
+      "PlainTextImportRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Text"
+          },
+          "fileName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 260
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          },
+          "mimeType": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mimetype"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "PlainTextImportRequest"
+      },
       "PodcastArtworkResource": {
         "properties": {
           "thumbnail_url": {
@@ -21233,6 +24853,30 @@
         ],
         "title": "ProfileResponse",
         "description": "User comprehension profile stats."
+      },
+      "ReadinessResponse": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "ready",
+            "title": "Status"
+          },
+          "timestamp": {
+            "type": "string",
+            "title": "Timestamp"
+          },
+          "db_connected": {
+            "type": "boolean",
+            "title": "Db Connected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "timestamp",
+          "db_connected"
+        ],
+        "title": "ReadinessResponse"
       },
       "RecordRequest": {
         "properties": {

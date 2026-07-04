@@ -333,6 +333,7 @@ async def import_plain_text_content(
 async def get_plain_text_bundle(
     db: AsyncSession,
     *,
+    user_id: str,
     source_id: str,
     include_sentences: bool = True,
 ) -> dict[str, Any]:
@@ -356,4 +357,7 @@ async def get_plain_text_bundle(
     if row is None:
         raise HTTPException(status_code=404, detail="Plain text content not found")
     item, unit = row
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    if detail.get("owner_user_id") != user_id:
+        raise HTTPException(status_code=404, detail="Plain text content not found")
     return _bundle_payload(item, unit, include_sentences=include_sentences)

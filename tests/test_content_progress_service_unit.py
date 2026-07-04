@@ -462,6 +462,35 @@ async def test_resolve_pdf_unit_metadata_reads_indexed_reading_unit(db_session):
 
 
 @pytest.mark.asyncio
+async def test_resolve_pdf_unit_metadata_rejects_inaccessible_remote_pdf(db_session):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="source:remote-reading",
+        content_source_type="reading",
+        item_id="remote-pdf-id",
+        item_title="Remote PDF",
+        unit_source_id="pdf:remote-pdf-id:0",
+        unit_source_type="pdf",
+        unit_index=0,
+        unit_title="Remote PDF",
+        progress_unit="page",
+        progress_total=24,
+        item_detail={"source_format": "pdf", "index_status": "indexed"},
+    )
+    await db_session.commit()
+
+    with pytest.raises(HTTPException) as exc:
+        await service.resolve_content_unit_progress_metadata(
+            db_session,
+            user_id="user-without-download",
+            source_type="pdf",
+            source_id="pdf:remote-pdf-id:0",
+        )
+
+    assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
 async def test_save_pdf_content_progress_rejects_sentence_anchor(monkeypatch):
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(

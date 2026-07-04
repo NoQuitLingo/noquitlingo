@@ -174,6 +174,109 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/desktop-local/runtime": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Desktop Local Runtime */
+        get: operations["get_desktop_local_runtime_api_desktop_local_runtime_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desktop-local/backup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Desktop Local Backup */
+        get: operations["get_desktop_local_backup_api_desktop_local_backup_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desktop-local/mutation-classes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Desktop Local Mutation Classes */
+        get: operations["get_desktop_local_mutation_classes_api_desktop_local_mutation_classes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desktop-local/mutations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Desktop Local Mutations */
+        get: operations["get_desktop_local_mutations_api_desktop_local_mutations_get"];
+        put?: never;
+        /** Create Desktop Local Mutation */
+        post: operations["create_desktop_local_mutation_api_desktop_local_mutations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/desktop-local/merge-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Desktop Local Merge Preview */
+        get: operations["get_desktop_local_merge_preview_api_desktop_local_merge_preview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/readyz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Readyz */
+        get: operations["get_readyz_readyz_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/performance": {
         parameters: {
             query?: never;
@@ -478,6 +581,23 @@ export interface paths {
         put?: never;
         /** Post Content Activity */
         post: operations["post_content_activity_api_content_activity_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/plain-text/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Plain Text */
+        post: operations["import_plain_text_api_content_plain_text_import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2123,6 +2243,23 @@ export interface paths {
         put?: never;
         /** Api Dict Context */
         post: operations["api_dict_context_api_dictionary_context_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/dictionary/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removed Api Dictionary Lookup Adapter */
+        post: operations["removed_api_dictionary_lookup_adapter_api_dictionary_lookup_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3884,47 +4021,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/aui/debug/render": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Debug Render Ui
-         * @description Simulate the Agent deciding to render a UI component.
-         */
-        post: operations["debug_render_ui_api_aui_debug_render_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/aui/input": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Submit User Input to Agent
-         * @description Receives user interactions (clicks, form submits) and signals the waiting Agent.
-         *     Used for Human-in-the-Loop (HITL) flows where the agent pauses for user input.
-         */
-        post: operations["handle_aui_input_api_aui_input_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/logs": {
         parameters: {
             query?: never;
@@ -3963,67 +4059,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /**
-         * AUIComponent
-         * @description Base model for any UI component payload.
-         */
-        AUIComponent: {
-            /** Component */
-            component: string;
-            /** Props */
-            props?: {
-                [key: string]: unknown;
-            };
-        };
-        /**
-         * AUIRenderPacket
-         * @description The standard envelope for Agent-to-UI communication.
-         */
-        AUIRenderPacket: {
-            /**
-             * Type
-             * @default aui_render
-             * @constant
-             */
-            type: "aui_render";
-            /** Id */
-            id?: string;
-            /** Intention */
-            intention: string;
-            ui: components["schemas"]["AUIComponent"];
-            /** Fallback Text */
-            fallback_text: string;
-            /** Target Level */
-            target_level?: number | null;
-        };
-        /**
-         * AUIUserInput
-         * @description Schema for user input sent from frontend to agent.
-         */
-        AUIUserInput: {
-            /**
-             * Session Id
-             * @description Unique session identifier
-             */
-            session_id: string;
-            /**
-             * Action
-             * @description Action identifier (e.g., 'confirm', 'submit')
-             */
-            action: string;
-            /**
-             * Payload
-             * @description Additional data associated with the action
-             */
-            payload?: {
-                [key: string]: unknown;
-            };
-            /**
-             * Client Timestamp
-             * @description Client-side timestamp
-             */
-            client_timestamp?: number | null;
-        };
         /** AbandonContentReviewRequest */
         AbandonContentReviewRequest: {
             /** Review Session Id */
@@ -4389,7 +4424,7 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "epub" | "comic" | "pdf";
+            source_type: "epub" | "comic" | "pdf" | "plain_text";
             /** Source Id */
             source_id: string;
             /**
@@ -4989,7 +5024,7 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "epub" | "comic" | "pdf";
+            source_type: "epub" | "comic" | "pdf" | "plain_text";
             /** Source Id */
             source_id: string;
             anchor: components["schemas"]["ContentAnchor"];
@@ -5319,19 +5354,31 @@ export interface components {
             /** Next Review At */
             next_review_at: string;
         };
-        /** DebugRenderRequest */
-        DebugRenderRequest: {
-            /** Intent */
-            intent: string;
-            /** Data */
-            data: {
+        /** DesktopLocalMutationRequest */
+        DesktopLocalMutationRequest: {
+            /** Client Mutation Id */
+            client_mutation_id: string;
+            /** Mutation Class */
+            mutation_class: string;
+            /** Domain */
+            domain: string;
+            /** Entity Type */
+            entity_type: string;
+            /** Operation */
+            operation: string;
+            /** Entity Id */
+            entity_id?: string | null;
+            /** Payload */
+            payload?: {
                 [key: string]: unknown;
             };
-            /**
-             * User Level
-             * @default 1
-             */
-            user_level: number;
+            /** Base Version */
+            base_version?: string | null;
+        };
+        /** DesktopLocalRuntimeResponse */
+        DesktopLocalRuntimeResponse: {
+            /** Content Root */
+            content_root: string;
         };
         /**
          * DetectCollocationsBatchRequest
@@ -6713,6 +6760,17 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** PlainTextImportRequest */
+        PlainTextImportRequest: {
+            /** Title */
+            title?: string | null;
+            /** Text */
+            text: string;
+            /** Filename */
+            fileName?: string | null;
+            /** Mimetype */
+            mimeType?: string | null;
+        };
         /** PodcastArtworkResource */
         PodcastArtworkResource: {
             /** Thumbnail Url */
@@ -7537,6 +7595,18 @@ export interface components {
             insights: string[];
             /** Recommendation */
             recommendation?: string | null;
+        };
+        /** ReadinessResponse */
+        ReadinessResponse: {
+            /**
+             * Status
+             * @constant
+             */
+            status: "ready";
+            /** Timestamp */
+            timestamp: string;
+            /** Db Connected */
+            db_connected: boolean;
         };
         /** RecordRequest */
         RecordRequest: {
@@ -8823,13 +8893,217 @@ export interface operations {
             };
         };
     };
+    get_desktop_local_runtime_api_desktop_local_runtime_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesktopLocalRuntimeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_desktop_local_backup_api_desktop_local_backup_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_desktop_local_mutation_classes_api_desktop_local_mutation_classes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+        };
+    };
+    get_desktop_local_mutations_api_desktop_local_mutations_get: {
+        parameters: {
+            query?: {
+                sync_state?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_desktop_local_mutation_api_desktop_local_mutations_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesktopLocalMutationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_desktop_local_merge_preview_api_desktop_local_merge_preview_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_readyz_readyz_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadinessResponse"];
+                };
+            };
+        };
+    };
     api_get_performance_api_performance_get: {
         parameters: {
             query?: {
                 days?: number;
                 granularity?: "day" | "week" | "month";
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -8863,7 +9137,9 @@ export interface operations {
                 /** @description User's IANA timezone (e.g., Asia/Shanghai, America/New_York) */
                 tz?: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -8912,7 +9188,9 @@ export interface operations {
     get_content_catalog_api_content_catalog__source_type__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 source_type: string;
             };
@@ -8949,7 +9227,9 @@ export interface operations {
                 limit?: number | null;
                 offset?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 source_type: string;
             };
@@ -8980,7 +9260,9 @@ export interface operations {
     get_content_units_api_content_units__source_type___item_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 source_type: string;
                 item_id: string;
@@ -9012,7 +9294,9 @@ export interface operations {
     get_content_units_with_status_api_content_units__source_type___item_id__with_status_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 source_type: string;
                 item_id: string;
@@ -9053,7 +9337,9 @@ export interface operations {
                 min_sequence?: number | null;
                 max_sequence?: number | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9087,9 +9373,11 @@ export interface operations {
                 is_head?: boolean;
                 token?: string | null;
                 access_token?: string | null;
+                local_profile_id?: string | null;
             };
             header?: {
                 Range?: string | null;
+                "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9125,9 +9413,11 @@ export interface operations {
                 path: string;
                 token?: string | null;
                 access_token?: string | null;
+                local_profile_id?: string | null;
             };
             header?: {
                 Range?: string | null;
+                "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path?: never;
             cookie?: {
@@ -9164,8 +9454,11 @@ export interface operations {
                 v?: string | null;
                 token?: string | null;
                 access_token?: string | null;
+                local_profile_id?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: {
                 refresh_token?: string | null;
@@ -9198,7 +9491,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9231,7 +9526,9 @@ export interface operations {
                 target_kind: string;
                 target_id: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9260,7 +9557,9 @@ export interface operations {
     scan_content_ocr_api_content_ocr_scan_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9296,7 +9595,9 @@ export interface operations {
                 source_id: string;
                 scope?: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9325,7 +9626,9 @@ export interface operations {
     start_content_ocr_job_api_content_ocr_jobs_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9361,7 +9664,9 @@ export interface operations {
                 source_type: string;
                 source_id: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9390,7 +9695,9 @@ export interface operations {
     put_content_progress_api_content_progress_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9423,7 +9730,9 @@ export interface operations {
     post_content_activity_api_content_activity_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9455,13 +9764,50 @@ export interface operations {
             };
         };
     };
+    import_plain_text_api_content_plain_text_import_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlainTextImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_content_annotations_api_content_annotations_get: {
         parameters: {
             query: {
                 source_type: string;
                 source_id: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9490,7 +9836,9 @@ export interface operations {
     post_content_annotation_api_content_annotations_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9523,7 +9871,9 @@ export interface operations {
     delete_content_annotation_api_content_annotations__annotation_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 annotation_id: number;
             };
@@ -9558,7 +9908,9 @@ export interface operations {
             query?: {
                 scope?: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9590,7 +9942,9 @@ export interface operations {
                 scope?: string;
                 wait?: boolean;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9621,7 +9975,9 @@ export interface operations {
             query?: {
                 track?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 source_type: string;
                 content_id: string;
@@ -9707,7 +10063,9 @@ export interface operations {
                 start?: number | null;
                 end?: number | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 code: string;
             };
@@ -9738,7 +10096,9 @@ export interface operations {
     api_reading_stats_api_reading_stats_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -9751,6 +10111,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -9811,7 +10180,9 @@ export interface operations {
     get_audiobook_progress_api_content_audiobook__book_id__progress_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 book_id: string;
             };
@@ -9842,7 +10213,9 @@ export interface operations {
     upsert_audiobook_progress_api_content_audiobook__book_id__progress_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 book_id: string;
             };
@@ -10007,7 +10380,9 @@ export interface operations {
             query?: {
                 track?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 book_id: string;
             };
@@ -10205,7 +10580,9 @@ export interface operations {
                 limit?: number;
                 country?: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10254,7 +10631,9 @@ export interface operations {
     preview_podcast_api_podcast_preview_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10290,7 +10669,9 @@ export interface operations {
                 category?: string | null;
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10319,7 +10700,9 @@ export interface operations {
     subscribe_to_podcast_api_podcast_subscribe_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10357,7 +10740,9 @@ export interface operations {
                 q?: string | null;
                 progress_filter?: "all" | "unfinished" | "finished";
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 feed_id: number;
             };
@@ -10388,7 +10773,9 @@ export interface operations {
     unsubscribe_from_podcast_api_podcast_feed__feed_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 feed_id: number;
             };
@@ -10419,7 +10806,9 @@ export interface operations {
     get_subscriptions_api_podcast_feeds_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10434,12 +10823,23 @@ export interface operations {
                     "application/json": components["schemas"]["FeedResponse"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_episodes_batch_api_podcast_episodes_batch_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10472,7 +10872,9 @@ export interface operations {
     refresh_feed_api_podcast_feed__feed_id__refresh_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 feed_id: number;
             };
@@ -10503,7 +10905,9 @@ export interface operations {
     check_episode_sizes_api_podcast_episodes_check_size_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10536,7 +10940,9 @@ export interface operations {
     import_opml_api_podcast_opml_import_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10569,7 +10975,9 @@ export interface operations {
     import_opml_streaming_api_podcast_opml_import_stream_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10602,7 +11010,9 @@ export interface operations {
     export_opml_api_podcast_opml_export_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10617,6 +11027,15 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_recently_played_api_podcast_recently_played_get: {
@@ -10624,7 +11043,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10653,7 +11074,9 @@ export interface operations {
     cleanup_unsubscribed_progress_api_podcast_progress_cleanup_unsubscribed_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10668,6 +11091,15 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_favorites_api_podcast_favorites_get: {
@@ -10676,7 +11108,9 @@ export interface operations {
                 limit?: number;
                 offset?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10705,7 +11139,9 @@ export interface operations {
     get_favorite_ids_api_podcast_favorites_ids_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10720,12 +11156,23 @@ export interface operations {
                     "application/json": components["schemas"]["FavoriteEpisodeIdsResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     add_episode_favorite_api_podcast_episode__episode_id__favorite_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -10756,7 +11203,9 @@ export interface operations {
     remove_episode_favorite_api_podcast_episode__episode_id__favorite_delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -10787,7 +11236,9 @@ export interface operations {
     list_podcast_playlists_api_podcast_playlists_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10802,12 +11253,23 @@ export interface operations {
                     "application/json": components["schemas"]["PodcastPlaylistResponse"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_podcast_playlist_api_podcast_playlists_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10840,7 +11302,9 @@ export interface operations {
     import_podcast_playlists_api_podcast_playlists_import_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -10873,7 +11337,9 @@ export interface operations {
     get_podcast_playlist_api_podcast_playlists__playlist_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 playlist_id: string;
             };
@@ -10904,7 +11370,9 @@ export interface operations {
     delete_podcast_playlist_api_podcast_playlists__playlist_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 playlist_id: string;
             };
@@ -10935,7 +11403,9 @@ export interface operations {
     rename_podcast_playlist_api_podcast_playlists__playlist_id__patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 playlist_id: string;
             };
@@ -10970,7 +11440,9 @@ export interface operations {
     add_episode_to_podcast_playlist_api_podcast_playlists__playlist_id__episodes__episode_id__post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 playlist_id: string;
                 episode_id: number;
@@ -11002,7 +11474,9 @@ export interface operations {
     remove_episode_from_podcast_playlist_api_podcast_playlists__playlist_id__episodes__episode_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 playlist_id: string;
                 episode_id: number;
@@ -11034,7 +11508,9 @@ export interface operations {
     move_episode_in_podcast_playlist_api_podcast_playlists__playlist_id__episodes__episode_id__move_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 playlist_id: string;
                 episode_id: number;
@@ -11070,7 +11546,9 @@ export interface operations {
     start_session_v2_api_podcast_session_start_v2_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11103,7 +11581,9 @@ export interface operations {
     update_current_list_context_api_podcast_current_list_context_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11138,7 +11618,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11169,7 +11651,9 @@ export interface operations {
             query?: {
                 finished_episode_id?: number | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11198,7 +11682,9 @@ export interface operations {
     ingest_session_v2_api_podcast_session_ingest_v2_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11231,7 +11717,9 @@ export interface operations {
     end_session_v2_api_podcast_session_end_v2_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11264,7 +11752,9 @@ export interface operations {
     get_episode_position_api_podcast_episode__episode_id__position_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11295,7 +11785,9 @@ export interface operations {
     sync_completion_position_api_podcast_episode__episode_id__position_completion_sync_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11330,7 +11822,9 @@ export interface operations {
     repair_position_api_podcast_episode__episode_id__position_progress_repair_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11365,7 +11859,9 @@ export interface operations {
     record_native_listening_catchup_api_podcast_episode__episode_id__listening_native_catchup_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11400,7 +11896,9 @@ export interface operations {
     sync_position_api_podcast_episode__episode_id__position_sync_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11435,7 +11933,9 @@ export interface operations {
     list_devices_api_podcast_devices_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11450,12 +11950,23 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     resolve_position_api_podcast_episode__episode_id__position_resolve_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11492,9 +12003,12 @@ export interface operations {
             query?: {
                 token?: string | null;
                 access_token?: string | null;
+                local_profile_id?: string | null;
                 media_token?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11529,9 +12043,12 @@ export interface operations {
             query?: {
                 token?: string | null;
                 access_token?: string | null;
+                local_profile_id?: string | null;
                 media_token?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11566,8 +12083,11 @@ export interface operations {
             query?: {
                 token?: string | null;
                 access_token?: string | null;
+                local_profile_id?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11602,8 +12122,11 @@ export interface operations {
             query?: {
                 token?: string | null;
                 access_token?: string | null;
+                local_profile_id?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: {
                 refresh_token?: string | null;
@@ -11638,7 +12161,9 @@ export interface operations {
     start_transcription_job_api_podcast_episode__episode_id__transcription_job_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11673,7 +12198,9 @@ export interface operations {
     start_mobile_transcription_job_api_podcast_episode__episode_id__mobile_transcription_job_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11739,7 +12266,9 @@ export interface operations {
     save_transcription_result_api_podcast_episode__episode_id__transcription_result_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -11799,7 +12328,9 @@ export interface operations {
                 collection?: string | null;
                 preview_limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11833,7 +12364,9 @@ export interface operations {
                 items_limit?: number | null;
                 items_offset?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -11862,7 +12395,9 @@ export interface operations {
     get_item_modes_api_shelf_items__item_db_id__modes_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 item_db_id: number;
             };
@@ -11893,7 +12428,9 @@ export interface operations {
     prepare_mode_api_shelf_items__item_db_id__prepare_mode_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 item_db_id: number;
             };
@@ -11928,7 +12465,9 @@ export interface operations {
     open_item_api_shelf_items__item_db_id__open_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 item_db_id: number;
             };
@@ -11965,7 +12504,9 @@ export interface operations {
             query?: {
                 mode?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 item_db_id: number;
             };
@@ -11996,7 +12537,9 @@ export interface operations {
     list_downloads_api_downloads_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12011,12 +12554,23 @@ export interface operations {
                     "application/json": components["schemas"]["DownloadListResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_download_api_downloads__download_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 download_id: number;
             };
@@ -12049,7 +12603,9 @@ export interface operations {
     delete_download_api_downloads__download_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 download_id: number;
             };
@@ -12084,7 +12640,9 @@ export interface operations {
             query?: {
                 strict?: boolean;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 download_id: number;
             };
@@ -12221,7 +12779,9 @@ export interface operations {
     batch_events_api_analytics_events_batch_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12261,7 +12821,9 @@ export interface operations {
                 start_at?: string | null;
                 end_at?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12292,7 +12854,9 @@ export interface operations {
             query?: {
                 days?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12323,7 +12887,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12352,7 +12918,9 @@ export interface operations {
     enqueue_podcast_content_review_item_api_content_review_podcast__episode_id__enqueue_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 episode_id: number;
             };
@@ -12389,7 +12957,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12418,7 +12988,9 @@ export interface operations {
     start_content_review_session_api_content_review_items__item_id__sessions_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 item_id: number;
             };
@@ -12449,7 +13021,9 @@ export interface operations {
     update_content_review_session_progress_api_content_review_items__item_id__sessions__session_id__progress_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 item_id: number;
                 session_id: number;
@@ -12485,7 +13059,9 @@ export interface operations {
     get_content_review_item_api_content_review_items__item_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 item_id: number;
             };
@@ -12516,7 +13092,9 @@ export interface operations {
     get_content_review_signals_api_content_review_items__item_id__signals_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 item_id: number;
             };
@@ -12547,7 +13125,9 @@ export interface operations {
     complete_content_review_item_api_content_review_items__item_id__complete_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 item_id: number;
             };
@@ -12582,7 +13162,9 @@ export interface operations {
     abandon_content_review_item_api_content_review_items__item_id__abandon_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 item_id: number;
             };
@@ -12679,7 +13261,9 @@ export interface operations {
     api_dict_context_api_dictionary_context_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -12705,6 +13289,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    removed_api_dictionary_lookup_adapter_api_dictionary_lookup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
         };
@@ -13095,7 +13699,9 @@ export interface operations {
             query?: {
                 timezone?: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13124,7 +13730,9 @@ export interface operations {
     recommend_session_api_practice_sessions_recommend_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13162,7 +13770,9 @@ export interface operations {
                 q?: string | null;
                 filter?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13191,7 +13801,9 @@ export interface operations {
     get_day_api_practice_days__day_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 day_id: number;
             };
@@ -13222,7 +13834,9 @@ export interface operations {
     get_session_api_practice_sessions__session_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 session_id: number;
             };
@@ -13253,7 +13867,9 @@ export interface operations {
     get_session_context_api_practice_sessions__session_id__context_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 session_id: number;
             };
@@ -13284,7 +13900,9 @@ export interface operations {
     create_conversation_turn_api_practice_sessions__session_id__turns_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 session_id: number;
             };
@@ -13319,7 +13937,9 @@ export interface operations {
     append_step_api_practice_sessions__session_id__steps_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 session_id: number;
             };
@@ -13354,7 +13974,9 @@ export interface operations {
     create_ai_feedback_api_practice_sessions__session_id__ai_feedback_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 session_id: number;
             };
@@ -13389,7 +14011,9 @@ export interface operations {
     complete_session_api_practice_sessions__session_id__complete_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 session_id: number;
             };
@@ -13424,7 +14048,9 @@ export interface operations {
     save_user_feedback_api_practice_sessions__session_id__user_feedback_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 session_id: number;
             };
@@ -13459,7 +14085,9 @@ export interface operations {
     continue_session_api_practice_sessions__session_id__continue_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 session_id: number;
             };
@@ -13496,7 +14124,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13525,7 +14155,9 @@ export interface operations {
     get_settings_api_practice_settings_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13540,12 +14172,23 @@ export interface operations {
                     "application/json": components["schemas"]["PracticeSettingsRead"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     update_settings_api_practice_settings_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13578,7 +14221,9 @@ export interface operations {
     get_last_session_api_sentence_study_last_session_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13593,12 +14238,23 @@ export interface operations {
                     "application/json": components["schemas"]["LastSessionResponse"] | null;
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_study_progress_api_sentence_study__source_id__progress_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 source_id: string;
             };
@@ -13631,7 +14287,9 @@ export interface operations {
             query?: {
                 total_sentences?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 source_id: string;
             };
@@ -13662,7 +14320,9 @@ export interface operations {
     record_learning_api_sentence_study_record_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13695,7 +14355,9 @@ export interface operations {
     simplify_sentence_api_sentence_study_simplify_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13728,7 +14390,9 @@ export interface operations {
     generate_overview_api_sentence_study_overview_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13761,7 +14425,9 @@ export interface operations {
     explain_word_in_context_api_sentence_study_explain_word_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13794,7 +14460,9 @@ export interface operations {
     explain_word_sync_api_sentence_study_explain_word_sync_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13827,7 +14495,9 @@ export interface operations {
     detect_collocations_api_sentence_study_detect_collocations_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13860,7 +14530,9 @@ export interface operations {
     prefetch_collocations_api_sentence_study_prefetch_collocations_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13893,7 +14565,9 @@ export interface operations {
     detect_collocations_batch_api_sentence_study_detect_collocations_batch_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13926,7 +14600,9 @@ export interface operations {
     get_review_queue_api_sentence_study_queue_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13941,12 +14617,23 @@ export interface operations {
                     "application/json": components["schemas"]["app__models__learning__sentence_study_schemas__ReviewQueueItem"][];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     complete_review_api_sentence_study_review_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13979,7 +14666,9 @@ export interface operations {
     get_user_profile_api_sentence_study_profile_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -13994,12 +14683,23 @@ export interface operations {
                     "application/json": components["schemas"]["ProfileResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     update_word_proficiency_api_proficiency_word_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14032,7 +14732,9 @@ export interface operations {
     sweep_words_api_proficiency_sweep_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14067,7 +14769,9 @@ export interface operations {
             query?: {
                 days?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14098,7 +14802,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14127,7 +14833,9 @@ export interface operations {
     get_review_context_api_review_context__item_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 item_id: number;
             };
@@ -14160,7 +14868,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14191,7 +14901,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14220,7 +14932,9 @@ export interface operations {
     undo_last_review_api_review_undo_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14235,12 +14949,23 @@ export interface operations {
                     "application/json": components["schemas"]["app__models__learning__review_schemas__ReviewQueueItem"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     complete_review_api_review_complete_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14273,7 +14998,9 @@ export interface operations {
     create_review_item_api_review_create_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14306,7 +15033,9 @@ export interface operations {
     get_memory_curve_api_review_memory_curve_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14321,12 +15050,23 @@ export interface operations {
                     "application/json": components["schemas"]["MemoryCurveResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_review_stats_api_review_stats_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14341,12 +15081,23 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     log_vocabulary_lookup_api_vocabulary_log_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14379,7 +15130,9 @@ export interface operations {
     delete_lookup_log_api_vocabulary_logs__log_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 log_id: number;
             };
@@ -14414,7 +15167,9 @@ export interface operations {
                 limit?: number;
                 offset?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14446,7 +15201,9 @@ export interface operations {
                 word: string;
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14482,7 +15239,9 @@ export interface operations {
                 source_id?: string | null;
                 scope?: "all" | "current_book";
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14511,7 +15270,9 @@ export interface operations {
     get_difficult_words_api_vocabulary_difficult_words_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14526,6 +15287,15 @@ export interface operations {
                     "application/json": components["schemas"]["DifficultWordsResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     get_unfamiliar_items_api_vocabulary_unfamiliar_items_get: {
@@ -14537,7 +15307,9 @@ export interface operations {
                 sort?: "recent" | "count" | "difficulty";
                 q?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14634,7 +15406,9 @@ export interface operations {
     list_wordbooks_api_settings_wordbooks_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14649,12 +15423,23 @@ export interface operations {
                     "application/json": components["schemas"]["WordbookListResponse"];
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     create_wordbook_api_settings_wordbooks_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14687,7 +15472,9 @@ export interface operations {
     import_wordbook_file_api_settings_wordbooks__book_id__import_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 book_id: number;
             };
@@ -14722,7 +15509,9 @@ export interface operations {
     set_active_wordbooks_api_settings_wordbooks_active_patch: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14755,7 +15544,9 @@ export interface operations {
     delete_wordbook_api_settings_wordbooks__book_id__delete: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 book_id: number;
             };
@@ -14786,7 +15577,9 @@ export interface operations {
     get_active_wordbook_words_api_settings_wordbooks_active_words_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14799,6 +15592,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WordbookActiveWordsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -14839,7 +15641,9 @@ export interface operations {
     get_config_api_voice_lab_config_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14854,12 +15658,23 @@ export interface operations {
                     "application/json": unknown;
                 };
             };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
     };
     tts_endpoint_api_voice_lab_tts_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14892,7 +15707,9 @@ export interface operations {
     stt_endpoint_api_voice_lab_stt_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14925,7 +15742,9 @@ export interface operations {
     assess_endpoint_api_voice_lab_assess_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14958,7 +15777,9 @@ export interface operations {
     llm_endpoint_api_voice_lab_llm_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -14991,7 +15812,9 @@ export interface operations {
     start_voice_session_api_voice_session_start_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15024,7 +15847,9 @@ export interface operations {
     update_voice_session_api_voice_session_heartbeat_put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15057,7 +15882,9 @@ export interface operations {
     end_voice_session_api_voice_session_end_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15095,7 +15922,9 @@ export interface operations {
                 /** @description Optional voice name */
                 voice?: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15124,7 +15953,9 @@ export interface operations {
     interact_api_voice_practice_interact_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15167,7 +15998,9 @@ export interface operations {
                 article_idx?: number | null;
                 sentence_idx?: number | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15198,7 +16031,9 @@ export interface operations {
             query?: {
                 limit?: number;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15229,7 +16064,9 @@ export interface operations {
             query: {
                 word: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15258,7 +16095,9 @@ export interface operations {
     generate_context_api_voice_practice_context_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15293,7 +16132,9 @@ export interface operations {
             query?: {
                 context_type?: components["schemas"]["ContextType"] | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 word: string;
             };
@@ -15326,7 +16167,9 @@ export interface operations {
             query?: {
                 save?: boolean;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 word: string;
             };
@@ -15359,7 +16202,9 @@ export interface operations {
             query?: {
                 voice?: string | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 context_id: number;
             };
@@ -15388,7 +16233,9 @@ export interface operations {
     update_learning_status_api_context__context_id__learn_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 context_id: number;
             };
@@ -15423,7 +16270,9 @@ export interface operations {
     get_word_progress_api_context__word__progress_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 word: string;
             };
@@ -15454,7 +16303,9 @@ export interface operations {
     get_context_by_id_api_context_id__context_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 context_id: number;
             };
@@ -15495,7 +16346,9 @@ export interface operations {
                 /** @description Audio timestamp in seconds (for podcast/audio sources) */
                 timestamp?: number | null;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15526,7 +16379,9 @@ export interface operations {
             query: {
                 word: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
@@ -15558,7 +16413,9 @@ export interface operations {
                 /** @description Context hash of the sentence */
                 context_hash: string;
             };
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 word: string;
             };
@@ -15589,79 +16446,15 @@ export interface operations {
     generate_image_api_generated_images_generate_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
                 "application/json": components["schemas"]["GenerateImageRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    debug_render_ui_api_aui_debug_render_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["DebugRenderRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AUIRenderPacket"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    handle_aui_input_api_aui_input_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AUIUserInput"];
             };
         };
         responses: {

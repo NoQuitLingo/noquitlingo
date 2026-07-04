@@ -317,11 +317,6 @@ async def get_content_bundle(
             item_id=parsed.item_id,
             provider=provider,
         )
-        if resolved is None:
-            resolved = await run_in_threadpool(
-                provider.resolve_item_reference,
-                parsed.item_id,
-            )
         if not resolved:
             raise HTTPException(
                 status_code=404, detail="Comic not found or not accessible"
@@ -346,11 +341,6 @@ async def get_content_bundle(
             user_id=user_id,
             item_reference=parsed.item_id,
         )
-        if resolved is None:
-            resolved = await run_in_threadpool(
-                provider.resolve_item_reference,
-                parsed.item_id,
-            )
         if not resolved:
             raise HTTPException(status_code=404, detail="PDF not found or not accessible")
         provider_item_id = _pdf_provider_item_id(parsed.item_id, resolved)
@@ -372,6 +362,7 @@ async def get_content_bundle(
     if parsed.source_type == SourceType.PLAIN_TEXT.value:
         return await get_plain_text_bundle(
             db,
+            user_id=user_id,
             source_id=source_id,
             include_sentences=include_sentences,
         )
@@ -428,11 +419,6 @@ async def get_content_asset(
             item_id=parsed.item_id,
             provider=provider,
         )
-        if resolved is None:
-            resolved = await run_in_threadpool(
-                provider.resolve_item_reference,
-                parsed.item_id,
-            )
         if not resolved:
             raise HTTPException(
                 status_code=404, detail="Comic not found or not accessible"
@@ -476,11 +462,6 @@ async def get_content_asset(
             user_id=user_id,
             item_reference=parsed.item_id,
         )
-        if resolved is None:
-            resolved = await run_in_threadpool(
-                provider.resolve_item_reference,
-                parsed.item_id,
-            )
         if not resolved:
             raise HTTPException(status_code=404, detail="PDF not found or not accessible")
         provider_item_id = _pdf_provider_item_id(parsed.item_id, resolved)

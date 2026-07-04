@@ -35,7 +35,7 @@ def create_podcast_playback_token(
     return token, expire
 
 
-def verify_podcast_playback_token(token: str, *, episode_id: int) -> Optional[int]:
+def verify_podcast_playback_token(token: str, *, episode_id: int) -> Optional[str]:
     if not token:
         return None
     try:
@@ -48,7 +48,10 @@ def verify_podcast_playback_token(token: str, *, episode_id: int) -> Optional[in
             return None
         if int(payload.get("episode_id")) != int(episode_id):
             return None
-        return int(payload.get("sub"))
+        subject = payload.get("sub")
+        if not isinstance(subject, str) or not subject.strip():
+            return None
+        return subject.strip()
     except (TypeError, ValueError, KeyError, jwt.InvalidTokenError) as exc:
         logger.debug("Podcast playback token verification failed: %s", exc)
         return None

@@ -61,6 +61,46 @@ async def test_imported_plain_text_uses_indexed_content_contract(db_session):
 
 
 @pytest.mark.asyncio
+async def test_imported_plain_text_is_scoped_to_owner(db_session):
+    result = await import_plain_text_content(
+        db_session,
+        user_id="owner-user",
+        title="Private Notes",
+        text="Only the owner can read this.",
+    )
+    item_id = result["item"]["id"]
+    source_id = result["unit"]["source_id"]
+
+    owner_catalog = await content_index_query_service.list_indexed_plain_text_catalog(
+        db_session,
+        user_id="owner-user",
+    )
+    other_catalog = await content_index_query_service.list_indexed_plain_text_catalog(
+        db_session,
+        user_id="other-user",
+    )
+
+    assert [item["id"] for item in owner_catalog] == [item_id]
+    assert other_catalog == []
+
+    with pytest.raises(Exception):
+        await content_index_query_service.list_indexed_units(
+            db_session,
+            user_id="other-user",
+            source_type="plain_text",
+            item_id=item_id,
+        )
+
+    with pytest.raises(Exception):
+        await content_bundle.get_content_bundle(
+            source_id,
+            include_sentences=True,
+            user_id="other-user",
+            db=db_session,
+        )
+
+
+@pytest.mark.asyncio
 async def test_plain_text_open_and_progress_are_backend_owned(db_session):
     result = await import_plain_text_content(
         db_session,

@@ -119,6 +119,20 @@ describe("resolveBackendResourceUrl", () => {
     );
   });
 
+  it("appends local profile fallback to podcast download URLs when requested", () => {
+    rememberDesktopLocalProfileForResourceUrls({
+      localProfileId: "local-profile-1",
+    });
+
+    const url = resolveBackendResourceUrl("/api/podcast/episode/42/download", {
+      accessTokenFallback: "always",
+    });
+
+    expect(url).toBe(
+      "https://api.example.com/api/podcast/episode/42/download?local_profile_id=local-profile-1",
+    );
+  });
+
   it("preserves existing asset token query parameters", () => {
     localStorage.setItem("access_token", "new-token");
 

@@ -40,6 +40,11 @@ def _detail(item: SourceItem) -> dict[str, Any]:
     return dict(item.detail_json) if isinstance(item.detail_json, dict) else {}
 
 
+def _owner_matches(detail: dict[str, Any], user_id: str) -> bool:
+    owner_user_id = detail.get("owner_user_id")
+    return isinstance(owner_user_id, str) and owner_user_id == user_id
+
+
 def _filename(item: SourceItem) -> str:
     detail = _detail(item)
     for key in ("epub_filename", "filename"):
@@ -180,7 +185,6 @@ def _plain_text_item_matches(item: SourceItem, item_reference: str) -> bool:
 async def _indexed_plain_text_items(
     db: AsyncSession, user_id: str
 ) -> list[tuple[SourceItem, ContentSource]]:
-    _ = user_id
     result = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -194,7 +198,10 @@ async def _indexed_plain_text_items(
     items: list[tuple[SourceItem, ContentSource]] = []
     for item, source in result.all():
         detail = _detail(item)
-        if str(detail.get("source_format") or "").lower() == PLAIN_TEXT_SOURCE_FORMAT:
+        if (
+            str(detail.get("source_format") or "").lower() == PLAIN_TEXT_SOURCE_FORMAT
+            and _owner_matches(detail, user_id)
+        ):
             items.append((item, source))
     return items
 

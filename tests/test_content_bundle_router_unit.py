@@ -1,5 +1,4 @@
 import asyncio
-import threading
 from types import SimpleNamespace
 from typing import Any, cast
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
@@ -442,45 +441,23 @@ async def test_get_content_asset_validates_and_dispatches(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_get_content_bundle_supports_comic(monkeypatch):
-    async def _fake_get_content(source_type, **params):
-        assert source_type.value == "comic"
-        assert params == {
-            "filename": "comic.cbz",
-            "unit_index": 0,
-            "item_id": "comic-id",
-        }
-        return ContentBundle(
-            id="comic:comic-id:0",
-            source_type=source_type,
-            title="Comic",
-            blocks=[],
-            metadata={
-                "content_profile": "image_pages",
-                "progress_unit": "page",
-                "cover_asset_path": "pages/0",
-                "comic_metadata": {"title": "Comic"},
-                "page_refs": [{"asset_path": "pages/0", "width": 320}],
-            },
-        )
+async def test_get_content_bundle_rejects_unindexed_comic_without_provider_scan(
+    monkeypatch,
+):
+    async def _fake_get_content(*_args, **_kwargs):
+        raise AssertionError("unindexed comic bundle must not load provider content")
 
     class _Provider:
         def resolve_item_reference(self, item_reference):
-            return "comic.cbz" if item_reference == "comic-id" else None
+            raise AssertionError("unindexed comic bundle must not scan provider catalog")
 
     monkeypatch.setattr(router, "ComicProvider", _Provider)
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
 
-    result = await router.get_content_bundle(
-        "comic:comic-id:0", user_id="u1", db=object()
-    )
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_bundle("comic:comic-id:0", user_id="u1", db=object())
 
-    assert result["id"] == "comic:comic-id:0"
-    assert result["source_type"] == "comic"
-    assert result["metadata"]["progress_unit"] == "page"
-    assert result["metadata"]["cover_asset_path"] == "pages/0"
-    assert result["metadata"]["comic_metadata"]["title"] == "Comic"
-    assert result["metadata"]["page_refs"][0]["width"] == 320
+    assert exc.value.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -575,55 +552,43 @@ async def test_get_content_bundle_supports_indexed_pdf(db_session, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_get_content_bundle_runs_comic_provider_fallback_off_event_loop(
+async def test_get_content_bundle_rejects_unindexed_pdf_without_provider_scan(
     monkeypatch,
 ):
-    event_loop_thread_id = threading.get_ident()
-    provider_thread_ids: list[int] = []
-
-    async def _fake_get_content(source_type, **params):
-        assert source_type.value == "comic"
-        assert params == {
-            "filename": "comic.cbz",
-            "unit_index": 0,
-            "item_id": "comic-id",
-        }
-        return ContentBundle(
-            id="comic:comic-id:0",
-            source_type=source_type,
-            title="Comic",
-            blocks=[],
-            metadata={"content_profile": "image_pages", "progress_unit": "page"},
-        )
+    async def _fake_get_content(*_args, **_kwargs):
+        raise AssertionError("unindexed PDF bundle must not load provider content")
 
     class _Provider:
         def resolve_item_reference(self, item_reference):
-            provider_thread_ids.append(threading.get_ident())
-            return "comic.cbz" if item_reference == "comic-id" else None
+            raise AssertionError("unindexed PDF bundle must not scan provider catalog")
 
-    monkeypatch.setattr(router, "ComicProvider", _Provider)
+    async def _resolve_indexed_pdf_filename(*_args, **_kwargs):
+        return None
+
+    monkeypatch.setattr(router, "PdfProvider", _Provider)
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
-
-    result = await router.get_content_bundle(
-        "comic:comic-id:0", user_id="u1", db=object()
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_pdf_filename",
+        _resolve_indexed_pdf_filename,
     )
 
-    assert result["id"] == "comic:comic-id:0"
-    assert provider_thread_ids
-    assert all(thread_id != event_loop_thread_id for thread_id in provider_thread_ids)
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_bundle("pdf:pdf-id:0", user_id="u1", db=object())
+
+    assert exc.value.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_get_content_asset_supports_comic(monkeypatch):
+async def test_get_content_asset_rejects_unindexed_comic_without_provider_scan(
+    monkeypatch,
+):
     class _Provider:
         def resolve_item_reference(self, item_reference):
-            return "comic.cbz" if item_reference == "comic-id" else None
+            raise AssertionError("unindexed comic asset must not scan provider catalog")
 
         def get_image(self, filename, image_path, *, item_id=None):
-            assert filename == "comic.cbz"
-            assert image_path == "pages/0"
-            assert item_id == "comic-id"
-            return b"page", "image/jpeg"
+            raise AssertionError("unindexed comic asset must not load provider content")
 
     monkeypatch.setattr(router, "ComicProvider", _Provider)
     monkeypatch.setattr(
@@ -633,12 +598,12 @@ async def test_get_content_asset_supports_comic(monkeypatch):
         raising=False,
     )
 
-    response = await router.get_content_asset(
-        "comic:comic-id:0", "pages/0", user_id="u1", db=object()
-    )
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_asset(
+            "comic:comic-id:0", "pages/0", user_id="u1", db=object()
+        )
 
-    assert response.body == b"page"
-    assert response.media_type == "image/jpeg"
+    assert exc.value.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -845,20 +810,15 @@ async def test_get_content_asset_rejects_pdf_non_page_asset(db_session, monkeypa
 
 
 @pytest.mark.asyncio
-async def test_get_content_asset_runs_comic_provider_work_off_event_loop(monkeypatch):
-    event_loop_thread_id = threading.get_ident()
-    provider_thread_ids: list[int] = []
-
+async def test_get_content_asset_rejects_unindexed_comic_cover_without_provider_scan(
+    monkeypatch,
+):
     class _Provider:
         def resolve_item_reference(self, item_reference):
-            provider_thread_ids.append(threading.get_ident())
-            return "comic.cbz" if item_reference == "comic-id" else None
+            raise AssertionError("unindexed comic cover must not scan provider catalog")
 
         def get_cover_thumbnail(self, filename, *, item_id=None):
-            provider_thread_ids.append(threading.get_ident())
-            assert filename == "comic.cbz"
-            assert item_id == "comic-id"
-            return b"thumb", "image/webp"
+            raise AssertionError("unindexed comic cover must not load provider content")
 
     monkeypatch.setattr(router, "ComicProvider", _Provider)
     monkeypatch.setattr(
@@ -868,13 +828,12 @@ async def test_get_content_asset_runs_comic_provider_work_off_event_loop(monkeyp
         raising=False,
     )
 
-    response = await router.get_content_asset(
-        "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
-    )
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_asset(
+            "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
+        )
 
-    assert response.body == b"thumb"
-    assert provider_thread_ids
-    assert all(thread_id != event_loop_thread_id for thread_id in provider_thread_ids)
+    assert exc.value.status_code == 404
 
 
 def test_get_content_asset_route_serves_exact_epub_asset_path(monkeypatch):
@@ -1511,19 +1470,17 @@ async def test_get_content_asset_serves_local_book_cover(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_get_content_asset_serves_comic_cover_thumb(monkeypatch):
+async def test_get_content_asset_rejects_unindexed_comic_cover_thumb(monkeypatch):
     class _Provider:
         def resolve_item_reference(self, item_reference):
-            return "comic.cbz" if item_reference == "comic-id" else None
+            raise AssertionError("unindexed comic cover must not scan provider catalog")
 
         def get_image(self, _filename, _image_path, *, item_id=None):
             _ = item_id
             raise AssertionError("cover-thumb must be served from the thumbnail cache")
 
         def get_cover_thumbnail(self, filename, *, item_id=None):
-            assert filename == "comic.cbz"
-            assert item_id == "comic-id"
-            return b"thumb", "image/webp"
+            raise AssertionError("unindexed comic cover must not load provider content")
 
     monkeypatch.setattr(router, "ComicProvider", _Provider)
     monkeypatch.setattr(
@@ -1533,15 +1490,12 @@ async def test_get_content_asset_serves_comic_cover_thumb(monkeypatch):
         raising=False,
     )
 
-    response = await router.get_content_asset(
-        "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
-    )
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_asset(
+            "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
+        )
 
-    assert response.body == b"thumb"
-    assert response.media_type == "image/webp"
-    assert response.headers["cache-control"] == (
-        "private, max-age=31536000, immutable"
-    )
+    assert exc.value.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -1576,17 +1530,15 @@ async def test_get_content_asset_serves_indexed_comic_cover_thumb_without_provid
 
 
 @pytest.mark.asyncio
-async def test_get_content_asset_falls_back_for_missing_indexed_comic_cover_thumb(
+async def test_get_content_asset_does_not_fallback_for_missing_indexed_comic_cover_thumb(
     monkeypatch,
 ):
     class _Provider:
         def resolve_item_reference(self, item_reference):
-            return "comic.cbz" if item_reference == "comic-id" else None
+            raise AssertionError("unindexed comic cover must not scan provider catalog")
 
         def get_cover_thumbnail(self, filename, *, item_id=None):
-            assert filename == "comic.cbz"
-            assert item_id == "comic-id"
-            return b"fallback-thumb", "image/webp"
+            raise AssertionError("unindexed comic cover must not load provider content")
 
     monkeypatch.setattr(
         router,
@@ -1596,12 +1548,12 @@ async def test_get_content_asset_falls_back_for_missing_indexed_comic_cover_thum
     )
     monkeypatch.setattr(router, "ComicProvider", _Provider)
 
-    response = await router.get_content_asset(
-        "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
-    )
+    with pytest.raises(HTTPException) as exc:
+        await router.get_content_asset(
+            "comic:comic-id:0", "cover-thumb", user_id="u1", db=object()
+        )
 
-    assert response.body == b"fallback-thumb"
-    assert response.media_type == "image/webp"
+    assert exc.value.status_code == 404
 
 
 @pytest.mark.asyncio

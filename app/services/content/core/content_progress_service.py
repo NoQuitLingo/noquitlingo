@@ -146,6 +146,11 @@ def _detail_dict(item: SourceItem | SourceItemUnit) -> dict:
     return dict(detail)
 
 
+def _owner_matches_if_present(item: SourceItem, user_id: str) -> bool:
+    owner_user_id = _detail_dict(item).get("owner_user_id")
+    return not isinstance(owner_user_id, str) or owner_user_id == user_id
+
+
 def _indexed_epub_filename(item: SourceItem) -> str:
     detail = _detail_dict(item)
     for key in ("epub_filename", "filename"):
@@ -191,6 +196,8 @@ async def _user_can_access_indexed_epub_item(
     source: ContentSource,
 ) -> bool:
     filename = _indexed_epub_filename(item)
+    if not _owner_matches_if_present(item, user_id):
+        return False
     if (
         source.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID
         or filename.startswith("local-cache/")
@@ -203,6 +210,28 @@ async def _user_can_access_indexed_epub_item(
             detail.get("local_book_id"), str
         ):
             return False
+        return True
+    return await _has_completed_download(db, user_id=user_id, source_item_id=item.id)
+
+
+async def _user_can_access_indexed_content_item(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    item: SourceItem,
+    source: ContentSource,
+    source_format: str,
+) -> bool:
+    detail = _detail_dict(item)
+    owner_user_id = detail.get("owner_user_id")
+    if isinstance(owner_user_id, str):
+        return owner_user_id == user_id
+    if source_format == SourceType.PLAIN_TEXT.value:
+        return False
+    if source.source_id in {
+        source_subscription_service.BUILTIN_READING_SOURCE_ID,
+        source_subscription_service.BUILTIN_VISUAL_READING_SOURCE_ID,
+    }:
         return True
     return await _has_completed_download(db, user_id=user_id, source_item_id=item.id)
 
@@ -358,12 +387,21 @@ async def resolve_content_unit_progress_metadata(
     source_id: str,
 ) -> ContentUnitProgressMetadata:
     if source_type == SourceType.COMIC.value:
-        return await _resolve_comic_unit_progress_metadata(db=db, source_id=source_id)
+        return await _resolve_comic_unit_progress_metadata(
+            db=db,
+            user_id=user_id,
+            source_id=source_id,
+        )
     if source_type == SourceType.PDF.value:
-        return await _resolve_pdf_unit_progress_metadata(db=db, source_id=source_id)
+        return await _resolve_pdf_unit_progress_metadata(
+            db=db,
+            user_id=user_id,
+            source_id=source_id,
+        )
     if source_type == SourceType.PLAIN_TEXT.value:
         return await _resolve_plain_text_unit_progress_metadata(
             db=db,
+            user_id=user_id,
             source_id=source_id,
         )
     if source_type != SourceType.EPUB.value:
@@ -413,13 +451,14 @@ async def resolve_content_unit_progress_metadata(
 async def _resolve_comic_unit_progress_metadata(
     *,
     db: AsyncSession,
+    user_id: str,
     source_id: str,
 ) -> ContentUnitProgressMetadata:
     parsed = parse_source_id(source_id)
     if not parsed or parsed.source_type != SourceType.COMIC.value:
         raise HTTPException(status_code=400, detail="Invalid comic source_id")
     result = await db.execute(
-        select(SourceItemUnit)
+        select(SourceItemUnit, SourceItem, ContentSource)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(
@@ -434,9 +473,18 @@ async def _resolve_comic_unit_progress_metadata(
         .where(SourceItemUnit.status == "active")
         .limit(1)
     )
-    unit = result.scalar_one_or_none()
-    if unit is None:
+    row = result.first()
+    if row is None:
         await _trigger_content_index_refresh("visual-reading")
+        raise HTTPException(status_code=404, detail="Indexed comic unit not ready")
+    unit, item, source = row
+    if not await _user_can_access_indexed_content_item(
+        db,
+        user_id=user_id,
+        item=item,
+        source=source,
+        source_format=SourceType.COMIC.value,
+    ):
         raise HTTPException(status_code=404, detail="Indexed comic unit not ready")
     return _metadata_from_unit(unit)
 
@@ -444,13 +492,14 @@ async def _resolve_comic_unit_progress_metadata(
 async def _resolve_pdf_unit_progress_metadata(
     *,
     db: AsyncSession,
+    user_id: str,
     source_id: str,
 ) -> ContentUnitProgressMetadata:
     parsed = parse_source_id(source_id)
     if not parsed or parsed.source_type != SourceType.PDF.value:
         raise HTTPException(status_code=400, detail="Invalid PDF source_id")
     result = await db.execute(
-        select(SourceItemUnit)
+        select(SourceItemUnit, SourceItem, ContentSource)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(ContentSource.source_type == "reading")
@@ -463,9 +512,18 @@ async def _resolve_pdf_unit_progress_metadata(
         .where(SourceItemUnit.status == "active")
         .limit(1)
     )
-    unit = result.scalar_one_or_none()
-    if unit is None:
+    row = result.first()
+    if row is None:
         await _trigger_content_index_refresh("reading")
+        raise HTTPException(status_code=404, detail="Indexed PDF unit not ready")
+    unit, item, source = row
+    if not await _user_can_access_indexed_content_item(
+        db,
+        user_id=user_id,
+        item=item,
+        source=source,
+        source_format=SourceType.PDF.value,
+    ):
         raise HTTPException(status_code=404, detail="Indexed PDF unit not ready")
     return _metadata_from_unit(unit)
 
@@ -473,13 +531,14 @@ async def _resolve_pdf_unit_progress_metadata(
 async def _resolve_plain_text_unit_progress_metadata(
     *,
     db: AsyncSession,
+    user_id: str,
     source_id: str,
 ) -> ContentUnitProgressMetadata:
     parsed = parse_source_id(source_id)
     if not parsed or parsed.source_type != SourceType.PLAIN_TEXT.value:
         raise HTTPException(status_code=400, detail="Invalid plain_text source_id")
     result = await db.execute(
-        select(SourceItemUnit)
+        select(SourceItemUnit, SourceItem, ContentSource)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(ContentSource.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID)
@@ -492,8 +551,17 @@ async def _resolve_plain_text_unit_progress_metadata(
         .where(SourceItemUnit.status == "active")
         .limit(1)
     )
-    unit = result.scalar_one_or_none()
-    if unit is None:
+    row = result.first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Plain text unit not found")
+    unit, item, source = row
+    if not await _user_can_access_indexed_content_item(
+        db,
+        user_id=user_id,
+        item=item,
+        source=source,
+        source_format=SourceType.PLAIN_TEXT.value,
+    ):
         raise HTTPException(status_code=404, detail="Plain text unit not found")
     return _metadata_from_unit(unit)
 

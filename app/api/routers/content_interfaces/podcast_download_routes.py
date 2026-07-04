@@ -17,12 +17,13 @@ from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.security.auth_deps import (
+    LOCAL_PROFILE_ID_HEADER,
     get_current_user_id_with_access_or_refresh,
     oauth2_scheme,
 )
@@ -74,6 +75,8 @@ async def get_podcast_download_user_id(
     authorization_token: Optional[str] = Depends(oauth2_scheme),
     token_query: Optional[str] = Query(None, alias="token"),
     access_token_query: Optional[str] = Query(None, alias="access_token"),
+    local_profile_id_query: Optional[str] = Query(None, alias="local_profile_id"),
+    local_profile_id: Optional[str] = Header(None, alias=LOCAL_PROFILE_ID_HEADER),
     media_token: Optional[str] = Query(None, alias="media_token"),
     refresh_token_cookie: Optional[str] = Cookie(None, alias="refresh_token"),
     db: AsyncSession = Depends(get_db),
@@ -84,7 +87,13 @@ async def get_podcast_download_user_id(
             episode_id=episode_id,
         )
         if token_user_id is not None:
-            user = await get_user_by_id(db, token_user_id)
+            if token_user_id.startswith("local:"):
+                return token_user_id
+            try:
+                db_user_id = int(token_user_id)
+            except ValueError:
+                db_user_id = None
+            user = await get_user_by_id(db, db_user_id) if db_user_id is not None else None
             if user and user.is_active:
                 return str(user.id)
 
@@ -92,6 +101,8 @@ async def get_podcast_download_user_id(
         token=authorization_token,
         token_query=token_query,
         access_token_query=access_token_query,
+        local_profile_id_query=local_profile_id_query,
+        local_profile_id=local_profile_id,
         refresh_token_cookie=refresh_token_cookie,
         db=db,
     )

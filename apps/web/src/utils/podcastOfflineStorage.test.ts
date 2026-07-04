@@ -109,6 +109,7 @@ import {
 describe("downloadEpisodeForRuntime", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     downloadEpisodeMock.mockResolvedValue(
       new Blob(["audio"], { type: "audio/mpeg" }),
     );
@@ -368,5 +369,48 @@ describe("downloadEpisodeForRuntime", () => {
       undefined,
     );
     expect(saveBlobToDesktopPathMock).not.toHaveBeenCalled();
+  });
+
+  it("sends local profile header for desktop backend-proxy downloads without access token", async () => {
+    getAccessTokenMock.mockResolvedValue(null);
+    localStorage.setItem(
+      "lumoralingo:desktop-local-profile-id",
+      "local-profile-1",
+    );
+    statDesktopPathMock
+      .mockResolvedValueOnce({
+        exists: false,
+        isDirectory: false,
+        size: 0,
+        mtimeMs: 0,
+      })
+      .mockResolvedValueOnce({
+        exists: true,
+        isDirectory: false,
+        size: 5,
+        mtimeMs: 10,
+      });
+
+    await downloadEpisodeForRuntime(
+      true,
+      {
+        id: 30003,
+        title: "Proxy Episode",
+        audio_url: "https://cdn.example/proxy.mp3",
+      },
+      "D:/Downloads/podcasts",
+      undefined,
+      undefined,
+      true,
+    );
+
+    expect(downloadPodcastEpisodeToDesktopPathMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: "http://localhost/api/podcast/episode/30003/download",
+        headers: { "X-Lumora-Local-Profile-Id": "local-profile-1" },
+      }),
+      undefined,
+      undefined,
+    );
   });
 });
