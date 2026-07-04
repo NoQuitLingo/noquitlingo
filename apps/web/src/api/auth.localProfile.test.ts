@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   sharedApiPost: vi.fn(async () => ({ ok: true })),
   desktopBridge: {
     getDesktopLocalProfile: vi.fn(),
+    getDesktopRuntimeInfo: vi.fn(),
     isDesktopRuntime: vi.fn(),
     loadDesktopSettingsSnapshot: vi.fn(),
   },
@@ -77,6 +78,10 @@ describe("desktop local profile API auth", () => {
     mocks.desktopBridge.loadDesktopSettingsSnapshot.mockResolvedValue({
       desktopRuntimeMode: "cloud",
     });
+    mocks.desktopBridge.getDesktopRuntimeInfo.mockResolvedValue({
+      backendMode: "external",
+      backendBaseUrl: "http://127.0.0.1:8000",
+    });
     mocks.desktopBridge.getDesktopLocalProfile.mockResolvedValue(null);
   });
 
@@ -84,6 +89,10 @@ describe("desktop local profile API auth", () => {
     mocks.desktopBridge.isDesktopRuntime.mockReturnValue(true);
     mocks.desktopBridge.loadDesktopSettingsSnapshot.mockResolvedValue({
       desktopRuntimeMode: "local-only",
+    });
+    mocks.desktopBridge.getDesktopRuntimeInfo.mockResolvedValue({
+      backendMode: "managed",
+      backendBaseUrl: "http://127.0.0.1:8000",
     });
     mocks.desktopBridge.getDesktopLocalProfile.mockResolvedValue({
       localProfileId: "local-profile-1",
@@ -99,6 +108,10 @@ describe("desktop local profile API auth", () => {
     mocks.desktopBridge.isDesktopRuntime.mockReturnValue(true);
     mocks.desktopBridge.loadDesktopSettingsSnapshot.mockResolvedValue({
       desktopRuntimeMode: "local-only",
+    });
+    mocks.desktopBridge.getDesktopRuntimeInfo.mockResolvedValue({
+      backendMode: "managed",
+      backendBaseUrl: "http://127.0.0.1:8000",
     });
     mocks.desktopBridge.getDesktopLocalProfile.mockResolvedValue({
       localProfileId: "local-profile-1",
@@ -126,6 +139,26 @@ describe("desktop local profile API auth", () => {
     mocks.desktopBridge.isDesktopRuntime.mockReturnValue(true);
     mocks.desktopBridge.loadDesktopSettingsSnapshot.mockResolvedValue({
       desktopRuntimeMode: "cloud",
+    });
+    mocks.desktopBridge.getDesktopLocalProfile.mockResolvedValue({
+      localProfileId: "local-profile-1",
+    });
+
+    await apiGet("/api/podcast/playlists");
+
+    expect(headerFromCall(mocks.sharedApiGet).has("X-Lumora-Local-Profile-Id")).toBe(
+      false,
+    );
+  });
+
+  it("does not add the local profile header when Local-Only settings point at an external backend", async () => {
+    mocks.desktopBridge.isDesktopRuntime.mockReturnValue(true);
+    mocks.desktopBridge.loadDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "local-only",
+    });
+    mocks.desktopBridge.getDesktopRuntimeInfo.mockResolvedValue({
+      backendMode: "external",
+      backendBaseUrl: "http://127.0.0.1:8000",
     });
     mocks.desktopBridge.getDesktopLocalProfile.mockResolvedValue({
       localProfileId: "local-profile-1",

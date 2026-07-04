@@ -22,6 +22,7 @@ import {
 } from "../auth/accountProfiles";
 import {
   getDesktopLocalProfile,
+  getDesktopRuntimeInfo,
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
@@ -258,6 +259,13 @@ async function getDesktopLocalProfileHeaders(): Promise<Record<string, string>> 
     }
     const snapshot = await loadDesktopSettingsSnapshot();
     if (snapshot?.desktopRuntimeMode !== "local-only") {
+      return {};
+    }
+    const runtimeInfo = await getDesktopRuntimeInfo();
+    if (
+      runtimeInfo?.backendMode !== "managed" &&
+      runtimeInfo?.backendMode !== "sidecar"
+    ) {
       return {};
     }
     const profile = await getDesktopLocalProfile();

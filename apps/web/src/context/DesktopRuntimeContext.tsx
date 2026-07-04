@@ -12,6 +12,7 @@ import { initializeAuthBaseUrlFromSettings } from "../api/auth";
 import {
   ensureDesktopLocalProfile,
   getDesktopLocalProfile,
+  getDesktopRuntimeInfo,
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
   saveDesktopSettingsSnapshot,
@@ -110,6 +111,12 @@ function getOfficialCloudApiOrigin(): string {
   }
 }
 
+function localOnlyModeSupportedByBackend(
+  backendMode: string | undefined,
+): boolean {
+  return backendMode === "managed" || backendMode === "sidecar";
+}
+
 export function DesktopRuntimeProvider({
   children,
 }: {
@@ -138,9 +145,22 @@ export function DesktopRuntimeProvider({
 
     setLoading(true);
     try {
-      const snapshot = normalizeRuntimeSettings(
+      let snapshot = normalizeRuntimeSettings(
         await loadDesktopSettingsSnapshot(),
       );
+      const runtimeInfo = await getDesktopRuntimeInfo();
+      if (
+        snapshot.desktopRuntimeMode === "local-only" &&
+        !localOnlyModeSupportedByBackend(runtimeInfo?.backendMode)
+      ) {
+        snapshot = normalizeRuntimeSettings({
+          ...snapshot,
+          desktopRuntimeMode: "self-hosted",
+          backendBaseUrl: runtimeInfo?.backendBaseUrl || snapshot.backendBaseUrl,
+          backendOverrideEnabled: true,
+          cloudSyncEnabled: true,
+        });
+      }
       setSettings(snapshot);
       if (snapshot.desktopRuntimeMode === "local-only") {
         const profile =
