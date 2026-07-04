@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToastProvider } from "../ui";
-import ReadingMode from "./ReadingMode";
+import ReadingMode, { sortReadingArticleListItems } from "./ReadingMode";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
 
 function createDeferred<T>() {
@@ -283,6 +283,45 @@ describe("ReadingMode behavior", () => {
       generateImage: vi.fn(),
       prefetchContextExplanation: vi.fn(),
     });
+  });
+
+  it("keeps reading units in chapter order instead of moving in-progress units first", () => {
+    const sorted = sortReadingArticleListItems([
+      {
+        source_id: "epub:book-one:2",
+        index: 2,
+        title: "Chapter Three",
+        status: "in_progress",
+        content_progress: {
+          current_index: 4,
+          total: 20,
+          updated_at: "2026-07-03T12:00:00Z",
+        },
+      },
+      {
+        source_id: "epub:book-one:0",
+        index: 0,
+        title: "Chapter One",
+        status: "completed",
+        content_progress: {
+          current_index: 20,
+          total: 20,
+          updated_at: "2026-07-01T12:00:00Z",
+        },
+      },
+      {
+        source_id: "epub:book-one:1",
+        index: 1,
+        title: "Chapter Two",
+        status: "not_started",
+      },
+    ]);
+
+    expect(sorted.map((item) => item.source_id)).toEqual([
+      "epub:book-one:0",
+      "epub:book-one:1",
+      "epub:book-one:2",
+    ]);
   });
 
   it("disables global lookup logging in content review mode", async () => {

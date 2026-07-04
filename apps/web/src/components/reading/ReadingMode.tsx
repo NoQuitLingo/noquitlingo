@@ -82,7 +82,6 @@ import {
   type TtsPlaybackHandle,
 } from "../../utils/ttsAudio";
 import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
-import { getUnifiedArticleActivityTimestamp } from "../shared/articleMetricLabel";
 import { requestReviewWorkspaceRefresh } from "../../views/reviewWorkspace/useReviewWorkspaceData";
 import {
   addReadingReviewSignal,
@@ -188,6 +187,24 @@ interface ArticleListPageState {
   nextOffset: number;
   hasMore: boolean;
 }
+
+export const sortReadingArticleListItems = (items: ArticleListItem[]) => {
+  return items
+    .map((item, sourceOrder) => ({ item, sourceOrder }))
+    .sort((a, b) => {
+      const indexA = Number(a.item.index);
+      const indexB = Number(b.item.index);
+      const hasIndexA = Number.isFinite(indexA);
+      const hasIndexB = Number.isFinite(indexB);
+
+      if (hasIndexA && hasIndexB && indexA !== indexB) {
+        return indexA - indexB;
+      }
+
+      return a.sourceOrder - b.sourceOrder;
+    })
+    .map(({ item }) => item);
+};
 
 interface ArticleSentence {
   text: string;
@@ -695,14 +712,6 @@ const ReadingMode = () => {
   }, [runtimeSettings]);
 
   // --- Actions ---
-  const sortArticleListItems = useCallback((items: ArticleListItem[]) => {
-    return [...items].sort((a, b) => {
-      const timeA = getUnifiedArticleActivityTimestamp(a);
-      const timeB = getUnifiedArticleActivityTimestamp(b);
-      return timeB - timeA;
-    });
-  }, []);
-
   const fetchArticleList = useCallback(
     async (
       filename: string,
@@ -744,12 +753,12 @@ const ReadingMode = () => {
 
         setArticles((prev) => {
           if (!append) {
-            return sortArticleListItems(articlesData);
+            return sortReadingArticleListItems(articlesData);
           }
           const merged = new Map<string, ArticleListItem>();
           prev.forEach((item) => merged.set(item.source_id, item));
           articlesData.forEach((item) => merged.set(item.source_id, item));
-          return sortArticleListItems(Array.from(merged.values()));
+          return sortReadingArticleListItems(Array.from(merged.values()));
         });
         setReaderTocUnits((prev) => {
           if (!append) {
@@ -758,7 +767,7 @@ const ReadingMode = () => {
           const merged = new Map<string, ArticleListItem>();
           prev.forEach((item) => merged.set(item.source_id, item));
           articlesData.forEach((item) => merged.set(item.source_id, item));
-          return sortArticleListItems(Array.from(merged.values()));
+          return sortReadingArticleListItems(Array.from(merged.values()));
         });
         setArticleListPage({ total: totalUnits, nextOffset, hasMore });
         if (!append) {
@@ -774,7 +783,7 @@ const ReadingMode = () => {
         }
       }
     },
-    [runtimeSettings, sortArticleListItems],
+    [runtimeSettings],
   );
 
   const handleMarkArticleRead = useCallback(
