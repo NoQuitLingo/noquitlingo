@@ -1338,9 +1338,11 @@ describe("SettingsScreen saved accounts", () => {
     await settleAsyncStateUpdates();
 
     await act(async () => {
-      const togglePromise = expoUiMockState.checkboxProps.at(-1)?.onValueChange?.(
-        true,
-      ) as Promise<void> | undefined;
+      const onValueChange = expoUiMockState.checkboxProps.at(-1)
+        ?.onValueChange as
+        | ((value: boolean) => Promise<void> | void)
+        | undefined;
+      const togglePromise = onValueChange?.(true);
       activeWordbooks.resolve({});
       await activeWordbooks.promise;
       await flushMicrotasks();

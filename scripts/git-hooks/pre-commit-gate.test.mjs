@@ -31,7 +31,7 @@ describe("pre-commit gate planner", () => {
   it("plans Mobile static guardrails for Mobile source changes", () => {
     assert.deepEqual(
       ids(planPreCommitCommands(["apps/mobile/app/(tabs)/index.tsx"])),
-      ["mobile:test", "mobile:lint"],
+      ["mobile:typecheck", "mobile:test", "mobile:lint"],
     );
   });
 

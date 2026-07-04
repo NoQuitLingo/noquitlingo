@@ -2,6 +2,7 @@ import React from "react";
 import { Pressable } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
+import type { LocalSourceLibrarySource } from "@lumoralingo/api";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { colorTokens } from "../../../styles/tokens";
@@ -177,7 +178,10 @@ vi.mock("lucide-react-native", () => {
   };
 });
 
-const localLibrary = {
+const localLibrary: {
+  schema_version: string;
+  sources: LocalSourceLibrarySource[];
+} = {
   schema_version: "1.0",
   sources: [
     {

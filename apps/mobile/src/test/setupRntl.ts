@@ -56,21 +56,20 @@ const ignoredConsoleErrorPrefixes = [
   "react-test-renderer is deprecated.",
 ];
 
+const startsWithIgnoredPrefix = (value: unknown, prefixes: string[]) =>
+  typeof value === "string" && prefixes.some((prefix) => value.startsWith(prefix));
+
 const shouldIgnoreConsoleLog = (args: unknown[]) =>
-  typeof args[0] === "string" &&
-  ignoredConsoleLogPrefixes.some((prefix) => args[0].startsWith(prefix));
+  startsWithIgnoredPrefix(args[0], ignoredConsoleLogPrefixes);
 
 const shouldIgnoreConsoleInfo = (args: unknown[]) =>
-  typeof args[0] === "string" &&
-  ignoredConsoleInfoPrefixes.some((prefix) => args[0].startsWith(prefix));
+  startsWithIgnoredPrefix(args[0], ignoredConsoleInfoPrefixes);
 
 const shouldIgnoreConsoleWarn = (args: unknown[]) =>
-  typeof args[0] === "string" &&
-  ignoredConsoleWarnPrefixes.some((prefix) => args[0].startsWith(prefix));
+  startsWithIgnoredPrefix(args[0], ignoredConsoleWarnPrefixes);
 
 const shouldIgnoreConsoleError = (args: unknown[]) =>
-  typeof args[0] === "string" &&
-  ignoredConsoleErrorPrefixes.some((prefix) => args[0].startsWith(prefix));
+  startsWithIgnoredPrefix(args[0], ignoredConsoleErrorPrefixes);
 
 const createMemoryLocalStorage = () => {
   const storage = new Map<string, string>();

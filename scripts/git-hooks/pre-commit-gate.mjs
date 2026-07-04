@@ -251,6 +251,13 @@ export function planPreCommitCommands(files) {
   }
 
   if (stagedFiles.some(isMobileCodeFile)) {
+    add(
+      command(
+        "mobile:typecheck",
+        ["pnpm", "--filter", "@lumoralingo/mobile", "typecheck"],
+        ["mobile"],
+      ),
+    );
     add(command("mobile:test", ["pnpm", "--filter", "@lumoralingo/mobile", "test"], ["mobile"]));
     add(command("mobile:lint", ["pnpm", "--filter", "@lumoralingo/mobile", "lint"], ["mobile"]));
   }
