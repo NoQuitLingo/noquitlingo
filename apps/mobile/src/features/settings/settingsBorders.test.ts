@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const sourcePath = "app/settings.tsx";
+const sourcePath = "src/features/settings/SettingsScreens.tsx";
 const borderUtilityPattern = /(^|\s)border(?:$|\s|-)/;
 const tagPattern = /<(View|TouchableOpacity|TextInput|Image)\b/;
 

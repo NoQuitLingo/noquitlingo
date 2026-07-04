@@ -45,7 +45,6 @@ describe("generated token integration", () => {
 
   it("uses generated RN shadows on source-adjacent card surfaces", () => {
     const files = [
-      "app/settings.tsx",
       "app/(tabs)/stats.tsx",
       "src/features/settings/SettingsStorySurfaces.tsx",
       "src/features/performance/components/PerformanceWidgets.tsx",
