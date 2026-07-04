@@ -136,7 +136,21 @@ async def test_desktop_local_backup_exports_user_metadata_without_local_paths(db
 
 
 @pytest.mark.asyncio
-async def test_desktop_local_backup_endpoint_uses_authenticated_user(client, db_session):
+async def test_desktop_local_backup_endpoint_uses_authenticated_user(
+    client,
+    db_session,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        desktop_local_router.settings,
+        "DATABASE_URL",
+        "sqlite+aiosqlite:///local.db",
+    )
+    monkeypatch.setattr(
+        desktop_local_router.settings,
+        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "local.db",
+    )
     db_session.add(
         ContentProgress(
             user_id="default_user",
@@ -155,6 +169,27 @@ async def test_desktop_local_backup_endpoint_uses_authenticated_user(client, db_
     assert payload["format"] == BACKUP_FORMAT
     assert payload["localProfile"]["localProfileId"] == "default_user"
     assert payload["counts"]["content_progress"] == 1
+
+
+@pytest.mark.asyncio
+async def test_desktop_local_backup_endpoint_unavailable_outside_local_sqlite(
+    client,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        desktop_local_router.settings,
+        "DATABASE_URL",
+        "postgresql+asyncpg://user:pass@example.test/lumoralingo",
+    )
+    monkeypatch.setattr(
+        desktop_local_router.settings,
+        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "",
+    )
+
+    response = await client.get("/api/desktop-local/backup")
+
+    assert response.status_code == 404
 
 
 @pytest.mark.asyncio

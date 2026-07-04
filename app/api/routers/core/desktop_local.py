@@ -53,6 +53,11 @@ async def get_desktop_local_backup(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
+    if not is_desktop_local_sqlite_database(
+        database_url=settings.DATABASE_URL,
+        local_database_path=settings.LUMORALINGO_LOCAL_DATABASE_PATH,
+    ):
+        raise HTTPException(status_code=404, detail="Desktop local runtime unavailable")
     return await build_desktop_local_backup_payload(db, user_id=user_id)
 
 

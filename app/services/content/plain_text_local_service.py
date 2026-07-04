@@ -48,8 +48,8 @@ def _preview(text: str) -> str:
     return f"{compact[:237].rstrip()}..."
 
 
-def _item_id_for(title: str, text: str) -> str:
-    digest = hashlib.sha256(f"{title}\n{text}".encode("utf-8")).hexdigest()[:16]
+def _item_id_for(user_id: str, title: str, text: str) -> str:
+    digest = hashlib.sha256(f"{user_id}\n{title}\n{text}".encode("utf-8")).hexdigest()[:16]
     return f"plain-text-{digest}"
 
 
@@ -194,7 +194,7 @@ async def import_plain_text_content(
 
     provider = PlainTextProvider()
     normalized_title = _normal_title(title, file_name)
-    item_id = _item_id_for(normalized_title, normalized_text)
+    item_id = _item_id_for(user_id, normalized_title, normalized_text)
     source_id = f"{PLAIN_TEXT_SOURCE_FORMAT}:{item_id}:0"
     blocks = _build_blocks(normalized_text, provider)
     sentence_count = sum(

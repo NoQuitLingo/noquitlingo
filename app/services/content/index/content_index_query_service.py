@@ -79,6 +79,9 @@ async def _indexed_epub_items(
     )
     items: list[tuple[SourceItem, ContentSource]] = []
     for item, source in result.all():
+        detail = _detail(item)
+        if str(detail.get("source_format") or "").lower() == PLAIN_TEXT_SOURCE_FORMAT:
+            continue
         is_local = source.source_id == BUILTIN_READING_SOURCE_ID
         if is_local:
             items.append((item, source))

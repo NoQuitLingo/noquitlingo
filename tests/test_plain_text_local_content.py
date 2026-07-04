@@ -101,6 +101,52 @@ async def test_imported_plain_text_is_scoped_to_owner(db_session):
 
 
 @pytest.mark.asyncio
+async def test_imported_plain_text_is_not_listed_as_epub_for_other_users(db_session):
+    result = await import_plain_text_content(
+        db_session,
+        user_id="owner-user",
+        title="Private Notes",
+        text="Only the owner can read this.",
+    )
+
+    other_epub_catalog = await content_index_query_service.list_indexed_epub_catalog(
+        db_session,
+        user_id="other-user",
+    )
+
+    assert result["item"]["id"] not in {item["id"] for item in other_epub_catalog}
+
+
+@pytest.mark.asyncio
+async def test_same_plain_text_import_by_different_users_keeps_separate_items(db_session):
+    first = await import_plain_text_content(
+        db_session,
+        user_id="first-user",
+        title="Shared Article",
+        text="Everyone can import this same article.",
+    )
+    second = await import_plain_text_content(
+        db_session,
+        user_id="second-user",
+        title="Shared Article",
+        text="Everyone can import this same article.",
+    )
+
+    first_catalog = await content_index_query_service.list_indexed_plain_text_catalog(
+        db_session,
+        user_id="first-user",
+    )
+    second_catalog = await content_index_query_service.list_indexed_plain_text_catalog(
+        db_session,
+        user_id="second-user",
+    )
+
+    assert first["item"]["id"] != second["item"]["id"]
+    assert [item["id"] for item in first_catalog] == [first["item"]["id"]]
+    assert [item["id"] for item in second_catalog] == [second["item"]["id"]]
+
+
+@pytest.mark.asyncio
 async def test_plain_text_open_and_progress_are_backend_owned(db_session):
     result = await import_plain_text_content(
         db_session,
