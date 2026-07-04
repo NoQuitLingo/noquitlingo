@@ -4,7 +4,6 @@ import { X, Loader2, Sparkles, ChevronRight, AlertCircle } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import { getGapTypeInfo } from "../sentence-study/constants";
 import { authFetch } from "../../api/auth";
-import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 
 // Get difficulty type label and color
 
@@ -74,10 +73,6 @@ const SentenceInspector = ({
   onClose,
   isOpen = false,
 }: SentenceInspectorProps) => {
-  const desktopRuntime = useOptionalDesktopRuntime();
-  const isDesktopLocalOnly =
-    Boolean(desktopRuntime?.isDesktop) &&
-    desktopRuntime?.desktopRuntimeMode === "local-only";
   const [currentStage, setCurrentStage] = useState(1);
   const [explanations, setExplanations] = useState<Record<number, string>>({});
   const [isLoading, setIsLoading] = useState(false);
@@ -99,15 +94,6 @@ const SentenceInspector = ({
       abortControllerRef.current = new AbortController();
 
       try {
-        if (isDesktopLocalOnly) {
-          setExplanations((prev) => ({
-            ...prev,
-            [stage]:
-              "Sentence explanations require a configured AI provider adapter in Local-Only mode.",
-          }));
-          return;
-        }
-
         const response = await authFetch("/api/sentence-study/simplify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -168,7 +154,7 @@ const SentenceInspector = ({
         setIsLoading(false);
       }
     },
-    [explanations, isDesktopLocalOnly, sentence, unclearInfo?.unclear_choice],
+    [explanations, sentence, unclearInfo?.unclear_choice],
   );
 
   // Fetch explanation when opened or stage changes

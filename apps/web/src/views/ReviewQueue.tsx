@@ -10,7 +10,6 @@ import { useToast } from "../components/ui";
 import AppTopNav from "../components/layout/AppTopNav";
 import { useGlobalState } from "../context/GlobalContext";
 import { usePodcast } from "../context/PodcastContext";
-import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { navigateBackOr } from "../utils/navigation";
 import { trackEvent } from "../utils/analyticsTracker";
 import {
@@ -114,10 +113,6 @@ const ReviewQueue = () => {
     };
   };
   const { currentEpisode } = usePodcast() as { currentEpisode: unknown | null };
-  const desktopRuntime = useOptionalDesktopRuntime();
-  const isDesktopLocalOnly =
-    Boolean(desktopRuntime?.isDesktop) &&
-    desktopRuntime?.desktopRuntimeMode === "local-only";
   const [queue, setQueue] = useState<ReviewQueueItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -397,13 +392,6 @@ const ReviewQueue = () => {
       const hasHighlights = highlightItems.length > 0;
 
       try {
-        if (isDesktopLocalOnly) {
-          setHelpContent(
-            "AI review help requires a configured provider in Local-Only mode.",
-          );
-          return;
-        }
-
         let res;
         // Stage 1 for highlighted items still focuses on the word/collocation
         if (hasHighlights && stage === 1) {
@@ -481,7 +469,7 @@ const ReviewQueue = () => {
         }
       }
     },
-    [currentItem, contextData, isDesktopLocalOnly],
+    [currentItem, contextData],
   );
 
   const handleForgot = useCallback(() => {

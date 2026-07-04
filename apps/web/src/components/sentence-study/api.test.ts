@@ -26,6 +26,7 @@ const {
     loadDesktopSettingsSnapshot: vi.fn(),
     recordDesktopLocalSentenceStudyLearning: vi.fn(),
     updateDesktopLocalWordProficiency: vi.fn(),
+    getDesktopRuntimeInfo: vi.fn(),
   },
   dictionaryApiMock: {
     lookupSources: vi.fn(),
@@ -67,6 +68,10 @@ describe("sentenceStudyApi content progress", () => {
     desktopBridgeMock.isDesktopRuntime.mockReturnValue(false);
     desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue({
       desktopRuntimeMode: "cloud",
+    });
+    desktopBridgeMock.getDesktopRuntimeInfo.mockResolvedValue({
+      backendMode: "external",
+      backendBaseUrl: "https://api.example.com",
     });
   });
 
@@ -143,6 +148,10 @@ describe("sentenceStudyApi content progress", () => {
     const settings = { desktopRuntimeMode: "local-only" as const };
     desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
     desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue(settings);
+    desktopBridgeMock.getDesktopRuntimeInfo.mockResolvedValue({
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+    });
     readingAdapterMock.getReadingCatalog.mockResolvedValueOnce({ items: [] });
     readingAdapterMock.getReadingUnitsWithStatus.mockResolvedValueOnce({
       units: [{ source_id: "plain_text:item-1:0" }],
@@ -294,33 +303,56 @@ describe("sentenceStudyApi content progress", () => {
     expect(dictionaryApiMock.lookupSources).toHaveBeenCalledWith("offline");
   });
 
-  it("keeps Local-Only AI helpers from calling remote APIs", async () => {
+  it("calls active backend AI and collocation endpoints in Local-Only mode", async () => {
     const settings = { desktopRuntimeMode: "local-only" as const };
     desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
     desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue(settings);
-
-    const overview = await sentenceStudyApi.getOverview(
-      "Local",
-      "One sentence.",
-      1,
+    authFetchMock.mockResolvedValue(
+      new Response("data: {\"type\":\"done\"}\n\n", {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      }),
     );
-    const simplify = await sentenceStudyApi.simplifyStreaming({
+    apiPostMock.mockResolvedValueOnce({ simplified: "One clear sentence." });
+    apiPostMock.mockResolvedValueOnce({ collocations: [{ text: "one sentence" }] });
+
+    const simplified = await sentenceStudyApi.simplify({ sentence: "One sentence." });
+    const simplifyStream = await sentenceStudyApi.simplifyStreaming({
       sentence: "One sentence.",
       stage: 2,
     });
+    const overview = await sentenceStudyApi.getOverview("Local", "One sentence.", 1);
     const collocations = await sentenceStudyApi.detectCollocations(
       "One sentence.",
     );
-
-    expect(overview.ok).toBe(true);
-    await expect(overview.json()).resolves.toMatchObject({
-      key_topics: [],
+    const explanation = await sentenceStudyApi.streamExplainWord({
+      word: "one",
+      sentence: "One sentence.",
     });
-    expect(simplify.headers.get("content-type")).toContain(
-      "text/event-stream",
+
+    expect(simplified).toEqual({ simplified: "One clear sentence." });
+    expect(simplifyStream.headers.get("content-type")).toContain("text/event-stream");
+    expect(overview.ok).toBe(true);
+    expect(explanation.ok).toBe(true);
+    expect(collocations).toEqual({ collocations: [{ text: "one sentence" }] });
+    expect(apiPostMock).toHaveBeenCalledWith("/api/sentence-study/simplify", {
+      sentence: "One sentence.",
+    });
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/sentence-study/detect-collocations",
+      { sentence: "One sentence." },
     );
-    expect(collocations).toEqual({ collocations: [] });
-    expect(authFetchMock).not.toHaveBeenCalled();
-    expect(apiPostMock).not.toHaveBeenCalled();
+    expect(authFetchMock).toHaveBeenCalledWith(
+      "/api/sentence-study/simplify",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(authFetchMock).toHaveBeenCalledWith(
+      "/api/sentence-study/overview",
+      expect.objectContaining({ method: "POST" }),
+    );
+    expect(authFetchMock).toHaveBeenCalledWith(
+      "/api/sentence-study/explain-word",
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 });

@@ -109,25 +109,8 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
         sourceType: string;
         sourceId: string;
       }) => void;
-      streamExplanation: (
-        payload: {
-          text: string;
-          sentence: string;
-          style: string;
-        },
-        handlers: {
-          onChunk: (text: string) => void;
-          onImagePrompt: (prompt: string) => void;
-          onDone: () => void;
-          onError: (error: unknown) => void;
-          isCurrent: () => boolean;
-        },
-      ) => Promise<void>;
-      prefetchExplanation: (payload: {
-        text: string;
-        sentence: string;
-        style: string;
-      }) => Promise<void>;
+      streamExplanation?: unknown;
+      prefetchExplanation?: unknown;
     };
 
     expect(call.logLookups).toBe(false);
@@ -159,29 +142,7 @@ describe("web useWordExplainer Local-Only dictionary wiring", () => {
       }),
     );
 
-    const chunks: string[] = [];
-    const onDone = vi.fn();
-    await call.streamExplanation(
-      { text: "offline", sentence: "Offline lookup works.", style: "default" },
-      {
-        onChunk: (text) => chunks.push(text),
-        onImagePrompt: vi.fn(),
-        onDone,
-        onError: vi.fn(),
-        isCurrent: () => true,
-      },
-    );
-    await expect(
-      call.prefetchExplanation({
-        text: "offline",
-        sentence: "Offline lookup works.",
-        style: "default",
-      }),
-    ).resolves.toBeUndefined();
-
-    expect(chunks.join("")).toContain(
-      "AI explanations require a configured AI provider adapter",
-    );
-    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(call.streamExplanation).toBeUndefined();
+    expect(call.prefetchExplanation).toBeUndefined();
   });
 });

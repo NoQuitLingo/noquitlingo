@@ -11,6 +11,7 @@ import {
   getReadingUnitsWithStatus,
 } from "../../utils/readingContentAdapter";
 import {
+  getDesktopRuntimeInfo,
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
   type DesktopSettingsSnapshot,
@@ -62,30 +63,17 @@ async function shouldUseDesktopLocalSentenceStudy(
     settings === undefined
       ? await getDesktopLocalSentenceStudySettings()
       : settings;
-  return snapshot?.desktopRuntimeMode === "local-only";
-}
-
-function jsonResponse(payload: Record<string, unknown>, status = 200): Response {
-  return new Response(JSON.stringify(payload), {
-    status,
-    headers: { "Content-Type": "application/json" },
-  });
-}
-
-function sseResponse(events: Array<Record<string, unknown>>): Response {
-  return new Response(
-    events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(""),
-    {
-      status: 200,
-      headers: { "Content-Type": "text/event-stream" },
-    },
-  );
-}
-
-function abortError(): Error {
-  const error = new Error("The operation was aborted.");
-  error.name = "AbortError";
-  return error;
+  if (snapshot?.desktopRuntimeMode !== "local-only") {
+    return false;
+  }
+  try {
+    const runtimeInfo = await getDesktopRuntimeInfo();
+    return (
+      runtimeInfo?.backendMode === "managed" || runtimeInfo?.backendMode === "sidecar"
+    );
+  } catch {
+    return true;
+  }
 }
 
 export const sentenceStudyApi = {
@@ -139,32 +127,10 @@ export const sentenceStudyApi = {
   },
 
   async simplify(data: JsonRecord) {
-    const settings = await getDesktopLocalSentenceStudySettings();
-    if (await shouldUseDesktopLocalSentenceStudy(settings)) {
-      return {
-        simplified:
-          "Sentence simplification requires a configured AI provider in Local-Only mode.",
-      };
-    }
     return apiPost(`${BASE_URL}/api/sentence-study/simplify`, data);
   },
 
   async simplifyStreaming(data: JsonRecord, signal?: AbortSignal) {
-    const settings = await getDesktopLocalSentenceStudySettings();
-    if (await shouldUseDesktopLocalSentenceStudy(settings)) {
-      if (signal?.aborted) {
-        throw abortError();
-      }
-      const stage = typeof data.stage === "number" ? data.stage : 1;
-      return sseResponse([
-        {
-          type: "chunk",
-          content:
-            "Sentence simplification requires a configured AI provider in Local-Only mode.",
-        },
-        { type: "done", stage },
-      ]);
-    }
     return authFetch(`${BASE_URL}/api/sentence-study/simplify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -209,23 +175,6 @@ export const sentenceStudyApi = {
     totalSentences: number,
     signal?: AbortSignal,
   ) {
-    const settings = await getDesktopLocalSentenceStudySettings();
-    if (await shouldUseDesktopLocalSentenceStudy(settings)) {
-      if (signal?.aborted) {
-        throw abortError();
-      }
-      return jsonResponse({
-        summary_en:
-          "AI overview is unavailable in Local-Only mode until an AI provider adapter is configured. You can still study this content sentence by sentence.",
-        summary_zh:
-          "AI overview is unavailable in Local-Only mode until an AI provider adapter is configured.",
-        key_topics: [],
-        difficulty_hint:
-          totalSentences > 0
-            ? `${totalSentences} sentences are available for local study.`
-            : "Start study directly from the local content.",
-      });
-    }
     return authFetch(`${BASE_URL}/api/sentence-study/overview`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -249,19 +198,6 @@ export const sentenceStudyApi = {
   // Prefetch collocations for upcoming sentences (fire-and-forget)
   prefetchCollocations(sentences: string[]) {
     if (!sentences || sentences.length === 0) return;
-    if (isDesktopRuntime()) {
-      void loadDesktopSettingsSnapshot()
-        .then((settings) => {
-          if (settings?.desktopRuntimeMode === "local-only") {
-            return;
-          }
-          apiPost(`${BASE_URL}/api/sentence-study/prefetch-collocations`, {
-            sentences: sentences.slice(0, 5),
-          }).catch(() => {});
-        })
-        .catch(() => {});
-      return;
-    }
     apiPost(`${BASE_URL}/api/sentence-study/prefetch-collocations`, {
       sentences: sentences.slice(0, 5),
     }).catch(() => {});
@@ -283,10 +219,6 @@ export const sentenceStudyApi = {
 
   // Fetch collocations for a sentence
   async detectCollocations(sentence: string) {
-    const settings = await getDesktopLocalSentenceStudySettings();
-    if (await shouldUseDesktopLocalSentenceStudy(settings)) {
-      return { collocations: [] };
-    }
     try {
       return await apiPost(
         `${BASE_URL}/api/sentence-study/detect-collocations`,
@@ -301,17 +233,6 @@ export const sentenceStudyApi = {
 
   // Stream word explanation
   async streamExplainWord(data: JsonRecord) {
-    const settings = await getDesktopLocalSentenceStudySettings();
-    if (await shouldUseDesktopLocalSentenceStudy(settings)) {
-      return sseResponse([
-        {
-          type: "chunk",
-          content:
-            "AI explanations require a configured AI provider in Local-Only mode. Local dictionary lookup remains available.",
-        },
-        { type: "done" },
-      ]);
-    }
     return authFetch(`${BASE_URL}/api/sentence-study/explain-word`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

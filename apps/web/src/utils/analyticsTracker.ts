@@ -1,6 +1,5 @@
 import { analyticsApi, authService } from "@lumoralingo/api";
 import { resolveApiUrl } from "./backendEndpoint";
-import { isDesktopRuntime, loadDesktopSettingsSnapshot } from "./desktopBridge";
 
 type AnalyticsSource = "web" | "mobile" | "desktop";
 
@@ -57,7 +56,7 @@ export interface AnalyticsTrackerDebugFlushEntry {
   startedAt: string;
   finishedAt?: string;
   eventCount: number;
-  transport: "default" | "keepalive" | "local-disabled";
+  transport: "default" | "keepalive";
   success: boolean;
 }
 
@@ -187,16 +186,6 @@ function newEventId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function shouldDisableRemoteAnalyticsFlush(): boolean | Promise<boolean> {
-  if (!isDesktopRuntime()) {
-    return false;
-  }
-
-  return loadDesktopSettingsSnapshot()
-    .then((snapshot) => snapshot?.desktopRuntimeMode === "local-only")
-    .catch(() => true);
-}
-
 export function createAnalyticsTracker(options: AnalyticsTrackerOptions = {}) {
   const flushIntervalMs = options.flushIntervalMs ?? DEFAULT_FLUSH_MS;
   const maxBatchSize = options.maxBatchSize ?? DEFAULT_BATCH_SIZE;
@@ -248,25 +237,14 @@ export function createAnalyticsTracker(options: AnalyticsTrackerOptions = {}) {
         const batch = queue.slice(0, maxBatchSize);
         queue = queue.slice(batch.length);
         publishDebugSnapshot({ queueLength: queue.length });
-        const remoteDisabledState = shouldDisableRemoteAnalyticsFlush();
-        const remoteDisabled =
-          typeof remoteDisabledState === "boolean"
-            ? remoteDisabledState
-            : await remoteDisabledState;
         const flushEntry: AnalyticsTrackerDebugFlushEntry = {
           startedAt: new Date().toISOString(),
           eventCount: batch.length,
-          transport: remoteDisabled
-            ? "local-disabled"
-            : transportOptions.keepalive
-              ? "keepalive"
-              : "default",
+          transport: transportOptions.keepalive ? "keepalive" : "default",
           success: false,
         };
         try {
-          if (!remoteDisabled) {
-            await sendBatch(batch, transportOptions);
-          }
+          await sendBatch(batch, transportOptions);
           pushFlushHistoryEntry({
             ...flushEntry,
             finishedAt: new Date().toISOString(),

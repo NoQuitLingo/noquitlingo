@@ -29,7 +29,14 @@ describe("SentenceInspector Local-Only behavior", () => {
     desktopRuntimeMocks.runtime.desktopRuntimeMode = "local-only";
   });
 
-  it("shows provider-required fallback without calling remote simplify API", async () => {
+  it("calls the active backend simplify API in Local-Only mode", async () => {
+    authMocks.authFetch.mockImplementation(() => Promise.resolve(
+      new Response('data: {"type":"chunk","content":"Explained."}\n\ndata: {"type":"done"}\n\n', {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    ));
+
     render(
       <SentenceInspector
         isOpen
@@ -40,13 +47,12 @@ describe("SentenceInspector Local-Only behavior", () => {
     );
 
     await waitFor(() => {
-      expect(
-        screen.getByText(
-          /Sentence explanations require a configured AI provider adapter/i,
-        ),
-      ).toBeTruthy();
+      expect(screen.getByText(/Explained/i)).toBeTruthy();
     });
 
-    expect(authMocks.authFetch).not.toHaveBeenCalled();
+    expect(authMocks.authFetch).toHaveBeenCalledWith(
+      "/api/sentence-study/simplify",
+      expect.objectContaining({ method: "POST" }),
+    );
   });
 });

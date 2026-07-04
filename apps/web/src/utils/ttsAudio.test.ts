@@ -5,6 +5,7 @@ const { authFetchMock, desktopBridgeMock } = vi.hoisted(() => ({
   desktopBridgeMock: {
     isDesktopRuntime: vi.fn(),
     loadDesktopSettingsSnapshot: vi.fn(),
+    getDesktopRuntimeInfo: vi.fn(),
   },
 }));
 
@@ -36,6 +37,10 @@ describe("ttsAudio", () => {
     desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue({
       desktopRuntimeMode: "cloud",
     });
+    desktopBridgeMock.getDesktopRuntimeInfo.mockResolvedValue({
+      backendMode: "external",
+      backendBaseUrl: "https://api.example.com",
+    });
 
     Object.defineProperty(globalThis, "URL", {
       configurable: true,
@@ -64,17 +69,44 @@ describe("ttsAudio", () => {
     expect(handle.objectUrl).toBe("blob:tts-audio");
   });
 
-  it("does not call remote TTS in Desktop Local-Only mode", async () => {
+  it("calls the active backend TTS endpoint in Desktop Local-Only mode", async () => {
     desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
     desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue({
       desktopRuntimeMode: "local-only",
     });
+    desktopBridgeMock.getDesktopRuntimeInfo.mockResolvedValue({
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+    });
+    authFetchMock.mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(["audio"]),
+    });
 
-    await expect(playAuthenticatedTts("local only")).rejects.toThrow(
-      "TTS playback in Local-Only mode needs a configured voice provider adapter",
+    await playAuthenticatedTts("local only");
+
+    expect(authFetchMock).toHaveBeenCalledWith("/api/tts?text=local%20only");
+  });
+
+  it("does not block TTS when stale Local-Only settings are backed by an external Desktop backend", async () => {
+    desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
+    desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "local-only",
+    });
+    desktopBridgeMock.getDesktopRuntimeInfo.mockResolvedValue({
+      backendMode: "external",
+      backendBaseUrl: "https://api.example.com",
+    });
+    authFetchMock.mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob(["audio"]),
+    });
+
+    await playAuthenticatedTts("production backend");
+
+    expect(authFetchMock).toHaveBeenCalledWith(
+      "/api/tts?text=production%20backend",
     );
-
-    expect(authFetchMock).not.toHaveBeenCalled();
   });
 
   it("throws on non-ok TTS response and revokes object URL", async () => {

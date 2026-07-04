@@ -185,7 +185,7 @@ describe("analyticsTracker", () => {
     tracker.dispose();
   });
 
-  it("does not send remote analytics in Desktop Local-Only mode", async () => {
+  it("flushes analytics to the active backend in Desktop Local-Only mode", async () => {
     desktopBridgeMock.isDesktopRuntime.mockReturnValue(true);
     desktopBridgeMock.loadDesktopSettingsSnapshot.mockResolvedValue({
       desktopRuntimeMode: "local-only",
@@ -203,13 +203,13 @@ describe("analyticsTracker", () => {
 
     await tracker.flushNow();
 
-    expect(batchEventsMock).not.toHaveBeenCalled();
+    expect(batchEventsMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).not.toHaveBeenCalled();
     const snapshot = getAnalyticsTrackerDebugSnapshot();
     expect(snapshot.queueLength).toBe(0);
     expect(snapshot.flushHistory[0]).toEqual(
       expect.objectContaining({
-        transport: "local-disabled",
+        transport: "default",
         success: true,
       }),
     );

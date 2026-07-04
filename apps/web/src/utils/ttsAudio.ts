@@ -1,6 +1,4 @@
 import { authFetch } from "../api/auth";
-import { isDesktopRuntime, loadDesktopSettingsSnapshot } from "./desktopBridge";
-
 export interface TtsPlaybackHandle {
   audio: HTMLAudioElement;
   objectUrl: string;
@@ -11,19 +9,6 @@ export function stopAndReleaseTts(handle: TtsPlaybackHandle | null): void {
   if (!handle) return;
   handle.audio.pause();
   handle.release();
-}
-
-async function shouldBlockRemoteTtsInDesktopLocalOnly(): Promise<boolean> {
-  if (!isDesktopRuntime()) {
-    return false;
-  }
-
-  try {
-    const settings = await loadDesktopSettingsSnapshot();
-    return settings?.desktopRuntimeMode === "local-only";
-  } catch {
-    return true;
-  }
 }
 
 export async function playAuthenticatedTts(
@@ -37,12 +22,6 @@ export async function playAuthenticatedTts(
   }
 
   stopAndReleaseTts(previousHandle);
-
-  if (await shouldBlockRemoteTtsInDesktopLocalOnly()) {
-    throw new Error(
-      "TTS playback in Local-Only mode needs a configured voice provider adapter before it can run.",
-    );
-  }
 
   const response = await authFetch(
     `/api/tts?text=${encodeURIComponent(trimmedText)}`,

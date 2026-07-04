@@ -1627,13 +1627,13 @@ const ReadingMode = () => {
             });
         }
 
-        if (!isDesktopLocalOnly && settings.markerModePrefetchExplanation) {
+        if (settings.markerModePrefetchExplanation) {
           prefetchContextExplanation(normalizedText, sentence, "default");
         }
         return;
       }
 
-      if (!isDesktopLocalOnly && settings.autoPronounce) {
+      if (settings.autoPronounce) {
         playTtsAudio(word);
       }
 

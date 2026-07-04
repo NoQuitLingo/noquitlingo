@@ -3,8 +3,6 @@ import {
   useWordExplainer as useSharedWordExplainer,
   type DictionaryLookupClient,
   type LookupLoggedPayload,
-  type WordExplanationPrefetcher,
-  type WordExplanationStreamer,
   type UseWordExplainerOptions,
 } from "@lumoralingo/shared";
 
@@ -36,37 +34,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [localOnlyMode],
   );
 
-  const localOnlyStreamExplanation = useMemo<
-    WordExplanationStreamer | undefined
-  >(
-    () =>
-      localOnlyMode
-        ? async (_payload, handlers) => {
-            if (!handlers.isCurrent()) {
-              return;
-            }
-            handlers.onChunk(
-              "AI explanations require a configured AI provider adapter in Local-Only mode. Local dictionary lookup remains available.",
-            );
-            handlers.onDone();
-          }
-        : undefined,
-    [localOnlyMode],
-  );
-
-  const localOnlyPrefetchExplanation = useMemo<
-    WordExplanationPrefetcher | undefined
-  >(
-    () =>
-      localOnlyMode
-        ? async () => {
-            // Provider-backed AI prefetch is disabled in Local-Only mode until
-            // the AI provider adapter owns this contract.
-          }
-        : undefined,
-    [localOnlyMode],
-  );
-
   const onLookupLogged = useMemo(() => {
     if (!localOnlyMode) {
       return options.onLookupLogged;
@@ -93,9 +60,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       options.dictionarySourceIds ?? settings.enabledDictionarySourceIds,
     dictionaryLookupClient:
       options.dictionaryLookupClient ?? desktopLocalDictionaryClient,
-    streamExplanation: options.streamExplanation ?? localOnlyStreamExplanation,
-    prefetchExplanation:
-      options.prefetchExplanation ?? localOnlyPrefetchExplanation,
   });
 }
 
