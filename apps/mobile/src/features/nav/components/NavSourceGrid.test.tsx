@@ -59,7 +59,7 @@ vi.mock("lucide-react-native", async () => {
   };
 });
 
-import { NavSourceGrid } from "./NavSourceGrid";
+import { NavSourceGrid, SourceGridCard } from "./NavSourceGrid";
 
 const makeSource = (index: number): SourceCard => ({
   id: `epub:local:book-${index}`,
@@ -105,20 +105,15 @@ describe("NavSourceGrid virtualization contract", () => {
   it("uses Source Library translucent styling for cover action buttons", () => {
     const source = makeSource(1);
     render(
-      <NavSourceGrid
-        sources={[source]}
+      <SourceGridCard
+        source={source}
+        cellStyle={null}
         sourceCardWidth={160}
         resolveRenderCoverUri={(uri) => uri}
         onOpenSource={vi.fn()}
         renderCoverActions={() => React.createElement("Text", null, "Download")}
       />,
     );
-
-    const renderedItem = flatListState.latestProps?.renderItem?.({
-      item: source,
-      index: 0,
-    });
-    render(renderedItem);
 
     const actionButton = screen.getByLabelText("Actions for Book 1");
 

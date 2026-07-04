@@ -208,8 +208,8 @@ export function createReactNativeMock(ReactModule: ReactModule) {
     Image,
     InteractionManager: {
       runAfterInteractions: (callback: () => void) => {
-        const timer = setTimeout(callback, 0);
-        return { cancel: () => clearTimeout(timer) };
+        callback();
+        return { cancel: () => undefined };
       },
     },
     Keyboard: {

@@ -113,6 +113,12 @@ const notifySettingsListeners = () => {
   for (const listener of storeMockState.listeners) listener();
 };
 
+const flushMicrotasks = async () => {
+  for (let index = 0; index < 10; index += 1) {
+    await Promise.resolve();
+  }
+};
+
 vi.mock("expo-router", () => ({
   useRouter: () => ({
     back: vi.fn(),
@@ -598,6 +604,13 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+async function settleAsyncStateUpdates() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await flushMicrotasks();
+  });
+}
+
 describe("SettingsScreen saved accounts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -793,6 +806,8 @@ describe("SettingsScreen saved accounts", () => {
       wordbooks.resolve({ items: [] });
       activeWords.resolve({ words: [] });
       sources.resolve({ items: [] });
+      await Promise.all([wordbooks.promise, activeWords.promise, sources.promise]);
+      await flushMicrotasks();
     });
   });
 
@@ -835,43 +850,62 @@ describe("SettingsScreen saved accounts", () => {
   });
 
   it("confirms saved account removal with a native alert", async () => {
-    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
-      version: 1,
-      activeAccountId: "acct_1",
-      migratedLegacy: true,
-      accounts: [
-        {
-          id: "acct_1",
-          email: "reader@test.com",
-          backendBaseUrl: "http://127.0.0.1:8000",
-          status: "active",
-          createdAt: "2026-06-30T00:00:00.000Z",
-          lastUsedAt: "2026-06-30T00:00:00.000Z",
-        },
-        {
-          id: "acct_2",
-          email: "second@test.com",
-          backendBaseUrl: "http://127.0.0.1:8000",
-          status: "active",
-          createdAt: "2026-06-30T00:00:00.000Z",
-          lastUsedAt: "2026-06-30T00:00:00.000Z",
-        },
-      ],
-      tokensByAccountId: {},
-    });
-    settingsMocks.removeMobileAccountById.mockResolvedValue({
-      version: 1,
-      activeAccountId: "acct_1",
-      migratedLegacy: true,
-      accounts: [],
-      tokensByAccountId: {},
-    });
+    const refreshedRegistry = deferred<{
+      version: number;
+      activeAccountId: string | null;
+      migratedLegacy: boolean;
+      accounts: unknown[];
+      tokensByAccountId: Record<string, unknown>;
+    }>();
+    const removal = deferred<{
+      version: number;
+      activeAccountId: string | null;
+      migratedLegacy: boolean;
+      accounts: unknown[];
+      tokensByAccountId: Record<string, unknown>;
+    }>();
+    const refreshedWordbooks = deferred<{ items: unknown[] }>();
+    const refreshedActiveWords = deferred<{ words: string[] }>();
+    settingsMocks.readMobileAccountRegistry
+      .mockResolvedValueOnce({
+        version: 1,
+        activeAccountId: "acct_1",
+        migratedLegacy: true,
+        accounts: [
+          {
+            id: "acct_1",
+            email: "reader@test.com",
+            backendBaseUrl: "http://127.0.0.1:8000",
+            status: "active",
+            createdAt: "2026-06-30T00:00:00.000Z",
+            lastUsedAt: "2026-06-30T00:00:00.000Z",
+          },
+          {
+            id: "acct_2",
+            email: "second@test.com",
+            backendBaseUrl: "http://127.0.0.1:8000",
+            status: "active",
+            createdAt: "2026-06-30T00:00:00.000Z",
+            lastUsedAt: "2026-06-30T00:00:00.000Z",
+          },
+        ],
+        tokensByAccountId: {},
+      })
+      .mockReturnValueOnce(refreshedRegistry.promise);
+    settingsMocks.removeMobileAccountById.mockReturnValue(removal.promise);
+    settingsMocks.getWordbooks
+      .mockResolvedValueOnce({ items: [] })
+      .mockReturnValueOnce(refreshedWordbooks.promise);
+    settingsMocks.getActiveWordbookWords
+      .mockResolvedValueOnce({ words: [] })
+      .mockReturnValueOnce(refreshedActiveWords.promise);
 
     renderWithProviders(<AccountSettingsScreen />);
 
     await waitFor(() => {
       expect(screen.getByText("second@test.com")).toBeTruthy();
     });
+    await settleAsyncStateUpdates();
     fireEvent.press(screen.getByLabelText("Delete second@test.com"));
 
     expect(Alert.alert).toHaveBeenCalledWith(
@@ -886,6 +920,44 @@ describe("SettingsScreen saved accounts", () => {
     const alertButtons = vi.mocked(Alert.alert).mock.calls.at(-1)?.[2] ?? [];
     await act(async () => {
       alertButtons.find((button) => button.text === "Delete")?.onPress?.();
+      await flushMicrotasks();
+    });
+
+    await act(async () => {
+      removal.resolve({
+        version: 1,
+        activeAccountId: "acct_1",
+        migratedLegacy: true,
+        accounts: [],
+        tokensByAccountId: {},
+      });
+      await removal.promise;
+      await flushMicrotasks();
+      refreshedRegistry.resolve({
+        version: 1,
+        activeAccountId: "acct_1",
+        migratedLegacy: true,
+        accounts: [
+          {
+            id: "acct_1",
+            email: "reader@test.com",
+            backendBaseUrl: "http://127.0.0.1:8000",
+            status: "active",
+            createdAt: "2026-06-30T00:00:00.000Z",
+            lastUsedAt: "2026-06-30T00:00:00.000Z",
+          },
+        ],
+        tokensByAccountId: {},
+      });
+      await refreshedRegistry.promise;
+      await flushMicrotasks();
+      refreshedWordbooks.resolve({ items: [] });
+      refreshedActiveWords.resolve({ words: [] });
+      await Promise.all([
+        refreshedWordbooks.promise,
+        refreshedActiveWords.promise,
+      ]);
+      await flushMicrotasks();
     });
 
     await waitFor(() => {
@@ -924,6 +996,23 @@ describe("SettingsScreen saved accounts", () => {
   });
 
   it("refreshes shared wordbooks after switching accounts", async () => {
+    const activation = deferred<{
+      version: number;
+      activeAccountId: string | null;
+      migratedLegacy: boolean;
+      accounts: unknown[];
+      tokensByAccountId: Record<string, unknown>;
+    }>();
+    const refreshedRegistry = deferred<{
+      version: number;
+      activeAccountId: string | null;
+      migratedLegacy: boolean;
+      accounts: unknown[];
+      tokensByAccountId: Record<string, unknown>;
+    }>();
+    const refreshedWordbooks = deferred<{ items: unknown[] }>();
+    const refreshedActiveWords = deferred<{ words: string[] }>();
+
     settingsMocks.readMobileAccountRegistry
       .mockResolvedValueOnce({
         version: 1,
@@ -949,7 +1038,39 @@ describe("SettingsScreen saved accounts", () => {
         ],
         tokensByAccountId: {},
       })
+      .mockReturnValueOnce(refreshedRegistry.promise);
+    settingsMocks.activateMobileAccountById.mockReturnValue(activation.promise);
+    settingsMocks.getWordbooks
       .mockResolvedValueOnce({
+        items: [{ id: 1, name: "Old Account Words", word_count: 3, is_active: true }],
+      })
+      .mockReturnValueOnce(refreshedWordbooks.promise);
+    settingsMocks.getActiveWordbookWords
+      .mockResolvedValueOnce({ words: [] })
+      .mockReturnValueOnce(refreshedActiveWords.promise);
+
+    renderWithProviders(<AccountSettingsScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("second@test.com")).toBeTruthy();
+    });
+    await settleAsyncStateUpdates();
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Switch to second@test.com"));
+      await flushMicrotasks();
+    });
+
+    await act(async () => {
+      activation.resolve({
+        version: 1,
+        activeAccountId: "acct_2",
+        migratedLegacy: true,
+        accounts: [],
+        tokensByAccountId: {},
+      });
+      await activation.promise;
+      await flushMicrotasks();
+      refreshedRegistry.resolve({
         version: 1,
         activeAccountId: "acct_2",
         migratedLegacy: true,
@@ -973,27 +1094,18 @@ describe("SettingsScreen saved accounts", () => {
         ],
         tokensByAccountId: {},
       });
-    settingsMocks.activateMobileAccountById.mockResolvedValue({
-      version: 1,
-      activeAccountId: "acct_2",
-      migratedLegacy: true,
-      accounts: [],
-      tokensByAccountId: {},
-    });
-    settingsMocks.getWordbooks
-      .mockResolvedValueOnce({
-        items: [{ id: 1, name: "Old Account Words", word_count: 3, is_active: true }],
-      })
-      .mockResolvedValueOnce({
+      await refreshedRegistry.promise;
+      await flushMicrotasks();
+      refreshedWordbooks.resolve({
         items: [{ id: 2, name: "New Account Words", word_count: 7, is_active: true }],
       });
-
-    renderWithProviders(<AccountSettingsScreen />);
-
-    await waitFor(() => {
-      expect(screen.getByText("second@test.com")).toBeTruthy();
+      refreshedActiveWords.resolve({ words: [] });
+      await Promise.all([
+        refreshedWordbooks.promise,
+        refreshedActiveWords.promise,
+      ]);
+      await flushMicrotasks();
     });
-    fireEvent.press(screen.getByLabelText("Switch to second@test.com"));
 
     await waitFor(() => {
       expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(2);
@@ -1202,6 +1314,7 @@ describe("SettingsScreen saved accounts", () => {
 
   it("toggles a wordbook from the native checkbox without waiting for refresh", async () => {
     const activeWordbooks = deferred<unknown>();
+    const refreshedActiveWords = deferred<{ words: string[] }>();
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -1212,6 +1325,9 @@ describe("SettingsScreen saved accounts", () => {
     settingsMocks.getWordbooks.mockResolvedValue({
       items: [{ id: 1, name: "Travel", word_count: 12, is_active: false }],
     });
+    settingsMocks.getActiveWordbookWords
+      .mockResolvedValueOnce({ words: [] })
+      .mockReturnValueOnce(refreshedActiveWords.promise);
     settingsMocks.setActiveWordbooks.mockReturnValue(activeWordbooks.promise);
 
     renderWithProviders(<WordbooksSettingsScreen />);
@@ -1219,8 +1335,20 @@ describe("SettingsScreen saved accounts", () => {
     await waitFor(() => {
       expect(screen.getByText("Travel")).toBeTruthy();
     });
+    await settleAsyncStateUpdates();
 
-    fireEvent.press(screen.getByRole("checkbox"));
+    await act(async () => {
+      const togglePromise = expoUiMockState.checkboxProps.at(-1)?.onValueChange?.(
+        true,
+      ) as Promise<void> | undefined;
+      activeWordbooks.resolve({});
+      await activeWordbooks.promise;
+      await flushMicrotasks();
+      refreshedActiveWords.resolve({ words: [] });
+      await refreshedActiveWords.promise;
+      await togglePromise;
+      await flushMicrotasks();
+    });
 
     expect(settingsMocks.setActiveWordbooks).toHaveBeenCalledWith([1]);
     expect(expoUiMockState.checkboxProps.at(-1)?.value).toBe(true);
@@ -1229,9 +1357,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.queryByText(/active wordbook/i)).toBeNull();
     expect(screen.queryByText(/active in highlights/i)).toBeNull();
 
-    await act(async () => {
-      activeWordbooks.resolve({});
-    });
+    await settleAsyncStateUpdates();
 
     expect(expoUiMockState.checkboxProps.at(-1)?.disabled).toBeFalsy();
     expect(screen.queryByText("Active wordbooks updated.")).toBeNull();

@@ -233,6 +233,15 @@ const unfamiliarHighlightsResponse = {
 };
 
 describe("ComicReaderScreen OCR", () => {
+  const renderReaderAndFlushEffects = async (element: React.ReactElement) => {
+    const rendered = renderWithProviders(element);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    return rendered;
+  };
+
   beforeEach(() => {
     Object.values(comicReaderMocks).forEach((value) => {
       if (typeof value === "function" && "mockReset" in value) {
@@ -279,7 +288,7 @@ describe("ComicReaderScreen OCR", () => {
   it("opens an inline OCR text panel from ready overlay regions and routes selected words to dictionary lookup", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
       expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
@@ -316,7 +325,7 @@ describe("ComicReaderScreen OCR", () => {
   it("closes the OCR text panel on outside press while keeping overlay regions active", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
       expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
@@ -339,7 +348,7 @@ describe("ComicReaderScreen OCR", () => {
   it("keeps the OCR text panel open behind dictionary lookups", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
       expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
@@ -360,7 +369,7 @@ describe("ComicReaderScreen OCR", () => {
   it("renders regular OCR words without underlines in the text panel", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
       expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
@@ -380,7 +389,7 @@ describe("ComicReaderScreen OCR", () => {
     comicReaderMocks.apiGet.mockResolvedValueOnce(unfamiliarHighlightsResponse);
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
       expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
@@ -406,7 +415,7 @@ describe("ComicReaderScreen OCR", () => {
     comicReaderMocks.getComicOcrStatus.mockResolvedValueOnce(multilineOcrResponse);
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
       expect(
@@ -438,7 +447,7 @@ describe("ComicReaderScreen OCR", () => {
     vi.mocked(AsyncStorage.getItem).mockResolvedValueOnce("scroll");
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
       expect(screen.getByLabelText("OCR region Hello from OCR")).toBeTruthy();
@@ -461,7 +470,7 @@ describe("ComicReaderScreen OCR", () => {
     });
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
       expect(comicReaderMocks.getComicOcrStatus).toHaveBeenCalledWith(
@@ -474,7 +483,7 @@ describe("ComicReaderScreen OCR", () => {
   it("uses PDF labels on the PDF reader controls", async () => {
     const { PdfReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<PdfReaderScreen itemId="pdf-one" />);
+    await renderReaderAndFlushEffects(<PdfReaderScreen itemId="pdf-one" />);
 
     await waitFor(() => {
       expect(screen.getByLabelText("Show PDF controls")).toBeTruthy();
@@ -489,7 +498,7 @@ describe("ComicReaderScreen OCR", () => {
   it("uses readable cover badge styling on bottom control pills without adding a full-width bar", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
       expect(screen.getByLabelText("Show comic controls")).toBeTruthy();
@@ -514,7 +523,7 @@ describe("ComicReaderScreen OCR", () => {
   it("keeps disabled page navigation pills visually consistent with enabled ones", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     await waitFor(() => {
       expect(screen.getByLabelText("Show comic controls")).toBeTruthy();
@@ -536,7 +545,7 @@ describe("ComicReaderScreen OCR", () => {
     comicReaderMocks.getComicOcrStatus.mockResolvedValueOnce(smallHeightOcrResponse);
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     let region: ReturnType<typeof screen.getByLabelText>;
     await waitFor(() => {
@@ -553,7 +562,7 @@ describe("ComicReaderScreen OCR", () => {
   it("places OCR overlay borders outside the mapped text box", async () => {
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
-    renderWithProviders(<ComicReaderScreen itemId="book-one" />);
+    await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);
 
     let region: ReturnType<typeof screen.getByLabelText>;
     await waitFor(() => {

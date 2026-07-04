@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
 const problemBadgeTestId = (sourceId: string) =>
   `source-problem-badge-${sourceId.replace(/[^a-zA-Z0-9]+/g, "-")}`;
 
-const SourceGridCard = memo(function SourceGridCard({
+export const SourceGridCard = memo(function SourceGridCard({
   cellStyle,
   imageAuthToken,
   onOpenSource,

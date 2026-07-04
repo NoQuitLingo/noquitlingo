@@ -1,5 +1,5 @@
 import React from "react";
-import { act, render, waitFor } from "@testing-library/react-native/pure";
+import { act, renderHook, waitFor } from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const asyncStorage = vi.hoisted(() => ({
@@ -34,12 +34,72 @@ vi.mock("@lumoralingo/api", () => ({
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 import { useUnifiedPlayerLocalState } from "./useUnifiedPlayerLocalState";
-import type { UnifiedPlayerLocalState } from "./useUnifiedPlayerLocalState";
+
+type HookProps = Parameters<typeof useUnifiedPlayerLocalState>[0];
+type StudyBasketSnapshot = Awaited<ReturnType<typeof studyBasketApi.get>>;
+
+type Deferred<T> = {
+  promise: Promise<T>;
+  resolve: (value: T | PromiseLike<T>) => void;
+  reject: (reason?: unknown) => void;
+};
+
+const deferred = <T,>(): Deferred<T> => {
+  let resolve!: Deferred<T>["resolve"];
+  let reject!: Deferred<T>["reject"];
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
+const defaultHookProps: HookProps = {
+  sourceType: "podcast",
+  contentId: "42",
+};
+
+const emptyServerSnapshot = (): StudyBasketSnapshot => ({
+  source_type: "podcast",
+  content_id: "42",
+  lookup_items: [],
+  bookmarked_sentences: [],
+  unclear_marks: [],
+  updated_at: null,
+});
 
 const flushPromises = async () => {
   await Promise.resolve();
   await Promise.resolve();
 };
+
+const resolveInAct = async <T,>(gate: Deferred<T>, value: T) => {
+  await act(async () => {
+    gate.resolve(value);
+    await gate.promise;
+    await flushPromises();
+  });
+};
+
+const rejectInAct = async <T,>(gate: Deferred<T>, error: unknown) => {
+  await act(async () => {
+    gate.reject(error);
+    await gate.promise.catch(() => undefined);
+    await flushPromises();
+  });
+};
+
+const advanceTimersInAct = async (milliseconds: number) => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(milliseconds);
+    await flushPromises();
+  });
+};
+
+const renderLocalState = (props: HookProps = defaultHookProps) =>
+  renderHook((hookProps: HookProps) => useUnifiedPlayerLocalState(hookProps), {
+    initialProps: props,
+  });
 
 describe("useUnifiedPlayerLocalState", () => {
   beforeEach(() => {
@@ -92,28 +152,22 @@ describe("useUnifiedPlayerLocalState", () => {
   });
 
   it("loads scoped persisted player collections before saving updates", async () => {
-    let localState!: UnifiedPlayerLocalState;
+    const serverHydration = deferred<StudyBasketSnapshot>();
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
-    function Harness() {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-      });
-      return React.createElement("TestHarness");
-    }
-
-    render(<Harness />);
+    const { result } = renderLocalState();
 
     await waitFor(() => {
-      expect(localState.unclearMarks).toEqual([
+      expect(result.current.unclearMarks).toEqual([
         { id: "unclear-1", text: "Hard sentence", markTime: 12.5 },
       ]);
     });
+    await rejectInAct(serverHydration, new Error("offline"));
 
-    expect(localState.unclearMarks).toEqual([
+    expect(result.current.unclearMarks).toEqual([
       { id: "unclear-1", text: "Hard sentence", markTime: 12.5 },
     ]);
-    expect(localState.studyBasket).toEqual([
+    expect(result.current.studyBasket).toEqual([
       {
         id: "segment-1",
         text: "Saved sentence",
@@ -122,7 +176,7 @@ describe("useUnifiedPlayerLocalState", () => {
         segmentIndex: 1,
       },
     ]);
-    expect(localState.bookmarkedSentences).toEqual([
+    expect(result.current.bookmarkedSentences).toEqual([
       {
         id: "segment-2",
         text: "Bookmarked sentence",
@@ -138,7 +192,7 @@ describe("useUnifiedPlayerLocalState", () => {
     expect(savedPayloads).not.toContain("[]");
 
     await act(async () => {
-      localState.setStudyBasket([]);
+      result.current.setStudyBasket([]);
       await flushPromises();
     });
 
@@ -149,8 +203,8 @@ describe("useUnifiedPlayerLocalState", () => {
   });
 
   it("clears previous collections while a new scope is loading", async () => {
-    let localState!: UnifiedPlayerLocalState;
-    studyBasketApi.get.mockRejectedValue(new Error("offline"));
+    const oldServerHydration = deferred<StudyBasketSnapshot>();
+    studyBasketApi.get.mockReturnValueOnce(oldServerHydration.promise);
 
     asyncStorage.getItem.mockImplementation(async (key: string) => {
       if (key.includes("podcast:42") && key.includes(":unclear:")) {
@@ -186,41 +240,38 @@ describe("useUnifiedPlayerLocalState", () => {
       return new Promise<string | null>(() => undefined);
     });
 
-    function Harness({ contentId }: { contentId: string }) {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId,
-      });
-      return React.createElement("TestHarness");
-    }
-
-    let tree!: ReturnType<typeof render>;
-    tree = render(<Harness contentId="42" />);
+    const view = renderLocalState({ sourceType: "podcast", contentId: "42" });
 
     await waitFor(() => {
-      expect(localState.unclearMarks).toHaveLength(1);
+      expect(view.result.current.unclearMarks).toHaveLength(1);
     });
-    expect(localState.unclearMarks).toHaveLength(1);
-    expect(localState.studyBasket).toHaveLength(1);
-    expect(localState.bookmarkedSentences).toHaveLength(1);
+    await rejectInAct(oldServerHydration, new Error("offline"));
+    expect(view.result.current.unclearMarks).toHaveLength(1);
+    expect(view.result.current.studyBasket).toHaveLength(1);
+    expect(view.result.current.bookmarkedSentences).toHaveLength(1);
 
     asyncStorage.setItem.mockClear();
 
-    await act(async () => {
-      tree.rerender(<Harness contentId="43" />);
-      await Promise.resolve();
-    });
+    const nextServerHydration = deferred<StudyBasketSnapshot>();
+    studyBasketApi.get.mockReturnValueOnce(nextServerHydration.promise);
+    await view.rerender({ sourceType: "podcast", contentId: "43" });
 
-    expect(localState.unclearMarks).toEqual([]);
-    expect(localState.studyBasket).toEqual([]);
-    expect(localState.bookmarkedSentences).toEqual([]);
+    expect(view.result.current.unclearMarks).toEqual([]);
+    expect(view.result.current.studyBasket).toEqual([]);
+    expect(view.result.current.bookmarkedSentences).toEqual([]);
     expect(asyncStorage.setItem).not.toHaveBeenCalled();
   });
 
   it("hydrates study basket collections from the server when available", async () => {
-    let localState!: UnifiedPlayerLocalState;
+    const serverHydration = deferred<StudyBasketSnapshot>();
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
-    studyBasketApi.get.mockResolvedValue({
+    const { result } = renderLocalState();
+
+    await waitFor(() => {
+      expect(studyBasketApi.get).toHaveBeenCalledWith("podcast", "42");
+    });
+    await resolveInAct(serverHydration, {
       source_type: "podcast",
       content_id: "42",
       lookup_items: [
@@ -260,18 +311,8 @@ describe("useUnifiedPlayerLocalState", () => {
       updated_at: "2026-06-15T00:00:00.000Z",
     });
 
-    function Harness() {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-      });
-      return React.createElement("TestHarness");
-    }
-
-    render(<Harness />);
-
     await waitFor(() => {
-      expect(localState.lookupItems).toEqual([
+      expect(result.current.lookupItems).toEqual([
         {
           key: "lookup:1",
           kind: "word",
@@ -283,7 +324,7 @@ describe("useUnifiedPlayerLocalState", () => {
         },
       ]);
     });
-    expect(localState.bookmarkedSentences).toEqual([
+    expect(result.current.bookmarkedSentences).toEqual([
       {
         id: "bookmark:podcast:42:4:segment-4",
         text: "Server bookmark.",
@@ -292,7 +333,7 @@ describe("useUnifiedPlayerLocalState", () => {
         segmentIndex: 4,
       },
     ]);
-    expect(localState.unclearMarks).toEqual([
+    expect(result.current.unclearMarks).toEqual([
       {
         id: "unclear:podcast:42:5:mark-1",
         text: "Server unclear.",
@@ -310,8 +351,27 @@ describe("useUnifiedPlayerLocalState", () => {
   });
 
   it("maps server sentences back to transcript segment ids when segments are available", async () => {
-    let localState!: UnifiedPlayerLocalState;
-    studyBasketApi.get.mockResolvedValue({
+    const serverHydration = deferred<StudyBasketSnapshot>();
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
+
+    const { result } = renderLocalState({
+      sourceType: "podcast",
+      contentId: "42",
+      segments: [
+        {
+          id: "segment-4",
+          text: "Server bookmark.",
+          startTime: 40,
+          endTime: 44,
+          segmentIndex: 4,
+        },
+      ],
+    });
+
+    await waitFor(() => {
+      expect(studyBasketApi.get).toHaveBeenCalledWith("podcast", "42");
+    });
+    await resolveInAct(serverHydration, {
       source_type: "podcast",
       content_id: "42",
       lookup_items: [],
@@ -327,27 +387,8 @@ describe("useUnifiedPlayerLocalState", () => {
       updated_at: "2026-06-15T00:00:00.000Z",
     });
 
-    function Harness() {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-        segments: [
-          {
-            id: "segment-4",
-            text: "Server bookmark.",
-            startTime: 40,
-            endTime: 44,
-            segmentIndex: 4,
-          },
-        ],
-      });
-      return React.createElement("TestHarness");
-    }
-
-    render(<Harness />);
-
     await waitFor(() => {
-      expect(localState.bookmarkedSentences).toEqual([
+      expect(result.current.bookmarkedSentences).toEqual([
         {
           id: "segment-4",
           text: "Server bookmark.",
@@ -360,56 +401,67 @@ describe("useUnifiedPlayerLocalState", () => {
   });
 
   it("does not rehydrate from the server when only segment timing changes", async () => {
-    let localState!: UnifiedPlayerLocalState;
-    studyBasketApi.get.mockResolvedValue({
-      source_type: "podcast",
-      content_id: "42",
-      lookup_items: [],
-      bookmarked_sentences: [],
-      unclear_marks: [],
-      updated_at: "2026-06-15T00:00:00.000Z",
+    const serverHydration = deferred<StudyBasketSnapshot>();
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
+
+    const view = renderLocalState({
+      sourceType: "podcast",
+      contentId: "42",
+      segments: [
+        {
+          id: "segment-1",
+          text: "Segment one.",
+          startTime: 10,
+          endTime: 14,
+          segmentIndex: 1,
+        },
+      ],
     });
-
-    function Harness({ startTime }: { startTime: number }) {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-        segments: [
-          {
-            id: "segment-1",
-            text: "Segment one.",
-            startTime,
-            endTime: startTime + 4,
-            segmentIndex: 1,
-          },
-        ],
-      });
-      return React.createElement("TestHarness");
-    }
-
-    const tree = render(<Harness startTime={10} />);
 
     await waitFor(() => {
       expect(studyBasketApi.get).toHaveBeenCalledTimes(1);
     });
+    await resolveInAct(serverHydration, {
+      ...emptyServerSnapshot(),
+      updated_at: "2026-06-15T00:00:00.000Z",
+    });
 
     await act(async () => {
-      localState.setUnclearMarks([
+      view.result.current.setUnclearMarks([
         { id: "local-mark", text: "Local mark.", markTime: 10 },
       ]);
-      tree.rerender(<Harness startTime={12} />);
       await flushPromises();
+    });
+    await view.rerender({
+      sourceType: "podcast",
+      contentId: "42",
+      segments: [
+        {
+          id: "segment-1",
+          text: "Segment one.",
+          startTime: 12,
+          endTime: 16,
+          segmentIndex: 1,
+        },
+      ],
     });
 
     expect(studyBasketApi.get).toHaveBeenCalledTimes(1);
-    expect(localState.unclearMarks).toEqual([
+    expect(view.result.current.unclearMarks).toEqual([
       { id: "local-mark", text: "Local mark.", markTime: 10 },
     ]);
   });
 
   it("preserves and migrates local collections when the server has no basket yet", async () => {
-    let localState!: UnifiedPlayerLocalState;
-    studyBasketApi.get.mockResolvedValue({
+    const serverHydration = deferred<StudyBasketSnapshot>();
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
+
+    const { result } = renderLocalState();
+
+    await waitFor(() => {
+      expect(studyBasketApi.get).toHaveBeenCalledWith("podcast", "42");
+    });
+    await resolveInAct(serverHydration, {
       source_type: "podcast",
       content_id: "42",
       lookup_items: [],
@@ -418,21 +470,7 @@ describe("useUnifiedPlayerLocalState", () => {
       updated_at: null,
     });
 
-    function Harness() {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-      });
-      return React.createElement("TestHarness");
-    }
-
-    render(<Harness />);
-
-    await waitFor(() => {
-      expect(studyBasketApi.get).toHaveBeenCalledWith("podcast", "42");
-    });
-
-    expect(localState.studyBasket).toEqual([
+    expect(result.current.studyBasket).toEqual([
       {
         id: "segment-1",
         text: "Saved sentence",
@@ -441,7 +479,7 @@ describe("useUnifiedPlayerLocalState", () => {
         segmentIndex: 1,
       },
     ]);
-    expect(localState.bookmarkedSentences).toEqual([
+    expect(result.current.bookmarkedSentences).toEqual([
       {
         id: "segment-2",
         text: "Bookmarked sentence",
@@ -450,7 +488,7 @@ describe("useUnifiedPlayerLocalState", () => {
         segmentIndex: 2,
       },
     ]);
-    expect(localState.unclearMarks).toEqual([
+    expect(result.current.unclearMarks).toEqual([
       { id: "unclear-1", text: "Hard sentence", markTime: 12.5 },
     ]);
 
@@ -491,56 +529,37 @@ describe("useUnifiedPlayerLocalState", () => {
   });
 
   it("does not overwrite local mutations made before server hydration resolves", async () => {
-    let localState!: UnifiedPlayerLocalState;
-    let resolveGet!: (value: Awaited<ReturnType<typeof studyBasketApi.get>>) => void;
+    const serverHydration = deferred<StudyBasketSnapshot>();
     asyncStorage.getItem.mockResolvedValue(null);
-    studyBasketApi.get.mockReturnValue(
-      new Promise((resolve) => {
-        resolveGet = resolve;
-      }),
-    );
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
-    function Harness() {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-      });
-      return React.createElement("TestHarness");
-    }
-
-    render(<Harness />);
+    const { result } = renderLocalState();
 
     await waitFor(() => {
       expect(studyBasketApi.get).toHaveBeenCalledWith("podcast", "42");
     });
 
     await act(async () => {
-      localState.setUnclearMarks([
+      result.current.setUnclearMarks([
         { id: "local-mark", text: "Marked while loading.", markTime: 8 },
       ]);
     });
 
     vi.useFakeTimers();
-    await act(async () => {
-      resolveGet({
+    await resolveInAct(serverHydration, {
         source_type: "podcast",
         content_id: "42",
         lookup_items: [],
         bookmarked_sentences: [],
         unclear_marks: [],
         updated_at: null,
-      });
-      await flushPromises();
     });
 
-    expect(localState.unclearMarks).toEqual([
+    expect(result.current.unclearMarks).toEqual([
       { id: "local-mark", text: "Marked while loading.", markTime: 8 },
     ]);
 
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-      await flushPromises();
-    });
+    await advanceTimersInAct(500);
 
     expect(studyBasketApi.save).toHaveBeenCalledWith("podcast", "42", {
       lookup_items: [],
@@ -564,8 +583,7 @@ describe("useUnifiedPlayerLocalState", () => {
   });
 
   it("does not resurrect local deletions when slow server hydration resolves", async () => {
-    let localState!: UnifiedPlayerLocalState;
-    let resolveGet!: (value: Awaited<ReturnType<typeof studyBasketApi.get>>) => void;
+    const serverHydration = deferred<StudyBasketSnapshot>();
     asyncStorage.getItem.mockImplementation(async (key: string) => {
       if (key.includes(":unclear:")) {
         return JSON.stringify([
@@ -580,30 +598,19 @@ describe("useUnifiedPlayerLocalState", () => {
       }
       return null;
     });
-    studyBasketApi.get.mockReturnValue(
-      new Promise((resolve) => {
-        resolveGet = resolve;
-      }),
-    );
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
-    function Harness() {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-      });
-      return React.createElement("TestHarness");
-    }
-
-    render(<Harness />);
+    const { result } = renderLocalState();
 
     await waitFor(() => {
-      expect(localState.unclearMarks).toHaveLength(1);
+      expect(result.current.unclearMarks).toHaveLength(1);
     });
 
     vi.useFakeTimers();
     await act(async () => {
-      localState.setUnclearMarks([]);
-      resolveGet({
+      result.current.setUnclearMarks([]);
+    });
+    await resolveInAct(serverHydration, {
         source_type: "podcast",
         content_id: "42",
         lookup_items: [],
@@ -624,16 +631,11 @@ describe("useUnifiedPlayerLocalState", () => {
           },
         ],
         updated_at: "2026-06-15T00:00:00.000Z",
-      });
-      await flushPromises();
     });
 
-    expect(localState.unclearMarks).toEqual([]);
+    expect(result.current.unclearMarks).toEqual([]);
 
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-      await flushPromises();
-    });
+    await advanceTimersInAct(500);
 
     expect(studyBasketApi.save).toHaveBeenCalledWith("podcast", "42", {
       lookup_items: [],
@@ -643,9 +645,16 @@ describe("useUnifiedPlayerLocalState", () => {
   });
 
   it("keeps server sentence keys stable when saving after hydration without segments", async () => {
-    let localState!: UnifiedPlayerLocalState;
+    const serverHydration = deferred<StudyBasketSnapshot>();
     asyncStorage.getItem.mockResolvedValue(null);
-    studyBasketApi.get.mockResolvedValue({
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
+
+    const { result } = renderLocalState();
+
+    await waitFor(() => {
+      expect(studyBasketApi.get).toHaveBeenCalledWith("podcast", "42");
+    });
+    await resolveInAct(serverHydration, {
       source_type: "podcast",
       content_id: "42",
       lookup_items: [],
@@ -661,18 +670,8 @@ describe("useUnifiedPlayerLocalState", () => {
       updated_at: "2026-06-15T00:00:00.000Z",
     });
 
-    function Harness() {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-      });
-      return React.createElement("TestHarness");
-    }
-
-    render(<Harness />);
-
     await waitFor(() => {
-      expect(localState.bookmarkedSentences).toEqual([
+      expect(result.current.bookmarkedSentences).toEqual([
         {
           id: "bookmark:podcast:42:4:server-key",
           text: "Server bookmark.",
@@ -687,7 +686,7 @@ describe("useUnifiedPlayerLocalState", () => {
     vi.useFakeTimers();
 
     await act(async () => {
-      localState.setLookupItems([
+      result.current.setLookupItems([
         {
           key: "lookup:1",
           kind: "word",
@@ -700,10 +699,7 @@ describe("useUnifiedPlayerLocalState", () => {
       ]);
     });
 
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-      await flushPromises();
-    });
+    await advanceTimersInAct(500);
 
     expect(studyBasketApi.save).toHaveBeenCalledWith("podcast", "42", {
       lookup_items: [
@@ -730,21 +726,13 @@ describe("useUnifiedPlayerLocalState", () => {
   });
 
   it("falls back to local collections when server hydration fails", async () => {
-    let localState!: UnifiedPlayerLocalState;
-    studyBasketApi.get.mockRejectedValue(new Error("offline"));
+    const serverHydration = deferred<StudyBasketSnapshot>();
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
-    function Harness() {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-      });
-      return React.createElement("TestHarness");
-    }
-
-    render(<Harness />);
+    const { result } = renderLocalState();
 
     await waitFor(() => {
-      expect(localState.studyBasket).toEqual([
+      expect(result.current.studyBasket).toEqual([
         {
           id: "segment-1",
           text: "Saved sentence",
@@ -754,68 +742,45 @@ describe("useUnifiedPlayerLocalState", () => {
         },
       ]);
     });
-    expect(localState.bookmarkedSentences).toHaveLength(1);
-    expect(localState.unclearMarks).toHaveLength(1);
+    await rejectInAct(serverHydration, new Error("offline"));
+    expect(result.current.bookmarkedSentences).toHaveLength(1);
+    expect(result.current.unclearMarks).toHaveLength(1);
   });
 
   it("does not write fallback data back to the server after hydration fails", async () => {
-    let localState!: UnifiedPlayerLocalState;
-    studyBasketApi.get.mockRejectedValue(new Error("offline"));
+    const serverHydration = deferred<StudyBasketSnapshot>();
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
-    function Harness() {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-      });
-      return React.createElement("TestHarness");
-    }
-
-    render(<Harness />);
+    const { result } = renderLocalState();
 
     await waitFor(() => {
-      expect(localState.studyBasket).toHaveLength(1);
+      expect(result.current.studyBasket).toHaveLength(1);
     });
+    await rejectInAct(serverHydration, new Error("offline"));
 
     vi.useFakeTimers();
-    await act(async () => {
-      vi.advanceTimersByTime(1000);
-      await flushPromises();
-    });
+    await advanceTimersInAct(1000);
 
     expect(studyBasketApi.save).not.toHaveBeenCalled();
   });
 
   it("debounces server saves after local collection changes", async () => {
-    let localState!: UnifiedPlayerLocalState;
+    const serverHydration = deferred<StudyBasketSnapshot>();
     asyncStorage.getItem.mockResolvedValue(null);
-    studyBasketApi.get.mockResolvedValue({
-      source_type: "podcast",
-      content_id: "42",
-      lookup_items: [],
-      bookmarked_sentences: [],
-      unclear_marks: [],
-      updated_at: null,
-    });
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
-    function Harness() {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-      });
-      return React.createElement("TestHarness");
-    }
-
-    render(<Harness />);
+    const { result } = renderLocalState();
 
     await waitFor(() => {
       expect(studyBasketApi.get).toHaveBeenCalledWith("podcast", "42");
     });
+    await resolveInAct(serverHydration, emptyServerSnapshot());
 
     studyBasketApi.save.mockClear();
     vi.useFakeTimers();
 
     await act(async () => {
-      localState.setLookupItems([
+      result.current.setLookupItems([
         {
           key: "lookup:1",
           kind: "word",
@@ -830,10 +795,7 @@ describe("useUnifiedPlayerLocalState", () => {
 
     expect(studyBasketApi.save).not.toHaveBeenCalled();
 
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-      await flushPromises();
-    });
+    await advanceTimersInAct(500);
 
     expect(studyBasketApi.save).toHaveBeenCalledWith("podcast", "42", {
       lookup_items: [
@@ -853,36 +815,22 @@ describe("useUnifiedPlayerLocalState", () => {
   });
 
   it("saves unclear marks with preserved segment metadata", async () => {
-    let localState!: UnifiedPlayerLocalState;
+    const serverHydration = deferred<StudyBasketSnapshot>();
     asyncStorage.getItem.mockResolvedValue(null);
-    studyBasketApi.get.mockResolvedValue({
-      source_type: "podcast",
-      content_id: "42",
-      lookup_items: [],
-      bookmarked_sentences: [],
-      unclear_marks: [],
-      updated_at: null,
-    });
+    studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
-    function Harness() {
-      localState = useUnifiedPlayerLocalState({
-        sourceType: "podcast",
-        contentId: "42",
-      });
-      return React.createElement("TestHarness");
-    }
-
-    render(<Harness />);
+    const { result } = renderLocalState();
 
     await waitFor(() => {
       expect(studyBasketApi.get).toHaveBeenCalledWith("podcast", "42");
     });
+    await resolveInAct(serverHydration, emptyServerSnapshot());
 
     studyBasketApi.save.mockClear();
     vi.useFakeTimers();
 
     await act(async () => {
-      localState.setUnclearMarks([
+      result.current.setUnclearMarks([
         {
           id: "mark-1",
           text: "A difficult sentence.",
@@ -899,10 +847,7 @@ describe("useUnifiedPlayerLocalState", () => {
       ]);
     });
 
-    await act(async () => {
-      vi.advanceTimersByTime(500);
-      await flushPromises();
-    });
+    await advanceTimersInAct(500);
 
     expect(studyBasketApi.save).toHaveBeenCalledWith("podcast", "42", {
       lookup_items: [],

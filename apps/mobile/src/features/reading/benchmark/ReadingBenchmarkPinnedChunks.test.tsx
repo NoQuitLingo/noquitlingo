@@ -144,6 +144,16 @@ const createData = () =>
     masteredLookupTexts: new Set(),
   }) as any;
 
+const flushPinnedChunkScheduler = async () => {
+  act(() => {
+    vi.advanceTimersByTime(0);
+    vi.advanceTimersByTime(230);
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+};
+
 describe("ReadingBenchmarkPinnedChunks", () => {
   beforeAll(async () => {
     const module = await import("./ReadingBenchmarkPinnedChunks");
@@ -155,6 +165,7 @@ describe("ReadingBenchmarkPinnedChunks", () => {
 
   afterEach(() => {
     paragraphBlockMock.render.mockClear();
+    vi.useRealTimers();
   });
 
   it("renders mounted chunks as rich paragraphs immediately", () => {
@@ -186,6 +197,7 @@ describe("ReadingBenchmarkPinnedChunks", () => {
 
   it("appends prepared chunks near the bottom", async () => {
     const events: any[] = [];
+    vi.useFakeTimers();
 
     render(
       <NativePinnedReadingRenderer
@@ -210,9 +222,7 @@ describe("ReadingBenchmarkPinnedChunks", () => {
       });
     });
 
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await flushPinnedChunkScheduler();
 
     expect(events).toContainEqual(
       expect.objectContaining({ type: "pinned-chunk-append", chunkIndex: 2 }),
@@ -221,6 +231,7 @@ describe("ReadingBenchmarkPinnedChunks", () => {
 
   it("defers downward chunk append until after the scroll task yields", async () => {
     const events: any[] = [];
+    vi.useFakeTimers();
 
     render(
       <NativePinnedReadingRenderer
@@ -248,9 +259,7 @@ describe("ReadingBenchmarkPinnedChunks", () => {
       expect.objectContaining({ type: "pinned-chunk-append", chunkIndex: 2 }),
     );
 
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await flushPinnedChunkScheduler();
 
     expect(events).toContainEqual(
       expect.objectContaining({ type: "pinned-chunk-append", chunkIndex: 2 }),

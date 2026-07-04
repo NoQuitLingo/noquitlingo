@@ -52,17 +52,11 @@ vi.mock("expo-router", () => ({
 vi.mock("expo-image", () => ({
   Image: ({
     contentFit,
-    onLoad,
     source,
   }: {
     contentFit?: string;
-    onLoad?: (event: unknown) => void;
     source?: { uri?: string };
   }) => {
-    React.useEffect(() => {
-      if (!onLoad || !source?.uri) return;
-      onLoad({ source: { width: 100, height: 100 } });
-    }, [onLoad, source?.uri]);
     return React.createElement("Text", null, `${source?.uri || ""}:${contentFit || ""}`);
   },
 }));
@@ -85,6 +79,15 @@ vi.mock("../../../utils/analyticsTracker", () => ({
 }));
 
 describe("ReviewHubScreen", () => {
+  const renderReviewHubAndFlushEffects = async () => {
+    const rendered = renderWithProviders(<ReviewHubScreen />);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    return rendered;
+  };
+
   beforeEach(() => {
     reviewHubMocks.getSentenceQueue.mockReset();
     reviewHubMocks.getContentQueue.mockReset();
@@ -145,7 +148,7 @@ describe("ReviewHubScreen", () => {
   });
 
   it("renders a native active-mode review hub aligned with web", async () => {
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("Sentence Review")).toBeTruthy();
@@ -174,7 +177,7 @@ describe("ReviewHubScreen", () => {
   });
 
   it("uses unified badge styling on the review cover", async () => {
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("SM-2 Recall")).toBeTruthy();
@@ -190,7 +193,7 @@ describe("ReviewHubScreen", () => {
   });
 
   it("puts the source name in the article cover caption and expands it on press", async () => {
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("Article")).toBeTruthy();
@@ -213,7 +216,7 @@ describe("ReviewHubScreen", () => {
   });
 
   it("routes the visible hub actions", async () => {
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("Continue sentence review")).toBeTruthy();
@@ -241,7 +244,7 @@ describe("ReviewHubScreen", () => {
       items: [],
     });
 
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getAllByText("No review items right now").length).toBeGreaterThanOrEqual(1);
@@ -269,7 +272,7 @@ describe("ReviewHubScreen", () => {
       items: [],
     });
 
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("Continue sentence review")).toBeTruthy();
@@ -293,7 +296,7 @@ describe("ReviewHubScreen", () => {
   it("honors the URL tab for the initial active mode", async () => {
     reviewHubMocks.searchParams = { tab: "podcast" };
 
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("Continue podcast review")).toBeTruthy();
@@ -306,7 +309,7 @@ describe("ReviewHubScreen", () => {
   it("allows switching away from the URL-selected review mode", async () => {
     reviewHubMocks.searchParams = { tab: "podcast" };
 
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("Continue podcast review")).toBeTruthy();
@@ -323,7 +326,7 @@ describe("ReviewHubScreen", () => {
   it("uses the shared tall cover layout for podcast review and lowers the card", async () => {
     reviewHubMocks.searchParams = { tab: "podcast" };
 
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("Continue podcast review")).toBeTruthy();
@@ -352,7 +355,7 @@ describe("ReviewHubScreen", () => {
   });
 
   it("switches review modes on a short horizontal swipe release", async () => {
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("Continue sentence review")).toBeTruthy();
@@ -377,7 +380,7 @@ describe("ReviewHubScreen", () => {
   it("restores the recently used mode when no tab is present", async () => {
     reviewHubMocks.settingsState.lastReviewMode = "podcast";
 
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("Continue podcast review")).toBeTruthy();
@@ -387,7 +390,7 @@ describe("ReviewHubScreen", () => {
   });
 
   it("does not show the removed keep learning shortcuts", async () => {
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("Continue sentence review")).toBeTruthy();
@@ -402,7 +405,7 @@ describe("ReviewHubScreen", () => {
   it("renders Article review with the current item cover and source title", async () => {
     reviewHubMocks.searchParams = { tab: "reading" };
 
-    renderWithProviders(<ReviewHubScreen />);
+    await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
       expect(screen.getByText("Continue article review")).toBeTruthy();

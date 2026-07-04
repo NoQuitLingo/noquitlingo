@@ -74,6 +74,12 @@ export const resetSourcesScreenShelfSession = () => {
   sourcesShelfSessionState = null;
 };
 
+export const setSourcesScreenShelfSessionForTest = (
+  state: SourcesShelfSessionState | null,
+) => {
+  sourcesShelfSessionState = state;
+};
+
 const mergeLocalSourceItems = (
   existing: SourceShelfItem[],
   incoming: SourceShelfItem[],

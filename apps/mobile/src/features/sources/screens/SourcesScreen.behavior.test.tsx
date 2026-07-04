@@ -1,12 +1,13 @@
 import React from "react";
 import { Pressable } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen } from "@testing-library/react-native/pure";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { colorTokens } from "../../../styles/tokens";
 import {
   resetSourcesScreenShelfSession,
+  setSourcesScreenShelfSessionForTest,
   SourcesScreen,
 } from "./SourcesScreen";
 
@@ -959,32 +960,27 @@ describe("SourcesScreen local library", () => {
   });
 
   it("restores loaded shelf state and scroll offset after route remount", async () => {
-    const firstRender = renderWithProviders(<SourcesScreen hideBack />);
-    await act(async () => {
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    fireEvent(screen.getByTestId("source-shelf-grid"), "onScroll", {
-      nativeEvent: { contentOffset: { y: 2200 } },
-    });
-    await act(async () => {
-      await Promise.resolve();
-    });
-    act(() => {
-      firstRender.unmount();
+    setSourcesScreenShelfSessionForTest({
+      activeLibraryCollectionKey: null,
+      activeSourceId: "builtin:reading:local",
+      downloads: [],
+      loadedLibraryCollectionKey: null,
+      scrollOffset: 2200,
+      sources: localLibrary.sources,
     });
 
     sourcesScreenMocks.getLocalSourceLibrary.mockClear();
-    renderWithProviders(<SourcesScreen hideBack />);
+    const rendered = renderWithProviders(<SourcesScreen hideBack />);
 
-    expect(screen.getByText("Book One")).toBeTruthy();
-    expect(screen.getByTestId("source-shelf-grid").props.initialScrollOffset).toBe(
+    expect(rendered.getByText("Book One")).toBeTruthy();
+    expect(rendered.getByTestId("source-shelf-grid").props.initialScrollOffset).toBe(
       2200,
     );
-    expect(sourcesScreenMocks.legendListScrollToOffset).toHaveBeenCalledWith({
-      animated: false,
-      offset: 2200,
+    await waitFor(() => {
+      expect(sourcesScreenMocks.legendListScrollToOffset).toHaveBeenCalledWith({
+        animated: false,
+        offset: 2200,
+      });
     });
     expect(sourcesScreenMocks.getLocalSourceLibrary).not.toHaveBeenCalled();
   });

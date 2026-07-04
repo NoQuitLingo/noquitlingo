@@ -8,6 +8,7 @@ import {
 } from "./reactNativeTestingMocks";
 import * as expoModuleMock from "./expoModuleMock";
 import * as expoCryptoMock from "./expoCryptoMock";
+import expoConstantsMock from "./expoConstantsMock";
 
 type CommonJsModuleLoader = (
   request: string,
@@ -25,10 +26,70 @@ type ExpoImageMockProps = { children?: React.ReactNode } & Record<
 >;
 
 const patchKey = Symbol.for("lumoralingo.mobile.rntlModuleLoaderPatch");
+const consolePatchKey = Symbol.for("lumoralingo.mobile.rntlConsolePatch");
 const globalWithPatch = globalThis as typeof globalThis & {
   __DEV__?: boolean;
   [patchKey]?: true;
+  [consolePatchKey]?: true;
 };
+
+const ignoredConsoleLogPrefixes = [
+  "[DownloadStore] Hydrated with",
+  "[AudioService] Live CC using Media3 PCM tap",
+  "[Platform] API base URL set to:",
+  "[Platform] Using configured API URL:",
+  "[Platform] Auto-detected host:",
+  "[Platform] Using fallback URL:",
+];
+const ignoredConsoleInfoPrefixes = [
+  "[AudioService] Starting Media3 podcast playback",
+];
+const ignoredConsoleWarnPrefixes = [
+  "[AudioService] Initial playback timed out without confirmed audio",
+  "[AudioService] Initial proxy playback did not confirm; retrying direct audio",
+  "[AudioService] Media3 autoplay queue under-seeded",
+  "[AudioService] Media3 queue append declined",
+  "[AudioService] Rebuilding stale Media3 playback session on resume",
+  "[AudioService] Resume probe timed out without confirmed playback - check network",
+];
+const ignoredConsoleErrorPrefixes = [
+  "react-test-renderer is deprecated.",
+];
+
+const shouldIgnoreConsoleLog = (args: unknown[]) =>
+  typeof args[0] === "string" &&
+  ignoredConsoleLogPrefixes.some((prefix) => args[0].startsWith(prefix));
+
+const shouldIgnoreConsoleInfo = (args: unknown[]) =>
+  typeof args[0] === "string" &&
+  ignoredConsoleInfoPrefixes.some((prefix) => args[0].startsWith(prefix));
+
+const shouldIgnoreConsoleWarn = (args: unknown[]) =>
+  typeof args[0] === "string" &&
+  ignoredConsoleWarnPrefixes.some((prefix) => args[0].startsWith(prefix));
+
+const shouldIgnoreConsoleError = (args: unknown[]) =>
+  typeof args[0] === "string" &&
+  ignoredConsoleErrorPrefixes.some((prefix) => args[0].startsWith(prefix));
+
+const createMemoryLocalStorage = () => {
+  const storage = new Map<string, string>();
+  return {
+    clear: () => storage.clear(),
+    getItem: (key: string) => storage.get(key) ?? null,
+    removeItem: (key: string) => {
+      storage.delete(key);
+    },
+    setItem: (key: string, value: string) => {
+      storage.set(key, String(value));
+    },
+  };
+};
+
+Object.defineProperty(globalThis, "localStorage", {
+  configurable: true,
+  value: createMemoryLocalStorage(),
+});
 
 globalWithPatch.__DEV__ ??= false;
 
@@ -72,11 +133,38 @@ if (!globalWithPatch[patchKey]) {
     if (request === "expo-crypto") {
       return expoCryptoMock;
     }
+    if (request === "expo-constants") {
+      return { default: expoConstantsMock, ...expoConstantsMock };
+    }
 
     return originalLoad.apply(this, [request, parent, isMain]);
   };
 
   globalWithPatch[patchKey] = true;
+}
+
+if (!globalWithPatch[consolePatchKey]) {
+  const originalConsoleLog = console.log.bind(console);
+  const originalConsoleInfo = console.info.bind(console);
+  const originalConsoleWarn = console.warn.bind(console);
+  const originalConsoleError = console.error.bind(console);
+  console.log = (...args: unknown[]) => {
+    if (shouldIgnoreConsoleLog(args)) return;
+    originalConsoleLog(...args);
+  };
+  console.info = (...args: unknown[]) => {
+    if (shouldIgnoreConsoleInfo(args)) return;
+    originalConsoleInfo(...args);
+  };
+  console.warn = (...args: unknown[]) => {
+    if (shouldIgnoreConsoleWarn(args)) return;
+    originalConsoleWarn(...args);
+  };
+  console.error = (...args: unknown[]) => {
+    if (shouldIgnoreConsoleError(args)) return;
+    originalConsoleError(...args);
+  };
+  globalWithPatch[consolePatchKey] = true;
 }
 
 afterEach(async () => {
