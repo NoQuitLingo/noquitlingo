@@ -13,7 +13,7 @@ DEPRECATED_EXPLAIN_STYLES = {
 }
 
 EXPLAIN_PROMPT_VERSION = 3
-COLLOCATION_PROMPT_VERSION = 2
+COLLOCATION_PROMPT_VERSION = 3
 
 
 SIMPLIFY_PROMPTS = {
@@ -215,7 +215,11 @@ Selection constraints:
 - Skip non-English/CJK tokens and any span that crosses missing word indices.
 - Only use indices present in the provided word list.
 - Ensure start/end indices exactly match the phrase tokens in the provided word list.
-- key_word should be a useful dictionary headword from the phrase, not an article/preposition.
+- key_word should be the most useful dictionary headword from the phrase.
+- Choose the lexical head that carries the phrase meaning and is most useful to look up.
+- If no useful dictionary headword exists, omit the item.
+- Do not use articles, prepositions, pronouns, conjunctions, or light function words as key_word unless the expression is itself a function-word expression.
+- For "noun/adjective + to + verb" patterns, usually choose the verb after "to": "power to coerce" -> "coerce", "failed to anticipate" -> "anticipate", "likely to improve" -> "improve".
 - Do not include a "reasoning" field.
 
 Display priority rules:
@@ -258,7 +262,10 @@ Rules:
 - include reusable collocations, phrasal verbs, fixed expressions, and idioms
 - exclude non-English/CJK tokens and spans crossing missing indices
 - exclude trivial fragments and ordinary literal grammatical phrases
-- key_word must not be an article or preposition unless unavoidable
+- key_word must be the useful dictionary headword
+- if no useful dictionary headword exists, omit the item
+- for noun/adjective + to + verb patterns, choose the verb after "to" ("power to coerce" -> "coerce")
+- key_word must not be an article, preposition, pronoun, or conjunction unless unavoidable
 - difficulty is display priority: 3=basic/core/full, 2=core/full, 1=full-only
 - assign 2 or 3 only when the exact wording is worth learning as a reusable unit
 - assign 1 to transparent, weakly conventional, loose descriptive, ordinary literal, or mainly context-specific phrases

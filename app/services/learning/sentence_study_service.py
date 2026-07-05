@@ -227,6 +227,48 @@ class SentenceStudyService:
             text
         )
 
+    def _select_collocation_key_word(
+        self, span_words: List[str], requested_key_word: str
+    ) -> str:
+        phrase_words = [
+            w.strip(".,!?;:\"'()[]{}").lower() for w in span_words
+        ]
+        phrase_words = [w for w in phrase_words if w]
+        if not phrase_words:
+            return ""
+
+        key_word = requested_key_word.strip().lower()
+        weak_to_infinitive_heads = {
+            "ability",
+            "attempt",
+            "capacity",
+            "chance",
+            "choice",
+            "decision",
+            "effort",
+            "failure",
+            "freedom",
+            "need",
+            "opportunity",
+            "plan",
+            "power",
+            "promise",
+            "refusal",
+            "right",
+            "tendency",
+        }
+        if phrase_words[0] in weak_to_infinitive_heads:
+            for idx, word in enumerate(phrase_words[:-1]):
+                if word != "to":
+                    continue
+                next_word = phrase_words[idx + 1]
+                if self._is_english_candidate_word(next_word) and (
+                    not key_word or key_word == phrase_words[0]
+                ):
+                    return next_word
+
+        return key_word or phrase_words[0]
+
     def _get_english_word_entries(self, words: List[str]) -> List[tuple[int, str]]:
         return [
             (idx, word)
@@ -516,13 +558,7 @@ class SentenceStudyService:
         key_word = str(raw_key_word).strip() if raw_key_word is not None else ""
         if key_word and not self._is_english_candidate_word(key_word):
             key_word = ""
-        if not key_word:
-            phrase_words = [
-                w.strip(".,!?;:\"'()[]{}").lower()
-                for w in words[start_idx : end_idx + 1]
-            ]
-            phrase_words = [w for w in phrase_words if w]
-            key_word = phrase_words[0] if phrase_words else ""
+        key_word = self._select_collocation_key_word(span_words, key_word)
 
         difficulty_raw = item.get("difficulty")
         if difficulty_raw is None:

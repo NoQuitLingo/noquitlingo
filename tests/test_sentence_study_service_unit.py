@@ -117,12 +117,42 @@ def test_collocation_normalization_and_json_helpers():
     assert service._parse_collocation_payload("bad payload") is None
 
 
+def test_collocation_normalization_prefers_to_infinitive_key_word():
+    service = ss_mod.SentenceStudyService()
+    words = "has the power to coerce reluctant institutions".split()
+
+    missing_key_word = service._normalize_collocation_item(
+        {
+            "text": "power to coerce",
+            "start_word_idx": 2,
+            "end_word_idx": 4,
+            "difficulty": 2,
+        },
+        words,
+    )
+    explicit_weak_key_word = service._normalize_collocation_item(
+        {
+            "text": "power to coerce",
+            "key_word": "power",
+            "start_word_idx": 2,
+            "end_word_idx": 4,
+            "difficulty": 2,
+        },
+        words,
+    )
+
+    assert missing_key_word is not None
+    assert explicit_weak_key_word is not None
+    assert missing_key_word["key_word"] == "coerce"
+    assert explicit_weak_key_word["key_word"] == "coerce"
+
+
 def test_collocation_cache_key_includes_prompt_version():
     service = ss_mod.SentenceStudyService()
     sentence = "A sentence with a reusable expression."
 
     assert service.get_collocation_cache_key(sentence) == hashlib.md5(
-        f"collocation:v2|{sentence}".encode()
+        f"collocation:v3|{sentence}".encode()
     ).hexdigest()
 
 
@@ -344,6 +374,10 @@ def test_collocation_prompts_define_visibility_layer_contract():
     assert "full-only" in combined
     assert "0-3 items" in combined
     assert "when unsure" in combined
+    assert "if no useful dictionary headword exists, omit the item" in combined
+    assert "skip low-value fragments" in combined
+    assert "phrasal/prepositional verbs, choose the verb" not in combined
+    assert "look to" not in combined
 
 
 @pytest.mark.asyncio
