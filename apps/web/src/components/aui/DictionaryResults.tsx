@@ -684,29 +684,20 @@ const MediaSection = ({ assets }: { assets?: DictionaryAsset[] }) => {
   if (mediaAssets.length === 0) return null;
   return (
     <div className="rounded border border-border-subtle bg-surface-raised/60 p-3">
-      <span className="text-xs uppercase tracking-wider text-text-muted">
-        Media
-      </span>
-      <div className="mt-2 grid gap-2">
+      <div className="grid gap-2">
         {mediaAssets.slice(0, 8).map((asset, idx) => {
-          const label =
-            asset.caption ||
-            asset.role ||
-            "Resource";
+          const key = asset.api_url || asset.original_path || `${idx}`;
           return (
             <div
-              key={`${label}-${idx}`}
+              key={`${key}-${idx}`}
               className="rounded border border-border-subtle bg-surface-raised p-2 text-xs text-text-secondary"
             >
               {asset.api_url ? (
                 <img
                   src={asset.api_url}
-                  alt={asset.caption || asset.role || "Dictionary resource"}
-                  className="mb-2 max-h-40 rounded object-contain"
+                  alt="Dictionary illustration"
+                  className="max-h-40 rounded object-contain"
                 />
-              ) : null}
-              {asset.caption ? (
-                <span>{label}</span>
               ) : null}
             </div>
           );

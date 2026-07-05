@@ -19,6 +19,7 @@ import type {
 import { getApiBaseUrl } from "../lib/platform-init";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../styles/tokens";
+import { resolveAssetUrl } from "../utils/navHelpers";
 
 type DictionaryPhrasalVerb =
   | string
@@ -522,36 +523,23 @@ const MediaSection = memo(function MediaSection({
       className="p-3 bg-surface-raised rounded border border-border-subtle"
       style={nativeWindFallbacks.borderDefault}
     >
-      <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
-        Media
-      </Text>
       <View className="space-y-2">
         {mediaAssets.slice(0, 8).map((asset, idx) => {
-          const label =
-            asset.caption ||
-            asset.role ||
-            asset.original_path ||
-            asset.api_url ||
-            "Resource";
+          const key = asset.api_url || asset.original_path || `${idx}`;
+          const imageUrl = resolveAssetUrl(asset.api_url || asset.original_path);
           return (
             <View
-              key={`${label}-${idx}`}
+              key={`${key}-${idx}`}
               className="p-2 bg-surface-raised rounded border border-border-subtle"
               style={nativeWindFallbacks.borderDefault}
             >
-              {isImageAsset(asset) && asset.api_url ? (
+              {isImageAsset(asset) && imageUrl ? (
                 <Image
-                  source={{ uri: asset.api_url }}
+                  source={{ uri: imageUrl }}
                   contentFit="contain"
                   style={assetImageStyle}
                 />
               ) : null}
-              <Text className="text-action-primary-bg text-xs mt-1">
-                {label}
-              </Text>
-              <FieldChips
-                values={[asset.type, asset.media_type, ...(asset.labels || [])]}
-              />
             </View>
           );
         })}

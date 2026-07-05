@@ -244,7 +244,7 @@ describe("DictionaryResults rendering", () => {
       ],
     });
 
-    render(
+    const rendered = render(
       <DictionaryResults
         word="humanities"
         source="Free Wiktextract"
@@ -263,8 +263,14 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getByText("Forms")).toBeTruthy();
     expect(screen.getByText("(plural)")).toBeTruthy();
     expect(screen.queryByText("Humanities audio")).toBeNull();
-    expect(screen.getByText("Humanities diagram")).toBeTruthy();
-    expect(screen.getByText("Media")).toBeTruthy();
+    expect(screen.queryByText("Humanities diagram")).toBeNull();
+    const image = rendered.UNSAFE_getByType(
+      "ExpoImage" as unknown as React.ComponentType<unknown>,
+    );
+    expect(image.props.source).toEqual({
+      uri: "http://192.168.1.20:8000/dictionary/humanities.png",
+    });
+    expect(screen.queryByText("Media")).toBeNull();
     expect(screen.getByText("Related Terms")).toBeTruthy();
     expect(screen.getAllByText("arts", { exact: false }).length).toBeGreaterThan(
       0,

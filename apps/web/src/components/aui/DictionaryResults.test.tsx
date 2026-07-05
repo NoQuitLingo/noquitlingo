@@ -173,8 +173,9 @@ describe("DictionaryResults", () => {
     expect(html).toContain('aria-label="Play example audio"');
     expect(html).not.toContain(">Audio</button>");
     expect(html).not.toContain("Humanities audio");
-    expect(html).toContain("Humanities diagram");
-    expect(html).toContain("Media");
+    expect(html).not.toContain("Humanities diagram");
+    expect(html).not.toContain("Media");
+    expect(html).toContain('src="/dictionary/humanities.png"');
     expect(html).not.toContain('href="/dictionary/humanities.mp3"');
     expect(html).toContain("related: arts");
   });
