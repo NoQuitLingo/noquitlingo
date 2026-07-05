@@ -147,12 +147,15 @@ def test_collocation_normalization_prefers_to_infinitive_key_word():
     assert explicit_weak_key_word["key_word"] == "coerce"
 
 
-def test_collocation_cache_key_includes_prompt_version():
+def test_collocation_cache_key_is_prompt_version_independent():
     service = ss_mod.SentenceStudyService()
     sentence = "A sentence with a reusable expression."
 
+    original_key = service.get_collocation_cache_key(sentence)
+
+    assert service.get_collocation_cache_key(sentence) == original_key
     assert service.get_collocation_cache_key(sentence) == hashlib.md5(
-        f"collocation:v3|{sentence}".encode()
+        f"collocation|{sentence}".encode()
     ).hexdigest()
 
 

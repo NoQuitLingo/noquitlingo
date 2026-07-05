@@ -28,7 +28,6 @@ from app.services.learning.sentence_study_prompts import (
     SUPPORTED_EXPLAIN_STYLES,
     DEPRECATED_EXPLAIN_STYLES,
     EXPLAIN_PROMPT_VERSION,
-    COLLOCATION_PROMPT_VERSION,
     SIMPLIFY_PROMPTS,
     EXPLAIN_PROMPTS,
     COLLOCATION_PROMPT,
@@ -197,9 +196,7 @@ class SentenceStudyService:
         return hashlib.md5(title.encode()).hexdigest()
 
     def get_collocation_cache_key(self, sentence: str) -> str:
-        return hashlib.md5(
-            f"collocation:v{COLLOCATION_PROMPT_VERSION}|{sentence}".encode()
-        ).hexdigest()
+        return hashlib.md5(f"collocation|{sentence}".encode()).hexdigest()
 
     def get_image_suitability_cache_key(self, word: str, sentence: str) -> str:
         return hashlib.md5(f"{word}|{sentence}|image_check".encode()).hexdigest()

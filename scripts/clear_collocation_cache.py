@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-Clear historical sentence collocation cache records.
+Clear sentence collocation cache records.
 
-Use this when collocation prompt/schema changes and you want all sentences to be
-re-detected with fresh LLM results.
+Collocation prompt changes do not normally require clearing this cache. Use this
+only when you intentionally want all sentences to be re-detected with fresh LLM
+results.
 
 Examples:
   uv run python scripts/clear_collocation_cache.py
@@ -47,7 +48,7 @@ async def clear_cache() -> int:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Clear historical collocation cache records."
+        description="Clear collocation cache records for forced re-detection."
     )
     parser.add_argument(
         "--yes",
