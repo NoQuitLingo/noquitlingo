@@ -116,6 +116,7 @@ def export_runtime_artifact(
             payload_data = _decode_payload_json(payload_json)
             if _strip_audit_metadata(payload_data):
                 stripped_supplement_rows += 1
+            _rewrite_resource_api_urls(payload_data, manifest.source_id)
             entry = DictionaryEntry.model_validate(payload_data)
             payload = dump_entry_payload_json(entry)
             if resource_policy == "referenced":
@@ -239,6 +240,25 @@ def _entry_resource_paths(payload_data: dict[str, Any]) -> set[str]:
         if path:
             paths.add(path)
     return paths
+
+
+def _rewrite_resource_api_urls(value: Any, source_id: str) -> None:
+    if isinstance(value, dict):
+        api_url = value.get("api_url")
+        if isinstance(api_url, str):
+            resource_path = _resource_path_from_url(api_url)
+            if resource_path:
+                value["api_url"] = _source_asset_api_url(source_id, resource_path)
+        for item in value.values():
+            _rewrite_resource_api_urls(item, source_id)
+        return
+    if isinstance(value, list):
+        for item in value:
+            _rewrite_resource_api_urls(item, source_id)
+
+
+def _source_asset_api_url(source_id: str, resource_path: str) -> str:
+    return f"/api/dictionary/sources/{source_id}/assets/{resource_path}"
 
 
 def _walk_json(value: Any) -> list[tuple[str, Any]]:

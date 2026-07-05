@@ -25,6 +25,7 @@ import type {
   DictionaryDisplayRelatedTerm,
   DictionaryDisplaySense,
 } from "@lumoralingo/shared";
+import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 
 interface RevealableTranslationProps {
   text?: string;
@@ -245,9 +246,12 @@ const audioKey = (audio: DictionaryAudio) =>
   audio.label ||
   "";
 
-const playableAudioUrl = (audio: DictionaryAudio) =>
-  audio.api_url ||
-  (audio.original_path?.startsWith("http") ? audio.original_path : undefined);
+const playableAudioUrl = (audio: DictionaryAudio) => {
+  const rawUrl =
+    audio.api_url ||
+    (audio.original_path?.startsWith("http") ? audio.original_path : undefined);
+  return rawUrl ? resolveBackendResourceUrl(rawUrl) : undefined;
+};
 
 type AudioRegion = "uk" | "us";
 
@@ -694,7 +698,7 @@ const MediaSection = ({ assets }: { assets?: DictionaryAsset[] }) => {
             >
               {asset.api_url ? (
                 <img
-                  src={asset.api_url}
+                  src={resolveBackendResourceUrl(asset.api_url)}
                   alt="Dictionary illustration"
                   className="max-h-40 rounded object-contain"
                 />

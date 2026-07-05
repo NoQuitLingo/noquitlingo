@@ -331,6 +331,49 @@ async def test_runtime_artifact_export_strips_audit_payload_but_keeps_lookup(
         await registry.lookup_html("local_collins", "run")
 
 
+@pytest.mark.asyncio
+async def test_runtime_artifact_export_rewrites_structured_audio_refs(
+    tmp_path: Path,
+) -> None:
+    source_db = tmp_path / "legacy-ldoce.db"
+    _write_legacy_dictionary_db(
+        source_db,
+        entries=[
+            ("humanity", _ldoce_audio_icon_html()),
+        ],
+    )
+    result = LegacySQLiteStructuredArtifactCompiler(
+        source_db_path=source_db,
+        output_root=tmp_path / "artifacts",
+        source_id="local_ldoce",
+        display_name="Local LDOCE",
+        parser="ldoce",
+    ).compile(words=["humanity"], include_resources=True)
+
+    export_runtime_artifact(
+        source_dir=result.output_dir,
+        output_root=tmp_path / "runtime-artifacts",
+        resource_policy="referenced",
+    )
+
+    registry = DictionarySourceRegistry(tmp_path / "runtime-artifacts")
+    lookup = await registry.lookup("local_ldoce", "humanity")
+
+    assert lookup.found is True
+    assert lookup.entry is not None
+    assert lookup.entry.pronunciations[0].audio is not None
+    assert lookup.entry.pronunciations[0].audio.api_url == (
+        "/api/dictionary/sources/local_ldoce/assets/hwd/bre/4/humanity0205.mp3"
+    )
+    assert lookup.entry.audio[0].api_url == (
+        "/api/dictionary/sources/local_ldoce/assets/hwd/bre/4/humanity0205.mp3"
+    )
+    assert lookup.entry.senses[0].examples[0].audio is not None
+    assert lookup.entry.senses[0].examples[0].audio.api_url == (
+        "/api/dictionary/sources/local_ldoce/assets/exa/bre/0/p008-001823562.mp3"
+    )
+
+
 def _write_legacy_dictionary_db(
     path: Path,
     entries: list[tuple[str, str | bytes]] | None = None,

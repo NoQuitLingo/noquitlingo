@@ -1,8 +1,16 @@
+/** @vitest-environment jsdom */
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { toDictionaryDisplayEntry } from "@lumoralingo/shared";
 
 import DictionaryResults from "./DictionaryResults";
+
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
 
 describe("DictionaryResults", () => {
   it("renders Collins phrasal verbs when the API returns plain strings", () => {
@@ -175,7 +183,9 @@ describe("DictionaryResults", () => {
     expect(html).not.toContain("Humanities audio");
     expect(html).not.toContain("Humanities diagram");
     expect(html).not.toContain("Media");
-    expect(html).toContain('src="/dictionary/humanities.png"');
+    expect(html).toContain(
+      'src="http://localhost:3000/dictionary/humanities.png"',
+    );
     expect(html).not.toContain('href="/dictionary/humanities.mp3"');
     expect(html).toContain("related: arts");
   });
@@ -329,5 +339,79 @@ describe("DictionaryResults", () => {
     expect(html).not.toContain("spkr_r.png");
     expect(html).not.toContain("spkr_b.png");
     expect(html).not.toContain("p008-001823562.mp3");
+  });
+
+  it("plays relative dictionary audio URLs through the resolved backend origin", () => {
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        backendOverrideEnabled: true,
+        backendBaseUrl: "https://api.example.com",
+      }),
+    );
+
+    const play = vi.fn().mockResolvedValue(undefined);
+    const audioConstructor = vi.fn().mockImplementation((src: string) => ({
+      src,
+      play,
+    }));
+    vi.stubGlobal("Audio", audioConstructor);
+
+    render(
+      <DictionaryResults
+        word="humanity"
+        source="Local Collins"
+        entries={[
+          {
+            headword: "humanity",
+            audio: [{ api_url: "/dict/resource?path=COLmp3/27087.mp3" }],
+            senses: [],
+          },
+        ] as never[]}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Play Audio 1" }));
+
+    expect(audioConstructor).toHaveBeenCalledWith(
+      "https://api.example.com/dict/resource?path=COLmp3/27087.mp3",
+    );
+    expect(play).toHaveBeenCalled();
+  });
+
+  it("renders relative dictionary image assets through the resolved backend origin", () => {
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        backendOverrideEnabled: true,
+        backendBaseUrl: "https://api.example.com",
+      }),
+    );
+
+    const html = renderToStaticMarkup(
+      <DictionaryResults
+        word="humanity"
+        source="Local LDOCE"
+        entries={[
+          {
+            headword: "humanity",
+            assets: [
+              {
+                type: "image",
+                role: "illustration",
+                api_url:
+                  "/api/dictionary/sources/local_ldoce/assets/pic/humanity.jpg",
+                media_type: "image/jpeg",
+              },
+            ],
+            senses: [],
+          },
+        ] as never[]}
+      />,
+    );
+
+    expect(html).toContain(
+      'src="https://api.example.com/api/dictionary/sources/local_ldoce/assets/pic/humanity.jpg"',
+    );
   });
 });
