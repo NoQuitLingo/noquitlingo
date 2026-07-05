@@ -6,11 +6,14 @@ const readProjectFile = (path: string) =>
   readFileSync(join(process.cwd(), path), "utf8");
 
 describe("WordInspector dictionary tab scrollbar", () => {
-  it("hides native scrollbar arrow buttons", () => {
+  it("hides the native tab scroller while preserving horizontal overflow", () => {
     const source = readProjectFile("src/index.css");
 
     expect(source).toMatch(
-      /\.reading-dictionary-tab-scrollbar::-webkit-scrollbar-button\s*\{[\s\S]*display:\s*none/,
+      /\.reading-dictionary-tab-scrollbar\s*\{[\s\S]*scrollbar-width:\s*none/,
+    );
+    expect(source).toMatch(
+      /\.reading-dictionary-tab-scrollbar::-webkit-scrollbar\s*\{[\s\S]*display:\s*none/,
     );
   });
 });

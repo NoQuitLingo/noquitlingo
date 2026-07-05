@@ -121,37 +121,14 @@
   }
 
   .reading-dictionary-tab-scrollbar {
-    scrollbar-width: thin;
-    scrollbar-color: rgb(var(--color-action-primary-bg-rgb) / 0.42)
-      rgb(var(--color-surface-raised-rgb) / 0.28);
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 
   .reading-dictionary-tab-scrollbar::-webkit-scrollbar {
-    height: 4px;
-  }
-
-  .reading-dictionary-tab-scrollbar::-webkit-scrollbar-button {
     display: none;
     width: 0;
     height: 0;
-  }
-
-  .reading-dictionary-tab-scrollbar::-webkit-scrollbar-track {
-    background: rgb(var(--color-surface-raised-rgb) / 0.28);
-    border-radius: 999px;
-  }
-
-  .reading-dictionary-tab-scrollbar::-webkit-scrollbar-thumb {
-    background: linear-gradient(
-      90deg,
-      rgb(var(--color-action-primary-bg-rgb) / 0.28),
-      rgb(var(--color-action-primary-bg-rgb) / 0.58)
-    );
-    border-radius: 999px;
-  }
-
-  .reading-dictionary-tab-scrollbar:hover::-webkit-scrollbar-thumb {
-    background: rgb(var(--color-action-primary-bg-rgb) / 0.72);
   }
 
   [data-study-basket-scroll="desktop"][data-study-basket-scrolling="true"]
