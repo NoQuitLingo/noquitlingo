@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { getPlayerSKeyAction } from "./usePlayerHotkeys";
+import { getPlayerArrowSeekDelta, getPlayerSKeyAction } from "./usePlayerHotkeys";
 
 describe("getPlayerSKeyAction", () => {
   it("uses save in Focus Listening mode", () => {
@@ -31,5 +31,17 @@ describe("getPlayerSKeyAction", () => {
         focusListening: true,
       }),
     ).toBe("quick-jump");
+  });
+});
+
+describe("getPlayerArrowSeekDelta", () => {
+  it("maps horizontal arrows to two-second seek deltas", () => {
+    expect(getPlayerArrowSeekDelta("ArrowLeft")).toBe(-2);
+    expect(getPlayerArrowSeekDelta("ArrowRight")).toBe(2);
+  });
+
+  it("ignores non-horizontal arrow keys", () => {
+    expect(getPlayerArrowSeekDelta("ArrowUp")).toBeNull();
+    expect(getPlayerArrowSeekDelta("ArrowDown")).toBeNull();
   });
 });

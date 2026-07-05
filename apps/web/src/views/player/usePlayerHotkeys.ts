@@ -29,8 +29,10 @@ interface UsePlayerHotkeysParams {
   subtitleOffsetStepSeconds: number;
   resetSubtitleOffset: () => void;
   cancelFocusReplayFlow: () => void;
+  currentTime: number;
   audioActions: {
     togglePlay: () => void;
+    seekTo: (timeSeconds: number) => void;
   };
   seekNextSentence: () => void;
   seekPrevSentence: () => void;
@@ -54,6 +56,12 @@ export function getPlayerSKeyAction({
   }
 
   return focusListening ? "save-current-sentence" : "quick-jump";
+}
+
+export function getPlayerArrowSeekDelta(key: string): number | null {
+  if (key === "ArrowLeft") return -2;
+  if (key === "ArrowRight") return 2;
+  return null;
 }
 
 const isEditableTarget = (target: EventTarget | null): boolean => {
@@ -92,6 +100,7 @@ export function usePlayerHotkeys({
   subtitleOffsetStepSeconds,
   resetSubtitleOffset,
   cancelFocusReplayFlow,
+  currentTime,
   audioActions,
   seekNextSentence,
   seekPrevSentence,
@@ -236,6 +245,15 @@ export function usePlayerHotkeys({
         return;
       }
 
+      const arrowSeekDelta = getPlayerArrowSeekDelta(event.key);
+      if (arrowSeekDelta != null) {
+        event.preventDefault();
+        cancelFocusReplayFlow();
+        const safeCurrentTime = Number.isFinite(currentTime) ? currentTime : 0;
+        audioActions.seekTo(Math.max(0, safeCurrentTime + arrowSeekDelta));
+        return;
+      }
+
       if (event.key === "j" || event.key === "ArrowDown") {
         if (event.repeat) return;
         event.preventDefault();
@@ -283,6 +301,7 @@ export function usePlayerHotkeys({
     subtitleOffsetStepSeconds,
     resetSubtitleOffset,
     audioActions,
+    currentTime,
     seekNextSentence,
     seekPrevSentence,
     enterQuickJump,

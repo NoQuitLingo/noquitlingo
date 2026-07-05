@@ -1731,6 +1731,7 @@ export default function UnifiedPlayerView() {
     subtitleOffsetStepSeconds: SUBTITLE_OFFSET_STEP_SECONDS,
     resetSubtitleOffset,
     cancelFocusReplayFlow,
+    currentTime: audioState.currentTime,
     audioActions,
     seekNextSentence,
     seekPrevSentence,
