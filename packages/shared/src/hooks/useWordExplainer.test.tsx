@@ -413,6 +413,103 @@ describe("useWordExplainer lookup logging", () => {
     expect(hook.inspectorData?.word).toBe("account");
   });
 
+  it("falls back per source when only one dictionary has the phrase result", async () => {
+    apiGet.mockImplementation(async (url: string) => {
+      if (url === "/api/dictionary/sources") {
+        return {
+          items: [
+            {
+              source_id: "free_ecdict",
+              display_name: "Free ECDICT",
+              kind: "free",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+            {
+              source_id: "free_wiktextract_en",
+              display_name: "Wiktextract",
+              kind: "free",
+              status: "ready",
+              capabilities: ["entry"],
+            },
+          ],
+        };
+      }
+      if (
+        url ===
+        "/api/dictionary/sources/lookup/perverse%20incentives?source_id=free_ecdict&source_id=free_wiktextract_en"
+      ) {
+        return {
+          results: [
+            {
+              source_id: "free_ecdict",
+              found: false,
+              entry: null,
+            },
+            {
+              source_id: "free_wiktextract_en",
+              found: true,
+              entry: { headword: "perverse incentives" },
+            },
+          ],
+        };
+      }
+      if (
+        url ===
+        "/api/dictionary/sources/lookup/incentives?source_id=free_ecdict&source_id=free_wiktextract_en"
+      ) {
+        return {
+          results: [
+            {
+              source_id: "free_ecdict",
+              found: true,
+              entry: { headword: "incentives" },
+            },
+            {
+              source_id: "free_wiktextract_en",
+              found: true,
+              entry: { headword: "incentives" },
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({ logLookups: false });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    act(() => {
+      hook.handleWordClick(
+        "perverse incentives",
+        "The system created perverse incentives.",
+        "incentives",
+      );
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(hook.inspectorData?.found).toBe(true);
+    expect(hook.inspectorData?.word).toBe("perverse incentives");
+    expect(
+      hook.inspectorData?.sources.map((source) => [
+        source.sourceId,
+        source.entry?.headword,
+      ]),
+    ).toEqual([
+      ["free_ecdict", "incentives"],
+      ["free_wiktextract_en", "perverse incentives"],
+    ]);
+  });
+
   it("defaults to redistributable free dictionary sources before local sources", async () => {
     apiGet.mockImplementation(async (url: string) => {
       if (url === "/api/dictionary/sources") {

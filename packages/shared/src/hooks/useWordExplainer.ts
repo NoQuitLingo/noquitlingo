@@ -281,6 +281,42 @@ const toInspectorSourceData = (
   };
 };
 
+const mergePhraseAndKeywordInspectorData = (
+  phraseData: InspectorData,
+  keyWordData: InspectorData,
+): InspectorData => {
+  if (!phraseData.found) {
+    return keyWordData.found ? keyWordData : phraseData;
+  }
+
+  const keyWordSourceById = new Map(
+    keyWordData.sources.map((source) => [source.sourceId, source]),
+  );
+  const mergedSources = phraseData.sources.map((source) => {
+    if (source.found) return source;
+    const fallbackSource = keyWordSourceById.get(source.sourceId);
+    return fallbackSource?.found ? fallbackSource : source;
+  });
+
+  for (const fallbackSource of keyWordData.sources) {
+    if (!fallbackSource.found) continue;
+    if (
+      mergedSources.some(
+        (source) => source.sourceId === fallbackSource.sourceId,
+      )
+    ) {
+      continue;
+    }
+    mergedSources.push(fallbackSource);
+  }
+
+  return {
+    word: phraseData.word,
+    sources: mergedSources,
+    found: mergedSources.some((source) => source.found),
+  };
+};
+
 /**
  * useWordExplainer - Shared hook for word/phrase explanation functionality
  */
@@ -524,11 +560,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             fetchConfiguredDictionaries(lookupWord),
             fetchConfiguredDictionaries(explicitKeyWord),
           ]);
-          combinedData = phraseData.found
-            ? phraseData
-            : keyWordData.found
-              ? keyWordData
-              : phraseData;
+          combinedData = mergePhraseAndKeywordInspectorData(
+            phraseData,
+            keyWordData,
+          );
           if (!cancelled) {
             setInspectorData(combinedData);
           }
