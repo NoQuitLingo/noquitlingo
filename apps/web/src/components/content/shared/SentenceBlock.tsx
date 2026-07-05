@@ -110,6 +110,7 @@ const arePropsEqual = (
   if (!areSetsEqual(prev.knownWords, next.knownWords)) return false;
   if (prev.collocations !== next.collocations) return false;
   if (prev.unclearInfo !== next.unclearInfo) return false;
+  if (prev.interactiveWords !== next.interactiveWords) return false;
   return true;
 };
 
@@ -122,6 +123,7 @@ export const SentenceBlock = memo(function SentenceBlock({
   showHighlights = true,
   collocations = [],
   unclearInfo,
+  interactiveWords = true,
 }: SentenceBlockProps) {
   const sentenceText = text || "";
 
@@ -337,8 +339,8 @@ export const SentenceBlock = memo(function SentenceBlock({
 
         // Studied phrases keep amber background and also preserve detected-collocation dashed cue.
         const phraseClassName = isStudiedPhrase
-          ? "reading-word study-highlight study-highlight-warm cursor-pointer px-1 py-0.5 rounded text-text-primary hover:text-text-primary"
-          : "reading-word cursor-pointer px-0.5 border-b-[1.5px] border-solid border-text-primary/70 hover:bg-action-primary-bg/5 hover:text-text-primary";
+          ? `${interactiveWords ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm px-1 py-0.5 rounded text-text-primary`.trim()
+          : `${interactiveWords ? "reading-word cursor-pointer hover:bg-action-primary-bg/5 hover:text-text-primary" : ""} px-0.5 border-b-[1.5px] border-solid border-text-primary/70`.trim();
 
         result.push(
           <span
@@ -349,7 +351,9 @@ export const SentenceBlock = memo(function SentenceBlock({
             data-collocation="true"
             className={phraseClassName}
             title={
-              isStudiedPhrase
+              !interactiveWords
+                ? undefined
+                : isStudiedPhrase
                 ? `📚 Studying + detected collocation: ${collocInfo.text}`
                 : `Phrase: ${collocInfo.text}`
             }
@@ -388,15 +392,15 @@ export const SentenceBlock = memo(function SentenceBlock({
           !isKnown && showHighlights && studyWordSet?.has(clean);
 
         // Priority: Study word (amber underline) > Vocab highlight (green) > Normal
-        let className = "reading-word cursor-pointer px-0.5 ";
+        let className = `${interactiveWords ? "reading-word cursor-pointer" : ""} px-0.5 `;
         if (isStudyWordHighlighted) {
           // Study-highlight words use the same visual language as studied phrases
           className +=
-            "study-highlight study-highlight-warm text-text-primary rounded hover:text-text-primary";
+            `study-highlight study-highlight-warm text-text-primary rounded ${interactiveWords ? "hover:text-text-primary" : ""}`;
         } else if (isVocabHighlighted) {
           className +=
             "text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5 rounded-[2px]";
-        } else {
+        } else if (interactiveWords) {
           className += "hover:text-action-primary-bg hover:bg-action-primary-bg/10";
         }
 
@@ -407,7 +411,9 @@ export const SentenceBlock = memo(function SentenceBlock({
             data-sentence={sentenceText}
             className={className}
             title={
-              isStudyWordHighlighted
+              !interactiveWords
+                ? undefined
+                : isStudyWordHighlighted
                 ? "📚 You looked this up during study"
                 : isVocabHighlighted
                   ? "📘 From your imported wordbook"
@@ -435,6 +441,7 @@ export const SentenceBlock = memo(function SentenceBlock({
     studyWordSet,
     normalizedKnownSet,
     sentenceText,
+    interactiveWords,
   ]);
 
   if (!text) return null;

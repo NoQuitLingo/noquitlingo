@@ -34,6 +34,8 @@ import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
 import { getSegmentSentences } from "../../../views/player/segmentText";
 import {
   formatTime,
+  getSegmentBookmarkButtonClass,
+  getSegmentBookmarkIconClass,
   isActiveSegmentCenteredInScroller,
   scrollActiveSegmentIntoView,
   shouldStabilizeActiveSegmentCenter,
@@ -73,6 +75,8 @@ function AudioSegmentBlock({
   isBookmarked,
   onToggleBookmark,
 }: AudioSegmentBlockProps) {
+  const bookmarked = Boolean(isBookmarked);
+
   // Handle word click with event delegation
   const handleClick = useCallback(
     (e: React.MouseEvent) => {
@@ -129,16 +133,10 @@ function AudioSegmentBlock({
               e.stopPropagation();
               onToggleBookmark(segment);
             }}
-            className={`rounded-md border px-2 py-1 text-[10px] transition-colors ${
-              isBookmarked
-                ? "border-action-primary-bg/60 bg-action-primary-bg/20 text-action-primary-bg"
-                : "border-border bg-surface-card text-text-muted hover:text-text-primary hover:bg-surface-raised"
-            }`}
-            title={isBookmarked ? "Remove bookmark" : "Bookmark sentence"}
+            className={getSegmentBookmarkButtonClass(bookmarked)}
+            title={bookmarked ? "Remove bookmark" : "Bookmark sentence"}
           >
-            <Bookmark
-              className={`h-3 w-3 ${isBookmarked ? "fill-current" : ""}`}
-            />
+            <Bookmark className={getSegmentBookmarkIconClass(bookmarked)} />
           </button>
         )}
       </div>
@@ -159,6 +157,7 @@ function AudioSegmentBlock({
               knownWords={knownWords}
               showHighlights={showHighlights}
               collocations={collocations}
+              interactiveWords={isActive}
             />
           );
         })}

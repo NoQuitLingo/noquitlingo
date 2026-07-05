@@ -102,4 +102,15 @@ describe("SentenceBlock collocation precedence", () => {
     expect(html).toContain(">building up<");
     expect(html).not.toContain(">and building<");
   });
+
+  it("removes word hover affordance when words are not interactive", () => {
+    const html = renderToString(
+      <SentenceBlock text="Jump here instead." interactiveWords={false} />,
+    );
+
+    expect(html).toContain('data-word="jump"');
+    expect(html).not.toContain("reading-word");
+    expect(html).not.toContain("cursor-pointer");
+    expect(html).not.toContain("hover:bg-action-primary-bg");
+  });
 });

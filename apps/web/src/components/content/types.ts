@@ -318,6 +318,9 @@ export interface SentenceBlockProps {
 
   /** 不清楚句子信息 */
   unclearInfo?: UnclearSentenceInfo;
+
+  /** 单词/搭配是否显示可点击交互态 */
+  interactiveWords?: boolean;
 }
 
 export interface ImageBlockProps {

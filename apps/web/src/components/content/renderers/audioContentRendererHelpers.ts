@@ -20,6 +20,19 @@ export function formatTime(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+export function getSegmentBookmarkButtonClass(isBookmarked: boolean): string {
+  return [
+    "rounded-md border border-transparent px-2 py-1 text-[10px] transition-colors",
+    isBookmarked
+      ? "text-text-primary hover:text-text-primary"
+      : "text-text-muted hover:text-text-primary",
+  ].join(" ");
+}
+
+export function getSegmentBookmarkIconClass(isBookmarked: boolean): string {
+  return `h-3 w-3 stroke-text-primary ${isBookmarked ? "fill-text-primary" : "fill-surface-card"}`;
+}
+
 export function scrollActiveSegmentIntoView(
   virtuoso: Pick<VirtuosoHandle, "scrollToIndex"> | null,
   activeSegmentIndex: number,

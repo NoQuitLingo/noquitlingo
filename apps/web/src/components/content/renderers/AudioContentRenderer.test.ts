@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  getSegmentBookmarkButtonClass,
+  getSegmentBookmarkIconClass,
   getNextTranscriptWindow,
   stabilizeActiveSegmentCenter,
   shouldStabilizeActiveSegmentCenter,
@@ -97,5 +99,14 @@ describe("getNextTranscriptWindow", () => {
       start: 0,
       count: 240,
     });
+  });
+});
+
+describe("segment bookmark affordance", () => {
+  it("changes only the icon fill when a segment is bookmarked", () => {
+    expect(getSegmentBookmarkButtonClass(true)).not.toContain("bg-");
+    expect(getSegmentBookmarkButtonClass(false)).not.toContain("bg-");
+    expect(getSegmentBookmarkIconClass(false)).toContain("fill-surface-card");
+    expect(getSegmentBookmarkIconClass(true)).toContain("fill-text-primary");
   });
 });
