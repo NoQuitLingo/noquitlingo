@@ -161,6 +161,71 @@ async def test_legacy_sqlite_structured_compiler_writes_collins_entry_artifact(
 
 
 @pytest.mark.asyncio
+async def test_legacy_sqlite_structured_compiler_preserves_file_url_host_resource_paths(
+    tmp_path: Path,
+) -> None:
+    source_db = tmp_path / "legacy-collins.db"
+    _write_legacy_dictionary_db(
+        source_db,
+        entries=[
+            (
+                "sodium",
+                """
+                <html><body>
+                  <div class="word_entry"><span class="word_key">sodium</span></div>
+                  <div class="collins_content">
+                    <div class="collins_en_cn example">
+                      <div class="caption">
+                        <span class="num">1</span>
+                        <span class="st">noun</span>
+                        <span class="def_en">a chemical element</span>
+                        <span class="def_cn"><span class="chinese-text">钠</span></span>
+                      </div>
+                    </div>
+                    <img src="file://COLImg/sodium_173884070.jpg" alt="Image of sodium">
+                  </div>
+                </body></html>
+                """,
+            ),
+        ],
+    )
+    with sqlite3.connect(source_db) as conn:
+        conn.execute(
+            "INSERT INTO resources (path, content) VALUES (?, ?)",
+            ("\\COLImg\\sodium_173884070.jpg", b"jpg"),
+        )
+
+    result = LegacySQLiteStructuredArtifactCompiler(
+        source_db_path=source_db,
+        output_root=tmp_path / "artifacts",
+        source_id="local_collins",
+        parser="collins",
+    ).compile(words=["sodium"], include_resources=True)
+    runtime_result = export_runtime_artifact(
+        source_dir=result.output_dir,
+        output_root=tmp_path / "runtime-artifacts",
+        resource_policy="referenced",
+    )
+
+    registry = DictionarySourceRegistry(tmp_path / "runtime-artifacts")
+    lookup = await registry.lookup("local_collins", "sodium")
+    resource = await registry.lookup_resource(
+        "local_collins", "COLImg/sodium_173884070.jpg"
+    )
+
+    assert runtime_result.resource_count == 1
+    assert lookup.found is True
+    assert lookup.entry is not None
+    image_asset = next(asset for asset in lookup.entry.assets if asset.type == "image")
+    assert image_asset.original_path == "COLImg/sodium_173884070.jpg"
+    assert image_asset.api_url == (
+        "/api/dictionary/sources/local_collins/assets/COLImg/sodium_173884070.jpg"
+    )
+    assert resource.found is True
+    assert resource.content == b"jpg"
+
+
+@pytest.mark.asyncio
 async def test_legacy_sqlite_structured_compiler_writes_ldoce_entry_artifact(
     tmp_path: Path,
 ) -> None:

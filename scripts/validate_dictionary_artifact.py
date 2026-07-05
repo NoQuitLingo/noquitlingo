@@ -3,9 +3,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import sqlite3
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, unquote, urlparse
 
 from lumoralingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
@@ -45,6 +47,8 @@ async def run_validation(args: argparse.Namespace) -> dict[str, object]:
             report["coverage_failures"] = failures
             report["completeness_failed"] = bool(completeness_failures)
             report["completeness_failures"] = completeness_failures
+            report["resource_integrity_failed"] = False
+            report["resource_integrity_failures"] = []
             return report
     words = _resolve_words(args)
     sources: dict[str, object] = {}
@@ -127,10 +131,19 @@ async def run_validation(args: argparse.Namespace) -> dict[str, object]:
     }
     failures = collect_coverage_failures(report)
     completeness_failures = collect_completeness_failures(report)
+    resource_integrity = validate_resource_integrity(
+        artifact_dir=args.artifact_dir,
+        source_specs=source_specs,
+        words=words,
+        scope=getattr(args, "resource_integrity_scope", "sample"),
+    )
     report["coverage_failed"] = bool(failures)
     report["coverage_failures"] = failures
     report["completeness_failed"] = bool(completeness_failures)
     report["completeness_failures"] = completeness_failures
+    report["resource_integrity"] = resource_integrity
+    report["resource_integrity_failed"] = bool(resource_integrity["failures"])
+    report["resource_integrity_failures"] = resource_integrity["failures"]
     return report
 
 
@@ -183,6 +196,206 @@ def _resolve_words(args: argparse.Namespace) -> list[str]:
     if not words:
         words.extend(["hello", "run", "go", "work", "nonexistentwordzz"])
     return list(dict.fromkeys(words))
+
+
+def validate_resource_integrity(
+    *,
+    artifact_dir: Path,
+    source_specs: dict[str, dict[str, Any]],
+    words: list[str],
+    scope: str,
+) -> dict[str, Any]:
+    if scope == "off":
+        return {"scope": scope, "sources": {}, "failures": []}
+    if scope not in {"sample", "all"}:
+        raise ValueError("resource_integrity_scope must be one of: off, sample, all")
+
+    sources: dict[str, Any] = {}
+    failures: list[dict[str, Any]] = []
+    for source_id, source_spec in source_specs.items():
+        source_dir = artifact_dir / source_id
+        manifest_path = source_dir / "manifest.json"
+        if not manifest_path.exists():
+            source_report = {"skipped": True, "reason": "manifest_missing"}
+            sources[source_id] = source_report
+            continue
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            source_report = {"skipped": True, "reason": f"manifest_invalid:{exc}"}
+            sources[source_id] = source_report
+            continue
+        db_path = source_dir / str(manifest.get("artifact_file") or "dictionary.db")
+        if not db_path.exists():
+            source_report = {"skipped": True, "reason": "artifact_db_missing"}
+            sources[source_id] = source_report
+            continue
+
+        source_failures = _validate_source_resource_integrity(
+            db_path=db_path,
+            source_id=source_id,
+            words=words,
+            scope=scope,
+        )
+        failures.extend(source_failures["failures"])
+        source_failures["kind"] = source_spec.get("kind")
+        source_failures["capabilities"] = source_spec.get("capabilities")
+        sources[source_id] = source_failures
+
+    return {"scope": scope, "sources": sources, "failures": failures}
+
+
+def _validate_source_resource_integrity(
+    *,
+    db_path: Path,
+    source_id: str,
+    words: list[str],
+    scope: str,
+) -> dict[str, Any]:
+    checked_entries = 0
+    checked_refs = 0
+    failures: list[dict[str, Any]] = []
+    with sqlite3.connect(db_path) as conn:
+        conn.row_factory = sqlite3.Row
+        resource_paths = {
+            str(row[0]) for row in conn.execute("SELECT path FROM resources") if row[0]
+        }
+        for row in _resource_integrity_rows(conn, words=words, scope=scope):
+            checked_entries += 1
+            payload = _decode_payload_json(row["payload_json"])
+            refs = _entry_resource_refs(payload)
+            checked_refs += len(refs)
+            for path, field in refs.items():
+                if path not in resource_paths:
+                    failures.append(
+                        {
+                            "source_id": source_id,
+                            "word": row["word"],
+                            "entry_id": row["entry_id"],
+                            "type": "missing_resource",
+                            "path": path,
+                            "field": field,
+                        }
+                    )
+    return {
+        "checked_entries": checked_entries,
+        "checked_resource_refs": checked_refs,
+        "resource_failure_count": len(failures),
+        "failures": failures,
+    }
+
+
+def _resource_integrity_rows(
+    conn: sqlite3.Connection,
+    *,
+    words: list[str],
+    scope: str,
+) -> list[sqlite3.Row]:
+    if scope == "all":
+        return list(
+            conn.execute(
+                """
+                SELECT entries.id AS entry_id, entries.word, materialized_entries.payload_json
+                FROM materialized_entries
+                JOIN entries ON entries.id = materialized_entries.entry_id
+                ORDER BY entries.id
+                """
+            )
+        )
+
+    word_keys = [word.lower() for word in words]
+    if not word_keys:
+        return []
+    placeholders = ", ".join("?" for _ in word_keys)
+    return list(
+        conn.execute(
+            f"""
+            SELECT entries.id AS entry_id, entries.word, materialized_entries.payload_json
+            FROM materialized_entries
+            JOIN entries ON entries.id = materialized_entries.entry_id
+            WHERE entries.id IN (
+                SELECT DISTINCT entry_id
+                FROM lookup_keys
+                WHERE key_lower IN ({placeholders})
+            )
+            ORDER BY entries.id
+            """,
+            word_keys,
+        )
+    )
+
+
+def _decode_payload_json(payload_json: bytes | str) -> dict[str, Any]:
+    raw = payload_json.decode("utf-8") if isinstance(payload_json, bytes) else payload_json
+    data = json.loads(raw)
+    if not isinstance(data, dict):
+        raise ValueError("materialized entry payload must be a JSON object")
+    return data
+
+
+def _entry_resource_refs(payload: dict[str, Any]) -> dict[str, str]:
+    refs: dict[str, str] = {}
+    for key, value in _walk_json(payload):
+        if not isinstance(value, str):
+            continue
+        if key == "api_url":
+            path = _resource_path_from_url(value)
+        elif key == "original_path":
+            path = _resource_path_from_value(value)
+        elif key == "href":
+            path = _resource_path_from_url(value)
+        else:
+            path = None
+        if not path:
+            continue
+        if path not in refs or key == "api_url":
+            refs[path] = key
+    return refs
+
+
+def _walk_json(value: Any) -> list[tuple[str, Any]]:
+    items: list[tuple[str, Any]] = []
+    if isinstance(value, dict):
+        for key, item in value.items():
+            items.append((str(key), item))
+            items.extend(_walk_json(item))
+    elif isinstance(value, list):
+        for item in value:
+            items.extend(_walk_json(item))
+    return items
+
+
+def _resource_path_from_url(value: str) -> str | None:
+    text = str(value or "").strip()
+    parsed = urlparse(text)
+    if parsed.path.endswith("/dict/resource"):
+        query_path = parse_qs(parsed.query).get("path")
+        if query_path:
+            return _resource_path_from_value(query_path[0])
+    marker = "/assets/"
+    if marker in parsed.path:
+        return _resource_path_from_value(parsed.path.split(marker, 1)[1])
+    if parsed.scheme in {"sound", "file"}:
+        return _resource_path_from_value(f"{parsed.netloc}{parsed.path}")
+    return None
+
+
+def _resource_path_from_value(value: str) -> str | None:
+    text = unquote(str(value or "")).strip().replace("\\", "/")
+    if not text or text.startswith(("#", "data:", "http://", "https://")):
+        return None
+    parsed = urlparse(text)
+    if parsed.scheme in {"sound", "file"}:
+        text = f"{parsed.netloc}{parsed.path}"
+    elif parsed.scheme:
+        return None
+    path = text.split("?", 1)[0].split("#", 1)[0].lstrip("/")
+    parts = [part for part in path.split("/") if part]
+    if not parts or any(part in {".", ".."} for part in parts):
+        return None
+    if parts[0].endswith(":"):
+        return None
+    return "/".join(parts)
 
 
 def collect_completeness_failures(report: dict[str, object]) -> list[dict[str, Any]]:
@@ -452,6 +665,20 @@ def parse_args() -> argparse.Namespace:
             "fails, such as missing entry payloads or missing coverage metadata."
         ),
     )
+    parser.add_argument(
+        "--resource-integrity-scope",
+        choices=("off", "sample", "all"),
+        default="sample",
+        help=(
+            "Validate that entry resource references exist in the artifact resources "
+            "table. 'sample' checks requested words; 'all' scans every entry."
+        ),
+    )
+    parser.add_argument(
+        "--fail-on-resource-integrity",
+        action="store_true",
+        help="Return a non-zero exit code when any entry references a missing resource.",
+    )
     return parser.parse_args()
 
 
@@ -471,6 +698,12 @@ def main() -> int:
         print(
             "Completeness validation failed for "
             f"{len(report.get('completeness_failures', []))} checks"
+        )
+        return 2
+    if args.fail_on_resource_integrity and report.get("resource_integrity_failed"):
+        print(
+            "Resource integrity validation failed for "
+            f"{len(report.get('resource_integrity_failures', []))} missing resources"
         )
         return 2
     return 0

@@ -50,6 +50,12 @@ families used at compile time, not hard-coded runtime owners.
   should contain lean runtime artifacts only: keep `entry`, lookup indexes, and
   needed `assets`; remove raw HTML, coverage metadata, and semantic supplements
   after validation has passed.
+- Artifact validation must close the resource loop before promotion: every
+  `payload_json` resource reference exposed through `api_url`, `original_path`,
+  or resource-like `href` must exist in the artifact `resources.path` table.
+  Use `scripts/validate_dictionary_artifact.py --resource-integrity-scope all
+  --fail-on-resource-integrity` after runtime export and before uploading
+  artifacts to production.
 
 ### Removed aggregate route
 
@@ -122,6 +128,42 @@ without retaining raw HTML. Public/free sources must return 404 for HTML routes
 even if a malformed manifest advertises `html`.
 
 Artifact-backed asset paths are relative POSIX-style paths stored in the artifact `resources` table. Runtime rejects empty paths, traversal segments, Windows drive-style paths, and NUL bytes before querying the read-only artifact.
+
+## Dictionary Artifact Development Loop
+
+Use these paths consistently during local dictionary work:
+
+- Source dictionaries: a local/private dictionary source root, referenced in
+  examples as `<DICTIONARY_SOURCE_ROOT>`
+- Temporary build/audit output: `tmp/`
+- Registered runtime artifacts: `dictionary-artifacts/`
+
+The safe loop is source input -> full/audit artifact under `tmp/` -> validation
+and benchmark gates -> lean runtime export under `tmp/` -> promote into
+`dictionary-artifacts/` -> upload/restart production. Do not skip the final
+artifact validation because it catches export and resource-copy failures that
+source-level parser tests cannot see.
+
+Minimum full/audit artifact gate before runtime export:
+
+```powershell
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/dictionary-build-audit --source all --word-profile smoke --resource-integrity-scope all --fail-on-coverage --fail-on-completeness --fail-on-resource-integrity --output-json tmp/dictionary-build-audit-validation.json
+uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/dictionary-build-audit --source all --word-profile smoke --output-json tmp/dictionary-build-audit-benchmark.json --fail-on-corpus-diversity
+```
+
+Minimum upload gate for the lean runtime root. Do not require coverage or
+completeness here because runtime export intentionally removes coverage metadata
+and raw HTML:
+
+```powershell
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir dictionary-artifacts --source all --word-profile smoke --resource-integrity-scope all --fail-on-resource-integrity --output-json tmp/dictionary-runtime-validation.json
+```
+
+For a single source before promotion, point validation at the staging root:
+
+```powershell
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/dictionary-runtime-export --source local_collins --word sodium --word compilation --resource-integrity-scope all --fail-on-resource-integrity --output-json tmp/local-collins-runtime-validation.json
+```
 
 Local import endpoints are disabled by default and should stay disabled in public
 free-service deployments. When enabled for local/self-hosted use,

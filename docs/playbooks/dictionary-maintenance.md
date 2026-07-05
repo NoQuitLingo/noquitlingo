@@ -136,8 +136,9 @@ v3 compact payload policy active.
 Use this to inspect coverage metadata stored in materialized artifact entries.
 
 ```bash
-uv run python scripts/validate_dictionary_artifact.py --artifact-dir dictionary-artifacts --output-json tmp/dictionary-artifact-validation.json --fail-on-coverage
-uv run python scripts/validate_dictionary_artifact.py --artifact-dir dictionary-artifacts --output-json tmp/dictionary-artifact-validation.json --fail-on-coverage --fail-on-completeness
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/dictionary-build-audit --output-json tmp/dictionary-artifact-validation.json --fail-on-coverage
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/dictionary-build-audit --output-json tmp/dictionary-artifact-validation.json --fail-on-coverage --fail-on-completeness
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/dictionary-build-audit --source all --word-profile smoke --resource-integrity-scope all --fail-on-coverage --fail-on-completeness --fail-on-resource-integrity --output-json tmp/dictionary-artifact-validation.json
 ```
 
 Compiler implementations must also use shared coverage helpers from `lumoralingo_dictionary.artifacts.validation` so HTML/JSON source counts can be compared against structured `entry` output.
@@ -145,6 +146,20 @@ Compiler implementations must also use shared coverage helpers from `lumoralingo
 Compiler implementations should write materialized entries through `lumoralingo_dictionary.artifacts.dump_entry_payload_json` so deployment artifacts do not store empty default containers for every entry.
 
 `--fail-on-coverage` fails when a stored coverage metric is below its threshold. `--fail-on-completeness` fails release-policy checks such as a public/free source missing `entry` capability, a hit without a materialized `entry`, a hit without coverage metadata, or an HTML-only coverage exclusion without an explicit reason.
+
+`--resource-integrity-scope sample` checks resource references for the requested
+or benchmark-profile words. `--resource-integrity-scope all` scans every
+materialized entry and verifies that local `/assets/...`, `/dict/resource?...`,
+`sound://...`, `file://...`, and `original_path` references exist in
+`resources.path`. Use `--fail-on-resource-integrity` for upload/release gates.
+This catches payload/resource mismatches such as a Collins image payload pointing
+at `sodium_173884070.jpg` when the artifact resource is actually
+`COLImg/sodium_173884070.jpg`.
+
+Run coverage and completeness gates on full/audit artifacts before lean runtime
+export. The registered `dictionary-artifacts/` runtime root is usually lean and
+does not retain coverage metadata, so its upload gate should require resource
+integrity but not coverage/completeness.
 
 For local/custom HTML-capable artifacts, coverage metadata also includes
 `metadata.html_text_completeness`. It records source/extracted HTML lengths,
@@ -159,13 +174,13 @@ artifact HTML against the compiler's source HTML.
 Compile the free ECDICT Stardict SQLite source into the normalized artifact schema:
 
 ```bash
-uv run python scripts/compile_ecdict_artifact.py --source-db "C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db" --output-root dictionary-artifacts --source-id free_ecdict
+uv run python scripts/compile_ecdict_artifact.py --source-db "<ECDICT_DB>" --output-root dictionary-artifacts --source-id free_ecdict
 ```
 
 For smoke validation without generating the full artifact, compile a representative subset under ignored `tmp/`:
 
 ```bash
-uv run python scripts/compile_ecdict_artifact.py --source-db "C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db" --output-root tmp/ecdict-artifacts --source-id free_ecdict --word hello --word run --word go --word get --word make --word take --word set --word work --word beautiful --word quickly --word light --word point --word spring --word mother-in-law --word "give up"
+uv run python scripts/compile_ecdict_artifact.py --source-db "<ECDICT_DB>" --output-root tmp/ecdict-artifacts --source-id free_ecdict --word hello --word run --word go --word get --word make --word take --word set --word work --word beautiful --word quickly --word light --word point --word spring --word mother-in-law --word "give up"
 uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/ecdict-artifacts --source free_ecdict --output-json tmp/ecdict-artifact-validation.json --fail-on-coverage
 uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/ecdict-artifacts --source free_ecdict --output-json tmp/ecdict-artifact-benchmark.json
 ```
@@ -175,13 +190,13 @@ uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/ecdic
 Compile the free Wiktextract JSONL source into the normalized artifact schema:
 
 ```bash
-uv run python scripts/compile_wiktextract_artifact.py --jsonl "C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --output-root dictionary-artifacts --source-id free_wiktextract_en
+uv run python scripts/compile_wiktextract_artifact.py --jsonl "<WIKTEXTRACT_JSONL>" --output-root dictionary-artifacts --source-id free_wiktextract_en
 ```
 
 For smoke validation without generating the full artifact, compile a representative subset under ignored `tmp/`:
 
 ```bash
-uv run python scripts/compile_wiktextract_artifact.py --jsonl "C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --output-root tmp/wiktextract-artifacts --source-id free_wiktextract_en --word dictionary --word run --word go --word beautiful --word quickly --word spring --word mother-in-law --word "give up" --progress-every 50000 --report-json tmp/wiktextract-compile-sample.json
+uv run python scripts/compile_wiktextract_artifact.py --jsonl "<WIKTEXTRACT_JSONL>" --output-root tmp/wiktextract-artifacts --source-id free_wiktextract_en --word dictionary --word run --word go --word beautiful --word quickly --word spring --word mother-in-law --word "give up" --progress-every 50000 --report-json tmp/wiktextract-compile-sample.json
 uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/wiktextract-artifacts --source free_wiktextract_en --word dictionary --word run --word go --word beautiful --word quickly --word spring --word mother-in-law --word "give up" --word nonexistentwordzz --output-json tmp/wiktextract-artifact-validation.json --fail-on-coverage
 uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/wiktextract-artifacts --source free_wiktextract_en --word dictionary --word run --word go --word beautiful --word quickly --word spring --word mother-in-law --word "give up" --word nonexistentwordzz --output-json tmp/wiktextract-artifact-benchmark.json --repeat 3 --concurrency 8
 ```
@@ -204,6 +219,7 @@ registered artifact root should not permanently keep a separate full/audit copy.
 ```bash
 uv run python scripts/export_dictionary_runtime_artifact.py --artifact-dir tmp/dictionary-build-audit --source local_collins --output-root tmp/dictionary-runtime-export --resource-policy referenced --report-json tmp/local-collins-runtime-export.json
 uv run python scripts/export_dictionary_runtime_artifact.py --artifact-dir tmp/dictionary-build-audit --source all --output-root tmp/dictionary-runtime-export --resource-policy referenced --report-json tmp/dictionary-runtime-export-report.json
+uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/dictionary-runtime-export --source all --word-profile smoke --resource-integrity-scope all --fail-on-resource-integrity --output-json tmp/dictionary-runtime-export-validation.json
 ```
 
 Resource policies:
@@ -279,14 +295,14 @@ export.
 Use this to build the redistributable public-service artifact root after source-specific compiler smoke tests pass:
 
 ```bash
-uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db" --wiktextract-jsonl "C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --fail-on-coverage
-uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db" --wiktextract-jsonl "C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --fail-on-coverage --fail-on-validation-completeness --fail-on-benchmark-corpus-diversity
+uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "<ECDICT_DB>" --wiktextract-jsonl "<WIKTEXTRACT_JSONL>" --fail-on-coverage
+uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "<ECDICT_DB>" --wiktextract-jsonl "<WIKTEXTRACT_JSONL>" --fail-on-coverage --fail-on-validation-completeness --fail-on-benchmark-corpus-diversity
 ```
 
 For a fast smoke run:
 
 ```bash
-uv run python scripts/build_public_dictionary_artifacts.py --output-root tmp/public-free-artifacts --ecdict-source-db "C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db" --wiktextract-jsonl "C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --ecdict-limit 100 --wiktextract-limit-entries 8 --use-artifact-sample-words --benchmark-repeat 1 --benchmark-concurrency 2 --report-json tmp/public-dictionary-artifacts-report.json --validation-json tmp/public-dictionary-artifact-validation.json --benchmark-json tmp/public-dictionary-artifact-benchmark.json --fail-on-coverage
+uv run python scripts/build_public_dictionary_artifacts.py --output-root tmp/public-free-artifacts --ecdict-source-db "<ECDICT_DB>" --wiktextract-jsonl "<WIKTEXTRACT_JSONL>" --ecdict-limit 100 --wiktextract-limit-entries 8 --use-artifact-sample-words --benchmark-repeat 1 --benchmark-concurrency 2 --report-json tmp/public-dictionary-artifacts-report.json --validation-json tmp/public-dictionary-artifact-validation.json --benchmark-json tmp/public-dictionary-artifact-benchmark.json --fail-on-coverage
 ```
 
 The public build script writes a curated `registry.json`, validation report, benchmark report, build report, and deployment manifest. By default the deployment manifest is written to `<output-root>/deployment-manifest.json`; pass `--deployment-manifest-json <path>` to write it elsewhere for release packaging.
@@ -329,7 +345,7 @@ passed.
 Run a preflight before a long full build when validating source paths, free disk, and existing reusable artifacts:
 
 ```bash
-uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "C:\content\eudict璇嶅簱\Free Dictionaries\ecdict-sqlite-28\stardict.db" --wiktextract-jsonl "C:\content\eudict璇嶅簱\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --preflight-only --min-free-disk-bytes 10737418240 --report-json tmp/public-dictionary-artifacts-preflight.json
+uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "<ECDICT_DB>" --wiktextract-jsonl "<WIKTEXTRACT_JSONL>" --preflight-only --min-free-disk-bytes 10737418240 --report-json tmp/public-dictionary-artifacts-preflight.json
 ```
 
 Use `--reuse-existing` when restarting an interrupted build. A source is reused
@@ -343,7 +359,7 @@ published.
 Release-candidate builds should enable the strict gates:
 
 ```bash
-uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "C:\content\eudict璇嶅簱\Free Dictionaries\ecdict-sqlite-28\stardict.db" --wiktextract-jsonl "C:\content\eudict璇嶅簱\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl" --reuse-existing --release-candidate --min-free-disk-bytes 10737418240 --fail-on-coverage --fail-on-validation-completeness --fail-on-benchmark-corpus-diversity --report-json tmp/public-dictionary-artifacts-release-report.json --validation-json tmp/public-dictionary-artifact-release-validation.json --benchmark-json tmp/public-dictionary-artifact-release-benchmark.json
+uv run python scripts/build_public_dictionary_artifacts.py --output-root dictionary-artifacts/public-free --ecdict-source-db "<ECDICT_DB>" --wiktextract-jsonl "<WIKTEXTRACT_JSONL>" --reuse-existing --release-candidate --min-free-disk-bytes 10737418240 --fail-on-coverage --fail-on-validation-completeness --fail-on-benchmark-corpus-diversity --report-json tmp/public-dictionary-artifacts-release-report.json --validation-json tmp/public-dictionary-artifact-release-validation.json --benchmark-json tmp/public-dictionary-artifact-release-benchmark.json
 ```
 
 Then run the release audit against the built artifact root:
@@ -414,8 +430,8 @@ Collins/LDOCE runtime path and not a production runtime artifact.
 Discover local MDX/MDD sources and generate a dry-run import plan before compiling large dictionaries:
 
 ```bash
-uv run python scripts/plan_dictionary_imports.py --root "C:\content\eudict词库" --root resources\dictionaries --output-json tmp/dictionary-import-plan.json
-uv run python scripts/plan_dictionary_imports.py --root "C:\content\eudict词库" --root resources\dictionaries --output-json tmp/dictionary-import-plan.json --fail-on-issues
+uv run python scripts/plan_dictionary_imports.py --root "<DICTIONARY_SOURCE_ROOT>" --root resources\dictionaries --output-json tmp/dictionary-import-plan.json
+uv run python scripts/plan_dictionary_imports.py --root "<DICTIONARY_SOURCE_ROOT>" --root resources\dictionaries --output-json tmp/dictionary-import-plan.json --fail-on-issues
 ```
 
 The import plan report includes:
@@ -464,7 +480,7 @@ For local/self-hosted dictionary-service imports, enable the API explicitly:
 
 ```env
 DICTIONARY_LOCAL_IMPORT_ENABLED=true
-DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS=C:\content\eudict璇嶅簱,resources\dictionaries
+DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS=<DICTIONARY_SOURCE_ROOT>,resources\dictionaries
 ```
 
 Then call:

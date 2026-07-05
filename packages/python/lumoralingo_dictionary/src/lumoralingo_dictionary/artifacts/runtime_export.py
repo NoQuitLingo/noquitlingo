@@ -298,7 +298,13 @@ def _resource_path_from_value(value: str) -> str | None:
     parsed = urlparse(text)
     if parsed.scheme and parsed.scheme != "file":
         return None
-    path = parsed.path if parsed.scheme else text
+    path = (
+        f"{parsed.netloc}{parsed.path}"
+        if parsed.scheme == "file"
+        else parsed.path
+        if parsed.scheme
+        else text
+    )
     path = path.split("?", 1)[0].split("#", 1)[0].lstrip("/")
     parts = [part for part in path.split("/") if part]
     if not parts or any(part in {".", ".."} for part in parts):

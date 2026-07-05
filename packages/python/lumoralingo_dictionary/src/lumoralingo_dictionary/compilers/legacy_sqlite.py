@@ -1013,7 +1013,13 @@ def _resource_path_from_html_ref(value: str) -> str | None:
         return _safe_resource_path(f"{parsed.netloc}{parsed.path}")
     if parsed.scheme and parsed.scheme not in {"file"}:
         return None
-    raw_path = parsed.path if parsed.scheme else text.split("?", 1)[0].split("#", 1)[0]
+    raw_path = (
+        f"{parsed.netloc}{parsed.path}"
+        if parsed.scheme == "file"
+        else parsed.path
+        if parsed.scheme
+        else text.split("?", 1)[0].split("#", 1)[0]
+    )
     return _safe_resource_path(raw_path)
 
 

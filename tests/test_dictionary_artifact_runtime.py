@@ -839,6 +839,64 @@ async def test_dictionary_artifact_validation_report_shape(tmp_path: Path):
 
 
 @pytest.mark.asyncio
+async def test_dictionary_artifact_validation_reports_missing_referenced_resources(
+    tmp_path: Path,
+):
+    from scripts.validate_dictionary_artifact import run_validation
+
+    source_dir = _write_fixture_artifact(tmp_path, source_id="local_fixture")
+    manifest_path = source_dir / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["kind"] = "local"
+    manifest["capabilities"] = ["entry", "assets"]
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    db_path = source_dir / "dictionary.db"
+    conn = sqlite3.connect(db_path)
+    row = conn.execute(
+        "SELECT payload_json FROM materialized_entries WHERE entry_id = 1"
+    ).fetchone()
+    payload = json.loads(row[0].decode("utf-8") if isinstance(row[0], bytes) else row[0])
+    payload["assets"] = [
+        {
+            "type": "image",
+            "role": "illustration",
+            "original_path": "img/missing.png",
+            "api_url": "/api/dictionary/sources/local_fixture/assets/img/missing.png",
+            "media_type": "image/png",
+        }
+    ]
+    payload_json = json.dumps(payload).encode("utf-8")
+    conn.execute(
+        "UPDATE materialized_entries SET payload_json = ?, payload_size_bytes = ? WHERE entry_id = 1",
+        (payload_json, len(payload_json)),
+    )
+    conn.commit()
+    conn.close()
+
+    report = await run_validation(
+        SimpleNamespace(
+            artifact_dir=tmp_path,
+            source="all",
+            word=["run"],
+            resource_integrity_scope="all",
+        )
+    )
+
+    assert report["resource_integrity_failed"] is True
+    assert report["resource_integrity_failures"] == [
+        {
+            "source_id": "local_fixture",
+            "word": "run",
+            "entry_id": 1,
+            "type": "missing_resource",
+            "path": "img/missing.png",
+            "field": "api_url",
+        }
+    ]
+
+
+@pytest.mark.asyncio
 async def test_dictionary_artifact_validation_reports_html_capability(tmp_path: Path):
     from scripts.validate_dictionary_artifact import run_validation
 
