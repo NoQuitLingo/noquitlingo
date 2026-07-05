@@ -12,7 +12,7 @@ DEPRECATED_EXPLAIN_STYLES = {
     "english_structure",
 }
 
-EXPLAIN_PROMPT_VERSION = 3
+EXPLAIN_PROMPT_VERSION = 4
 COLLOCATION_PROMPT_VERSION = 3
 
 
@@ -66,21 +66,25 @@ EXPLAIN_PROMPTS = {
 {context}
 
 Requirements:
-1. Explain the meaning in simple, conversational English (as if talking to a friend).
-2. If there are multiple meanings, choose the one that fits the context.
-3. Provide 1-2 simple example sentences (do not use the original sentence).
-4. Keep it casual and easy to understand.
+1. Accuracy comes first: do not sacrifice the exact meaning just to sound casual.
+2. Start with the precise meaning that fits this context, then explain it in friendly simple English.
+3. Say when people typically use this word, using a clear "When ..." sentence if it helps.
+4. If there are multiple meanings, choose the one that fits the context.
+5. Provide 1-2 simple example sentences (do not use the original sentence).
+6. Keep it casual and easy to understand.
 
-Directly provide the explanation, no preamble.""",
+Do not start with phrases like "Sure", "Sure, here is a breakdown", "Here is a breakdown", or any similar preamble.
+The first line must start directly with the explanation of the word.""",
     "default_phrase": """Explain the meaning of the phrase "{text}" in the following sentence using simple, colloquial English.
 
 {context}
 
 Requirements:
-1. Explain the meaning in simple, conversational English.
-2. Explain when this phrase is typically used.
-3. Provide 1-2 daily life example sentences (do not use the original sentence).
-4. Keep it casual and easy to understand.
+1. Accuracy comes first: do not sacrifice the exact meaning just to sound casual.
+2. Start with the precise meaning that fits this context, then explain it in friendly simple English.
+3. Explain when this phrase is typically used, using a clear "When ..." sentence if it helps.
+4. Provide 1-2 daily life example sentences (do not use the original sentence).
+5. Keep it casual and easy to understand.
 
 Do not start with phrases like "Sure", "Sure, here is a breakdown", "Here is a breakdown", or any similar preamble.
 The first line must start directly with the explanation of the phrase.""",
