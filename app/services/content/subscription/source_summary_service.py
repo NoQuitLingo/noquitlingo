@@ -1,3 +1,4 @@
+import random
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
@@ -105,46 +106,46 @@ def _sort_local_source_library_items(items: list[SourceItem]) -> list[SourceItem
     )
 
 
-def _preview_limit(previews: list[SourceCollectionPreviewItem], limit: int) -> bool:
-    return len(previews) < max(limit, 0)
+def _sample_preview_id(samples: list[int], item_id: int, seen_count: int, limit: int) -> None:
+    if limit <= 0:
+        return
+    if len(samples) < limit:
+        samples.append(item_id)
+        return
+    index = random.randrange(seen_count)
+    if index < limit:
+        samples[index] = item_id
 
 
-async def _source_items_by_source_db_id(
+async def _summary_source_item_rows(
     db: AsyncSession,
     source_db_ids: list[int],
-) -> dict[int, list[SourceItem]]:
+):
     if not source_db_ids:
-        return {}
-
+        return []
     result = await db.execute(
-        select(SourceItem)
+        select(
+            SourceItem.id,
+            SourceItem.source_db_id,
+            SourceItem.item_id,
+            SourceItem.capabilities_json,
+            SourceItem.detail_json,
+        )
         .where(SourceItem.source_db_id.in_(source_db_ids))
         .where(SourceItem.status == "active")
+        .order_by(SourceItem.id.asc())
     )
-    grouped: dict[int, list[SourceItem]] = {}
-    for item in result.scalars().all():
-        grouped.setdefault(item.source_db_id, []).append(item)
-
-    return {
-        source_db_id: source_subscription_service._sort_shelf_source_items(items)
-        for source_db_id, items in grouped.items()
-    }
+    return result.all()
 
 
-async def _source_item_counts_by_source_db_id(
+async def _source_items_by_id(
     db: AsyncSession,
-    source_db_ids: list[int],
-) -> dict[int, int]:
-    if not source_db_ids:
+    item_ids: list[int],
+) -> dict[int, SourceItem]:
+    if not item_ids:
         return {}
-
-    result = await db.execute(
-        select(SourceItem.source_db_id, func.count(SourceItem.id))
-        .where(SourceItem.source_db_id.in_(source_db_ids))
-        .where(SourceItem.status == "active")
-        .group_by(SourceItem.source_db_id)
-    )
-    return {source_db_id: int(count) for source_db_id, count in result.all()}
+    result = await db.execute(select(SourceItem).where(SourceItem.id.in_(item_ids)))
+    return {item.id: item for item in result.scalars().all()}
 
 
 async def _source_item_folder_counts_by_source_db_id(
@@ -648,124 +649,168 @@ async def _build_content_source_summary(
     target_collections = {collection} if collection else set(COLLECTION_IDS)
     collections = _empty_collections()
     sources = await _active_sources_by_collection(db, target_collections)
+    source_by_id = {source.id: source for source in sources}
     source_db_ids = [source.id for source in sources]
-    item_groups = await _source_items_by_source_db_id(db, source_db_ids)
 
     seen_reading_item_ids: set[str] = set()
+    preview_item_ids: dict[str, list[int]] = {key: [] for key in COLLECTION_IDS}
     cover_repaired = False
 
-    for source in sources:
+    for row in await _summary_source_item_rows(db, source_db_ids):
+        item_id_db, source_db_id, item_id, capabilities_json, detail_json = row
+        source = source_by_id.get(source_db_id)
+        if source is None:
+            continue
         source_type = source.source_type
-        items = item_groups.get(source.id, [])
         is_builtin_local = source_subscription_service._is_builtin_local_source(source)
+        if not is_builtin_local:
+            continue
+        item_view = SimpleNamespace(
+            id=item_id_db,
+            source_db_id=source_db_id,
+            item_id=item_id,
+            capabilities_json=capabilities_json,
+            detail_json=detail_json,
+        )
 
         if source_type == "reading":
-            if not is_builtin_local:
+            if item_id in seen_reading_item_ids:
                 continue
-            for item in items:
-                if item.item_id in seen_reading_item_ids:
-                    continue
-                if not _can_open_reading_item(item):
-                    continue
+            if not _can_open_reading_item(item_view):
+                continue
 
+            detail = detail_json if isinstance(detail_json, dict) else {}
+            if _is_failed_source_item_detail(detail):
+                continue
+            source_format = _safe_title(detail.get("source_format"), "").lower()
+            target_collection = "visual-reading" if source_format == "pdf" else "reading"
+            if target_collection not in target_collections:
+                continue
+            seen_reading_item_ids.add(item_id)
+            collection_summary = collections[target_collection]
+            collection_summary.count += 1
+            _sample_preview_id(
+                preview_item_ids[target_collection],
+                item_id_db,
+                collection_summary.count,
+                preview_limit,
+            )
+
+        if source_type == "audiobook":
+            if "audiobook" not in target_collections:
+                continue
+            collection_summary = collections["audiobook"]
+            collection_summary.count += 1
+            _sample_preview_id(
+                preview_item_ids["audiobook"],
+                item_id_db,
+                collection_summary.count,
+                preview_limit,
+            )
+
+        if source_type == "visual-reading":
+            if "visual-reading" not in target_collections:
+                continue
+            collection_summary = collections["visual-reading"]
+            collection_summary.count += 1
+            _sample_preview_id(
+                preview_item_ids["visual-reading"],
+                item_id_db,
+                collection_summary.count,
+                preview_limit,
+            )
+
+    selected_item_ids = [
+        item_id
+        for collection_id in COLLECTION_IDS
+        for item_id in preview_item_ids[collection_id]
+    ]
+    preview_items = await _source_items_by_id(db, selected_item_ids)
+    for collection_id in COLLECTION_IDS:
+        if collection_id not in target_collections:
+            continue
+        for item_id in preview_item_ids[collection_id]:
+            item = preview_items.get(item_id)
+            if item is None:
+                continue
+            source = source_by_id.get(item.source_db_id)
+            if source is None:
+                continue
+            if source.source_type == "reading":
                 detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-                if _is_failed_source_item_detail(detail):
-                    continue
                 source_format = _safe_title(detail.get("source_format"), "").lower()
                 is_pdf = source_format == "pdf"
                 is_plain_text = source_format == "plain_text"
-                target_collection = "visual-reading" if is_pdf else "reading"
-                if target_collection not in target_collections:
-                    continue
                 page_count = detail.get("page_count")
-                seen_reading_item_ids.add(item.item_id)
-                collection_summary = collections[target_collection]
-                collection_summary.count += 1
-                if _preview_limit(collection_summary.previews, preview_limit):
-                    cover, repaired = await ensure_shelf_cover_resource(item)
-                    cover_repaired = cover_repaired or repaired
-                    collection_summary.previews.append(
-                        SourceCollectionPreviewItem(
-                            id=(
-                                f"pdf:{item.item_id}:0"
-                                if is_pdf
-                                else f"plain_text:{item.item_id}:0"
-                                if is_plain_text
-                                else f"epub:{item.item_id}"
-                            ),
-                            source_type=(
-                                "pdf"
-                                if is_pdf
-                                else "plain_text"
-                                if is_plain_text
-                                else "epub"
-                            ),
-                            item_id=item.item_id,
-                            title=_safe_title(item.title, "Untitled"),
-                            subtitle=_safe_title(
-                                source.title,
-                                "PDF source" if is_pdf else "EPUB source",
-                            ),
-                            cover_url=build_payload_cover_url(item),
-                            thumbnail_url=cover.thumbnail_url if cover else None,
-                            summary=item.summary,
-                            stat=(
-                                f"{page_count} pages"
-                                if is_pdf and isinstance(page_count, int)
-                                else "Ready"
-                            ),
-                        )
+                cover, repaired = await ensure_shelf_cover_resource(item)
+                cover_repaired = cover_repaired or repaired
+                collections[collection_id].previews.append(
+                    SourceCollectionPreviewItem(
+                        id=(
+                            f"pdf:{item.item_id}:0"
+                            if is_pdf
+                            else f"plain_text:{item.item_id}:0"
+                            if is_plain_text
+                            else f"epub:{item.item_id}"
+                        ),
+                        source_type=(
+                            "pdf"
+                            if is_pdf
+                            else "plain_text"
+                            if is_plain_text
+                            else "epub"
+                        ),
+                        item_id=item.item_id,
+                        title=_safe_title(item.title, "Untitled"),
+                        subtitle=_safe_title(
+                            source.title,
+                            "PDF source" if is_pdf else "EPUB source",
+                        ),
+                        cover_url=build_payload_cover_url(item),
+                        thumbnail_url=cover.thumbnail_url if cover else None,
+                        summary=item.summary,
+                        stat=(
+                            f"{page_count} pages"
+                            if is_pdf and isinstance(page_count, int)
+                            else "Ready"
+                        ),
                     )
-
-        if source_type == "audiobook":
-            if not is_builtin_local:
-                continue
-            for item in items:
-                collections["audiobook"].count += 1
-                if _preview_limit(collections["audiobook"].previews, preview_limit):
-                    collections["audiobook"].previews.append(
-                        SourceCollectionPreviewItem(
-                            id=f"audiobook:{item.item_id}",
-                            source_type="audiobook",
-                            item_id=item.item_id,
-                            title=_safe_title(item.title, "Untitled"),
-                            subtitle=_safe_title(source.title, "Audiobook"),
-                            cover_url=item.cover_url or source.cover_url,
-                            summary=item.summary,
-                            stat="Ready",
-                        )
+                )
+            elif source.source_type == "audiobook":
+                collections[collection_id].previews.append(
+                    SourceCollectionPreviewItem(
+                        id=f"audiobook:{item.item_id}",
+                        source_type="audiobook",
+                        item_id=item.item_id,
+                        title=_safe_title(item.title, "Untitled"),
+                        subtitle=_safe_title(source.title, "Audiobook"),
+                        cover_url=item.cover_url or source.cover_url,
+                        summary=item.summary,
+                        stat="Ready",
                     )
-
-        if source_type == "visual-reading":
-            if not is_builtin_local:
-                continue
-            for item in items:
+                )
+            elif source.source_type == "visual-reading":
                 detail = item.detail_json if isinstance(item.detail_json, dict) else {}
                 problem = _visual_reading_item_problem(detail) or {}
-                collections["visual-reading"].count += 1
-                if _preview_limit(collections["visual-reading"].previews, preview_limit):
-                    page_count = detail.get("page_count")
-                    collections["visual-reading"].previews.append(
-                        SourceCollectionPreviewItem(
-                            id=f"comic:{item.item_id}",
-                            source_type="comic",
-                            item_id=item.item_id,
-                            title=_safe_title(item.title, "Untitled comic"),
-                            subtitle=_safe_title(detail.get("format"), "comic").upper(),
-                            cover_url=item.cover_url,
-                            summary=problem.get("summary")
-                            or item.summary
-                            or "Image-based story with saved page progress.",
-                            stat=problem.get("stat") or (
-                                f"{page_count} pages"
-                                if isinstance(page_count, int)
-                                else None
-                            ),
-                            is_problem=bool(problem.get("is_problem")),
-                            problem_label=problem.get("problem_label"),
-                            problem_detail=problem.get("problem_detail"),
-                        )
+                page_count = detail.get("page_count")
+                collections[collection_id].previews.append(
+                    SourceCollectionPreviewItem(
+                        id=f"comic:{item.item_id}",
+                        source_type="comic",
+                        item_id=item.item_id,
+                        title=_safe_title(item.title, "Untitled comic"),
+                        subtitle=_safe_title(detail.get("format"), "comic").upper(),
+                        cover_url=item.cover_url,
+                        summary=problem.get("summary")
+                        or item.summary
+                        or "Image-based story with saved page progress.",
+                        stat=problem.get("stat")
+                        or (f"{page_count} pages" if isinstance(page_count, int) else None),
+                        is_problem=bool(problem.get("is_problem")),
+                        problem_label=problem.get("problem_label"),
+                        problem_detail=problem.get("problem_detail"),
                     )
+                )
 
     if "podcast" in target_collections:
         feeds = await podcast_service.get_subscriptions(db, user_id)

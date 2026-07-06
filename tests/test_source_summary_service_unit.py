@@ -20,6 +20,7 @@ from app.models.orm import (
 )
 from app.services.content.reading import remote_reading_cover_cache_service
 from app.services.content.subscription import source_summary_service
+from app.services.content.subscription import source_subscription_service
 from app.services.content.reading import visual_reading_library_service
 
 
@@ -308,6 +309,54 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     assert response.collections["visual-reading"].count == 1
     assert response.collections["visual-reading"].previews[0].title == "Summary Comic"
     assert response.collections["visual-reading"].previews[0].stat == "9 pages"
+
+
+@pytest.mark.asyncio
+async def test_content_source_summary_does_not_sort_all_source_items(
+    db_session,
+    monkeypatch,
+):
+    reading_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
+        status="active",
+    )
+    db_session.add(reading_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=reading_source.id,
+                item_id=f"summary-{index}.epub",
+                title=f"Summary Reading {index}",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+            )
+            for index in range(20)
+        ]
+    )
+    await db_session.flush()
+
+    def fail_if_full_sort_runs(*_args, **_kwargs):
+        raise AssertionError("source summary should not sort every source item")
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "_sort_shelf_source_items",
+        fail_if_full_sort_runs,
+    )
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=3,
+    )
+
+    assert response.collections["reading"].count == 20
+    assert len(response.collections["reading"].previews) == 3
 
 
 @pytest.mark.asyncio
