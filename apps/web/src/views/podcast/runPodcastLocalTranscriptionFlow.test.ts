@@ -6,6 +6,14 @@ vi.mock("../../utils/desktopBridge", () => ({
   loadDesktopSettingsSnapshot: vi.fn(async () => ({ desktopRuntimeMode: "cloud" })),
 }));
 
+vi.mock("../../api/auth", () => ({
+  getAuthBaseUrl: vi.fn(() => ""),
+}));
+
+vi.mock("../../api/podcast", () => ({
+  saveTranscriptionResult: vi.fn(async (payload: unknown) => payload),
+}));
+
 import {
   runDesktopLocalTranscription,
   runPodcastLocalTranscriptionFlow,
@@ -15,6 +23,8 @@ import {
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
 } from "../../utils/desktopBridge";
+import { getAuthBaseUrl } from "../../api/auth";
+import { saveTranscriptionResult } from "../../api/podcast";
 
 describe("runPodcastLocalTranscriptionFlow", () => {
   beforeEach(() => {
@@ -24,6 +34,8 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     vi.mocked(loadDesktopSettingsSnapshot).mockResolvedValue({
       desktopRuntimeMode: "cloud",
     });
+    vi.mocked(getAuthBaseUrl).mockReturnValue("");
+    vi.mocked(saveTranscriptionResult).mockResolvedValue(undefined);
     vi.unstubAllGlobals();
   });
 
@@ -121,6 +133,33 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     expect(ensureDownloaded).not.toHaveBeenCalled();
     expect(resolveLocalFilePath).not.toHaveBeenCalled();
     expect(runLocalTranscription).not.toHaveBeenCalled();
+  });
+
+  it("allows desktop Local-Only transcription to persist to the active remote backend", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(loadDesktopSettingsSnapshot).mockResolvedValue({
+      desktopRuntimeMode: "local-only",
+    });
+    vi.mocked(getAuthBaseUrl).mockReturnValue("http://203.0.113.10");
+
+    await expect(
+      runPodcastLocalTranscriptionFlow({
+        episodeId: 42,
+        needsDownload: false,
+        ensureDownloaded: vi.fn(),
+        resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
+        runLocalTranscription: vi.fn(async () => ({
+          fullText: "remote save",
+          segments: [],
+        })),
+      }),
+    ).resolves.toEqual({ fullText: "remote save", segments: [] });
+
+    expect(saveTranscriptionResult).toHaveBeenCalledWith({
+      episodeId: 42,
+      fullText: "remote save",
+      segments: [],
+    });
   });
 
   it("uses the desktop app origin and submits local_file_path for local transcription jobs", async () => {

@@ -4,6 +4,7 @@ import {
   loadDesktopSettingsSnapshot,
 } from "../../utils/desktopBridge";
 import { saveTranscriptionResult } from "../../api/podcast";
+import { getAuthBaseUrl } from "../../api/auth";
 import { resolveTranscriptLocalFilePath } from "./resolveTranscriptLocalFilePath";
 
 const LOCAL_TRANSCRIPTION_POLL_INTERVAL_MS = 1500;
@@ -76,6 +77,20 @@ async function isDesktopLocalOnlyMode(): Promise<boolean> {
   try {
     const settings = await loadDesktopSettingsSnapshot();
     return settings?.desktopRuntimeMode === "local-only";
+  } catch {
+    return false;
+  }
+}
+
+function isRemoteBackendOrigin(origin: string): boolean {
+  const rawOrigin = origin.trim();
+  if (!rawOrigin) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(rawOrigin);
+    return !isLoopbackHost(parsed.hostname);
   } catch {
     return false;
   }
@@ -172,7 +187,8 @@ export async function runPodcastLocalTranscriptionFlow({
 }: RunPodcastLocalTranscriptionFlowInput): Promise<PodcastLocalTranscriptionResult> {
   if (
     persistTranscriptionResult === saveTranscriptionResult &&
-    (await isDesktopLocalOnlyMode())
+    (await isDesktopLocalOnlyMode()) &&
+    !isRemoteBackendOrigin(getAuthBaseUrl())
   ) {
     throw new Error(
       "Podcast transcript generation in Local-Only mode needs the local transcript artifact adapter before it can run.",
