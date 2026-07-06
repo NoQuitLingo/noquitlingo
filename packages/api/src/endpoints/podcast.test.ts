@@ -244,12 +244,38 @@ describe("podcastApi", () => {
 
     expect(apiPostMock).toHaveBeenCalledWith(
       "/api/podcast/episode/42/transcription-job",
-      { force: true },
+      { force: true, executor: "server" },
     );
     expect(response).toEqual({
       status: "pending",
       message: "Transcription queued.",
     });
+  });
+
+  it("reads active podcast transcription jobs", async () => {
+    apiGetMock.mockResolvedValueOnce({
+      id: "job-42",
+      episode_id: 42,
+      status: "running",
+    });
+    apiPostMock.mockResolvedValueOnce({
+      jobs: { 42: { id: "job-42", episode_id: 42, status: "running" } },
+    });
+
+    await expect(podcastApi.getCurrentTranscriptionJob(42)).resolves.toMatchObject(
+      { id: "job-42" },
+    );
+    await expect(podcastApi.getTranscriptionJobsBatch([42])).resolves.toEqual({
+      jobs: { 42: { id: "job-42", episode_id: 42, status: "running" } },
+    });
+
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/podcast/transcription-jobs/current?episode_id=42",
+    );
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/podcast/transcription-jobs/batch",
+      { episode_ids: [42] },
+    );
   });
 
   it("calls server-backed playlist endpoints", async () => {

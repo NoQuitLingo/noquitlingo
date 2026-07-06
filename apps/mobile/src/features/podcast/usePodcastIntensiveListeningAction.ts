@@ -56,13 +56,16 @@ export function usePodcastIntensiveListeningAction({
   const pollTranscriptStatus = useCallback(
     async (episodeId: number) => {
       try {
-        const items = await podcastApi.getEpisodesBatch([episodeId]);
+        const activeJob = await podcastApi.getCurrentTranscriptionJob(episodeId);
+        const items = activeJob
+          ? null
+          : await podcastApi.getEpisodesBatch([episodeId]);
         if (!isStillActive(episodeId)) {
           return;
         }
 
         const status = resolveTranscriptStatus(
-          items?.[0]?.episode?.transcript_status,
+          activeJob?.status || items?.[0]?.episode?.transcript_status,
         );
         upsertEpisodeTranscriptStatus?.(episodeId, status);
         onTranscriptStatusPolled?.();
@@ -116,6 +119,10 @@ export function usePodcastIntensiveListeningAction({
           transcriptStatusByEpisodeId?.[actionEpisodeId] ||
           episode.transcript_status,
         fetchEpisodeStatus: async (episodeId) => {
+          const activeJob = await podcastApi.getCurrentTranscriptionJob(episodeId);
+          if (activeJob) {
+            return activeJob.status;
+          }
           const items = await podcastApi.getEpisodesBatch([episodeId]);
           return items?.[0]?.episode?.transcript_status;
         },

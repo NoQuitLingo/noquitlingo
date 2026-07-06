@@ -19,7 +19,11 @@ from app.config import settings
 from app.core.db import AsyncSessionLocal
 from app.core.datetime_utils import parse_datetime_string, utc_now
 from app.db.upsert import for_update_kwargs_if_supported
-from app.models.content.podcast_orm import PodcastEpisode, PodcastFeedSubscription
+from app.models.content.podcast_orm import (
+    PodcastEpisode,
+    PodcastFeedSubscription,
+    PodcastTranscriptionJob,
+)
 from app.services.transcription import AudioInput
 from app.services.transcription.job_limiter import (
     BoundedJobLimiter,
@@ -59,6 +63,8 @@ MOBILE_UPLOAD_ALLOWED_CONTENT_TYPES = {
     "video/mp4",
 }
 TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,}$")
+ACTIVE_JOB_STATUSES = {"queued", "running"}
+TERMINAL_JOB_STATUSES = {"completed", "failed", "interrupted"}
 
 
 @dataclass(frozen=True)
@@ -92,6 +98,225 @@ class MobileTranscriptionUploadError(ValueError):
 
 class TranscriptionArtifactNotFoundError(FileNotFoundError):
     pass
+
+
+class TranscriptionJobNotFoundError(ValueError):
+    pass
+
+
+def select_current_transcription_job(*, user_id: str, episode_id: int):
+    return (
+        select(PodcastTranscriptionJob)
+        .where(
+            PodcastTranscriptionJob.user_id == user_id,
+            PodcastTranscriptionJob.episode_id == episode_id,
+            PodcastTranscriptionJob.status.in_(tuple(ACTIVE_JOB_STATUSES)),
+        )
+        .order_by(PodcastTranscriptionJob.created_at.desc())
+    )
+
+
+async def get_current_transcription_job(
+    *, db: AsyncSession, user_id: str, episode_id: int
+) -> PodcastTranscriptionJob | None:
+    await ensure_episode_transcription_access(
+        db=db,
+        user_id=user_id,
+        episode_id=episode_id,
+    )
+    result = await db.execute(
+        select_current_transcription_job(user_id=user_id, episode_id=episode_id)
+    )
+    return result.scalars().first()
+
+
+async def list_current_transcription_jobs(
+    *, db: AsyncSession, user_id: str, episode_ids: list[int]
+) -> list[PodcastTranscriptionJob]:
+    if not episode_ids:
+        return []
+    accessible_episode_ids = await _accessible_episode_ids(
+        db=db,
+        user_id=user_id,
+        episode_ids=episode_ids,
+    )
+    if not accessible_episode_ids:
+        return []
+    result = await db.execute(
+        select(PodcastTranscriptionJob).where(
+            PodcastTranscriptionJob.user_id == user_id,
+            PodcastTranscriptionJob.episode_id.in_(accessible_episode_ids),
+            PodcastTranscriptionJob.status.in_(tuple(ACTIVE_JOB_STATUSES)),
+        )
+    )
+    return list(result.scalars().all())
+
+
+async def get_transcription_job(
+    *, db: AsyncSession, user_id: str, job_id: str
+) -> PodcastTranscriptionJob:
+    job = await db.get(PodcastTranscriptionJob, job_id)
+    if job is None or job.user_id != user_id:
+        raise TranscriptionJobNotFoundError("Transcription job not found")
+    await ensure_episode_transcription_access(
+        db=db,
+        user_id=user_id,
+        episode_id=job.episode_id,
+    )
+    return job
+
+
+async def create_or_reuse_transcription_job(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    episode_id: int,
+    trigger: str | None = None,
+    provider: str | None = None,
+    force: bool = False,
+) -> PodcastTranscriptionJob:
+    await ensure_episode_transcription_access(
+        db=db,
+        user_id=user_id,
+        episode_id=episode_id,
+    )
+
+    existing = await get_current_transcription_job(
+        db=db,
+        user_id=user_id,
+        episode_id=episode_id,
+    )
+    if existing is not None and not force:
+        return existing
+
+    now = utc_now()
+    if existing is not None and force:
+        existing.status = "interrupted"
+        existing.error_code = "replaced"
+        existing.error_message = "Replaced by a new transcription job."
+        existing.completed_at = now
+
+    job = PodcastTranscriptionJob(
+        user_id=user_id,
+        episode_id=episode_id,
+        status="queued",
+        trigger=trigger,
+        provider=provider,
+    )
+    db.add(job)
+    await db.commit()
+    await db.refresh(job)
+    return job
+
+
+async def mark_stale_transcription_jobs_interrupted(
+    *, db: AsyncSession, stale_after_seconds: int | None = None
+) -> int:
+    threshold = utc_now() - timedelta(
+        seconds=stale_after_seconds or settings.TRANSCRIPTION_JOB_STALE_AFTER_SECONDS
+    )
+    result = await db.execute(
+        update(PodcastTranscriptionJob)
+        .where(
+            PodcastTranscriptionJob.status.in_(tuple(ACTIVE_JOB_STATUSES)),
+            PodcastTranscriptionJob.updated_at < threshold,
+        )
+        .values(
+            status="interrupted",
+            error_code="stale",
+            error_message="Transcription job stopped reporting progress.",
+            completed_at=utc_now(),
+            updated_at=utc_now(),
+        )
+    )
+    await db.commit()
+    return int(result.rowcount or 0)
+
+
+async def save_transcription_job_result(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    job_id: str,
+    full_text: str,
+    segments: list[dict[str, Any]],
+) -> PodcastTranscriptionJob:
+    job = await get_transcription_job(db=db, user_id=user_id, job_id=job_id)
+    await save_episode_transcription_result(
+        db=db,
+        episode_id=job.episode_id,
+        full_text=full_text,
+        segments=segments,
+        commit=False,
+    )
+    now = utc_now()
+    job.status = "completed"
+    job.error_code = None
+    job.error_message = None
+    job.completed_at = now
+    job.updated_at = now
+    await db.commit()
+    await db.refresh(job)
+    return job
+
+
+async def _accessible_episode_ids(
+    *, db: AsyncSession, user_id: str, episode_ids: list[int]
+) -> list[int]:
+    result = await db.execute(
+        select(PodcastEpisode.id)
+        .join(
+            PodcastFeedSubscription,
+            PodcastFeedSubscription.feed_id == PodcastEpisode.feed_id,
+        )
+        .where(
+            PodcastEpisode.id.in_(episode_ids),
+            PodcastFeedSubscription.user_id == user_id,
+        )
+    )
+    return list(result.scalars().all())
+
+
+async def _update_job_status(
+    *,
+    db: AsyncSession,
+    job_id: str | None,
+    status: str,
+    error_code: str | None = None,
+    error_message: str | None = None,
+    completed: bool = False,
+) -> None:
+    if not job_id:
+        return
+    now = utc_now()
+    values: dict[str, Any] = {
+        "status": status,
+        "updated_at": now,
+        "error_code": error_code,
+        "error_message": error_message,
+    }
+    if status == "running":
+        values["started_at"] = now
+    if completed:
+        values["completed_at"] = now
+    await db.execute(
+        update(PodcastTranscriptionJob)
+        .where(PodcastTranscriptionJob.id == job_id)
+        .values(**values)
+    )
+
+
+async def _heartbeat_job(*, db: AsyncSession, job_id: str | None) -> None:
+    if not job_id:
+        return
+    await db.execute(
+        update(PodcastTranscriptionJob)
+        .where(
+            PodcastTranscriptionJob.id == job_id,
+            PodcastTranscriptionJob.status.in_(tuple(ACTIVE_JOB_STATUSES)),
+        )
+        .values(updated_at=utc_now())
+    )
 
 
 def _get_transcription_upload_dir(upload_dir: Path | str | None = None) -> Path:
@@ -284,6 +509,7 @@ async def save_episode_transcription_result(
     episode_id: int,
     full_text: str,
     segments: list[dict[str, Any]],
+    commit: bool = True,
 ) -> None:
     episode = await db.get(PodcastEpisode, episode_id)
     if not episode:
@@ -292,7 +518,8 @@ async def save_episode_transcription_result(
     episode.transcript_status = "completed"
     episode.transcript_text = full_text
     episode.transcript_segments = segments
-    await db.commit()
+    if commit:
+        await db.commit()
 
 
 async def queue_episode_transcription(
@@ -307,10 +534,24 @@ async def queue_episode_transcription(
     remote_model: Optional[str] = None,
     audio_url_override: Optional[str] = None,
     cleanup_file_path: Optional[str | Path] = None,
+    user_id: Optional[str] = None,
+    trigger: Optional[str] = None,
+    provider: Optional[str] = None,
     create_task_fn: Optional[Callable[[Any], Any]] = None,
     run_job_fn: Optional[Callable[..., Any]] = None,
     job_limiter: Optional[BoundedJobLimiter] = None,
 ) -> str:
+    job_id: str | None = None
+    existing_job: PodcastTranscriptionJob | None = None
+    if user_id:
+        existing_job = await get_current_transcription_job(
+            db=db,
+            user_id=user_id,
+            episode_id=episode_id,
+        )
+        if existing_job is not None and not force:
+            return existing_job.status
+
     episode = await db.get(
         PodcastEpisode,
         episode_id,
@@ -329,6 +570,17 @@ async def queue_episode_transcription(
         raise TranscriptionCapacityExceededError(
             "Transcription capacity is full. Try again later."
         )
+
+    if user_id:
+        job = await create_or_reuse_transcription_job(
+            db=db,
+            user_id=user_id,
+            episode_id=episode_id,
+            trigger=trigger,
+            provider=provider,
+            force=force,
+        )
+        job_id = job.id
 
     try:
         episode.transcript_status = "pending"
@@ -357,6 +609,7 @@ async def queue_episode_transcription(
             remote_model=remote_model,
             cleanup_file_path=str(cleanup_file_path) if cleanup_file_path else None,
             job_reservation=reservation,
+            job_id=job_id,
         )
         schedule(job_coro)
     except BaseException:
@@ -386,6 +639,7 @@ async def run_transcription_job(
     run_in_threadpool_fn: Callable[..., Any] = run_in_threadpool,
     audio_input_cls: Any = AudioInput,
     job_reservation: JobReservation | None = None,
+    job_id: str | None = None,
 ) -> None:
     import httpx
     from urllib.parse import urlparse
@@ -410,6 +664,9 @@ async def run_transcription_job(
                     if task in done:
                         return await task
                     elapsed = time.perf_counter() - started_at
+                    async with session_factory() as db:
+                        await _heartbeat_job(db=db, job_id=job_id)
+                        await db.commit()
                     logger.info(
                         "Transcription heartbeat episode=%s stage=%s elapsed=%.1fs",
                         episode_id,
@@ -425,6 +682,7 @@ async def run_transcription_job(
                 raise
 
         async with session_factory() as db:
+            await _update_job_status(db=db, job_id=job_id, status="running")
             await db.execute(
                 update(PodcastEpisode)
                 .where(PodcastEpisode.id == episode_id)
@@ -528,6 +786,12 @@ async def run_transcription_job(
 
         async with session_factory() as db:
             logger.info("Episode %s writing transcription result to DB", episode_id)
+            await _update_job_status(
+                db=db,
+                job_id=job_id,
+                status="completed",
+                completed=True,
+            )
             await db.execute(
                 update(PodcastEpisode)
                 .where(PodcastEpisode.id == episode_id)
@@ -548,6 +812,14 @@ async def run_transcription_job(
         logger.info("Transcription cancelled for episode %s", episode_id)
         try:
             async with session_factory() as db:
+                await _update_job_status(
+                    db=db,
+                    job_id=job_id,
+                    status="interrupted",
+                    error_code="cancelled",
+                    error_message="Transcription job was cancelled.",
+                    completed=True,
+                )
                 await db.execute(
                     update(PodcastEpisode)
                     .where(PodcastEpisode.id == episode_id)
@@ -569,6 +841,14 @@ async def run_transcription_job(
         try:
             async with session_factory() as db:
                 logger.info("Episode %s writing failed status to DB", episode_id)
+                await _update_job_status(
+                    db=db,
+                    job_id=job_id,
+                    status="failed",
+                    error_code="transcription_failed",
+                    error_message=str(exc),
+                    completed=True,
+                )
                 await db.execute(
                     update(PodcastEpisode)
                     .where(PodcastEpisode.id == episode_id)

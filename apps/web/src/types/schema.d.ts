@@ -1736,6 +1736,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/transcription-jobs/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Current Transcription Job */
+        get: operations["get_current_transcription_job_api_podcast_transcription_jobs_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/transcription-jobs/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get Current Transcription Jobs Batch */
+        post: operations["get_current_transcription_jobs_batch_api_podcast_transcription_jobs_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/transcription-jobs/{job_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Transcription Job */
+        get: operations["get_transcription_job_api_podcast_transcription_jobs__job_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast/episode/{episode_id}/transcription-result": {
         parameters: {
             query?: never;
@@ -1747,6 +1798,23 @@ export interface paths {
         put?: never;
         /** Save Transcription Result */
         post: operations["save_transcription_result_api_podcast_episode__episode_id__transcription_result_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/podcast/transcription-jobs/{job_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Transcription Job Result */
+        post: operations["save_transcription_job_result_api_podcast_transcription_jobs__job_id__result_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5958,6 +6026,10 @@ export interface components {
             prev_sentence?: string | null;
             /** Next Sentence */
             next_sentence?: string | null;
+            /** Lookup Origin */
+            lookup_origin?: {
+                [key: string]: string;
+            } | null;
             /**
              * Style
              * @default default
@@ -7131,6 +7203,49 @@ export interface components {
              */
             review_complete: boolean;
         };
+        /** PodcastTranscriptionJobBatchRequest */
+        PodcastTranscriptionJobBatchRequest: {
+            /** Episode Ids */
+            episode_ids: number[];
+        };
+        /** PodcastTranscriptionJobBatchResponse */
+        PodcastTranscriptionJobBatchResponse: {
+            /** Jobs */
+            jobs: {
+                [key: string]: components["schemas"]["PodcastTranscriptionJobResponse"];
+            };
+        };
+        /** PodcastTranscriptionJobResponse */
+        PodcastTranscriptionJobResponse: {
+            /** Id */
+            id: string;
+            /** Episode Id */
+            episode_id: number;
+            /** Status */
+            status: string;
+            /** Trigger */
+            trigger?: string | null;
+            /** Provider */
+            provider?: string | null;
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+            /** Started At */
+            started_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /** PodcastUnclearMarkPayload */
         PodcastUnclearMarkPayload: {
             /** Sentence */
@@ -7840,6 +7955,12 @@ export interface components {
              * @default false
              */
             force: boolean;
+            /**
+             * Executor
+             * @default server
+             * @enum {string}
+             */
+            executor: "server" | "desktop_local";
         };
         /** StudyBasketLookupItem */
         StudyBasketLookupItem: {
@@ -8030,6 +8151,8 @@ export interface components {
             status: string;
             /** Message */
             message: string;
+            /** Job Id */
+            job_id?: string | null;
         };
         /**
          * UnclearSentenceInfo
@@ -12263,6 +12386,107 @@ export interface operations {
             };
         };
     };
+    get_current_transcription_job_api_podcast_transcription_jobs_current_get: {
+        parameters: {
+            query: {
+                episode_id: number;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastTranscriptionJobResponse"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_current_transcription_jobs_batch_api_podcast_transcription_jobs_batch_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PodcastTranscriptionJobBatchRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastTranscriptionJobBatchResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_transcription_job_api_podcast_transcription_jobs__job_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PodcastTranscriptionJobResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     save_transcription_result_api_podcast_episode__episode_id__transcription_result_post: {
         parameters: {
             query?: never;
@@ -12271,6 +12495,43 @@ export interface operations {
             };
             path: {
                 episode_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveTranscriptionResultRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscribeResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_transcription_job_result_api_podcast_transcription_jobs__job_id__result_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                job_id: string;
             };
             cookie?: never;
         };

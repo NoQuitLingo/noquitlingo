@@ -6,6 +6,12 @@ import pytest
 
 from app.services.content.podcast import podcast_transcription_service as transcription_service
 from app.services.transcription.job_limiter import BoundedJobLimiter
+from app.models.content.podcast_orm import (
+    PodcastEpisode,
+    PodcastFeed,
+    PodcastFeedSubscription,
+    PodcastTranscriptionJob,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -69,6 +75,33 @@ async def test_queue_transcription_sets_pending_and_starts_background_task():
 
 
 @pytest.mark.asyncio
+async def test_queue_transcription_uses_for_update_for_non_sqlite_sessions():
+    created_tasks = []
+
+    def fake_create_task(coro):
+        created_tasks.append(coro)
+        coro.close()
+        return SimpleNamespace()
+
+    episode = SimpleNamespace(
+        id=11, transcript_status="none", audio_url="https://audio"
+    )
+    db = _FakeDB(episode)
+
+    status = await transcription_service.queue_episode_transcription(
+        db=db,
+        episode_id=11,
+        create_task_fn=fake_create_task,
+    )
+
+    assert status == "pending"
+    assert episode.transcript_status == "pending"
+    assert db.commits == 1
+    assert len(created_tasks) == 1
+    assert db.get_calls[0]["kwargs"].get("with_for_update") is True
+
+
+@pytest.mark.asyncio
 async def test_queue_transcription_skips_for_update_for_sqlite_sessions():
     created_tasks = []
 
@@ -90,6 +123,89 @@ async def test_queue_transcription_skips_for_update_for_sqlite_sessions():
 
     assert status == "pending"
     assert "with_for_update" not in db.get_calls[0]["kwargs"]
+
+
+async def _create_subscribed_episode(db_session, *, user_id="u1", episode_id=None):
+    feed = PodcastFeed(
+        rss_url=f"https://feeds.example.com/{user_id}.xml",
+        title="Test Feed",
+    )
+    db_session.add(feed)
+    await db_session.flush()
+    episode = PodcastEpisode(
+        id=episode_id,
+        feed_id=feed.id,
+        guid=f"guid-{user_id}-{episode_id or 'auto'}",
+        title="Episode",
+        audio_url="https://audio.example.com/episode.mp3",
+        transcript_status="none",
+    )
+    db_session.add(episode)
+    db_session.add(PodcastFeedSubscription(user_id=user_id, feed_id=feed.id))
+    await db_session.commit()
+    return episode
+
+
+@pytest.mark.asyncio
+async def test_create_or_reuse_transcription_job_reuses_active_job(db_session):
+    episode = await _create_subscribed_episode(db_session)
+
+    first = await transcription_service.create_or_reuse_transcription_job(
+        db=db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        trigger="web",
+        force=False,
+    )
+    second = await transcription_service.create_or_reuse_transcription_job(
+        db=db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        trigger="favorites",
+        force=False,
+    )
+
+    assert first.id == second.id
+    assert second.status == "queued"
+
+    result = await db_session.execute(
+        transcription_service.select_current_transcription_job(
+            user_id="u1",
+            episode_id=episode.id,
+        )
+    )
+    assert result.scalar_one().id == first.id
+
+
+@pytest.mark.asyncio
+async def test_complete_transcription_job_updates_job_and_episode_summary(db_session):
+    episode = await _create_subscribed_episode(db_session)
+    job = await transcription_service.create_or_reuse_transcription_job(
+        db=db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        trigger="desktop_local",
+        force=False,
+    )
+
+    completed = await transcription_service.save_transcription_job_result(
+        db=db_session,
+        user_id="u1",
+        job_id=job.id,
+        full_text="hello world",
+        segments=[{"start_time": 0.0, "end_time": 1.0, "text": "hello world"}],
+    )
+
+    refreshed_episode = await db_session.get(PodcastEpisode, episode.id)
+    refreshed_job = await db_session.get(PodcastTranscriptionJob, job.id)
+    assert completed.status == "completed"
+    assert refreshed_job.status == "completed"
+    assert refreshed_job.completed_at is not None
+    assert refreshed_episode.transcript_status == "completed"
+    assert refreshed_episode.transcript_text == "hello world"
+    assert refreshed_episode.transcript_segments == [
+        {"start_time": 0.0, "end_time": 1.0, "text": "hello world"}
+    ]
 
 
 @pytest.mark.asyncio
@@ -278,6 +394,7 @@ async def test_queue_transcription_uses_uploaded_audio_url_and_cleanup_path():
         "remote_provider": None,
         "remote_model": None,
         "cleanup_file_path": "/tmp/upload-token.mp3",
+        "job_id": None,
     }
 
 

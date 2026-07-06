@@ -247,18 +247,12 @@ export async function loadOfflineEpisodeIds(
     if (allowBackendMetadataLookup) {
       await removeDesktopRecordsMismatchingCurrentBackend();
     }
-    const indexedIds = await listDesktopExportedAudioEpisodeIdsAsync();
-    if (indexedIds.length > 0) {
-      return indexedIds;
-    }
 
     await restoreDesktopExportedAudioPathsFromSearchDirectories(
-      allowBackendMetadataLookup
-        ? {
-            resolveExpectedTitles: async (episodeIds) =>
-              (await fetchCurrentBackendEpisodeTitleMap(episodeIds)) || new Map(),
-          }
-        : undefined,
+      {
+        resolveExpectedTitles: async (episodeIds) =>
+          (await fetchCurrentBackendEpisodeTitleMap(episodeIds)) || new Map(),
+      },
     );
     return listDesktopExportedAudioEpisodeIdsAsync();
   }

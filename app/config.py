@@ -118,6 +118,7 @@ class Settings(BaseSettings):
     TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES: int = 512 * 1024 * 1024
     TRANSCRIPTION_MAX_CONCURRENT_JOBS: int = 1
     TRANSCRIPTION_MAX_QUEUED_JOBS: int = 2
+    TRANSCRIPTION_JOB_STALE_AFTER_SECONDS: int = 6 * 60 * 60
 
     # Podcast proxy read-ahead disk cache. Sits in front of /episode/{id}/download
     # so a single long-lived upstream stream feeds many client range requests

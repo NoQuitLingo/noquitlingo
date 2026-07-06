@@ -86,6 +86,30 @@ describe("desktopAudioLibrary", () => {
     expect(getDesktopExportedAudioPath(episodeId)).toBe(localPath);
   });
 
+  it("removes indexed podcast download temp files instead of validating them", async () => {
+    const episodeId = 21164;
+    const tempPath =
+      "D:/Downloads/podcasts/21164_Cal Newport.mp3.tmp-podcast-21164-transfer-123";
+
+    await setDesktopExportedAudioPath(episodeId, tempPath, {
+      size: 4096,
+      mtimeMs: 1234,
+    });
+
+    statDesktopPathMock.mockResolvedValue({
+      exists: true,
+      isDirectory: false,
+      size: 4096,
+      mtimeMs: 1234,
+    });
+
+    const validated = await getValidatedDesktopExportedAudioPath(episodeId);
+
+    expect(validated).toBeNull();
+    expect(getDesktopExportedAudioPath(episodeId)).toBeNull();
+    expect(statDesktopPathMock).not.toHaveBeenCalled();
+  });
+
   it("re-indexes local podcast file when scoped map is missing", async () => {
     isDesktopRuntimeMock.mockReturnValue(true);
     getDesktopSystemPathMock.mockResolvedValue("C:/Users/demo/Downloads");
@@ -124,6 +148,42 @@ describe("desktopAudioLibrary", () => {
 
     expect(resolved).toBe(localPath);
     expect(getDesktopExportedAudioPath(episodeId)).toBe(localPath);
+  });
+
+  it("does not re-index in-progress podcast download temp files for playback", async () => {
+    isDesktopRuntimeMock.mockReturnValue(true);
+    getDesktopSystemPathMock.mockResolvedValue("C:/Users/demo/Downloads");
+
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({
+        desktopContentDownloadDir: "C:/content/nce-content-download-test",
+      }),
+    );
+
+    const episodeId = 21164;
+    listDesktopDirectoryMock.mockImplementation(async (directoryPath: string) => {
+      if (
+        directoryPath.includes("nce-content-download-test/downloads/podcasts")
+      ) {
+        return [
+          {
+            name: "21164_Cal Newport.mp3.tmp-podcast-21164-transfer-123",
+            path: `${directoryPath}/21164_Cal Newport.mp3.tmp-podcast-21164-transfer-123`,
+            isDirectory: false,
+            size: 2048,
+            mtimeMs: 9999,
+          },
+        ];
+      }
+      return [];
+    });
+
+    const resolved =
+      await resolveDesktopExportedAudioPathForPlayback(episodeId);
+
+    expect(resolved).toBeNull();
+    expect(getDesktopExportedAudioPath(episodeId)).toBeNull();
   });
 
   it("restores desktop podcast downloads from the configured directory", async () => {

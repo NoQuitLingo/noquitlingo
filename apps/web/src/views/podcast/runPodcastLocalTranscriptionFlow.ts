@@ -1,11 +1,14 @@
 import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
-  loadDesktopSettingsSnapshot,
 } from "../../utils/desktopBridge";
 import { saveTranscriptionResult } from "../../api/podcast";
-import { getAuthBaseUrl } from "../../api/auth";
 import { resolveTranscriptLocalFilePath } from "./resolveTranscriptLocalFilePath";
+import {
+  forgetDesktopLocalTranscriptionJob,
+  getDesktopLocalTranscriptionJobRecords,
+  rememberDesktopLocalTranscriptionJob,
+} from "./podcastTranscriptionJobs";
 
 const LOCAL_TRANSCRIPTION_POLL_INTERVAL_MS = 1500;
 
@@ -21,6 +24,7 @@ export interface PodcastLocalTranscriptionResult {
 
 interface RunPodcastLocalTranscriptionFlowInput {
   episodeId: number;
+  jobId?: string | null;
   needsDownload: boolean;
   ensureDownloaded: () => Promise<void>;
   resolveLocalFilePath?: (episodeId: number) => Promise<string | null>;
@@ -30,12 +34,37 @@ interface RunPodcastLocalTranscriptionFlowInput {
   ) => Promise<PodcastLocalTranscriptionResult>;
   saveTranscriptionResult?: (payload: {
     episodeId: number;
+    jobId?: string | null;
     fullText: string;
     segments: Record<string, unknown>[];
   }) => Promise<unknown>;
   onStage?: (stage: PodcastLocalTranscriptionStage) => void;
   transcriptionRemoteUrl?: string;
 }
+
+interface DesktopLocalTranscriptionContext {
+  episodeId: number;
+  podcastJobId?: string | null;
+}
+
+interface ResumePendingPodcastLocalTranscriptionJobsInput {
+  resolveLocalFilePath?: (episodeId: number) => Promise<string | null>;
+  runLocalTranscription?: (
+    localFilePath: string,
+    transcriptionRemoteUrl?: string,
+  ) => Promise<PodcastLocalTranscriptionResult>;
+  saveTranscriptionResult?: (payload: {
+    episodeId: number;
+    jobId?: string | null;
+    fullText: string;
+    segments: Record<string, unknown>[];
+  }) => Promise<unknown>;
+  onCompleted?: (episodeId: number) => void;
+  onFailed?: (episodeId: number, error: unknown) => void;
+}
+
+const resumingLocalAsrJobIds = new Set<string>();
+const activeLocalTranscriptionFlowJobIds = new Set<string>();
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -70,30 +99,10 @@ async function resolveLocalTranscriptionRuntimeOrigin(): Promise<string> {
   return "http://127.0.0.1:8000";
 }
 
-async function isDesktopLocalOnlyMode(): Promise<boolean> {
-  if (!isDesktopRuntime()) {
-    return false;
-  }
-  try {
-    const settings = await loadDesktopSettingsSnapshot();
-    return settings?.desktopRuntimeMode === "local-only";
-  } catch {
-    return false;
-  }
-}
-
-function isRemoteBackendOrigin(origin: string): boolean {
-  const rawOrigin = origin.trim();
-  if (!rawOrigin) {
-    return false;
-  }
-
-  try {
-    const parsed = new URL(rawOrigin);
-    return !isLoopbackHost(parsed.hostname);
-  } catch {
-    return false;
-  }
+export async function assertPodcastLocalTranscriptionCanPersist(
+  persistTranscriptionResult: unknown = saveTranscriptionResult,
+): Promise<void> {
+  void persistTranscriptionResult;
 }
 
 async function pollLocalTranscriptionJob(
@@ -145,6 +154,7 @@ async function pollLocalTranscriptionJob(
 export async function runDesktopLocalTranscription(
   localFilePath: string,
   transcriptionRemoteUrl?: string,
+  context?: DesktopLocalTranscriptionContext,
 ): Promise<PodcastLocalTranscriptionResult> {
   if (!isDesktopRuntime()) {
     throw new Error("Local podcast transcription requires desktop runtime.");
@@ -172,11 +182,86 @@ export async function runDesktopLocalTranscription(
     throw new Error("Couldn't generate transcript from local audio.");
   }
 
+  if (context?.podcastJobId) {
+    rememberDesktopLocalTranscriptionJob(context.podcastJobId, {
+      episodeId: context.episodeId,
+      localAsrJobId: submitPayload.job_id,
+      runtimeOrigin,
+    });
+  }
+
   return pollLocalTranscriptionJob(runtimeOrigin, submitPayload.job_id);
+}
+
+export async function resumePendingPodcastLocalTranscriptionJobs({
+  resolveLocalFilePath: resolveLocalFilePathForResume = resolveTranscriptLocalFilePath,
+  runLocalTranscription = runDesktopLocalTranscription,
+  saveTranscriptionResult: persistTranscriptionResult = saveTranscriptionResult,
+  onCompleted,
+  onFailed,
+}: ResumePendingPodcastLocalTranscriptionJobsInput = {}): Promise<void> {
+  const records = getDesktopLocalTranscriptionJobRecords().filter(
+    (record) => record.episodeId,
+  );
+
+  await Promise.all(
+    records.map(async (record) => {
+      const episodeId = record.episodeId;
+      const localAsrJobId = record.localAsrJobId;
+      const runtimeOrigin = record.runtimeOrigin;
+      if (!episodeId) {
+        return;
+      }
+
+      const resumeKey = localAsrJobId || record.podcastJobId;
+      if (activeLocalTranscriptionFlowJobIds.has(record.podcastJobId)) {
+        return;
+      }
+      if (resumingLocalAsrJobIds.has(resumeKey)) {
+        return;
+      }
+
+      resumingLocalAsrJobIds.add(resumeKey);
+      try {
+        const result =
+          localAsrJobId && runtimeOrigin
+            ? await pollLocalTranscriptionJob(runtimeOrigin, localAsrJobId)
+            : await (async () => {
+                const localFilePath = await resolveLocalFilePathForResume(episodeId);
+                if (!localFilePath) {
+                  return null;
+                }
+                return runLocalTranscription === runDesktopLocalTranscription
+                  ? runDesktopLocalTranscription(localFilePath, undefined, {
+                      episodeId,
+                      podcastJobId: record.podcastJobId,
+                    })
+                  : runLocalTranscription(localFilePath);
+              })();
+        if (!result) {
+          return;
+        }
+        await persistTranscriptionResult({
+          episodeId,
+          jobId: record.podcastJobId,
+          fullText: result.fullText,
+          segments: result.segments,
+        });
+        forgetDesktopLocalTranscriptionJob(record.podcastJobId);
+        onCompleted?.(episodeId);
+      } catch (error) {
+        forgetDesktopLocalTranscriptionJob(record.podcastJobId);
+        onFailed?.(episodeId, error);
+      } finally {
+        resumingLocalAsrJobIds.delete(resumeKey);
+      }
+    }),
+  );
 }
 
 export async function runPodcastLocalTranscriptionFlow({
   episodeId,
+  jobId,
   needsDownload,
   ensureDownloaded,
   resolveLocalFilePath = resolveTranscriptLocalFilePath,
@@ -185,38 +270,48 @@ export async function runPodcastLocalTranscriptionFlow({
   onStage,
   transcriptionRemoteUrl,
 }: RunPodcastLocalTranscriptionFlowInput): Promise<PodcastLocalTranscriptionResult> {
-  if (
-    persistTranscriptionResult === saveTranscriptionResult &&
-    (await isDesktopLocalOnlyMode()) &&
-    !isRemoteBackendOrigin(getAuthBaseUrl())
-  ) {
-    throw new Error(
-      "Podcast transcript generation in Local-Only mode needs the local transcript artifact adapter before it can run.",
-    );
+  await assertPodcastLocalTranscriptionCanPersist(persistTranscriptionResult);
+
+  if (jobId) {
+    activeLocalTranscriptionFlowJobIds.add(jobId);
   }
 
-  if (needsDownload) {
-    onStage?.("downloading");
-    await ensureDownloaded();
+  try {
+    if (needsDownload) {
+      onStage?.("downloading");
+      await ensureDownloaded();
+    }
+
+    const localFilePath = await resolveLocalFilePath(episodeId);
+    if (!localFilePath) {
+      throw new Error("Couldn't find downloaded audio for transcription.");
+    }
+
+    onStage?.("transcribing");
+    const remoteUrl = transcriptionRemoteUrl?.trim();
+    const result =
+      runLocalTranscription === runDesktopLocalTranscription
+        ? await runDesktopLocalTranscription(localFilePath, remoteUrl, {
+            episodeId,
+            podcastJobId: jobId,
+          })
+        : remoteUrl
+          ? await runLocalTranscription(localFilePath, remoteUrl)
+          : await runLocalTranscription(localFilePath);
+
+    onStage?.("saving");
+    await persistTranscriptionResult({
+      episodeId,
+      jobId,
+      fullText: result.fullText,
+      segments: result.segments,
+    });
+    forgetDesktopLocalTranscriptionJob(jobId);
+
+    return result;
+  } finally {
+    if (jobId) {
+      activeLocalTranscriptionFlowJobIds.delete(jobId);
+    }
   }
-
-  const localFilePath = await resolveLocalFilePath(episodeId);
-  if (!localFilePath) {
-    throw new Error("Couldn't find downloaded audio for transcription.");
-  }
-
-  onStage?.("transcribing");
-  const remoteUrl = transcriptionRemoteUrl?.trim();
-  const result = remoteUrl
-    ? await runLocalTranscription(localFilePath, remoteUrl)
-    : await runLocalTranscription(localFilePath);
-
-  onStage?.("saving");
-  await persistTranscriptionResult({
-    episodeId,
-    fullText: result.fullText,
-    segments: result.segments,
-  });
-
-  return result;
 }

@@ -469,6 +469,12 @@ export async function getValidatedDesktopExportedAudioPath(
     return null;
   }
 
+  const fileName = record.path.split(/[\\/]/).pop() || record.path;
+  if (!hasPodcastAudioExtension(fileName)) {
+    await removeDesktopExportedAudioPath(episodeId);
+    return null;
+  }
+
   const stat = await statDesktopPath(record.path);
   if (!stat || !stat.exists || stat.isDirectory) {
     await removeDesktopExportedAudioPath(episodeId);
@@ -523,7 +529,10 @@ export async function resolveDesktopExportedAudioPathForPlayback(
     const entries = await listDesktopDirectory(directoryPath);
     const candidates = entries
       .filter(
-        (entry) => !entry.isDirectory && entry.name.startsWith(namePrefix),
+        (entry) =>
+          !entry.isDirectory &&
+          entry.name.startsWith(namePrefix) &&
+          hasPodcastAudioExtension(entry.name),
       )
       .sort((a, b) => b.mtimeMs - a.mtimeMs);
 

@@ -156,6 +156,30 @@ export interface PodcastCurrentListResponse {
   is_complete: boolean;
 }
 
+export interface PodcastTranscriptionJob {
+  id: string;
+  episode_id: number;
+  status: string;
+  trigger?: string | null;
+  provider?: string | null;
+  error_code?: string | null;
+  error_message?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PodcastTranscriptionJobsBatchResponse {
+  jobs: Record<number, PodcastTranscriptionJob>;
+}
+
+export interface StartPodcastTranscriptionJobResponse {
+  status: string;
+  message: string;
+  job_id?: string | null;
+}
+
 function normalizePodcastPlaybackSourceOrder(
   sourceOrder?: PodcastPlaybackSourceOrder,
 ): PodcastPlaybackSourceOrder | undefined {
@@ -482,11 +506,65 @@ export async function syncPosition(episodeId: number, data: PositionSyncData) {
 
 export async function saveTranscriptionResult(payload: {
   episodeId: number;
+  jobId?: string | null;
+  fullText: string;
+  segments: Record<string, unknown>[];
+}) {
+  if (payload.jobId) {
+    return saveTranscriptionJobResult({
+      jobId: payload.jobId,
+      episodeId: payload.episodeId,
+      fullText: payload.fullText,
+      segments: payload.segments,
+    });
+  }
+  return apiPost(
+    `${BASE_URL}/episode/${payload.episodeId}/transcription-result`,
+    {
+      full_text: payload.fullText,
+      segments: payload.segments,
+    },
+  );
+}
+
+export async function startPodcastTranscriptionJob(
+  episodeId: number,
+  options: { force?: boolean; executor?: "server" | "desktop_local" } = {},
+): Promise<StartPodcastTranscriptionJobResponse> {
+  return apiPost(`${BASE_URL}/episode/${episodeId}/transcription-job`, {
+    force: options.force ?? false,
+    executor: options.executor ?? "server",
+  });
+}
+
+export async function getPodcastTranscriptionJob(
+  jobId: string,
+): Promise<PodcastTranscriptionJob> {
+  return apiGet(`${BASE_URL}/transcription-jobs/${encodeURIComponent(jobId)}`);
+}
+
+export async function getCurrentPodcastTranscriptionJob(
+  episodeId: number,
+): Promise<PodcastTranscriptionJob | null> {
+  return apiGet(`${BASE_URL}/transcription-jobs/current?episode_id=${episodeId}`);
+}
+
+export async function getPodcastTranscriptionJobsBatch(
+  episodeIds: number[],
+): Promise<PodcastTranscriptionJobsBatchResponse> {
+  return apiPost(`${BASE_URL}/transcription-jobs/batch`, {
+    episode_ids: episodeIds,
+  });
+}
+
+export async function saveTranscriptionJobResult(payload: {
+  jobId: string;
+  episodeId: number;
   fullText: string;
   segments: Record<string, unknown>[];
 }) {
   return apiPost(
-    `${BASE_URL}/episode/${payload.episodeId}/transcription-result`,
+    `${BASE_URL}/transcription-jobs/${encodeURIComponent(payload.jobId)}/result`,
     {
       full_text: payload.fullText,
       segments: payload.segments,

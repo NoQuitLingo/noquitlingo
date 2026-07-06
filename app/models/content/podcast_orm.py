@@ -11,6 +11,7 @@ Schema Design (2026-01-22):
 - PodcastListeningDelta: Ordered committed deltas for v2 tracking
 """
 
+import uuid
 from datetime import datetime
 from typing import Optional, List
 from sqlalchemy import (
@@ -25,6 +26,7 @@ from sqlalchemy import (
     Float,
     UniqueConstraint,
     JSON,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
@@ -215,6 +217,49 @@ class PodcastEpisodeProgress(Base):
     @property
     def current_position_seconds(self) -> float:
         return float(self.position_seconds or 0.0)
+
+
+class PodcastTranscriptionJob(Base):
+    """Durable per-user Podcast transcription task state."""
+
+    __tablename__ = "podcast_transcription_jobs"
+    __table_args__ = (
+        Index("idx_ptj_user_episode_status", "user_id", "episode_id", "status"),
+        Index("idx_ptj_user_updated", "user_id", "updated_at"),
+        Index(
+            "uq_ptj_active_user_episode",
+            "user_id",
+            "episode_id",
+            unique=True,
+            postgresql_where=text("status IN ('queued', 'running')"),
+            sqlite_where=text("status IN ('queued', 'running')"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(
+        Text, primary_key=True, default=lambda: uuid.uuid4().hex
+    )
+    user_id: Mapped[str] = mapped_column(Text, index=True)
+    episode_id: Mapped[int] = mapped_column(ForeignKey("podcast_episodes.id"))
+    status: Mapped[str] = mapped_column(String(20), default="queued")
+    trigger: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    provider: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    error_code: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    completed_at: Mapped[Optional[datetime]] = mapped_column(
+        TIMESTAMP(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    episode: Mapped["PodcastEpisode"] = relationship("PodcastEpisode")
 
 
 class PodcastFavoriteEpisode(Base):

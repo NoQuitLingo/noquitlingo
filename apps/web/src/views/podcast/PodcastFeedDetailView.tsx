@@ -67,7 +67,17 @@ import {
   getLocalPodcastEpisodesBatch,
   getLocalPodcastFeedDetail,
 } from "../../utils/podcastLocalAdapter";
-import { runPodcastLocalTranscriptionFlow } from "./runPodcastLocalTranscriptionFlow";
+import {
+  assertPodcastLocalTranscriptionCanPersist,
+  resumePendingPodcastLocalTranscriptionJobs,
+  runPodcastLocalTranscriptionFlow,
+} from "./runPodcastLocalTranscriptionFlow";
+import {
+  forgetDesktopLocalTranscriptionJob,
+  mapActiveTranscriptionJobsToTranscriptStatus,
+  resolveLocalOnlyTranscriptStatus,
+  rememberDesktopLocalTranscriptionJob,
+} from "./podcastTranscriptionJobs";
 import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
@@ -333,6 +343,28 @@ export default function PodcastFeedDetailView() {
   }, [feedId, runtimeReady]);
 
   useEffect(() => {
+    if (!desktopRuntime) {
+      return;
+    }
+
+    void resumePendingPodcastLocalTranscriptionJobs({
+      onCompleted: (episodeId) => {
+        setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "completed" }));
+        setEpisodes((prev) =>
+          prev.map((episode) =>
+            episode.id === episodeId
+              ? { ...episode, transcript_status: "completed" }
+              : episode,
+          ),
+        );
+      },
+      onFailed: (episodeId) => {
+        setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "failed" }));
+      },
+    });
+  }, [desktopRuntime, offlineEpisodes]);
+
+  useEffect(() => {
     if (!runtimeReady) return;
     if (skipEpisodeQueryLoadFeedIdRef.current === feedId) {
       if (!episodeQuery.trim()) {
@@ -550,11 +582,30 @@ export default function PodcastFeedDetailView() {
         progressFilterOverride,
       );
 
+      const nextEpisodes = localOnlyMode
+        ? result.episodes.map((episode) => ({
+            ...episode,
+            transcript_status: resolveLocalOnlyTranscriptStatus(
+              episode.id,
+              episode.transcript_status,
+            ),
+          }))
+        : result.episodes;
+
       setFeed(result.feed);
-      setEpisodes(result.episodes);
+      setEpisodes(nextEpisodes);
+      if (!localOnlyMode && nextEpisodes.length > 0) {
+        const jobs = await podcastApi.getPodcastTranscriptionJobsBatch(
+          nextEpisodes.map((episode) => episode.id),
+        );
+        setTranscriptStatus((prev) => ({
+          ...prev,
+          ...mapActiveTranscriptionJobsToTranscriptStatus(jobs),
+        }));
+      }
       setIsSubscribed(result.is_subscribed);
       setTotalEpisodes(result.total_episodes || result.episodes.length); // Fallback
-      setOffset(result.episodes.length); // Prepare next offset
+      setOffset(nextEpisodes.length); // Prepare next offset
 
       // Record access count for sorting in library
       incrementPodcastAccess(Number(feedId));
@@ -588,8 +639,27 @@ export default function PodcastFeedDetailView() {
         progressFilter,
       );
 
-      setEpisodes((prev) => [...prev, ...result.episodes]);
-      setOffset((prev) => prev + result.episodes.length);
+      const nextEpisodes = localOnlyMode
+        ? result.episodes.map((episode) => ({
+            ...episode,
+            transcript_status: resolveLocalOnlyTranscriptStatus(
+              episode.id,
+              episode.transcript_status,
+            ),
+          }))
+        : result.episodes;
+
+      setEpisodes((prev) => [...prev, ...nextEpisodes]);
+      if (!localOnlyMode && nextEpisodes.length > 0) {
+        const jobs = await podcastApi.getPodcastTranscriptionJobsBatch(
+          nextEpisodes.map((episode) => episode.id),
+        );
+        setTranscriptStatus((prev) => ({
+          ...prev,
+          ...mapActiveTranscriptionJobsToTranscriptStatus(jobs),
+        }));
+      }
+      setOffset((prev) => prev + nextEpisodes.length);
       // Optionally update total in case it changed
       if (result.total_episodes) setTotalEpisodes(result.total_episodes);
     } catch (e: unknown) {
@@ -848,7 +918,9 @@ export default function PodcastFeedDetailView() {
       }
 
       // Start transcription and client-side download in parallel
+      let transcriptionJobId: string | null | undefined;
       try {
+        await assertPodcastLocalTranscriptionCanPersist();
         if (forceRestart) {
           setRetranscribingEpisodeIds((prev) => ({
             ...prev,
@@ -863,8 +935,18 @@ export default function PodcastFeedDetailView() {
           feed,
         );
 
+        const transcriptionJob = await podcastApi.startPodcastTranscriptionJob(
+          episode.id,
+          { force: forceRestart, executor: "desktop_local" },
+        );
+        transcriptionJobId = transcriptionJob.job_id;
+        rememberDesktopLocalTranscriptionJob(transcriptionJobId, {
+          episodeId: episode.id,
+        });
+
         await runPodcastLocalTranscriptionFlow({
           episodeId: episode.id,
+          jobId: transcriptionJobId,
           needsDownload: !offlineEpisodes.has(episode.id),
           ensureDownloaded: async () => {
             void cacheDesktopLocalPodcastEpisode(episode, feed);
@@ -920,8 +1002,8 @@ export default function PodcastFeedDetailView() {
           forceRestart ? "Transcript regenerated." : "Transcript ready.",
           "success",
         );
-        pollTranscriptStatusRef.current(episode.id);
       } catch (e: unknown) {
+        forgetDesktopLocalTranscriptionJob(transcriptionJobId);
         clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
         void cacheDesktopLocalPodcastEpisode(
@@ -959,8 +1041,11 @@ export default function PodcastFeedDetailView() {
           if (!item) return;
 
           // Note: batch endpoint returns { episode: {...}, feed: {...} }
-          const status =
+          const rawStatus =
             item.episode?.transcript_status || item.transcript_status || "none";
+          const status = localOnlyMode
+            ? resolveLocalOnlyTranscriptStatus(episodeId, rawStatus)
+            : rawStatus;
           setTranscriptStatus((prev) => ({ ...prev, [episodeId]: status }));
           if (status !== "pending" && status !== "processing") {
             clearRetranscribingEpisode(episodeId);

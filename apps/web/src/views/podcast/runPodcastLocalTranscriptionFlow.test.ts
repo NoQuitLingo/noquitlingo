@@ -15,9 +15,15 @@ vi.mock("../../api/podcast", () => ({
 }));
 
 import {
+  resumePendingPodcastLocalTranscriptionJobs,
   runDesktopLocalTranscription,
   runPodcastLocalTranscriptionFlow,
 } from "./runPodcastLocalTranscriptionFlow";
+import {
+  forgetDesktopLocalTranscriptionJob,
+  getDesktopLocalTranscriptionJobRecords,
+  rememberDesktopLocalTranscriptionJob,
+} from "./podcastTranscriptionJobs";
 import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
@@ -36,6 +42,8 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     });
     vi.mocked(getAuthBaseUrl).mockReturnValue("");
     vi.mocked(saveTranscriptionResult).mockResolvedValue(undefined);
+    forgetDesktopLocalTranscriptionJob("job-42");
+    localStorage.clear();
     vi.unstubAllGlobals();
   });
 
@@ -96,6 +104,30 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     });
   });
 
+  it("saves desktop local transcription results through the registered job when jobId is provided", async () => {
+    const saveTranscriptionResult = vi.fn(async (payload: unknown) => payload);
+
+    await runPodcastLocalTranscriptionFlow({
+      episodeId: 42,
+      jobId: "job-42",
+      needsDownload: false,
+      ensureDownloaded: vi.fn(),
+      resolveLocalFilePath: vi.fn(async () => "C:/Downloads/podcasts/42.mp3"),
+      runLocalTranscription: vi.fn(async () => ({
+        fullText: "hello world",
+        segments: [{ start_time: 0, end_time: 1.2, text: "hello world" }],
+      })),
+      saveTranscriptionResult,
+    });
+
+    expect(saveTranscriptionResult).toHaveBeenCalledWith({
+      episodeId: 42,
+      jobId: "job-42",
+      fullText: "hello world",
+      segments: [{ start_time: 0, end_time: 1.2, text: "hello world" }],
+    });
+  });
+
   it("fails when the desktop local file cannot be resolved", async () => {
     await expect(
       runPodcastLocalTranscriptionFlow({
@@ -109,30 +141,37 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     ).rejects.toThrow("Couldn't find downloaded audio for transcription.");
   });
 
-  it("blocks Local-Only transcription before remote transcript persistence can run", async () => {
+  it("allows desktop Local-Only transcription to persist to the local backend", async () => {
     vi.mocked(isDesktopRuntime).mockReturnValue(true);
     vi.mocked(loadDesktopSettingsSnapshot).mockResolvedValue({
       desktopRuntimeMode: "local-only",
     });
-    const ensureDownloaded = vi.fn();
-    const resolveLocalFilePath = vi.fn();
-    const runLocalTranscription = vi.fn();
+    vi.mocked(getAuthBaseUrl).mockReturnValue("http://127.0.0.1:8000");
+    const ensureDownloaded = vi.fn(async () => undefined);
+    const resolveLocalFilePath = vi.fn(async () => "D:/podcasts/42.mp3");
+    const runLocalTranscription = vi.fn(async () => ({
+      fullText: "local save",
+      segments: [],
+    }));
 
     await expect(
       runPodcastLocalTranscriptionFlow({
         episodeId: 42,
-        needsDownload: true,
+        needsDownload: false,
         ensureDownloaded,
         resolveLocalFilePath,
         runLocalTranscription,
       }),
-    ).rejects.toThrow(
-      "Podcast transcript generation in Local-Only mode needs the local transcript artifact adapter before it can run.",
-    );
+    ).resolves.toEqual({ fullText: "local save", segments: [] });
 
     expect(ensureDownloaded).not.toHaveBeenCalled();
-    expect(resolveLocalFilePath).not.toHaveBeenCalled();
-    expect(runLocalTranscription).not.toHaveBeenCalled();
+    expect(resolveLocalFilePath).toHaveBeenCalledWith(42);
+    expect(runLocalTranscription).toHaveBeenCalledWith("D:/podcasts/42.mp3");
+    expect(saveTranscriptionResult).toHaveBeenCalledWith({
+      episodeId: 42,
+      fullText: "local save",
+      segments: [],
+    });
   });
 
   it("allows desktop Local-Only transcription to persist to the active remote backend", async () => {
@@ -196,11 +235,22 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await expect(
-      runDesktopLocalTranscription("C:/Downloads/podcasts/42.mp3"),
+      runDesktopLocalTranscription("C:/Downloads/podcasts/42.mp3", undefined, {
+        episodeId: 42,
+        podcastJobId: "job-42",
+      }),
     ).resolves.toEqual({
       fullText: "hello world",
       segments: [],
     });
+    expect(getDesktopLocalTranscriptionJobRecords()).toEqual([
+      expect.objectContaining({
+        episodeId: 42,
+        podcastJobId: "job-42",
+        localAsrJobId: "job-42",
+        runtimeOrigin: "http://127.0.0.1:5173",
+      }),
+    ]);
 
     expect(fetchMock).toHaveBeenNthCalledWith(
       1,
@@ -226,6 +276,67 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       "http://127.0.0.1:5173/api/transcribe/jobs/job-42",
       expect.any(Object),
     );
+  });
+
+  it("resumes queued desktop local jobs by submitting ASR after the download is available", async () => {
+    rememberDesktopLocalTranscriptionJob("job-42", { episodeId: 42 });
+    const runLocalTranscription = vi.fn(async () => ({
+      fullText: "resumed transcript",
+      segments: [{ text: "resumed transcript" }],
+    }));
+    const persistTranscriptionResult = vi.fn(async (payload: unknown) => payload);
+
+    await resumePendingPodcastLocalTranscriptionJobs({
+      resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
+      runLocalTranscription,
+      saveTranscriptionResult: persistTranscriptionResult,
+    });
+
+    expect(runLocalTranscription).toHaveBeenCalledWith("D:/podcasts/42.mp3");
+    expect(persistTranscriptionResult).toHaveBeenCalledWith({
+      episodeId: 42,
+      jobId: "job-42",
+      fullText: "resumed transcript",
+      segments: [{ text: "resumed transcript" }],
+    });
+    expect(getDesktopLocalTranscriptionJobRecords()).toEqual([]);
+  });
+
+  it("does not resume a queued job while the current renderer flow is still downloading it", async () => {
+    rememberDesktopLocalTranscriptionJob("job-42", { episodeId: 42 });
+    let releaseDownload: (() => void) | undefined;
+    const directFlow = runPodcastLocalTranscriptionFlow({
+      episodeId: 42,
+      jobId: "job-42",
+      needsDownload: true,
+      ensureDownloaded: () =>
+        new Promise<void>((resolve) => {
+          releaseDownload = resolve;
+        }),
+      resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
+      runLocalTranscription: vi.fn(async () => ({
+        fullText: "direct transcript",
+        segments: [],
+      })),
+      saveTranscriptionResult: vi.fn(async () => undefined),
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const resumeTranscription = vi.fn(async () => ({
+      fullText: "duplicate transcript",
+      segments: [],
+    }));
+
+    await resumePendingPodcastLocalTranscriptionJobs({
+      resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
+      runLocalTranscription: resumeTranscription,
+      saveTranscriptionResult: vi.fn(async () => undefined),
+    });
+
+    expect(resumeTranscription).not.toHaveBeenCalled();
+
+    releaseDownload?.();
+    await directFlow;
   });
 
   it("submits configured remote transcription url with desktop local jobs", async () => {
@@ -255,5 +366,79 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       "C:/Downloads/podcasts/42.mp3",
     );
     expect(firstBody.get("remote_url")).toBe("http://worker/api/transcribe");
+  });
+
+  it("resumes a persisted desktop local ASR job and saves the transcript", async () => {
+    localStorage.setItem(
+      "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+      JSON.stringify({
+        "podcast-job-42": {
+          podcastJobId: "podcast-job-42",
+          episodeId: 42,
+          localAsrJobId: "asr-job-42",
+          runtimeOrigin: "http://127.0.0.1:5173",
+          updatedAt: "2026-07-06T00:00:00.000Z",
+        },
+      }),
+    );
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        status: "completed",
+        result: {
+          full_text: "resumed transcript",
+          segments: [{ text: "resumed transcript" }],
+        },
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const saveResult = vi.fn(async () => undefined);
+
+    await resumePendingPodcastLocalTranscriptionJobs({
+      saveTranscriptionResult: saveResult,
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://127.0.0.1:5173/api/transcribe/jobs/asr-job-42",
+      expect.any(Object),
+    );
+    expect(saveResult).toHaveBeenCalledWith({
+      episodeId: 42,
+      jobId: "podcast-job-42",
+      fullText: "resumed transcript",
+      segments: [{ text: "resumed transcript" }],
+    });
+    expect(getDesktopLocalTranscriptionJobRecords()).toEqual([]);
+  });
+
+  it("forgets failed persisted desktop local ASR jobs so they cannot keep overriding retries", async () => {
+    localStorage.setItem(
+      "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+      JSON.stringify({
+        "podcast-job-42": {
+          podcastJobId: "podcast-job-42",
+          episodeId: 42,
+          localAsrJobId: "asr-job-42",
+          runtimeOrigin: "http://127.0.0.1:5173",
+          updatedAt: "2026-07-06T00:00:00.000Z",
+        },
+      }),
+    );
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: "failed",
+          error: "previous local ASR job failed",
+        }),
+      }),
+    );
+    const onFailed = vi.fn();
+
+    await resumePendingPodcastLocalTranscriptionJobs({ onFailed });
+
+    expect(onFailed).toHaveBeenCalledWith(42, expect.any(Error));
+    expect(getDesktopLocalTranscriptionJobRecords()).toEqual([]);
   });
 });

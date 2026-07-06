@@ -57,6 +57,7 @@ import {
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { useGlobalState } from "../context/GlobalContext";
 import { getAuthBaseUrl } from "../api/auth";
+import { resolveBackendOrigin } from "../utils/backendEndpoint";
 import {
   createWordbook,
   deleteWordbook,
@@ -468,7 +469,7 @@ const getActiveApiOrigin = (): string => {
   if (authBaseUrl) {
     return authBaseUrl;
   }
-  return typeof window === "undefined" ? "" : window.location.origin;
+  return resolveBackendOrigin();
 };
 
 const buildSafeEnvironmentInfo = (

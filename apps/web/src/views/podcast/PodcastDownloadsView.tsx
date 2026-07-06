@@ -65,7 +65,17 @@ import {
   cacheDesktopLocalPodcastEpisode,
   getLocalPodcastEpisodesBatch,
 } from "../../utils/podcastLocalAdapter";
-import { runPodcastLocalTranscriptionFlow } from "./runPodcastLocalTranscriptionFlow";
+import {
+  assertPodcastLocalTranscriptionCanPersist,
+  resumePendingPodcastLocalTranscriptionJobs,
+  runPodcastLocalTranscriptionFlow,
+} from "./runPodcastLocalTranscriptionFlow";
+import {
+  forgetDesktopLocalTranscriptionJob,
+  mapActiveTranscriptionJobsToTranscriptStatus,
+  resolveLocalOnlyTranscriptStatus,
+  rememberDesktopLocalTranscriptionJob,
+} from "./podcastTranscriptionJobs";
 import {
   createTranscriptActionController,
   type TranscriptConfirmRequest,
@@ -303,8 +313,29 @@ export default function PodcastDownloadsView() {
         .reverse()
         .map((id) => epMap.get(id))
         .filter((item): item is EpisodeBatchItem => Boolean(item));
+      const nextEpisodes = localOnlyMode
+        ? sortedEpisodes.map((item) => ({
+            ...item,
+            episode: {
+              ...item.episode,
+              transcript_status: resolveLocalOnlyTranscriptStatus(
+                item.episode.id,
+                item.episode.transcript_status,
+              ),
+            },
+          }))
+        : sortedEpisodes;
 
-      setEpisodes(sortedEpisodes);
+      setEpisodes(nextEpisodes);
+      if (!localOnlyMode && nextEpisodes.length > 0) {
+        const jobs = await podcastApi.getPodcastTranscriptionJobsBatch(
+          nextEpisodes.map((item) => item.episode.id),
+        );
+        setTranscriptStatus((prev) => ({
+          ...prev,
+          ...mapActiveTranscriptionJobsToTranscriptStatus(jobs),
+        }));
+      }
     } catch (e: unknown) {
       console.error("Failed to load episodes:", e);
     } finally {
@@ -316,6 +347,31 @@ export default function PodcastDownloadsView() {
     // Metadata reloads only when the ordered episode ID set changes; progress renders from downloadState.
     void loadEpisodes();
   }, [loadEpisodes]);
+
+  useEffect(() => {
+    if (!desktopRuntime) {
+      return;
+    }
+
+    void resumePendingPodcastLocalTranscriptionJobs({
+      onCompleted: (episodeId) => {
+        setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "completed" }));
+        setEpisodes((prev) =>
+          prev.map((item) =>
+            item.episode.id === episodeId
+              ? {
+                  ...item,
+                  episode: { ...item.episode, transcript_status: "completed" },
+                }
+              : item,
+          ),
+        );
+      },
+      onFailed: (episodeId) => {
+        setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "failed" }));
+      },
+    });
+  }, [desktopRuntime, offlineEpisodes]);
 
   useEffect(() => {
     void loadFavoriteIds();
@@ -600,7 +656,9 @@ export default function PodcastDownloadsView() {
       }
 
       // Start transcription
+      let transcriptionJobId: string | null | undefined;
       try {
+        await assertPodcastLocalTranscriptionCanPersist();
         if (forceRestart) {
           setRetranscribingEpisodeIds((prev) => ({
             ...prev,
@@ -615,8 +673,18 @@ export default function PodcastDownloadsView() {
           feed,
         );
 
+        const transcriptionJob = await podcastApi.startPodcastTranscriptionJob(
+          episode.id,
+          { force: forceRestart, executor: "desktop_local" },
+        );
+        transcriptionJobId = transcriptionJob.job_id;
+        rememberDesktopLocalTranscriptionJob(transcriptionJobId, {
+          episodeId: episode.id,
+        });
+
         await runPodcastLocalTranscriptionFlow({
           episodeId: episode.id,
+          jobId: transcriptionJobId,
           needsDownload: !offlineEpisodes.has(episode.id),
           ensureDownloaded: async () => {
             void cacheDesktopLocalPodcastEpisode(episode, feed);
@@ -675,10 +743,8 @@ export default function PodcastDownloadsView() {
           forceRestart ? "Transcript regenerated." : "Transcript ready.",
           "success",
         );
-
-        // Start polling for status
-        pollTranscriptStatusRef.current(episode.id);
       } catch (e: unknown) {
+        forgetDesktopLocalTranscriptionJob(transcriptionJobId);
         clearRetranscribingEpisode(episode.id);
         setTranscriptStatus((prev) => ({ ...prev, [episode.id]: "failed" }));
         void cacheDesktopLocalPodcastEpisode(
@@ -780,8 +846,11 @@ export default function PodcastDownloadsView() {
           const item = items?.[0];
           if (!item) return;
 
-          const status =
+          const rawStatus =
             item.episode?.transcript_status || item.transcript_status || "none";
+          const status = localOnlyMode
+            ? resolveLocalOnlyTranscriptStatus(episodeId, rawStatus)
+            : rawStatus;
           setTranscriptStatus((prev) => ({ ...prev, [episodeId]: status }));
           if (status !== "pending" && status !== "processing") {
             clearRetranscribingEpisode(episodeId);

@@ -18,6 +18,12 @@ export function resolveTranscriptStatus(
   ) {
     return status;
   }
+  if (status === "queued") {
+    return "pending";
+  }
+  if (status === "running") {
+    return "processing";
+  }
 
   return "none";
 }

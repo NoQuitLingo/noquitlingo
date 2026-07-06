@@ -9,6 +9,9 @@ from app.api.deps.auth import get_current_user_id
 from app.config import settings
 from app.core.db import get_db
 from app.models.content.podcast_schemas import (
+    PodcastTranscriptionJobBatchRequest,
+    PodcastTranscriptionJobBatchResponse,
+    PodcastTranscriptionJobResponse,
     SaveTranscriptionResultRequest,
     StartTranscriptionRequest,
     TranscribeResponse,
@@ -85,6 +88,10 @@ def _ensure_transcription_provider_configured() -> None:
         )
 
 
+def _job_response(job) -> PodcastTranscriptionJobResponse:
+    return PodcastTranscriptionJobResponse.model_validate(job)
+
+
 @router.post(
     "/episode/{episode_id}/transcription-job",
     response_model=TranscribeResponse,
@@ -102,6 +109,20 @@ async def start_transcription_job(
             user_id=user_id,
             episode_id=episode_id,
         )
+        if req.executor == "desktop_local":
+            job = await podcast_transcription_service.create_or_reuse_transcription_job(
+                db=db,
+                user_id=user_id,
+                episode_id=episode_id,
+                trigger="desktop_local",
+                provider=_transcription_provider_name(),
+                force=req.force,
+            )
+            return TranscribeResponse(
+                status="pending" if job.status == "queued" else job.status,
+                message="Transcription registered.",
+                job_id=job.id,
+            )
         status = await podcast_transcription_service.queue_episode_transcription(
             db=db,
             episode_id=episode_id,
@@ -110,6 +131,14 @@ async def start_transcription_job(
             api_key=_setting_or_none(settings.TRANSCRIPTION_REMOTE_API_KEY),
             remote_provider=_setting_or_none(settings.TRANSCRIPTION_REMOTE_PROVIDER),
             remote_model=_setting_or_none(settings.TRANSCRIPTION_REMOTE_MODEL),
+            user_id=user_id,
+            trigger="web",
+            provider=_transcription_provider_name(),
+        )
+        job = await podcast_transcription_service.get_current_transcription_job(
+            db=db,
+            user_id=user_id,
+            episode_id=episode_id,
         )
         await record_desktop_local_mutation_if_enabled(
             db,
@@ -147,7 +176,11 @@ async def start_transcription_job(
     except podcast_transcription_service.EpisodeNotFoundError as exc:
         raise HTTPException(status_code=404, detail="Episode not found") from exc
 
-    return TranscribeResponse(status=status, message="Transcription queued.")
+    return TranscribeResponse(
+        status=status,
+        message="Transcription queued.",
+        job_id=job.id if job else None,
+    )
 
 
 @router.post(
@@ -171,6 +204,17 @@ async def start_mobile_transcription_job(
             user_id=user_id,
             episode_id=episode_id,
         )
+        existing_job = await podcast_transcription_service.get_current_transcription_job(
+            db=db,
+            user_id=user_id,
+            episode_id=episode_id,
+        )
+        if existing_job is not None and not force:
+            return TranscribeResponse(
+                status=existing_job.status,
+                message=f"Transcription already {existing_job.status}.",
+                job_id=existing_job.id,
+            )
         artifact = (
             await podcast_transcription_service.stage_mobile_transcription_upload(
                 file=file,
@@ -190,6 +234,14 @@ async def start_mobile_transcription_job(
             remote_model=_setting_or_none(settings.TRANSCRIPTION_REMOTE_MODEL),
             audio_url_override=artifact.audio_url,
             cleanup_file_path=artifact.file_path,
+            user_id=user_id,
+            trigger="mobile_upload",
+            provider=_transcription_provider_name(),
+        )
+        job = await podcast_transcription_service.get_current_transcription_job(
+            db=db,
+            user_id=user_id,
+            episode_id=episode_id,
         )
         artifact_owned_by_worker = True
         await record_desktop_local_mutation_if_enabled(
@@ -261,6 +313,7 @@ async def start_mobile_transcription_job(
     return TranscribeResponse(
         status=status,
         message="Uploaded audio queued for transcription.",
+        job_id=job.id if job else None,
     )
 
 
@@ -278,6 +331,72 @@ async def get_transcription_artifact(token: str):
         media_type="application/octet-stream",
         headers={"Cache-Control": "no-store"},
     )
+
+
+@router.get(
+    "/transcription-jobs/current",
+    response_model=PodcastTranscriptionJobResponse | None,
+)
+async def get_current_transcription_job(
+    episode_id: int,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        job = await podcast_transcription_service.get_current_transcription_job(
+            db=db,
+            user_id=user_id,
+            episode_id=episode_id,
+        )
+    except (
+        podcast_transcription_service.EpisodeAccessDeniedError,
+        podcast_transcription_service.EpisodeNotFoundError,
+    ) as exc:
+        raise HTTPException(status_code=404, detail="Episode not found") from exc
+    return _job_response(job) if job else None
+
+
+@router.post(
+    "/transcription-jobs/batch",
+    response_model=PodcastTranscriptionJobBatchResponse,
+)
+async def get_current_transcription_jobs_batch(
+    req: PodcastTranscriptionJobBatchRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    jobs = await podcast_transcription_service.list_current_transcription_jobs(
+        db=db,
+        user_id=user_id,
+        episode_ids=req.episode_ids,
+    )
+    return PodcastTranscriptionJobBatchResponse(
+        jobs={job.episode_id: _job_response(job) for job in jobs}
+    )
+
+
+@router.get(
+    "/transcription-jobs/{job_id}",
+    response_model=PodcastTranscriptionJobResponse,
+)
+async def get_transcription_job(
+    job_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        job = await podcast_transcription_service.get_transcription_job(
+            db=db,
+            user_id=user_id,
+            job_id=job_id,
+        )
+    except (
+        podcast_transcription_service.TranscriptionJobNotFoundError,
+        podcast_transcription_service.EpisodeAccessDeniedError,
+        podcast_transcription_service.EpisodeNotFoundError,
+    ) as exc:
+        raise HTTPException(status_code=404, detail="Transcription job not found") from exc
+    return _job_response(job)
 
 
 @router.post(
@@ -320,3 +439,55 @@ async def save_transcription_result(
         raise HTTPException(status_code=404, detail="Episode not found") from exc
 
     return TranscribeResponse(status="completed", message="Transcript saved.")
+
+
+@router.post(
+    "/transcription-jobs/{job_id}/result",
+    response_model=TranscribeResponse,
+)
+async def save_transcription_job_result(
+    job_id: str,
+    req: SaveTranscriptionResultRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        job = await podcast_transcription_service.save_transcription_job_result(
+            db=db,
+            user_id=user_id,
+            job_id=job_id,
+            full_text=req.full_text,
+            segments=req.segments,
+        )
+        transcript_text = req.full_text or ""
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="metadata_only_resource",
+            domain="podcast_transcription",
+            entity_type="episode_transcript",
+            entity_id=str(job.episode_id),
+            operation="save_result",
+            payload={
+                "episode_id": job.episode_id,
+                "job_id": job.id,
+                "transcript_hash": hashlib.sha256(
+                    transcript_text.encode("utf-8")
+                ).hexdigest(),
+                "transcript_bytes": len(transcript_text.encode("utf-8")),
+                "segment_count": len(req.segments),
+                "body_upload_policy": "never_by_default",
+            },
+        )
+    except (
+        podcast_transcription_service.TranscriptionJobNotFoundError,
+        podcast_transcription_service.EpisodeAccessDeniedError,
+        podcast_transcription_service.EpisodeNotFoundError,
+    ) as exc:
+        raise HTTPException(status_code=404, detail="Transcription job not found") from exc
+
+    return TranscribeResponse(
+        status="completed",
+        message="Transcript saved.",
+        job_id=job.id,
+    )

@@ -77,6 +77,7 @@ vi.mock("../../api/podcast", () => ({
   addFavoriteEpisode: vi.fn(async () => ({})),
   removeFavoriteEpisode: vi.fn(async () => ({})),
   startTranscription: vi.fn(async () => ({})),
+  getPodcastTranscriptionJobsBatch: vi.fn(async () => ({ jobs: {} })),
 }));
 
 vi.mock("../../context/PodcastContext", () => ({

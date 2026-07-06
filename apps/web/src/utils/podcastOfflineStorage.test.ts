@@ -176,9 +176,7 @@ describe("downloadEpisodeForRuntime", () => {
   });
 
   it("restores desktop podcast file indexes when the current index is empty", async () => {
-    listDesktopExportedAudioEpisodeIdsAsyncMock
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([20599]);
+    listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue([20599]);
     restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockResolvedValue([
       20599,
     ]);
@@ -192,7 +190,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(ids).toEqual([20599]);
   });
 
-  it("does not scan desktop podcast directories when indexed downloads exist", async () => {
+  it("scans desktop podcast directories when indexed downloads exist to restore missing files", async () => {
     listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue([20599]);
     listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([
       {
@@ -212,7 +210,7 @@ describe("downloadEpisodeForRuntime", () => {
     expect(pruneInvalidDesktopExportedAudioRecordsMock).toHaveBeenCalledTimes(1);
     expect(
       restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
-    ).not.toHaveBeenCalled();
+    ).toHaveBeenCalledTimes(1);
     expect(ids).toEqual([20599]);
   });
 
@@ -249,10 +247,9 @@ describe("downloadEpisodeForRuntime", () => {
     expect(ids).toEqual([]);
   });
 
-  it("skips backend metadata validation when loading Local-Only desktop downloads", async () => {
-    listDesktopExportedAudioEpisodeIdsAsyncMock
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([]);
+  it("restores Local-Only desktop downloads with local episode metadata validation", async () => {
+    listDesktopExportedAudioEpisodeIdsAsyncMock.mockReset();
+    listDesktopExportedAudioEpisodeIdsAsyncMock.mockResolvedValue([20599]);
     listDesktopExportedAudioRecordsAsyncMock.mockResolvedValue([
       {
         episodeId: 20599,
@@ -264,6 +261,20 @@ describe("downloadEpisodeForRuntime", () => {
         },
       },
     ]);
+    restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mockResolvedValue([
+      20599,
+    ]);
+    authFetchMock.mockResolvedValueOnce({
+      ok: true,
+      json: async () => [
+        {
+          episode: {
+            id: 20599,
+            title: "knowing when to quit",
+          },
+        },
+      ],
+    });
 
     const ids = await loadOfflineEpisodeIds(true, {
       allowBackendMetadataLookup: false,
@@ -274,8 +285,22 @@ describe("downloadEpisodeForRuntime", () => {
     expect(removeDesktopExportedAudioPathMock).not.toHaveBeenCalled();
     expect(
       restoreDesktopExportedAudioPathsFromSearchDirectoriesMock,
-    ).toHaveBeenCalledWith(undefined);
-    expect(ids).toEqual([]);
+    ).toHaveBeenCalledWith({
+      resolveExpectedTitles: expect.any(Function),
+    });
+    const restoreOptions =
+      restoreDesktopExportedAudioPathsFromSearchDirectoriesMock.mock.calls[0]?.[0] as {
+        resolveExpectedTitles?: (episodeIds: number[]) => Promise<Map<number, string>>;
+      };
+    await expect(restoreOptions.resolveExpectedTitles?.([20599])).resolves.toEqual(
+      new Map([[20599, "knowing when to quit"]]),
+    );
+    expect(authFetchMock).toHaveBeenCalledWith("/api/podcast/episodes/batch", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ episode_ids: [20599] }),
+    });
+    expect(ids).toEqual([20599]);
   });
 
   it("skips network download when desktop episode already exists locally", async () => {

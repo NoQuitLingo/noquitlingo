@@ -83,6 +83,7 @@ vi.mock("../context/AuthContext", () => ({
 }));
 
 vi.mock("../auth/accountProfiles", () => ({
+  getActiveAccountBackendOrigin: () => "http://127.0.0.1:8000",
   readAccountRegistry: () => ({
     activeAccountId: "account-1",
     accounts: [

@@ -10,13 +10,15 @@ describe("podcastTranscriptStatus", () => {
   it("normalizes known backend transcript statuses", () => {
     expect(resolveTranscriptStatus("pending")).toBe("pending");
     expect(resolveTranscriptStatus("processing")).toBe("processing");
+    expect(resolveTranscriptStatus("queued")).toBe("pending");
+    expect(resolveTranscriptStatus("running")).toBe("processing");
     expect(resolveTranscriptStatus("completed")).toBe("completed");
     expect(resolveTranscriptStatus("failed")).toBe("failed");
   });
 
   it("falls back to none for missing or unknown statuses", () => {
     expect(resolveTranscriptStatus(undefined)).toBe("none");
-    expect(resolveTranscriptStatus("queued")).toBe("none");
+    expect(resolveTranscriptStatus("interrupted")).toBe("none");
     expect(resolveTranscriptStatus("")).toBe("none");
   });
 

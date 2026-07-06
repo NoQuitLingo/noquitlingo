@@ -341,12 +341,39 @@ class PodcastPlaylistImportRequest(BaseModel):
 class TranscribeResponse(BaseModel):
     status: str
     message: str
+    job_id: Optional[str] = None
 
 
 class StartTranscriptionRequest(BaseModel):
     force: bool = False
+    executor: Literal["server", "desktop_local"] = "server"
 
 
 class SaveTranscriptionResultRequest(BaseModel):
     full_text: str
     segments: List[Dict[str, Any]]
+
+
+class PodcastTranscriptionJobResponse(BaseModel):
+    id: str
+    episode_id: int
+    status: str
+    trigger: Optional[str] = None
+    provider: Optional[str] = None
+    error_code: Optional[str] = None
+    error_message: Optional[str] = None
+    started_at: Optional[datetime] = None
+    completed_at: Optional[datetime] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class PodcastTranscriptionJobBatchRequest(BaseModel):
+    episode_ids: List[int]
+
+
+class PodcastTranscriptionJobBatchResponse(BaseModel):
+    jobs: Dict[int, PodcastTranscriptionJobResponse]

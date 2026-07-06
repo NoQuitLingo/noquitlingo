@@ -41,6 +41,7 @@ vi.mock("../../context/GlobalContext", () => ({
 
 vi.mock("../../api/podcast", () => ({
   getEpisodesBatch: mocks.getEpisodesBatch,
+  getPodcastTranscriptionJobsBatch: vi.fn(async () => ({ jobs: {} })),
   getFavoriteEpisodeIds: mocks.getFavoriteEpisodeIds,
   addFavoriteEpisode: mocks.addFavoriteEpisode,
   removeFavoriteEpisode: mocks.removeFavoriteEpisode,

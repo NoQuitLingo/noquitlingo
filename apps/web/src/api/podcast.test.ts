@@ -15,9 +15,12 @@ import {
   getRecentlyPlayed,
   getSubscriptions,
   getPodcastPlaylists,
+  getPodcastTranscriptionJobsBatch,
   importPodcastPlaylists,
   renamePodcastPlaylist,
   resetPodcastApiRequestCacheForTest,
+  saveTranscriptionJobResult,
+  startPodcastTranscriptionJob,
   startListeningSessionV2,
 } from "./podcast";
 import type { PodcastPlaybackSourceOrder } from "./podcast";
@@ -132,6 +135,55 @@ describe("podcast API request dedupe", () => {
     expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/playlists/import", {
       playlists: legacy,
     });
+  });
+
+  it("calls podcast transcription job endpoints", async () => {
+    const batchResponse = {
+      jobs: {
+        42: { id: "job-42", episode_id: 42, status: "running" },
+      },
+    };
+    mockedApiPost
+      .mockResolvedValueOnce({ status: "pending", job_id: "job-42" })
+      .mockResolvedValueOnce(batchResponse)
+      .mockResolvedValueOnce({ status: "completed", job_id: "job-42" });
+
+    await expect(
+      startPodcastTranscriptionJob(42, {
+        force: true,
+        executor: "desktop_local",
+      }),
+    ).resolves.toEqual({ status: "pending", job_id: "job-42" });
+    await expect(getPodcastTranscriptionJobsBatch([42, 43])).resolves.toEqual(
+      batchResponse,
+    );
+    await expect(
+      saveTranscriptionJobResult({
+        jobId: "job-42",
+        episodeId: 42,
+        fullText: "hello world",
+        segments: [{ start_time: 0, end_time: 1, text: "hello world" }],
+      }),
+    ).resolves.toEqual({ status: "completed", job_id: "job-42" });
+
+    expect(mockedApiPost).toHaveBeenNthCalledWith(
+      1,
+      "/api/podcast/episode/42/transcription-job",
+      { force: true, executor: "desktop_local" },
+    );
+    expect(mockedApiPost).toHaveBeenNthCalledWith(
+      2,
+      "/api/podcast/transcription-jobs/batch",
+      { episode_ids: [42, 43] },
+    );
+    expect(mockedApiPost).toHaveBeenNthCalledWith(
+      3,
+      "/api/podcast/transcription-jobs/job-42/result",
+      {
+        full_text: "hello world",
+        segments: [{ start_time: 0, end_time: 1, text: "hello world" }],
+      },
+    );
   });
 
   it("serializes channel playback source order", async () => {

@@ -49,6 +49,7 @@ from app.models.content.podcast_orm import (
     PodcastPlaybackContext,
     PodcastPlaylist,
     PodcastPlaylistItem,
+    PodcastTranscriptionJob,
 )
 
 __all__ = [
@@ -96,4 +97,5 @@ __all__ = [
     "PodcastPlaybackContext",
     "PodcastPlaylist",
     "PodcastPlaylistItem",
+    "PodcastTranscriptionJob",
 ]

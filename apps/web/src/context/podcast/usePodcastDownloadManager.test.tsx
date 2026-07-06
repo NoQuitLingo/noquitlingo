@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   downloadEpisodeForRuntime: vi.fn(),
-  loadOfflineEpisodeIds: vi.fn(async () => []),
+  loadOfflineEpisodeIds: vi.fn<() => Promise<number[]>>(async () => []),
   getStorageEstimate: vi.fn(async () => ({
     used: 0,
     quota: 0,
@@ -45,7 +45,67 @@ import { usePodcastDownloadManager } from "./usePodcastDownloadManager";
 describe("usePodcastDownloadManager", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     mocks.loadOfflineEpisodeIds.mockResolvedValue([]);
+  });
+
+  it("restores pending desktop downloads after a refresh", async () => {
+    localStorage.setItem(
+      "lumoralingo.podcast.pendingDesktopDownloads.v1",
+      JSON.stringify({
+        42: {
+          episodeId: 42,
+          title: "AEE: Are You Old-School? What This Phrase Really Means",
+          updatedAt: "2026-07-06T00:00:00.000Z",
+        },
+      }),
+    );
+
+    const { result } = renderHook(() =>
+      usePodcastDownloadManager({
+        desktopRuntime: true,
+        authReady: true,
+        scopeRefreshKey: "scope",
+        updateDesktopContentDownloadDir: vi.fn(),
+        addToast: vi.fn(),
+      }),
+    );
+
+    await waitFor(() =>
+      expect(result.current.downloadState[42]).toEqual({
+        status: "downloading",
+        progress: 0,
+      }),
+    );
+  });
+
+  it("clears pending desktop downloads once offline ids include the episode", async () => {
+    localStorage.setItem(
+      "lumoralingo.podcast.pendingDesktopDownloads.v1",
+      JSON.stringify({
+        42: {
+          episodeId: 42,
+          title: "Episode",
+          updatedAt: "2026-07-06T00:00:00.000Z",
+        },
+      }),
+    );
+    mocks.loadOfflineEpisodeIds.mockResolvedValue([42]);
+
+    const { result } = renderHook(() =>
+      usePodcastDownloadManager({
+        desktopRuntime: true,
+        authReady: true,
+        scopeRefreshKey: "scope",
+        updateDesktopContentDownloadDir: vi.fn(),
+        addToast: vi.fn(),
+      }),
+    );
+
+    await waitFor(() => expect(result.current.offlineEpisodes.has(42)).toBe(true));
+    expect(result.current.downloadState[42]).toBeUndefined();
+    expect(localStorage.getItem("lumoralingo.podcast.pendingDesktopDownloads.v1"))
+      .toBe("{}");
   });
 
   it("keeps duplicate and indeterminate progress updates stable", async () => {

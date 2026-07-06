@@ -112,6 +112,25 @@ export interface PodcastPlaylist {
 export interface PodcastTranscriptionJobResponse {
   status: string;
   message: string;
+  job_id?: string | null;
+}
+
+export interface PodcastTranscriptionJobState {
+  id: string;
+  episode_id: number;
+  status: string;
+  trigger?: string | null;
+  provider?: string | null;
+  error_code?: string | null;
+  error_message?: string | null;
+  started_at?: string | null;
+  completed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PodcastTranscriptionJobsBatchResponse {
+  jobs: Record<number, PodcastTranscriptionJobState>;
 }
 
 export interface PodcastPlaybackTokenItem {
@@ -587,11 +606,24 @@ export const podcastApi = {
 
   async startTranscriptionJob(
     episodeId: number,
-    options: { force?: boolean } = {},
+    options: { force?: boolean; executor?: "server" | "desktop_local" } = {},
   ) {
     return apiPost(`/api/podcast/episode/${episodeId}/transcription-job`, {
       force: options.force ?? false,
+      executor: options.executor ?? "server",
     }) as Promise<PodcastTranscriptionJobResponse>;
+  },
+
+  async getCurrentTranscriptionJob(episodeId: number) {
+    return apiGet(
+      `/api/podcast/transcription-jobs/current?episode_id=${episodeId}`,
+    ) as Promise<PodcastTranscriptionJobState | null>;
+  },
+
+  async getTranscriptionJobsBatch(episodeIds: number[]) {
+    return apiPost("/api/podcast/transcription-jobs/batch", {
+      episode_ids: episodeIds,
+    }) as Promise<PodcastTranscriptionJobsBatchResponse>;
   },
 
   async startMobileTranscriptionJob(

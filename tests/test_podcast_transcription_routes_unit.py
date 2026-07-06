@@ -52,6 +52,106 @@ async def test_save_transcription_result_returns_completed(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_save_transcription_job_result_binds_completion_to_job(monkeypatch):
+    saved = {}
+
+    async def fake_save_transcription_job_result(
+        *, db, user_id, job_id, full_text, segments
+    ):
+        saved.update(
+            {
+                "db": db,
+                "user_id": user_id,
+                "job_id": job_id,
+                "full_text": full_text,
+                "segments": segments,
+            }
+        )
+        return SimpleNamespace(id=job_id, status="completed", episode_id=42)
+
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "save_transcription_job_result",
+        fake_save_transcription_job_result,
+        raising=False,
+    )
+
+    db = object()
+    payload = router.SaveTranscriptionResultRequest(
+        full_text="hello world",
+        segments=[{"start": 0.0, "end": 1.5, "text": "Hello world"}],
+    )
+
+    response = await router.save_transcription_job_result(
+        "job-1",
+        req=payload,
+        user_id="u1",
+        db=db,
+    )
+
+    assert saved == {
+        "db": db,
+        "user_id": "u1",
+        "job_id": "job-1",
+        "full_text": "hello world",
+        "segments": [{"start": 0.0, "end": 1.5, "text": "Hello world"}],
+    }
+    assert response.status == "completed"
+    assert response.message == "Transcript saved."
+
+
+@pytest.mark.asyncio
+async def test_save_transcription_job_result_records_metadata_only_outbox(
+    db_session,
+    monkeypatch,
+):
+    async def fake_save_transcription_job_result(
+        *, db, user_id, job_id, full_text, segments
+    ):
+        _ = (db, user_id, full_text, segments)
+        return SimpleNamespace(id=job_id, status="completed", episode_id=42)
+
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "save_transcription_job_result",
+        fake_save_transcription_job_result,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        desktop_local_mutation_service.settings,
+        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "local-test.sqlite",
+    )
+
+    response = await router.save_transcription_job_result(
+        "job-42",
+        req=router.SaveTranscriptionResultRequest(
+            full_text="hello local",
+            segments=[{"start": 0.0, "end": 1.5, "text": "Hello local"}],
+        ),
+        user_id="u1",
+        db=db_session,
+    )
+
+    assert response.status == "completed"
+    result = await db_session.execute(select(DesktopLocalMutation))
+    rows = result.scalars().all()
+    assert len(rows) == 1
+    row = rows[0]
+    assert row.mutation_class == "metadata_only_resource"
+    assert row.domain == "podcast_transcription"
+    assert row.entity_type == "episode_transcript"
+    assert row.entity_id == "42"
+    assert row.operation == "save_result"
+    assert row.payload_json["episode_id"] == 42
+    assert row.payload_json["job_id"] == "job-42"
+    assert row.payload_json["segment_count"] == 1
+    assert row.payload_json["transcript_bytes"] == len(b"hello local")
+    assert row.payload_json["body_upload_policy"] == "never_by_default"
+    assert "hello local" not in str(row.payload_json)
+
+
+@pytest.mark.asyncio
 async def test_save_transcription_result_records_metadata_only_outbox(
     db_session,
     monkeypatch,
@@ -143,6 +243,9 @@ async def test_start_transcription_job_queues_with_server_config(monkeypatch):
         api_key,
         remote_provider,
         remote_model,
+        user_id,
+        trigger,
+        provider,
     ):
         queued.update(
             {
@@ -153,9 +256,16 @@ async def test_start_transcription_job_queues_with_server_config(monkeypatch):
                 "api_key": api_key,
                 "remote_provider": remote_provider,
                 "remote_model": remote_model,
+                "user_id": user_id,
+                "trigger": trigger,
+                "provider": provider,
             }
         )
         return "pending"
+
+    async def fake_get_current_transcription_job(*, db, user_id, episode_id):
+        _ = (db, user_id, episode_id)
+        return SimpleNamespace(id="job-1")
 
     monkeypatch.setattr(
         router.podcast_transcription_service,
@@ -167,6 +277,11 @@ async def test_start_transcription_job_queues_with_server_config(monkeypatch):
         router.podcast_transcription_service,
         "queue_episode_transcription",
         fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "get_current_transcription_job",
+        fake_get_current_transcription_job,
     )
     monkeypatch.setattr(
         router.settings,
@@ -194,9 +309,13 @@ async def test_start_transcription_job_queues_with_server_config(monkeypatch):
         "api_key": "worker-key",
         "remote_provider": None,
         "remote_model": None,
+        "user_id": "u1",
+        "trigger": "web",
+        "provider": "remote",
     }
     assert response.status == "pending"
     assert response.message == "Transcription queued."
+    assert response.job_id == "job-1"
 
 
 @pytest.mark.asyncio
@@ -211,6 +330,10 @@ async def test_start_transcription_job_records_provider_job_outbox(
         _ = kwargs
         return "pending"
 
+    async def fake_get_current_transcription_job(**kwargs):
+        _ = kwargs
+        return None
+
     monkeypatch.setattr(
         router.podcast_transcription_service,
         "ensure_episode_transcription_access",
@@ -221,6 +344,11 @@ async def test_start_transcription_job_records_provider_job_outbox(
         router.podcast_transcription_service,
         "queue_episode_transcription",
         fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "get_current_transcription_job",
+        fake_get_current_transcription_job,
     )
     monkeypatch.setattr(
         desktop_local_mutation_service.settings,
@@ -260,6 +388,58 @@ async def test_start_transcription_job_records_provider_job_outbox(
         "staged_audio_upload": False,
         "provider_upload_policy": "requires_configured_provider",
     }
+
+
+@pytest.mark.asyncio
+async def test_start_transcription_job_registers_desktop_local_without_server_queue(
+    monkeypatch,
+):
+    created = {}
+
+    async def fake_ensure_episode_transcription_access(**kwargs):
+        _ = kwargs
+
+    async def fake_create_or_reuse_transcription_job(**kwargs):
+        created.update(kwargs)
+        return SimpleNamespace(id="job-local", status="queued")
+
+    async def fake_queue_episode_transcription(**kwargs):
+        _ = kwargs
+        raise AssertionError("desktop local registration must not start server ASR")
+
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "ensure_episode_transcription_access",
+        fake_ensure_episode_transcription_access,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "create_or_reuse_transcription_job",
+        fake_create_or_reuse_transcription_job,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "queue_episode_transcription",
+        fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_URL", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
+    monkeypatch.setattr(router.settings, "TRANSCRIPTION_LOCAL_ENGINE", "sensevoice")
+
+    response = await router.start_transcription_job(
+        42,
+        req=router.StartTranscriptionRequest(force=True, executor="desktop_local"),
+        user_id="u1",
+        db=object(),
+    )
+
+    assert created["user_id"] == "u1"
+    assert created["episode_id"] == 42
+    assert created["force"] is True
+    assert created["trigger"] == "desktop_local"
+    assert response.status == "pending"
+    assert response.job_id == "job-local"
 
 
 @pytest.mark.asyncio
@@ -473,6 +653,10 @@ async def test_start_mobile_transcription_job_stages_upload_and_queues_staged_ur
         queued.update(kwargs)
         return "pending"
 
+    async def fake_get_current_transcription_job(**kwargs):
+        _ = kwargs
+        return None
+
     monkeypatch.setattr(
         router.podcast_transcription_service,
         "ensure_episode_transcription_access",
@@ -489,6 +673,11 @@ async def test_start_mobile_transcription_job_stages_upload_and_queues_staged_ur
         router.podcast_transcription_service,
         "queue_episode_transcription",
         fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "get_current_transcription_job",
+        fake_get_current_transcription_job,
     )
     monkeypatch.setattr(
         router.settings,
@@ -535,6 +724,9 @@ async def test_start_mobile_transcription_job_stages_upload_and_queues_staged_ur
             "https://app.example.com/api/podcast/transcription-artifacts/upload-token"
         ),
         "cleanup_file_path": "/tmp/upload-token.mp3",
+        "user_id": "u1",
+        "trigger": "mobile_upload",
+        "provider": "remote",
     }
     assert response.status == "pending"
     assert response.message == "Uploaded audio queued for transcription."
@@ -554,6 +746,10 @@ async def test_start_mobile_transcription_job_maps_invalid_upload(monkeypatch):
     async def fake_queue_episode_transcription(**kwargs):
         raise AssertionError("queue should not be called for invalid upload")
 
+    async def fake_get_current_transcription_job(**kwargs):
+        _ = kwargs
+        return None
+
     monkeypatch.setattr(
         router.podcast_transcription_service,
         "ensure_episode_transcription_access",
@@ -570,6 +766,11 @@ async def test_start_mobile_transcription_job_maps_invalid_upload(monkeypatch):
         router.podcast_transcription_service,
         "queue_episode_transcription",
         fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "get_current_transcription_job",
+        fake_get_current_transcription_job,
     )
     monkeypatch.setattr(
         router.settings,
@@ -601,6 +802,10 @@ async def test_start_mobile_transcription_job_requires_configured_staging_base_u
     async def fake_stage_mobile_transcription_upload(**kwargs):
         raise AssertionError("upload should not be staged without public base URL")
 
+    async def fake_get_current_transcription_job(**kwargs):
+        _ = kwargs
+        return None
+
     monkeypatch.setattr(router.settings, "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL", "")
     monkeypatch.setattr(
         router.settings,
@@ -619,6 +824,11 @@ async def test_start_mobile_transcription_job_requires_configured_staging_base_u
         "stage_mobile_transcription_upload",
         fake_stage_mobile_transcription_upload,
         raising=False,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "get_current_transcription_job",
+        fake_get_current_transcription_job,
     )
 
     with pytest.raises(HTTPException) as exc:
@@ -659,6 +869,10 @@ async def test_start_mobile_transcription_job_defaults_local_staging_base_url(
         queued.update(kwargs)
         return "pending"
 
+    async def fake_get_current_transcription_job(**kwargs):
+        _ = kwargs
+        return None
+
     monkeypatch.setattr(router.settings, "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL", "")
     monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_URL", "")
     monkeypatch.setattr(router.settings, "TRANSCRIPTION_REMOTE_PROVIDER", "")
@@ -680,6 +894,11 @@ async def test_start_mobile_transcription_job_defaults_local_staging_base_url(
         router.podcast_transcription_service,
         "queue_episode_transcription",
         fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "get_current_transcription_job",
+        fake_get_current_transcription_job,
     )
 
     response = await router.start_mobile_transcription_job(
@@ -718,6 +937,10 @@ async def test_start_mobile_transcription_job_cleans_upload_on_unexpected_queue_
         _ = kwargs
         raise RuntimeError("db is down")
 
+    async def fake_get_current_transcription_job(**kwargs):
+        _ = kwargs
+        return None
+
     monkeypatch.setattr(
         router.settings,
         "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL",
@@ -739,6 +962,11 @@ async def test_start_mobile_transcription_job_cleans_upload_on_unexpected_queue_
         router.podcast_transcription_service,
         "queue_episode_transcription",
         fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "get_current_transcription_job",
+        fake_get_current_transcription_job,
     )
     monkeypatch.setattr(
         router.podcast_transcription_service,
@@ -779,6 +1007,10 @@ async def test_start_mobile_transcription_job_cleans_upload_on_queue_cancellatio
         _ = kwargs
         raise asyncio.CancelledError()
 
+    async def fake_get_current_transcription_job(**kwargs):
+        _ = kwargs
+        return None
+
     monkeypatch.setattr(
         router.settings,
         "TRANSCRIPTION_STAGING_PUBLIC_BASE_URL",
@@ -800,6 +1032,11 @@ async def test_start_mobile_transcription_job_cleans_upload_on_queue_cancellatio
         router.podcast_transcription_service,
         "queue_episode_transcription",
         fake_queue_episode_transcription,
+    )
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "get_current_transcription_job",
+        fake_get_current_transcription_job,
     )
     monkeypatch.setattr(
         router.podcast_transcription_service,
