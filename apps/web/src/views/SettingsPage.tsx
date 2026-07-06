@@ -39,6 +39,7 @@ import {
   Check,
   User,
   ListChecks,
+  Copy,
 } from "lucide-react";
 import type {
   LocalDictionaryImportCapabilitiesResponse,
@@ -55,6 +56,7 @@ import {
 } from "@lumoralingo/shared";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { useGlobalState } from "../context/GlobalContext";
+import { getAuthBaseUrl } from "../api/auth";
 import {
   createWordbook,
   deleteWordbook,
@@ -73,6 +75,7 @@ import {
   openDesktopLogDirectory,
   saveBlobWithDesktopDialog,
   saveDesktopSettingsSnapshot,
+  writeDesktopClipboardText,
   type DesktopLocalBackupPayload,
   type DesktopProviderConfig,
   type DesktopProviderDomain,
@@ -440,6 +443,68 @@ const createDefaultDesktopSettingsSnapshot = (
   localMergeRequired: desktopInfo?.localMergeRequired ?? false,
   dictionaryArtifactDir: "",
   providerSettings: {},
+});
+
+const isLoopbackHttpOrigin = (rawUrl: string): boolean => {
+  if (!rawUrl.trim()) {
+    return false;
+  }
+  try {
+    const parsed = new URL(rawUrl);
+    const hostname = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      (hostname === "localhost" ||
+        hostname === "127.0.0.1" ||
+        hostname === "::1")
+    );
+  } catch {
+    return false;
+  }
+};
+
+const getActiveApiOrigin = (): string => {
+  const authBaseUrl = getAuthBaseUrl().trim();
+  if (authBaseUrl) {
+    return authBaseUrl;
+  }
+  return typeof window === "undefined" ? "" : window.location.origin;
+};
+
+const buildSafeEnvironmentInfo = (
+  desktopInfo: DesktopRuntimeInfo | null,
+  settings: WebSettings,
+) => ({
+  capturedAt: new Date().toISOString(),
+  runtime: desktopInfo
+    ? {
+        isDesktop: true,
+        platform: desktopInfo.platform,
+        appVersion: desktopInfo.appVersion,
+        desktopRuntimeMode: desktopInfo.desktopRuntimeMode || "unset",
+        backendMode: desktopInfo.backendMode,
+        backendBaseUrl: desktopInfo.backendBaseUrl,
+        backendIsLocal: desktopInfo.backendIsLocal,
+        dictionaryMode: desktopInfo.dictionaryMode,
+        dictionaryBaseUrl: desktopInfo.dictionaryBaseUrl,
+        dictionaryIsLocal: desktopInfo.dictionaryIsLocal,
+        appUrl: desktopInfo.appUrl,
+        contentRoot: desktopInfo.contentRoot || "",
+        cloudSyncEnabled: desktopInfo.cloudSyncEnabled ?? false,
+        localMergeRequired: desktopInfo.localMergeRequired ?? false,
+        recoveryFallback: desktopInfo.recoveryFallback ?? false,
+      }
+    : {
+        isDesktop: false,
+      },
+  webSettings: {
+    activeApiOrigin: getActiveApiOrigin(),
+    backendOverrideEnabled: settings.backendOverrideEnabled ?? false,
+    backendBaseUrl: settings.backendBaseUrl || "",
+    transcriptionRemoteUrlConfigured: Boolean(
+      settings.transcriptionRemoteUrl?.trim(),
+    ),
+  },
 });
 
 const normalizeDesktopProviderConfig = (
@@ -991,6 +1056,9 @@ const SettingsPage = () => {
   const [desktopDownloadsPath, setDesktopDownloadsPath] = useState("");
   const [backendContentRoot, setBackendContentRoot] = useState("");
   const [desktopActionMessage, setDesktopActionMessage] = useState("");
+  const [environmentCopyStatus, setEnvironmentCopyStatus] = useState<
+    "idle" | "copied" | "failed"
+  >("idle");
   const [providerSettingsSaving, setProviderSettingsSaving] = useState(false);
   const [localBackupPreview, setLocalBackupPreview] =
     useState<DesktopLocalBackupPayload | null>(null);
@@ -1035,6 +1103,9 @@ const SettingsPage = () => {
   const dictionarySourceSaveTimerRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
+  const environmentCopyResetTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   const pendingDictionarySourceIdsRef = useRef<string[] | null>(null);
   const dictionarySourceInteractionVersionRef = useRef(0);
   const {
@@ -1049,6 +1120,14 @@ const SettingsPage = () => {
   const KEYMAP_OPTIONS: Array<"standard" | "vim"> = ["standard", "vim"];
   const REALTIME_PROVIDER_OPTIONS = ["", "voxtral", "fun_asr", "xfyun_rtasr"];
   const REPLAY_COUNT_OPTIONS: number[] = [0, 1, 2, 3, 4, 5];
+  useEffect(() => {
+    return () => {
+      if (environmentCopyResetTimerRef.current) {
+        clearTimeout(environmentCopyResetTimerRef.current);
+      }
+    };
+  }, []);
+
   const getReplayCountLabel = (value: number | string) => {
     const count =
       typeof value === "number" ? value : Number.parseInt(String(value), 10);
@@ -1135,15 +1214,19 @@ const SettingsPage = () => {
   const isDesktopApp = Boolean(desktopInfo);
   const desktopLocalOnlyMode =
     desktopInfo?.desktopRuntimeMode === "local-only";
-  const canUseDesktopLocalBackup = isDesktopApp && desktopLocalOnlyMode;
+  const desktopBackendIsLocal = desktopInfo?.backendIsLocal === true;
+  const activeApiOrigin = getActiveApiOrigin();
+  const activeApiIsLocal = isLoopbackHttpOrigin(activeApiOrigin);
+  const canUseDesktopLocalApi = desktopBackendIsLocal && activeApiIsLocal;
+  const canUseDesktopLocalBackup =
+    isDesktopApp && desktopLocalOnlyMode && canUseDesktopLocalApi;
   const canConfigureDesktopLocalProviders =
     isDesktopApp && desktopLocalOnlyMode;
-  const desktopBackendIsLocal = desktopInfo?.backendIsLocal === true;
   const desktopDictionaryIsLocal = desktopInfo?.dictionaryIsLocal === true;
   const canConfigureDesktopDictionaryArtifacts =
     isDesktopApp && desktopDictionaryIsLocal;
   const shouldProbeLocalDictionaryImportService =
-    isDesktopApp && desktopBackendIsLocal && desktopDictionaryIsLocal;
+    isDesktopApp && canUseDesktopLocalApi && desktopDictionaryIsLocal;
   const canUseLocalDictionaryImportService =
     dictionaryImportAvailable &&
     shouldProbeLocalDictionaryImportService;
@@ -1629,6 +1712,27 @@ const SettingsPage = () => {
     }
   };
 
+  const handleCopyEnvironmentInfo = async () => {
+    if (environmentCopyResetTimerRef.current) {
+      clearTimeout(environmentCopyResetTimerRef.current);
+    }
+    const text = JSON.stringify(buildSafeEnvironmentInfo(desktopInfo, settings), null, 2);
+    try {
+      const copiedWithDesktop = await writeDesktopClipboardText(text);
+      if (!copiedWithDesktop) {
+        await navigator.clipboard.writeText(text);
+      }
+      setEnvironmentCopyStatus("copied");
+      setDesktopActionMessage("Environment info copied.");
+    } catch {
+      setEnvironmentCopyStatus("failed");
+      setDesktopActionMessage("Failed to copy environment info.");
+    }
+    environmentCopyResetTimerRef.current = setTimeout(() => {
+      setEnvironmentCopyStatus("idle");
+    }, 2500);
+  };
+
   const buildDesktopProviderSettingsSnapshot = (
     domain: DesktopProviderDomain,
     patch: Partial<DesktopProviderConfig>,
@@ -1781,7 +1885,7 @@ const SettingsPage = () => {
   }, []);
 
   useEffect(() => {
-    if (!isDesktopApp) {
+    if (!isDesktopApp || !canUseDesktopLocalApi) {
       setBackendContentRoot("");
       return;
     }
@@ -1804,7 +1908,7 @@ const SettingsPage = () => {
     return () => {
       cancelled = true;
     };
-  }, [isDesktopApp, desktopInfo?.backendBaseUrl, desktopInfo?.desktopRuntimeMode]);
+  }, [isDesktopApp, canUseDesktopLocalApi, desktopInfo?.backendBaseUrl]);
 
   useEffect(() => {
     if (desktopInfoLoading) {
@@ -3257,25 +3361,44 @@ const SettingsPage = () => {
                       title="Export Diagnostics"
                       description="Generate a diagnostics bundle with runtime metadata and desktop logs for troubleshooting."
                     >
-                      <button
-                        onClick={async () => {
-                          const exportedPath =
-                            await exportDesktopDiagnosticsBundle();
-                          if (exportedPath) {
-                            setDesktopActionMessage(
-                              `Diagnostics exported: ${exportedPath}`,
-                            );
-                          } else {
-                            setDesktopActionMessage(
-                              "Diagnostics export cancelled or failed.",
-                            );
-                          }
-                        }}
-                        className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
-                      >
-                        <FolderOpen className="w-4 h-4" />
-                        Export Bundle
-                      </button>
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyEnvironmentInfo()}
+                          className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
+                        >
+                          {environmentCopyStatus === "copied" ? (
+                            <Check className="h-4 w-4" />
+                          ) : (
+                            <Copy className="h-4 w-4" />
+                          )}
+                          {environmentCopyStatus === "copied"
+                            ? "Copied"
+                            : environmentCopyStatus === "failed"
+                              ? "Copy Failed"
+                              : "Copy Environment"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const exportedPath =
+                              await exportDesktopDiagnosticsBundle();
+                            if (exportedPath) {
+                              setDesktopActionMessage(
+                                `Diagnostics exported: ${exportedPath}`,
+                              );
+                            } else {
+                              setDesktopActionMessage(
+                                "Diagnostics export cancelled or failed.",
+                              );
+                            }
+                          }}
+                          className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
+                        >
+                          <FolderOpen className="h-4 w-4" />
+                          Export Bundle
+                        </button>
+                      </div>
                     </SettingsRow>
 
                     {canUseDesktopLocalBackup ? (

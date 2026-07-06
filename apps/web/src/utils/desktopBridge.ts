@@ -387,6 +387,14 @@ export async function openDesktopLogDirectory(): Promise<boolean> {
   return true;
 }
 
+export async function writeDesktopClipboardText(value: string): Promise<boolean> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.writeClipboardText) {
+    return false;
+  }
+  return desktopApi.writeClipboardText(value);
+}
+
 export async function pickDesktopDirectory(
   title = "Select directory",
 ): Promise<string | null> {
