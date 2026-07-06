@@ -16,6 +16,7 @@ import {
 import DictionaryResults from "../aui/DictionaryResults";
 import ReactMarkdown from "react-markdown";
 import DangerousHtml from "../Dictionary/DangerousHtml";
+import type { LookupOrigin } from "@lumoralingo/shared";
 import { getWordContexts, getWordUsages } from "../../api/client";
 import { WORD_INSPECTOR_Z_CLASS } from "./reviewState";
 import {
@@ -55,6 +56,7 @@ interface WordInspectorProps {
   onClose: () => void;
   onPlayAudio: (word: string) => void;
   onMarkAsKnown: (word: string) => void | Promise<void>;
+  onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
   currentSentenceContext: string | null;
   contextExplanation?: string;
   isExplaining?: boolean;
@@ -66,6 +68,7 @@ interface WordInspectorProps {
   canGenerateImage?: boolean;
   onGenerateImage?: () => void;
   isWordKnown?: boolean;
+  onUserActivity?: () => void;
   lookupSourceMeta?: {
     sourceType?: string;
     sourceId?: string | null;
@@ -121,6 +124,7 @@ const WordInspector = ({
   onClose,
   onPlayAudio,
   onMarkAsKnown,
+  onLookupTerm,
   // Context for history updates
   currentSentenceContext,
   // New props for streaming context explanation
@@ -135,6 +139,7 @@ const WordInspector = ({
   canGenerateImage = false,
   onGenerateImage = () => {},
   isWordKnown = false,
+  onUserActivity,
   lookupSourceMeta,
   reserveReviewSidebarSpace = false,
 }: WordInspectorProps) => {
@@ -378,7 +383,13 @@ const WordInspector = ({
       ></div>
 
       {/* Card - Glassmorphism & Cyber-Noir Style */}
-      <div className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 duration-300 md:w-[420px] md:rounded-2xl md:border md:slide-in-from-right-10">
+      <div
+        data-word-inspector
+        className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 duration-300 md:w-[420px] md:rounded-2xl md:border md:slide-in-from-right-10"
+        onPointerDown={onUserActivity}
+        onClick={onUserActivity}
+        onKeyDown={onUserActivity}
+      >
         {/* Glow Effects */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-action-primary-bg to-transparent opacity-50" />
         <div className="absolute -top-[20%] -right-[20%] w-[60%] h-[40%] bg-action-primary-bg/10 blur-[80px] rounded-full pointer-events-none" />
@@ -409,6 +420,7 @@ const WordInspector = ({
         <div
           ref={contentScrollRef}
           className="flex-1 overflow-y-auto custom-scrollbar relative z-10 p-1"
+          onScroll={onUserActivity}
         >
           {/* Streaming Context Explanation Section */}
           {(contextExplanation || isExplaining) && (
@@ -761,6 +773,7 @@ const WordInspector = ({
                         word={selectedWord}
                         source={tab.label}
                         entries={tab.entries}
+                        onLookupTerm={onLookupTerm}
                       />
                     ) : null,
                   )}

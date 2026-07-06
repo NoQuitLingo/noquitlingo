@@ -133,6 +133,7 @@ class ExplainWordRequest(BaseModel):
     sentence: str
     prev_sentence: Optional[str] = None
     next_sentence: Optional[str] = None
+    lookup_origin: Optional[Dict[str, str]] = None
     style: str = "default"  # active: default/simple/chinese_deep/brief; deprecated: detailed/english_structure
 
 

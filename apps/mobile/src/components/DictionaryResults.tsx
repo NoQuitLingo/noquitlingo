@@ -15,6 +15,7 @@ import type {
   DictionaryDisplayInflection,
   DictionaryDisplayPhrase,
   DictionaryDisplayRelatedTerm,
+  LookupOrigin,
 } from "@lumoralingo/shared";
 import { getApiBaseUrl } from "../lib/platform-init";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
@@ -34,6 +35,7 @@ type DictionaryPhrasalVerb =
     };
 
 type DictionaryAudio = DictionaryDisplayAudio;
+type LookupTermHandler = (term: string, origin?: LookupOrigin) => void;
 type AudioSubscription = ReturnType<AudioPlayer["addListener"]>;
 type DictionaryInflection = Partial<DictionaryDisplayInflection> & {
   form?: string;
@@ -67,6 +69,40 @@ const getPhraseTranslation = (phrase: DictionaryPhrasalVerb) => {
 
 const getCollocationPattern = (collocation: any) =>
   collocation?.pattern || collocation?.phrase;
+
+const getLookupTerm = (value?: string | null) => {
+  const text = (value || "").trim();
+  return text || undefined;
+};
+
+const LookupTermPressable = ({
+  term,
+  origin,
+  children,
+  textClassName,
+  onLookupTerm,
+}: {
+  term?: string;
+  origin?: LookupOrigin;
+  children: React.ReactNode;
+  textClassName: string;
+  onLookupTerm?: LookupTermHandler;
+}) => {
+  const lookupTerm = getLookupTerm(term);
+  if (!lookupTerm || !onLookupTerm) {
+    return <Text className={textClassName}>{children}</Text>;
+  }
+
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`Look up ${lookupTerm}`}
+      onPress={() => onLookupTerm(lookupTerm, origin)}
+    >
+      <Text className={textClassName}>{children}</Text>
+    </TouchableOpacity>
+  );
+};
 
 const imageResourceExtensions = /\.(gif|jpe?g|png|svg|webp)(?:$|[?#])/i;
 
@@ -406,8 +442,12 @@ const HeaderChips = memo(function HeaderChips({
 
 const RelatedTerms = memo(function RelatedTerms({
   terms,
+  sourceTerm,
+  onLookupTerm,
 }: {
   terms?: DictionaryDisplayRelatedTerm[];
+  sourceTerm: string;
+  onLookupTerm?: LookupTermHandler;
 }) {
   if (!terms || terms.length === 0) return null;
   return (
@@ -418,10 +458,15 @@ const RelatedTerms = memo(function RelatedTerms({
           className="px-1.5 py-0.5 bg-surface-raised rounded border border-border-subtle"
           style={nativeWindFallbacks.borderDefault}
         >
-          <Text className="text-text-secondary text-xs">
+          <LookupTermPressable
+            term={term.term}
+            origin={{ sourceTerm, relation: term.relation || "related" }}
+            textClassName="text-text-secondary text-xs"
+            onLookupTerm={onLookupTerm}
+          >
             {term.relation ? `${labelText(term.relation)}: ` : ""}
             {term.term}
-          </Text>
+          </LookupTermPressable>
         </View>
       ))}
     </View>
@@ -479,7 +524,15 @@ const PhraseList = memo(function PhraseList({
   );
 });
 
-const LinksSection = memo(function LinksSection({ links }: { links?: any[] }) {
+const LinksSection = memo(function LinksSection({
+  links,
+  sourceTerm,
+  onLookupTerm,
+}: {
+  links?: any[];
+  sourceTerm: string;
+  onLookupTerm?: LookupTermHandler;
+}) {
   if (!links || links.length === 0) return null;
   return (
     <View
@@ -492,6 +545,7 @@ const LinksSection = memo(function LinksSection({ links }: { links?: any[] }) {
       <View className="flex-row flex-wrap gap-2">
         {links.slice(0, 20).map((link, idx) => {
           const text = link.label || link.source_text || link.target || link.href;
+          const lookupTerm = getLookupTerm(link.target) || getLookupTerm(text);
           if (!text) return null;
           return (
             <View
@@ -499,10 +553,15 @@ const LinksSection = memo(function LinksSection({ links }: { links?: any[] }) {
               className="px-2 py-1 bg-surface-raised rounded border border-border-subtle"
               style={nativeWindFallbacks.borderDefault}
             >
-              <Text className="text-text-secondary text-xs">
+              <LookupTermPressable
+                term={lookupTerm}
+                origin={{ sourceTerm, relation: link.relation || "cross_reference" }}
+                textClassName="text-text-secondary text-xs"
+                onLookupTerm={onLookupTerm}
+              >
                 {link.relation ? `${labelText(link.relation)}: ` : ""}
                 {text}
-              </Text>
+              </LookupTermPressable>
             </View>
           );
         })}
@@ -832,9 +891,13 @@ const EntryHeader = memo(function EntryHeader({
 const SenseItem = memo(function SenseItem({
   sense,
   index,
+  sourceTerm,
+  onLookupTerm,
 }: {
   sense: any;
   index: number;
+  sourceTerm: string;
+  onLookupTerm?: LookupTermHandler;
 }) {
   const senseLabel = sense.part_of_speech || sense.grammar;
 
@@ -884,6 +947,8 @@ const SenseItem = memo(function SenseItem({
           terms={(sense.related_terms || []).filter(
             (term: DictionaryDisplayRelatedTerm) => term.relation !== "synonym",
           )}
+          sourceTerm={sourceTerm}
+          onLookupTerm={onLookupTerm}
         />
       </View>
     </View>
@@ -944,8 +1009,12 @@ const SenseItem = memo(function SenseItem({
 
 const PhrasalVerbs = memo(function PhrasalVerbs({
   phrasalVerbs,
+  sourceTerm,
+  onLookupTerm,
 }: {
   phrasalVerbs: DictionaryPhrasalVerb[];
+  sourceTerm: string;
+  onLookupTerm?: LookupTermHandler;
 }) {
   return (
   <View
@@ -967,9 +1036,16 @@ const PhrasalVerbs = memo(function PhrasalVerbs({
         }
 
         return (
-          <View key={pvIdx} className="p-2 bg-surface-raised rounded">
-            {phrase && (
-              <Text className="font-bold text-action-primary-bg">{phrase}</Text>
+            <View key={pvIdx} className="p-2 bg-surface-raised rounded">
+              {phrase && (
+              <LookupTermPressable
+                term={phrase}
+                origin={{ sourceTerm, relation: "phrasal_verb" }}
+                textClassName="font-bold text-action-primary-bg"
+                onLookupTerm={onLookupTerm}
+              >
+                {phrase}
+              </LookupTermPressable>
             )}
             {definition && <Text className="text-text-primary ml-2">{definition}</Text>}
             <RevealableTranslation text={definitionCn} />
@@ -1321,10 +1397,12 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
 const DictionaryResults = memo(function DictionaryResults({
   word,
   entries = [],
+  onLookupTerm,
 }: {
   word: string;
   source: string;
   entries: any[];
+  onLookupTerm?: LookupTermHandler;
 }) {
   if (!entries || entries.length === 0) {
     return (
@@ -1342,7 +1420,9 @@ const DictionaryResults = memo(function DictionaryResults({
 
   return (
     <View className="space-y-4">
-      {entries.map((entry, idx) => (
+      {entries.map((entry, idx) => {
+        const sourceTerm = word || entry.headword || "";
+        return (
         <View
           key={idx}
           className="bg-surface-card border border-border rounded-lg overflow-hidden"
@@ -1355,11 +1435,21 @@ const DictionaryResults = memo(function DictionaryResults({
 
             {entry.senses &&
               entry.senses.map((sense: any, sIdx: number) => (
-                <SenseItem key={sIdx} sense={sense} index={sIdx + 1} />
+                <SenseItem
+                  key={sIdx}
+                  sense={sense}
+                  index={sIdx + 1}
+                  sourceTerm={sourceTerm}
+                  onLookupTerm={onLookupTerm}
+                />
               ))}
 
             {entry.phrasal_verbs && entry.phrasal_verbs.length > 0 && (
-              <PhrasalVerbs phrasalVerbs={entry.phrasal_verbs} />
+              <PhrasalVerbs
+                phrasalVerbs={entry.phrasal_verbs}
+                sourceTerm={sourceTerm}
+                onLookupTerm={onLookupTerm}
+              />
             )}
 
             <PhraseList title="Phrases" phrases={entry.phrases || []} />
@@ -1373,11 +1463,19 @@ const DictionaryResults = memo(function DictionaryResults({
                 <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
                   Related Terms
                 </Text>
-                <RelatedTerms terms={entry.related_terms} />
+                <RelatedTerms
+                  terms={entry.related_terms}
+                  sourceTerm={sourceTerm}
+                  onLookupTerm={onLookupTerm}
+                />
               </View>
             )}
 
-            <LinksSection links={entry.links || []} />
+            <LinksSection
+              links={entry.links || []}
+              sourceTerm={sourceTerm}
+              onLookupTerm={onLookupTerm}
+            />
 
             <EtymologySection etymology={entry.etymology} />
 
@@ -1389,7 +1487,8 @@ const DictionaryResults = memo(function DictionaryResults({
             <ExtraExamplesSection examples={entry.extra_examples || []} />
           </View>
         </View>
-      ))}
+        );
+      })}
     </View>
   );
 });

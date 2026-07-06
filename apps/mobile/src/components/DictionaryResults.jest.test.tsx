@@ -128,6 +128,96 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getByText("fly into")).toBeTruthy();
   });
 
+  it("looks up phrasal verb entries when pressed", () => {
+    const onLookupTerm = jest.fn();
+
+    render(
+      <DictionaryResults
+        word="bulk"
+        source="Collins"
+        entries={[
+          {
+            headword: "bulk",
+            senses: [],
+            phrasal_verbs: [{ phrase: "bulk up", type: "phrasal_verb" }],
+          },
+        ] as never[]}
+        onLookupTerm={onLookupTerm}
+      />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Look up bulk up"));
+
+    expect(onLookupTerm).toHaveBeenCalledWith("bulk up", {
+      sourceTerm: "bulk",
+      relation: "phrasal_verb",
+    });
+  });
+
+  it("looks up cross-reference targets when pressed", () => {
+    const onLookupTerm = jest.fn();
+
+    render(
+      <DictionaryResults
+        word="bulk"
+        source="Collins"
+        entries={[
+          {
+            headword: "bulk",
+            senses: [],
+            links: [
+              {
+                label: "bulk up",
+                target: "bulk up",
+                relation: "cross_reference",
+              },
+            ],
+          },
+        ] as never[]}
+        onLookupTerm={onLookupTerm}
+      />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Look up bulk up"));
+
+    expect(onLookupTerm).toHaveBeenCalledWith("bulk up", {
+      sourceTerm: "bulk",
+      relation: "cross_reference",
+    });
+  });
+
+  it("uses the requested lookup text as cross-reference origin when a phrase falls back to a headword entry", () => {
+    const onLookupTerm = jest.fn();
+
+    render(
+      <DictionaryResults
+        word="levels of closeness"
+        source="Collins"
+        entries={[
+          {
+            headword: "close",
+            senses: [],
+            links: [
+              {
+                label: "similar",
+                target: "similar",
+                relation: "cross_reference",
+              },
+            ],
+          },
+        ] as never[]}
+        onLookupTerm={onLookupTerm}
+      />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Look up similar"));
+
+    expect(onLookupTerm).toHaveBeenCalledWith("similar", {
+      sourceTerm: "levels of closeness",
+      relation: "cross_reference",
+    });
+  });
+
   it("renders Collins sense-level metadata and note examples", () => {
     render(
       <DictionaryResults
@@ -275,6 +365,32 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getAllByText("arts", { exact: false }).length).toBeGreaterThan(
       0,
     );
+  });
+
+  it("looks up related terms when pressed", () => {
+    const onLookupTerm = jest.fn();
+
+    render(
+      <DictionaryResults
+        word="humanities"
+        source="Free Wiktextract"
+        entries={[
+          {
+            headword: "humanities",
+            senses: [],
+            related_terms: [{ term: "arts", relation: "related" }],
+          },
+        ] as never[]}
+        onLookupTerm={onLookupTerm}
+      />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Look up arts"));
+
+    expect(onLookupTerm).toHaveBeenCalledWith("arts", {
+      sourceTerm: "humanities",
+      relation: "related",
+    });
   });
 
   it("renders translation-only runtime entries as visible content", () => {

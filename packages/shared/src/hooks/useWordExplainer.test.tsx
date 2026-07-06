@@ -818,4 +818,40 @@ describe("useWordExplainer lookup logging", () => {
       expect.anything(),
     );
   });
+
+  it("passes dictionary lookup origin into the explanation stream", async () => {
+    const streamExplanation = vi.fn().mockResolvedValue(undefined);
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({ streamExplanation, logLookups: false });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    await act(async () => {
+      hook.handleWordClick(
+        "bulk up",
+        "Use extra vegetables to bulk up the omelette.",
+        undefined,
+        undefined,
+        { sourceTerm: "bulk", relation: "phrasal_verb" },
+      );
+      await flushPromises();
+    });
+
+    expect(streamExplanation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: "bulk up",
+        lookup_origin: {
+          source_term: "bulk",
+          relation: "phrasal_verb",
+        },
+      }),
+      expect.anything(),
+    );
+  });
 });

@@ -27,7 +27,7 @@ import type {
   UnclearSentenceInfo,
   SourceType,
 } from "../content/types";
-import type { LookupSelectionContext } from "@lumoralingo/shared";
+import type { LookupOrigin, LookupSelectionContext } from "@lumoralingo/shared";
 import { BATCH_SIZE } from "./constants";
 import { useGlobalState } from "../../context/GlobalContext";
 import {
@@ -1521,7 +1521,12 @@ const ReadingMode = () => {
   }, [rebuildContentReviewStudySets]);
 
   const handleWordClick = useCallback(
-    (word: string, sentence: string, keyWord?: string) => {
+    (
+      word: string,
+      sentence: string,
+      keyWord?: string,
+      lookupOrigin?: LookupOrigin,
+    ) => {
       const normalizedLookupText = word.toLowerCase().trim();
       const sourceId = (selectedArticle?.id || "").trim();
       const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
@@ -1637,10 +1642,16 @@ const ReadingMode = () => {
         playTtsAudio(word);
       }
 
-      hookHandleWordClick(word, sentence, keyWord, {
-        sourceType: selectedArticle?.source_type || "epub",
-        sourceId: selectedArticle?.id || null,
-      });
+      hookHandleWordClick(
+        word,
+        sentence,
+        keyWord,
+        {
+          sourceType: selectedArticle?.source_type || "epub",
+          sourceId: selectedArticle?.id || null,
+        },
+        lookupOrigin,
+      );
       if (isContentReviewMode && selectedArticle?.id) {
         const normalizedText = normalizeLookupText(word);
         if (!normalizedText) {
@@ -2292,6 +2303,10 @@ const ReadingMode = () => {
         onClose={closeInspector}
         onPlayAudio={playTtsAudio}
         onMarkAsKnown={handleMarkAsKnown}
+        onLookupTerm={(term, origin) =>
+          handleWordClick(term, currentSentenceContext || "", term, origin)
+        }
+        onUserActivity={() => trackerRef.current?.onInteraction()}
         currentSentenceContext={currentSentenceContext}
         contextExplanation={contextExplanation}
         isExplaining={isExplaining}

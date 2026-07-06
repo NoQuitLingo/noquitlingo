@@ -219,6 +219,36 @@ describe("useReadingTracker", () => {
     });
   });
 
+  it("does not backfill the idle threshold window when interaction resumes after inactivity", async () => {
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A."],
+      });
+
+      return React.createElement("TestHarness");
+    }
+
+    renderHookHarness(Harness);
+    await act(async () => {
+      await flushPromises();
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(31_000);
+      trackerApi.onInteraction();
+      await trackerApi.flushActivity();
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.postActivity).not.toHaveBeenCalledWith(
+      expect.objectContaining({ active_seconds_delta: 30 }),
+    );
+  });
+
   it("stores failed progress saves in an account and backend scoped pending key", async () => {
     contentProgressApi.putProgress.mockRejectedValueOnce(new Error("offline"));
     let trackerApi!: ReturnType<typeof useReadingTracker>;

@@ -33,6 +33,122 @@ describe("DictionaryResults", () => {
     expect(html).toContain("fly into");
   });
 
+  it("looks up phrasal verb entries when clicked", () => {
+    const onLookupTerm = vi.fn();
+
+    render(
+      <DictionaryResults
+        word="bulk"
+        source="Collins"
+        entries={[
+          {
+            headword: "bulk",
+            senses: [],
+            phrasal_verbs: [{ phrase: "bulk up", type: "phrasal_verb" }],
+          },
+        ] as never[]}
+        onLookupTerm={onLookupTerm}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Look up bulk up" }));
+
+    expect(onLookupTerm).toHaveBeenCalledWith("bulk up", {
+      sourceTerm: "bulk",
+      relation: "phrasal_verb",
+    });
+  });
+
+  it("looks up cross-reference targets when clicked", () => {
+    const onLookupTerm = vi.fn();
+
+    render(
+      <DictionaryResults
+        word="bulk"
+        source="Collins"
+        entries={[
+          {
+            headword: "bulk",
+            senses: [],
+            links: [
+              {
+                label: "bulk up",
+                target: "bulk up",
+                relation: "cross_reference",
+              },
+            ],
+          },
+        ] as never[]}
+        onLookupTerm={onLookupTerm}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Look up bulk up" }));
+
+    expect(onLookupTerm).toHaveBeenCalledWith("bulk up", {
+      sourceTerm: "bulk",
+      relation: "cross_reference",
+    });
+  });
+
+  it("uses the requested lookup text as cross-reference origin when a phrase falls back to a headword entry", () => {
+    const onLookupTerm = vi.fn();
+
+    render(
+      <DictionaryResults
+        word="levels of closeness"
+        source="Collins"
+        entries={[
+          {
+            headword: "close",
+            senses: [],
+            links: [
+              {
+                label: "similar",
+                target: "similar",
+                relation: "cross_reference",
+              },
+            ],
+          },
+        ] as never[]}
+        onLookupTerm={onLookupTerm}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Look up similar" }));
+
+    expect(onLookupTerm).toHaveBeenCalledWith("similar", {
+      sourceTerm: "levels of closeness",
+      relation: "cross_reference",
+    });
+  });
+
+  it("looks up related terms when clicked", () => {
+    const onLookupTerm = vi.fn();
+
+    render(
+      <DictionaryResults
+        word="humanities"
+        source="Free Wiktextract"
+        entries={[
+          {
+            headword: "humanities",
+            senses: [],
+            related_terms: [{ term: "arts", relation: "related" }],
+          },
+        ] as never[]}
+        onLookupTerm={onLookupTerm}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Look up arts" }));
+
+    expect(onLookupTerm).toHaveBeenCalledWith("arts", {
+      sourceTerm: "humanities",
+      relation: "related",
+    });
+  });
+
   it("renders Collins sense-level metadata and note examples", () => {
     const html = renderToStaticMarkup(
       <DictionaryResults

@@ -715,6 +715,7 @@ export default function AudiobookPlayerScreen() {
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddToReview}
         onPlayAudio={() => {}}
+        onLookupTerm={(term) => handleWordClick(term, currentSentenceContext || "", term)}
         currentSentenceContext={currentSentenceContext}
       />
     </SafeAreaView>

@@ -404,6 +404,7 @@ async def explain_word_in_context(
             style=req.style,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
+            lookup_origin=req.lookup_origin,
             db=db,
         ):
             yield f"data: {chunk}\n\n"
@@ -457,6 +458,7 @@ async def explain_word_sync(
             style=req.style,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
+            lookup_origin=req.lookup_origin,
             db=db,
         )
 

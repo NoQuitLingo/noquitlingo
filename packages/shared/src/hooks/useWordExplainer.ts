@@ -67,6 +67,11 @@ export interface LookupSourceMeta {
   sourceId?: string | null;
 }
 
+export interface LookupOrigin {
+  sourceTerm: string;
+  relation?: string;
+}
+
 export interface LookupLoggedPayload {
   id?: number;
   lookupWord: string;
@@ -80,6 +85,16 @@ interface DictionaryLookupRequest {
   lookupWord: string;
   keyWord?: string;
 }
+
+const toExplainLookupOrigin = (origin?: LookupOrigin | null) => {
+  const sourceTerm = origin?.sourceTerm?.trim();
+  if (!sourceTerm) return undefined;
+  const relation = origin?.relation?.trim();
+  return {
+    source_term: sourceTerm,
+    ...(relation ? { relation } : {}),
+  };
+};
 
 const normalizeLookupInput = (value: string): string =>
   value.toLowerCase().trim().replace(/\s+/g, " ");
@@ -102,6 +117,10 @@ export interface ExplainWordPayload {
   sentence: string;
   prev_sentence?: string | null;
   next_sentence?: string | null;
+  lookup_origin?: {
+    source_term: string;
+    relation?: string;
+  };
   style: string;
 }
 
@@ -180,6 +199,8 @@ const getExplanationRequestKey = (payload: ExplainWordPayload) =>
     payload.sentence,
     payload.prev_sentence || "",
     payload.next_sentence || "",
+    payload.lookup_origin?.source_term || "",
+    payload.lookup_origin?.relation || "",
     payload.style,
   ]);
 
@@ -347,6 +368,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     sourceType: "sentence_study",
     sourceId: null,
   });
+  const [lookupOrigin, setLookupOrigin] = useState<LookupOrigin | null>(null);
 
   // Extra context for enhanced explanations
   const [extraContext, setExtraContext] = useState<ExtraContext>({
@@ -896,6 +918,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       prev_sentence: extraContext.prevSentence,
       next_sentence: extraContext.nextSentence,
       style: explainStyle,
+      lookup_origin: toExplainLookupOrigin(lookupOrigin),
     };
 
     if (activeExplanationKeyRef.current === getExplanationRequestKey(payload)) {
@@ -908,6 +931,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     currentSentenceContext,
     explainStyle,
     extraContext,
+    lookupOrigin,
     startContextExplanation,
   ]);
 
@@ -918,6 +942,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       sentence: string,
       keyWord?: string,
       sourceMeta?: LookupSourceMeta,
+      lookupOrigin?: LookupOrigin,
     ) => {
       if (!word) return;
       const cleanWord = normalizeLookupInput(word);
@@ -940,6 +965,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         sourceType: sourceMeta?.sourceType || "sentence_study",
         sourceId: sourceMeta?.sourceId || null,
       });
+      setLookupOrigin(lookupOrigin || null);
 
       setSelectedWord(cleanWord);
 
@@ -950,6 +976,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           sentence,
           prev_sentence: explanationContext.prevSentence,
           next_sentence: explanationContext.nextSentence,
+          lookup_origin: toExplainLookupOrigin(lookupOrigin),
           style: "default",
         });
       }
@@ -985,6 +1012,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     setImagePrompt(null);
     setIsPhrase(false);
     setLookupSource({ sourceType: "sentence_study", sourceId: null });
+    setLookupOrigin(null);
   }, [cancelActiveExplanation]);
 
   // Change explanation style

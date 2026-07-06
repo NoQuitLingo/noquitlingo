@@ -21,6 +21,7 @@ import {
   countNavigableEpubTocItems,
   getAdjacentNavigableEpubTocItems,
   type EpubTocItem,
+  type LookupOrigin,
 } from "@lumoralingo/shared";
 import useWordExplainer from "../../src/hooks/useWordExplainer";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
@@ -348,6 +349,7 @@ function ReadingScreen() {
     onSentenceView: trackSentenceView,
     setProgressSuppressed: setTrackerProgressSuppressed,
     onWordClick: trackWordClick,
+    onInteraction: trackDictionaryInteraction,
     setContentSource: setTrackerContentSource,
   } = tracker;
 
@@ -1814,6 +1816,7 @@ function ReadingScreen() {
       sentence: string,
       rendererSentenceIndex?: number,
       keyWord?: string,
+      lookupOrigin?: LookupOrigin,
     ) => {
       const normalizedText = word.toLowerCase().trim();
       const normalizedSourceId = articleSourceId.trim();
@@ -1835,6 +1838,7 @@ function ReadingScreen() {
           sourceId: normalizedSourceId,
           word,
           keyWord,
+          lookupOrigin,
         });
       }
 
@@ -2533,6 +2537,16 @@ function ReadingScreen() {
         onMarkAsKnown={handleMarkAsKnown}
         onAddToReview={handleAddToReview}
         onPlayAudio={playTtsAudio}
+        onLookupTerm={(term, origin) =>
+          handleWordClick(
+            term,
+            explainer.currentSentenceContext || "",
+            undefined,
+            term,
+            origin,
+          )
+        }
+        onUserActivity={trackDictionaryInteraction}
         currentSentenceContext={explainer.currentSentenceContext}
         lookupSourceMeta={{
           sourceType: "epub",

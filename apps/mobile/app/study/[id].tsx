@@ -1021,6 +1021,9 @@ export default function StudyScreen() {
         onMarkAsKnown={handleMarkAsKnown}
         onAddToReview={handleAddToReview}
         onPlayAudio={() => {}}
+        onLookupTerm={(term) =>
+          explainer.handleWordClick(term, explainer.currentSentenceContext || "", term)
+        }
         currentSentenceContext={explainer.currentSentenceContext}
       />
     </SafeAreaView>

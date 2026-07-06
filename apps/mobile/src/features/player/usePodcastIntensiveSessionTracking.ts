@@ -5,6 +5,8 @@ import { PodcastSessionTracker } from "../../services/PodcastSessionTracker";
 import type { UnifiedSourceType } from "./unifiedPlayerTypes";
 import { PODCAST_SESSION_HEARTBEAT_MS } from "./unifiedPlayerUtils";
 
+const PODCAST_INTERACTION_SNAPSHOT_INTERVAL_MS = 5_000;
+
 type UsePodcastIntensiveSessionTrackingOptions = {
   sourceType: UnifiedSourceType | null;
   contentId?: string | null;
@@ -29,6 +31,7 @@ export function usePodcastIntensiveSessionTracking({
   const podcastSessionFinalizedRef = useRef(false);
   const podcastSessionPendingFinalizeRef = useRef(false);
   const podcastWasPlayingRef = useRef(false);
+  const lastInteractionSnapshotMsRef = useRef(0);
 
   useEffect(() => {
     podcastSessionTrackerRef.current = null;
@@ -36,6 +39,7 @@ export function usePodcastIntensiveSessionTracking({
     podcastSessionFinalizedRef.current = false;
     podcastSessionPendingFinalizeRef.current = false;
     podcastWasPlayingRef.current = false;
+    lastInteractionSnapshotMsRef.current = 0;
   }, [contentId, sourceType]);
 
   useEffect(() => {
@@ -124,11 +128,11 @@ export function usePodcastIntensiveSessionTracking({
     if (sourceType !== "podcast" || !contentId) return;
 
     const timer = setInterval(() => {
-      if (!isAudioPlayingRef.current || podcastSessionFinalizedRef.current) {
-        return;
-      }
       const tracker = podcastSessionTrackerRef.current;
       if (!tracker) return;
+      const shouldHeartbeat =
+        isAudioPlayingRef.current || tracker.isInteractionActive();
+      if (!shouldHeartbeat || podcastSessionFinalizedRef.current) return;
       void tracker.ingest("heartbeat").catch((sessionError) => {
         console.warn(
           "[UnifiedPlayer] Failed to heartbeat podcast session:",
@@ -186,4 +190,27 @@ export function usePodcastIntensiveSessionTracking({
       });
     };
   }, [contentId, sourceType]);
+
+  return {
+    recordPodcastInteraction: () => {
+      if (sourceType !== "podcast") return;
+      const now = Date.now();
+      if (
+        now - lastInteractionSnapshotMsRef.current <
+        PODCAST_INTERACTION_SNAPSHOT_INTERVAL_MS
+      ) {
+        return;
+      }
+      lastInteractionSnapshotMsRef.current = now;
+
+      void podcastSessionTrackerRef.current
+        ?.recordInteraction()
+        .catch((sessionError) => {
+          console.warn(
+            "[UnifiedPlayer] Failed to record podcast interaction:",
+            sessionError,
+          );
+        });
+    },
+  };
 }

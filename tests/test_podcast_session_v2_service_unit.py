@@ -650,3 +650,51 @@ async def test_v2_ingest_counts_paused_interaction_windows(db_session):
     assert second is not None and second["applied_delta_seconds"] == 5
     assert third is not None and third["applied_delta_seconds"] == 5
     assert third["server_total_active_seconds"] == 10
+
+
+@pytest.mark.asyncio
+async def test_v2_ingest_does_not_backfill_stale_paused_interaction_resume(db_session):
+    episode = await _create_episode(db_session, "stale-interaction-resume")
+    session, token = await podcast_service.start_listening_session_v2(
+        db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        listening_mode="intensive",
+    )
+
+    first = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=1,
+        client_ts_ms=1_000,
+        position_seconds=120,
+        playback_rate=1.0,
+        is_playing=False,
+        is_interacting=True,
+        reason="manual",
+        user_id="u1",
+    )
+
+    session_row = await db_session.get(PodcastListeningSession, session.id)
+    assert session_row is not None
+    session_row.last_server_ts = session_row.last_server_ts - timedelta(seconds=60)
+    await db_session.commit()
+
+    second = await podcast_service.ingest_listening_snapshot_v2(
+        db_session,
+        session_id=session.id,
+        session_token=token,
+        seq=2,
+        client_ts_ms=61_000,
+        position_seconds=120,
+        playback_rate=1.0,
+        is_playing=False,
+        is_interacting=True,
+        reason="manual",
+        user_id="u1",
+    )
+
+    assert first is not None and first["applied_delta_seconds"] == 0
+    assert second is not None and second["applied_delta_seconds"] == 0
+    assert second["server_total_active_seconds"] == 0

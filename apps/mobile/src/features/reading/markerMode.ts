@@ -1,4 +1,5 @@
 import type { UpsertLookupInput } from "./lookupItems";
+import type { LookupOrigin } from "@lumoralingo/shared";
 
 export type ReadingMarkerTapMode = {
   markerModeEnabled: boolean;
@@ -15,6 +16,7 @@ type ReadingDictionaryWordClick = (
   sentence: string,
   keyWord?: string,
   sourceMeta?: ReadingDictionarySourceMeta,
+  lookupOrigin?: LookupOrigin,
 ) => void;
 
 export const shouldOpenDictionaryForReadingTap = ({
@@ -88,6 +90,7 @@ export const openReadingDictionaryTap = ({
   sourceId,
   word,
   keyWord,
+  lookupOrigin,
 }: {
   accessToken: string;
   explainWordClick: ReadingDictionaryWordClick;
@@ -97,14 +100,21 @@ export const openReadingDictionaryTap = ({
   sourceId: string;
   word: string;
   keyWord?: string;
+  lookupOrigin?: LookupOrigin;
 }) => {
   const normalizedSourceId = sourceId.trim();
   openModal();
   if (accessToken) {
     primeSseHeader(accessToken);
   }
-  explainWordClick(word, sentence, keyWord, {
-    sourceType: "epub",
-    sourceId: normalizedSourceId || null,
-  });
+  explainWordClick(
+    word,
+    sentence,
+    keyWord,
+    {
+      sourceType: "epub",
+      sourceId: normalizedSourceId || null,
+    },
+    lookupOrigin,
+  );
 };

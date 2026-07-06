@@ -241,6 +241,9 @@ export function WebViewPdfReaderScreen({ itemId }: WebViewPdfReaderScreenProps) 
         onMarkAsKnown={() => {}}
         onAddToReview={() => {}}
         onPlayAudio={playDictionaryAudio}
+        onLookupTerm={(term, origin) =>
+          handleWordClick(term, currentSentenceContext || "", term, undefined, origin)
+        }
         currentSentenceContext={currentSentenceContext}
         lookupSourceMeta={{ sourceType: "pdf", sourceId }}
       />

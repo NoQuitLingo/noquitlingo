@@ -458,6 +458,38 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_stream_word_explanation_includes_lookup_origin(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
+
+    captured_prompt = ""
+
+    async def _chat_completion(**kwargs):
+        nonlocal captured_prompt
+        captured_prompt = kwargs["messages"][0]["content"]
+        return _AsyncStream([_chunk("ok")])
+
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(side_effect=_chat_completion),
+    )
+
+    events = [
+        json.loads(x)
+        async for x in service.stream_word_explanation(
+            "bulk up",
+            "Use extra vegetables to bulk up the omelette.",
+            lookup_origin={"source_term": "bulk", "relation": "phrasal_verb"},
+        )
+    ]
+
+    assert events[0] == {"type": "chunk", "content": "ok"}
+    assert "opened this entry from \"bulk\" via phrasal_verb" in captured_prompt
+    assert "The target entry may not appear in the sentence" in captured_prompt
+    assert "Do not force the target entry into the sentence context" in captured_prompt
+
+
+@pytest.mark.asyncio
 async def test_stream_word_explanation_retries_empty_stream_before_caching(monkeypatch):
     service = ss_mod.SentenceStudyService()
     monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)

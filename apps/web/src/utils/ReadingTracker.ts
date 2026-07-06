@@ -424,7 +424,6 @@ export default class ReadingTracker {
     }
 
     this.idleTimer = setTimeout(() => {
-      this.recordActiveTime();
       this.isActive = false;
     }, IDLE_THRESHOLD_MS);
   }

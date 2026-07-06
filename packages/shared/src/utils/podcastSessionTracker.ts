@@ -87,6 +87,7 @@ export interface PodcastSessionTrackerOptions {
   playbackContext?: PodcastPlaybackContext;
   getSnapshot: () => PodcastSessionSnapshot;
   onCommitted?: (response: PodcastListeningSnapshotIngestV2Response) => void;
+  interactionIdleMs?: number;
 }
 
 export interface PodcastSessionTrackerApi {
@@ -104,10 +105,13 @@ export interface PodcastSessionTrackerApi {
 }
 
 export class PodcastSessionTrackerCore {
+  static readonly DEFAULT_INTERACTION_IDLE_MS = 30_000;
+
   private readonly episodeId: number;
   private readonly listeningMode: PodcastListeningMode;
   private readonly playbackContext?: PodcastPlaybackContext;
   protected readonly getSnapshot: () => PodcastSessionSnapshot;
+  private readonly interactionIdleMs: number;
   private readonly onCommitted?: (
     response: PodcastListeningSnapshotIngestV2Response,
   ) => void;
@@ -116,6 +120,7 @@ export class PodcastSessionTrackerCore {
   private sessionIdValue: number | null = null;
   private sessionTokenValue: string | null = null;
   private seq = 0;
+  private interactionActiveUntilMs = 0;
 
   constructor(
     options: PodcastSessionTrackerOptions,
@@ -125,6 +130,9 @@ export class PodcastSessionTrackerCore {
     this.listeningMode = options.listeningMode;
     this.playbackContext = options.playbackContext;
     this.getSnapshot = options.getSnapshot;
+    this.interactionIdleMs =
+      options.interactionIdleMs ??
+      PodcastSessionTrackerCore.DEFAULT_INTERACTION_IDLE_MS;
     this.onCommitted = options.onCommitted;
     this.api = api;
   }
@@ -176,6 +184,19 @@ export class PodcastSessionTrackerCore {
     return response;
   }
 
+  async recordInteraction(): Promise<PodcastListeningSnapshotIngestV2Response | null> {
+    this.markInteractionActive();
+    return this.ingest("manual");
+  }
+
+  isInteractionActive(nowMs = Date.now()): boolean {
+    return nowMs <= this.interactionActiveUntilMs;
+  }
+
+  private markInteractionActive(): void {
+    this.interactionActiveUntilMs = Date.now() + this.interactionIdleMs;
+  }
+
   async end(
     isFinished = false,
   ): Promise<PodcastListeningSnapshotIngestV2Response | null> {
@@ -211,6 +232,7 @@ export class PodcastSessionTrackerCore {
     }
 
     const snapshot = this.getSnapshot();
+    const isInteracting = snapshot.isInteracting ?? this.isInteractionActive();
     this.seq += 1;
 
     return {
@@ -221,7 +243,7 @@ export class PodcastSessionTrackerCore {
       position_seconds: snapshot.positionSeconds,
       playback_rate: snapshot.playbackRate,
       is_playing: snapshot.isPlaying,
-      is_interacting: snapshot.isInteracting ?? false,
+      is_interacting: isInteracting,
       reason,
       is_finished: isFinished,
     };

@@ -242,7 +242,6 @@ export function useReadingTracker({
     }
 
     timerRef.current.idle = setTimeout(() => {
-      recordActiveTime();
       stateRef.current.isActive = false;
     }, IDLE_THRESHOLD_MS);
   }, [recordActiveTime]);

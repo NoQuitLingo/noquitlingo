@@ -577,7 +577,7 @@ export default function UnifiedPlayerRoute() {
     onResetReplay: resetReplay,
   });
 
-  usePodcastIntensiveSessionTracking({
+  const { recordPodcastInteraction } = usePodcastIntensiveSessionTracking({
     sourceType: normalizedSourceType,
     contentId,
     isAudioPlaying,
@@ -2311,6 +2311,8 @@ export default function UnifiedPlayerRoute() {
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddWordToReview}
         onPlayAudio={() => {}}
+        onLookupTerm={(term) => handleWordClick(term, currentSentenceContext || "", term)}
+        onUserActivity={recordPodcastInteraction}
         currentSentenceContext={currentSentenceContext}
       />
     </SafeAreaView>

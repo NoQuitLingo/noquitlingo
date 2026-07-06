@@ -20,7 +20,7 @@ import { saveAudiobookProgress } from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useAudioPlayer, useCollocationLoader } from "@lumoralingo/shared";
-import type { LookupSelectionContext } from "@lumoralingo/shared";
+import type { LookupOrigin, LookupSelectionContext } from "@lumoralingo/shared";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { filterCollocationsByLevel } from "../../components/content/shared/collocationDifficulty";
 import {
@@ -874,7 +874,12 @@ export default function UnifiedPlayerView() {
 
   // Handle word click
   const handleWordClick = useCallback(
-    (word: string, sentence: string, keyWord?: string) => {
+    (
+      word: string,
+      sentence: string,
+      keyWord?: string,
+      lookupOrigin?: LookupOrigin,
+    ) => {
       markPodcastInteraction();
       const cleanWord = word.toLowerCase().trim();
       if (!cleanWord) return;
@@ -945,6 +950,7 @@ export default function UnifiedPlayerView() {
           sourceType: sourceType === "podcast" ? "podcast" : "audiobook",
           sourceId,
         },
+        lookupOrigin,
       );
     },
     [
@@ -1893,12 +1899,16 @@ export default function UnifiedPlayerView() {
               inspectorData={inspectorData}
               onPlayAudio={handlePlayInspectorAudio}
               onMarkAsKnown={handleMarkWordAsKnown}
+              onLookupTerm={(term, origin) =>
+                handleWordClick(term, currentSentenceContext || "", term, origin)
+              }
               currentSentenceContext={currentSentenceContext}
               contextExplanation={contextExplanation}
               isExplaining={isExplaining}
               currentStyle={explainStyle}
               onExplainStyle={changeExplainStyle}
               onClose={closeInspector}
+              onUserActivity={markPodcastInteraction}
               generatedImage={generatedImage}
               isGeneratingImage={isGeneratingImage}
               onGenerateImage={generateImage}

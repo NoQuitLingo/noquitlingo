@@ -1903,6 +1903,9 @@ export default function PdfReaderView() {
         isInspecting={isInspecting}
         onClose={closeInspector}
         onPlayAudio={() => undefined}
+        onLookupTerm={(term, origin) =>
+          handleWordClick(term, currentSentenceContext || "", term, undefined, origin)
+        }
         currentSentenceContext={currentSentenceContext}
         contextExplanation={contextExplanation}
         isExplaining={isExplaining}

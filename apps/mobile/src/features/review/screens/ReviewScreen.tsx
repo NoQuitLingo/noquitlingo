@@ -206,6 +206,9 @@ export default function ReviewScreen() {
         onMarkAsKnown={handleDictionaryMarkAsKnown}
         onAddToReview={handleDictionaryAddToReview}
         onPlayAudio={playAudio}
+        onLookupTerm={(term, origin) =>
+          handleWordClick(term, currentSentenceContext || "", term, undefined, origin)
+        }
         currentSentenceContext={currentSentenceContext}
       />
 

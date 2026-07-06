@@ -9,6 +9,7 @@ import { savePositionLocal } from "../../utils/localProgress";
 import { PodcastSessionTracker } from "../../context/podcast/PodcastSessionTracker";
 
 const PODCAST_INTENSIVE_IDLE_MS = 60_000;
+const PODCAST_INTERACTION_SNAPSHOT_INTERVAL_MS = 5_000;
 
 interface ResolvePodcastInitialSeekPositionArgs {
   currentPosition: unknown;
@@ -145,9 +146,10 @@ export function usePodcastSessionLifecycle({
   const podcastPlaybackRateRef = useRef(1);
   const podcastSessionWasPlayingRef = useRef(false);
   const podcastInitialSeekAppliedRef = useRef<string | null>(null);
+  const podcastLastInteractionSnapshotMsRef = useRef(0);
   const prevIsPlayingRef = useRef(false);
 
-  const markPodcastInteraction = useCallback(() => {
+  const markPodcastInteractionWindow = useCallback(() => {
     if (sourceType !== "podcast") return;
     const now = Date.now();
     podcastActiveIdleUntilMsRef.current = Math.max(
@@ -155,6 +157,26 @@ export function usePodcastSessionLifecycle({
       now + PODCAST_INTENSIVE_IDLE_MS,
     );
   }, [sourceType]);
+
+  const markPodcastInteraction = useCallback(() => {
+    if (sourceType !== "podcast") return;
+    markPodcastInteractionWindow();
+
+    const now = Date.now();
+    if (
+      now - podcastLastInteractionSnapshotMsRef.current <
+      PODCAST_INTERACTION_SNAPSHOT_INTERVAL_MS
+    ) {
+      return;
+    }
+    podcastLastInteractionSnapshotMsRef.current = now;
+
+    void podcastSessionTrackerRef.current
+      ?.recordInteraction()
+      .catch((error: unknown) => {
+        console.warn("[UnifiedPlayer] Failed to record podcast interaction:", error);
+      });
+  }, [markPodcastInteractionWindow, sourceType]);
 
   const finalizePodcastSession = useCallback(
     async (isFinished: boolean) => {
@@ -182,13 +204,13 @@ export function usePodcastSessionLifecycle({
   useEffect(() => {
     if (sourceType !== "podcast") return;
     if (audioState.isPlaying) {
-      markPodcastInteraction();
+      markPodcastInteractionWindow();
     }
   }, [
     sourceType,
     audioState.isPlaying,
     audioState.currentTime,
-    markPodcastInteraction,
+    markPodcastInteractionWindow,
   ]);
 
   useEffect(() => {
@@ -445,6 +467,7 @@ export function usePodcastSessionLifecycle({
     podcastFinalizedRef.current = false;
     podcastSessionWasPlayingRef.current = false;
     podcastInitialSeekAppliedRef.current = null;
+    podcastLastInteractionSnapshotMsRef.current = 0;
   }, [sourceType, bundle?.id]);
 
   useEffect(() => {

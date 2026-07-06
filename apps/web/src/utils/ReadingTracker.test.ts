@@ -154,6 +154,25 @@ describe("ReadingTracker", () => {
     });
   });
 
+  it("does not backfill the idle threshold window when interaction resumes after inactivity", async () => {
+    const api = {
+      post: vi.fn().mockResolvedValue({ status: "ok" }),
+      put: vi.fn().mockResolvedValue({}),
+    };
+    const tracker = createTracker(api);
+
+    await tracker.start();
+    await vi.advanceTimersByTimeAsync(31_000);
+    tracker.recordInteraction();
+    await tracker.flushActivity();
+
+    expect(api.post).not.toHaveBeenCalledWith(
+      "/api/content/activity",
+      expect.objectContaining({ active_seconds_delta: 30 }),
+    );
+    expect(tracker.getStats().pendingActivitySeconds).toBe(0);
+  });
+
   it("does not store pending progress for validation failures", async () => {
     const validationError = Object.assign(new Error("invalid anchor"), {
       status: 400,

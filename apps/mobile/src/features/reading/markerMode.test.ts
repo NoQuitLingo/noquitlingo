@@ -121,6 +121,7 @@ describe("openReadingDictionaryTap", () => {
       "This is a big deal.",
       undefined,
       { sourceType: "epub", sourceId: "epub:book:1" },
+      undefined,
     );
   });
 });

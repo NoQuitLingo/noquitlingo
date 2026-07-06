@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { useCollocationLoader } from "@lumoralingo/shared";
+import { useCollocationLoader, type LookupOrigin } from "@lumoralingo/shared";
 import { useWordExplainer } from "../hooks/useWordExplainer";
 import WordInspector from "../components/reading/WordInspector";
 import { filterCollocationsByLevel } from "../components/content/shared/collocationDifficulty";
@@ -68,7 +68,13 @@ interface WordExplainerState {
   isExplaining: boolean;
   isPhrase: boolean;
   explainStyle: string;
-  handleWordClick: (word: string, sentence: string) => void;
+  handleWordClick: (
+    word: string,
+    sentence: string,
+    keyWord?: string,
+    sourceMeta?: { sourceType?: string; sourceId?: string | null },
+    lookupOrigin?: LookupOrigin,
+  ) => void;
   closeInspector: () => void;
   changeExplainStyle: (style: string) => void;
   generatedImage: unknown;
@@ -267,12 +273,12 @@ const ReviewQueue = () => {
 
   // Wrapper for word click to handle auto-pronounce
   const handleWordClick = useCallback(
-    (word: string, sentence: string) => {
+    (word: string, sentence: string, lookupOrigin?: LookupOrigin) => {
       if (!word) return;
       if (settings.autoPronounce) {
         playAudio(word);
       }
-      baseHandleWordClick(word, sentence);
+      baseHandleWordClick(word, sentence, undefined, undefined, lookupOrigin);
     },
     [settings.autoPronounce, playAudio, baseHandleWordClick],
   );
@@ -668,6 +674,13 @@ const ReviewQueue = () => {
           onClose={closeInspector}
           onPlayAudio={playAudio}
           onMarkAsKnown={() => {}}
+          onLookupTerm={(term, origin) =>
+            handleWordClick(
+              term,
+              currentItem?.sentence_text ?? "",
+              origin,
+            )
+          }
           currentSentenceContext={currentItem?.sentence_text ?? ""}
           contextExplanation={wordExplanation}
           isExplaining={isExplainingWord}

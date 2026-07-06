@@ -28,6 +28,7 @@ import {
   Calendar,
 } from "lucide-react-native";
 import { vocabularyApi } from "@lumoralingo/api";
+import type { LookupOrigin } from "@lumoralingo/shared";
 import DictionaryResults from "./DictionaryResults";
 import { DictionaryGeneratedImage } from "./DictionaryGeneratedImage";
 import { SimpleMarkdown } from "./SimpleMarkdown";
@@ -98,6 +99,8 @@ interface DictionaryModalProps {
   onMarkAsKnown: (word: string) => void;
   onAddToReview?: (word: string) => void;
   onPlayAudio: (text: string) => void;
+  onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
+  onUserActivity?: () => void;
   currentSentenceContext: string;
   lookupSourceMeta?: {
     sourceType?: string;
@@ -619,6 +622,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
   isHistoryLoading,
   isUsagesLoading,
   isInspecting,
+  onLookupTerm,
 }: {
   hasInspectorData: boolean;
   inspectorFound?: boolean;
@@ -630,6 +634,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
   isHistoryLoading: boolean;
   isUsagesLoading: boolean;
   isInspecting: boolean;
+  onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
 }) {
   const isPhraseLookup = Boolean(selectedWord?.trim().includes(" "));
 
@@ -644,6 +649,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
                 word={selectedWord || ""}
                 source={tab.label}
                 entries={tab.entries}
+                onLookupTerm={onLookupTerm}
               />
             ) : null,
           )}
@@ -754,6 +760,8 @@ export function DictionaryModal({
   onMarkAsKnown,
   onAddToReview,
   onPlayAudio,
+  onLookupTerm,
+  onUserActivity,
   currentSentenceContext,
   lookupSourceMeta,
 }: DictionaryModalProps) {
@@ -768,6 +776,14 @@ export function DictionaryModal({
   const scrollToTop = useCallback(() => {
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   }, []);
+
+  const handleTabChange = useCallback(
+    (tab: ActiveTab) => {
+      onUserActivity?.();
+      setActiveTab(tab);
+    },
+    [onUserActivity],
+  );
 
   const lookupSourceKey = useMemo(
     () =>
@@ -962,6 +978,7 @@ export function DictionaryModal({
         <View
           className="bg-surface-raised h-[85%] rounded-t-3xl p-0 border-t border-border shadow-2xl"
           style={[nativeWindFallbacks.borderTopDefault, { zIndex: 1 }]}
+          onTouchStart={onUserActivity}
         >
           <DictionaryModalHeader
             selectedWord={selectedWord}
@@ -973,9 +990,12 @@ export function DictionaryModal({
           {/* Content */}
           <ScrollView
             ref={scrollViewRef}
+            testID="dictionary-modal-scroll"
             className="flex-1"
             showsVerticalScrollIndicator={false}
             contentContainerStyle={{ paddingBottom: 20 }}
+            onScroll={onUserActivity}
+            scrollEventThrottle={500}
           >
             <DictionaryExplanationSection
               contextExplanation={contextExplanation}
@@ -1001,7 +1021,7 @@ export function DictionaryModal({
               effectiveTab={effectiveTab}
               usagesCount={usages.length}
               historyCount={history.length}
-              onTabChange={setActiveTab}
+              onTabChange={handleTabChange}
             />
 
             <DictionaryBodySection
@@ -1015,6 +1035,7 @@ export function DictionaryModal({
               isHistoryLoading={isHistoryLoading}
               isUsagesLoading={isUsagesLoading}
               isInspecting={isInspecting}
+              onLookupTerm={onLookupTerm}
             />
           </ScrollView>
 

@@ -1566,6 +1566,16 @@ export default function ComicReaderView() {
         onClose={closeInspector}
         onPlayAudio={playOcrTtsAudio}
         onMarkAsKnown={handleMarkOcrWordKnown}
+        onLookupTerm={(term, origin) =>
+          handleInspectorWordClick(
+            term,
+            currentSentenceContext || "",
+            term,
+            undefined,
+            origin,
+          )
+        }
+        onUserActivity={recordInteraction}
         currentSentenceContext={currentSentenceContext}
         contextExplanation={contextExplanation}
         isExplaining={isExplaining}

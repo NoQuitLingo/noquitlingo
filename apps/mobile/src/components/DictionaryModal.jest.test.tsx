@@ -171,6 +171,12 @@ describe("DictionaryModal usages", () => {
               found: true,
               entries: [{ headword: "tenacious" }],
             },
+            {
+              sourceId: "local_collins",
+              displayName: "Collins",
+              found: true,
+              entries: [{ headword: "tenacious" }],
+            },
           ],
         }}
         contextExplanation={null}
@@ -207,5 +213,52 @@ describe("DictionaryModal usages", () => {
         scope: "current_book",
       });
     });
+  });
+
+  it("reports activity for interactions inside the dictionary modal", () => {
+    const onUserActivity = jest.fn();
+    render(
+      <DictionaryModal
+        visible={true}
+        onClose={jest.fn()}
+        inspectorData={{
+          found: true,
+          sources: [
+            {
+              sourceId: "free_ecdict",
+              displayName: "Free ECDICT",
+              found: true,
+              entries: [{ headword: "tenacious" }],
+            },
+            {
+              sourceId: "local_collins",
+              displayName: "Collins",
+              found: true,
+              entries: [{ headword: "tenacious" }],
+            },
+          ],
+        }}
+        contextExplanation={null}
+        isInspecting={false}
+        isExplaining={false}
+        selectedWord="tenacious"
+        isPhrase={false}
+        explainStyle="default"
+        generatedImage={null}
+        isGeneratingImage={false}
+        imagePrompt={null}
+        onExplainStyle={jest.fn()}
+        onGenerateImage={jest.fn()}
+        onMarkAsKnown={jest.fn()}
+        onPlayAudio={jest.fn()}
+        onUserActivity={onUserActivity}
+        currentSentenceContext="She remained tenacious during practice."
+      />,
+    );
+
+    fireEvent.press(screen.getByText("Collins"));
+    fireEvent.scroll(screen.getByTestId("dictionary-modal-scroll"));
+
+    expect(onUserActivity).toHaveBeenCalledTimes(2);
   });
 });

@@ -12,7 +12,7 @@
  * - Extra Examples (from corpus)
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Languages, Volume2 } from "lucide-react";
 import type {
   DictionaryDisplayAsset,
@@ -24,6 +24,7 @@ import type {
   DictionaryDisplayPhrase,
   DictionaryDisplayRelatedTerm,
   DictionaryDisplaySense,
+  LookupOrigin,
 } from "@lumoralingo/shared";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 
@@ -35,7 +36,10 @@ interface DictionaryResultsProps {
   word: string;
   source: string;
   entries?: DictionaryEntry[];
+  onLookupTerm?: LookupTermHandler;
 }
+
+type LookupTermHandler = (term: string, origin?: LookupOrigin) => void;
 
 type DictionaryInflection = Partial<DictionaryDisplayInflection> & {
   form?: string;
@@ -176,6 +180,41 @@ const getPhraseTranslation = (
 
 const getCollocationPattern = (collocation: DictionaryCollocation) =>
   collocation.pattern || collocation.phrase;
+
+const getLookupTerm = (value?: string | null) => {
+  const text = (value || "").trim();
+  return text || undefined;
+};
+
+const LookupTermButton = ({
+  term,
+  origin,
+  children,
+  className,
+  onLookupTerm,
+}: {
+  term?: string;
+  origin?: LookupOrigin;
+  children: ReactNode;
+  className?: string;
+  onLookupTerm?: LookupTermHandler;
+}) => {
+  const lookupTerm = getLookupTerm(term);
+  if (!lookupTerm || !onLookupTerm) {
+    return <span className={className}>{children}</span>;
+  }
+
+  return (
+    <button
+      type="button"
+      className={`${className || ""} cursor-pointer rounded-sm text-left underline-offset-2 hover:underline focus:outline-none focus:ring-2 focus:ring-action-primary-bg/40`}
+      aria-label={`Look up ${lookupTerm}`}
+      onClick={() => onLookupTerm(lookupTerm, origin)}
+    >
+      {children}
+    </button>
+  );
+};
 
 const imageResourceExtensions = /\.(gif|jpe?g|png|svg|webp)(?:$|[?#])/i;
 
@@ -594,7 +633,15 @@ const FieldChips = ({
   );
 };
 
-const RelatedTerms = ({ terms }: { terms?: DictionaryRelatedTerm[] }) => {
+const RelatedTerms = ({
+  terms,
+  sourceTerm,
+  onLookupTerm,
+}: {
+  terms?: DictionaryRelatedTerm[];
+  sourceTerm: string;
+  onLookupTerm?: LookupTermHandler;
+}) => {
   if (!terms || terms.length === 0) return null;
   return (
     <div className="mt-2 flex flex-wrap gap-1.5">
@@ -604,8 +651,14 @@ const RelatedTerms = ({ terms }: { terms?: DictionaryRelatedTerm[] }) => {
           className="rounded border border-border-subtle bg-surface-raised px-1.5 py-0.5 text-xs text-text-secondary"
           title={term.definition || term.translation || term.relation}
         >
-          {term.relation ? `${labelText(term.relation)}: ` : ""}
-          {term.term}
+          <LookupTermButton
+            term={term.term}
+            origin={{ sourceTerm, relation: term.relation || "related" }}
+            onLookupTerm={onLookupTerm}
+          >
+            {term.relation ? `${labelText(term.relation)}: ` : ""}
+            {term.term}
+          </LookupTermButton>
         </span>
       ))}
     </div>
@@ -615,9 +668,15 @@ const RelatedTerms = ({ terms }: { terms?: DictionaryRelatedTerm[] }) => {
 const PhraseList = ({
   title,
   phrases,
+  sourceTerm,
+  relation,
+  onLookupTerm,
 }: {
   title: string;
   phrases?: DictionaryPhrase[];
+  sourceTerm: string;
+  relation: string;
+  onLookupTerm?: LookupTermHandler;
 }) => {
   if (!phrases || phrases.length === 0) return null;
   return (
@@ -632,9 +691,14 @@ const PhraseList = ({
           return (
             <div key={`${phrase.phrase || title}-${idx}`} className="rounded bg-surface-raised p-2">
               {phrase.phrase && (
-                <span className="font-bold text-action-primary-bg">
+                <LookupTermButton
+                  term={phrase.phrase}
+                  origin={{ sourceTerm, relation }}
+                  className="font-bold text-action-primary-bg"
+                  onLookupTerm={onLookupTerm}
+                >
                   {phrase.phrase}
-                </span>
+                </LookupTermButton>
               )}
               {definition && (
                 <span className="ml-2 text-text-primary">{definition}</span>
@@ -656,7 +720,15 @@ const PhraseList = ({
   );
 };
 
-const LinksSection = ({ links }: { links?: DictionaryLink[] }) => {
+const LinksSection = ({
+  links,
+  sourceTerm,
+  onLookupTerm,
+}: {
+  links?: DictionaryLink[];
+  sourceTerm: string;
+  onLookupTerm?: LookupTermHandler;
+}) => {
   if (!links || links.length === 0) return null;
   return (
     <div className="mt-4 border-t border-border pt-4">
@@ -666,16 +738,19 @@ const LinksSection = ({ links }: { links?: DictionaryLink[] }) => {
       <div className="mt-2 flex flex-wrap gap-2">
         {links.slice(0, 20).map((link, idx) => {
           const text = link.label || link.source_text || link.target || link.href;
+          const lookupTerm = getLookupTerm(link.target) || getLookupTerm(text);
           if (!text) return null;
           return (
-            <span
+            <LookupTermButton
               key={`${text}-${idx}`}
+              term={lookupTerm}
+              origin={{ sourceTerm, relation: link.relation || "cross_reference" }}
               className="rounded border border-border-subtle bg-surface-raised px-2 py-1 text-xs text-text-secondary"
-              title={link.href || link.relation || link.type}
+              onLookupTerm={onLookupTerm}
             >
               {link.relation ? `${labelText(link.relation)}: ` : ""}
               {text}
-            </span>
+            </LookupTermButton>
           );
         })}
       </div>
@@ -834,6 +909,7 @@ const DictionaryResults = ({
   word,
   source,
   entries = [],
+  onLookupTerm,
 }: DictionaryResultsProps) => {
   const [expandedSections, setExpandedSections] = useState<
     Record<string, boolean>
@@ -877,7 +953,9 @@ const DictionaryResults = ({
       </div>
 
       {/* Entries */}
-      {entries.map((entry, idx: number) => (
+      {entries.map((entry, idx: number) => {
+        const sourceTerm = word || entry.headword || "";
+        return (
         <div
           key={idx}
           className="bg-surface-card border border-border rounded-lg overflow-hidden"
@@ -945,6 +1023,8 @@ const DictionaryResults = ({
                       terms={(sense.related_terms || []).filter(
                         (term) => term.relation !== "synonym",
                       )}
+                      sourceTerm={sourceTerm}
+                      onLookupTerm={onLookupTerm}
                     />
                   </div>
                 </div>
@@ -1030,9 +1110,14 @@ const DictionaryResults = ({
                       return (
                         <div key={pvIdx} className="p-2 bg-surface-raised rounded">
                           {phrase && (
-                            <span className="font-bold text-action-primary-bg">
+                            <LookupTermButton
+                              term={phrase}
+                              origin={{ sourceTerm, relation: "phrasal_verb" }}
+                              className="font-bold text-action-primary-bg"
+                              onLookupTerm={onLookupTerm}
+                            >
                               {phrase}
-                            </span>
+                            </LookupTermButton>
                           )}
                           {definition && (
                             <span className="ml-2 text-text-primary">
@@ -1055,19 +1140,39 @@ const DictionaryResults = ({
               </div>
             )}
 
-            <PhraseList title="Phrases" phrases={entry.phrases} />
-            <PhraseList title="Idioms" phrases={entry.idioms} />
+            <PhraseList
+              title="Phrases"
+              phrases={entry.phrases}
+              sourceTerm={sourceTerm}
+              relation="phrase"
+              onLookupTerm={onLookupTerm}
+            />
+            <PhraseList
+              title="Idioms"
+              phrases={entry.idioms}
+              sourceTerm={sourceTerm}
+              relation="idiom"
+              onLookupTerm={onLookupTerm}
+            />
 
             {(entry.related_terms?.length || 0) > 0 && (
               <div className="mt-4 border-t border-border pt-4">
                 <span className="text-xs uppercase tracking-wider text-text-muted">
                   Related Terms
                 </span>
-                <RelatedTerms terms={entry.related_terms} />
+                <RelatedTerms
+                  terms={entry.related_terms}
+                  sourceTerm={sourceTerm}
+                  onLookupTerm={onLookupTerm}
+                />
               </div>
             )}
 
-            <LinksSection links={entry.links} />
+            <LinksSection
+              links={entry.links}
+              sourceTerm={sourceTerm}
+              onLookupTerm={onLookupTerm}
+            />
 
             {/* ========== EXTENDED DATA SECTIONS ========== */}
 
@@ -1396,7 +1501,8 @@ const DictionaryResults = ({
             )}
           </div>
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 };

@@ -58,7 +58,7 @@ export class PodcastSessionTracker extends PodcastSessionTrackerCore {
     this.stopHeartbeat();
     this.heartbeatTimer = window.setInterval(() => {
       const snapshot = this.getSnapshot();
-      if (!snapshot.isPlaying) return;
+      if (!snapshot.isPlaying && !this.isInteractionActive()) return;
       void this.ingest("heartbeat").catch((error) => {
         console.warn("[PodcastSessionTracker] heartbeat ingest failed:", error);
       });

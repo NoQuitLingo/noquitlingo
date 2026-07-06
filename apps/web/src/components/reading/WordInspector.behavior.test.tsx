@@ -165,4 +165,5 @@ describe("WordInspector behavior", () => {
       "free_wiktextract_en",
     ]);
   });
+
 });

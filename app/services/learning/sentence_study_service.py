@@ -186,10 +186,16 @@ class SentenceStudyService:
         style: str,
         model_signature: str,
         prompt_version: int,
+        lookup_origin: Optional[Dict[str, str]] = None,
     ) -> str:
         # Context-based key is source-agnostic across reading/sentence/podcast/audiobook.
+        origin_key = json.dumps(
+            self._normalize_lookup_origin(lookup_origin) or {},
+            sort_keys=True,
+            ensure_ascii=False,
+        )
         return hashlib.md5(
-            f"{text}|{sentence}|{style}|{model_signature}|pv:{prompt_version}".encode()
+            f"{text}|{sentence}|{style}|{model_signature}|pv:{prompt_version}|origin:{origin_key}".encode()
         ).hexdigest()
 
     def get_overview_cache_key(self, title: str) -> str:
@@ -807,6 +813,7 @@ class SentenceStudyService:
         sentence: str,
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
+        lookup_origin: Optional[Dict[str, str]] = None,
     ) -> str:
         parts: List[str] = []
         if prev_sentence:
@@ -814,7 +821,40 @@ class SentenceStudyService:
         parts.append(f'Current: "{sentence}"')
         if next_sentence:
             parts.append(f'Next: "{next_sentence}"')
+        origin_context = self._build_lookup_origin_context(lookup_origin)
+        if origin_context:
+            parts.append(origin_context)
         return "\n".join(parts)
+
+    def _normalize_lookup_origin(
+        self, lookup_origin: Optional[Dict[str, str]] = None
+    ) -> Optional[Dict[str, str]]:
+        if not lookup_origin:
+            return None
+        source_term = str(lookup_origin.get("source_term") or "").strip()
+        if not source_term:
+            return None
+        relation = str(lookup_origin.get("relation") or "").strip()
+        result = {"source_term": source_term}
+        if relation:
+            result["relation"] = relation
+        return result
+
+    def _build_lookup_origin_context(
+        self, lookup_origin: Optional[Dict[str, str]] = None
+    ) -> Optional[str]:
+        origin = self._normalize_lookup_origin(lookup_origin)
+        if not origin:
+            return None
+        relation = origin.get("relation")
+        guidance = (
+            " The target entry may not appear in the sentence; the sentence explains "
+            "the source expression that led to this dictionary entry. Do not force "
+            "the target entry into the sentence context."
+        )
+        if relation:
+            return f'Dictionary origin: learner opened this entry from "{origin["source_term"]}" via {relation}.{guidance}'
+        return f'Dictionary origin: learner opened this entry from "{origin["source_term"]}".{guidance}'
 
     def _build_explain_prompt(
         self,
@@ -971,6 +1011,7 @@ class SentenceStudyService:
         style: str = "default",
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
+        lookup_origin: Optional[Dict[str, str]] = None,
         db: Optional[AsyncSession] = None,
     ):
         """
@@ -993,6 +1034,7 @@ class SentenceStudyService:
             resolved_style,
             model_signature,
             prompt_version,
+            lookup_origin=lookup_origin,
         )
 
         # Start parallel image check ONLY if feature is enabled
@@ -1038,6 +1080,7 @@ class SentenceStudyService:
                     sentence=sentence,
                     prev_sentence=prev_sentence,
                     next_sentence=next_sentence,
+                    lookup_origin=lookup_origin,
                 )
                 prompt, max_gen_tokens = self._build_explain_prompt(
                     text=text,
@@ -1145,6 +1188,7 @@ class SentenceStudyService:
         style: str = "default",
         prev_sentence: Optional[str] = None,
         next_sentence: Optional[str] = None,
+        lookup_origin: Optional[Dict[str, str]] = None,
         db: Optional[AsyncSession] = None,
     ) -> str:
         """
@@ -1160,6 +1204,7 @@ class SentenceStudyService:
             resolved_style,
             model_signature,
             prompt_version,
+            lookup_origin=lookup_origin,
         )
         logger.info(f"[explain_word_sync] cache_key={cache_key}, text={text}")
 
@@ -1181,6 +1226,7 @@ class SentenceStudyService:
             sentence=sentence,
             prev_sentence=prev_sentence,
             next_sentence=next_sentence,
+            lookup_origin=lookup_origin,
         )
         prompt, max_gen_tokens = self._build_explain_prompt(
             text=text,

@@ -26,6 +26,7 @@ import {
   getSentenceStudySentenceCount,
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
+  type LookupOrigin,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -1037,7 +1038,12 @@ const SentenceStudy = () => {
 
   // Track word/phrase clicks and delegate to hook
   const handleWordClick = useCallback(
-    (word: string, sentence: string, keyWord?: string) => {
+    (
+      word: string,
+      sentence: string,
+      keyWord?: string,
+      lookupOrigin?: LookupOrigin,
+    ) => {
       if (!word) return;
       const cleanWord = word.toLowerCase().trim();
       if (cleanWord.length < 2) return;
@@ -1074,6 +1080,7 @@ const SentenceStudy = () => {
           sourceType: getSentenceStudySourceType(currentArticle?.id),
           sourceId: currentArticle?.id || null,
         },
+        lookupOrigin,
       );
     },
     [
@@ -1469,6 +1476,14 @@ const SentenceStudy = () => {
           onClose={closeInspector}
           onPlayAudio={playAudio}
           onMarkAsKnown={handleMarkAsKnown}
+          onLookupTerm={(term, origin) =>
+            handleWordClick(
+              term,
+              flatSentences[currentIndex]?.text || "",
+              term,
+              origin,
+            )
+          }
           currentSentenceContext={flatSentences[currentIndex]?.text || null}
           contextExplanation={contextExplanation}
           isExplaining={isExplaining}

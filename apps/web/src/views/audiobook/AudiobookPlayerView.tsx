@@ -18,6 +18,7 @@ import {
 } from "../../components/content";
 import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import type { LookupOrigin } from "@lumoralingo/shared";
 import { useToast } from "../../components/ui/Toast";
 import {
   getAudiobook,
@@ -194,14 +195,14 @@ export default function AudiobookPlayerView() {
 
   // Handle word click
   const handleWordClick = useCallback(
-    (word: string, sentence: string) => {
+    (word: string, sentence: string, lookupOrigin?: LookupOrigin) => {
       const cleanWord = word.toLowerCase().trim();
       if (!cleanWord) return;
       const sourceId = bookId ? `audiobook:${bookId}:${currentTrack}` : null;
       hookHandleWordClick(cleanWord, sentence, undefined, {
         sourceType: "audiobook",
         sourceId,
-      });
+      }, lookupOrigin);
     },
     [bookId, currentTrack, hookHandleWordClick],
   );
@@ -375,6 +376,9 @@ export default function AudiobookPlayerView() {
       inspectorData={inspectorData}
       onPlayAudio={handlePlayInspectorAudio}
       onMarkAsKnown={handleMarkWordAsKnown}
+      onLookupTerm={(term, origin) =>
+        handleWordClick(term, currentSentenceContext || "", origin)
+      }
       currentSentenceContext={currentSentenceContext}
       contextExplanation={contextExplanation}
       isExplaining={isExplaining}

@@ -2056,6 +2056,10 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
         onMarkAsKnown={() => {}}
         onAddToReview={() => {}}
         onPlayAudio={playDictionaryAudio}
+        onLookupTerm={(term, origin) =>
+          handleWordClick(term, currentSentenceContext || "", term, undefined, origin)
+        }
+        onUserActivity={recordInteraction}
         currentSentenceContext={currentSentenceContext}
         lookupSourceMeta={{ sourceType: config.sourceType, sourceId }}
       />

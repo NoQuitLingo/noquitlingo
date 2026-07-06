@@ -118,8 +118,27 @@ class PodcastSessionService:
         now_utc = datetime.now(timezone.utc)
         previous_server_ts = ensure_utc_datetime(session.last_server_ts)
         current_is_active = bool(is_playing) or bool(is_interacting)
+        previous_client_ts_ms = session.last_client_ts_ms
+        client_gap_seconds = (
+            max(0.0, (int(client_ts_ms) - int(previous_client_ts_ms)) / 1000.0)
+            if previous_client_ts_ms is not None
+            else 0.0
+        )
+        previous_position_seconds = float(session.last_position_seconds or 0.0)
+        current_position_seconds = float(position_seconds or 0.0)
+        position_moved = (
+            abs(current_position_seconds - previous_position_seconds) > 0.1
+        )
+        stale_paused_interaction_resume = (
+            bool(session.last_is_playing)
+            and not bool(is_playing)
+            and bool(is_interacting)
+            and reason == "manual"
+            and not position_moved
+            and client_gap_seconds >= self.PODCAST_V2_MAX_STEP_SECONDS
+        )
         elapsed_seconds = resolve_elapsed_seconds_v2(
-            previous_client_ts_ms=session.last_client_ts_ms,
+            previous_client_ts_ms=previous_client_ts_ms,
             current_client_ts_ms=int(client_ts_ms),
             previous_server_ts=previous_server_ts,
             now_utc=now_utc,
@@ -143,7 +162,9 @@ class PodcastSessionService:
             ):
                 elapsed_seconds = position_elapsed_seconds
         applied_delta_seconds = (
-            int(round(elapsed_seconds)) if bool(session.last_is_playing) else 0
+            int(round(elapsed_seconds))
+            if bool(session.last_is_playing) and not stale_paused_interaction_resume
+            else 0
         )
         applied_delta_seconds = max(0, applied_delta_seconds)
 
