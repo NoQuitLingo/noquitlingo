@@ -205,7 +205,7 @@ const PodcastFavoriteList = memo(function PodcastFavoriteList({
   ]);
 
   return (
-    <div className="h-[calc(100dvh-13.5rem)] min-h-[360px] overflow-hidden rounded-xl">
+    <div className="min-h-[360px] flex-1 overflow-hidden rounded-xl">
       <Virtuoso
         className="h-full overflow-y-auto overflow-x-hidden overscroll-y-contain custom-scrollbar"
         data={rows}
@@ -1149,7 +1149,7 @@ export default function PodcastFavoritesView() {
   );
 
   return (
-    <PodcastLayout title="Favorites">
+    <PodcastLayout title="Favorites" scrollMode="contained">
       {loading ? (
         <div className="flex items-center justify-center h-64">
           <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
@@ -1171,7 +1171,7 @@ export default function PodcastFavoritesView() {
           </button>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
           <PodcastFavoriteSortControls
             selectedSortMode={selectedSortMode}
             onSortModeChange={handleSortModeChange}

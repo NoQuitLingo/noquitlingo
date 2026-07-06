@@ -27,6 +27,7 @@ interface PodcastLayoutProps {
   title?: string;
   showBackButton?: boolean;
   showHeaderDetails?: boolean;
+  scrollMode?: "page" | "contained";
 }
 
 interface StorageInfo {
@@ -41,6 +42,7 @@ export default function PodcastLayout({
   title,
   showBackButton = true,
   showHeaderDetails = false,
+  scrollMode = "page",
 }: PodcastLayoutProps) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -73,6 +75,7 @@ export default function PodcastLayout({
   const navOriginQuery = isFromNavPodcastSource
     ? "?from=nav&collection=podcast"
     : "";
+  const isContainedScroll = scrollMode === "contained";
 
   const activeTabRef = isLibrary
     ? libraryTabRef
@@ -159,7 +162,14 @@ export default function PodcastLayout({
   return (
     <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="sources" />
-      <div className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain">
+      <div
+        data-testid="podcast-layout-scroller"
+        className={`relative flex-1 min-h-0 overscroll-y-contain ${
+          isContainedScroll
+            ? "flex flex-col overflow-hidden"
+            : "overflow-y-auto"
+        }`}
+      >
         <div
           className="fixed inset-0 pointer-events-none"
           style={{
@@ -328,7 +338,14 @@ export default function PodcastLayout({
         </header>
 
         {/* Main content */}
-        <main className="relative z-10 mx-auto max-w-6xl px-3 py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] sm:px-4 sm:py-8 md:px-6 md:pb-12">
+        <main
+          data-testid="podcast-layout-main"
+          className={`relative z-10 mx-auto w-full max-w-6xl px-3 py-6 sm:px-4 sm:py-8 md:px-6 ${
+            isContainedScroll
+              ? "flex flex-1 min-h-0 flex-col pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-6"
+              : "pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-12"
+          }`}
+        >
           {children}
         </main>
       </div>
