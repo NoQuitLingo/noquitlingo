@@ -117,6 +117,23 @@ describe("PodcastDownloadsView", () => {
     expect(screen.getByText("64%")).toBeInTheDocument();
   });
 
+  it("does not show a redundant offline badge on downloaded items", async () => {
+    const previousContext = mocks.usePodcast();
+    mocks.usePodcast.mockReturnValue({
+      ...previousContext,
+      downloadState: {},
+    });
+
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findAllByText("Science Hour")).toHaveLength(1);
+    expect(screen.queryByText("Offline")).not.toBeInTheDocument();
+  });
+
   it("does not refetch metadata when only download progress changes", async () => {
     const { rerender } = render(
       <MemoryRouter>

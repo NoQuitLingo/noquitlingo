@@ -9,7 +9,6 @@ import { useNavigate } from "react-router-dom";
 import {
   Trash2,
   Loader2,
-  CloudOff,
   AlertCircle,
   Music,
   RefreshCw,
@@ -1176,12 +1175,7 @@ export default function PodcastDownloadsView() {
                             <AlertCircle className="w-3 h-3" />
                             Failed
                           </span>
-                        ) : (
-                          <span className="flex items-center gap-1.5 text-status-success-fg bg-status-success-fg/5 px-2 py-0.5 rounded-md border border-status-success-fg/10">
-                            <CloudOff className="w-3 h-3" />
-                            Offline
-                          </span>
-                        )}
+                        ) : null}
 
                         <span
                           className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
