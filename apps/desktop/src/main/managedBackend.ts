@@ -133,7 +133,7 @@ export function createManagedBackendController({
     if (process.env.LUMORALINGO_DESKTOP_BACKEND_CMD) {
       return process.env.LUMORALINGO_DESKTOP_BACKEND_CMD;
     }
-    return "uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app --reload-exclude .git --reload-exclude __pycache__ --reload-exclude node_modules --timeout-keep-alive 120";
+    return "uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000";
   };
 
   const waitForBackendReady = async (retries = 30): Promise<boolean> => {
