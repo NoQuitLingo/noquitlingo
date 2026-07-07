@@ -1,5 +1,4 @@
 import pytest
-from sqlalchemy import select
 
 from app.models.orm import ContentSource, SourceItem
 from app.services.content.reading.local_book_cache_names import (

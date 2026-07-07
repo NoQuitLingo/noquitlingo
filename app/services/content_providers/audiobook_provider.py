@@ -19,14 +19,11 @@ Directory structure (supports two patterns):
 
 import re
 import json
-import os
 import struct
 import logging
 from pathlib import Path
 from typing import List, Optional, Any, Tuple, Dict
-import mutagen
 from fastapi.concurrency import run_in_threadpool
-from mutagen.mp4 import MP4, MP4StreamInfoError
 
 from app.models.content.content_schemas import (
     ContentBundle,
@@ -626,7 +623,7 @@ class M4BChapterParser:
         size, type_bytes = struct.unpack(">I4s", data)
         try:
             atom_type = type_bytes.decode("ascii", errors="ignore")
-        except:
+        except Exception:
             atom_type = "????"
         return size, atom_type, 8
 

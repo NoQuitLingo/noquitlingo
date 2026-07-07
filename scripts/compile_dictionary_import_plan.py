@@ -5,11 +5,7 @@ import json
 from pathlib import Path
 
 from lumoralingo_dictionary.compilers.import_plan import (
-    choose_resource_paths,
-    load_import_plan,
     run_import_plan,
-    select_plan_sources,
-    write_registry,
 )
 
 

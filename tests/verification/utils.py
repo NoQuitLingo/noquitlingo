@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 import os
 import asyncio
 from app.services.voice.voice_lab import get_voice_lab_service

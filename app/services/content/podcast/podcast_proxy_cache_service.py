@@ -21,10 +21,8 @@ public entry point for both old and new callers.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 from app.services.content.podcast.podcast_file_store import PodcastFileStore
-from app.services.content.core.resource_paths import content_paths
 
 logger = logging.getLogger(__name__)
 

@@ -47,11 +47,12 @@ async def run_benchmark(
     client_factory: Callable[[], httpx.AsyncClient] | None = None,
 ) -> dict[str, Any]:
     if client_factory is None:
-        client_factory = lambda: httpx.AsyncClient(
-            base_url=str(args.base_url).rstrip("/"),
-            timeout=args.timeout_seconds,
-            headers=_headers(args),
-        )
+        def client_factory() -> httpx.AsyncClient:
+            return httpx.AsyncClient(
+                base_url=str(args.base_url).rstrip("/"),
+                timeout=args.timeout_seconds,
+                headers=_headers(args),
+            )
 
     async with client_factory() as client:
         sources_payload = await _fetch_sources(client)

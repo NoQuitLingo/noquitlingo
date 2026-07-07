@@ -155,7 +155,7 @@ def mock_llm_response(page: Page):
             )
             if data.get("data"):
                 print(f"Data: {data.get('data')}")
-        except:
+        except Exception:
             pass
         route.fulfill(status=200, body='{"status":"ok"}')
 

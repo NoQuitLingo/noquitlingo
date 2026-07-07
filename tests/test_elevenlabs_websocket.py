@@ -48,7 +48,7 @@ def test_elevenlabs_live_stt_websocket_connection(has_elevenlabs_key):
             msg = ws.receive_json(mode="text")
             # If we get a message, it should follow the schema
             assert "type" in msg
-        except:
+        except Exception:
             # It's okay if we don't get a transcript for silence instantly
             pass
 
@@ -82,7 +82,7 @@ def test_elevenlabs_voice_agent_websocket_connection(has_elevenlabs_key):
             # Timeout fast if nothing comes
             ws.receive_json(mode="text")
             pass
-        except:
+        except Exception:
             pass
 
         # If we are here, connection is stable enough

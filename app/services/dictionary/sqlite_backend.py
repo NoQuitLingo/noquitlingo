@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import os
 
 from app.services.dictionary.resource_service import DICT_BASE_DIR
 from lumoralingo_dictionary.runtime.backends import (
-    DictionarySource,
     SQLiteDictionaryBackend as SharedSQLiteDictionaryBackend,
 )
 

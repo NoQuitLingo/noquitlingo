@@ -1,6 +1,6 @@
 import re
 from datetime import datetime, timedelta
-from typing import Any, Optional, cast
+from typing import Any, Optional
 from urllib.parse import quote
 
 from sqlalchemy import and_, func, or_, select

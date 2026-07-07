@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 """
 Voice Lab Integration Tests
 

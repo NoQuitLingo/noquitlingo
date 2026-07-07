@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 """Diagnose realtime caption provider event semantics with local audio.
 
 This script intentionally mirrors the mobile Live CC input format:

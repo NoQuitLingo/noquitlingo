@@ -11,7 +11,6 @@ from app.models.orm import ContentSource, SourceItem
 from app.services.content.reading.local_book_cache_names import (
     build_local_book_cache_filename,
     build_local_book_cache_path,
-    legacy_local_book_cache_filename,
     legacy_local_book_cache_path,
 )
 from app.services.content.reading.local_book_library import scan_local_book_library

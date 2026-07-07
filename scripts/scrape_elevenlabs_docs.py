@@ -1,4 +1,5 @@
 import asyncio
+import importlib.util
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -59,14 +60,14 @@ async def extract_links():
         await browser.close()
 
         # Filter for api-reference links only
-        api_links = [l for l in links if "/docs/api-reference/" in l["href"]]
+        api_links = [link for link in links if "/docs/api-reference/" in link["href"]]
         # Deduplicate by href
         seen = set()
         unique_links = []
-        for l in api_links:
-            if l["href"] not in seen:
-                seen.add(l["href"])
-                unique_links.append(l)
+        for link in api_links:
+            if link["href"] not in seen:
+                seen.add(link["href"])
+                unique_links.append(link)
 
         print(f"Found {len(unique_links)} unique API reference links.")
         return unique_links
@@ -133,8 +134,9 @@ if __name__ == "__main__":
 
     # Verify dependencies are installed
     try:
-        import playwright
         import httpx
+        if importlib.util.find_spec("playwright") is None:
+            raise ImportError
     except ImportError:
         print("Please install requirements: uv sync --dev")
         sys.exit(1)

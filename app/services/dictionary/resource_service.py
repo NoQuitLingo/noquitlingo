@@ -83,7 +83,7 @@ class DictionaryResourceService:
                 except Exception:
                     pass
 
-            mdx = MDX(mdx_path)
+            MDX(mdx_path)
             base = os.path.splitext(mdx_path)[0]
             mdd_path = base + ".mdd"
             mdd = MDD(mdd_path) if os.path.exists(mdd_path) else None

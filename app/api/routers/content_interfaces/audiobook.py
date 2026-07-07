@@ -6,7 +6,7 @@ Endpoints for browsing and streaming audiobooks with subtitle sync.
 from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends
 from fastapi.responses import FileResponse
 from fastapi.concurrency import run_in_threadpool
-from typing import List, Optional
+from typing import Optional
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession

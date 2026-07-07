@@ -21,7 +21,7 @@ for word in words:
     if html:
         try:
             content = html.decode("utf-8")
-        except:
+        except Exception:
             content = html.decode("gbk", errors="replace")
 
         with open(f"tests/fixtures/collins_{word}.html", "w", encoding="utf-8") as f:

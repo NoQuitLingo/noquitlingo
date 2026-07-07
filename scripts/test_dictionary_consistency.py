@@ -14,7 +14,7 @@ import time
 from pathlib import Path
 
 try:
-    from readmdict import MDX, MDD
+    from readmdict import MDX
 except ImportError:
     print("Error: readmdict not installed. Run: uv sync --extra dictionary")
     exit(1)

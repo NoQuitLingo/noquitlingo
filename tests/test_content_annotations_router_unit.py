@@ -5,7 +5,6 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
 from app.api.routers.content_interfaces import content_annotations as router
-from app.core.db import get_db
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 
 

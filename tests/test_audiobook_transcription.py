@@ -1,5 +1,4 @@
 import pytest
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.services.transcription import TranscriptionResult, TranscriptionSegment

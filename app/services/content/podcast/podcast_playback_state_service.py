@@ -233,7 +233,7 @@ class PodcastPlaybackStateService:
                 ),
             )
             .where(
-                PodcastEpisodeProgress.is_finished == False,
+                PodcastEpisodeProgress.is_finished.is_(False),
                 PodcastEpisodeProgress.position_seconds > 1,
                 or_(
                     effective_duration <= 0,

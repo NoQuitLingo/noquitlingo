@@ -12,6 +12,7 @@ Supports two model types:
 from __future__ import annotations
 
 import logging
+import importlib.util
 import re
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
@@ -27,7 +28,7 @@ from .utils import (
 )
 
 if TYPE_CHECKING:
-    from funasr import AutoModel
+    pass
 
 logger = logging.getLogger(__name__)
 
@@ -228,8 +229,10 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
     def is_available(self) -> bool:
         """Check if SenseVoice is available."""
         try:
-            import funasr
             import torch
+
+            if importlib.util.find_spec("funasr") is None:
+                return False
 
             # Check CUDA availability if using GPU
             if self.device == "cuda" and not torch.cuda.is_available():
