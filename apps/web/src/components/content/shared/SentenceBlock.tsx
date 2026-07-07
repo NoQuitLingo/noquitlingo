@@ -5,6 +5,12 @@ interface RenderCollocation extends Collocation {
   isStudiedPhrase: boolean;
 }
 
+interface RenderStudyPhrase {
+  normalized: string;
+  start_word_idx: number;
+  end_word_idx: number;
+}
+
 const WORD_TOKEN_PATTERN = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
 const WORD_TOKEN_REGEX = new RegExp(`^${WORD_TOKEN_PATTERN}$`, "u");
 const TOKEN_SPLIT_REGEX = new RegExp(`${WORD_TOKEN_PATTERN}|\\s+|[^\\s]`, "gu");
@@ -172,7 +178,6 @@ export const SentenceBlock = memo(function SentenceBlock({
       for (const studied of studiedPhraseMeta) {
         if (studied.normalized === normalized) return true;
         if (areTokenArraysEqual(studied.tokens, tokens)) return true;
-        if (isContiguousSubsequence(tokens, studied.tokens)) return true;
         if (isContiguousSubsequence(studied.tokens, tokens)) return true;
       }
 
@@ -188,19 +193,104 @@ export const SentenceBlock = memo(function SentenceBlock({
   );
 
   // 构建词汇索引映射
-  const { wordIndexMap } = useMemo(() => {
+  const { wordIndexMap, normalizedWords } = useMemo(() => {
     let wordCount = 0;
     const wordIndexMap: Record<number, number> = {};
+    const normalizedWords: string[] = [];
 
     tokens.forEach((token, tokenIdx) => {
       if (isWordToken(token)) {
         wordIndexMap[wordCount] = tokenIdx;
+        normalizedWords.push(normalizeWordToken(token));
         wordCount += 1;
       }
     });
 
-    return { wordIndexMap };
+    return { wordIndexMap, normalizedWords };
   }, [tokens]);
+
+  // Match exact looked-up phrases independently from detected collocations.
+  const studiedPhraseMatches = useMemo(() => {
+    if (!showHighlights || !studiedPhraseMeta.length || !normalizedWords.length) {
+      return [];
+    }
+
+    const candidates: RenderStudyPhrase[] = [];
+    studiedPhraseMeta.forEach((studied) => {
+      if (
+        !studied.normalized ||
+        normalizedKnownSet.has(studied.normalized) ||
+        studied.tokens.length < 2 ||
+        studied.tokens.length > normalizedWords.length
+      ) {
+        return;
+      }
+
+      for (
+        let start = 0;
+        start <= normalizedWords.length - studied.tokens.length;
+        start++
+      ) {
+        let matched = true;
+        for (let offset = 0; offset < studied.tokens.length; offset++) {
+          if (normalizedWords[start + offset] !== studied.tokens[offset]) {
+            matched = false;
+            break;
+          }
+        }
+
+        if (matched) {
+          candidates.push({
+            normalized: studied.normalized,
+            start_word_idx: start,
+            end_word_idx: start + studied.tokens.length - 1,
+          });
+        }
+      }
+    });
+
+    candidates.sort((a, b) => {
+      const aLen = a.end_word_idx - a.start_word_idx;
+      const bLen = b.end_word_idx - b.start_word_idx;
+      if (aLen !== bLen) return bLen - aLen;
+      return a.start_word_idx - b.start_word_idx;
+    });
+
+    const usedIndices = new Set<number>();
+    const result: RenderStudyPhrase[] = [];
+    candidates.forEach((candidate) => {
+      for (
+        let idx = candidate.start_word_idx;
+        idx <= candidate.end_word_idx;
+        idx++
+      ) {
+        if (usedIndices.has(idx)) {
+          return;
+        }
+      }
+
+      result.push(candidate);
+      for (
+        let idx = candidate.start_word_idx;
+        idx <= candidate.end_word_idx;
+        idx++
+      ) {
+        usedIndices.add(idx);
+      }
+    });
+
+    return result;
+  }, [normalizedKnownSet, normalizedWords, showHighlights, studiedPhraseMeta]);
+
+  const wordToStudyPhrase = useMemo(() => {
+    const map: Record<number, RenderStudyPhrase> = {};
+    studiedPhraseMatches.forEach((phrase) => {
+      for (let i = phrase.start_word_idx; i <= phrase.end_word_idx; i++) {
+        map[i] = phrase;
+      }
+    });
+    return map;
+  }, [studiedPhraseMatches]);
 
   // 过滤重叠的搭配词组
   const filteredCollocations = useMemo(() => {
@@ -284,6 +374,59 @@ export const SentenceBlock = memo(function SentenceBlock({
 
       // 检查搭配词组
       const collocInfo = wordToCollocation[wordIdx];
+      const studyPhraseInfo = wordToStudyPhrase[wordIdx];
+      const shouldExpandStudiedPhraseToCollocation =
+        !!collocInfo &&
+        collocInfo.isStudiedPhrase &&
+        !!studyPhraseInfo &&
+        wordIdx === collocInfo.start_word_idx &&
+        wordIdx === studyPhraseInfo.start_word_idx &&
+        collocInfo.end_word_idx >= studyPhraseInfo.end_word_idx;
+
+      if (
+        studyPhraseInfo &&
+        wordIdx === studyPhraseInfo.start_word_idx &&
+        !shouldExpandStudiedPhraseToCollocation
+      ) {
+        const phraseTokens: string[] = [];
+        let endTokenIdx = i;
+
+        for (
+          let wIdx = studyPhraseInfo.start_word_idx;
+          wIdx <= studyPhraseInfo.end_word_idx;
+          wIdx++
+        ) {
+          const tokenIdx = wordIndexMap[wIdx];
+          phraseTokens.push(tokens[tokenIdx]);
+          if (wIdx < studyPhraseInfo.end_word_idx && tokenIdx + 1 < tokens.length) {
+            phraseTokens.push(tokens[tokenIdx + 1]);
+          }
+          endTokenIdx = tokenIdx + 1;
+        }
+
+        const phraseText = studyPhraseInfo.normalized;
+        result.push(
+          <span
+            key={`study-phrase-${studyPhraseInfo.start_word_idx}`}
+            data-word={phraseText}
+            data-sentence={sentenceText}
+            data-study-phrase="true"
+            className={`${interactiveWords ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm px-1 py-0.5 rounded text-text-primary`.trim()}
+            title={
+              !interactiveWords
+                ? undefined
+                : "You looked this phrase up during study"
+            }
+          >
+            {phraseTokens.join("")}
+          </span>,
+        );
+
+        wordIdx = studyPhraseInfo.end_word_idx + 1;
+        i = endTokenIdx;
+        continue;
+      }
+
       const collocationTextRaw = (collocInfo?.text || "").toLowerCase().trim();
       const collocationLookupKey = collocationTextRaw.replace(/\s+/g, " ");
       const isKnownCollocation =
@@ -435,6 +578,7 @@ export const SentenceBlock = memo(function SentenceBlock({
   }, [
     tokens,
     wordToCollocation,
+    wordToStudyPhrase,
     wordIndexMap,
     showHighlights,
     highlightSet,

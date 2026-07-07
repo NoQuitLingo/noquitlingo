@@ -69,6 +69,68 @@ describe("SentenceBlock collocation precedence", () => {
     expect(html).not.toContain("study-highlight");
   });
 
+  it("highlights exact studied phrases without requiring detected collocations", () => {
+    const html = renderToString(
+      <SentenceBlock
+        text="You're going to be on the road."
+        showHighlights={true}
+        studyPhraseSet={new Set(["going to"])}
+        collocations={[]}
+      />,
+    );
+
+    expect(html).toContain('data-study-phrase="true"');
+    expect(html).toContain('data-word="going to"');
+    expect(html).toContain(">going to<");
+    expect(html).toContain("study-highlight");
+  });
+
+  it("does not mark a detected shorter phrase studied because a longer history phrase contains it", () => {
+    const html = renderToString(
+      <SentenceBlock
+        text="You're going to be in a smelly tour bus."
+        showHighlights={true}
+        studyPhraseSet={new Set(["going to present"])}
+        collocations={[
+          {
+            text: "going to",
+            key_word: "going",
+            start_word_idx: 1,
+            end_word_idx: 2,
+          },
+        ]}
+      />,
+    );
+
+    expect(html).toContain('data-collocation="true"');
+    expect(html).toContain('data-word="going to"');
+    expect(html).not.toContain('data-study-phrase="true"');
+    expect(html).not.toContain("study-highlight");
+  });
+
+  it("can expand a studied shorter phrase to a larger detected collocation", () => {
+    const html = renderToString(
+      <SentenceBlock
+        text="You should lean into accumulating more evidence."
+        showHighlights={true}
+        studyPhraseSet={new Set(["lean into"])}
+        collocations={[
+          {
+            text: "lean into accumulating",
+            key_word: "lean",
+            start_word_idx: 2,
+            end_word_idx: 4,
+          },
+        ]}
+      />,
+    );
+
+    expect(html).toContain('data-collocation="true"');
+    expect(html).toContain('data-word="lean into accumulating"');
+    expect(html).toContain(">lean into accumulating<");
+    expect(html).toContain("study-highlight");
+  });
+
   it("does not merge words across an em dash", () => {
     const html = renderToString(
       <SentenceBlock
