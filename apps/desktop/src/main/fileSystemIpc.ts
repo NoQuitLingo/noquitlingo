@@ -25,6 +25,7 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { IPC_CHANNELS, type SaveFileToPathResult } from "../shared/ipc";
+import { createDesktopLocalMediaUrl } from "./localMediaProtocol";
 import {
   resolveUniqueFilePath,
   sanitizeCancelPodcastEpisodeDownloadToPathRequest,
@@ -500,6 +501,25 @@ export function registerFileSystemIpcHandlers({
     } catch (error) {
       logDesktop(
         `Failed to read binary file: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return null;
+    }
+  });
+
+  ipcMain.handle(IPC_CHANNELS.createLocalMediaUrl, async (_event, rawFilePath) => {
+    assertTrustedIpcSender(_event, IPC_CHANNELS.createLocalMediaUrl);
+    if (typeof rawFilePath !== "string") {
+      return null;
+    }
+
+    try {
+      return await createDesktopLocalMediaUrl(
+        rawFilePath,
+        isDesktopPathAllowed,
+      );
+    } catch (error) {
+      logDesktop(
+        `Failed to create local media URL: ${error instanceof Error ? error.message : String(error)}`,
       );
       return null;
     }

@@ -251,6 +251,7 @@ export type DesktopApi = {
   readBinaryFile?: (
     filePath: string,
   ) => Promise<DesktopBinaryFilePayload | null>;
+  createLocalMediaUrl?: (filePath: string) => Promise<string | null>;
   writeTextFile?: (request: {
     filePath: string;
     content: string;
@@ -570,6 +571,16 @@ export async function readDesktopBinaryFile(
     return null;
   }
   return desktopApi.readBinaryFile(filePath);
+}
+
+export async function createDesktopLocalMediaUrl(
+  filePath: string,
+): Promise<string | null> {
+  const desktopApi = getDesktopApi();
+  if (!desktopApi?.createLocalMediaUrl) {
+    return null;
+  }
+  return desktopApi.createLocalMediaUrl(filePath);
 }
 
 export async function writeDesktopTextFile(

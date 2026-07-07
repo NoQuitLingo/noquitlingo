@@ -28,6 +28,7 @@ export const IPC_CHANNELS = {
   getSystemPath: "desktop:get-system-path",
   readTextFile: "desktop:read-text-file",
   readBinaryFile: "desktop:read-binary-file",
+  createLocalMediaUrl: "desktop:create-local-media-url",
   writeTextFile: "desktop:write-text-file",
   deletePath: "desktop:delete-path",
   pathExists: "desktop:path-exists",
@@ -320,6 +321,7 @@ export type LumoraDesktopApi = {
   getSystemPath: (name: NativePathName) => Promise<string | null>;
   readTextFile: (filePath: string) => Promise<string | null>;
   readBinaryFile: (filePath: string) => Promise<ReadBinaryFilePayload | null>;
+  createLocalMediaUrl: (filePath: string) => Promise<string | null>;
   writeTextFile: (request: WriteTextFileRequest) => Promise<boolean>;
   deletePath: (filePath: string) => Promise<boolean>;
   pathExists: (filePath: string) => Promise<boolean>;

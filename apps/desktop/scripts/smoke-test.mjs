@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -37,6 +37,9 @@ async function runDesktopSmoke() {
   let electronApp;
 
   try {
+    const localMediaPath = join(userDataDir, "smoke-local-audio.mp3");
+    writeFileSync(localMediaPath, Buffer.from("ID3lumoralingo-smoke-audio"));
+
     electronApp = await electron.launch({
       args: [
         "--no-sandbox",
@@ -77,6 +80,32 @@ async function runDesktopSmoke() {
     assert(runtimeInfo, "runtime info should be exposed through preload");
     assert.equal(runtimeInfo.appUrl, TARGET_URL);
     assert.equal(runtimeInfo.backendMode, "off");
+
+    const localMediaResult = await window.evaluate(async (mediaPath) => {
+      const mediaUrl = await window.lumoraDesktop?.createLocalMediaUrl?.(
+        mediaPath,
+      );
+      if (!mediaUrl) {
+        return { ok: false, reason: "no-url" };
+      }
+
+      const response = await fetch(mediaUrl, {
+        headers: { Range: "bytes=0-2" },
+      });
+      return {
+        ok: response.ok,
+        mediaUrl,
+        status: response.status,
+        contentRange: response.headers.get("content-range"),
+        body: await response.text(),
+      };
+    }, localMediaPath);
+
+    assert.equal(localMediaResult.ok, true);
+    assert.match(localMediaResult.mediaUrl, /^lumoralingo-media:\/\/local-audio\//);
+    assert.equal(localMediaResult.status, 206);
+    assert.match(localMediaResult.contentRange || "", /^bytes 0-2\//);
+    assert.equal(localMediaResult.body, "ID3");
   } finally {
     if (electronApp) {
       await electronApp.close();

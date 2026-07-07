@@ -238,6 +238,13 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     }
     return result as ReadBinaryFilePayload;
   },
+  createLocalMediaUrl: async (filePath: string) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.createLocalMediaUrl,
+      filePath,
+    );
+    return typeof result === "string" ? result : null;
+  },
   writeTextFile: async (request: WriteTextFileRequest) => {
     const result = await ipcRenderer.invoke(
       IPC_CHANNELS.writeTextFile,

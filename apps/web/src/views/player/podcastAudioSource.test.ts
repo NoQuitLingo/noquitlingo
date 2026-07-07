@@ -6,6 +6,7 @@ import {
 } from "./podcastAudioSource";
 import { getCachedAudioUrl } from "../../utils/offline";
 import {
+  createDesktopLocalMediaUrl,
   isDesktopRuntime,
   readDesktopBinaryFile,
 } from "../../utils/desktopBridge";
@@ -31,6 +32,7 @@ vi.mock("../../utils/offline", () => ({
 }));
 
 vi.mock("../../utils/desktopBridge", () => ({
+  createDesktopLocalMediaUrl: vi.fn(),
   isDesktopRuntime: vi.fn(() => false),
   readDesktopBinaryFile: vi.fn(),
 }));
@@ -47,6 +49,7 @@ describe("resolvePodcastAudioUrl", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(getCachedAudioUrl).mockReset();
+    vi.mocked(createDesktopLocalMediaUrl).mockResolvedValue(null);
     vi.mocked(isDesktopRuntime).mockReturnValue(false);
     vi.mocked(readDesktopBinaryFile).mockResolvedValue(null);
     vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
@@ -75,6 +78,32 @@ describe("resolvePodcastAudioUrl", () => {
 
     expect(resolved.source).toBe("desktop-file");
     expect(resolved.audioUrl.startsWith("blob:")).toBe(true);
+    expect(getCachedAudioUrl).not.toHaveBeenCalled();
+  });
+
+  it("uses desktop local media stream URL before reading the file into a blob", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(resolveDesktopExportedAudioPathForPlayback).mockResolvedValue(
+      "C:/Downloads/podcasts/101_large.mp3",
+    );
+    vi.mocked(createDesktopLocalMediaUrl).mockResolvedValue(
+      "lumoralingo-media://local-audio/token/101_large.mp3",
+    );
+
+    const resolved = await resolvePodcastAudioSource(
+      101,
+      "https://cdn/ep1.mp3",
+    );
+
+    expect(resolved).toEqual({
+      audioUrl: "lumoralingo-media://local-audio/token/101_large.mp3",
+      source: "desktop-file",
+      reason: "desktop-local-stream",
+    });
+    expect(createDesktopLocalMediaUrl).toHaveBeenCalledWith(
+      "C:/Downloads/podcasts/101_large.mp3",
+    );
+    expect(readDesktopBinaryFile).not.toHaveBeenCalled();
     expect(getCachedAudioUrl).not.toHaveBeenCalled();
   });
 

@@ -71,6 +71,10 @@ import {
   createDesktopProfileStore,
   type DesktopProfileStore,
 } from "./desktopProfileStore";
+import {
+  registerLocalMediaProtocolHandler,
+  registerLocalMediaProtocolScheme,
+} from "./localMediaProtocol";
 
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
@@ -97,6 +101,7 @@ if (parseBool(process.env.LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION)) {
   app.disableHardwareAcceleration();
   app.commandLine.appendSwitch("disable-gpu");
 }
+registerLocalMediaProtocolScheme();
 
 const desktopAutoUpdater = createDesktopAutoUpdater({
   isPackaged: app.isPackaged,
@@ -1469,6 +1474,10 @@ app.on("second-instance", (_event, argv) => {
 });
 
 app.whenReady().then(async () => {
+  registerLocalMediaProtocolHandler({
+    isDesktopPathAllowed,
+    logDesktop,
+  });
   registerProtocolClient(app, DESKTOP_PROTOCOL);
   applyAutoLaunchSetting();
   desktopTaskStore.restore();

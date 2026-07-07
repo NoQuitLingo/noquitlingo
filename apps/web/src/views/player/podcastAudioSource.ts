@@ -1,5 +1,6 @@
 import { getCachedAudioUrl } from "../../utils/offline";
 import {
+  createDesktopLocalMediaUrl,
   isDesktopRuntime,
   readDesktopBinaryFile,
 } from "../../utils/desktopBridge";
@@ -196,6 +197,15 @@ export async function resolvePodcastAudioSource(
       const localPath =
         await resolveDesktopExportedAudioPathForPlayback(episodeId);
       if (localPath) {
+        const streamUrl = await createDesktopLocalMediaUrl(localPath);
+        if (streamUrl) {
+          return {
+            audioUrl: streamUrl,
+            source: "desktop-file",
+            reason: "desktop-local-stream",
+          };
+        }
+
         const payload = await readDesktopBinaryFile(localPath);
         const mimeType = resolveDesktopAudioMimeType(
           payload?.fileName || localPath,
