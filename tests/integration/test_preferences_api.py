@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import uuid
+
+import pytest
+
+from app.api.routers.core import auth as auth_router
+
+
+pytestmark = pytest.mark.integration
+
+
+async def _auth_headers(db_only_client, monkeypatch) -> dict[str, str]:
+    monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
+    email = f"preferences-{uuid.uuid4().hex}@example.com"
+    password = "abc12345"
+    register_response = await db_only_client.post(
+        "/api/auth/register",
+        json={"email": email, "password": password, "username": "preferences_user"},
+    )
+    assert register_response.status_code == 201
+
+    login_response = await db_only_client.post(
+        "/api/auth/login",
+        json={"email": email, "password": password},
+    )
+    assert login_response.status_code == 200
+    return {"Authorization": f"Bearer {login_response.json()['access_token']}"}
+
+
+@pytest.mark.asyncio
+async def test_preferences_defaults(db_only_client, monkeypatch):
+    headers = await _auth_headers(db_only_client, monkeypatch)
+
+    response = await db_only_client.get("/api/settings/preferences", headers=headers)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["schema_version"] == 1
+    assert data["revision"] == 0
+    assert data["preferences"]["autoPronounce"] is True
+    assert data["preferences"]["collocationDisplayLevel"] == "core"
+    assert "backendBaseUrl" not in data["preferences"]
+
+
+@pytest.mark.asyncio
+async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
+    headers = await _auth_headers(db_only_client, monkeypatch)
+
+    response = await db_only_client.patch(
+        "/api/settings/preferences",
+        json={
+            "base_revision": 0,
+            "changes": {"podcastSpeed": 1.25, "collocationDisplayLevel": "full"},
+        },
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["revision"] == 1
+    assert data["preferences"]["podcastSpeed"] == 1.25
+    assert data["preferences"]["collocationDisplayLevel"] == "full"
+    assert data["field_updated_at"]["podcastSpeed"]
+
+
+@pytest.mark.asyncio
+async def test_preferences_reject_unknown_and_local_only_keys(
+    db_only_client, monkeypatch
+):
+    headers = await _auth_headers(db_only_client, monkeypatch)
+
+    for key in (
+        "unknownPreference",
+        "backendBaseUrl",
+        "podcastProxyPlaybackEnabled",
+        "lastReviewMode",
+    ):
+        response = await db_only_client.patch(
+            "/api/settings/preferences",
+            json={"changes": {key: "bad"}},
+            headers=headers,
+        )
+        assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_preferences_reject_invalid_value(db_only_client, monkeypatch):
+    headers = await _auth_headers(db_only_client, monkeypatch)
+
+    response = await db_only_client.patch(
+        "/api/settings/preferences",
+        json={"changes": {"collocationDisplayLevel": "expert"}},
+        headers=headers,
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_preferences_stale_base_revision_is_advisory(
+    db_only_client, monkeypatch
+):
+    headers = await _auth_headers(db_only_client, monkeypatch)
+
+    first = await db_only_client.patch(
+        "/api/settings/preferences",
+        json={"base_revision": 0, "changes": {"autoPronounce": False}},
+        headers=headers,
+    )
+    assert first.status_code == 200
+
+    second = await db_only_client.patch(
+        "/api/settings/preferences",
+        json={"base_revision": 0, "changes": {"autoAddLookupToReview": False}},
+        headers=headers,
+    )
+
+    assert second.status_code == 200
+    data = second.json()
+    assert data["revision"] == 2
+    assert data["preferences"]["autoPronounce"] is False
+    assert data["preferences"]["autoAddLookupToReview"] is False

@@ -10,6 +10,8 @@ import {
   beginLoginAccountAttempt as beginSharedLoginAccountAttempt,
   createAccountAwareTokenStorage,
   getActiveAccountBackendOrigin,
+  buildSyncedPreferencesStorageKey,
+  extractSyncableSettings,
   migrateLegacySingleAccount,
   normalizeBackendOrigin,
   readAccountRegistry,
@@ -20,7 +22,7 @@ import {
   type AccountRegistry,
   type LoginAccountAttempt,
 } from "@lumoralingo/shared";
-import { authService } from "@lumoralingo/api";
+import { authService, preferencesApi } from "@lumoralingo/api";
 import {
   setStorageAdapter,
   useSettingsStore,
@@ -35,6 +37,7 @@ import {
   invalidateAuthenticatedSseHeader,
   warmAuthenticatedSseHeader,
 } from "./sseAuthCache";
+import { setSyncedDictionaryPreferenceWriter } from "./dictionarySourcePreferences";
 
 type BackendOverrideSettingsLike = {
   backendOverrideEnabled?: boolean;
@@ -44,6 +47,7 @@ type BackendOverrideSettingsLike = {
 let platformAdaptersInitialized = false;
 let settingsStoreUnsubscribe: (() => void) | null = null;
 let backendSettingsKey = "";
+let applyingSyncedPreferences = false;
 
 const SETTINGS_STORAGE_KEY = "lumoralingo-settings";
 
@@ -53,6 +57,133 @@ const asyncStorageAdapter = {
     AsyncStorage.setItem(key, value),
   removeItem: async (key: string) => AsyncStorage.removeItem(key),
 };
+
+type MobileAccountScope = {
+  id: string;
+  backendBaseUrl: string;
+};
+
+function getActiveMobileAccount(registry: AccountRegistry): MobileAccountScope | null {
+  const active = registry.accounts.find(
+    (account) => account.id === registry.activeAccountId,
+  );
+  if (!active) {
+    return null;
+  }
+  return { id: active.id, backendBaseUrl: active.backendBaseUrl };
+}
+
+export function applySyncedPreferencesToSettingsStore(
+  preferences: Record<string, unknown> | null | undefined,
+) {
+  if (!preferences) {
+    return;
+  }
+  const syncable = extractSyncableSettings(preferences);
+  if (Object.keys(syncable).length === 0) {
+    return;
+  }
+  applyingSyncedPreferences = true;
+  try {
+    useSettingsStore.setState(syncable);
+  } finally {
+    applyingSyncedPreferences = false;
+  }
+}
+
+function getSyncableSettingsChanges(
+  state: Record<string, unknown>,
+  previousState: Record<string, unknown>,
+) {
+  const current = extractSyncableSettings(state);
+  const previous = extractSyncableSettings(previousState);
+  const changes: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(current)) {
+    if (JSON.stringify(value) !== JSON.stringify(previous[key])) {
+      changes[key] = value;
+    }
+  }
+  return changes;
+}
+
+async function writeMobileSyncedPreferencesPatch(changes: Record<string, unknown>) {
+  const syncableChanges = extractSyncableSettings(changes);
+  if (Object.keys(syncableChanges).length === 0) {
+    return;
+  }
+
+  const registry = await readMobileAccountRegistry();
+  const active = getActiveMobileAccount(registry);
+  if (!active) {
+    return;
+  }
+
+  const pendingKey = buildSyncedPreferencesStorageKey({
+    backendOrigin: active.backendBaseUrl,
+    userId: active.id,
+    pending: true,
+  });
+  const cacheKey = buildSyncedPreferencesStorageKey({
+    backendOrigin: active.backendBaseUrl,
+    userId: active.id,
+  });
+  const pendingRaw = await AsyncStorage.getItem(pendingKey);
+  const pending = pendingRaw ? (JSON.parse(pendingRaw) as Record<string, unknown>) : {};
+  const nextPending = { ...pending, ...syncableChanges };
+  await AsyncStorage.setItem(pendingKey, JSON.stringify(nextPending));
+
+  try {
+    const snapshot = await preferencesApi.patchPreferences({ changes: nextPending });
+    await AsyncStorage.removeItem(pendingKey);
+    await AsyncStorage.setItem(cacheKey, JSON.stringify(snapshot));
+    applySyncedPreferencesToSettingsStore(snapshot.preferences);
+  } catch (error) {
+    console.warn("[Platform] Failed to sync account preferences", error);
+  }
+}
+
+async function flushCachedMobilePreferences(active: MobileAccountScope) {
+  const cacheKey = buildSyncedPreferencesStorageKey({
+    backendOrigin: active.backendBaseUrl,
+    userId: active.id,
+  });
+  const cached = await AsyncStorage.getItem(cacheKey);
+  if (!cached) {
+    return;
+  }
+  try {
+    const snapshot = JSON.parse(cached) as { preferences?: Record<string, unknown> };
+    applySyncedPreferencesToSettingsStore(snapshot.preferences);
+  } catch {
+    await AsyncStorage.removeItem(cacheKey);
+  }
+}
+
+export async function syncMobilePreferencesOnce() {
+  const registry = await readMobileAccountRegistry();
+  const active = getActiveMobileAccount(registry);
+  if (!active) {
+    setSyncedDictionaryPreferenceWriter(null);
+    return;
+  }
+
+  setSyncedDictionaryPreferenceWriter((sourceIds) =>
+    writeMobileSyncedPreferencesPatch({ enabledDictionarySourceIds: sourceIds }),
+  );
+  await flushCachedMobilePreferences(active);
+
+  const cacheKey = buildSyncedPreferencesStorageKey({
+    backendOrigin: active.backendBaseUrl,
+    userId: active.id,
+  });
+  try {
+    const snapshot = await preferencesApi.getPreferences();
+    await AsyncStorage.setItem(cacheKey, JSON.stringify(snapshot));
+    applySyncedPreferencesToSettingsStore(snapshot.preferences);
+  } catch (error) {
+    console.warn("[Platform] Failed to sync account preferences", error);
+  }
+}
 
 function normalizeApiBaseUrl(input: string): string {
   const trimmed = input.trim();
@@ -173,6 +304,7 @@ export async function initializeAuthRuntimeFromStorage(): Promise<string> {
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   const resolvedApiBaseUrl = await syncApiBaseUrlFromRuntime();
+  await syncMobilePreferencesOnce();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
     console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
   });
@@ -191,6 +323,7 @@ export async function activateMobileAccountById(
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
+  await syncMobilePreferencesOnce();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
     console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
   });
@@ -205,6 +338,7 @@ export async function removeMobileAccountById(
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
+  await syncMobilePreferencesOnce();
   await refreshActiveNativePodcastSyncScopeId().catch((error) => {
     console.warn("[Platform] Failed to refresh native podcast sync scope:", error);
   });
@@ -274,11 +408,13 @@ export function initializePlatformAdapters() {
   console.log("[Platform] Adapters initialized for React Native");
 
   // 3. Resolve API base URL from account-aware runtime state.
-  void syncApiBaseUrlFromRuntime().then(() => refreshActiveNativePodcastSyncScopeId());
+  void syncApiBaseUrlFromRuntime()
+    .then(() => syncMobilePreferencesOnce())
+    .then(() => refreshActiveNativePodcastSyncScopeId());
 
   settingsStoreUnsubscribe?.();
   backendSettingsKey = getBackendSettingsKey(useSettingsStore.getState());
-  settingsStoreUnsubscribe = useSettingsStore.subscribe((state) => {
+  settingsStoreUnsubscribe = useSettingsStore.subscribe((state, previousState) => {
     backendSettingsKey = shouldSyncApiBaseUrlForSettingsChange({
       previousBackendSettingsKey: backendSettingsKey,
       settings: state,
@@ -286,6 +422,16 @@ export function initializePlatformAdapters() {
         void syncApiBaseUrlFromRuntime(nextSettings);
       },
     });
+    if (applyingSyncedPreferences) {
+      return;
+    }
+    const syncableChanges = getSyncableSettingsChanges(
+      state as unknown as Record<string, unknown>,
+      previousState as unknown as Record<string, unknown>,
+    );
+    if (Object.keys(syncableChanges).length > 0) {
+      void writeMobileSyncedPreferencesPatch(syncableChanges);
+    }
   });
 }
 

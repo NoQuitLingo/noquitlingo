@@ -8,6 +8,10 @@ import {
   useRef,
 } from "react";
 import type { ReactNode } from "react";
+import {
+  SYNCED_PREFERENCE_KEYS,
+  useSyncedPreferences,
+} from "@lumoralingo/shared";
 import { ToastProvider } from "../components/ui/Toast";
 import {
   isDesktopRuntime,
@@ -17,6 +21,7 @@ import {
 } from "../utils/desktopBridge";
 import { getActiveWordbookWords } from "../api/userSettings";
 import { initializeAuthBaseUrlFromSettings } from "../api/auth";
+import { getActiveAccountProfile } from "../auth/accountProfiles";
 
 export interface GlobalSettings {
   autoPronounce: boolean;
@@ -80,8 +85,40 @@ export const DEFAULT_SETTINGS = {
   desktopContentDownloadDir: "",
 };
 
+const syncedPreferenceKeySet = new Set<string>(SYNCED_PREFERENCE_KEYS);
+const globalSettingKeySet = new Set<string>(Object.keys(DEFAULT_SETTINGS));
+
+function toDesktopSettingsSnapshot(settings: GlobalSettings) {
+  return {
+    backendOverrideEnabled: settings.backendOverrideEnabled,
+    backendBaseUrl: settings.backendBaseUrl,
+    desktopRuntimeMode: settings.desktopRuntimeMode,
+    cloudSyncEnabled: settings.cloudSyncEnabled,
+    localMergeRequired: settings.localMergeRequired,
+    realtimeCaptionWsUrl: settings.realtimeCaptionWsUrl,
+    transcriptionRemoteUrl: settings.transcriptionRemoteUrl,
+    desktopContentDownloadDir: settings.desktopContentDownloadDir,
+  };
+}
+
+const webSyncedPreferencesStorage = {
+  getItem: (key: string) => localStorage.getItem(key),
+  setItem: (key: string, value: string) => localStorage.setItem(key, value),
+  removeItem: (key: string) => localStorage.removeItem(key),
+};
+
 export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   const desktopRuntime = isDesktopRuntime();
+  const activeAccount = getActiveAccountProfile();
+  const syncedPreferences = useSyncedPreferences({
+    account: activeAccount
+      ? {
+          backendOrigin: activeAccount.backendBaseUrl,
+          userId: activeAccount.id,
+        }
+      : null,
+    storage: webSyncedPreferencesStorage,
+  });
   const desktopSnapshotSaveTimerRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
@@ -177,6 +214,32 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   }, [desktopRuntime]);
 
   useEffect(() => {
+    if (!syncedPreferences.data.hydrated) {
+      return;
+    }
+    const incoming = syncedPreferences.data.preferences;
+    if (Object.keys(incoming).length === 0) {
+      return;
+    }
+
+    setSettings((prev) => {
+      const next = { ...prev };
+      let changed = false;
+      for (const [key, value] of Object.entries(incoming)) {
+        if (!globalSettingKeySet.has(key)) {
+          continue;
+        }
+        const settingKey = key as keyof GlobalSettings;
+        if (next[settingKey] !== value) {
+          (next as Record<string, unknown>)[key] = value;
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [syncedPreferences.data.hydrated, syncedPreferences.data.preferences]);
+
+  useEffect(() => {
     let cancelled = false;
 
     const sameWords = (a: string[], b: string[]) => {
@@ -230,9 +293,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
 
     desktopSnapshotSaveTimerRef.current = setTimeout(() => {
       desktopSnapshotSaveTimerRef.current = null;
-      void saveDesktopSettingsSnapshot(
-        settings as unknown as Record<string, unknown>,
-      );
+      void saveDesktopSettingsSnapshot(toDesktopSettingsSnapshot(settings));
     }, 500);
 
     return () => {
@@ -258,6 +319,9 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       ...prev,
       [key]: value,
     }));
+    if (syncedPreferenceKeySet.has(String(key))) {
+      void syncedPreferences.actions.updatePreference(key as never, value);
+    }
   };
 
   const value = useMemo(

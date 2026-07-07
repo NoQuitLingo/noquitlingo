@@ -16,6 +16,7 @@ export * from "./utils/visualReadingState";
 export * from "./utils/podcastTranscriptStatus";
 export * from "./utils/dictionaryDisplay";
 export * from "./utils/dictionarySourceSelection";
+export * from "./preferences/syncedPreferences";
 export * from "./learningContext";
 
 // Platform adapter
@@ -34,3 +35,4 @@ export * from "./hooks/useArticleReader";
 export * from "./hooks/useSentenceExplainer";
 export * from "./hooks/useAudioPlayer";
 export * from "./hooks/useCollocationLoader";
+export * from "./hooks/useSyncedPreferences";

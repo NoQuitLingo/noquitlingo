@@ -1,0 +1,159 @@
+export type SyncedPreferenceKey =
+  | "theme"
+  | "ttsRate"
+  | "podcastSpeed"
+  | "podcastLiveCaptionLookaheadSeconds"
+  | "podcastKeymapMode"
+  | "voiceId"
+  | "autoPronounce"
+  | "autoAddLookupToReview"
+  | "markerModePrefetchExplanation"
+  | "collocationDisplayLevel"
+  | "focusListeningQuickMarkEnabled"
+  | "focusListeningTranscriptRevealOnDemand"
+  | "podcastSubtitleOffsetSeconds"
+  | "audiobookSubtitleOffsetSeconds"
+  | "unclearMarkAutoReplayCount"
+  | "realtimeCaptionProvider"
+  | "enabledDictionarySourceIds";
+
+export type SyncedPreferencePatch = Partial<Record<SyncedPreferenceKey, unknown>>;
+
+export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> = {
+  theme: "dark",
+  ttsRate: 1.0,
+  podcastSpeed: 1.0,
+  podcastLiveCaptionLookaheadSeconds: 4,
+  podcastKeymapMode: "vim",
+  voiceId: "en-US-AndrewMultilingualNeural",
+  autoPronounce: true,
+  autoAddLookupToReview: true,
+  markerModePrefetchExplanation: true,
+  collocationDisplayLevel: "core",
+  focusListeningQuickMarkEnabled: true,
+  focusListeningTranscriptRevealOnDemand: true,
+  podcastSubtitleOffsetSeconds: 0,
+  audiobookSubtitleOffsetSeconds: 0,
+  unclearMarkAutoReplayCount: 2,
+  realtimeCaptionProvider: "",
+  enabledDictionarySourceIds: [],
+};
+
+export const SYNCED_PREFERENCE_KEYS = Object.keys(
+  SYNCED_PREFERENCE_DEFAULTS,
+) as SyncedPreferenceKey[];
+
+export const LOCAL_ONLY_SETTING_KEYS = new Set([
+  "backendOverrideEnabled",
+  "backendBaseUrl",
+  "desktopRuntimeMode",
+  "cloudSyncEnabled",
+  "localMergeRequired",
+  "desktopContentDownloadDir",
+  "dictionaryArtifactDir",
+  "providerSettings",
+  "realtimeCaptionWsUrl",
+  "transcriptionRemoteUrl",
+  "notificationsEnabled",
+  "reminderTime",
+  "podcastProxyPlaybackEnabled",
+  "lastReviewMode",
+]);
+
+const syncedKeySet = new Set<string>(SYNCED_PREFERENCE_KEYS);
+
+function normalizeStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    throw new Error("Expected string list");
+  }
+  const seen = new Set<string>();
+  return value.flatMap((item) => {
+    if (typeof item !== "string") {
+      throw new Error("Expected string list");
+    }
+    const trimmed = item.trim();
+    if (!trimmed || seen.has(trimmed)) {
+      return [];
+    }
+    seen.add(trimmed);
+    return [trimmed];
+  });
+}
+
+function normalizeBackendOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, "");
+}
+
+function normalizeNumber(key: string, value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`Invalid ${key}`);
+  }
+  return value;
+}
+
+export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (!syncedKeySet.has(key)) {
+      throw new Error(`Unsupported synced preference key: ${key}`);
+    }
+    if (key === "enabledDictionarySourceIds") {
+      result[key] = normalizeStringList(value);
+    } else if (key === "collocationDisplayLevel") {
+      if (!["basic", "core", "full"].includes(String(value))) {
+        throw new Error("Invalid collocationDisplayLevel");
+      }
+      result[key] = value;
+    } else if (key === "podcastKeymapMode") {
+      if (!["standard", "vim"].includes(String(value))) {
+        throw new Error("Invalid podcastKeymapMode");
+      }
+      result[key] = value;
+    } else if (key === "theme") {
+      if (!["dark", "light"].includes(String(value))) {
+        throw new Error("Invalid theme");
+      }
+      result[key] = value;
+    } else if (typeof SYNCED_PREFERENCE_DEFAULTS[key as SyncedPreferenceKey] === "boolean") {
+      if (typeof value !== "boolean") {
+        throw new Error(`Invalid ${key}`);
+      }
+      result[key] = value;
+    } else if (typeof SYNCED_PREFERENCE_DEFAULTS[key as SyncedPreferenceKey] === "number") {
+      result[key] = normalizeNumber(key, value);
+    } else if (typeof SYNCED_PREFERENCE_DEFAULTS[key as SyncedPreferenceKey] === "string") {
+      if (typeof value !== "string") {
+        throw new Error(`Invalid ${key}`);
+      }
+      result[key] = value.trim();
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+export function extractSyncableSettings(settings: Record<string, unknown>) {
+  const patch: Record<string, unknown> = {};
+  for (const key of SYNCED_PREFERENCE_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(settings, key)) {
+      patch[key] = settings[key];
+    }
+  }
+  return normalizeSyncedPreferencePatch(patch);
+}
+
+export function buildSyncedPreferencesStorageKey({
+  backendOrigin,
+  userId,
+  namespace = "default",
+  pending = false,
+}: {
+  backendOrigin: string;
+  userId: string;
+  namespace?: string;
+  pending?: boolean;
+}) {
+  const prefix = pending ? "synced_preferences_pending" : "synced_preferences";
+  return `${prefix}:${encodeURIComponent(normalizeBackendOrigin(backendOrigin))}:${encodeURIComponent(userId.trim())}:${encodeURIComponent(namespace.trim())}`;
+}

@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
+import { useSettingsStore } from "@lumoralingo/store";
 
-import { shouldSyncApiBaseUrlForSettingsChange } from "./platform-init";
+import {
+  applySyncedPreferencesToSettingsStore,
+  shouldSyncApiBaseUrlForSettingsChange,
+} from "./platform-init";
 
 describe("platform init", () => {
   it("does not resync the API base URL when backend settings are unchanged", () => {
@@ -33,5 +37,28 @@ describe("platform init", () => {
 
     expect(nextKey).toBe("true::http://192.168.0.10:8000");
     expect(syncApiBaseUrlFromRuntime).toHaveBeenCalledTimes(1);
+  });
+
+  it("applies only synced account preferences to the settings store", () => {
+    useSettingsStore.setState({
+      autoPronounce: true,
+      backendBaseUrl: "http://local-device:8000",
+      enabledDictionarySourceIds: [],
+    });
+
+    applySyncedPreferencesToSettingsStore({
+      autoPronounce: false,
+      backendBaseUrl: "https://should-not-sync.example.com",
+      enabledDictionarySourceIds: ["local_collins", "local_collins", "free_ecdict"],
+    });
+
+    expect(useSettingsStore.getState().autoPronounce).toBe(false);
+    expect(useSettingsStore.getState().enabledDictionarySourceIds).toEqual([
+      "local_collins",
+      "free_ecdict",
+    ]);
+    expect(useSettingsStore.getState().backendBaseUrl).toBe(
+      "http://local-device:8000",
+    );
   });
 });

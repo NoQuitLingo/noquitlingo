@@ -11,6 +11,9 @@ const listeners = new Set<() => void>();
 let currentSourceIds: string[] = [];
 let hydrated = false;
 let hydratePromise: Promise<void> | null = null;
+let syncedDictionaryPreferenceWriter:
+  | ((sourceIds: string[]) => Promise<void>)
+  | null = null;
 
 const normalizeSourceIds = (sourceIds: readonly string[] | unknown) => {
   if (!Array.isArray(sourceIds)) return [];
@@ -78,13 +81,24 @@ export const flushDictionarySourcePreferences = async () => {
   }
 };
 
-export const setDictionarySourcePreferenceIds = (
+export function setSyncedDictionaryPreferenceWriter(
+  writer: ((sourceIds: string[]) => Promise<void>) | null,
+) {
+  syncedDictionaryPreferenceWriter = writer;
+}
+
+export const setDictionarySourcePreferenceIds = async (
   sourceIds: readonly string[],
 ): Promise<void> => {
   currentSourceIds = normalizeSourceIds(sourceIds);
   hydrated = true;
   notifyDictionarySourcePreferenceListeners();
-  return flushDictionarySourcePreferences();
+  await flushDictionarySourcePreferences();
+  try {
+    await syncedDictionaryPreferenceWriter?.(currentSourceIds);
+  } catch (error) {
+    console.warn("Failed to sync dictionary source preferences", error);
+  }
 };
 
 export function useDictionarySourcePreferenceIds(
