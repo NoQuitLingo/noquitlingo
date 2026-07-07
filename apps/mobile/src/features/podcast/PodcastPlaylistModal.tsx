@@ -166,12 +166,7 @@ export function PodcastPlaylistModal({
                       </Text>
                     </View>
                     {alreadyAdded ? (
-                      <View className="flex-row items-center gap-1">
-                        <Check size={15} color={colorTokens.status.success} />
-                        <Text className="text-xs font-bold text-status-success-fg">
-                          Added
-                        </Text>
-                      </View>
+                      <Check size={15} color={colorTokens.status.success} />
                     ) : (
                       <Plus size={16} color={colorTokens.text.primary} />
                     )}

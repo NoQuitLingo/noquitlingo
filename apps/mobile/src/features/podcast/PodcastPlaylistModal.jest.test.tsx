@@ -51,7 +51,7 @@ describe("PodcastPlaylistModal under Jest", () => {
     expect(onCreatePlaylist).toHaveBeenCalledWith("Commute Practice");
   });
 
-  it("marks playlists that already contain the episode as added", () => {
+  it("marks playlists that already contain the episode with only an icon", () => {
     const onSelectPlaylist = jest.fn();
 
     render(
@@ -71,7 +71,7 @@ describe("PodcastPlaylistModal under Jest", () => {
     );
 
     expect(screen.getByText("Add to playlist")).toBeTruthy();
-    expect(screen.getByText("Added")).toBeTruthy();
+    expect(screen.queryByText("Added")).toBeNull();
 
     const option = screen.getByTestId("playlist-option-test");
     expect(option.props.accessibilityState).toMatchObject({ disabled: true });
