@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react";
-import type { ReactElement, ReactNode } from "react";
+import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 import {
   Volume2,
   X,
@@ -25,6 +25,29 @@ import {
 } from "./wordInspectorBackgroundFetch";
 
 type ActiveTab = string;
+
+const FOCUSABLE_SELECTOR = [
+  "a[href]",
+  "button:not([disabled])",
+  "input:not([disabled])",
+  "select:not([disabled])",
+  "textarea:not([disabled])",
+  "[tabindex]:not([tabindex='-1'])",
+].join(",");
+
+const getFocusableElements = (container: HTMLElement): HTMLElement[] =>
+  Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) => {
+      const style = window.getComputedStyle(element);
+      return (
+        !element.hasAttribute("disabled") &&
+        element.getAttribute("aria-hidden") !== "true" &&
+        element.tabIndex >= 0 &&
+        style.display !== "none" &&
+        style.visibility !== "hidden"
+      );
+    },
+  );
 
 interface DictionarySourcePayload {
   found?: boolean;
@@ -143,6 +166,7 @@ const WordInspector = ({
   lookupSourceMeta,
   reserveReviewSidebarSpace = false,
 }: WordInspectorProps) => {
+  const cardRef = useRef<HTMLDivElement>(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const backgroundFetchKeyRef = useRef<string | null>(null);
   const usageFetchKeyRef = useRef<string | null>(null);
@@ -182,6 +206,50 @@ const WordInspector = ({
   const scrollContentToTop = useCallback(() => {
     contentScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
+
+  const handleCardKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      onUserActivity?.();
+
+      if (event.key !== "Tab") {
+        return;
+      }
+
+      const card = cardRef.current;
+      if (!card) {
+        return;
+      }
+
+      const focusableElements = getFocusableElements(card);
+      if (focusableElements.length === 0) {
+        event.preventDefault();
+        card.focus();
+        return;
+      }
+
+      const firstFocusable = focusableElements[0];
+      const lastFocusable = focusableElements[focusableElements.length - 1];
+      const activeElement = document.activeElement;
+
+      if (activeElement === card || !card.contains(activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? lastFocusable : firstFocusable).focus();
+        return;
+      }
+
+      if (event.shiftKey && activeElement === firstFocusable) {
+        event.preventDefault();
+        lastFocusable.focus();
+        return;
+      }
+
+      if (!event.shiftKey && activeElement === lastFocusable) {
+        event.preventDefault();
+        firstFocusable.focus();
+      }
+    },
+    [onUserActivity],
+  );
 
   const sourceBuckets = useMemo(() => {
     const buckets = new Map<string, { label: string; count: number }>();
@@ -270,6 +338,25 @@ const WordInspector = ({
     setIsHistoryLoading(false);
     setIsUsagesLoading(false);
   }, [selectedWord, currentSentenceContext, lookupSourceKey]);
+
+  useEffect(() => {
+    if (!selectedWord) {
+      return;
+    }
+
+    const animationFrameId = window.requestAnimationFrame(() => {
+      const card = cardRef.current;
+      if (!card) {
+        return;
+      }
+
+      if (!card.contains(document.activeElement)) {
+        card.focus();
+      }
+    });
+
+    return () => window.cancelAnimationFrame(animationFrameId);
+  }, [selectedWord]);
 
   useEffect(() => {
     const fetchKey = `${selectedWord || ""}::${currentSentenceContext || ""}::${lookupSourceKey}`;
@@ -384,11 +471,16 @@ const WordInspector = ({
 
       {/* Card - Glassmorphism & Cyber-Noir Style */}
       <div
+        ref={cardRef}
         data-word-inspector
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Lookup ${selectedWord}`}
+        tabIndex={-1}
         className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 duration-300 md:w-[420px] md:rounded-2xl md:border md:slide-in-from-right-10"
         onPointerDown={onUserActivity}
         onClick={onUserActivity}
-        onKeyDown={onUserActivity}
+        onKeyDown={handleCardKeyDown}
       >
         {/* Glow Effects */}
         <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-transparent via-action-primary-bg to-transparent opacity-50" />

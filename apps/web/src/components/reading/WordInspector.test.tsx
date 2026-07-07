@@ -1,7 +1,13 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import WordInspector from "./WordInspector";
 
@@ -9,6 +15,10 @@ vi.mock("../../api/client", () => ({
   getWordContexts: vi.fn().mockResolvedValue([]),
   getWordUsages: vi.fn().mockResolvedValue([]),
 }));
+
+afterEach(() => {
+  cleanup();
+});
 
 const baseProps = {
   selectedWord: "speculation",
@@ -73,10 +83,61 @@ describe("WordInspector known-state action", () => {
 
     await user.click(screen.getByRole("button", { name: /collins/i }));
     fireEvent.scroll(container.querySelector(".custom-scrollbar")!);
-    fireEvent.keyDown(container.firstElementChild!, {
-      key: "ArrowDown",
+    fireEvent.keyDown(
+      screen.getByRole("dialog", { name: /lookup speculation/i }),
+      {
+        key: "ArrowDown",
+      },
+    );
+
+    expect(onUserActivity).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps tab navigation inside the inspector dialog", async () => {
+    const user = userEvent.setup();
+    const { container } = render(
+      <>
+        <button>Background control</button>
+        <WordInspector
+          {...baseProps}
+          inspectorData={{
+            found: true,
+            sources: [
+              {
+                sourceId: "free_ecdict",
+                displayName: "Free ECDICT",
+                found: true,
+                entries: [{ headword: "speculation" }],
+              },
+            ],
+          }}
+        />
+      </>,
+    );
+
+    const dialog = screen.getByRole("dialog", {
+      name: /lookup speculation/i,
+    });
+    const playButton = container.querySelector(
+      "button[title='Play pronunciation']",
+    ) as HTMLButtonElement;
+    const addToReviewButton = screen.getByRole("button", {
+      name: /add to review/i,
     });
 
-    expect(onUserActivity).toHaveBeenCalledTimes(3);
+    await waitFor(() => expect(document.activeElement).toBe(dialog));
+
+    await user.tab();
+    expect(document.activeElement).toBe(playButton);
+
+    addToReviewButton.focus();
+    await user.tab();
+    expect(document.activeElement).toBe(playButton);
+
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(addToReviewButton);
+    expect(document.activeElement).not.toBe(
+      screen.getByRole("button", { name: /background control/i }),
+    );
   });
 });
