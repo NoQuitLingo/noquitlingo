@@ -26,9 +26,39 @@ export interface QuickJumpBadge {
   isCollocation: boolean;
 }
 
-const QUICK_JUMP_CHARS = "asdfghjlqwertyuiopzxcvbnm";
+export interface QuickJumpRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+}
 
-const buildQuickJumpLabels = (count: number): string[] => {
+export interface QuickJumpLayoutTarget {
+  id: string;
+  label: string;
+  rect: QuickJumpRect;
+  isSelected: boolean;
+  isCollocation: boolean;
+}
+
+interface QuickJumpRow<T extends { rect: QuickJumpRect }> {
+  top: number;
+  bottom: number;
+  items: T[];
+}
+
+export const QUICK_JUMP_CHARS = "asdfghjlqwertyuiopzxcvbnm";
+const QUICK_JUMP_ROW_TOLERANCE_PX = 10;
+const QUICK_JUMP_BADGE_HEIGHT = 18;
+const QUICK_JUMP_BADGE_GAP = 5;
+const QUICK_JUMP_VIEWPORT_PADDING = 6;
+const QUICK_JUMP_TEXT_LINE_HEIGHT = "2.35";
+const QUICK_JUMP_TEXT_PADDING_TOP = "0.45rem";
+const QUICK_JUMP_TEXT_PADDING_BOTTOM = "0.65rem";
+
+export const buildQuickJumpLabels = (count: number): string[] => {
   if (count <= 0) return [];
   const chars = QUICK_JUMP_CHARS.split("");
   const labels: string[] = [];
@@ -50,6 +80,72 @@ const buildQuickJumpLabels = (count: number): string[] => {
   return labels.slice(0, count);
 };
 
+const toQuickJumpRect = (rect: DOMRect | ClientRect): QuickJumpRect => ({
+  left: rect.left,
+  top: rect.top,
+  right: rect.right,
+  bottom: rect.bottom,
+  width: rect.width,
+  height: rect.height,
+});
+
+const getElementQuickJumpRect = (element: HTMLElement): QuickJumpRect => {
+  const rects = Array.from(element.getClientRects()).filter(
+    (rect) => rect.width > 0 && rect.height > 0,
+  );
+  const rect = rects[0] ?? element.getBoundingClientRect();
+  return toQuickJumpRect(rect);
+};
+
+export function groupQuickJumpTargetsByVisualRow<
+  T extends { rect: QuickJumpRect },
+>(targets: T[]): Array<QuickJumpRow<T>> {
+  const rows: Array<QuickJumpRow<T>> = [];
+  const sorted = [...targets].sort(
+    (left, right) =>
+      left.rect.top - right.rect.top || left.rect.left - right.rect.left,
+  );
+
+  for (const target of sorted) {
+    const centerY = target.rect.top + target.rect.height / 2;
+    const row = rows.find(
+      (candidate) =>
+        Math.abs(target.rect.top - candidate.top) <=
+          QUICK_JUMP_ROW_TOLERANCE_PX ||
+        (centerY >= candidate.top - QUICK_JUMP_ROW_TOLERANCE_PX &&
+          centerY <= candidate.bottom + QUICK_JUMP_ROW_TOLERANCE_PX),
+    );
+
+    if (row) {
+      row.top = Math.min(row.top, target.rect.top);
+      row.bottom = Math.max(row.bottom, target.rect.bottom);
+      row.items.push(target);
+    } else {
+      rows.push({
+        top: target.rect.top,
+        bottom: target.rect.bottom,
+        items: [target],
+      });
+    }
+  }
+
+  return rows
+    .sort((left, right) => left.top - right.top)
+    .map((row) => ({
+      ...row,
+      items: [...row.items].sort(
+        (left, right) =>
+          left.rect.left - right.rect.left || left.rect.top - right.rect.top,
+      ),
+    }));
+}
+
+export function sortQuickJumpTargetsByVisualPosition<
+  T extends { rect: QuickJumpRect },
+>(targets: T[]): T[] {
+  return groupQuickJumpTargetsByVisualRow(targets).flatMap((row) => row.items);
+}
+
 const areBadgeRectsOverlapping = (
   a: { x: number; y: number; w: number; h: number },
   b: { x: number; y: number; w: number; h: number },
@@ -61,6 +157,117 @@ const areBadgeRectsOverlapping = (
     b.y + b.h <= a.y
   );
 };
+
+const estimateQuickJumpBadgeWidth = (label: string): number =>
+  Math.max(20, 12 + label.length * 8);
+
+const clamp = (value: number, min: number, max: number): number => {
+  if (max < min) return min;
+  return Math.min(max, Math.max(min, value));
+};
+
+const uniquePositions = (values: number[]): number[] => {
+  const seen = new Set<number>();
+  const result: number[] = [];
+  for (const value of values) {
+    const rounded = Math.round(value);
+    if (seen.has(rounded)) continue;
+    seen.add(rounded);
+    result.push(rounded);
+  }
+  return result;
+};
+
+const createBadgeCandidates = ({
+  target,
+  badgeWidth,
+  viewportWidth,
+}: {
+  target: QuickJumpLayoutTarget;
+  badgeWidth: number;
+  viewportWidth: number;
+}): Array<{ x: number; y: number }> => {
+  const maxX = viewportWidth - badgeWidth - QUICK_JUMP_VIEWPORT_PADDING;
+  const xPositions = uniquePositions(
+    [
+      target.rect.left,
+      target.rect.left + target.rect.width / 2 - badgeWidth / 2,
+      target.rect.right - badgeWidth,
+      target.rect.left - badgeWidth - QUICK_JUMP_BADGE_GAP,
+      target.rect.right + QUICK_JUMP_BADGE_GAP,
+    ].map((x) => clamp(x, QUICK_JUMP_VIEWPORT_PADDING, maxX)),
+  );
+
+  const aboveTargetY =
+    target.rect.top - QUICK_JUMP_BADGE_HEIGHT - QUICK_JUMP_BADGE_GAP;
+  const yPositions = [aboveTargetY];
+
+  return uniquePositions(yPositions).flatMap((y) =>
+    xPositions.map((x) => ({
+      x,
+      y: Math.max(QUICK_JUMP_VIEWPORT_PADDING, y),
+    })),
+  );
+};
+
+export function layoutQuickJumpBadges(
+  targets: QuickJumpLayoutTarget[],
+  viewportWidth =
+    typeof window !== "undefined" && Number.isFinite(window.innerWidth)
+      ? window.innerWidth
+      : 1440,
+): QuickJumpBadge[] {
+  const badges: QuickJumpBadge[] = [];
+  const placed: Array<{ x: number; y: number; w: number; h: number }> = [];
+  const rows = groupQuickJumpTargetsByVisualRow(targets);
+
+  rows.forEach((row) => {
+    for (const target of row.items) {
+      const badgeWidth = estimateQuickJumpBadgeWidth(target.label);
+      const candidates = createBadgeCandidates({
+        target,
+        badgeWidth,
+        viewportWidth,
+      });
+      const fallback = candidates[0] ?? {
+        x: clamp(target.rect.left, QUICK_JUMP_VIEWPORT_PADDING, viewportWidth),
+        y: Math.max(
+          QUICK_JUMP_VIEWPORT_PADDING,
+          target.rect.top - QUICK_JUMP_BADGE_HEIGHT - QUICK_JUMP_BADGE_GAP,
+        ),
+      };
+      const chosen =
+        candidates.find(
+          (candidate) =>
+            !placed.some((existing) =>
+              areBadgeRectsOverlapping(existing, {
+                x: candidate.x,
+                y: candidate.y,
+                w: badgeWidth,
+                h: QUICK_JUMP_BADGE_HEIGHT,
+              }),
+            ),
+        ) ?? fallback;
+
+      placed.push({
+        x: chosen.x,
+        y: chosen.y,
+        w: badgeWidth,
+        h: QUICK_JUMP_BADGE_HEIGHT,
+      });
+      badges.push({
+        id: target.id,
+        label: target.label,
+        x: chosen.x,
+        y: chosen.y,
+        isSelected: target.isSelected,
+        isCollocation: target.isCollocation,
+      });
+    }
+  });
+
+  return badges;
+}
 
 interface UseQuickJumpParams {
   playerShellRef: RefObject<HTMLDivElement | null>;
@@ -98,10 +305,18 @@ export function useQuickJump({
   const [quickJumpInput, setQuickJumpInput] = useState("");
   const [quickJumpBadges, setQuickJumpBadges] = useState<QuickJumpBadge[]>([]);
   const quickJumpStyledElementsRef = useRef<HTMLElement[]>([]);
+  const quickJumpStyledContainersRef = useRef<
+    Array<{
+      element: HTMLElement;
+      lineHeight: string;
+      paddingTop: string;
+      paddingBottom: string;
+    }>
+  >([]);
   const quickJumpResumePlaybackRef = useRef(false);
   const quickJumpInputRef = useRef("");
 
-  const clearQuickJumpStyles = useCallback(() => {
+  const clearQuickJumpTargetStyles = useCallback(() => {
     for (const element of quickJumpStyledElementsRef.current) {
       element.style.outline = "";
       element.style.outlineOffset = "";
@@ -109,6 +324,42 @@ export function useQuickJump({
       element.style.borderRadius = "";
     }
     quickJumpStyledElementsRef.current = [];
+  }, []);
+
+  const clearQuickJumpTextSpacing = useCallback(() => {
+    for (const item of quickJumpStyledContainersRef.current) {
+      item.element.style.lineHeight = item.lineHeight;
+      item.element.style.paddingTop = item.paddingTop;
+      item.element.style.paddingBottom = item.paddingBottom;
+      item.element.removeAttribute("data-quick-jump-spacing");
+    }
+    quickJumpStyledContainersRef.current = [];
+  }, []);
+
+  const applyQuickJumpTextSpacing = useCallback((activeSegment: HTMLElement) => {
+    const textContainer =
+      activeSegment.querySelector<HTMLElement>(
+        '[data-audio-segment-text="true"]',
+      ) ?? activeSegment;
+
+    if (
+      quickJumpStyledContainersRef.current.some(
+        (item) => item.element === textContainer,
+      )
+    ) {
+      return;
+    }
+
+    quickJumpStyledContainersRef.current.push({
+      element: textContainer,
+      lineHeight: textContainer.style.lineHeight,
+      paddingTop: textContainer.style.paddingTop,
+      paddingBottom: textContainer.style.paddingBottom,
+    });
+    textContainer.style.lineHeight = QUICK_JUMP_TEXT_LINE_HEIGHT;
+    textContainer.style.paddingTop = QUICK_JUMP_TEXT_PADDING_TOP;
+    textContainer.style.paddingBottom = QUICK_JUMP_TEXT_PADDING_BOTTOM;
+    textContainer.setAttribute("data-quick-jump-spacing", "true");
   }, []);
 
   const collectQuickJumpTargets = useCallback((): QuickJumpTarget[] => {
@@ -131,14 +382,22 @@ export function useQuickJump({
     }
     if (!activeSegment) return [];
 
+    applyQuickJumpTextSpacing(activeSegment);
+
     const clickable = Array.from(
       activeSegment.querySelectorAll<HTMLElement>(
         "span[data-word][data-sentence]",
       ),
     ).filter((el) => Boolean(el.dataset.word?.trim()));
 
-    const labels = buildQuickJumpLabels(clickable.length);
-    return clickable.map((element, idx) => ({
+    const orderedTargets = sortQuickJumpTargetsByVisualPosition(
+      clickable.map((element) => ({
+        element,
+        rect: getElementQuickJumpRect(element),
+      })),
+    );
+    const labels = buildQuickJumpLabels(orderedTargets.length);
+    return orderedTargets.map(({ element }, idx) => ({
       id: `jump-${idx}`,
       label: labels[idx] || "",
       word: (element.dataset.word || "").trim().toLowerCase(),
@@ -147,54 +406,21 @@ export function useQuickJump({
       isCollocation: element.dataset.collocation === "true",
       element,
     }));
-  }, [activeSegmentIndex, playerShellRef]);
+  }, [activeSegmentIndex, applyQuickJumpTextSpacing, playerShellRef]);
 
   const syncQuickJumpBadges = useCallback(
     (targets: QuickJumpTarget[], selectedIndex: number) => {
-      const badges: QuickJumpBadge[] = [];
-      const placed: Array<{ x: number; y: number; w: number; h: number }> = [];
-
-      for (let i = 0; i < targets.length; i++) {
-        const target = targets[i];
-        const rect = target.element.getBoundingClientRect();
-        const estimatedWidth = Math.max(20, 10 + target.label.length * 8);
-        const estimatedHeight = 16;
-
-        let x = rect.left;
-        let y = rect.top - 22;
-
-        let guard = 0;
-        while (
-          placed.some((p) =>
-            areBadgeRectsOverlapping(p, {
-              x,
-              y,
-              w: estimatedWidth,
-              h: estimatedHeight,
-            }),
-          ) &&
-          guard < 12
-        ) {
-          if (y > 8) {
-            y -= 14;
-          } else {
-            x += 14;
-          }
-          guard += 1;
-        }
-
-        placed.push({ x, y, w: estimatedWidth, h: estimatedHeight });
-
-        badges.push({
-          id: target.id,
-          label: target.label,
-          x,
-          y,
-          isSelected: i === selectedIndex,
-          isCollocation: target.isCollocation,
-        });
-      }
-      setQuickJumpBadges(badges);
+      setQuickJumpBadges(
+        layoutQuickJumpBadges(
+          targets.map((target, index) => ({
+            id: target.id,
+            label: target.label,
+            rect: getElementQuickJumpRect(target.element),
+            isSelected: index === selectedIndex,
+            isCollocation: target.isCollocation,
+          })),
+        ),
+      );
     },
     [],
   );
@@ -202,8 +428,11 @@ export function useQuickJump({
   const enterQuickJump = useCallback(() => {
     markPodcastInteraction();
     cancelFocusReplayFlow();
+    clearQuickJumpTargetStyles();
+    clearQuickJumpTextSpacing();
     const targets = collectQuickJumpTargets();
     if (!targets.length) {
+      clearQuickJumpTextSpacing();
       addToast(
         "No clickable words/collocations in current subtitle.",
         "warning",
@@ -223,12 +452,14 @@ export function useQuickJump({
     quickJumpInputRef.current = "";
     syncQuickJumpBadges(targets, 0);
     addToast(
-      `Quick Jump active (${targets.length} targets). Type label, then Shift+K to query.`,
+      `Quick Jump active (${targets.length} targets). Type label, then Enter or Shift+K to query.`,
       "info",
     );
   }, [
     addToast,
     cancelFocusReplayFlow,
+    clearQuickJumpTargetStyles,
+    clearQuickJumpTextSpacing,
     collectQuickJumpTargets,
     isPlaying,
     markPodcastInteraction,
@@ -238,6 +469,8 @@ export function useQuickJump({
 
   const exitQuickJump = useCallback(
     (resumePlayback = true) => {
+      clearQuickJumpTargetStyles();
+      clearQuickJumpTextSpacing();
       setQuickJumpActive(false);
       setQuickJumpTargets([]);
       setQuickJumpIndex(0);
@@ -255,7 +488,12 @@ export function useQuickJump({
       }
       quickJumpResumePlaybackRef.current = false;
     },
-    [onPlay, selectedWord],
+    [
+      clearQuickJumpTargetStyles,
+      clearQuickJumpTextSpacing,
+      onPlay,
+      selectedWord,
+    ],
   );
 
   const runQuickJumpLookup = useCallback(
@@ -276,9 +514,10 @@ export function useQuickJump({
   }, [quickJumpInput]);
 
   useEffect(() => {
-    clearQuickJumpStyles();
+    clearQuickJumpTargetStyles();
     if (!quickJumpActive || !quickJumpTargets.length) {
       setQuickJumpBadges([]);
+      clearQuickJumpTextSpacing();
       return;
     }
 
@@ -300,15 +539,23 @@ export function useQuickJump({
 
     syncQuickJumpBadges(quickJumpTargets, quickJumpIndex);
     return () => {
-      clearQuickJumpStyles();
+      clearQuickJumpTargetStyles();
     };
   }, [
-    clearQuickJumpStyles,
+    clearQuickJumpTargetStyles,
+    clearQuickJumpTextSpacing,
     quickJumpActive,
     quickJumpTargets,
     quickJumpIndex,
     syncQuickJumpBadges,
   ]);
+
+  useEffect(() => {
+    return () => {
+      clearQuickJumpTargetStyles();
+      clearQuickJumpTextSpacing();
+    };
+  }, [clearQuickJumpTargetStyles, clearQuickJumpTextSpacing]);
 
   useLayoutEffect(() => {
     if (!quickJumpActive || !quickJumpTargets.length) return;

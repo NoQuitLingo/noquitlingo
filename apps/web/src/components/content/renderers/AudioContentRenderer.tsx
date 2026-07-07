@@ -143,6 +143,7 @@ function AudioSegmentBlock({
 
       {/* Sentences */}
         <div
+          data-audio-segment-text="true"
           className={`space-y-0.5 text-base sm:text-lg leading-snug font-sans ${isActive ? "text-text-primary" : "text-text-secondary"}`}
         >
           {getSegmentSentences(segment).map((sentence: string, idx: number) => {

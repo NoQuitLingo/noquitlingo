@@ -1002,26 +1002,34 @@ export function QuickJumpOverlay({
     return null;
   }
 
+  const normalizedInput = quickJumpInput.trim().toLowerCase();
+
   return (
     <div className="fixed inset-0 z-40 pointer-events-none">
-      {quickJumpBadges.map((badge) => (
-        <div
-          key={badge.id}
-          className={`absolute px-1.5 py-0.5 rounded border text-[10px] font-mono tracking-wide ${
-            badge.isSelected
-              ? "border-category-dictionary-border text-category-dictionary-fg bg-surface-card"
-              : badge.isCollocation
-                ? "border-category-dictionary-border/70 text-category-dictionary-fg/90 bg-surface-raised"
-                : "border-border text-text-primary bg-surface-card"
-          }`}
-          style={{ left: `${badge.x}px`, top: `${badge.y}px` }}
-        >
-          {badge.label}
-        </div>
-      ))}
+      {quickJumpBadges.map((badge) => {
+        const matchesInput =
+          !normalizedInput || badge.label.startsWith(normalizedInput);
+        return (
+          <div
+            key={badge.id}
+            className={`absolute px-1.5 py-0.5 rounded border text-[10px] font-mono tracking-wide shadow-sm transition-[opacity,transform] ${
+              matchesInput ? "opacity-100" : "opacity-20 scale-95"
+            } ${
+              badge.isSelected
+                ? "border-category-dictionary-border text-category-dictionary-fg bg-surface-card/70"
+                : badge.isCollocation
+                  ? "border-category-dictionary-border/70 text-category-dictionary-fg/90 bg-surface-raised/60"
+                  : "border-border text-text-primary bg-surface-card/60"
+            }`}
+            style={{ left: `${badge.x}px`, top: `${badge.y}px` }}
+          >
+            {badge.label}
+          </div>
+        );
+      })}
       <div className="absolute right-3 bottom-3 rounded-md border border-border bg-surface-card px-3 py-1 text-[11px] text-text-secondary font-mono shadow-soft">
         Quick Jump {quickJumpInput ? `(${quickJumpInput})` : ""} | ; next , prev
-        | K query | Esc close
+        | Enter/Shift+K query | Esc close
       </div>
     </div>
   );
@@ -1080,7 +1088,7 @@ export function HotkeyHelpModal({
               {keymapMode === "vim" ? "s" : "Ctrl+Enter"}
             </div>
             <div className="text-text-muted">Lookup selected</div>
-            <div className="font-mono">Shift+K</div>
+            <div className="font-mono">Enter / Shift+K</div>
             <div className="text-text-muted">Jump cycle</div>
             <div className="font-mono">; / ,</div>
             <div className="text-text-muted">Mark unclear (Focus)</div>
