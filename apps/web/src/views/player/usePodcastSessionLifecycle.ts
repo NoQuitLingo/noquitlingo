@@ -506,5 +506,6 @@ export function usePodcastSessionLifecycle({
 
   return {
     markPodcastInteraction,
+    podcastSessionId,
   };
 }

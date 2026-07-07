@@ -1,0 +1,723 @@
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import http from "node:http";
+import { tmpdir } from "node:os";
+import { dirname, extname, join, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { _electron as electron } from "playwright";
+
+const HOST = "127.0.0.1";
+const podcastEpisodeId = "9319";
+const podcastSessionId = "931900";
+const podcastTitle = "Desktop Full Player Analytics";
+
+const podcastSegments = [
+  {
+    type: "audio_segment",
+    text: "Analytics tracking begins with a clear opening sentence.",
+    sentences: ["Analytics tracking begins with a clear opening sentence."],
+    start_time: 0,
+    end_time: 4,
+  },
+  {
+    type: "audio_segment",
+    text: "Listeners can rewind when this phrase feels difficult.",
+    sentences: ["Listeners can rewind when this phrase feels difficult."],
+    start_time: 4,
+    end_time: 9,
+  },
+  {
+    type: "audio_segment",
+    text: "The final sentence gives the fixture a stable ending.",
+    sentences: ["The final sentence gives the fixture a stable ending."],
+    start_time: 9,
+    end_time: 14,
+  },
+];
+
+const mimeTypes = new Map([
+  [".css", "text/css; charset=utf-8"],
+  [".html", "text/html; charset=utf-8"],
+  [".ico", "image/x-icon"],
+  [".js", "text/javascript; charset=utf-8"],
+  [".json", "application/json; charset=utf-8"],
+  [".map", "application/json; charset=utf-8"],
+  [".png", "image/png"],
+  [".svg", "image/svg+xml"],
+  [".txt", "text/plain; charset=utf-8"],
+  [".webmanifest", "application/manifest+json; charset=utf-8"],
+  [".woff", "font/woff"],
+  [".woff2", "font/woff2"],
+]);
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
+const desktopRoot = join(__dirname, "..");
+const workspaceRoot = resolve(desktopRoot, "..", "..");
+const mainEntry = join(desktopRoot, "out", "main", "index.js");
+const webDistRoot = join(workspaceRoot, "apps", "web", "dist");
+
+function readRequestJson(req) {
+  return new Promise((resolve, reject) => {
+    let body = "";
+    req.setEncoding("utf8");
+    req.on("data", (chunk) => {
+      body += chunk;
+    });
+    req.on("end", () => {
+      try {
+        resolve(body ? JSON.parse(body) : {});
+      } catch (error) {
+        reject(error);
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function sendJson(res, json, status = 200) {
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "no-store",
+  });
+  res.end(JSON.stringify(json));
+}
+
+function sendNoContent(res) {
+  res.writeHead(204, {
+    "Cache-Control": "no-store",
+  });
+  res.end();
+}
+
+function isInsideRoot(root, candidate) {
+  return candidate === root || candidate.startsWith(`${root}${sep}`);
+}
+
+function resolveStaticFilePath(root, pathname) {
+  const decodedPath = decodeURIComponent(pathname);
+  const relativePath = decodedPath === "/" ? "./index.html" : `.${decodedPath}`;
+  let candidate = resolve(root, relativePath);
+  if (!isInsideRoot(root, candidate)) {
+    return null;
+  }
+
+  if (existsSync(candidate) && statSync(candidate).isDirectory()) {
+    candidate = join(candidate, "index.html");
+  }
+
+  if (existsSync(candidate) && statSync(candidate).isFile()) {
+    return candidate;
+  }
+
+  return join(root, "index.html");
+}
+
+async function handleApiRoute(req, res, url, state) {
+  const method = req.method || "GET";
+
+  if (method === "POST" && url.pathname === "/api/analytics/events/batch") {
+    const batch = await readRequestJson(req);
+    state.analyticsBatches.push(batch);
+    sendJson(res, {
+      accepted: Array.isArray(batch.events) ? batch.events.length : 0,
+      deduped: 0,
+      rejected: 0,
+      errors: [],
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/logs") {
+    if (method !== "POST") return false;
+    sendNoContent(res);
+    return true;
+  }
+
+  if (url.pathname === "/api/auth/me") {
+    sendJson(res, {
+      id: "desktop-e2e-user",
+      email: "desktop-e2e@example.com",
+      username: "desktop-e2e",
+      role: "user",
+      is_active: true,
+      created_at: "2026-07-07T00:00:00.000Z",
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/settings/wordbooks/active-words") {
+    sendJson(res, { words: [] });
+    return true;
+  }
+
+  if (url.pathname === "/api/vocabulary/unfamiliar-items") {
+    sendJson(res, { items: [], total: 0, limit: 500, offset: 0 });
+    return true;
+  }
+
+  if (url.pathname === "/api/vocabulary/contexts") {
+    sendJson(res, { contexts: [] });
+    return true;
+  }
+
+  if (url.pathname === "/api/content/continue") {
+    sendJson(res, { items: [] });
+    return true;
+  }
+
+  if (url.pathname === "/api/content/source-summary") {
+    sendJson(res, {
+      schema_version: "1",
+      collections: {
+        reading: { count: 0, previews: [] },
+        podcast: { count: 0, previews: [] },
+        audiobook: { count: 0, previews: [] },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/downloads") {
+    sendJson(res, { schema_version: "1", items: [] });
+    return true;
+  }
+
+  if (
+    url.pathname === "/api/content/catalog/epub" ||
+    url.pathname === "/api/content/catalog/comic" ||
+    url.pathname === "/api/content/catalog/plain_text"
+  ) {
+    sendJson(res, { items: [] });
+    return true;
+  }
+
+  if (url.pathname === "/api/practice/today") {
+    sendJson(res, {
+      day: { session_count: 0 },
+      active_session: null,
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/podcast/feeds") {
+    sendJson(res, []);
+    return true;
+  }
+
+  if (url.pathname === `/api/content/player/podcast/${podcastEpisodeId}`) {
+    sendJson(res, {
+      id: podcastEpisodeId,
+      source_type: "podcast",
+      title: podcastTitle,
+      audio_url: `/api/podcast/episode/${podcastEpisodeId}/audio`,
+      blocks: podcastSegments,
+      metadata: {
+        episode_id: Number(podcastEpisodeId),
+        feed_id: 17,
+        feed_title: "Desktop Analytics Feed",
+        duration_seconds: 14,
+        position_seconds: 6,
+        is_finished: false,
+      },
+    });
+    return true;
+  }
+
+  if (url.pathname === `/api/podcast/episode/${podcastEpisodeId}/audio`) {
+    res.writeHead(204, {
+      "Content-Type": "audio/mpeg",
+      "Cache-Control": "no-store",
+    });
+    res.end();
+    return true;
+  }
+
+  if (url.pathname === `/api/podcast/episode/${podcastEpisodeId}/position`) {
+    sendJson(res, {
+      position_seconds: 6,
+      progress_percent: 42,
+      is_finished: false,
+    });
+    return true;
+  }
+
+  if (url.pathname === `/api/study-basket/podcast/${podcastEpisodeId}`) {
+    if (method === "GET") {
+      sendJson(res, {
+        lookup_items: [],
+        bookmarked_sentences: [],
+        unclear_marks: [],
+      });
+      return true;
+    }
+    sendJson(res, {});
+    return true;
+  }
+
+  if (url.pathname === "/api/sentence-study/detect-collocations-batch") {
+    const body = await readRequestJson(req);
+    const sentences = Array.isArray(body.sentences) ? body.sentences : [];
+    sendJson(res, {
+      results: Object.fromEntries(sentences.map((sentence) => [sentence, []])),
+    });
+    return true;
+  }
+
+  if (
+    url.pathname === "/api/sentence-study/prefetch-collocations" ||
+    url.pathname === "/api/content/activity"
+  ) {
+    sendJson(res, {});
+    return true;
+  }
+
+  if (url.pathname === "/api/podcast/session/start-v2") {
+    state.sessionStartCount += 1;
+    sendJson(res, {
+      session_id: Number(podcastSessionId),
+      session_token: "desktop-podcast-intensive-token",
+      tracking_version: 2,
+      started_at: "2026-07-07T00:00:00.000Z",
+    });
+    return true;
+  }
+
+  if (
+    url.pathname === "/api/podcast/session/ingest-v2" ||
+    url.pathname === "/api/podcast/session/end-v2"
+  ) {
+    sendJson(res, {
+      accepted: true,
+      applied_delta_seconds: 0,
+      server_total_active_seconds: 0,
+      last_seq: 1,
+    });
+    return true;
+  }
+
+  if (
+    url.pathname === `/api/podcast/episode/${podcastEpisodeId}/position/sync`
+  ) {
+    sendJson(res, { ok: true });
+    return true;
+  }
+
+  if (url.pathname === "/api/sentence-study/explain-word") {
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-store",
+    });
+    res.end(
+      `data: ${JSON.stringify({
+        type: "chunk",
+        content: "Short explanation.",
+      })}\n\n` + 'data: {"type":"done"}\n\n',
+    );
+    return true;
+  }
+
+  if (url.pathname === "/api/dictionary/sources") {
+    sendJson(res, {
+      items: [
+        {
+          source_id: "free_ecdict",
+          display_name: "Free ECDICT",
+          kind: "free",
+          status: "ready",
+          capabilities: ["entry"],
+          license: { redistributable: true },
+        },
+      ],
+    });
+    return true;
+  }
+
+  if (url.pathname.startsWith("/api/dictionary/sources/lookup/")) {
+    const term = decodeURIComponent(url.pathname.split("/").pop() || "");
+    sendJson(res, {
+      results: [
+        {
+          source_id: "free_ecdict",
+          found: true,
+          entry: {
+            word: term,
+            definitions: [`Definition for ${term}`],
+          },
+        },
+      ],
+    });
+    return true;
+  }
+
+  if (url.pathname === "/api/vocabulary/log") {
+    sendJson(res, { id: 1001 });
+    return true;
+  }
+
+  if (url.pathname === "/api/tts") {
+    res.writeHead(200, {
+      "Content-Type": "audio/mpeg",
+      "Cache-Control": "no-store",
+    });
+    res.end("");
+    return true;
+  }
+
+  return false;
+}
+
+function startWebMockServer() {
+  const state = {
+    analyticsBatches: [],
+    sessionStartCount: 0,
+  };
+
+  const waitHtml = `<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>Desktop Full Player E2E Wait</title>
+  </head>
+  <body tabindex="-1">
+    <main id="app">desktop-full-player-e2e-ready</main>
+  </body>
+</html>`;
+
+  const root = resolve(webDistRoot);
+  const server = http.createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url || "/", `http://${HOST}`);
+      if (url.pathname.startsWith("/api/")) {
+        if (await handleApiRoute(req, res, url, state)) return;
+        throw new Error(
+          `Unhandled desktop full-player API route: ${req.method} ${url.pathname}${url.search}`,
+        );
+      }
+
+      if (url.pathname === "/__desktop_e2e_wait__") {
+        res.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+        });
+        res.end(waitHtml);
+        return;
+      }
+
+      const filePath = resolveStaticFilePath(root, url.pathname);
+      if (!filePath) {
+        res.writeHead(403, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end("Forbidden");
+        return;
+      }
+
+      res.writeHead(200, {
+        "Content-Type":
+          mimeTypes.get(extname(filePath).toLowerCase()) ||
+          "application/octet-stream",
+        "Cache-Control": "no-store",
+      });
+      res.end(readFileSync(filePath));
+    } catch (error) {
+      res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+      res.end(String(error?.stack || error));
+    }
+  });
+
+  return new Promise((resolveServer, reject) => {
+    server.once("error", reject);
+    server.listen(0, HOST, () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        reject(new Error("Web mock server did not expose a TCP port"));
+        return;
+      }
+      resolveServer({
+        server,
+        state,
+        baseUrl: `http://${HOST}:${address.port}`,
+      });
+    });
+  });
+}
+
+function waitForCondition(check, message, timeoutMs = 15_000) {
+  const startedAt = Date.now();
+  return new Promise((resolveWait, reject) => {
+    const poll = () => {
+      try {
+        if (check()) {
+          resolveWait();
+          return;
+        }
+      } catch (error) {
+        reject(error);
+        return;
+      }
+
+      if (Date.now() - startedAt > timeoutMs) {
+        reject(new Error(message));
+        return;
+      }
+      setTimeout(poll, 100);
+    };
+    poll();
+  });
+}
+
+function flattenAnalyticsEvents(state) {
+  return state.analyticsBatches.flatMap((batch) =>
+    Array.isArray(batch.events) ? batch.events : [],
+  );
+}
+
+async function run() {
+  assert(existsSync(mainEntry), `Desktop main entry is missing: ${mainEntry}`);
+  assert(
+    existsSync(join(webDistRoot, "index.html")),
+    `Web build is missing. Run pnpm --filter @lumoralingo/web build first: ${webDistRoot}`,
+  );
+
+  const { server, state, baseUrl } = await startWebMockServer();
+  const waitUrl = `${baseUrl}/__desktop_e2e_wait__`;
+  const userDataDir = mkdtempSync(
+    join(tmpdir(), "lumoralingo-desktop-podcast-full-player-"),
+  );
+  let electronApp;
+  let runError;
+
+  try {
+    electronApp = await electron.launch({
+      args: [
+        "--no-sandbox",
+        "--disable-gpu",
+        "--disable-gpu-compositing",
+        "--disable-software-rasterizer",
+        "--disable-dev-shm-usage",
+        `--user-data-dir=${userDataDir}`,
+        mainEntry,
+      ],
+      env: {
+        ...process.env,
+        LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
+        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
+        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
+        LUMORALINGO_DESKTOP_TRAY: "false",
+        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+      },
+    });
+
+    const window = await electronApp.firstWindow();
+    await window.waitForFunction(
+      (targetUrl) =>
+        window.location.href === targetUrl &&
+        document.querySelector("#app")?.textContent ===
+          "desktop-full-player-e2e-ready",
+      waitUrl,
+      { timeout: 30000 },
+    );
+
+    const runtimeInfo = await window.evaluate(async () =>
+      window.lumoraDesktop?.getRuntimeInfo
+        ? window.lumoraDesktop.getRuntimeInfo()
+        : null,
+    );
+    assert(runtimeInfo, "runtime info should be exposed through preload");
+    assert.equal(runtimeInfo.appUrl, waitUrl);
+    assert.equal(runtimeInfo.backendMode, "off");
+
+    const configured = await window.evaluate(async () => {
+      const shell = window.lumoraDesktop;
+      if (!shell?.saveSettingsSnapshot) return false;
+      const saved = await shell.saveSettingsSnapshot({
+        desktopRuntimeMode: "cloud",
+        backendBaseUrl: "",
+        backendOverrideEnabled: false,
+        cloudSyncEnabled: true,
+        localMergeRequired: false,
+      });
+      window.localStorage.setItem("access_token", "desktop-e2e-token");
+      window.localStorage.setItem(
+        "token_expiry",
+        String(Date.now() + 60 * 60 * 1000),
+      );
+      return saved === true;
+    });
+    assert.equal(configured, true, "desktop runtime settings should save");
+
+    await window.addInitScript(() => {
+      class FakeAudio extends EventTarget {
+        preload = "";
+        duration = 180;
+        playbackRate = 1;
+        paused = true;
+        ended = false;
+        privateSrc = "";
+        privateCurrentTime = 0;
+
+        constructor(src) {
+          super();
+          if (src) this.src = src;
+        }
+
+        get src() {
+          return this.privateSrc;
+        }
+
+        set src(value) {
+          this.privateSrc = value;
+          this.paused = true;
+          this.ended = false;
+          window.setTimeout(() => {
+            this.dispatchEvent(new Event("loadedmetadata"));
+            this.dispatchEvent(new Event("canplay"));
+          }, 0);
+        }
+
+        get currentTime() {
+          return this.privateCurrentTime;
+        }
+
+        set currentTime(value) {
+          this.privateCurrentTime = Math.max(0, Number(value) || 0);
+          this.dispatchEvent(new Event("timeupdate"));
+        }
+
+        async play() {
+          this.paused = false;
+          this.dispatchEvent(new Event("play"));
+          this.dispatchEvent(new Event("playing"));
+        }
+
+        pause() {
+          if (this.paused) return;
+          this.paused = true;
+          this.dispatchEvent(new Event("pause"));
+        }
+
+        load() {
+          this.dispatchEvent(new Event("loadedmetadata"));
+          this.dispatchEvent(new Event("canplay"));
+        }
+      }
+
+      Object.defineProperty(window, "Audio", {
+        configurable: true,
+        writable: true,
+        value: FakeAudio,
+      });
+    });
+
+    await window.goto(
+      `${baseUrl}/player/podcast/${podcastEpisodeId}?autoplay=1&resume=1`,
+      { waitUntil: "domcontentloaded", timeout: 30000 },
+    );
+    await window
+      .getByRole("heading", { name: podcastTitle })
+      .waitFor({ state: "visible", timeout: 30000 });
+    await waitForCondition(
+      () => state.sessionStartCount > 0,
+      "podcast session should start in desktop full-player E2E",
+    );
+
+    await window.bringToFront();
+    await window.getByRole("button", { name: "Intensive" }).click();
+    await window.keyboard.press("ArrowLeft");
+    await window.keyboard.press("ArrowLeft");
+    await window.keyboard.press("ArrowUp");
+    await window.keyboard.press("Space");
+    await window
+      .locator('[data-audio-segment-index="0"] span[data-word]')
+      .first()
+      .waitFor({ state: "visible", timeout: 5000 });
+    await window.keyboard.press("Control+Enter");
+    await window
+      .getByText(/Quick Jump/)
+      .first()
+      .waitFor({
+        state: "visible",
+        timeout: 5000,
+      });
+    await window.keyboard.press("Enter");
+    await window.keyboard.press("Escape");
+    await window.getByRole("button", { name: "Focus" }).click();
+    await window.keyboard.press("m");
+
+    await waitForCondition(
+      () => {
+        const actions = flattenAnalyticsEvents(state)
+          .filter((event) => event.event_name === "podcast_intensive_control")
+          .map((event) => event.action);
+        return [
+          "seek_backward",
+          "sentence_prev",
+          "pause",
+          "quick_jump_lookup",
+          "mark_unclear",
+        ].every((action) => actions.includes(action));
+      },
+      "desktop full-player analytics events were not flushed",
+      16_000,
+    );
+
+    const controlEvents = flattenAnalyticsEvents(state).filter(
+      (event) => event.event_name === "podcast_intensive_control",
+    );
+    const seekEvent = controlEvents.find(
+      (event) => event.action === "seek_backward",
+    );
+    const quickJumpEvent = controlEvents.find(
+      (event) => event.action === "quick_jump_lookup",
+    );
+
+    assert(seekEvent, "seek_backward event should be emitted");
+    assert(quickJumpEvent, "quick_jump_lookup event should be emitted");
+    assert.equal(seekEvent.module, "podcast");
+    assert.equal(seekEvent.source, "desktop");
+    assert.equal(seekEvent.source_type, "podcast");
+    assert.equal(seekEvent.content_id, podcastEpisodeId);
+    assert.equal(seekEvent.session_id, podcastSessionId);
+    assert.equal(Number.isFinite(seekEvent.position_seconds), true);
+    assert.equal(seekEvent.attributes.input_method, "keyboard");
+    assert.equal(seekEvent.attributes.key, "ArrowLeft");
+    assert.equal(seekEvent.attributes.repeat_count, 2);
+    assert.equal(quickJumpEvent.attributes.input_method, "keyboard");
+    assert.equal(quickJumpEvent.attributes.key, "Enter");
+    assert.equal(quickJumpEvent.attributes.term, "analytics");
+
+    process.stdout.write("Desktop podcast full-player E2E passed.\n");
+  } catch (error) {
+    runError = error;
+    throw error;
+  } finally {
+    if (runError) {
+      const logPath = join(userDataDir, "logs", "desktop-main.log");
+      if (existsSync(logPath)) {
+        process.stderr.write("--- desktop-main.log ---\n");
+        process.stderr.write(readFileSync(logPath, "utf8"));
+        process.stderr.write("--- end desktop-main.log ---\n");
+      } else {
+        process.stderr.write(`Desktop log not found at ${logPath}\n`);
+      }
+    }
+    if (electronApp) {
+      await electronApp.close();
+    }
+    await new Promise((resolveClose) => server.close(resolveClose));
+    rmSync(userDataDir, { force: true, recursive: true });
+  }
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

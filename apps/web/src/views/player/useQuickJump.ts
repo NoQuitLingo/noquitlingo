@@ -212,10 +212,10 @@ const createBadgeCandidates = ({
 
 export function layoutQuickJumpBadges(
   targets: QuickJumpLayoutTarget[],
-  viewportWidth =
-    typeof window !== "undefined" && Number.isFinite(window.innerWidth)
-      ? window.innerWidth
-      : 1440,
+  viewportWidth = typeof window !== "undefined" &&
+  Number.isFinite(window.innerWidth)
+    ? window.innerWidth
+    : 1440,
 ): QuickJumpBadge[] {
   const badges: QuickJumpBadge[] = [];
   const placed: Array<{ x: number; y: number; w: number; h: number }> = [];
@@ -283,6 +283,24 @@ interface UseQuickJumpParams {
     type?: "info" | "warning" | "error" | "success",
   ) => void;
   onLookupWord: (word: string, sentence: string, keyWord?: string) => void;
+  onQuickJumpLookup?: (event: QuickJumpLookupEvent) => void;
+}
+
+interface QuickJumpLookupTrigger {
+  inputMethod: "keyboard";
+  key: string;
+}
+
+export interface QuickJumpLookupEvent {
+  word: string;
+  sentence: string;
+  keyWord?: string;
+  label: string;
+  targetIndex: number;
+  activeSegmentIndex: number;
+  isCollocation: boolean;
+  inputMethod: "keyboard";
+  key?: string;
 }
 
 export function useQuickJump({
@@ -296,6 +314,7 @@ export function useQuickJump({
   markPodcastInteraction,
   addToast,
   onLookupWord,
+  onQuickJumpLookup,
 }: UseQuickJumpParams) {
   const [quickJumpActive, setQuickJumpActive] = useState(false);
   const [quickJumpTargets, setQuickJumpTargets] = useState<QuickJumpTarget[]>(
@@ -336,31 +355,34 @@ export function useQuickJump({
     quickJumpStyledContainersRef.current = [];
   }, []);
 
-  const applyQuickJumpTextSpacing = useCallback((activeSegment: HTMLElement) => {
-    const textContainer =
-      activeSegment.querySelector<HTMLElement>(
-        '[data-audio-segment-text="true"]',
-      ) ?? activeSegment;
+  const applyQuickJumpTextSpacing = useCallback(
+    (activeSegment: HTMLElement) => {
+      const textContainer =
+        activeSegment.querySelector<HTMLElement>(
+          '[data-audio-segment-text="true"]',
+        ) ?? activeSegment;
 
-    if (
-      quickJumpStyledContainersRef.current.some(
-        (item) => item.element === textContainer,
-      )
-    ) {
-      return;
-    }
+      if (
+        quickJumpStyledContainersRef.current.some(
+          (item) => item.element === textContainer,
+        )
+      ) {
+        return;
+      }
 
-    quickJumpStyledContainersRef.current.push({
-      element: textContainer,
-      lineHeight: textContainer.style.lineHeight,
-      paddingTop: textContainer.style.paddingTop,
-      paddingBottom: textContainer.style.paddingBottom,
-    });
-    textContainer.style.lineHeight = QUICK_JUMP_TEXT_LINE_HEIGHT;
-    textContainer.style.paddingTop = QUICK_JUMP_TEXT_PADDING_TOP;
-    textContainer.style.paddingBottom = QUICK_JUMP_TEXT_PADDING_BOTTOM;
-    textContainer.setAttribute("data-quick-jump-spacing", "true");
-  }, []);
+      quickJumpStyledContainersRef.current.push({
+        element: textContainer,
+        lineHeight: textContainer.style.lineHeight,
+        paddingTop: textContainer.style.paddingTop,
+        paddingBottom: textContainer.style.paddingBottom,
+      });
+      textContainer.style.lineHeight = QUICK_JUMP_TEXT_LINE_HEIGHT;
+      textContainer.style.paddingTop = QUICK_JUMP_TEXT_PADDING_TOP;
+      textContainer.style.paddingBottom = QUICK_JUMP_TEXT_PADDING_BOTTOM;
+      textContainer.setAttribute("data-quick-jump-spacing", "true");
+    },
+    [],
+  );
 
   const collectQuickJumpTargets = useCallback((): QuickJumpTarget[] => {
     const root = playerShellRef.current;
@@ -497,16 +519,34 @@ export function useQuickJump({
   );
 
   const runQuickJumpLookup = useCallback(
-    (index: number) => {
+    (index: number, trigger?: QuickJumpLookupTrigger) => {
       markPodcastInteraction();
       const target = quickJumpTargets[index];
       if (!target) return;
       setQuickJumpIndex(index);
       exitQuickJump(false);
       target.element.scrollIntoView({ block: "center", behavior: "smooth" });
+      onQuickJumpLookup?.({
+        word: target.word,
+        sentence: target.sentence,
+        keyWord: target.keyWord,
+        label: target.label,
+        targetIndex: index,
+        activeSegmentIndex,
+        isCollocation: target.isCollocation,
+        inputMethod: trigger?.inputMethod || "keyboard",
+        key: trigger?.key,
+      });
       onLookupWord(target.word, target.sentence, target.keyWord);
     },
-    [exitQuickJump, markPodcastInteraction, onLookupWord, quickJumpTargets],
+    [
+      activeSegmentIndex,
+      exitQuickJump,
+      markPodcastInteraction,
+      onLookupWord,
+      onQuickJumpLookup,
+      quickJumpTargets,
+    ],
   );
 
   useEffect(() => {

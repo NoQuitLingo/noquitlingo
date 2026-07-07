@@ -20,6 +20,8 @@
     "preview": "electron-vite preview",
     "test:smoke": "pnpm build && node scripts/file-system-ipc-bounds.test.mjs && node scripts/renderer-polish-style.test.mjs && node scripts/smoke-test.mjs",
     "test:e2e": "pnpm build && node scripts/e2e-runtime.mjs",
+    "test:e2e:podcast-intensive": "pnpm build && node scripts/podcast-intensive-analytics.e2e.mjs",
+    "test:e2e:podcast-intensive:full": "pnpm --filter @lumoralingo/web build && pnpm build && node scripts/podcast-intensive-full-player.e2e.mjs",
     "test:runtime-settings": "pnpm build && node scripts/desktop-runtime-settings.test.mjs",
     "test:profile-store": "pnpm build && node scripts/desktop-profile-store.test.mjs",
     "test:readiness": "node scripts/desktop-readiness-probe.test.mjs",

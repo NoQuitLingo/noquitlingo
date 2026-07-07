@@ -176,6 +176,53 @@ async def test_ingest_events_counts_db_conflicts_as_deduped():
 
 
 @pytest.mark.asyncio
+async def test_ingest_events_preserves_podcast_intensive_control_fields():
+    db = _FakeDB()
+    service = UserActivityService()
+    now = datetime.utcnow()
+
+    event = AnalyticsEventInput(
+        event_name="podcast_intensive_control",
+        event_version=1,
+        module="podcast",
+        action="seek_backward",
+        source="web",
+        source_type="podcast",
+        content_id="42",
+        session_id="9001",
+        position_seconds=118.5,
+        dedupe_key="example-test-token-84eec865b2f9",
+        attributes={
+            "input_method": "keyboard",
+            "key": "ArrowLeft",
+            "from_position_seconds": 120.5,
+            "to_position_seconds": 118.5,
+            "repeat_count": 2,
+        },
+        occurred_at=now,
+    )
+
+    result = await service.ingest_events(cast(Any, db), "u1", [event])
+    listed = await service.list_events(
+        cast(Any, db),
+        "u1",
+        limit=20,
+        offset=0,
+        module="podcast",
+        event_name="podcast_intensive_control",
+    )
+
+    assert result.accepted == 1
+    assert listed[0].event_name == "podcast_intensive_control"
+    assert listed[0].action == "seek_backward"
+    assert listed[0].source_type == "podcast"
+    assert listed[0].content_id == "42"
+    assert listed[0].session_id == "9001"
+    assert listed[0].position_seconds == 118.5
+    assert listed[0].attributes["repeat_count"] == 2
+
+
+@pytest.mark.asyncio
 async def test_ingest_events_normalizes_timezone_aware_occurred_at():
     db = _FakeDB()
     service = UserActivityService()

@@ -55,6 +55,18 @@ const transparentPng = Buffer.from(
   "base64",
 );
 
+async function fulfillEmptyTranscriptionJobsBatch(route: Route) {
+  if (
+    route.request().method() === "POST" &&
+    new URL(route.request().url()).pathname ===
+      "/api/podcast/transcription-jobs/batch"
+  ) {
+    await fulfillJson(route, { jobs: {} });
+    return true;
+  }
+  return false;
+}
+
 function buildLocalSourceLibrary() {
   return {
     schema_version: "1",
@@ -758,6 +770,7 @@ async function mockPodcastApis(page: Page) {
   await installDeterministicAudio(page);
   await installStrictApiMock(page, "critical podcast", async (route, url) => {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
 
     switch (url.pathname) {
       case "/api/podcast/feeds":
@@ -886,6 +899,7 @@ async function mockPodcastSearchApis(page: Page) {
   await installAuthenticatedSession(page);
   await installStrictApiMock(page, "critical podcast search", async (route, url) => {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
 
     switch (url.pathname) {
       case "/api/podcast/categories":
@@ -982,6 +996,7 @@ async function mockPodcastFavoritesApis(page: Page) {
   await installDeterministicAudio(page);
   await installStrictApiMock(page, "critical podcast favorites", async (route, url) => {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
 
     switch (url.pathname) {
       case "/api/podcast/favorites":
@@ -1050,6 +1065,7 @@ async function mockPodcastDownloadsApis(page: Page) {
 
   await installStrictApiMock(page, "critical podcast downloads", async (route, url) => {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
 
     switch (url.pathname) {
       case "/api/podcast/episodes/batch": {

@@ -193,6 +193,7 @@ Load these on demand before touching the matching area:
 | Database management | `docs/playbooks/database-management.md` |
 | DB performance analysis | `docs/playbooks/db-explain-analyze.md` |
 | Deployment operations | `docs/playbooks/deployment-script-operations.md` |
+| Desktop E2E automation | `docs/playbooks/desktop-e2e-automation.md` |
 | Desktop runtime and release | `docs/playbooks/desktop-runtime-release.md` |
 | Design tokens single source | `docs/playbooks/design-tokens-best-practices.md` |
 | Dictionary maintenance | `docs/playbooks/dictionary-maintenance.md` |

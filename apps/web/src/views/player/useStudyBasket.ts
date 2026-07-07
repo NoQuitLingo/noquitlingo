@@ -284,6 +284,7 @@ export const useStudyBasket = ({
       sentence: string;
       sentenceIndex: number;
       sourceId: string;
+      positionSeconds?: number;
     }) => {
       const cleanWord = params.word.toLowerCase().trim();
       if (!cleanWord) return;
@@ -328,6 +329,7 @@ export const useStudyBasket = ({
         action: "add",
         source_type: sourceType,
         content_id: contentId,
+        position_seconds: params.positionSeconds,
         attributes: {
           kind,
           text: cleanWord,
@@ -382,6 +384,7 @@ export const useStudyBasket = ({
         action: "add",
         source_type: sourceType,
         content_id: contentId,
+        position_seconds: params.markedAtTime ?? params.startTime,
         attributes: {
           sentence_index: params.sentenceIndex,
           source_id: params.sourceId,

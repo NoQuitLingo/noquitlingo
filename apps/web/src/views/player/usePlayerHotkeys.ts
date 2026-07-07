@@ -5,6 +5,30 @@ interface QuickJumpTargetLike {
   element: HTMLElement;
 }
 
+interface KeyboardSeekEvent {
+  key: string;
+  deltaSeconds: number;
+  fromPositionSeconds: number;
+  toPositionSeconds: number;
+}
+
+interface KeyboardPlaybackToggleEvent {
+  key: string;
+  wasPlaying: boolean;
+  positionSeconds: number;
+}
+
+interface KeyboardSubtitleOffsetEvent {
+  key: string;
+  deltaSeconds: number;
+  positionSeconds: number;
+}
+
+export interface KeyboardSentenceNavigationTrigger {
+  inputMethod: "keyboard";
+  key: string;
+}
+
 interface UsePlayerHotkeysParams {
   sourceType: string | undefined;
   showHotkeyHelp: boolean;
@@ -17,25 +41,36 @@ interface UsePlayerHotkeysParams {
   setQuickJumpIndex: (value: number) => void;
   quickJumpInputRef: MutableRefObject<string>;
   setQuickJumpInput: (value: string) => void;
-  runQuickJumpLookup: (index: number) => void;
+  runQuickJumpLookup: (
+    index: number,
+    trigger?: KeyboardSentenceNavigationTrigger,
+  ) => void;
   exitQuickJump: (resumePlayback?: boolean) => void;
   enterQuickJump: () => void;
   focusListening: boolean;
   focusQuickMarkEnabled: boolean;
-  handleMarkUnclearAtCurrentSentence: () => void;
-  handleSaveCurrentSentence: () => void;
+  handleMarkUnclearAtCurrentSentence: (
+    trigger?: KeyboardSentenceNavigationTrigger,
+  ) => void;
+  handleSaveCurrentSentence: (
+    trigger?: KeyboardSentenceNavigationTrigger,
+  ) => void;
   markPodcastInteraction: () => void;
   adjustSubtitleOffset: (deltaSeconds: number) => void;
   subtitleOffsetStepSeconds: number;
   resetSubtitleOffset: () => void;
   cancelFocusReplayFlow: () => void;
   currentTime: number;
+  isPlaying: boolean;
+  onKeyboardSeek?: (event: KeyboardSeekEvent) => void;
+  onPlaybackToggleHotkey?: (event: KeyboardPlaybackToggleEvent) => void;
+  onSubtitleOffsetHotkey?: (event: KeyboardSubtitleOffsetEvent) => void;
   audioActions: {
     togglePlay: () => void;
     seekTo: (timeSeconds: number) => void;
   };
-  seekNextSentence: () => void;
-  seekPrevSentence: () => void;
+  seekNextSentence: (trigger?: KeyboardSentenceNavigationTrigger) => void;
+  seekPrevSentence: (trigger?: KeyboardSentenceNavigationTrigger) => void;
 }
 
 export function getPlayerSKeyAction({
@@ -101,6 +136,10 @@ export function usePlayerHotkeys({
   resetSubtitleOffset,
   cancelFocusReplayFlow,
   currentTime,
+  isPlaying,
+  onKeyboardSeek,
+  onPlaybackToggleHotkey,
+  onSubtitleOffsetHotkey,
   audioActions,
   seekNextSentence,
   seekPrevSentence,
@@ -121,18 +160,33 @@ export function usePlayerHotkeys({
       if (event.key === "[") {
         event.preventDefault();
         adjustSubtitleOffset(-subtitleOffsetStepSeconds);
+        onSubtitleOffsetHotkey?.({
+          key: event.key,
+          deltaSeconds: -subtitleOffsetStepSeconds,
+          positionSeconds: currentTime,
+        });
         return;
       }
 
       if (event.key === "]") {
         event.preventDefault();
         adjustSubtitleOffset(subtitleOffsetStepSeconds);
+        onSubtitleOffsetHotkey?.({
+          key: event.key,
+          deltaSeconds: subtitleOffsetStepSeconds,
+          positionSeconds: currentTime,
+        });
         return;
       }
 
       if (event.key === "\\") {
         event.preventDefault();
         resetSubtitleOffset();
+        onSubtitleOffsetHotkey?.({
+          key: event.key,
+          deltaSeconds: 0,
+          positionSeconds: currentTime,
+        });
         return;
       }
 
@@ -179,7 +233,10 @@ export function usePlayerHotkeys({
 
         if (event.key === "K" || event.key === "Enter") {
           event.preventDefault();
-          runQuickJumpLookup(quickJumpIndex);
+          runQuickJumpLookup(quickJumpIndex, {
+            inputMethod: "keyboard",
+            key: event.key,
+          });
           return;
         }
 
@@ -234,13 +291,21 @@ export function usePlayerHotkeys({
       ) {
         if (event.repeat) return;
         event.preventDefault();
-        handleMarkUnclearAtCurrentSentence();
+        handleMarkUnclearAtCurrentSentence({
+          inputMethod: "keyboard",
+          key: event.key,
+        });
         return;
       }
 
       if (event.key === " ") {
         event.preventDefault();
         cancelFocusReplayFlow();
+        onPlaybackToggleHotkey?.({
+          key: event.key,
+          wasPlaying: isPlaying,
+          positionSeconds: currentTime,
+        });
         audioActions.togglePlay();
         return;
       }
@@ -250,21 +315,34 @@ export function usePlayerHotkeys({
         event.preventDefault();
         cancelFocusReplayFlow();
         const safeCurrentTime = Number.isFinite(currentTime) ? currentTime : 0;
-        audioActions.seekTo(Math.max(0, safeCurrentTime + arrowSeekDelta));
+        const toPositionSeconds = Math.max(0, safeCurrentTime + arrowSeekDelta);
+        audioActions.seekTo(toPositionSeconds);
+        onKeyboardSeek?.({
+          key: event.key,
+          deltaSeconds: arrowSeekDelta,
+          fromPositionSeconds: safeCurrentTime,
+          toPositionSeconds,
+        });
         return;
       }
 
       if (event.key === "j" || event.key === "ArrowDown") {
         if (event.repeat) return;
         event.preventDefault();
-        seekNextSentence();
+        seekNextSentence({
+          inputMethod: "keyboard",
+          key: event.key,
+        });
         return;
       }
 
       if (event.key === "k" || event.key === "ArrowUp") {
         if (event.repeat) return;
         event.preventDefault();
-        seekPrevSentence();
+        seekPrevSentence({
+          inputMethod: "keyboard",
+          key: event.key,
+        });
         return;
       }
 
@@ -276,7 +354,10 @@ export function usePlayerHotkeys({
       if (sKeyAction === "save-current-sentence") {
         if (event.repeat) return;
         event.preventDefault();
-        handleSaveCurrentSentence();
+        handleSaveCurrentSentence({
+          inputMethod: "keyboard",
+          key: event.key,
+        });
         return;
       }
 
@@ -302,6 +383,10 @@ export function usePlayerHotkeys({
     resetSubtitleOffset,
     audioActions,
     currentTime,
+    isPlaying,
+    onKeyboardSeek,
+    onPlaybackToggleHotkey,
+    onSubtitleOffsetHotkey,
     seekNextSentence,
     seekPrevSentence,
     enterQuickJump,

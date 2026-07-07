@@ -80,6 +80,13 @@ import { usePlayerHotkeys } from "./usePlayerHotkeys";
 import { useQuickJump } from "./useQuickJump";
 import { usePodcastSessionLifecycle } from "./usePodcastSessionLifecycle";
 import {
+  classifyPodcastSeekAction,
+  roundAnalyticsSeconds,
+  usePodcastIntensiveBehaviorTracking,
+  type PodcastIntensiveControlAction,
+  type PodcastIntensiveInputMethod,
+} from "./podcastIntensiveBehaviorTracking";
+import {
   applyLookupToStudyHighlights,
   mergeLookupItemsIntoStudyHighlights,
 } from "./studyHighlightSync";
@@ -99,6 +106,12 @@ interface AudioSegment {
   sentences: string[];
   startTime: number;
   endTime: number;
+}
+
+interface PodcastBehaviorTrigger {
+  inputMethod?: PodcastIntensiveInputMethod;
+  key?: string;
+  trigger?: string;
 }
 
 export const WORD_INSPECTOR_SHELL_CLASSNAME =
@@ -605,13 +618,14 @@ export default function UnifiedPlayerView() {
     autoPlay: shouldAutoPlay,
   });
 
-  const { markPodcastInteraction } = usePodcastSessionLifecycle({
-    sourceType,
-    bundle,
-    audioState,
-    audioActions,
-    desktopLocal: localOnlyMode,
-  });
+  const { markPodcastInteraction, podcastSessionId } =
+    usePodcastSessionLifecycle({
+      sourceType,
+      bundle,
+      audioState,
+      audioActions,
+      desktopLocal: localOnlyMode,
+    });
   const audioActionsRef = useRef(audioActions);
   const audioSnapshotRef = useRef({
     currentTime: 0,
@@ -638,6 +652,119 @@ export default function UnifiedPlayerView() {
     audioState.isPlaying,
     markPodcastInteraction,
   ]);
+
+  const podcastTrackingContentId =
+    sourceType === "podcast"
+      ? String(bundle?.metadata?.episode_id || contentId || bundle?.id || "")
+      : undefined;
+  const {
+    trackControl: trackPodcastControl,
+    trackKeyboardSeek,
+    flushPendingSeekBurst,
+  } = usePodcastIntensiveBehaviorTracking({
+    sourceType,
+    contentId: podcastTrackingContentId,
+    sessionId: podcastSessionId,
+    source: desktopRuntime ? "desktop" : "web",
+    keymapMode: settings.podcastKeymapMode || "vim",
+  });
+
+  const getCurrentTrackingPositionSeconds = useCallback(() => {
+    const snapshotPosition = audioSnapshotRef.current.currentTime;
+    if (Number.isFinite(snapshotPosition)) {
+      return Math.max(0, snapshotPosition || 0);
+    }
+    return Math.max(0, Number(audioState.currentTime || 0));
+  }, [audioState.currentTime]);
+
+  const trackPodcastControlNow = useCallback(
+    (input: {
+      action: PodcastIntensiveControlAction;
+      positionSeconds?: number | null;
+      attributes?: Record<string, unknown>;
+    }) => {
+      flushPendingSeekBurst();
+      trackPodcastControl(input);
+    },
+    [flushPendingSeekBurst, trackPodcastControl],
+  );
+
+  const trackPodcastPlaybackToggle = useCallback(
+    ({
+      inputMethod,
+      key,
+      trigger,
+      wasPlaying,
+      positionSeconds,
+    }: PodcastBehaviorTrigger & {
+      wasPlaying: boolean;
+      positionSeconds?: number;
+    }) => {
+      trackPodcastControlNow({
+        action: wasPlaying ? "pause" : "resume",
+        positionSeconds: positionSeconds ?? getCurrentTrackingPositionSeconds(),
+        attributes: {
+          input_method: inputMethod || "button",
+          key,
+          keymap_mode: key ? settings.podcastKeymapMode || "vim" : undefined,
+          trigger,
+          was_playing: wasPlaying,
+        },
+      });
+    },
+    [
+      getCurrentTrackingPositionSeconds,
+      settings.podcastKeymapMode,
+      trackPodcastControlNow,
+    ],
+  );
+
+  const trackPodcastSegmentNavigation = useCallback(
+    ({
+      action,
+      fromIndex,
+      toIndex,
+      inputMethod,
+      key,
+      trigger,
+    }: PodcastBehaviorTrigger & {
+      action: Extract<
+        PodcastIntensiveControlAction,
+        "sentence_prev" | "sentence_next" | "replay_start"
+      >;
+      fromIndex: number;
+      toIndex: number;
+    }) => {
+      const fromSegment = subtitleSyncedSegments[fromIndex];
+      const toSegment = subtitleSyncedSegments[toIndex];
+      trackPodcastControlNow({
+        action,
+        positionSeconds:
+          roundAnalyticsSeconds(toSegment?.startTime) ??
+          getCurrentTrackingPositionSeconds(),
+        attributes: {
+          input_method: inputMethod || "keyboard",
+          key,
+          keymap_mode: key ? settings.podcastKeymapMode || "vim" : undefined,
+          trigger,
+          from_segment_index: fromSegment?.index ?? fromIndex,
+          to_segment_index: toSegment?.index ?? toIndex,
+          from_position_seconds: roundAnalyticsSeconds(fromSegment?.startTime),
+          to_position_seconds: roundAnalyticsSeconds(toSegment?.startTime),
+          sentence_text: toSegment ? getSentenceText(toSegment) : undefined,
+          source_id: toSegment ? buildSourceId(toSegment.index) : undefined,
+        },
+      });
+    },
+    [
+      buildSourceId,
+      getCurrentTrackingPositionSeconds,
+      getSentenceText,
+      settings.podcastKeymapMode,
+      subtitleSyncedSegments,
+      trackPodcastControlNow,
+    ],
+  );
 
   const roundedLearningContextPositionSec = Math.floor(
     Math.max(0, Number(audioState.currentTime || 0)),
@@ -669,7 +796,9 @@ export default function UnifiedPlayerView() {
         selectedLookup: learningContextSelectedLookup,
         studyBasket: {
           count:
-            lookupItems.length + bookmarkedSentences.length + unclearMarks.length,
+            lookupItems.length +
+            bookmarkedSentences.length +
+            unclearMarks.length,
           recentItems: lookupItems.slice(0, 5).map((item) => ({
             id: item.key,
             term: item.text,
@@ -744,16 +873,36 @@ export default function UnifiedPlayerView() {
   }, [sourceType, contentId]);
 
   const handleToggleSentenceBookmark = useCallback(
-    (segment: AudioSegment) => {
+    (segment: AudioSegment, trigger?: PodcastBehaviorTrigger) => {
       markPodcastInteraction();
       const sentence = getSentenceText(segment).trim();
       if (!sentence) return;
+      const sentenceKey = getSentenceKey(segment);
+      const existed = bookmarkedSentences.some(
+        (item) => item.key === sentenceKey,
+      );
 
       toggleSentenceBookmark({
-        key: getSentenceKey(segment),
+        key: sentenceKey,
         sentence,
         sentenceIndex: segment.index,
         sourceId: buildSourceId(segment.index),
+      });
+      trackPodcastControlNow({
+        action: "save_sentence",
+        positionSeconds: segment.startTime,
+        attributes: {
+          input_method: trigger?.inputMethod || "button",
+          key: trigger?.key,
+          keymap_mode: trigger?.key
+            ? settings.podcastKeymapMode || "vim"
+            : undefined,
+          trigger: trigger?.trigger,
+          sentence_index: segment.index,
+          source_id: buildSourceId(segment.index),
+          sentence_text: sentence,
+          bookmark_action: existed ? "remove" : "add",
+        },
       });
       emitLearningContextEvent({
         signature: "media.bookmark_sentence.v1",
@@ -777,28 +926,34 @@ export default function UnifiedPlayerView() {
       bundle?.id,
       bundle?.title,
       buildSourceId,
+      bookmarkedSentences,
       contentId,
       getSentenceKey,
       getSentenceText,
       markPodcastInteraction,
+      settings.podcastKeymapMode,
       sourceType,
       toggleSentenceBookmark,
+      trackPodcastControlNow,
     ],
   );
 
-  const handleSaveCurrentSentence = useCallback(() => {
-    markPodcastInteraction();
-    const activeIndex = audioState.activeSegmentIndex;
-    if (activeIndex < 0) return;
-    const segment = segments[activeIndex];
-    if (!segment) return;
-    handleToggleSentenceBookmark(segment);
-  }, [
-    audioState.activeSegmentIndex,
-    handleToggleSentenceBookmark,
-    markPodcastInteraction,
-    segments,
-  ]);
+  const handleSaveCurrentSentence = useCallback(
+    (trigger?: PodcastBehaviorTrigger) => {
+      markPodcastInteraction();
+      const activeIndex = audioState.activeSegmentIndex;
+      if (activeIndex < 0) return;
+      const segment = segments[activeIndex];
+      if (!segment) return;
+      handleToggleSentenceBookmark(segment, trigger);
+    },
+    [
+      audioState.activeSegmentIndex,
+      handleToggleSentenceBookmark,
+      markPodcastInteraction,
+      segments,
+    ],
+  );
 
   useEffect(() => {
     const imageUrl =
@@ -924,8 +1079,12 @@ export default function UnifiedPlayerView() {
         contentTitle: bundle?.title,
         range: {
           kind: "timestamp",
-          start: Math.round(activeSegment?.startTime || audioState.currentTime || 0),
-          end: Math.round(activeSegment?.endTime || audioState.currentTime || 0),
+          start: Math.round(
+            activeSegment?.startTime || audioState.currentTime || 0,
+          ),
+          end: Math.round(
+            activeSegment?.endTime || audioState.currentTime || 0,
+          ),
         },
         term: cleanWord,
         attributes: {
@@ -940,6 +1099,22 @@ export default function UnifiedPlayerView() {
         sentence,
         sentenceIndex,
         sourceId,
+        positionSeconds: activeSegment?.startTime ?? audioState.currentTime,
+      });
+      trackPodcastControlNow({
+        action: "lookup",
+        positionSeconds: activeSegment?.startTime ?? audioState.currentTime,
+        attributes: {
+          input_method: lookupOrigin ? "programmatic" : "pointer",
+          trigger: lookupOrigin ? "related_lookup" : "transcript_word_click",
+          term: cleanWord,
+          key_word: normalizePlayerLookupKeyWord(keyWord),
+          source_term: lookupOrigin?.sourceTerm,
+          relation: lookupOrigin?.relation,
+          sentence_index: sentenceIndex,
+          source_id: sourceId,
+          sentence_text: sentence,
+        },
       });
 
       hookHandleWordClick(
@@ -970,6 +1145,7 @@ export default function UnifiedPlayerView() {
       setGlobalStudyPhraseSet,
       setExtraContext,
       trackLookup,
+      trackPodcastControlNow,
     ],
   );
 
@@ -1041,63 +1217,87 @@ export default function UnifiedPlayerView() {
     ],
   );
 
-  const seekPrevSentence = useCallback(() => {
-    markPodcastInteraction();
-    cancelFocusReplayFlow();
-    if (!segments.length) return;
+  const seekPrevSentence = useCallback(
+    (trigger?: PodcastBehaviorTrigger) => {
+      markPodcastInteraction();
+      cancelFocusReplayFlow();
+      if (!segments.length) return;
 
-    const baseIndex =
-      sentenceNavIndexRef.current != null
-        ? sentenceNavIndexRef.current
-        : audioState.activeSegmentIndex >= 0
-          ? audioState.activeSegmentIndex
-          : 0;
-    const target = Math.max(0, baseIndex - 1);
-    sentenceNavIndexRef.current = target;
-    lastSentenceNavAtRef.current = Date.now();
+      const baseIndex =
+        sentenceNavIndexRef.current != null
+          ? sentenceNavIndexRef.current
+          : audioState.activeSegmentIndex >= 0
+            ? audioState.activeSegmentIndex
+            : 0;
+      const target = Math.max(0, baseIndex - 1);
+      sentenceNavIndexRef.current = target;
+      lastSentenceNavAtRef.current = Date.now();
+      trackPodcastSegmentNavigation({
+        action: "sentence_prev",
+        fromIndex: baseIndex,
+        toIndex: target,
+        inputMethod: trigger?.inputMethod || "keyboard",
+        key: trigger?.key,
+        trigger: trigger?.trigger,
+      });
 
-    const shouldResume = audioState.isPlaying;
-    audioActions.seekToSegment(target);
-    if (shouldResume) {
-      void audioActions.play();
-    }
-  }, [
-    audioActions,
-    audioState.activeSegmentIndex,
-    audioState.isPlaying,
-    cancelFocusReplayFlow,
-    markPodcastInteraction,
-    segments,
-  ]);
+      const shouldResume = audioState.isPlaying;
+      audioActions.seekToSegment(target);
+      if (shouldResume) {
+        void audioActions.play();
+      }
+    },
+    [
+      audioActions,
+      audioState.activeSegmentIndex,
+      audioState.isPlaying,
+      cancelFocusReplayFlow,
+      markPodcastInteraction,
+      segments,
+      trackPodcastSegmentNavigation,
+    ],
+  );
 
-  const seekNextSentence = useCallback(() => {
-    markPodcastInteraction();
-    cancelFocusReplayFlow();
-    if (!segments.length) return;
+  const seekNextSentence = useCallback(
+    (trigger?: PodcastBehaviorTrigger) => {
+      markPodcastInteraction();
+      cancelFocusReplayFlow();
+      if (!segments.length) return;
 
-    const baseIndex =
-      sentenceNavIndexRef.current != null
-        ? sentenceNavIndexRef.current
-        : audioState.activeSegmentIndex >= 0
-          ? audioState.activeSegmentIndex
-          : 0;
-    const target = Math.min(segments.length - 1, baseIndex + 1);
-    sentenceNavIndexRef.current = target;
-    lastSentenceNavAtRef.current = Date.now();
+      const baseIndex =
+        sentenceNavIndexRef.current != null
+          ? sentenceNavIndexRef.current
+          : audioState.activeSegmentIndex >= 0
+            ? audioState.activeSegmentIndex
+            : 0;
+      const target = Math.min(segments.length - 1, baseIndex + 1);
+      sentenceNavIndexRef.current = target;
+      lastSentenceNavAtRef.current = Date.now();
+      trackPodcastSegmentNavigation({
+        action: "sentence_next",
+        fromIndex: baseIndex,
+        toIndex: target,
+        inputMethod: trigger?.inputMethod || "keyboard",
+        key: trigger?.key,
+        trigger: trigger?.trigger,
+      });
 
-    const shouldResume = audioState.isPlaying;
-    audioActions.seekToSegment(target);
-    if (shouldResume) {
-      void audioActions.play();
-    }
-  }, [
-    audioActions,
-    audioState.activeSegmentIndex,
-    audioState.isPlaying,
-    cancelFocusReplayFlow,
-    markPodcastInteraction,
-    segments,
-  ]);
+      const shouldResume = audioState.isPlaying;
+      audioActions.seekToSegment(target);
+      if (shouldResume) {
+        void audioActions.play();
+      }
+    },
+    [
+      audioActions,
+      audioState.activeSegmentIndex,
+      audioState.isPlaying,
+      cancelFocusReplayFlow,
+      markPodcastInteraction,
+      segments,
+      trackPodcastSegmentNavigation,
+    ],
+  );
 
   const updateSentenceNavigationAnchorForTime = useCallback(
     (timeSeconds: number) => {
@@ -1128,18 +1328,66 @@ export default function UnifiedPlayerView() {
 
   const handleExternalSeekTo = useCallback(
     (timeSeconds: number) => {
+      const fromPositionSeconds = getCurrentTrackingPositionSeconds();
+      const toPositionSeconds = Math.max(0, Number(timeSeconds || 0));
+      const deltaSeconds = toPositionSeconds - fromPositionSeconds;
       updateSentenceNavigationAnchorForTime(timeSeconds);
       audioActions.seekTo(timeSeconds);
+      if (Math.abs(deltaSeconds) > 0.001) {
+        trackPodcastControlNow({
+          action: classifyPodcastSeekAction(deltaSeconds),
+          positionSeconds: toPositionSeconds,
+          attributes: {
+            input_method: "pointer",
+            trigger: "progress_bar",
+            from_position_seconds: roundAnalyticsSeconds(fromPositionSeconds),
+            to_position_seconds: roundAnalyticsSeconds(toPositionSeconds),
+            delta_seconds: Math.round(deltaSeconds * 1000) / 1000,
+          },
+        });
+      }
     },
-    [audioActions, updateSentenceNavigationAnchorForTime],
+    [
+      audioActions,
+      getCurrentTrackingPositionSeconds,
+      trackPodcastControlNow,
+      updateSentenceNavigationAnchorForTime,
+    ],
   );
 
   const handleExternalSeekToSegment = useCallback(
     (segmentIndex: number) => {
+      const fromIndex = Math.max(
+        0,
+        audioSnapshotRef.current.activeSegmentIndex,
+      );
+      const targetIndex = Math.max(
+        0,
+        Math.min(subtitleSyncedSegments.length - 1, segmentIndex),
+      );
       updateSentenceNavigationAnchorForSegment(segmentIndex);
       audioActions.seekToSegment(segmentIndex);
+      if (subtitleSyncedSegments.length > 0) {
+        trackPodcastSegmentNavigation({
+          action:
+            targetIndex === fromIndex
+              ? "replay_start"
+              : targetIndex < fromIndex
+                ? "sentence_prev"
+                : "sentence_next",
+          fromIndex,
+          toIndex: targetIndex,
+          inputMethod: "pointer",
+          trigger: "segment_seek",
+        });
+      }
     },
-    [audioActions, updateSentenceNavigationAnchorForSegment],
+    [
+      audioActions,
+      subtitleSyncedSegments.length,
+      trackPodcastSegmentNavigation,
+      updateSentenceNavigationAnchorForSegment,
+    ],
   );
 
   const {
@@ -1165,6 +1413,26 @@ export default function UnifiedPlayerView() {
     markPodcastInteraction,
     addToast,
     onLookupWord: handleWordClick,
+    onQuickJumpLookup: (event) => {
+      trackPodcastControlNow({
+        action: "quick_jump_lookup",
+        positionSeconds: getCurrentTrackingPositionSeconds(),
+        attributes: {
+          input_method: event.inputMethod,
+          key: event.key,
+          keymap_mode: event.key
+            ? settings.podcastKeymapMode || "vim"
+            : undefined,
+          label: event.label,
+          target_index: event.targetIndex,
+          sentence_index: event.activeSegmentIndex,
+          term: event.word,
+          key_word: normalizePlayerLookupKeyWord(event.keyWord),
+          is_collocation: event.isCollocation,
+          sentence_text: event.sentence,
+        },
+      });
+    },
   });
 
   const jumpToSentence = useCallback(
@@ -1223,6 +1491,57 @@ export default function UnifiedPlayerView() {
       }
     },
     [audioActions, sourceType, updateSetting, markPodcastInteraction],
+  );
+
+  const rendererAudioActions = useMemo(
+    () => ({
+      ...audioActions,
+      togglePlay: () => {
+        trackPodcastPlaybackToggle({
+          inputMethod: "button",
+          trigger: "play_pause_button",
+          wasPlaying: audioSnapshotRef.current.isPlaying,
+          positionSeconds: getCurrentTrackingPositionSeconds(),
+        });
+        audioActions.togglePlay();
+      },
+      skip: (seconds: number) => {
+        const fromPositionSeconds = getCurrentTrackingPositionSeconds();
+        const rawToPositionSeconds = fromPositionSeconds + seconds;
+        const duration = Math.max(0, audioSnapshotRef.current.duration || 0);
+        const toPositionSeconds =
+          duration > 0
+            ? Math.max(0, Math.min(rawToPositionSeconds, duration))
+            : Math.max(0, rawToPositionSeconds);
+        const deltaSeconds = toPositionSeconds - fromPositionSeconds;
+        if (Math.abs(deltaSeconds) > 0.001) {
+          trackPodcastControlNow({
+            action: classifyPodcastSeekAction(deltaSeconds),
+            positionSeconds: toPositionSeconds,
+            attributes: {
+              input_method: "button",
+              trigger: "skip_button",
+              from_position_seconds: roundAnalyticsSeconds(fromPositionSeconds),
+              to_position_seconds: roundAnalyticsSeconds(toPositionSeconds),
+              delta_seconds: Math.round(deltaSeconds * 1000) / 1000,
+            },
+          });
+        }
+        audioActions.skip(seconds);
+      },
+      seekTo: handleExternalSeekTo,
+      seekToSegment: handleExternalSeekToSegment,
+      setPlaybackRate: handlePlaybackRateChange,
+    }),
+    [
+      audioActions,
+      getCurrentTrackingPositionSeconds,
+      handleExternalSeekTo,
+      handleExternalSeekToSegment,
+      handlePlaybackRateChange,
+      trackPodcastControlNow,
+      trackPodcastPlaybackToggle,
+    ],
   );
 
   const toggleRevealUnclearSentence = useCallback((key: string) => {
@@ -1293,120 +1612,144 @@ export default function UnifiedPlayerView() {
     });
   }, [cancelFocusReplayFlow]);
 
-  const handleMarkUnclearAtCurrentSentence = useCallback(() => {
-    if (sourceType !== "podcast") return;
-    if (!focusListening || !focusQuickMarkEnabled) return;
+  const handleMarkUnclearAtCurrentSentence = useCallback(
+    (trigger?: PodcastBehaviorTrigger) => {
+      if (sourceType !== "podcast") return;
+      if (!focusListening || !focusQuickMarkEnabled) return;
 
-    cancelFocusReplayFlow();
+      cancelFocusReplayFlow();
 
-    const currentTime = Number(audioState.currentTime || 0);
-    const {
-      targetSegment: segment,
-      anchorTime: markAnchorTime,
-      replayWindow,
-    } = resolveUnclearMarkReplaySelection(
-      subtitleSyncedSegments,
-      currentTime,
-      DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
-    );
+      const currentTime = Number(audioState.currentTime || 0);
+      const {
+        targetSegment: segment,
+        anchorTime: markAnchorTime,
+        replayWindow,
+      } = resolveUnclearMarkReplaySelection(
+        subtitleSyncedSegments,
+        currentTime,
+        DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
+      );
 
-    if (!segment || !replayWindow) {
-      addToast("No active subtitle sentence to mark.", "warning");
-      return;
-    }
+      if (!segment || !replayWindow) {
+        addToast("No active subtitle sentence to mark.", "warning");
+        return;
+      }
 
-    const sentence = getSentenceText(segment).trim() || segment.text || "";
-    trackUnclearMark({
-      sentence,
-      sentenceIndex: segment.index,
-      sourceId: buildSourceId(segment.index),
-      markedAtTime: markAnchorTime,
-      startTime: replayWindow.startTime,
-      endTime: replayWindow.endTime,
-      autoReplayCountUsed: unclearAutoReplayCount,
-    });
-    emitLearningContextEvent({
-      signature: "media.unclear_mark.v1",
-      module: "media",
-      sourceType: "podcast",
-      contentId: String(contentId || bundle?.id || ""),
-      contentTitle: bundle?.title,
-      range: {
-        kind: "timestamp",
-        start: Math.round(replayWindow.startTime),
-        end: Math.round(replayWindow.endTime),
-      },
-      attributes: {
-        sentenceIndex: segment.index,
+      const sentence = getSentenceText(segment).trim() || segment.text || "";
+      trackUnclearMark({
         sentence,
+        sentenceIndex: segment.index,
         sourceId: buildSourceId(segment.index),
         markedAtTime: markAnchorTime,
+        startTime: replayWindow.startTime,
+        endTime: replayWindow.endTime,
         autoReplayCountUsed: unclearAutoReplayCount,
-      },
-    });
+      });
+      trackPodcastControlNow({
+        action: "mark_unclear",
+        positionSeconds: markAnchorTime,
+        attributes: {
+          input_method: trigger?.inputMethod || "button",
+          key: trigger?.key,
+          keymap_mode: trigger?.key
+            ? settings.podcastKeymapMode || "vim"
+            : undefined,
+          trigger: trigger?.trigger,
+          sentence_index: segment.index,
+          source_id: buildSourceId(segment.index),
+          sentence_text: sentence,
+          marked_at_time: roundAnalyticsSeconds(markAnchorTime),
+          start_time: roundAnalyticsSeconds(replayWindow.startTime),
+          end_time: roundAnalyticsSeconds(replayWindow.endTime),
+          auto_replay_count: unclearAutoReplayCount,
+        },
+      });
+      emitLearningContextEvent({
+        signature: "media.unclear_mark.v1",
+        module: "media",
+        sourceType: "podcast",
+        contentId: String(contentId || bundle?.id || ""),
+        contentTitle: bundle?.title,
+        range: {
+          kind: "timestamp",
+          start: Math.round(replayWindow.startTime),
+          end: Math.round(replayWindow.endTime),
+        },
+        attributes: {
+          sentenceIndex: segment.index,
+          sentence,
+          sourceId: buildSourceId(segment.index),
+          markedAtTime: markAnchorTime,
+          autoReplayCountUsed: unclearAutoReplayCount,
+        },
+      });
 
-    if (unclearAutoReplayCount <= 0) {
-      cancelFocusReplayFlow();
-      setFocusReplayNotice("Marked unclear sentence");
-      return;
-    }
+      if (unclearAutoReplayCount <= 0) {
+        cancelFocusReplayFlow();
+        setFocusReplayNotice("Marked unclear sentence");
+        return;
+      }
 
-    const nextTask = createReplayTask({
-      sentenceIndex: segment.index,
-      startTime: replayWindow.startTime,
-      endTime: replayWindow.endTime,
-      loops: unclearAutoReplayCount,
-    });
-    if (!nextTask) {
-      cancelFocusReplayFlow();
-      return;
-    }
+      const nextTask = createReplayTask({
+        sentenceIndex: segment.index,
+        startTime: replayWindow.startTime,
+        endTime: replayWindow.endTime,
+        loops: unclearAutoReplayCount,
+      });
+      if (!nextTask) {
+        cancelFocusReplayFlow();
+        return;
+      }
 
-    audioActions.pause();
-    clearPendingFocusReplayStart();
-    const replayToken = focusReplayStartTokenRef.current + 1;
-    focusReplayStartTokenRef.current = replayToken;
+      audioActions.pause();
+      clearPendingFocusReplayStart();
+      const replayToken = focusReplayStartTokenRef.current + 1;
+      focusReplayStartTokenRef.current = replayToken;
 
-    void playFocusReplayCue().then(() => {
-      if (focusReplayStartTokenRef.current !== replayToken) return;
-
-      audioActions.seekTo(nextTask.startTime);
-
-      const leadInMs = getFocusReplayLeadInMs(
-        0,
-        DEFAULT_FOCUS_REPLAY_PAUSE_AFTER_SEEK_MS,
-      );
-      focusReplayStartTimerRef.current = window.setTimeout(() => {
-        focusReplayStartTimerRef.current = null;
+      void playFocusReplayCue().then(() => {
         if (focusReplayStartTokenRef.current !== replayToken) return;
-        setFocusReplayTask(nextTask);
-        focusReplayGuardUntilMsRef.current = Date.now() + 150;
-        void audioActions.play();
-      }, leadInMs);
-    });
 
-    setFocusReplayNotice(
-      `Marked at -${DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}s, cue + replay x${unclearAutoReplayCount}`,
-    );
-  }, [
-    sourceType,
-    focusListening,
-    focusQuickMarkEnabled,
-    subtitleSyncedSegments,
-    audioState.currentTime,
-    addToast,
-    bundle?.id,
-    bundle?.title,
-    contentId,
-    getSentenceText,
-    trackUnclearMark,
-    buildSourceId,
-    unclearAutoReplayCount,
-    audioActions,
-    cancelFocusReplayFlow,
-    clearPendingFocusReplayStart,
-    playFocusReplayCue,
-  ]);
+        audioActions.seekTo(nextTask.startTime);
+
+        const leadInMs = getFocusReplayLeadInMs(
+          0,
+          DEFAULT_FOCUS_REPLAY_PAUSE_AFTER_SEEK_MS,
+        );
+        focusReplayStartTimerRef.current = window.setTimeout(() => {
+          focusReplayStartTimerRef.current = null;
+          if (focusReplayStartTokenRef.current !== replayToken) return;
+          setFocusReplayTask(nextTask);
+          focusReplayGuardUntilMsRef.current = Date.now() + 150;
+          void audioActions.play();
+        }, leadInMs);
+      });
+
+      setFocusReplayNotice(
+        `Marked at -${DEFAULT_UNCLEAR_MARK_REWIND_SECONDS}s, cue + replay x${unclearAutoReplayCount}`,
+      );
+    },
+    [
+      sourceType,
+      focusListening,
+      focusQuickMarkEnabled,
+      subtitleSyncedSegments,
+      audioState.currentTime,
+      addToast,
+      bundle?.id,
+      bundle?.title,
+      contentId,
+      getSentenceText,
+      trackUnclearMark,
+      buildSourceId,
+      unclearAutoReplayCount,
+      audioActions,
+      cancelFocusReplayFlow,
+      clearPendingFocusReplayStart,
+      playFocusReplayCue,
+      trackPodcastControlNow,
+      settings.podcastKeymapMode,
+    ],
+  );
 
   useEffect(() => {
     if (!focusReplayNotice) return;
@@ -1672,17 +2015,15 @@ export default function UnifiedPlayerView() {
       getSentenceKey,
       onToggleSentenceBookmark: handleToggleSentenceBookmark,
       state: audioState,
-      actions: {
-        ...audioActions,
-        seekTo: handleExternalSeekTo,
-        seekToSegment: handleExternalSeekToSegment,
-        setPlaybackRate: handlePlaybackRateChange,
-      },
+      actions: rendererAudioActions,
       onFocusMark:
         sourceType === "podcast" && focusListening && focusQuickMarkEnabled
           ? () => {
               markPodcastInteraction();
-              handleMarkUnclearAtCurrentSentence();
+              handleMarkUnclearAtCurrentSentence({
+                inputMethod: "button",
+                trigger: "focus_mark_button",
+              });
             }
           : undefined,
     };
@@ -1704,10 +2045,7 @@ export default function UnifiedPlayerView() {
     getSentenceKey,
     handleToggleSentenceBookmark,
     audioState,
-    audioActions,
-    handleExternalSeekTo,
-    handleExternalSeekToSegment,
-    handlePlaybackRateChange,
+    rendererAudioActions,
     focusQuickMarkEnabled,
     markPodcastInteraction,
     handleMarkUnclearAtCurrentSentence,
@@ -1738,6 +2076,36 @@ export default function UnifiedPlayerView() {
     resetSubtitleOffset,
     cancelFocusReplayFlow,
     currentTime: audioState.currentTime,
+    isPlaying: audioState.isPlaying,
+    onKeyboardSeek: (event) => {
+      trackKeyboardSeek({
+        action: classifyPodcastSeekAction(event.deltaSeconds),
+        key: event.key,
+        fromPositionSeconds: event.fromPositionSeconds,
+        toPositionSeconds: event.toPositionSeconds,
+        deltaSeconds: event.deltaSeconds,
+      });
+    },
+    onPlaybackToggleHotkey: (event) => {
+      trackPodcastPlaybackToggle({
+        inputMethod: "keyboard",
+        key: event.key,
+        wasPlaying: event.wasPlaying,
+        positionSeconds: event.positionSeconds,
+      });
+    },
+    onSubtitleOffsetHotkey: (event) => {
+      trackPodcastControlNow({
+        action: "subtitle_offset",
+        positionSeconds: event.positionSeconds,
+        attributes: {
+          input_method: "keyboard",
+          key: event.key,
+          keymap_mode: settings.podcastKeymapMode || "vim",
+          delta_seconds: event.deltaSeconds,
+        },
+      });
+    },
     audioActions,
     seekNextSentence,
     seekPrevSentence,
@@ -1900,7 +2268,12 @@ export default function UnifiedPlayerView() {
               onPlayAudio={handlePlayInspectorAudio}
               onMarkAsKnown={handleMarkWordAsKnown}
               onLookupTerm={(term, origin) =>
-                handleWordClick(term, currentSentenceContext || "", term, origin)
+                handleWordClick(
+                  term,
+                  currentSentenceContext || "",
+                  term,
+                  origin,
+                )
               }
               currentSentenceContext={currentSentenceContext}
               contextExplanation={contextExplanation}
