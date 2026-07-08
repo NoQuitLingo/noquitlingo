@@ -4,6 +4,11 @@ import {
   type AudioStatus,
 } from "expo-audio";
 import type { PodcastEpisode } from "@lumoralingo/api";
+import type {
+  AudioBackendCapabilities,
+  AudioBackendId,
+  AudioLiveCaptionSource,
+} from "@lumoralingo/shared";
 import type { Platform } from "react-native";
 
 import {
@@ -19,15 +24,18 @@ import {
   normalizePlaybackRate,
 } from "./audioServiceHelpers";
 
-export type PodcastPlaybackBackendId = "expo-audio" | "media3";
+export type PodcastPlaybackBackendId = Extract<
+  AudioBackendId,
+  "expo-audio" | "media3"
+>;
 
 export type PodcastLiveCaptionSource =
   | "expo-audio-sample"
   | "media3-pcm-tap"
   | null;
 
-export type PodcastPlaybackBackendCapabilities = {
-  liveCaptionSource: PodcastLiveCaptionSource;
+export type PodcastPlaybackBackendCapabilities = AudioBackendCapabilities & {
+  podcastLiveCaptionSource: PodcastLiveCaptionSource;
   supportsLockScreenMetadataUpdates: boolean;
   supportsNativeQueue: boolean;
   supportsRemotePlaybackCache: boolean;
@@ -98,9 +106,27 @@ export type PodcastPlaybackHandle = {
 export function getExpoAudioPodcastBackendCapabilities(
   platformOS: PlatformOS,
 ): PodcastPlaybackBackendCapabilities {
+  const isIOS = platformOS === "ios";
+  const liveCaptionSource: AudioLiveCaptionSource = isIOS
+    ? "playback-sample-stream"
+    : "none";
   return {
-    liveCaptionSource:
-      platformOS === "ios" ? "expo-audio-sample" : null,
+    analyserNode: false,
+    audioGraph: false,
+    backgroundPlayback: false,
+    durableNativeProgress: false,
+    hlsPlayback: false,
+    liveCaptionSource,
+    localFilePlayback: true,
+    lockScreenControls: isIOS,
+    microphoneRecording: false,
+    nativeAutoNext: false,
+    nativeQueue: false,
+    pitchCorrection: true,
+    playbackRate: true,
+    podcastLiveCaptionSource: isIOS ? "expo-audio-sample" : null,
+    remoteCache: false,
+    remoteUrlPlayback: true,
     supportsLockScreenMetadataUpdates: true,
     supportsNativeQueue: false,
     supportsRemotePlaybackCache: false,
@@ -109,7 +135,22 @@ export function getExpoAudioPodcastBackendCapabilities(
 
 export function getMedia3PodcastBackendCapabilities(): PodcastPlaybackBackendCapabilities {
   return {
-    liveCaptionSource: "media3-pcm-tap",
+    analyserNode: false,
+    audioGraph: false,
+    backgroundPlayback: true,
+    durableNativeProgress: true,
+    hlsPlayback: false,
+    liveCaptionSource: "decoded-playback-pcm",
+    localFilePlayback: true,
+    lockScreenControls: true,
+    microphoneRecording: false,
+    nativeAutoNext: true,
+    nativeQueue: true,
+    pitchCorrection: false,
+    playbackRate: true,
+    podcastLiveCaptionSource: "media3-pcm-tap",
+    remoteCache: true,
+    remoteUrlPlayback: true,
     supportsLockScreenMetadataUpdates: false,
     supportsNativeQueue: true,
     supportsRemotePlaybackCache: true,

@@ -8,6 +8,7 @@ export * from "./utils/podcastSessionTracker";
 export * from "./utils/navSourcePreview";
 export * from "./utils/contentProgressEvents";
 export * from "./utils/performanceGranularity";
+export type * from "./utils/audioBackendCapabilities";
 export * from "./utils/sentenceStudyCapabilities";
 export * from "./utils/contentReaderMode";
 export * from "./utils/epubToc";

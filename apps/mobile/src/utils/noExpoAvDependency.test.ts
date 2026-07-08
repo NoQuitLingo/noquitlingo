@@ -41,6 +41,49 @@ describe("mobile audio dependencies", () => {
 
     expect(offenders).toEqual([]);
   });
+
+  it("does not keep deferred native audio engines in the mobile runtime", () => {
+    const packageJson = JSON.parse(
+      readFileSync(join(MOBILE_ROOT, "package.json"), "utf8"),
+    ) as {
+      dependencies?: Record<string, string>;
+      devDependencies?: Record<string, string>;
+    };
+    const appJson = JSON.parse(
+      readFileSync(join(MOBILE_ROOT, "app.json"), "utf8"),
+    ) as {
+      expo?: { plugins?: unknown[] };
+    };
+    const dependencies = {
+      ...(packageJson.dependencies || {}),
+      ...(packageJson.devDependencies || {}),
+    };
+    const deferredPackages = [
+      "react-native-audio-api",
+      "react-native-track-player",
+    ];
+    const sourceOffenders = collectFiles(MOBILE_ROOT)
+      .filter((path) => !path.endsWith("noExpoAvDependency.test.ts"))
+      .filter((path) => {
+        const content = readFileSync(path, "utf8");
+        return deferredPackages.some((packageName) =>
+          content.includes(packageName),
+        );
+      })
+      .map((path) => relative(MOBILE_ROOT, path).replace(/\\/g, "/"));
+    const plugins = appJson.expo?.plugins || [];
+
+    for (const packageName of deferredPackages) {
+      expect(dependencies).not.toHaveProperty(packageName);
+      expect(plugins).not.toContain(packageName);
+      expect(
+        plugins.some(
+          (plugin) => Array.isArray(plugin) && plugin[0] === packageName,
+        ),
+      ).toBe(false);
+    }
+    expect(sourceOffenders).toEqual([]);
+  });
 });
 
 describe("mobile reading renderer boundary", () => {

@@ -1292,7 +1292,22 @@ describe("AudioService playback state", () => {
       .spyOn(Media3PodcastBackend.prototype, "start")
       .mockResolvedValueOnce({
         capabilities: {
-          liveCaptionSource: "media3-pcm-tap",
+          analyserNode: false,
+          audioGraph: false,
+          backgroundPlayback: true,
+          durableNativeProgress: true,
+          hlsPlayback: false,
+          liveCaptionSource: "decoded-playback-pcm",
+          localFilePlayback: true,
+          lockScreenControls: true,
+          microphoneRecording: false,
+          nativeAutoNext: true,
+          nativeQueue: true,
+          pitchCorrection: false,
+          playbackRate: true,
+          podcastLiveCaptionSource: "media3-pcm-tap",
+          remoteCache: true,
+          remoteUrlPlayback: true,
           supportsLockScreenMetadataUpdates: false,
           supportsNativeQueue: true,
           supportsRemotePlaybackCache: true,

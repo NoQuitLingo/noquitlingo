@@ -46,6 +46,11 @@ describe("mobile podcast routes under Jest", () => {
     expect(mobileRoutes.designSystem()).toBe("/debug/design-system");
   });
 
+  it("keeps deprecated voice routes under debug", () => {
+    expect(mobileRoutes.voice()).toBe("/debug/voice");
+    expect(mobileRoutes.voiceLab()).toBe("/debug/voice-lab");
+  });
+
   it("keeps a deterministic return target for the full-screen player", () => {
     expect(mobileRoutes.podcastPlayer(42, "/podcast/7")).toEqual({
       pathname: "/podcast/player",

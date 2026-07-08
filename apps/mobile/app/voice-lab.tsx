@@ -7,6 +7,7 @@ import {
   TextInput,
   ActivityIndicator,
   Alert,
+  StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
@@ -45,13 +46,14 @@ import {
   Zap,
 } from "lucide-react-native";
 import { getApiBaseUrl } from "../src/lib/platform-init";
+import { mobileRoutes } from "../src/navigation/routes";
 import {
   createMobileAudioRecorder,
   MOBILE_VOICE_RECORDING_OPTIONS,
 } from "../src/utils/mobileAudio";
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
-import { colorTokens } from "../src/styles/tokens";
+import { colorTokens, rgbaToken } from "../src/styles/tokens";
 
 type Provider = "google" | "deepgram" | "elevenlabs" | "dashscope";
 type VoiceOption = string | { id: string; name: string };
@@ -334,7 +336,7 @@ export default function VoiceLabRoute() {
         MOBILE_VOICE_RECORDING_OPTIONS,
       );
       await recording.prepareToRecordAsync();
-      recording.record();
+      await recording.record();
       recordingRef.current = recording;
       setRecordingState("recording");
       setTranscript("");
@@ -493,6 +495,9 @@ export default function VoiceLabRoute() {
           <Text className="text-text-primary font-bold ml-2 text-base">
             Voice Lab
           </Text>
+          <View style={styles.deprecatedBadge}>
+            <Text style={styles.deprecatedBadgeText}>DEPRECATED</Text>
+          </View>
         </View>
         <TouchableOpacity
           onPress={() => void refetch()}
@@ -894,7 +899,7 @@ export default function VoiceLabRoute() {
         </View>
 
         <TouchableOpacity
-          onPress={() => router.push("/voice")}
+          onPress={() => router.push(mobileRoutes.voice())}
           className="bg-surface-card border border-border-default rounded-xl p-4 flex-row items-center justify-center"
           style={nativeWindFallbacks.borderDefault}
         >
@@ -914,3 +919,20 @@ export default function VoiceLabRoute() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  deprecatedBadge: {
+    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.14),
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.55),
+    borderRadius: 6,
+    borderWidth: 1,
+    marginLeft: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  deprecatedBadgeText: {
+    color: colorTokens.status.warning,
+    fontSize: 10,
+    fontWeight: "700",
+  },
+});

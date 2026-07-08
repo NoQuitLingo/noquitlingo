@@ -17,7 +17,13 @@ Background audio (e.g., Podcast playback while screen off) **DOES NOT WORK** in 
 
 ### Service Pattern
 
-Use `staysActiveInBackground: true` in `Audio.setAudioModeAsync()`. Ideally, migrate to `react-native-track-player` for native Lock Screen controls.
+Audio playback follows a capability-driven backend direction in `docs/plans/2026-07-07-cross-platform-audio-architecture-design.md`.
+
+- Android podcast high-reliability playback stays on the custom Media3 backend because it owns native queue, background auto-next, durable progress reconciliation, lock-screen controls, remote cache, and decoded playback PCM for Live CC.
+- General mobile playback and TTS remain on `expo-audio` unless a future product requirement justifies a native dependency change.
+- `react-native-audio-api` is deferred and must not be installed, configured, or wired into product routes until Voice/recording/PCM processing or audio analysis becomes a near-term product requirement with a concrete acceptance plan.
+- Keep the shared capability model for product decisions such as Live CC availability. Product code should ask for backend capabilities rather than assume a platform or native module name.
+- Do not introduce `react-native-track-player` or reintroduce `expo-av` as part of the current consolidation plan.
 
 ## 2. WebView Bridge Strategy
 

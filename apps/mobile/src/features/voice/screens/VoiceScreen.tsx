@@ -1,4 +1,10 @@
-import { View, Text, TouchableOpacity, ScrollView } from "react-native";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ScrollView,
+  StyleSheet,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useState, useRef, useEffect, useEffectEvent, useMemo } from "react";
 import {
@@ -15,10 +21,11 @@ import { useSettingsStore } from "@lumoralingo/store";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@lumoralingo/api";
+import { mobileRoutes } from "../../../navigation/routes";
 import { trackEvent } from "../../../utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
-import { colorTokens } from "../../../styles/tokens";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 
 interface TranscriptItem {
   id: string;
@@ -222,10 +229,13 @@ export default function VoiceLabScreen() {
           <Text className="text-text-primary font-bold ml-2 font-mono">
             NEURAL LINK
           </Text>
+          <View style={styles.deprecatedBadge}>
+            <Text style={styles.deprecatedBadgeText}>DEPRECATED</Text>
+          </View>
         </View>
         <View className="flex-row items-center">
           <TouchableOpacity
-            onPress={() => router.push("/voice-lab")}
+            onPress={() => router.push(mobileRoutes.voiceLab())}
             className="w-9 h-9 rounded-full items-center justify-center bg-surface-canvas border border-border-default mr-3"
             style={nativeWindFallbacks.borderDefault}
           >
@@ -555,3 +565,20 @@ export default function VoiceLabScreen() {
     </SafeAreaView>
   );
 }
+
+const styles = StyleSheet.create({
+  deprecatedBadge: {
+    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.14),
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.55),
+    borderRadius: 6,
+    borderWidth: 1,
+    marginLeft: 8,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  deprecatedBadgeText: {
+    color: colorTokens.status.warning,
+    fontSize: 10,
+    fontWeight: "700",
+  },
+});

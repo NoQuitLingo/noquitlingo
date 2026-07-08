@@ -205,6 +205,8 @@ function RootContent() {
         <Stack.Screen name="review-queue" />
         <Stack.Screen name="weak-points" />
         <Stack.Screen name="debug/design-system" />
+        <Stack.Screen name="debug/voice" />
+        <Stack.Screen name="debug/voice-lab" />
         <Stack.Screen name="study/[id]" />
         <Stack.Screen name="books" />
         <Stack.Screen name="books/[filename]" />

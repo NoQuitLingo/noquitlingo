@@ -59,6 +59,18 @@ describe("mobile Expo route file contracts under Jest", () => {
       routePattern: /^\/debug\/design-system$/,
       routeFile: "debug/design-system.tsx",
     },
+    {
+      name: "deprecated voice debug",
+      route: mobileRoutes.voice(),
+      routePattern: /^\/debug\/voice$/,
+      routeFile: "debug/voice.tsx",
+    },
+    {
+      name: "deprecated voice lab debug",
+      route: mobileRoutes.voiceLab(),
+      routePattern: /^\/debug\/voice-lab$/,
+      routeFile: "debug/voice-lab.tsx",
+    },
   ])(
     "keeps $name backed by an app route file",
     ({ route, routePattern, routeFile }) => {

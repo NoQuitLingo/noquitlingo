@@ -299,6 +299,11 @@ export default function StatsScreen() {
                 Events
               </Text>
             </TouchableOpacity>
+            <TouchableOpacity onPress={() => router.push("/debug/voice")}>
+              <Text className="text-[10px] uppercase tracking-widest text-text-muted">
+                Voice
+              </Text>
+            </TouchableOpacity>
           </View>
         </View>
 

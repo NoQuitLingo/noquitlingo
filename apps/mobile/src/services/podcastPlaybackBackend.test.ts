@@ -126,7 +126,11 @@ describe("podcast playback backend capabilities", () => {
   it("does not expose Android expo-audio visualizer samples as Live CC PCM", () => {
     expect(getExpoAudioPodcastBackendCapabilities("android")).toEqual(
       expect.objectContaining({
-        liveCaptionSource: null,
+        liveCaptionSource: "none",
+        nativeQueue: false,
+        podcastLiveCaptionSource: null,
+        remoteCache: false,
+        supportsLockScreenMetadataUpdates: true,
         supportsRemotePlaybackCache: false,
       }),
     );
@@ -135,19 +139,30 @@ describe("podcast playback backend capabilities", () => {
   it("keeps iOS Live CC on the expo-audio sample path", () => {
     expect(getExpoAudioPodcastBackendCapabilities("ios")).toEqual(
       expect.objectContaining({
-        liveCaptionSource: "expo-audio-sample",
+        backgroundPlayback: false,
+        liveCaptionSource: "playback-sample-stream",
+        lockScreenControls: true,
+        podcastLiveCaptionSource: "expo-audio-sample",
         supportsLockScreenMetadataUpdates: true,
       }),
     );
   });
 
   it("advertises Media3 Android playback capabilities", () => {
-    expect(getMedia3PodcastBackendCapabilities()).toEqual({
-      liveCaptionSource: "media3-pcm-tap",
-      supportsLockScreenMetadataUpdates: false,
-      supportsNativeQueue: true,
-      supportsRemotePlaybackCache: true,
-    });
+    expect(getMedia3PodcastBackendCapabilities()).toEqual(
+      expect.objectContaining({
+        durableNativeProgress: true,
+        liveCaptionSource: "decoded-playback-pcm",
+        lockScreenControls: true,
+        nativeAutoNext: true,
+        nativeQueue: true,
+        podcastLiveCaptionSource: "media3-pcm-tap",
+        remoteCache: true,
+        supportsLockScreenMetadataUpdates: false,
+        supportsNativeQueue: true,
+        supportsRemotePlaybackCache: true,
+      }),
+    );
   });
 });
 
