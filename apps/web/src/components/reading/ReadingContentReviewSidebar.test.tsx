@@ -73,4 +73,29 @@ describe("ReadingContentReviewSidebar", () => {
     expect(html).toContain("Remove from this review");
     expect(html.match(/disabled=""/g)?.length).toBeGreaterThanOrEqual(4);
   });
+
+  it("anchors the desktop panel below chrome without the old hard-coded toolbar offset", () => {
+    const html = renderToString(
+      <ReadingContentReviewSidebar
+        isMobileOpen
+        isReviewSessionLoading={false}
+        isReviewSubmitting={false}
+        reviewSessionId={22}
+        reviewSignalCount={0}
+        title="Chapter One"
+        orderedLookupItems={[]}
+        onAbandon={vi.fn()}
+        onClearAll={vi.fn()}
+        onComplete={vi.fn()}
+        onJumpToSentence={vi.fn()}
+        onMobileOpenChange={vi.fn()}
+        onRemoveLookupItem={vi.fn()}
+      />,
+    );
+
+    expect(html).toContain("lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)]");
+    expect(html).toContain("lg:bottom-4");
+    expect(html).toContain("lg:rounded-l-2xl");
+    expect(html).not.toContain("+8.25rem");
+  });
 });

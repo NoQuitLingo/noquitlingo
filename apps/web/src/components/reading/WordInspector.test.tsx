@@ -140,4 +140,23 @@ describe("WordInspector known-state action", () => {
       screen.getByRole("button", { name: /background control/i }),
     );
   });
+
+  it("gives progressive explanation actions a visual icon affordance", () => {
+    const { container } = render(
+      <WordInspector
+        {...baseProps}
+        contextExplanation="A contextual explanation."
+        currentStyle="default"
+        onExplainStyle={vi.fn()}
+      />,
+    );
+
+    const simplerButton = screen.getByRole("button", { name: /simpler/i });
+    const deepDiveButton = screen.getByRole("button", { name: /deep dive/i });
+
+    expect(simplerButton.querySelector("svg")).not.toBeNull();
+    expect(deepDiveButton.querySelector("svg")).not.toBeNull();
+    expect(deepDiveButton.querySelector(".lucide-languages")).not.toBeNull();
+    expect(container.querySelectorAll("button svg").length).toBeGreaterThan(2);
+  });
 });

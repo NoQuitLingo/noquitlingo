@@ -66,7 +66,7 @@ export function ReadingContentReviewSidebar({
           isMobileOpen
             ? "translate-y-0"
             : "pointer-events-none translate-y-[calc(100%+1rem)]"
-        } lg:inset-x-auto lg:right-0 lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+8.25rem)] lg:bottom-0 lg:max-h-none lg:w-[21rem] lg:translate-y-0 lg:rounded-none lg:border-y-0 lg:border-r-0 lg:pointer-events-auto lg:shadow-none xl:w-[23rem]`}
+        } lg:inset-x-auto lg:right-0 lg:top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] lg:bottom-4 lg:max-h-none lg:w-[21rem] lg:translate-y-0 lg:rounded-l-2xl lg:border-y lg:border-r-0 lg:pointer-events-auto lg:shadow-xl xl:w-[23rem]`}
       >
         <div className="border-b border-border p-4">
           <div className="flex items-start justify-between gap-3">
@@ -110,8 +110,9 @@ export function ReadingContentReviewSidebar({
               type="button"
               onClick={onClearAll}
               disabled={orderedLookupItems.length === 0 || actionsDisabled}
-              className="text-xs font-semibold text-action-primary-bg transition-colors hover:text-action-primary-bg/80 disabled:cursor-not-allowed disabled:text-text-muted"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-action-primary-bg transition-colors hover:text-status-error-fg disabled:cursor-not-allowed disabled:text-text-muted"
             >
+              <Trash2 className="h-3.5 w-3.5" />
               Clear all
             </button>
           </div>

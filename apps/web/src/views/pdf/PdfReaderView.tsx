@@ -16,6 +16,7 @@ import {
   Maximize2,
   ScanText,
   SlidersHorizontal,
+  Trash2,
   ZoomIn,
   ZoomOut,
   X,
@@ -749,27 +750,20 @@ export default function PdfReaderView() {
           <button
             type="button"
             onClick={handleSelectionLookup}
-            className="rounded px-2 py-1 hover:bg-surface-canvas"
+            className="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-surface-canvas"
           >
+            <ScanText className="h-3.5 w-3.5" />
             Lookup
           </button>
         ) : null}
         {textSelection ? (
           <div className="flex items-center gap-1 border-l border-border-default pl-1">
             <span className="sr-only">Highlight</span>
-            <button
-              type="button"
-              className="rounded px-2 py-1 hover:bg-surface-canvas"
-              aria-label="Highlight"
-              onClick={() => void handleCreateHighlight("yellow")}
-            >
-              Highlight
-            </button>
             {PDF_HIGHLIGHT_COLORS.map((color) => (
               <button
                 key={color.id}
                 type="button"
-                aria-label={color.label}
+                aria-label={`Highlight ${color.label}`}
                 onClick={() => void handleCreateHighlight(color.id)}
                 className="h-6 w-6 rounded-full border border-border-default"
                 style={{ backgroundColor: color.swatch }}
@@ -781,9 +775,11 @@ export default function PdfReaderView() {
           <button
             type="button"
             onClick={() => void handleRemoveHighlights()}
-            className="rounded px-2 py-1 hover:bg-surface-canvas"
+            aria-label="Remove highlight"
+            className="inline-flex items-center gap-1 rounded px-2 py-1 hover:bg-surface-canvas"
           >
-            Remove highlight
+            <Trash2 className="h-3.5 w-3.5" />
+            Remove
           </button>
         ) : null}
         {textSelection ? (

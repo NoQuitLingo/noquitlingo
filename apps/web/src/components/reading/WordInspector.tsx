@@ -10,6 +10,7 @@ import {
   Check,
   Brain,
   BookOpen,
+  Languages,
   Mic,
   Calendar,
 } from "lucide-react";
@@ -586,6 +587,7 @@ const WordInspector = ({
                       }}
                       className="flex-1 py-2 text-[10px] font-bold font-mono text-text-secondary border border-text-secondary/25 rounded-lg hover:bg-surface-raised/35 hover:text-text-primary transition-colors uppercase flex items-center justify-center gap-1"
                     >
+                      <BookOpen className="h-3 w-3" />
                       <span>Simpler</span>
                     </button>
                   )}
@@ -597,6 +599,7 @@ const WordInspector = ({
                       }}
                       className="flex-1 py-2 text-[10px] font-bold font-mono text-status-warning-fg border border-status-warning-fg/20 rounded-lg hover:bg-status-warning-fg/10 transition-colors uppercase flex items-center justify-center gap-1"
                     >
+                      <Languages className="h-3 w-3" />
                       <span>Deep Dive (CN)</span>
                     </button>
                   )}

@@ -10,6 +10,9 @@ import {
   Loader2,
   Gauge,
   Bookmark,
+  Flag,
+  Repeat,
+  X,
 } from "lucide-react";
 import {
   useAudioPlayer,
@@ -269,6 +272,8 @@ function PlayerControls({
   const [speedMenuOpen, setSpeedMenuOpen] = React.useState(false);
   const progressBarRef = useRef<HTMLDivElement>(null);
   const [isHovering, setIsHovering] = React.useState(false);
+  const loopModeLabel =
+    loopMode === "segment" ? "Line" : loopMode === "ab" ? "A-B" : "Off";
 
   // Handle progress bar click
   const handleProgressClick = useCallback(
@@ -308,8 +313,10 @@ function PlayerControls({
         />
       </div>
 
-      {/* Mobile: time flanking progress bar (Spotify/Apple pattern) */}
-      <div className="flex sm:hidden justify-between px-3 mt-0.5 mb-0.5">
+      <div
+        data-audio-progress-time
+        className="flex w-full justify-between px-12 sm:px-24 mt-0.5 mb-0.5"
+      >
         <span className="text-[10px] font-mono text-text-muted tabular-nums">
           {formatTime(currentTime)}
         </span>
@@ -319,13 +326,10 @@ function PlayerControls({
       </div>
 
       {/* Controls */}
-      <div className="px-3 sm:px-6 py-1.5 sm:py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-0 max-w-4xl mx-auto w-full">
-        {/* Time Display - desktop only (left column of the 3-column row) */}
-        <div className="hidden sm:block w-36 whitespace-nowrap text-left text-xs font-mono font-medium text-text-muted tracking-wider tabular-nums">
-          {formatTime(currentTime)} <span className="text-border">/</span>{" "}
-          {formatTime(duration)}
-        </div>
-
+      <div
+        data-audio-player-controls
+        className="px-3 sm:px-6 py-2 sm:py-4 flex flex-col items-center gap-2.5 max-w-4xl mx-auto w-full"
+      >
         {/* Main Controls - play/pause stays perfectly centered */}
         <div className="flex items-center justify-center gap-3 sm:gap-6">
           {/* Backward 30s */}
@@ -381,81 +385,110 @@ function PlayerControls({
         </div>
 
         {/* Loop Tools — mobile: pure centered buttons */}
-        <div className="w-full sm:w-auto flex justify-center sm:justify-end items-center gap-1.5 sm:gap-2 flex-nowrap overflow-visible">
-          <button
-            onClick={onToggleSegmentLoop}
-            className={`shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
-              loopMode === "segment"
-                ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
-                : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
-            }`}
-            title="Loop current subtitle segment"
+        <div
+          data-audio-loop-tools
+          className="w-full min-w-0 flex flex-wrap justify-center items-center gap-1.5 sm:gap-2 overflow-visible"
+        >
+          <div
+            data-audio-loop-actions
+            className="inline-flex flex-wrap justify-center items-center gap-1.5 sm:gap-2"
           >
-            SEG
-          </button>
+            <button
+              onClick={onToggleSegmentLoop}
+              aria-label="Loop current subtitle segment"
+              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
+                loopMode === "segment"
+                  ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
+                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
+              }`}
+              title="Loop current subtitle segment"
+            >
+              <Repeat className="h-3 w-3" />
+              <span data-audio-loop-mobile-label className="sm:hidden">
+                Line
+              </span>
+              <span data-audio-loop-desktop-label className="hidden sm:inline">
+                Loop
+              </span>
+            </button>
 
-          <button
-            onClick={onSetABStart}
-            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
-            title="Set A point"
+            <button
+              onClick={onSetABStart}
+              aria-label="Set A point"
+              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
+                loopStart != null
+                  ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
+                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
+              }`}
+              title="Set A point"
+            >
+              <Flag className="h-3 w-3" />
+              <span>A</span>
+            </button>
+
+            <button
+              onClick={onSetABEnd}
+              aria-label="Set B point"
+              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors ${
+                loopEnd != null
+                  ? "border-action-primary-bg/50 bg-action-primary-bg/15 text-action-primary-bg"
+                  : "border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
+              }`}
+              title="Set B point"
+            >
+              <Flag className="h-3 w-3" />
+              <span>B</span>
+            </button>
+
+            <button
+              onClick={onToggleABLoop}
+              aria-label="Toggle A-B loop"
+              disabled={
+                loopStart == null || loopEnd == null || loopEnd <= loopStart
+              }
+              className={`inline-flex shrink-0 items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-40 ${
+                loopMode === "ab"
+                  ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
+                  : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
+              }`}
+              title="Toggle A-B loop"
+            >
+              <Repeat className="h-3 w-3" />
+              <span>A-B</span>
+            </button>
+
+            <SpeedMenu
+              currentRate={playbackRate}
+              onRateChange={onRateChange}
+              isOpen={speedMenuOpen}
+              onToggle={() => setSpeedMenuOpen(!speedMenuOpen)}
+            />
+          </div>
+
+          <div
+            data-audio-loop-status
+            className="inline-flex items-center rounded-full border border-border bg-surface-canvas/70 px-2 py-1 text-[11px] leading-4 font-mono text-text-muted whitespace-nowrap"
           >
-            A
-          </button>
-
-          <button
-            onClick={onSetABEnd}
-            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
-            title="Set B point"
-          >
-            B
-          </button>
-
-          <button
-            onClick={onToggleABLoop}
-            disabled={
-              loopStart == null || loopEnd == null || loopEnd <= loopStart
-            }
-            className={`shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border transition-colors disabled:opacity-40 ${
-              loopMode === "ab"
-                ? "bg-action-primary-bg/15 text-action-primary-bg border-action-primary-bg/50"
-                : "bg-surface-card text-text-secondary border-border hover:bg-surface-raised"
-            }`}
-            title="Toggle A-B loop"
-          >
-            A-B
-          </button>
-
-          <button
-            onClick={onClearABLoop}
-            className="shrink-0 px-2 py-0.5 sm:py-1 rounded text-xs border border-border bg-surface-card text-text-secondary hover:bg-surface-raised"
-            title="Clear A-B points"
-          >
-            CLR
-          </button>
-
-          <SpeedMenu
-            currentRate={playbackRate}
-            onRateChange={onRateChange}
-            isOpen={speedMenuOpen}
-            onToggle={() => setSpeedMenuOpen(!speedMenuOpen)}
-          />
-
-          <div className="hidden md:flex items-center ml-1 pl-2 border-l border-border text-[11px] leading-5 font-mono text-text-muted whitespace-nowrap">
-            <span>Loop: {loopMode.toUpperCase()}</span>
+            <span>Loop: {loopModeLabel}</span>
             {loopStart != null && (
               <span className="ml-2">A {formatTime(loopStart)}</span>
             )}
             {loopEnd != null && (
               <span className="ml-2">B {formatTime(loopEnd)}</span>
             )}
+            {(loopStart != null || loopEnd != null) && (
+              <button
+                type="button"
+                onClick={onClearABLoop}
+                aria-label="Clear A-B points"
+                className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg"
+                title="Clear A-B points"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
           </div>
         </div>
-      </div>
-
-      <div className="hidden sm:block md:hidden px-3 sm:px-6 mt-1 pb-2 sm:pb-3 text-[11px] leading-5 font-mono text-text-muted max-w-4xl mx-auto w-full text-center sm:text-right">
-        Loop: {loopMode.toUpperCase()}
-        {loopStart != null && ` | A ${formatTime(loopStart)}`}
-        {loopEnd != null && ` | B ${formatTime(loopEnd)}`}
       </div>
     </div>
   );

@@ -365,6 +365,8 @@ describe("PdfReaderView", () => {
       await screen.findByRole("toolbar", { name: "PDF selection actions" }),
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Lookup" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Highlight" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Highlight Yellow" })).toBeVisible();
     expect(sharedMocks.handleWordClick).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Lookup" }));
@@ -392,7 +394,9 @@ describe("PdfReaderView", () => {
     selectText(textNode!, 0, "opaque".length);
     fireEvent.mouseUp(textLayer.firstChild as Element);
 
-    await user.click(await screen.findByRole("button", { name: "Blue" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Highlight Blue" }),
+    );
 
     await waitFor(() =>
       expect(
@@ -430,7 +434,9 @@ describe("PdfReaderView", () => {
     selectText(textNode!, 0, "opaque".length);
     fireEvent.mouseUp(textLayer.firstChild as Element);
 
-    await user.click(await screen.findByRole("button", { name: "Highlight" }));
+    await user.click(
+      await screen.findByRole("button", { name: "Highlight Yellow" }),
+    );
 
     await waitFor(() =>
       expect(
@@ -538,9 +544,15 @@ describe("PdfReaderView", () => {
     selectText(textNode!, 0, "opaque".length);
     fireEvent.mouseUp(textLayer.firstChild as Element);
 
-    await user.click(
-      await screen.findByRole("button", { name: "Remove highlight" }),
-    );
+    const removeHighlightButton = await screen.findByRole("button", {
+      name: "Remove highlight",
+    });
+    expect(
+      removeHighlightButton.querySelector(".lucide-trash-2"),
+    ).not.toBeNull();
+    expect(removeHighlightButton).toHaveTextContent("Remove");
+    expect(removeHighlightButton).not.toHaveTextContent("Remove highlight");
+    await user.click(removeHighlightButton);
 
     await waitFor(() =>
       expect(

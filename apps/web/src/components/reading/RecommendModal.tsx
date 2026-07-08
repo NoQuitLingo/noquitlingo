@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ChangeEvent } from "react";
-import { X, Sparkles, Check } from "lucide-react";
+import { X, Sparkles, Check, Trash2 } from "lucide-react";
 import { TOPIC_CATEGORIES } from "./recommendUtils";
 
 interface RecommendPrefs {
@@ -160,8 +160,9 @@ const RecommendModal = ({
           <div className="flex items-center justify-between p-6 border-t border-border bg-surface-card/90">
             <button
               onClick={handleClear}
-              className="px-4 py-2 text-sm text-text-tertiary hover:text-text-primary transition-colors"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm text-text-tertiary hover:text-status-error-fg transition-colors"
             >
+              <Trash2 className="h-4 w-4" />
               Clear All
             </button>
             <div className="flex gap-3">
@@ -173,8 +174,9 @@ const RecommendModal = ({
               </button>
               <button
                 onClick={handleApply}
-                className="px-5 py-2.5 rounded-xl text-sm font-bold bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bg/90 transition-colors shadow-lg shadow-action-primary-bg/25"
+                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-sm font-bold bg-action-primary-bg text-action-primary-fg hover:bg-action-primary-bg/90 transition-colors shadow-lg shadow-action-primary-bg/25"
               >
+                <Check className="h-4 w-4" />
                 Apply Preferences
               </button>
             </div>

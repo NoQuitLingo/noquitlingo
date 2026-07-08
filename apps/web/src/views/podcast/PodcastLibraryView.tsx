@@ -617,6 +617,7 @@ export default function PodcastLibraryView() {
               Cancel
             </DialogButton>
             <DialogButton variant="danger" onClick={handleConfirmUnsubscribe}>
+              <Trash2 className="h-4 w-4" />
               Unsubscribe
             </DialogButton>
           </>
