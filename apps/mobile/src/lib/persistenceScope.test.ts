@@ -2,26 +2,26 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const storage = vi.hoisted(() => new Map<string, string>());
 const randomUUIDMock = vi.hoisted(() => vi.fn());
+const mobileStorageAsync = vi.hoisted(() => ({
+  getItem: vi.fn((key: string) => Promise.resolve(storage.get(key) ?? null)),
+  setItem: vi.fn((key: string, value: string) => {
+    storage.set(key, value);
+    return Promise.resolve();
+  }),
+  removeItem: vi.fn((key: string) => {
+    storage.delete(key);
+    return Promise.resolve();
+  }),
+}));
 
-vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: {
-    getItem: vi.fn((key: string) => Promise.resolve(storage.get(key) ?? null)),
-    setItem: vi.fn((key: string, value: string) => {
-      storage.set(key, value);
-      return Promise.resolve();
-    }),
-    removeItem: vi.fn((key: string) => {
-      storage.delete(key);
-      return Promise.resolve();
-    }),
-  },
+vi.mock("./mmkvStorage", () => ({
+  mobileStorageAsync,
 }));
 
 vi.mock("expo-crypto", () => ({
   randomUUID: randomUUIDMock,
 }));
 
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   getActiveNativePodcastSyncScopeIdSync,
   getOrCreateNativePodcastSyncScopeToken,
@@ -47,7 +47,7 @@ describe("native podcast sync scope token", () => {
     expect(first).toBe("uuid-scope-token");
     expect(second).toBe("uuid-scope-token");
     expect(randomUUIDMock).toHaveBeenCalledTimes(1);
-    expect(AsyncStorage.setItem).toHaveBeenCalledTimes(1);
+    expect(mobileStorageAsync.setItem).toHaveBeenCalledTimes(1);
   });
 
   it("fails closed when secure random UUID generation is unavailable", async () => {

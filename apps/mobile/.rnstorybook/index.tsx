@@ -1,11 +1,12 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import { mobileStorageAsync } from "../src/lib/mmkvStorage";
 
 import { view } from "./storybook.requires";
 
 const StorybookUIRoot = view.getStorybookUI({
   storage: {
-    getItem: (key: string) => AsyncStorage.getItem(key),
-    setItem: (key: string, value: string) => AsyncStorage.setItem(key, value),
+    getItem: (key: string) => mobileStorageAsync.getItem(key),
+    setItem: (key: string, value: string) =>
+      mobileStorageAsync.setItem(key, value),
   },
 });
 

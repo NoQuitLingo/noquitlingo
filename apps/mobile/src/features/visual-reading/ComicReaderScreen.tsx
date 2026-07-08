@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image } from "expo-image";
 import { useRouter } from "expo-router";
 import {
@@ -41,6 +40,7 @@ import { notifyContentProgressChanged } from "@lumoralingo/shared";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import { mobileRoutes } from "../../navigation/routes";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../styles/surfaces";
@@ -1368,7 +1368,7 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
       readerModeRef.current = nextMode;
       setReaderMode(nextMode);
       setImageError(false);
-      void AsyncStorage.setItem(readerModeStorageKey, nextMode);
+      void mobileStorageAsync.setItem(readerModeStorageKey, nextMode);
       recordInteraction();
       if (nextMode === "scroll") {
         expandScrollLoadedPages(currentPageRef.current);
@@ -1452,7 +1452,7 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
           await Promise.all([
             config.getBundle(sourceId),
             config.getProgress(sourceId).catch(() => null),
-            AsyncStorage.getItem(readerModeStorageKey).catch(() => null),
+            mobileStorageAsync.getItem(readerModeStorageKey).catch(() => null),
           ]);
         if (cancelled) return;
         const normalizedPages = normalizeComicPages(bundlePayload);

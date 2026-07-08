@@ -2,7 +2,7 @@ import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const asyncStorage = vi.hoisted(() => ({
+const mobileStorageAsync = vi.hoisted(() => ({
   getItem: vi.fn(),
   setItem: vi.fn(),
 }));
@@ -17,8 +17,8 @@ const studyBasketApi = vi.hoisted(() => ({
   save: vi.fn(),
 }));
 
-vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: asyncStorage,
+vi.mock("../../lib/mmkvStorage", () => ({
+  mobileStorageAsync,
 }));
 
 vi.mock("react-native", () => ({
@@ -109,7 +109,7 @@ describe("useUnifiedPlayerLocalState", () => {
       async (baseKey: string, scopeKey: string) => `scoped:${baseKey}:${scopeKey}`,
     );
     persistenceScope.migrateLegacyStorageKey.mockResolvedValue(undefined);
-    asyncStorage.getItem.mockImplementation(async (key: string) => {
+    mobileStorageAsync.getItem.mockImplementation(async (key: string) => {
       if (key.includes(":unclear:")) {
         return JSON.stringify([
           { id: "unclear-1", text: "Hard sentence", markTime: 12.5 },
@@ -148,7 +148,7 @@ describe("useUnifiedPlayerLocalState", () => {
       unclear_marks: [],
       updated_at: null,
     });
-    asyncStorage.setItem.mockResolvedValue(undefined);
+    mobileStorageAsync.setItem.mockResolvedValue(undefined);
   });
 
   it("loads scoped persisted player collections before saving updates", async () => {
@@ -186,7 +186,7 @@ describe("useUnifiedPlayerLocalState", () => {
       },
     ]);
 
-    const savedPayloads = asyncStorage.setItem.mock.calls.map(
+    const savedPayloads = mobileStorageAsync.setItem.mock.calls.map(
       ([key, value]) => (String(key).includes(":lookups:") ? undefined : value),
     );
     expect(savedPayloads).not.toContain("[]");
@@ -196,7 +196,7 @@ describe("useUnifiedPlayerLocalState", () => {
       await flushPromises();
     });
 
-    expect(asyncStorage.setItem).toHaveBeenCalledWith(
+    expect(mobileStorageAsync.setItem).toHaveBeenCalledWith(
       "scoped:mobile:unified-player:basket:podcast:42",
       "[]",
     );
@@ -206,7 +206,7 @@ describe("useUnifiedPlayerLocalState", () => {
     const oldServerHydration = deferred<StudyBasketSnapshot>();
     studyBasketApi.get.mockReturnValueOnce(oldServerHydration.promise);
 
-    asyncStorage.getItem.mockImplementation(async (key: string) => {
+    mobileStorageAsync.getItem.mockImplementation(async (key: string) => {
       if (key.includes("podcast:42") && key.includes(":unclear:")) {
         return JSON.stringify([
           { id: "unclear-1", text: "Old sentence", markTime: 9 },
@@ -250,7 +250,7 @@ describe("useUnifiedPlayerLocalState", () => {
     expect(view.result.current.studyBasket).toHaveLength(1);
     expect(view.result.current.bookmarkedSentences).toHaveLength(1);
 
-    asyncStorage.setItem.mockClear();
+    mobileStorageAsync.setItem.mockClear();
 
     const nextServerHydration = deferred<StudyBasketSnapshot>();
     studyBasketApi.get.mockReturnValueOnce(nextServerHydration.promise);
@@ -259,7 +259,7 @@ describe("useUnifiedPlayerLocalState", () => {
     expect(view.result.current.unclearMarks).toEqual([]);
     expect(view.result.current.studyBasket).toEqual([]);
     expect(view.result.current.bookmarkedSentences).toEqual([]);
-    expect(asyncStorage.setItem).not.toHaveBeenCalled();
+    expect(mobileStorageAsync.setItem).not.toHaveBeenCalled();
   });
 
   it("hydrates study basket collections from the server when available", async () => {
@@ -530,7 +530,7 @@ describe("useUnifiedPlayerLocalState", () => {
 
   it("does not overwrite local mutations made before server hydration resolves", async () => {
     const serverHydration = deferred<StudyBasketSnapshot>();
-    asyncStorage.getItem.mockResolvedValue(null);
+    mobileStorageAsync.getItem.mockResolvedValue(null);
     studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
     const { result } = renderLocalState();
@@ -584,7 +584,7 @@ describe("useUnifiedPlayerLocalState", () => {
 
   it("does not resurrect local deletions when slow server hydration resolves", async () => {
     const serverHydration = deferred<StudyBasketSnapshot>();
-    asyncStorage.getItem.mockImplementation(async (key: string) => {
+    mobileStorageAsync.getItem.mockImplementation(async (key: string) => {
       if (key.includes(":unclear:")) {
         return JSON.stringify([
           {
@@ -646,7 +646,7 @@ describe("useUnifiedPlayerLocalState", () => {
 
   it("keeps server sentence keys stable when saving after hydration without segments", async () => {
     const serverHydration = deferred<StudyBasketSnapshot>();
-    asyncStorage.getItem.mockResolvedValue(null);
+    mobileStorageAsync.getItem.mockResolvedValue(null);
     studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
     const { result } = renderLocalState();
@@ -766,7 +766,7 @@ describe("useUnifiedPlayerLocalState", () => {
 
   it("debounces server saves after local collection changes", async () => {
     const serverHydration = deferred<StudyBasketSnapshot>();
-    asyncStorage.getItem.mockResolvedValue(null);
+    mobileStorageAsync.getItem.mockResolvedValue(null);
     studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
     const { result } = renderLocalState();
@@ -816,7 +816,7 @@ describe("useUnifiedPlayerLocalState", () => {
 
   it("saves unclear marks with preserved segment metadata", async () => {
     const serverHydration = deferred<StudyBasketSnapshot>();
-    asyncStorage.getItem.mockResolvedValue(null);
+    mobileStorageAsync.getItem.mockResolvedValue(null);
     studyBasketApi.get.mockReturnValueOnce(serverHydration.promise);
 
     const { result } = renderLocalState();

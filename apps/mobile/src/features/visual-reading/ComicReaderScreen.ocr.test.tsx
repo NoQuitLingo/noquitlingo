@@ -1,5 +1,4 @@
 import React from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StyleSheet } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
@@ -8,6 +7,11 @@ import { renderWithProviders } from "../../test/renderWithProviders";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 
 const COMIC_READER_OCR_FLOW_TIMEOUT_MS = 10_000;
+const mobileStorageAsync = vi.hoisted(() => ({
+  getItem: vi.fn().mockResolvedValue(null),
+  setItem: vi.fn().mockResolvedValue(undefined),
+  removeItem: vi.fn().mockResolvedValue(undefined),
+}));
 
 vi.hoisted(() => {
   vi.stubGlobal("__DEV__", true);
@@ -51,11 +55,8 @@ vi.mock("expo-router", () => ({
   }),
 }));
 
-vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: {
-    getItem: vi.fn().mockResolvedValue(null),
-    setItem: vi.fn().mockResolvedValue(undefined),
-  },
+vi.mock("../../lib/mmkvStorage", () => ({
+  mobileStorageAsync,
 }));
 
 vi.mock("lucide-react-native", () => {
@@ -283,6 +284,10 @@ describe("ComicReaderScreen OCR", () => {
     });
     comicReaderMocks.apiGet.mockImplementation(() => new Promise(() => undefined));
     comicReaderMocks.accessToken = "image-token";
+    mobileStorageAsync.getItem.mockReset();
+    mobileStorageAsync.setItem.mockReset();
+    mobileStorageAsync.getItem.mockResolvedValue(null);
+    mobileStorageAsync.setItem.mockResolvedValue(undefined);
   });
 
   it("opens an inline OCR text panel from ready overlay regions and routes selected words to dictionary lookup", async () => {
@@ -444,7 +449,7 @@ describe("ComicReaderScreen OCR", () => {
   });
 
   it("renders ready OCR overlay regions in scroll mode", async () => {
-    vi.mocked(AsyncStorage.getItem).mockResolvedValueOnce("scroll");
+    mobileStorageAsync.getItem.mockResolvedValueOnce("scroll");
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
     await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);

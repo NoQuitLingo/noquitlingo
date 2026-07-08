@@ -22,13 +22,13 @@ import {
 } from "@lumoralingo/api";
 import { getInfoAsync } from "expo-file-system/legacy";
 import * as Crypto from "expo-crypto";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { AppState, InteractionManager, Platform } from "react-native";
 import {
   getActiveMobilePersistenceScope,
   getActiveNativePodcastSyncScopeIdSync,
   refreshActiveNativePodcastSyncScopeId,
 } from "../lib/persistenceScope";
+import { mobileStorageAsync } from "../lib/mmkvStorage";
 import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
 import { loadPodcastCurrentListWithRetry } from "../features/podcast/podcastCurrentListLoader";
 import {
@@ -1884,12 +1884,12 @@ class AudioService {
 
   private async getDeviceId(): Promise<string> {
     if (this.deviceId) return this.deviceId;
-    let id = await AsyncStorage.getItem("device_unique_id");
+    let id = await mobileStorageAsync.getItem("device_unique_id");
     if (!id) {
       id =
         Math.random().toString(36).substring(2, 15) +
         Math.random().toString(36).substring(2, 15);
-      await AsyncStorage.setItem("device_unique_id", id);
+      await mobileStorageAsync.setItem("device_unique_id", id);
     }
     this.deviceId = id;
     return id;
@@ -3636,7 +3636,7 @@ class AudioService {
     if (!episode) return;
     getPodcastPositionStorageKey(episode.id)
       .then((storageKey) =>
-        AsyncStorage.setItem(storageKey, positionSeconds.toString()),
+        mobileStorageAsync.setItem(storageKey, positionSeconds.toString()),
       )
       .catch(() => {});
   }

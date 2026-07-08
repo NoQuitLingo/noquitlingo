@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   ApiError,
   podcastApi,
@@ -8,6 +7,7 @@ import {
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
 } from "../lib/persistenceScope";
+import { mobileStorageAsync } from "../lib/mmkvStorage";
 
 export interface PodcastPlaylistItem {
   episodeId: number;
@@ -41,7 +41,7 @@ async function resolveImportMarkerKey() {
 
 async function loadRaw(): Promise<PodcastPlaylist[]> {
   try {
-    const data = await AsyncStorage.getItem(await resolveStorageKey());
+    const data = await mobileStorageAsync.getItem(await resolveStorageKey());
     if (!data) return [];
     const parsed = JSON.parse(data);
     return Array.isArray(parsed) ? (parsed as PodcastPlaylist[]) : [];
@@ -80,7 +80,7 @@ function toServerPlaylist(playlist: PodcastPlaylist): ServerPodcastPlaylist {
 
 async function importLegacyPlaylistsOnce(): Promise<void> {
   const markerKey = await resolveImportMarkerKey();
-  if ((await AsyncStorage.getItem(markerKey)) === "true") {
+  if ((await mobileStorageAsync.getItem(markerKey)) === "true") {
     return;
   }
 
@@ -90,7 +90,7 @@ async function importLegacyPlaylistsOnce(): Promise<void> {
   }
 
   await podcastApi.importPlaylists(legacyPlaylists.map(toServerPlaylist));
-  await AsyncStorage.setItem(markerKey, "true");
+  await mobileStorageAsync.setItem(markerKey, "true");
 }
 
 export async function getPlaylists(): Promise<PodcastPlaylist[]> {

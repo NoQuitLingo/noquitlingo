@@ -1,6 +1,6 @@
 /**
  * Storage Adapter for Zustand Persist Middleware
- * Works with both Web (localStorage) and React Native (AsyncStorage)
+ * Works with both Web (localStorage) and React Native storage adapters.
  */
 
 import { StateStorage } from "zustand/middleware";
@@ -46,7 +46,7 @@ export function getStorageAdapter(): TokenStorage {
  * Uses the configured TokenStorage adapter.
  *
  * Wraps calls in try/catch to handle the case where the adapter
- * hasn't been swapped yet (e.g., React Native before AsyncStorage init,
+ * hasn't been swapped yet (e.g., React Native before native storage init,
  * where localStorageAdapter would fail because localStorage is undefined).
  */
 export const zustandStorage: StateStorage = {

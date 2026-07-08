@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { studyBasketApi } from "@lumoralingo/api";
 import type {
   StudyBasketPayload,
@@ -11,6 +10,7 @@ import {
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
 } from "../../lib/persistenceScope";
+import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import {
   parseStoredBookmarks,
   parseStoredLookupItems,
@@ -223,10 +223,10 @@ export function useUnifiedPlayerLocalState({
       ]);
 
       const [storedLookups, storedUnclear, storedBasket, storedBookmarks] = await Promise.all([
-        AsyncStorage.getItem(lookupKey),
-        AsyncStorage.getItem(unclearKey),
-        AsyncStorage.getItem(basketKey),
-        AsyncStorage.getItem(bookmarkKey),
+        mobileStorageAsync.getItem(lookupKey),
+        mobileStorageAsync.getItem(unclearKey),
+        mobileStorageAsync.getItem(basketKey),
+        mobileStorageAsync.getItem(bookmarkKey),
       ]);
 
       if (cancelled) {
@@ -314,12 +314,15 @@ export function useUnifiedPlayerLocalState({
 
   useEffect(() => {
     if (!storageLoaded || !storageKeys) return;
-    void AsyncStorage.setItem(storageKeys.lookup, JSON.stringify(lookupItems));
+    void mobileStorageAsync.setItem(
+      storageKeys.lookup,
+      JSON.stringify(lookupItems),
+    );
   }, [lookupItems, storageKeys, storageLoaded]);
 
   useEffect(() => {
     if (!storageLoaded || !storageKeys) return;
-    void AsyncStorage.setItem(
+    void mobileStorageAsync.setItem(
       storageKeys.unclear,
       JSON.stringify(unclearMarks),
     );
@@ -327,12 +330,15 @@ export function useUnifiedPlayerLocalState({
 
   useEffect(() => {
     if (!storageLoaded || !storageKeys) return;
-    void AsyncStorage.setItem(storageKeys.basket, JSON.stringify(studyBasket));
+    void mobileStorageAsync.setItem(
+      storageKeys.basket,
+      JSON.stringify(studyBasket),
+    );
   }, [storageKeys, storageLoaded, studyBasket]);
 
   useEffect(() => {
     if (!storageLoaded || !storageKeys) return;
-    void AsyncStorage.setItem(
+    void mobileStorageAsync.setItem(
       storageKeys.bookmarks,
       JSON.stringify(bookmarkedSentences),
     );

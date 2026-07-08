@@ -1,5 +1,5 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useEffect, useSyncExternalStore } from "react";
+import { mobileStorageAsync } from "./mmkvStorage";
 
 const STORAGE_KEY = "lumoralingo-mobile-dictionary-source-preferences";
 type PersistedDictionarySourcePreferences = {
@@ -51,7 +51,7 @@ export const hydrateDictionarySourcePreferences = async () => {
 
   hydratePromise = (async () => {
     try {
-      const raw = await AsyncStorage.getItem(STORAGE_KEY);
+      const raw = await mobileStorageAsync.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw) as PersistedDictionarySourcePreferences;
         currentSourceIds = normalizeSourceIds(
@@ -72,7 +72,7 @@ export const hydrateDictionarySourcePreferences = async () => {
 
 export const flushDictionarySourcePreferences = async () => {
   try {
-    await AsyncStorage.setItem(
+    await mobileStorageAsync.setItem(
       STORAGE_KEY,
       JSON.stringify({ enabledDictionarySourceIds: currentSourceIds }),
     );

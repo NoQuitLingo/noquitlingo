@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const asyncStorage = vi.hoisted(() => ({
+const mobileStorageAsync = vi.hoisted(() => ({
   getItem: vi.fn(),
   setItem: vi.fn(),
 }));
@@ -15,8 +15,8 @@ const podcastApi = vi.hoisted(() => ({
   addEpisodeToPlaylist: vi.fn(),
 }));
 
-vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: asyncStorage,
+vi.mock("../lib/mmkvStorage", () => ({
+  mobileStorageAsync,
 }));
 
 vi.mock("../lib/persistenceScope", () => persistenceScope);
@@ -34,8 +34,8 @@ describe("podcastPlaylists", () => {
       "scoped:mobile:podcast:playlists:v1",
     );
     persistenceScope.migrateLegacyStorageKey.mockResolvedValue(undefined);
-    asyncStorage.getItem.mockResolvedValue(null);
-    asyncStorage.setItem.mockResolvedValue(undefined);
+    mobileStorageAsync.getItem.mockResolvedValue(null);
+    mobileStorageAsync.setItem.mockResolvedValue(undefined);
   });
 
   it("creates a playlist and adds the episode in one user action", async () => {
@@ -61,6 +61,6 @@ describe("podcastPlaylists", () => {
     expect(playlist.name).toBe("Morning Review");
     expect(playlist.items).toHaveLength(1);
     expect(playlist.items[0]?.episodeId).toBe(42);
-    expect(asyncStorage.setItem).not.toHaveBeenCalled();
+    expect(mobileStorageAsync.setItem).not.toHaveBeenCalled();
   });
 });

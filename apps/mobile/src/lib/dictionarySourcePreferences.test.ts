@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const storage = vi.hoisted(() => new Map<string, string>());
 
-vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: {
+vi.mock("./mmkvStorage", () => ({
+  mobileStorageAsync: {
     getItem: vi.fn((key: string) => Promise.resolve(storage.get(key) ?? null)),
     setItem: vi.fn((key: string, value: string) => {
       storage.set(key, value);

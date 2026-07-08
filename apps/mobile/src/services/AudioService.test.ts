@@ -21,8 +21,8 @@ import {
   invalidateMobilePersistenceScopeCache,
   refreshActiveNativePodcastSyncScopeId,
 } from "../lib/persistenceScope";
+import { mobileMMKV } from "../lib/mmkvStorage";
 
-const asyncStorageMockStore = vi.hoisted(() => new Map<string, string>());
 const appStateListeners = vi.hoisted(
   () => new Set<(state: string) => void>(),
 );
@@ -34,20 +34,6 @@ vi.mock("expo-audio", () => ({
 
 vi.mock("expo-file-system/legacy", () => ({
   getInfoAsync: vi.fn(),
-}));
-
-vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: {
-    getItem: vi.fn((key: string) => Promise.resolve(asyncStorageMockStore.get(key) ?? null)),
-    setItem: vi.fn((key: string, value: string) => {
-      asyncStorageMockStore.set(key, value);
-      return Promise.resolve();
-    }),
-    removeItem: vi.fn((key: string) => {
-      asyncStorageMockStore.delete(key);
-      return Promise.resolve();
-    }),
-  },
 }));
 
 vi.mock("expo-crypto", () => ({
@@ -195,7 +181,7 @@ describe("AudioService playback state", () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
-    asyncStorageMockStore.clear();
+    mobileMMKV.clearAll();
     invalidateMobilePersistenceScopeCache();
     await refreshActiveNativePodcastSyncScopeId();
     vi.mocked((podcastApi as any).getEpisodesBatch).mockImplementation(

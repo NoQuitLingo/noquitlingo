@@ -9,6 +9,7 @@ import {
 import * as expoModuleMock from "./expoModuleMock";
 import * as expoCryptoMock from "./expoCryptoMock";
 import expoConstantsMock from "./expoConstantsMock";
+import * as reactNativeMMKVMock from "./reactNativeMMKVMock";
 
 type CommonJsModuleLoader = (
   request: string,
@@ -134,6 +135,9 @@ if (!globalWithPatch[patchKey]) {
     }
     if (request === "expo-constants") {
       return { default: expoConstantsMock, ...expoConstantsMock };
+    }
+    if (request === "react-native-mmkv") {
+      return reactNativeMMKVMock;
     }
 
     return originalLoad.apply(this, [request, parent, isMain]);

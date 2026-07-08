@@ -32,6 +32,10 @@ export default defineConfig({
         replacement: resolveFromRoot("src/test/reactNativeReanimatedMock.tsx"),
       },
       {
+        find: /^react-native-mmkv$/,
+        replacement: resolveFromRoot("src/test/reactNativeMMKVMock.ts"),
+      },
+      {
         find: /^expo-image$/,
         replacement: resolveFromRoot("src/test/expoImageMock.tsx"),
       },

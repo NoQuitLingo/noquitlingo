@@ -11,5 +11,6 @@ module.exports = {
       "<rootDir>/../../packages/ui-tokens/generated/$1",
     "^@lumoralingo/ui-tokens$":
       "<rootDir>/../../packages/ui-tokens/generated/js/index.js",
+    "^react-native-mmkv$": "<rootDir>/src/test/reactNativeMMKVMock.ts",
   },
 };

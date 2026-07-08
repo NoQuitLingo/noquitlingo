@@ -15,8 +15,8 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
-vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: {
+vi.mock("../lib/mmkvStorage", () => ({
+  mobileStorageAsync: {
     getItem: analyticsMocks.getItem,
     setItem: analyticsMocks.setItem,
     removeItem: analyticsMocks.removeItem,

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const asyncStorage = vi.hoisted(() => ({
+const mobileStorageAsync = vi.hoisted(() => ({
   getItem: vi.fn(),
   setItem: vi.fn(),
 }));
@@ -10,8 +10,8 @@ const persistenceScope = vi.hoisted(() => ({
   resolveScopedPersistenceKey: vi.fn(),
 }));
 
-vi.mock("@react-native-async-storage/async-storage", () => ({
-  default: asyncStorage,
+vi.mock("../lib/mmkvStorage", () => ({
+  mobileStorageAsync,
 }));
 
 vi.mock("../lib/persistenceScope", () => persistenceScope);
@@ -29,8 +29,8 @@ describe("podcastFeedAccess", () => {
       "scoped:mobile:podcast:access-count:v1",
     );
     persistenceScope.migrateLegacyStorageKey.mockResolvedValue(undefined);
-    asyncStorage.getItem.mockResolvedValue(null);
-    asyncStorage.setItem.mockResolvedValue(undefined);
+    mobileStorageAsync.getItem.mockResolvedValue(null);
+    mobileStorageAsync.setItem.mockResolvedValue(undefined);
   });
 
   it("sorts feeds by descending access count and preserves original tie order", () => {
@@ -51,7 +51,7 @@ describe("podcastFeedAccess", () => {
   });
 
   it("loads scoped access counts from storage", async () => {
-    asyncStorage.getItem.mockResolvedValue('{"2":4,"bad":"oops","3":1}');
+    mobileStorageAsync.getItem.mockResolvedValue('{"2":4,"bad":"oops","3":1}');
 
     await expect(getPodcastFeedAccessCounts()).resolves.toEqual({
       "2": 4,
@@ -64,11 +64,11 @@ describe("podcastFeedAccess", () => {
   });
 
   it("records feed access in scoped storage", async () => {
-    asyncStorage.getItem.mockResolvedValue('{"7":2}');
+    mobileStorageAsync.getItem.mockResolvedValue('{"7":2}');
 
     await recordPodcastFeedAccess(7);
 
-    expect(asyncStorage.setItem).toHaveBeenCalledWith(
+    expect(mobileStorageAsync.setItem).toHaveBeenCalledWith(
       "scoped:mobile:podcast:access-count:v1",
       '{"7":3}',
     );

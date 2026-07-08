@@ -1,10 +1,10 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Crypto from "expo-crypto";
 import {
   normalizeBackendOrigin,
   readAccountRegistry,
   type AccountRegistry,
 } from "@lumoralingo/shared";
+import { mobileStorageAsync } from "./mmkvStorage";
 
 type MobilePersistenceScope = {
   accountId: string | null;
@@ -12,12 +12,7 @@ type MobilePersistenceScope = {
   scopeId: string;
 };
 
-const asyncStorageAdapter = {
-  getItem: async (key: string) => AsyncStorage.getItem(key),
-  setItem: async (key: string, value: string) =>
-    AsyncStorage.setItem(key, value),
-  removeItem: async (key: string) => AsyncStorage.removeItem(key),
-};
+const mobileStorageAdapter = mobileStorageAsync;
 
 let activeScopePromise: Promise<MobilePersistenceScope> | null = null;
 let activeNativePodcastSyncScopeId: string | null = null;
@@ -47,7 +42,7 @@ function buildScopeId(accountId: string | null, backendBaseUrl: string | null) {
 
 async function loadActiveScope(): Promise<MobilePersistenceScope> {
   try {
-    const registry: AccountRegistry = await readAccountRegistry(asyncStorageAdapter);
+    const registry: AccountRegistry = await readAccountRegistry(mobileStorageAdapter);
     const activeAccount =
       registry.accounts.find((account) => account.id === registry.activeAccountId) ??
       null;
@@ -85,7 +80,9 @@ function generateNativePodcastSyncScopeToken(): string {
 }
 
 async function readNativePodcastSyncScopeTokenMap(): Promise<Record<string, string>> {
-  const raw = await AsyncStorage.getItem(NATIVE_PODCAST_SYNC_SCOPE_TOKENS_KEY);
+  const raw = await mobileStorageAdapter.getItem(
+    NATIVE_PODCAST_SYNC_SCOPE_TOKENS_KEY,
+  );
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
@@ -116,7 +113,7 @@ export async function getOrCreateNativePodcastSyncScopeToken(rawScopeId: string)
     const latest = await readNativePodcastSyncScopeTokenMap();
     if (latest[scopeId]) return latest[scopeId];
 
-    await AsyncStorage.setItem(
+    await mobileStorageAdapter.setItem(
       NATIVE_PODCAST_SYNC_SCOPE_TOKENS_KEY,
       JSON.stringify({ ...latest, [scopeId]: token }),
     );
@@ -162,16 +159,16 @@ export async function migrateLegacyStorageKey(
     return;
   }
 
-  const scopedValue = await AsyncStorage.getItem(scopedKey);
+  const scopedValue = await mobileStorageAdapter.getItem(scopedKey);
   if (scopedValue !== null) {
     return;
   }
 
-  const legacyValue = await AsyncStorage.getItem(legacyKey);
+  const legacyValue = await mobileStorageAdapter.getItem(legacyKey);
   if (legacyValue === null) {
     return;
   }
 
-  await AsyncStorage.setItem(scopedKey, legacyValue);
-  await AsyncStorage.removeItem(legacyKey);
+  await mobileStorageAdapter.setItem(scopedKey, legacyValue);
+  await mobileStorageAdapter.removeItem(legacyKey);
 }

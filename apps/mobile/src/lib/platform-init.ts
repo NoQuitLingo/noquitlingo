@@ -27,7 +27,6 @@ import {
   setStorageAdapter,
   useSettingsStore,
 } from "@lumoralingo/store";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import {
   invalidateMobilePersistenceScopeCache,
@@ -38,6 +37,7 @@ import {
   warmAuthenticatedSseHeader,
 } from "./sseAuthCache";
 import { setSyncedDictionaryPreferenceWriter } from "./dictionarySourcePreferences";
+import { mobileStorageAsync } from "./mmkvStorage";
 
 type BackendOverrideSettingsLike = {
   backendOverrideEnabled?: boolean;
@@ -51,12 +51,7 @@ let applyingSyncedPreferences = false;
 
 const SETTINGS_STORAGE_KEY = "lumoralingo-settings";
 
-const asyncStorageAdapter = {
-  getItem: async (key: string) => AsyncStorage.getItem(key),
-  setItem: async (key: string, value: string) =>
-    AsyncStorage.setItem(key, value),
-  removeItem: async (key: string) => AsyncStorage.removeItem(key),
-};
+const mobileStorageAdapter = mobileStorageAsync;
 
 type MobileAccountScope = {
   id: string;
@@ -127,15 +122,15 @@ async function writeMobileSyncedPreferencesPatch(changes: Record<string, unknown
     backendOrigin: active.backendBaseUrl,
     userId: active.id,
   });
-  const pendingRaw = await AsyncStorage.getItem(pendingKey);
+  const pendingRaw = await mobileStorageAdapter.getItem(pendingKey);
   const pending = pendingRaw ? (JSON.parse(pendingRaw) as Record<string, unknown>) : {};
   const nextPending = { ...pending, ...syncableChanges };
-  await AsyncStorage.setItem(pendingKey, JSON.stringify(nextPending));
+  await mobileStorageAdapter.setItem(pendingKey, JSON.stringify(nextPending));
 
   try {
     const snapshot = await preferencesApi.patchPreferences({ changes: nextPending });
-    await AsyncStorage.removeItem(pendingKey);
-    await AsyncStorage.setItem(cacheKey, JSON.stringify(snapshot));
+    await mobileStorageAdapter.removeItem(pendingKey);
+    await mobileStorageAdapter.setItem(cacheKey, JSON.stringify(snapshot));
     applySyncedPreferencesToSettingsStore(snapshot.preferences);
   } catch (error) {
     console.warn("[Platform] Failed to sync account preferences", error);
@@ -147,7 +142,7 @@ async function flushCachedMobilePreferences(active: MobileAccountScope) {
     backendOrigin: active.backendBaseUrl,
     userId: active.id,
   });
-  const cached = await AsyncStorage.getItem(cacheKey);
+  const cached = await mobileStorageAdapter.getItem(cacheKey);
   if (!cached) {
     return;
   }
@@ -155,7 +150,7 @@ async function flushCachedMobilePreferences(active: MobileAccountScope) {
     const snapshot = JSON.parse(cached) as { preferences?: Record<string, unknown> };
     applySyncedPreferencesToSettingsStore(snapshot.preferences);
   } catch {
-    await AsyncStorage.removeItem(cacheKey);
+    await mobileStorageAdapter.removeItem(cacheKey);
   }
 }
 
@@ -178,7 +173,7 @@ export async function syncMobilePreferencesOnce() {
   });
   try {
     const snapshot = await preferencesApi.getPreferences();
-    await AsyncStorage.setItem(cacheKey, JSON.stringify(snapshot));
+    await mobileStorageAdapter.setItem(cacheKey, JSON.stringify(snapshot));
     applySyncedPreferencesToSettingsStore(snapshot.preferences);
   } catch (error) {
     console.warn("[Platform] Failed to sync account preferences", error);
@@ -245,7 +240,7 @@ async function resolveLegacyBackendOriginFromStorage(
   fallbackApiBaseUrl: string,
 ): Promise<string> {
   try {
-    const raw = await AsyncStorage.getItem(SETTINGS_STORAGE_KEY);
+    const raw = await mobileStorageAdapter.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) {
       return fallbackApiBaseUrl;
     }
@@ -268,7 +263,7 @@ async function resolveApiBaseUrl(
   settings: BackendOverrideSettingsLike,
   fallbackApiBaseUrl: string,
 ): Promise<string> {
-  const activeOrigin = await getActiveAccountBackendOrigin(asyncStorageAdapter);
+  const activeOrigin = await getActiveAccountBackendOrigin(mobileStorageAdapter);
   if (activeOrigin) {
     try {
       return normalizeBackendOrigin(activeOrigin);
@@ -296,7 +291,7 @@ async function syncApiBaseUrlFromRuntime(
 
 export async function initializeAuthRuntimeFromStorage(): Promise<string> {
   const fallbackApiBaseUrl = detectApiUrl();
-  await migrateLegacySingleAccount(asyncStorageAdapter, {
+  await migrateLegacySingleAccount(mobileStorageAdapter, {
     defaultBackendOrigin: fallbackApiBaseUrl,
     resolveLegacyBackendOrigin: () =>
       resolveLegacyBackendOriginFromStorage(fallbackApiBaseUrl),
@@ -313,13 +308,13 @@ export async function initializeAuthRuntimeFromStorage(): Promise<string> {
 }
 
 export async function readMobileAccountRegistry(): Promise<AccountRegistry> {
-  return readAccountRegistry(asyncStorageAdapter);
+  return readAccountRegistry(mobileStorageAdapter);
 }
 
 export async function activateMobileAccountById(
   accountId: string,
 ): Promise<AccountRegistry> {
-  const registry = await setActiveAccount(accountId, asyncStorageAdapter);
+  const registry = await setActiveAccount(accountId, mobileStorageAdapter);
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
@@ -334,7 +329,7 @@ export async function activateMobileAccountById(
 export async function removeMobileAccountById(
   accountId: string,
 ): Promise<AccountRegistry> {
-  const registry = await removeAccountProfile(accountId, asyncStorageAdapter);
+  const registry = await removeAccountProfile(accountId, mobileStorageAdapter);
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
@@ -352,7 +347,7 @@ export async function beginMobileLoginAccountAttempt(input: {
 }): Promise<LoginAccountAttempt> {
   const attempt = await beginSharedLoginAccountAttempt(
     input,
-    asyncStorageAdapter,
+    mobileStorageAdapter,
   );
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
@@ -366,7 +361,7 @@ export async function beginMobileLoginAccountAttempt(input: {
 export async function rollbackMobileLoginAccountAttempt(
   attempt: LoginAccountAttempt,
 ): Promise<void> {
-  await rollbackSharedLoginAccountAttempt(attempt, asyncStorageAdapter);
+  await rollbackSharedLoginAccountAttempt(attempt, mobileStorageAdapter);
   invalidateMobilePersistenceScopeCache();
   invalidateAuthenticatedSseHeader();
   await syncApiBaseUrlFromRuntime();
@@ -386,8 +381,8 @@ export function initializePlatformAdapters() {
   platformAdaptersInitialized = true;
 
   // 1. Set storage adapter for auth tokens and store persistence
-  authService.setStorage(createAccountAwareTokenStorage(asyncStorageAdapter));
-  setStorageAdapter(asyncStorageAdapter);
+  authService.setStorage(createAccountAwareTokenStorage(mobileStorageAdapter));
+  setStorageAdapter(mobileStorageAdapter);
 
   // 2. Set platform adapter for shared hooks
   setPlatformAdapter({
@@ -402,7 +397,7 @@ export function initializePlatformAdapters() {
         return () => subscription.remove();
       },
     },
-    storage: asyncStorageAdapter,
+    storage: mobileStorageAdapter,
   });
 
   console.log("[Platform] Adapters initialized for React Native");

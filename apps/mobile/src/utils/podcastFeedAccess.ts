@@ -1,8 +1,8 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
 } from "../lib/persistenceScope";
+import { mobileStorageAsync } from "../lib/mmkvStorage";
 
 export type PodcastFeedAccessCounts = Record<string, number>;
 
@@ -36,7 +36,7 @@ async function resolveStorageKey() {
 
 async function loadCountsForKey(storageKey: string): Promise<PodcastFeedAccessCounts> {
   try {
-    const raw = await AsyncStorage.getItem(storageKey);
+    const raw = await mobileStorageAsync.getItem(storageKey);
     if (!raw) {
       return {};
     }
@@ -78,5 +78,5 @@ export async function recordPodcastFeedAccess(feedId: number): Promise<void> {
   const counts = await loadCountsForKey(storageKey);
   const key = String(feedId);
   counts[key] = (counts[key] || 0) + 1;
-  await AsyncStorage.setItem(storageKey, JSON.stringify(counts));
+  await mobileStorageAsync.setItem(storageKey, JSON.stringify(counts));
 }

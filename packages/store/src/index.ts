@@ -8,12 +8,12 @@
  * ```tsx
  * import { useAuthStore, setStorageAdapter } from '@lumoralingo/store';
  *
- * // For React Native, set AsyncStorage early in app init
- * import AsyncStorage from '@react-native-async-storage/async-storage';
+ * // For React Native, set the native storage adapter early in app init.
+ * import { mobileStorageAsync } from './nativeStorage';
  * setStorageAdapter({
- *   getItem: (key) => AsyncStorage.getItem(key),
- *   setItem: (key, value) => AsyncStorage.setItem(key, value),
- *   removeItem: (key) => AsyncStorage.removeItem(key),
+ *   getItem: (key) => mobileStorageAsync.getItem(key),
+ *   setItem: (key, value) => mobileStorageAsync.setItem(key, value),
+ *   removeItem: (key) => mobileStorageAsync.removeItem(key),
  * });
  *
  * // Then use stores normally

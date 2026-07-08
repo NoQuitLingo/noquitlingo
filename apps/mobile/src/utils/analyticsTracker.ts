@@ -1,10 +1,10 @@
 import { AppState } from "react-native";
 import { analyticsApi } from "@lumoralingo/api";
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   migrateLegacyStorageKey,
   resolveScopedPersistenceKey,
 } from "../lib/persistenceScope";
+import { mobileStorageAsync } from "../lib/mmkvStorage";
 
 type AnalyticsSource = "web" | "mobile" | "desktop";
 
@@ -246,10 +246,10 @@ export function createAnalyticsTracker(options?: {
     try {
       const storageKey = await storageKeyPromise;
       if (queue.length === 0) {
-        await AsyncStorage.removeItem(storageKey);
+        await mobileStorageAsync.removeItem(storageKey);
         return;
       }
-      await AsyncStorage.setItem(
+      await mobileStorageAsync.setItem(
         storageKey,
         JSON.stringify(queue.slice(-MAX_PERSISTED_QUEUE_EVENTS)),
       );
@@ -262,7 +262,7 @@ export function createAnalyticsTracker(options?: {
     try {
       const storageKey = await storageKeyPromise;
       const restored = parseStoredQueue(
-        await AsyncStorage.getItem(storageKey),
+        await mobileStorageAsync.getItem(storageKey),
       );
       if (restored.length > 0) {
         queue = [...restored, ...queue].slice(-MAX_PERSISTED_QUEUE_EVENTS);
