@@ -1,4 +1,4 @@
-import { apiGet, apiPost } from "../auth";
+import { apiGet, apiPost, apiPut } from "../auth";
 
 export interface AudiobookTrack {
   index: number;
@@ -35,6 +35,24 @@ export interface AudiobookBundle {
   };
 }
 
+export interface AudiobookProgressResponse {
+  book_id: string;
+  track_index: number;
+  position_seconds: number;
+  duration_seconds: number;
+  is_finished: boolean;
+  last_mode: string | null;
+  updated_at: string | null;
+}
+
+export interface AudiobookProgressUpsertRequest {
+  track_index?: number;
+  position_seconds?: number;
+  duration_seconds?: number;
+  is_finished?: boolean;
+  last_mode?: string | null;
+}
+
 export const audiobookApi = {
   async list() {
     return apiGet("/api/content/audiobook/") as Promise<AudiobookLibraryItem[]>;
@@ -51,5 +69,18 @@ export const audiobookApi = {
       `/api/content/audiobook/${encodeURIComponent(bookId)}/transcribe?track=${track}`,
       { force },
     );
+  },
+
+  async getProgress(bookId: string) {
+    return apiGet(
+      `/api/content/audiobook/${encodeURIComponent(bookId)}/progress`,
+    ) as Promise<AudiobookProgressResponse>;
+  },
+
+  async putProgress(bookId: string, data: AudiobookProgressUpsertRequest) {
+    return apiPut(
+      `/api/content/audiobook/${encodeURIComponent(bookId)}/progress`,
+      data,
+    ) as Promise<AudiobookProgressResponse>;
   },
 };

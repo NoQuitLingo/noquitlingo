@@ -1,8 +1,13 @@
-import type { ContentAnchor, ContentProgressResponse } from "@lumoralingo/api";
+import type { ContentAnchor } from "@lumoralingo/api";
 
 export type AudiobookProgressSegment = {
   startTime: number;
   endTime: number;
+};
+
+export type AudiobookResumeProgress = {
+  position_seconds?: number | null;
+  track_index?: number | null;
 };
 
 export function parseAudiobookStartAtSeconds(
@@ -17,14 +22,54 @@ export function parseAudiobookStartAtSeconds(
 }
 
 export function getAudiobookResumeSeconds(
-  progress: Pick<ContentProgressResponse, "anchor"> | null | undefined,
-  segments: AudiobookProgressSegment[],
+  progress: AudiobookResumeProgress | null | undefined,
 ) {
-  const anchor = progress?.anchor;
-  if (!anchor || anchor.kind !== "sentence") return null;
-  const segment = segments[anchor.index];
-  if (!segment) return null;
-  return Math.max(0, segment.startTime);
+  if (!progress) return null;
+  if (typeof progress.track_index === "number" && progress.track_index !== 0) {
+    return null;
+  }
+  const seconds = progress.position_seconds;
+  if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) {
+    return null;
+  }
+  return seconds;
+}
+
+export function clampAudiobookSeekSeconds(
+  targetSeconds: number,
+  durationSeconds: number | null | undefined,
+) {
+  const safeTargetSeconds = Number.isFinite(targetSeconds)
+    ? Math.max(0, targetSeconds)
+    : 0;
+
+  if (
+    typeof durationSeconds !== "number" ||
+    !Number.isFinite(durationSeconds) ||
+    durationSeconds <= 0
+  ) {
+    return safeTargetSeconds;
+  }
+
+  return Math.min(safeTargetSeconds, durationSeconds);
+}
+
+export function getAudiobookProgressPercent(
+  positionMillis: number,
+  durationMillis: number,
+) {
+  const safePositionMillis = Number.isFinite(positionMillis)
+    ? Math.max(0, positionMillis)
+    : 0;
+  const safeDurationMillis = Number.isFinite(durationMillis)
+    ? Math.max(0, durationMillis)
+    : 0;
+
+  if (safeDurationMillis <= 0) return 0;
+  return Math.max(
+    0,
+    Math.min(100, (safePositionMillis / safeDurationMillis) * 100),
+  );
 }
 
 export function buildAudiobookProgressAnchor(

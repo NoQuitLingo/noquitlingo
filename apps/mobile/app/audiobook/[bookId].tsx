@@ -27,9 +27,9 @@ import {
 } from "lucide-react-native";
 import {
   audiobookApi,
-  contentProgressApi,
   proficiencyApi,
   type AudiobookBundle,
+  type AudiobookProgressResponse,
 } from "@lumoralingo/api";
 import {
   filterCollocationsByLevel,
@@ -46,8 +46,9 @@ import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../../src/styles/tokens";
 import {
-  buildAudiobookProgressAnchor,
+  clampAudiobookSeekSeconds,
   getAudiobookResumeSeconds,
+  getAudiobookProgressPercent,
   parseAudiobookStartAtSeconds,
 } from "../../src/features/audiobook/audiobookProgress";
 
@@ -89,8 +90,12 @@ export default function AudiobookPlayerScreen() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isBuffering, setIsBuffering] = useState(false);
   const [positionMillis, setPositionMillis] = useState(0);
-  const [durationMillis, setDurationMillis] = useState(1);
+  const [durationMillis, setDurationMillis] = useState(0);
   const soundRef = useRef<AudioPlayer | null>(null);
+  const progressDataRef = useRef<
+    AudiobookProgressResponse | null | undefined
+  >(undefined);
+  const latestDurationSecondsRef = useRef(0);
   const latestPositionSecondsRef = useRef(0);
   const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
     null,
@@ -137,9 +142,13 @@ export default function AudiobookPlayerScreen() {
 
   const progressQuery = useQuery({
     queryKey: ["audiobook", "content-progress", bookId],
-    queryFn: () => contentProgressApi.getProgress("audiobook", bookId || ""),
+    queryFn: () => audiobookApi.getProgress(bookId || ""),
     enabled: !!bookId && track === 0 && !hasExplicitStartAt,
   });
+
+  useEffect(() => {
+    progressDataRef.current = progressQuery.data;
+  }, [progressQuery.data]);
 
   const tracks = data?.metadata?.tracks || [];
 
@@ -161,9 +170,6 @@ export default function AudiobookPlayerScreen() {
   }, [data?.blocks]);
 
   const currentTime = positionMillis / 1000;
-  const resumeSeconds = hasExplicitStartAt
-    ? (initialSeekSeconds ?? 0)
-    : getAudiobookResumeSeconds(progressQuery.data, segments);
   const shouldWaitForProgress =
     !!bookId && track === 0 && !hasExplicitStartAt && !progressQuery.isFetched;
   const activeSegmentIndex = useMemo(() => {
@@ -312,9 +318,15 @@ export default function AudiobookPlayerScreen() {
         "playbackStatusUpdate",
         (status: AudioStatus) => {
           if (!status.isLoaded) return;
+          const durationSeconds =
+            typeof status.duration === "number" &&
+            Number.isFinite(status.duration)
+              ? Math.max(0, status.duration)
+              : 0;
           latestPositionSecondsRef.current = status.currentTime;
+          latestDurationSecondsRef.current = durationSeconds;
           setPositionMillis(status.currentTime * 1000);
-          setDurationMillis(status.duration * 1000 || 1);
+          setDurationMillis(durationSeconds > 0 ? durationSeconds * 1000 : 0);
           setIsPlaying(status.playing);
           setIsBuffering(status.isBuffering);
         },
@@ -322,7 +334,15 @@ export default function AudiobookPlayerScreen() {
 
       soundRef.current = sound;
       soundStatusSubscriptionRef.current = subscription;
-      const setupSeekSeconds = resumeSeconds ?? 0;
+      const setupSeekSeconds = hasExplicitStartAt
+        ? (initialSeekSeconds ?? 0)
+        : track === 0
+          ? (getAudiobookResumeSeconds(progressDataRef.current) ?? 0)
+          : 0;
+
+      latestDurationSecondsRef.current = 0;
+      setDurationMillis(0);
+      setIsPlaying(false);
       if (setupSeekSeconds > 0) {
         await sound.seekTo(setupSeekSeconds);
         latestPositionSecondsRef.current = setupSeekSeconds;
@@ -331,8 +351,6 @@ export default function AudiobookPlayerScreen() {
         latestPositionSecondsRef.current = 0;
         setPositionMillis(0);
       }
-      setDurationMillis(1);
-      setIsPlaying(false);
     };
 
     setup().catch((e) => console.error("Failed to setup audiobook audio", e));
@@ -350,18 +368,28 @@ export default function AudiobookPlayerScreen() {
         soundRef.current = null;
       }
     };
-  }, [data, bookId, resumeSeconds, shouldWaitForProgress, track]);
+  }, [
+    data,
+    bookId,
+    hasExplicitStartAt,
+    initialSeekSeconds,
+    shouldWaitForProgress,
+    track,
+  ]);
 
   const persistProgressAt = useCallback(
     async (positionSeconds: number) => {
       if (!bookId || track !== 0) return;
-      const anchor = buildAudiobookProgressAnchor(segments, positionSeconds);
-      if (!anchor) return;
+      const safePositionSeconds = Math.max(0, positionSeconds);
+      const durationSeconds = Math.max(0, latestDurationSecondsRef.current);
 
-      await contentProgressApi.putProgress({
-        source_type: "audiobook",
-        source_id: bookId,
-        anchor,
+      await audiobookApi.putProgress(bookId, {
+        duration_seconds: durationSeconds,
+        is_finished:
+          durationSeconds > 0 && safePositionSeconds >= durationSeconds - 1,
+        last_mode: "timeline",
+        position_seconds: safePositionSeconds,
+        track_index: track,
       });
       notifyContentProgressChanged({
         sourceType: "audiobook",
@@ -370,13 +398,17 @@ export default function AudiobookPlayerScreen() {
         origin: "mobile",
       });
       queryClient.setQueryData(["audiobook", "content-progress", bookId], {
-        source_type: "audiobook",
-        source_id: bookId,
-        anchor,
+        book_id: bookId,
+        duration_seconds: durationSeconds,
+        is_finished:
+          durationSeconds > 0 && safePositionSeconds >= durationSeconds - 1,
+        last_mode: "timeline",
+        position_seconds: safePositionSeconds,
+        track_index: track,
         updated_at: new Date().toISOString(),
       });
     },
-    [bookId, queryClient, segments, track],
+    [bookId, queryClient, track],
   );
 
   useEffect(() => {
@@ -451,11 +483,19 @@ export default function AudiobookPlayerScreen() {
 
   const seekTo = async (seconds: number) => {
     if (!soundRef.current) return;
-    const nextMillis = Math.max(0, Math.min(seconds * 1000, durationMillis));
-    await soundRef.current.seekTo(nextMillis / 1000);
-    latestPositionSecondsRef.current = nextMillis / 1000;
+    const knownDurationSeconds =
+      latestDurationSecondsRef.current > 0
+        ? latestDurationSecondsRef.current
+        : durationMillis / 1000;
+    const nextSeconds = clampAudiobookSeekSeconds(
+      seconds,
+      knownDurationSeconds,
+    );
+    const nextMillis = nextSeconds * 1000;
+    await soundRef.current.seekTo(nextSeconds);
+    latestPositionSecondsRef.current = nextSeconds;
     setPositionMillis(nextMillis);
-    void persistProgressAt(nextMillis / 1000).catch((e) => {
+    void persistProgressAt(nextSeconds).catch((e) => {
       console.warn("Failed to persist audiobook progress", e);
     });
     trackEvent({
@@ -464,12 +504,11 @@ export default function AudiobookPlayerScreen() {
       action: "seek",
       source_type: "audiobook",
       content_id: bookId,
-      position_seconds: nextMillis / 1000,
+      position_seconds: nextSeconds,
     });
   };
 
-  const progress =
-    durationMillis > 0 ? (positionMillis / durationMillis) * 100 : 0;
+  const progress = getAudiobookProgressPercent(positionMillis, durationMillis);
 
   const onMarkAsKnown = useCallback(
     async (word: string) => {
