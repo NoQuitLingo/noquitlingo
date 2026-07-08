@@ -97,6 +97,7 @@ import {
 } from "../../../src/features/player/UnifiedPlayerPanels";
 import {
   getMobileUnifiedAudioControlsState,
+  getMobileUnifiedAudioFallbackMessage,
   getMobileUnifiedCollocationLoaderOptions,
   getMobileUnifiedCollocationWindowTexts,
   getMobileUnifiedPlayerLayout,
@@ -1574,7 +1575,13 @@ export default function UnifiedPlayerRoute() {
   const showToolsModal = showSessionTools && modalToolSections.length > 0;
   const fallbackTitle =
     normalizedSourceType === "podcast" ? "Intensive Listening" : "Audiobook";
-  const canShowAudioControls = Boolean(playbackUrl) && !audioLoadFailed;
+  const hasPlaybackUrl = Boolean(playbackUrl);
+  const canShowAudioControls = hasPlaybackUrl;
+  const audioFallbackMessage = getMobileUnifiedAudioFallbackMessage({
+    audioLoadFailed,
+    contentLoading: loading,
+    hasPlaybackUrl,
+  });
   const audioControlsState = getMobileUnifiedAudioControlsState({
     hasAudioPlayer: hasAudioPlayer(),
     isAudioBuffering,
@@ -2090,9 +2097,14 @@ export default function UnifiedPlayerRoute() {
           </View>
         ) : (
           <Text className="text-text-muted text-xs text-center py-2">
-            Audio source unavailable in this player. Reopen the content and try again.
+            {audioFallbackMessage}
           </Text>
         )}
+        {canShowAudioControls && audioFallbackMessage ? (
+          <Text className="text-text-muted text-xs text-center pt-2">
+            {audioFallbackMessage}
+          </Text>
+        ) : null}
       </View>
 
       {!showStudyBasketDrawer && !showFocusListeningPanel ? (

@@ -7,6 +7,7 @@ import {
   getMobileUnifiedCollocationLoaderOptions,
   getMobileUnifiedCollocationWindowTexts,
   getMobileUnifiedAudioControlsState,
+  getMobileUnifiedAudioFallbackMessage,
   getMobileUnifiedPlayerLayout,
   getMobileUnifiedFocusPanelPresentation,
   getMobileUnifiedReplayTransitionCompletion,
@@ -175,6 +176,44 @@ describe("mobile unified player layout", () => {
       seekDisabled: true,
       showPlayBusyIndicator: false,
     });
+  });
+
+  it("keeps remote audio controls visible while reporting transient load state separately", () => {
+    expect(
+      getMobileUnifiedAudioFallbackMessage({
+        audioLoadFailed: false,
+        contentLoading: true,
+        hasPlaybackUrl: false,
+      }),
+    ).toBe("Loading audio...");
+
+    expect(
+      getMobileUnifiedAudioFallbackMessage({
+        audioLoadFailed: true,
+        contentLoading: false,
+        hasPlaybackUrl: true,
+      }),
+    ).toBe(
+      "Audio is still loading. If playback does not start, reopen the content and try again.",
+    );
+
+    expect(
+      getMobileUnifiedAudioFallbackMessage({
+        audioLoadFailed: false,
+        contentLoading: false,
+        hasPlaybackUrl: true,
+      }),
+    ).toBeNull();
+
+    expect(
+      getMobileUnifiedAudioFallbackMessage({
+        audioLoadFailed: false,
+        contentLoading: false,
+        hasPlaybackUrl: false,
+      }),
+    ).toBe(
+      "Audio source unavailable in this player. Reopen the content and try again.",
+    );
   });
 
   it("publishes a replay transition reset after the final replay loop", () => {

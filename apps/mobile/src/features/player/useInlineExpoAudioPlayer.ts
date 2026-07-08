@@ -298,6 +298,7 @@ export function useInlineExpoAudioPlayer({
               return;
             }
             setIsAudioReady(true);
+            setAudioLoadFailed(false);
             const now = Date.now();
             const playbackOverride = optimisticPlaybackRef.current;
             let nextIsPlaying = status.playing;
@@ -393,6 +394,9 @@ export function useInlineExpoAudioPlayer({
         soundRef.current = sound;
         soundStatusSubscriptionRef.current = subscription;
         setIsAudioReady(sound.isLoaded);
+        if (sound.isLoaded) {
+          setAudioLoadFailed(false);
+        }
         setIsAudioBuffering(!sound.isLoaded);
         committedAudioStatusRef.current = {
           ...committedAudioStatusRef.current,

@@ -122,6 +122,25 @@ export function getMobileUnifiedAudioControlsState({
   };
 }
 
+export function getMobileUnifiedAudioFallbackMessage({
+  audioLoadFailed,
+  contentLoading,
+  hasPlaybackUrl,
+}: {
+  audioLoadFailed: boolean;
+  contentLoading: boolean;
+  hasPlaybackUrl: boolean;
+}) {
+  if (contentLoading) return "Loading audio...";
+  if (hasPlaybackUrl && audioLoadFailed) {
+    return "Audio is still loading. If playback does not start, reopen the content and try again.";
+  }
+  if (!hasPlaybackUrl) {
+    return "Audio source unavailable in this player. Reopen the content and try again.";
+  }
+  return null;
+}
+
 export function getMobileUnifiedReplayTransitionCompletion({
   remainingLoops,
 }: {
