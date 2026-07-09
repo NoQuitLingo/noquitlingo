@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, screen } from "@testing-library/react-native/pure";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
 import {
@@ -10,6 +10,10 @@ import {
   TocSheetEmpty,
   TocSheetNested,
 } from "./ReadingSheets.stories";
+
+vi.mock("lucide-react-native", () => ({
+  X: () => null,
+}));
 
 type StoryEntry = [string, { render: () => React.ReactElement }];
 

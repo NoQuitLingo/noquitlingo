@@ -8,6 +8,7 @@ import {
   getMobileUnifiedCollocationWindowTexts,
   getMobileUnifiedAudioControlsState,
   getMobileUnifiedAudioFallbackMessage,
+  getMobileUnifiedModeSwitchPresentation,
   getMobileUnifiedPlayerLayout,
   getMobileUnifiedFocusPanelPresentation,
   getMobileUnifiedReplayTransitionCompletion,
@@ -34,7 +35,7 @@ describe("mobile unified player layout", () => {
     expect(layout.inlineToolSections).toEqual([]);
   });
 
-  it("exposes podcast focus tools in the session modal", () => {
+  it("exposes podcast intensive tools in the session modal", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "podcast",
       showSessionTools: true,
@@ -42,7 +43,8 @@ describe("mobile unified player layout", () => {
 
     expect(layout.primaryHeaderSections).toEqual(["playback"]);
     expect(layout.inlineToolSections).toEqual([]);
-    expect(layout.modalToolSections).toEqual(["focusUnclear", "collocations"]);
+    expect(layout.footerControlRows).toEqual(["loopControls"]);
+    expect(layout.modalToolSections).toEqual(["collocations"]);
   });
 
   it("keeps bottom-sheet study basket sections out of the transcript stream", () => {
@@ -97,14 +99,24 @@ describe("mobile unified player layout", () => {
     ).toBe(true);
   });
 
-  it("moves podcast mode controls out of the subtitle row on compact screens", () => {
+  it("matches web toolbar controls in podcast intensive mode", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "podcast",
       showSessionTools: false,
       focusListeningActive: false,
     });
 
-    expect(layout.headerControlRows).toEqual(["subtitleTools", "modeSwitch"]);
+    expect(layout.headerControlRows).toEqual(["modeSwitch", "sessionControls"]);
+  });
+
+  it("uses only session controls for audiobook compact headers", () => {
+    const layout = getMobileUnifiedPlayerLayout({
+      sourceType: "audiobook",
+      showSessionTools: false,
+      focusListeningActive: false,
+    });
+
+    expect(layout.headerControlRows).toEqual(["sessionControls"]);
   });
 
   it("uses a compact focus header and playback-only footer in podcast focus mode", () => {
@@ -114,7 +126,7 @@ describe("mobile unified player layout", () => {
       focusListeningActive: true,
     });
 
-    expect(layout.headerControlRows).toEqual(["modeSwitch"]);
+    expect(layout.headerControlRows).toEqual(["modeSwitch", "sessionControls"]);
     expect(layout.footerStatusKind).toBe("playbackOnly");
     expect(layout.modalToolSections).toEqual([]);
     expect(layout.showsHeaderModeBadge).toBe(false);
@@ -124,22 +136,31 @@ describe("mobile unified player layout", () => {
     expect(getMobileUnifiedFocusPanelPresentation()).toEqual({
       actionSurface: "quiet",
       artworkSize: 184,
-      modeSwitchSelectedSurface: "solid",
+      modeSwitchSelectedSurface: "primarySoft",
       statSurface: "subtle",
       usesOuterFrame: false,
     });
   });
 
-  it("keeps subtitle tools and session tools in podcast intensive mode", () => {
+  it("uses the same selected surface for focus and intensive modes", () => {
+    expect(getMobileUnifiedModeSwitchPresentation()).toEqual({
+      containerSurface: "canvas",
+      focusSelectedSurface: "primarySoft",
+      intensiveSelectedSurface: "primarySoft",
+    });
+  });
+
+  it("keeps session tools in podcast intensive mode", () => {
     const layout = getMobileUnifiedPlayerLayout({
       sourceType: "podcast",
       showSessionTools: true,
       focusListeningActive: false,
     });
 
-    expect(layout.headerControlRows).toEqual(["subtitleTools", "modeSwitch"]);
+    expect(layout.headerControlRows).toEqual(["modeSwitch", "sessionControls"]);
     expect(layout.footerStatusKind).toBe("statusAndPlayback");
-    expect(layout.modalToolSections).toEqual(["focusUnclear", "collocations"]);
+    expect(layout.footerControlRows).toEqual(["loopControls"]);
+    expect(layout.modalToolSections).toEqual(["collocations"]);
   });
 
   it("shows the listen-first focus panel only for podcast focus mode", () => {

@@ -7,6 +7,10 @@ import { renderWithProviders } from "../../../test/renderWithProviders";
 import { ReadingLookupSheet } from "./ReadingLookupSheet";
 import type { ReadingLookupItem } from "../lookupItems";
 
+vi.mock("lucide-react-native", () => ({
+  X: () => null,
+}));
+
 describe("ReadingLookupSheet behavior", () => {
   it("jumps, deletes, and closes through visible sheet controls", () => {
     const item: ReadingLookupItem = {
@@ -35,6 +39,9 @@ describe("ReadingLookupSheet behavior", () => {
 
     expect(screen.getByText("Lookups")).toBeTruthy();
     expect(screen.getByText("focus")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Remove focus from lookup history"),
+    ).toBeTruthy();
 
     fireEvent.press(screen.getByTestId("lookup-jump-word:focus:12"));
     expect(onJumpToSentence).toHaveBeenCalledWith(12);

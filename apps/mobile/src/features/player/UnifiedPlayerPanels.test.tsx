@@ -49,7 +49,7 @@ vi.mock("lucide-react-native", async () => {
   };
 });
 
-import { FocusListeningPanel } from "./UnifiedPlayerPanels";
+import { CollocationPanel, FocusListeningPanel } from "./UnifiedPlayerPanels";
 
 describe("FocusListeningPanel", () => {
   beforeEach(() => {
@@ -90,5 +90,23 @@ describe("FocusListeningPanel", () => {
     );
 
     expect(touchableRenderCounts.saveSentence).toBe(1);
+  });
+});
+
+describe("CollocationPanel", () => {
+  it("omits explanatory copy in compact mode", () => {
+    const view = render(
+      <CollocationPanel
+        collocationDisplayLevel="basic"
+        onChange={vi.fn()}
+        compact
+      />,
+    );
+
+    expect(
+      view.queryByText(
+        "Applies level filtering to transcript collocation signals.",
+      ),
+    ).toBeNull();
   });
 });

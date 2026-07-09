@@ -21,6 +21,7 @@ const collocationLoaderOptions = {
 export type MobileUnifiedPlayerPrimarySection = "playback";
 
 export type MobileUnifiedPlayerToolSection =
+  | "loopControls"
   | "focusUnclear"
   | "collocations";
 
@@ -35,6 +36,7 @@ export function getMobileUnifiedPlayerLayout({
 }): {
   primaryHeaderSections: MobileUnifiedPlayerPrimarySection[];
   headerControlRows: string[];
+  footerControlRows: MobileUnifiedPlayerToolSection[];
   inlineToolSections: MobileUnifiedPlayerToolSection[];
   modalToolSections: MobileUnifiedPlayerToolSection[];
   footerStatusKind: "statusAndPlayback" | "playbackOnly";
@@ -42,21 +44,18 @@ export function getMobileUnifiedPlayerLayout({
 } {
   const showFocusLayout = sourceType === "podcast" && focusListeningActive;
   const toolSections: MobileUnifiedPlayerToolSection[] = showSessionTools
-    ? [
-        ...(sourceType === "podcast" && !showFocusLayout
-          ? (["focusUnclear"] as const)
-          : []),
-        "collocations",
-      ]
+    ? ["collocations"]
     : [];
 
   return {
     primaryHeaderSections: ["playback"],
     headerControlRows: showFocusLayout
-      ? ["modeSwitch"]
+      ? ["modeSwitch", "sessionControls"]
       : sourceType === "podcast"
-        ? ["subtitleTools", "modeSwitch"]
-        : ["subtitleTools"],
+        ? ["modeSwitch", "sessionControls"]
+        : ["sessionControls"],
+    footerControlRows:
+      sourceType === "podcast" && !showFocusLayout ? ["loopControls"] : [],
     inlineToolSections: [],
     modalToolSections: showFocusLayout ? [] : toolSections,
     footerStatusKind: showFocusLayout ? "playbackOnly" : "statusAndPlayback",
@@ -96,9 +95,17 @@ export function getMobileUnifiedFocusPanelPresentation() {
   return {
     actionSurface: "quiet" as const,
     artworkSize: 184,
-    modeSwitchSelectedSurface: "solid" as const,
+    modeSwitchSelectedSurface: "primarySoft" as const,
     statSurface: "subtle" as const,
     usesOuterFrame: false,
+  };
+}
+
+export function getMobileUnifiedModeSwitchPresentation() {
+  return {
+    containerSurface: "canvas" as const,
+    focusSelectedSurface: "primarySoft" as const,
+    intensiveSelectedSurface: "primarySoft" as const,
   };
 }
 

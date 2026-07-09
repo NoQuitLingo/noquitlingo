@@ -130,7 +130,10 @@ export function FocusListeningPanel({
         ) : (
           <View
             className="items-center justify-center border border-border-default"
-            style={[focusPanelStyles.artwork, nativeWindFallbacks.borderDefault]}
+            style={[
+              focusPanelStyles.artwork,
+              nativeWindFallbacks.borderDefault,
+            ]}
           >
             <Text className="text-text-muted text-[10px] uppercase font-bold">
               Podcast
@@ -179,7 +182,8 @@ export function FocusListeningPanel({
           />
         </View>
         <Text className="mt-3 text-text-muted text-[11px] leading-4 text-center">
-          Mark rewinds {replayLeadSeconds}s and replays x{Math.max(1, replayCount)}. Save bookmarks the current sentence.
+          Mark rewinds {replayLeadSeconds}s and replays x
+          {Math.max(1, replayCount)}. Save bookmarks the current sentence.
         </Text>
       </View>
     </View>
@@ -551,10 +555,7 @@ export function FocusUnclearPanel({
               <Text className="text-text-muted text-[10px] mb-0.5">
                 {Math.floor(mark.markTime)}s
               </Text>
-              <Text
-                className="text-text-secondary text-xs"
-                numberOfLines={2}
-              >
+              <Text className="text-text-secondary text-xs" numberOfLines={2}>
                 {mark.text}
               </Text>
               <View className="flex-row flex-wrap gap-2 mt-2">
@@ -600,10 +601,26 @@ export function FocusUnclearPanel({
 export function CollocationPanel({
   collocationDisplayLevel,
   onChange,
+  compact = false,
 }: {
   collocationDisplayLevel: CollocationDisplayLevel;
   onChange: (value: CollocationDisplayLevel) => void;
+  compact?: boolean;
 }) {
+  if (compact) {
+    return (
+      <View className="items-end">
+        <Text className="mb-1 text-text-muted text-[10px] uppercase font-bold">
+          Collocations
+        </Text>
+        <CollocationLevelSwitch
+          value={collocationDisplayLevel}
+          onChange={onChange}
+        />
+      </View>
+    );
+  }
+
   return (
     <View
       className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
@@ -649,10 +666,7 @@ function CollectedSentenceCard({
       <Text className="text-text-muted text-[10px] mb-1">
         {Math.floor(item.startTime)}s - {Math.floor(item.endTime)}s
       </Text>
-      <Text
-        className="text-text-secondary text-xs mb-2"
-        numberOfLines={2}
-      >
+      <Text className="text-text-secondary text-xs mb-2" numberOfLines={2}>
         {renderHighlightedText(
           item.text,
           extractCustomWordbookHighlights(item.text, activeWordbookSet),
@@ -733,7 +747,9 @@ export function StudyBasketPanel({
     >
       <View className="flex-row items-center justify-between mb-2">
         <Text className="text-text-primary font-semibold">Basket</Text>
-        <Text className="text-text-muted text-xs">{studyBasket.length} items</Text>
+        <Text className="text-text-muted text-xs">
+          {studyBasket.length} items
+        </Text>
       </View>
       <View className="flex-row flex-wrap gap-2 mb-3">
         <TouchableOpacity
@@ -945,7 +961,11 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
             >
               <Bookmark
                 size={13}
-                color={isBookmarked ? colorTokens.text.primary : colorTokens.text.muted}
+                color={
+                  isBookmarked
+                    ? colorTokens.text.primary
+                    : colorTokens.text.muted
+                }
                 fill={isBookmarked ? colorTokens.text.primary : "none"}
               />
             </TouchableOpacity>
@@ -958,20 +978,20 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
         </Text>
       ) : (
         <View style={transcriptRowStyles.textWrap}>
-          {renderText
-            ? renderText(segment, selected, segment.segmentIndex, {
-                playbackActive: Boolean(playbackActive),
-                collocationPreviewActive: Boolean(collocationPreviewActive),
-              })
-            : (
-                <Text
-                  className={`text-base leading-6 ${
-                    selected ? "text-text-primary" : "text-text-secondary"
-                  }`}
-                >
-                  {renderHighlightedText(segment.text, wordbookHighlights)}
-                </Text>
-              )}
+          {renderText ? (
+            renderText(segment, selected, segment.segmentIndex, {
+              playbackActive: Boolean(playbackActive),
+              collocationPreviewActive: Boolean(collocationPreviewActive),
+            })
+          ) : (
+            <Text
+              className={`text-base leading-6 ${
+                selected ? "text-text-primary" : "text-text-secondary"
+              }`}
+            >
+              {renderHighlightedText(segment.text, wordbookHighlights)}
+            </Text>
+          )}
         </View>
       )}
     </TouchableOpacity>

@@ -1,6 +1,11 @@
 import React from "react";
 import { StyleSheet, Text } from "react-native";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { vocabularyApi } from "@lumoralingo/api";
 
 import {
@@ -19,6 +24,7 @@ jest.mock("lucide-react-native", () => ({
   Bookmark: () => null,
   Brain: () => null,
   Calendar: () => null,
+  Languages: () => null,
   Loader2: () => null,
   Mic: () => null,
   Sparkles: () => null,
@@ -96,6 +102,28 @@ describe("DictionaryExplanationSection layout", () => {
 
     expect(markdownLine).toBeTruthy();
   });
+
+  it("uses web-aligned progressive explanation labels", () => {
+    render(
+      <DictionaryExplanationSection
+        contextExplanation={"A short context note."}
+        isExplaining={false}
+        isPhrase={false}
+        generatedImage={null}
+        isGeneratingImage={false}
+        imagePrompt={null}
+        selectedWord="context"
+        explainStyle="default"
+        onExplainStyle={jest.fn()}
+        onGenerateImage={jest.fn()}
+        onScrollToTop={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Simpler")).toBeTruthy();
+    expect(screen.getByText("Deep Dive (CN)")).toBeTruthy();
+    expect(screen.queryByText("Chinese Deep")).toBeNull();
+  });
 });
 
 describe("DictionaryTabBar layout", () => {
@@ -111,7 +139,11 @@ describe("DictionaryTabBar layout", () => {
             entries: [{}],
           },
           { key: "source:local_ldoce", label: "local_ldoce", entries: [{}] },
-          { key: "source:local_collins", label: "local_collins", entries: [{}] },
+          {
+            key: "source:local_collins",
+            label: "local_collins",
+            entries: [{}],
+          },
         ]}
         effectiveTab="source:free_ecdict"
         usagesCount={0}
@@ -134,13 +166,9 @@ describe("DictionaryTabBar layout", () => {
       { key: "source:fourth", label: "Fourth", entries: [{}] },
     ];
 
-    expect(getLoopedDictionaryTabs(dictionaryTabs).map((tab) => tab.label)).toEqual([
-      "First",
-      "Second",
-      "Third",
-      "Fourth",
-      "First",
-    ]);
+    expect(
+      getLoopedDictionaryTabs(dictionaryTabs).map((tab) => tab.label),
+    ).toEqual(["First", "Second", "Third", "Fourth", "First"]);
   });
 
   it("aligns the active dictionary tab to the left edge after switching", () => {

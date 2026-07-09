@@ -24,6 +24,7 @@ import {
   Sparkles,
   Brain,
   BookOpen,
+  Languages,
   Mic,
   Calendar,
 } from "lucide-react-native";
@@ -76,7 +77,9 @@ interface DictionaryDisplayTab {
 export const getSourceTabScrollX = (sourceIndex: number) =>
   Math.max(0, sourceIndex) * SOURCE_TAB_SCROLL_STEP;
 
-export const getLoopedDictionaryTabs = (dictionaryTabs: DictionaryDisplayTab[]) => {
+export const getLoopedDictionaryTabs = (
+  dictionaryTabs: DictionaryDisplayTab[],
+) => {
   if (dictionaryTabs.length <= 1) return dictionaryTabs;
   return [...dictionaryTabs, dictionaryTabs[0]];
 };
@@ -195,7 +198,9 @@ function VocabularyContextSection({
           </Text>
         </View>
         <Text className="text-[10px] text-text-muted font-mono uppercase">
-          {isUsages ? `${contextCount} / 10 contexts` : `${contextCount} encounters`}
+          {isUsages
+            ? `${contextCount} / 10 contexts`
+            : `${contextCount} encounters`}
         </Text>
       </View>
 
@@ -216,7 +221,8 @@ function VocabularyContextSection({
             style={nativeWindFallbacks.borderDefault}
           >
             <Text className="text-text-muted text-xs leading-5">
-              No other usages found yet. Keep reading more articles to build context coverage.
+              No other usages found yet. Keep reading more articles to build
+              context coverage.
             </Text>
           </View>
         ) : (
@@ -242,7 +248,8 @@ function VocabularyContextSection({
           style={nativeWindFallbacks.borderDefault}
         >
           <Text className="text-text-muted text-xs leading-5">
-            No history yet. Click words or collocations while reading, then reopen this tab.
+            No history yet. Click words or collocations while reading, then
+            reopen this tab.
           </Text>
         </View>
       ) : (
@@ -291,7 +298,9 @@ export const DictionaryModalHeader = memo(function DictionaryModalHeader({
           >
             <Volume2
               size={18}
-              color={isPlaying ? colorTokens.text.primary : colorTokens.text.muted}
+              color={
+                isPlaying ? colorTokens.text.primary : colorTokens.text.muted
+              }
             />
           </TouchableOpacity>
         )}
@@ -433,9 +442,10 @@ export const DictionaryExplanationSection = memo(
                   onExplainStyle("simple");
                   onScrollToTop();
                 }}
-                className="flex-1 py-1.5 border border-action-primary-bg/30 rounded items-center"
+                className="flex-1 py-1.5 border border-action-primary-bg/30 rounded flex-row items-center justify-center gap-1"
                 style={nativeWindFallbacks.primarySoft}
               >
+                <BookOpen size={12} color={colorTokens.action.primaryBg} />
                 <Text className="text-action-primary-bg text-xs font-mono uppercase">
                   Simpler
                 </Text>
@@ -447,11 +457,12 @@ export const DictionaryExplanationSection = memo(
                   onExplainStyle("chinese_deep");
                   onScrollToTop();
                 }}
-                className="flex-1 py-1.5 border border-status-warning-fg/30 rounded items-center"
+                className="flex-1 py-1.5 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-1"
                 style={nativeWindFallbacks.warningSoft}
               >
+                <Languages size={12} color={colorTokens.status.warning} />
                 <Text className="text-status-warning-fg text-xs font-mono uppercase">
-                  Chinese Deep
+                  Deep Dive (CN)
                 </Text>
               </TouchableOpacity>
             )}
@@ -529,7 +540,9 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
         >
           {loopedDictionaryTabs.map((tab, index) => (
             <TouchableOpacity
-              key={index === dictionaryTabs.length ? `${tab.key}:loop` : tab.key}
+              key={
+                index === dictionaryTabs.length ? `${tab.key}:loop` : tab.key
+              }
               onPress={() => onTabChange(tab.key)}
               className={`py-3 px-2 ${
                 effectiveTab === tab.key
@@ -791,17 +804,14 @@ export function DictionaryModal({
     [lookupSourceMeta?.sourceId, lookupSourceMeta?.sourceType],
   );
 
-  const resetToken = useMemo(
-    () => {
-      const baseToken = getDictionaryModalResetToken({
-        visible,
-        selectedWord,
-        currentSentenceContext,
-      });
-      return `${baseToken}::${lookupSourceKey}`;
-    },
-    [visible, selectedWord, currentSentenceContext, lookupSourceKey],
-  );
+  const resetToken = useMemo(() => {
+    const baseToken = getDictionaryModalResetToken({
+      visible,
+      selectedWord,
+      currentSentenceContext,
+    });
+    return `${baseToken}::${lookupSourceKey}`;
+  }, [visible, selectedWord, currentSentenceContext, lookupSourceKey]);
 
   useEffect(() => {
     if (!visible) {
@@ -883,7 +893,6 @@ export function DictionaryModal({
         .finally(() => {
           if (!cancelled) setIsHistoryLoading(false);
         });
-
     }, SECONDARY_LOOKUP_DELAY_MS);
 
     return () => {

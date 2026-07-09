@@ -16,6 +16,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { X } from "lucide-react-native";
 import type { ReadingLookupItem } from "../lookupItems";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 
@@ -260,14 +261,16 @@ export function ReadingLookupSheet({
 
                   <Pressable
                     testID={`lookup-delete-${item.key}`}
+                    accessibilityLabel={`Remove ${item.text} from lookup history`}
                     onPress={() => onDeleteItem(item)}
-                    style={{ paddingHorizontal: 2, paddingVertical: 2 }}
+                    style={{
+                      alignItems: "center",
+                      justifyContent: "center",
+                      paddingHorizontal: 4,
+                      paddingVertical: 4,
+                    }}
                   >
-                    <Text
-                      style={{ color: colorTokens.text.muted, fontSize: 16, lineHeight: 18 }}
-                    >
-                      x
-                    </Text>
+                    <X size={16} color={colorTokens.text.muted} />
                   </Pressable>
                 </View>
               ))}
