@@ -26,14 +26,16 @@ const toolbarLabelClass =
   "text-[10px] font-mono uppercase tracking-[0.18em] text-text-muted whitespace-nowrap pr-2";
 const toolbarSegmentClass =
   "inline-flex h-8 items-center rounded-md border border-border bg-surface-card p-0.5";
+const toolbarFocusClass =
+  "focus:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/45 focus-visible:ring-offset-1 focus-visible:ring-offset-surface-canvas";
 const toolbarSegmentButtonClass =
-  "h-7 px-2.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors";
+  `h-7 px-2.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors ${toolbarFocusClass}`;
 const toolbarModeSegmentButtonClass =
-  "h-7 min-w-0 flex-1 px-2.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors";
+  `h-7 min-w-0 flex-1 px-2.5 rounded text-[10px] leading-none whitespace-nowrap transition-colors ${toolbarFocusClass}`;
 const toolbarSubtitleButtonClass =
-  "h-7 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors";
+  `h-7 px-2 rounded text-[10px] leading-none whitespace-nowrap text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors ${toolbarFocusClass}`;
 const mobileToolbarModeButtonClass =
-  "h-7 min-w-0 flex-1 px-1.5 rounded text-[10px] leading-none whitespace-nowrap font-mono uppercase tracking-wide transition-colors";
+  `h-7 min-w-0 flex-1 px-1.5 rounded text-[10px] leading-none whitespace-nowrap font-mono uppercase tracking-wide transition-colors ${toolbarFocusClass}`;
 
 export default function PlayerToolbar({
   sourceType,
@@ -97,7 +99,7 @@ export default function PlayerToolbar({
 
             <button
               onClick={onToggleSessionSettings}
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${toolbarFocusClass} ${
                 showSessionSettings
                   ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
                   : "border-border bg-surface-canvas/70 text-text-secondary hover:text-text-primary hover:bg-surface-raised"
@@ -140,7 +142,7 @@ export default function PlayerToolbar({
 
             <button
               onClick={onToggleSessionSettings}
-              className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
+              className={`inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${toolbarFocusClass} ${
                 showSessionSettings
                   ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
                   : "border-border bg-surface-card text-text-secondary hover:text-text-primary hover:bg-surface-raised"
@@ -192,7 +194,7 @@ export default function PlayerToolbar({
                 <div className="inline-flex items-center gap-2 px-2">
                   <button
                     onClick={onToggleHotkeyHelp}
-                    className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[10px] font-mono uppercase tracking-wider transition-colors ${
+                    className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[10px] font-mono uppercase tracking-wider transition-colors ${toolbarFocusClass} ${
                       showHotkeyHelp
                         ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
                         : "border-border bg-surface-canvas/80 text-text-secondary hover:text-text-primary hover:border-border-hover"

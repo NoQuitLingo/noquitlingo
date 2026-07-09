@@ -52,9 +52,10 @@ interface QuickJumpRow<T extends { rect: QuickJumpRect }> {
 export const QUICK_JUMP_CHARS = "asdfghjlqwertyuiopzxcvbnm";
 const QUICK_JUMP_ROW_TOLERANCE_PX = 10;
 const QUICK_JUMP_BADGE_HEIGHT = 18;
-const QUICK_JUMP_BADGE_GAP = 5;
+const QUICK_JUMP_BADGE_GAP = 3;
 const QUICK_JUMP_VIEWPORT_PADDING = 6;
-const QUICK_JUMP_TEXT_LINE_HEIGHT = "2.35";
+const QUICK_JUMP_TEXT_LINE_HEIGHT = "2.55";
+const QUICK_JUMP_TEXT_WORD_SPACING = "0.18rem";
 const QUICK_JUMP_TEXT_PADDING_TOP = "0.45rem";
 const QUICK_JUMP_TEXT_PADDING_BOTTOM = "0.65rem";
 
@@ -161,6 +162,16 @@ const areBadgeRectsOverlapping = (
 const estimateQuickJumpBadgeWidth = (label: string): number =>
   Math.max(20, 12 + label.length * 8);
 
+const toBadgeCollisionRect = (
+  point: { x: number; y: number },
+  badgeWidth: number,
+) => ({
+  x: point.x,
+  y: point.y,
+  w: badgeWidth,
+  h: QUICK_JUMP_BADGE_HEIGHT,
+});
+
 const clamp = (value: number, min: number, max: number): number => {
   if (max < min) return min;
   return Math.min(max, Math.max(min, value));
@@ -188,10 +199,12 @@ const createBadgeCandidates = ({
   viewportWidth: number;
 }): Array<{ x: number; y: number }> => {
   const maxX = viewportWidth - badgeWidth - QUICK_JUMP_VIEWPORT_PADDING;
+  const centeredX =
+    target.rect.left + target.rect.width / 2 - badgeWidth / 2;
   const xPositions = uniquePositions(
     [
+      centeredX,
       target.rect.left,
-      target.rect.left + target.rect.width / 2 - badgeWidth / 2,
       target.rect.right - badgeWidth,
       target.rect.left - badgeWidth - QUICK_JUMP_BADGE_GAP,
       target.rect.right + QUICK_JUMP_BADGE_GAP,
@@ -224,30 +237,30 @@ export function layoutQuickJumpBadges(
   rows.forEach((row) => {
     for (const target of row.items) {
       const badgeWidth = estimateQuickJumpBadgeWidth(target.label);
+      const maxX = viewportWidth - badgeWidth - QUICK_JUMP_VIEWPORT_PADDING;
       const candidates = createBadgeCandidates({
         target,
         badgeWidth,
         viewportWidth,
       });
       const fallback = candidates[0] ?? {
-        x: clamp(target.rect.left, QUICK_JUMP_VIEWPORT_PADDING, viewportWidth),
+        x: clamp(
+          target.rect.left + target.rect.width / 2 - badgeWidth / 2,
+          QUICK_JUMP_VIEWPORT_PADDING,
+          maxX,
+        ),
         y: Math.max(
           QUICK_JUMP_VIEWPORT_PADDING,
           target.rect.top - QUICK_JUMP_BADGE_HEIGHT - QUICK_JUMP_BADGE_GAP,
         ),
       };
       const chosen =
-        candidates.find(
-          (candidate) =>
-            !placed.some((existing) =>
-              areBadgeRectsOverlapping(existing, {
-                x: candidate.x,
-                y: candidate.y,
-                w: badgeWidth,
-                h: QUICK_JUMP_BADGE_HEIGHT,
-              }),
-            ),
-        ) ?? fallback;
+        candidates.find((candidate) => {
+          const candidateRect = toBadgeCollisionRect(candidate, badgeWidth);
+          return !placed.some((existing) =>
+            areBadgeRectsOverlapping(existing, candidateRect),
+          );
+        }) ?? fallback;
 
       placed.push({
         x: chosen.x,
@@ -328,6 +341,7 @@ export function useQuickJump({
     Array<{
       element: HTMLElement;
       lineHeight: string;
+      wordSpacing: string;
       paddingTop: string;
       paddingBottom: string;
     }>
@@ -348,6 +362,7 @@ export function useQuickJump({
   const clearQuickJumpTextSpacing = useCallback(() => {
     for (const item of quickJumpStyledContainersRef.current) {
       item.element.style.lineHeight = item.lineHeight;
+      item.element.style.wordSpacing = item.wordSpacing;
       item.element.style.paddingTop = item.paddingTop;
       item.element.style.paddingBottom = item.paddingBottom;
       item.element.removeAttribute("data-quick-jump-spacing");
@@ -373,10 +388,12 @@ export function useQuickJump({
       quickJumpStyledContainersRef.current.push({
         element: textContainer,
         lineHeight: textContainer.style.lineHeight,
+        wordSpacing: textContainer.style.wordSpacing,
         paddingTop: textContainer.style.paddingTop,
         paddingBottom: textContainer.style.paddingBottom,
       });
       textContainer.style.lineHeight = QUICK_JUMP_TEXT_LINE_HEIGHT;
+      textContainer.style.wordSpacing = QUICK_JUMP_TEXT_WORD_SPACING;
       textContainer.style.paddingTop = QUICK_JUMP_TEXT_PADDING_TOP;
       textContainer.style.paddingBottom = QUICK_JUMP_TEXT_PADDING_BOTTOM;
       textContainer.setAttribute("data-quick-jump-spacing", "true");

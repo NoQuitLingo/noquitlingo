@@ -1012,7 +1012,7 @@ export function QuickJumpOverlay({
         return (
           <div
             key={badge.id}
-            className={`absolute px-1.5 py-0.5 rounded border text-[10px] font-mono tracking-wide shadow-sm transition-[opacity,transform] ${
+            className={`absolute inline-flex h-[18px] min-w-5 items-center justify-center rounded border px-1.5 text-[10px] leading-none font-mono tracking-wide shadow-sm transition-[opacity,transform] ${
               matchesInput ? "opacity-100" : "opacity-20 scale-95"
             } ${
               badge.isSelected

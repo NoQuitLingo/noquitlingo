@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import "@testing-library/jest-dom/vitest";
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -136,6 +137,55 @@ describe("usePlayerHotkeys", () => {
     });
   });
 
+  it("suppresses clicked button focus chrome before handling playback shortcuts", () => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.focus();
+    expect(document.activeElement).toBe(button);
+
+    const params = renderHotkeys({ isPlaying: false });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: " ", bubbles: true }),
+    );
+
+    expect(params.audioActions.togglePlay).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button);
+    expect(button).toHaveAttribute(
+      "data-player-shortcut-focus-suppressed",
+      "true",
+    );
+
+    button.blur();
+    expect(button).not.toHaveAttribute(
+      "data-player-shortcut-focus-suppressed",
+    );
+  });
+
+  it("suppresses clicked button focus chrome before entering quick jump", () => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.focus();
+    expect(document.activeElement).toBe(button);
+
+    const enterQuickJump = vi.fn();
+    renderHotkeys({
+      focusListening: false,
+      enterQuickJump,
+    });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "s", bubbles: true }),
+    );
+
+    expect(enterQuickJump).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(button);
+    expect(button).toHaveAttribute(
+      "data-player-shortcut-focus-suppressed",
+      "true",
+    );
+  });
+
   it("ignores shortcuts from editable targets", () => {
     const onKeyboardSeek = vi.fn();
     const params = renderHotkeys({ onKeyboardSeek });
@@ -148,5 +198,27 @@ describe("usePlayerHotkeys", () => {
 
     expect(params.audioActions.seekTo).not.toHaveBeenCalled();
     expect(onKeyboardSeek).not.toHaveBeenCalled();
+  });
+
+  it("does not scroll the transcript while typing a quick jump label", () => {
+    const targetElement = document.createElement("span");
+    targetElement.scrollIntoView = vi.fn();
+    const setQuickJumpIndex = vi.fn();
+    const setQuickJumpInput = vi.fn();
+    renderHotkeys({
+      quickJumpActive: true,
+      quickJumpTargets: [{ label: "a", element: targetElement }],
+      setQuickJumpIndex,
+      setQuickJumpInput,
+      quickJumpInputRef: { current: "" },
+    });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "a", bubbles: true }),
+    );
+
+    expect(setQuickJumpInput).toHaveBeenCalledWith("a");
+    expect(setQuickJumpIndex).toHaveBeenCalledWith(0);
+    expect(targetElement.scrollIntoView).not.toHaveBeenCalled();
   });
 });

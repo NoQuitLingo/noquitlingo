@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import PlayerToolbar from "./PlayerToolbar";
 
@@ -22,6 +22,10 @@ const baseProps = {
   focusReplayNotice: null,
   collocationDifficultySwitch: <div>Collocations</div>,
 };
+
+afterEach(() => {
+  cleanup();
+});
 
 describe("PlayerToolbar", () => {
   it("keeps the top controls lightweight without wrapper headings or subtitle reset", () => {
@@ -44,5 +48,16 @@ describe("PlayerToolbar", () => {
     expect(screen.getByTitle("Shift subtitles earlier ([)")).toBeVisible();
     expect(screen.getByTitle("Shift subtitles later (])")).toBeVisible();
     expect(screen.getByTitle("Subtitle timing offset")).toHaveTextContent("+0.0s");
+  });
+
+  it("uses explicit focus-visible styling for mode buttons", () => {
+    render(<PlayerToolbar {...baseProps} />);
+
+    expect(screen.getByTitle("Keep transcript visible")).toHaveClass(
+      "focus:outline-none",
+    );
+    expect(screen.getByTitle("Keep transcript visible")).toHaveClass(
+      "focus-visible:ring-2",
+    );
   });
 });

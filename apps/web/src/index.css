@@ -137,6 +137,15 @@
     transition-property: none !important;
   }
 
+  [data-player-shortcut-focus-suppressed="true"],
+  [data-player-shortcut-focus-suppressed="true"]:focus,
+  [data-player-shortcut-focus-suppressed="true"]:focus-visible {
+    outline: none !important;
+    --tw-ring-offset-shadow: 0 0 rgb(var(--color-text-primary-rgb) / 0) !important;
+    --tw-ring-shadow: 0 0 rgb(var(--color-text-primary-rgb) / 0) !important;
+    box-shadow: none !important;
+  }
+
   .no-scrollbar::-webkit-scrollbar {
     display: none;
   }

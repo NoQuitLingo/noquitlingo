@@ -83,4 +83,30 @@ describe("layoutQuickJumpBadges", () => {
       );
     }
   });
+
+  it("centers phrase badges over the phrase instead of pinning them to the left edge", () => {
+    const phrase = target("phrase", "aw", rect(120, 160, 220, 18));
+    const [badge] = layoutQuickJumpBadges([phrase], 640);
+    const estimatedBadgeWidth = Math.max(20, 12 + phrase.label.length * 8);
+
+    expect(badge).toBeDefined();
+    expect((badge?.x ?? 0) + estimatedBadgeWidth / 2).toBeCloseTo(
+      phrase.rect.left + phrase.rect.width / 2,
+      0,
+    );
+  });
+
+  it("keeps lower-row badges above the target so the overlay reads consistently", () => {
+    const targets = [
+      target("previous-row", "a", rect(40, 100, 80, 30)),
+      target("crowded-lower-row", "s", rect(40, 150, 80, 18)),
+    ];
+    const badges = layoutQuickJumpBadges(targets, 480);
+    const lowerBadge = badges.find((item) => item.id === "crowded-lower-row");
+
+    expect(lowerBadge).toBeDefined();
+    expect((lowerBadge?.y ?? Infinity) + 18).toBeLessThanOrEqual(
+      targets[1].rect.top,
+    );
+  });
 });

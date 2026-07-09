@@ -111,6 +111,32 @@ const isEditableTarget = (target: EventTarget | null): boolean => {
   );
 };
 
+const suppressFocusedShortcutControlFocusRing = () => {
+  const activeElement = document.activeElement;
+  if (!(activeElement instanceof HTMLElement)) return;
+  if (
+    activeElement === document.body ||
+    activeElement === document.documentElement ||
+    isEditableTarget(activeElement)
+  ) {
+    return;
+  }
+
+  if (
+    activeElement.matches(
+      "button, a, [role='button'], [role='tab'], [tabindex]",
+    )
+  ) {
+    activeElement.setAttribute("data-player-shortcut-focus-suppressed", "true");
+    const clearSuppressedFocus = () => {
+      activeElement.removeAttribute("data-player-shortcut-focus-suppressed");
+    };
+    activeElement.addEventListener("blur", clearSuppressedFocus, {
+      once: true,
+    });
+  }
+};
+
 export function usePlayerHotkeys({
   sourceType,
   showHotkeyHelp,
@@ -267,10 +293,6 @@ export function usePlayerHotkeys({
           );
           if (exact >= 0) {
             setQuickJumpIndex(exact);
-            quickJumpTargets[exact].element.scrollIntoView({
-              block: "center",
-              behavior: "smooth",
-            });
             return;
           }
           const prefixed = quickJumpTargets.findIndex((target) =>
@@ -300,6 +322,7 @@ export function usePlayerHotkeys({
 
       if (event.key === " ") {
         event.preventDefault();
+        suppressFocusedShortcutControlFocusRing();
         cancelFocusReplayFlow();
         onPlaybackToggleHotkey?.({
           key: event.key,
@@ -354,6 +377,7 @@ export function usePlayerHotkeys({
       if (sKeyAction === "save-current-sentence") {
         if (event.repeat) return;
         event.preventDefault();
+        suppressFocusedShortcutControlFocusRing();
         handleSaveCurrentSentence({
           inputMethod: "keyboard",
           key: event.key,
@@ -363,6 +387,7 @@ export function usePlayerHotkeys({
 
       if (sKeyAction === "quick-jump") {
         event.preventDefault();
+        suppressFocusedShortcutControlFocusRing();
         enterQuickJump();
       }
     };
