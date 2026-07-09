@@ -141,6 +141,14 @@ describe("WordInspector known-state action", () => {
     );
   });
 
+  it("does not show a browser focus outline on the dialog shell", () => {
+    render(<WordInspector {...baseProps} />);
+
+    expect(
+      screen.getByRole("dialog", { name: /lookup speculation/i }).className,
+    ).toContain("focus:outline-none");
+  });
+
   it("gives progressive explanation actions a visual icon affordance", () => {
     const { container } = render(
       <WordInspector
