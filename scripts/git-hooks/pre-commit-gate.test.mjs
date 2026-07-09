@@ -123,6 +123,37 @@ describe("pre-commit gate planner", () => {
     );
   });
 
+  it("plans Web bootstrap E2E for app bootstrap and shared preference changes", () => {
+    assert.deepEqual(
+      ids(planPreCommitCommands(["apps/web/src/context/GlobalContext.tsx"])),
+      [
+        "web:test",
+        "web:test-ui",
+        "web:typecheck",
+        "web:lint",
+        "web:test-e2e-bootstrap",
+      ],
+    );
+    assert.deepEqual(
+      ids(
+        planPreCommitCommands([
+          "packages/shared/src/hooks/useSyncedPreferences.ts",
+          "packages/api/src/endpoints/preferences.ts",
+        ]),
+      ),
+      [
+        "web:test",
+        "web:test-ui",
+        "web:typecheck",
+        "web:lint",
+        "web:test-e2e-bootstrap",
+        "api:test",
+        "api:typecheck",
+        "shared:test",
+      ],
+    );
+  });
+
   it("plans Desktop typecheck and static security guardrails for Desktop source changes", () => {
     assert.deepEqual(ids(planPreCommitCommands(["apps/desktop/src/main/index.ts"])), [
       "desktop:typecheck",
@@ -145,6 +176,7 @@ describe("pre-commit gate planner", () => {
         "web:test-ui",
         "web:typecheck",
         "web:lint",
+        "web:test-e2e-bootstrap",
         "api:test",
         "api:typecheck",
         "shared:test",

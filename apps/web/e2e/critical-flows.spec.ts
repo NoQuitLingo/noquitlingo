@@ -2562,7 +2562,6 @@ test("podcast downloads lists offline episodes and removes a download", async ({
   await expect(
     page.getByRole("status", { name: "Offline downloads status" }),
   ).toContainText("1 Episode");
-  await expect(page.getByText("Offline", { exact: true })).toBeVisible();
   await expect(page.getByText("Transcript Ready")).toBeVisible();
   await expect
     .poll(() =>

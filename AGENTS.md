@@ -60,6 +60,7 @@ pnpm dev:desktop
 - Backend integration layer: `uv run pytest tests/integration -m integration -v`.
 - Desktop shell gates: `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e`.
 - Do not silently skip or quarantine red frontend/mobile tests. Record owner, reason, exact failing command, removal criteria, and target removal date.
+- Before committing changes, run the gate command that matches the touched area, such as the focused package gate, `pnpm test:ci`, or `./scripts/test.ps1 -Full` for Web bootstrap/E2E-sensitive changes.
 - For post-change checks, use `docs/playbooks/post-change-verification.md`.
 
 Testing details live in `docs/playbooks/frontend-mobile-testing.md` and `docs/playbooks/backend-testing.md`.

@@ -264,6 +264,16 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (url.pathname === "/api/settings/preferences") {
+    await fulfillJson(route, {
+      revision: 0,
+      preferences: {},
+      field_updated_at: {},
+      updated_at: null,
+    });
+    return true;
+  }
+
   if (url.pathname === "/api/logs") {
     await route.fulfill({ status: 204 });
     return true;

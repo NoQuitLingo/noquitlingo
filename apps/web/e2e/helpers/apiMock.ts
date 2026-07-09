@@ -129,6 +129,30 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (url.pathname === "/api/settings/preferences") {
+    if (route.request().method() === "PATCH") {
+      const body = await readJsonBody<{
+        changes?: Record<string, unknown>;
+        base_revision?: number;
+      }>(route);
+      await fulfillJson(route, {
+        revision: Number(body.base_revision || 0) + 1,
+        preferences: body.changes || {},
+        field_updated_at: {},
+        updated_at: null,
+      });
+      return true;
+    }
+
+    await fulfillJson(route, {
+      revision: 0,
+      preferences: {},
+      field_updated_at: {},
+      updated_at: null,
+    });
+    return true;
+  }
+
   if (url.pathname === "/api/logs") {
     await route.fulfill({ status: 204 });
     return true;

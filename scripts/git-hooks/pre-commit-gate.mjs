@@ -140,6 +140,17 @@ function isWebE2eScopeFile(filePath) {
   );
 }
 
+function isWebBootstrapE2eScopeFile(filePath) {
+  return (
+    isRootJsConfig(filePath) ||
+    filePath.startsWith("apps/web/src/context/") ||
+    /^apps\/web\/src\/(App|main)\.[jt]sx?$/.test(filePath) ||
+    filePath.startsWith("packages/shared/src/hooks/") ||
+    filePath.startsWith("packages/shared/src/preferences/") ||
+    filePath.startsWith("packages/api/src/endpoints/")
+  );
+}
+
 function isDesktopScopeFile(filePath) {
   return startsWithAny(filePath, [
     "apps/desktop/src/",
@@ -335,6 +346,16 @@ export function planPreCommitCommands(files) {
       command(
         "web:test-e2e",
         ["pnpm", "--filter", "@lumoralingo/web", "test:e2e"],
+        ["web"],
+      ),
+    );
+  }
+
+  if (stagedFiles.some(isWebBootstrapE2eScopeFile)) {
+    add(
+      command(
+        "web:test-e2e-bootstrap",
+        ["pnpm", "--filter", "@lumoralingo/web", "test:e2e:bootstrap"],
         ["web"],
       ),
     );

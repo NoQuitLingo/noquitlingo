@@ -13,6 +13,15 @@ async function fulfillJson(route: Route, json: unknown) {
   await route.fulfill({ json });
 }
 
+async function fulfillSyncedPreferences(route: Route) {
+  await fulfillJson(route, {
+    revision: 0,
+    preferences: {},
+    field_updated_at: {},
+    updated_at: null,
+  });
+}
+
 async function mockLoginApis(page: Page) {
   await page.route("**/api/**", async (route) => {
     const url = new URL(route.request().url());
@@ -57,6 +66,9 @@ async function mockAuthenticatedNavApis(page: Page) {
     switch (url.pathname) {
       case "/api/auth/me":
         await fulfillJson(route, smokeUser);
+        return;
+      case "/api/settings/preferences":
+        await fulfillSyncedPreferences(route);
         return;
       case "/api/content/continue":
       case "/api/downloads":
@@ -121,6 +133,9 @@ async function mockAuthenticatedReadingApis(page: Page) {
     switch (url.pathname) {
       case "/api/auth/me":
         await fulfillJson(route, smokeUser);
+        return;
+      case "/api/settings/preferences":
+        await fulfillSyncedPreferences(route);
         return;
       case "/api/content/catalog/epub":
         await fulfillJson(route, {

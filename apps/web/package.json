@@ -10,6 +10,7 @@
     "test": "vitest run",
     "test:ui": "vitest run --config vitest.ui.config.ts",
     "test:e2e": "playwright test",
+    "test:e2e:bootstrap": "playwright test e2e/bootstrap-contract.spec.ts",
     "test:e2e:headed": "playwright test --headed",
     "test:watch": "vitest",
     "lint": "eslint . && pnpm run lint:colors && pnpm run lint:asset-url && pnpm run lint:local-network",
