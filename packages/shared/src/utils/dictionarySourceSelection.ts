@@ -1,3 +1,36 @@
+export type DictionarySourceSelectionSummary = {
+  source_id: string;
+  display_name?: string;
+  format?: string;
+  kind?: string;
+  capabilities?: string[];
+  status?: string;
+  license?: {
+    redistributable?: boolean;
+  } | null;
+};
+
+const isReadyEntryDictionarySource = (source: DictionarySourceSelectionSummary) =>
+  source.status === "ready" &&
+  Array.isArray(source.capabilities) &&
+  source.capabilities.includes("entry");
+
+export const getDefaultDictionarySourceIds = (
+  sources: DictionarySourceSelectionSummary[],
+): string[] => {
+  const readySources = sources.filter(isReadyEntryDictionarySource);
+  const freeSourceIds = readySources
+    .filter(
+      (source) =>
+        source.kind === "free" || source.license?.redistributable === true,
+    )
+    .map((source) => source.source_id);
+
+  return freeSourceIds.length > 0
+    ? freeSourceIds
+    : readySources.map((source) => source.source_id);
+};
+
 export const normalizeDictionarySourceSelection = (
   sourceIds: string[],
   readySourceIds: string[],

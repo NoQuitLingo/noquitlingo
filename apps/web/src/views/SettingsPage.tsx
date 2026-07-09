@@ -51,6 +51,7 @@ import type {
 import { dictionaryApi } from "../api/dictionary";
 import {
   areDictionarySourceSelectionsEqual,
+  getDefaultDictionarySourceIds,
   normalizeDictionarySourceSelection,
   setDictionarySourceSelectionEnabled,
 } from "@lumoralingo/shared";
@@ -538,27 +539,6 @@ const getProviderModeLabel = (mode: DesktopProviderMode) => {
   if (mode === "local") return "Local endpoint";
   if (mode === "remote") return "Remote endpoint";
   return "Disabled";
-};
-
-const getFreeDictionarySourceIds = (
-  sources: DictionarySourceSummary[],
-): string[] =>
-  sources
-    .filter(
-      (source) =>
-        source.kind === "free" || source.license?.redistributable === true,
-    )
-    .map((source) => source.source_id);
-
-const getDefaultDictionarySourceIds = (
-  sources: DictionarySourceSummary[],
-): string[] => {
-  const readySources = sources.filter(isQueryableDictionarySource);
-  const freeSourceIds = getFreeDictionarySourceIds(readySources);
-
-  return freeSourceIds.length > 0
-    ? freeSourceIds
-    : readySources.map((source) => source.source_id);
 };
 
 const formatByteSize = (value?: number | null) => {

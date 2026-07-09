@@ -14,7 +14,6 @@ import {
   buildAuthenticatedSseOptions,
   buildCachedAuthenticatedSseOptions,
 } from "../lib/authenticatedSse";
-import { useDictionarySourcePreferenceIds } from "../lib/dictionarySourcePreferences";
 import { getApiBaseUrl } from "../lib/platform-init";
 
 export type {
@@ -202,19 +201,14 @@ const prefetchMobileExplanation: WordExplanationPrefetcher = async (payload) => 
 };
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
-  const legacyDictionarySourceIds = useSettingsStore(
+  const enabledDictionarySourceIds = useSettingsStore(
     (state) => state.enabledDictionarySourceIds,
-  );
-  const enabledDictionarySourceIds = useDictionarySourcePreferenceIds(
-    legacyDictionarySourceIds,
   );
   return useSharedWordExplainer({
     ...options,
     streamExplanation: options.streamExplanation ?? streamMobileExplanation,
     prefetchExplanation: options.prefetchExplanation ?? prefetchMobileExplanation,
     deferDictionaryLookup: options.deferDictionaryLookup ?? true,
-    defaultDictionarySourceMode:
-      options.defaultDictionarySourceMode ?? "allReady",
     dictionarySourceIds:
       options.dictionarySourceIds ?? enabledDictionarySourceIds,
   });

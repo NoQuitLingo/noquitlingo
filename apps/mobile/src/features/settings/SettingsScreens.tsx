@@ -41,8 +41,11 @@ import {
   Database,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
-import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
-import { type AccountProfile } from "@lumoralingo/shared";
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  getDefaultDictionarySourceIds,
+  type AccountProfile,
+} from "@lumoralingo/shared";
 import {
   activateMobileAccountById,
   readMobileAccountRegistry,
@@ -66,10 +69,6 @@ import {
   SettingsPasswordDialog,
   SettingsTextField,
 } from "./ExpoSettingsControls";
-import {
-  setDictionarySourcePreferenceIds,
-  useDictionarySourcePreferenceIds,
-} from "../../lib/dictionarySourcePreferences";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens } from "../../styles/tokens";
@@ -436,7 +435,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     backendOverrideEnabled,
     backendBaseUrl,
     realtimeCaptionProvider,
-    enabledDictionarySourceIds: legacyEnabledDictionarySourceIds,
+    enabledDictionarySourceIds,
     setTtsRate,
     setPodcastSpeed,
     setPodcastProxyPlaybackEnabled,
@@ -452,10 +451,8 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     setBackendOverrideEnabled,
     setBackendBaseUrl,
     setRealtimeCaptionProvider,
+    setEnabledDictionarySourceIds,
   } = useSettingsStore();
-  const effectiveDictionarySourceIds = useDictionarySourcePreferenceIds(
-    legacyEnabledDictionarySourceIds,
-  );
   const router = useRouter();
 
   const [passwordFormVisible, setPasswordFormVisible] = useState(false);
@@ -528,6 +525,14 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   const playbackCacheAvailable = playbackCacheInfo?.available === true;
   const playbackCacheUsagePercent =
     getPlaybackCacheUsagePercent(playbackCacheInfo);
+  const defaultDictionarySourceIds = useMemo(
+    () => getDefaultDictionarySourceIds(dictionarySources),
+    [dictionarySources],
+  );
+  const selectedDictionarySourceIds =
+    enabledDictionarySourceIds.length > 0
+      ? enabledDictionarySourceIds
+      : defaultDictionarySourceIds;
 
   const refreshAccounts = async () => {
     try {
@@ -1049,7 +1054,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
           <CategoryRow
             icon={Database}
             label="Dictionaries"
-            summary={`${effectiveDictionarySourceIds.length} enabled`}
+            summary={`${selectedDictionarySourceIds.length} enabled`}
             onPress={() => router.push("/settings/dictionaries" as never)}
           />
         </CategoryGroup>
@@ -1195,7 +1200,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     <>
       {renderHeader("Dictionaries")}
       <UntitledSection>
-        <DictionarySourceSettingsSection dictionaryMessage={dictionaryMessage} dictionarySources={dictionarySources} enabledDictionarySourceIds={effectiveDictionarySourceIds} onDragActiveChange={handleDictionaryDragActiveChange} onSetEnabledDictionarySourceIds={setDictionarySourcePreferenceIds} />
+        <DictionarySourceSettingsSection dictionaryMessage={dictionaryMessage} dictionarySources={dictionarySources} enabledDictionarySourceIds={selectedDictionarySourceIds} onDragActiveChange={handleDictionaryDragActiveChange} onSetEnabledDictionarySourceIds={setEnabledDictionarySourceIds} />
       </UntitledSection>
     </>
   );

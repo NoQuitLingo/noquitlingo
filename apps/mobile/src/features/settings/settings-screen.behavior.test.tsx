@@ -33,7 +33,12 @@ const settingsMocks = vi.hoisted(() => ({
   getMedia3PodcastPlaybackCacheInfo: vi.fn(),
   setTtsRate: vi.fn(),
   setAutoPronounce: vi.fn(),
+  setEnabledDictionarySourceIds: vi.fn(),
   setPodcastKeymapMode: vi.fn(),
+  dictionarySectionProps: null as null | {
+    enabledDictionarySourceIds: string[];
+    onSetEnabledDictionarySourceIds: (sourceIds: string[]) => Promise<void> | void;
+  },
 }));
 
 const expoUiMockState = vi.hoisted(() => ({
@@ -537,6 +542,11 @@ vi.mock("@lumoralingo/store", async () => {
     setBackendOverrideEnabled: vi.fn(),
     setBackendBaseUrl: vi.fn(),
     setRealtimeCaptionProvider: vi.fn(),
+    setEnabledDictionarySourceIds: (enabledDictionarySourceIds: string[]) => {
+      settingsMocks.setEnabledDictionarySourceIds(enabledDictionarySourceIds);
+      storeMockState.settings.enabledDictionarySourceIds = enabledDictionarySourceIds;
+      notifySettingsListeners();
+    },
   };
 
   return {
@@ -567,11 +577,6 @@ vi.mock("../../../src/features/podcast/media3Audio", () => ({
     settingsMocks.getMedia3PodcastPlaybackCacheInfo,
 }));
 
-vi.mock("../../../src/lib/dictionarySourcePreferences", () => ({
-  setDictionarySourcePreferenceIds: vi.fn(),
-  useDictionarySourcePreferenceIds: () => [],
-}));
-
 vi.mock("../../../src/services/NotificationService", () => ({
   notificationService: {
     syncDailyReminder: vi.fn(() => Promise.resolve(true)),
@@ -579,7 +584,13 @@ vi.mock("../../../src/services/NotificationService", () => ({
 }));
 
 vi.mock("../../../src/features/settings/DictionarySourceSettingsSection", () => ({
-  DictionarySourceSettingsSection: () => null,
+  DictionarySourceSettingsSection: (props: {
+    enabledDictionarySourceIds: string[];
+    onSetEnabledDictionarySourceIds: (sourceIds: string[]) => Promise<void> | void;
+  }) => {
+    settingsMocks.dictionarySectionProps = props;
+    return null;
+  },
 }));
 
 vi.mock("../../../src/features/settings/DesignSystemSettingsRow", () => ({
@@ -614,6 +625,7 @@ async function settleAsyncStateUpdates() {
 describe("SettingsScreen saved accounts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    settingsMocks.dictionarySectionProps = null;
     vi.spyOn(Alert, "alert").mockImplementation(() => undefined);
     expoUiMockState.hostStyles = [];
     expoUiMockState.pickerStyles = [];
@@ -631,6 +643,7 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastKeymapMode = "default";
     storeMockState.settings.autoPronounce = false;
+    storeMockState.settings.enabledDictionarySourceIds = [];
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
     settingsMocks.getActiveWordbookWords.mockResolvedValue({ words: [] });
     settingsMocks.listSources.mockResolvedValue({ items: [] });
@@ -671,6 +684,92 @@ describe("SettingsScreen saved accounts", () => {
     fireEvent.press(screen.getByText("Preferences"));
 
     expect(settingsMocks.push).toHaveBeenCalledWith("/settings/preferences");
+  });
+
+  it("summarizes the default ready dictionary selection when no explicit mobile preference is stored", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    settingsMocks.listSources.mockResolvedValue({
+      items: [
+        {
+          source_id: "local_collins",
+          display_name: "Local Collins",
+          kind: "local",
+          format: "legacy-sqlite-structured",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: false },
+        },
+        {
+          source_id: "free_ecdict",
+          display_name: "Free ECDICT",
+          kind: "free",
+          format: "ecdict",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+        {
+          source_id: "free_wiktextract_en",
+          display_name: "Free Wiktextract EN",
+          kind: "free",
+          format: "wiktextract",
+          capabilities: ["entry"],
+          status: "ready",
+          entry_count: 10,
+          artifact_version: 1,
+          license: { redistributable: true },
+        },
+      ],
+    });
+
+    renderWithProviders(<SettingsScreen />);
+
+    await waitFor(() => {
+      expect(screen.getByText("2 enabled")).toBeTruthy();
+    });
+  });
+
+  it("saves dictionary source choices through account settings", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    storeMockState.settings.enabledDictionarySourceIds = ["free_ecdict"];
+
+    renderWithProviders(<DictionariesSettingsScreen />);
+
+    await waitFor(() => {
+      expect(settingsMocks.dictionarySectionProps).not.toBeNull();
+    });
+
+    await act(async () => {
+      await settingsMocks.dictionarySectionProps?.onSetEnabledDictionarySourceIds([
+        "free_wiktextract_en",
+        "free_ecdict",
+      ]);
+    });
+
+    expect(settingsMocks.setEnabledDictionarySourceIds).toHaveBeenCalledWith([
+      "free_wiktextract_en",
+      "free_ecdict",
+    ]);
+    expect(storeMockState.settings.enabledDictionarySourceIds).toEqual([
+      "free_wiktextract_en",
+      "free_ecdict",
+    ]);
   });
 
   it.each([

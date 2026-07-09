@@ -11,6 +11,7 @@ import {
   toDictionaryDisplayEntry,
   type DictionaryDisplayEntry,
 } from "../utils/dictionaryDisplay";
+import { getDefaultDictionarySourceIds } from "../utils/dictionarySourceSelection";
 
 export interface ExtraContext {
   prevSentence: string | null;
@@ -108,7 +109,6 @@ export interface UseWordExplainerOptions {
   logLookups?: boolean;
   dictionarySourceIds?: string[];
   getDictionarySourceIds?: () => string[] | null | undefined;
-  defaultDictionarySourceMode?: "freePreferred" | "allReady";
   dictionaryLookupClient?: DictionaryLookupClient;
 }
 
@@ -229,27 +229,6 @@ const isReadyEntrySource = (source: DictionarySourceSummary) =>
   Array.isArray(source?.capabilities) &&
   source.capabilities.includes("entry");
 
-const getDefaultDictionarySourceIds = (
-  sources: DictionarySourceSummary[],
-  mode: "freePreferred" | "allReady" = "freePreferred",
-): string[] => {
-  const readyEntrySources = sources.filter(isReadyEntrySource);
-  if (mode === "allReady") {
-    return readyEntrySources.map((source) => source.source_id);
-  }
-
-  const freeSourceIds = readyEntrySources
-    .filter(
-      (source) =>
-        source.kind === "free" || source.license?.redistributable === true,
-    )
-    .map((source) => source.source_id);
-
-  return freeSourceIds.length > 0
-    ? freeSourceIds
-    : readyEntrySources.map((source) => source.source_id);
-};
-
 const getPersistedDictionarySourceIds = (): string[] => {
   if (typeof window === "undefined") {
     return [];
@@ -351,7 +330,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     logLookups = true,
     dictionarySourceIds,
     getDictionarySourceIds,
-    defaultDictionarySourceMode = "freePreferred",
     dictionaryLookupClient,
   } = options;
   // State
@@ -455,10 +433,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         const readyEntrySourceIds = sourceItems
           .filter(isReadyEntrySource)
           .map((source) => source.source_id);
-        const defaultSourceIds = getDefaultDictionarySourceIds(
-          sourceItems,
-          defaultDictionarySourceMode,
-        );
+        const defaultSourceIds = getDefaultDictionarySourceIds(sourceItems);
         const sourceIds =
           selectedSourceIds.length > 0
             ? selectedSourceIds.filter((sourceId: string) =>
@@ -786,7 +761,6 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     lookupSource,
     logLookups,
     dictionarySourceIdsKey,
-    defaultDictionarySourceMode,
     dictionaryLookupClient,
     getDictionarySourceIds,
   ]);

@@ -9,22 +9,14 @@ vi.mock("@lumoralingo/shared", () => ({
 }));
 
 const storeMockState = vi.hoisted(() => ({
-  legacyDictionarySourceIds: ["local_ldoce"],
-  preferredDictionarySourceIds: ["local_collins", "free_ecdict"],
+  enabledDictionarySourceIds: ["local_ldoce"],
 }));
 
 vi.mock("@lumoralingo/store", () => ({
   useSettingsStore: (selector: (state: any) => unknown) =>
     selector({
-      enabledDictionarySourceIds: storeMockState.legacyDictionarySourceIds,
+      enabledDictionarySourceIds: storeMockState.enabledDictionarySourceIds,
     }),
-}));
-
-vi.mock("../lib/dictionarySourcePreferences", () => ({
-  useDictionarySourcePreferenceIds: (fallbackSourceIds: string[]) =>
-    storeMockState.preferredDictionarySourceIds.length > 0
-      ? storeMockState.preferredDictionarySourceIds
-      : fallbackSourceIds,
 }));
 
 vi.mock("react-native-sse", () => ({
@@ -49,11 +41,7 @@ import { useWordExplainer as useSharedWordExplainer } from "@lumoralingo/shared"
 
 beforeEach(() => {
   vi.clearAllMocks();
-  storeMockState.legacyDictionarySourceIds = ["local_ldoce"];
-  storeMockState.preferredDictionarySourceIds = [
-    "local_collins",
-    "free_ecdict",
-  ];
+  storeMockState.enabledDictionarySourceIds = ["local_ldoce"];
 });
 
 afterEach(() => {
@@ -61,27 +49,26 @@ afterEach(() => {
 });
 
 describe("mobile useWordExplainer wrapper", () => {
-  it("passes the mobile all-ready default and dictionary preference selection", () => {
+  it("passes the account settings dictionary source selection", () => {
     useWordExplainer({ logLookups: false });
 
     expect(useSharedWordExplainer).toHaveBeenCalledWith(
       expect.objectContaining({
         logLookups: false,
         deferDictionaryLookup: true,
-        defaultDictionarySourceMode: "allReady",
-        dictionarySourceIds: ["local_collins", "free_ecdict"],
+        dictionarySourceIds: ["local_ldoce"],
       }),
     );
   });
 
-  it("falls back to legacy settings before dictionary preferences exist", () => {
-    storeMockState.preferredDictionarySourceIds = [];
+  it("passes an empty account selection so shared lookup can use default sources", () => {
+    storeMockState.enabledDictionarySourceIds = [];
 
     useWordExplainer({ logLookups: false });
 
     expect(useSharedWordExplainer).toHaveBeenCalledWith(
       expect.objectContaining({
-        dictionarySourceIds: ["local_ldoce"],
+        dictionarySourceIds: [],
       }),
     );
   });

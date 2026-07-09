@@ -36,7 +36,6 @@ import {
   invalidateAuthenticatedSseHeader,
   warmAuthenticatedSseHeader,
 } from "./sseAuthCache";
-import { setSyncedDictionaryPreferenceWriter } from "./dictionarySourcePreferences";
 import { mobileStorageAsync } from "./mmkvStorage";
 
 type BackendOverrideSettingsLike = {
@@ -158,13 +157,9 @@ export async function syncMobilePreferencesOnce() {
   const registry = await readMobileAccountRegistry();
   const active = getActiveMobileAccount(registry);
   if (!active) {
-    setSyncedDictionaryPreferenceWriter(null);
     return;
   }
 
-  setSyncedDictionaryPreferenceWriter((sourceIds) =>
-    writeMobileSyncedPreferencesPatch({ enabledDictionarySourceIds: sourceIds }),
-  );
   await flushCachedMobilePreferences(active);
 
   const cacheKey = buildSyncedPreferencesStorageKey({
