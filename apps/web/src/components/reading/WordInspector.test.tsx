@@ -149,6 +149,24 @@ describe("WordInspector known-state action", () => {
     ).toContain("focus:outline-none");
   });
 
+  it("disables expensive backdrop filters on the desktop inspector", () => {
+    const { container } = render(<WordInspector {...baseProps} />);
+    const dialog = screen.getByRole("dialog", {
+      name: /lookup speculation/i,
+    });
+    const backdrop = dialog.previousElementSibling as HTMLElement;
+    const scroller = container.querySelector(
+      ".custom-scrollbar",
+    ) as HTMLElement;
+
+    expect(backdrop.className).toContain("md:backdrop-blur-none");
+    expect(dialog.className).toContain("md:bg-surface-canvas");
+    expect(dialog.className).toContain("md:backdrop-blur-none");
+    expect(scroller.className).toContain("overscroll-y-contain");
+    expect(scroller.style.contain).toBe("layout paint");
+    expect(scroller.style.scrollbarGutter).toBe("stable");
+  });
+
   it("gives progressive explanation actions a visual icon affordance", () => {
     const { container } = render(
       <WordInspector

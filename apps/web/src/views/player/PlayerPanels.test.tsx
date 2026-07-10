@@ -9,6 +9,7 @@ import {
   getStudyBasketAutoScrollItemKey,
   getStudyBasketActionButtonClass,
   getStudyBasketItemCardClass,
+  getStudyBasketItemStyle,
   getStudyBasketSectionStyle,
   scheduleStudyBasketActionAfterPaint,
   setStudyBasketScrollMode,
@@ -56,11 +57,26 @@ describe("StudyBasketPanel desktop drawer", () => {
 
   it("keeps the desktop aside mounted even when collapsed", () => {
     const html = renderToString(
-      <StudyBasketPanel {...baseProps} showStudySidebarDesktop={false} />,
+      <StudyBasketPanel
+        {...baseProps}
+        showStudySidebarDesktop={false}
+        lookupItems={[
+          {
+            key: "lookup-closed",
+            kind: "word",
+            text: "closed",
+            sentence: "The drawer is closed.",
+            sentenceIndex: 1,
+            sourceId: "podcast:1:1",
+            count: 1,
+          },
+        ]}
+      />,
     );
 
     expect(html).toContain('data-study-basket-panel="desktop"');
     expect(html).toContain("translate-x-full");
+    expect(html).not.toContain('data-study-basket-item-key="lookup:lookup-closed"');
   });
 
   it("uses a solid desktop drawer surface and isolated scroll container for smoother scrolling", () => {
@@ -117,14 +133,43 @@ describe("StudyBasketPanel desktop drawer", () => {
     );
 
     expect(html).toContain("Lookups:");
-    expect(html.split("pick up on").length - 1).toBeGreaterThan(1);
+    expect(html).toContain("pick up on");
+    expect(html).toContain("This sentence was saved for review.");
+    expect(html).toContain("The transcript line is difficult.");
     expect(
-      html.split("This sentence was saved for review.").length - 1,
-    ).toBeGreaterThan(1);
+      html.split('data-study-basket-item-key="lookup:lookup-1"').length - 1,
+    ).toBe(1);
     expect(
-      html.split("The transcript line is difficult.").length - 1,
-    ).toBeGreaterThan(1);
+      html.split('data-study-basket-item-key="sentence:sentence-1"').length -
+        1,
+    ).toBe(1);
+    expect(
+      html.split('data-study-basket-item-key="unclear:unclear-1"').length - 1,
+    ).toBe(1);
     expect(html).toContain("jump x<!-- -->5");
+  });
+
+  it("mounts only one study basket content tree for the open desktop drawer", () => {
+    const html = renderToString(
+      <StudyBasketPanel
+        {...baseProps}
+        lookupItems={[
+          {
+            key: "lookup-1",
+            kind: "word",
+            text: "single tree",
+            sentence: "Only the open drawer owns this row.",
+            sentenceIndex: 3,
+            sourceId: "podcast:1:3",
+            count: 1,
+          },
+        ]}
+      />,
+    );
+
+    expect(
+      html.split('data-study-basket-item-key="lookup:lookup-1"').length - 1,
+    ).toBe(1);
   });
 
   it("renders a persistent selected style for the chosen study basket item", () => {
@@ -457,7 +502,22 @@ describe("StudyBasketPanel desktop drawer", () => {
     expect(areStudyBasketPanelPropsEqual(prevProps, nextProps)).toBe(true);
   });
 
-  it("flushes selection before scheduling playback jump", () => {
+  it("keeps playback clock and active-segment ticks out of the drawer tree", () => {
+    const prevProps = {
+      ...baseProps,
+      activeSegmentIndex: 8,
+      currentTime: 42.1,
+    };
+    const nextProps = {
+      ...prevProps,
+      activeSegmentIndex: 9,
+      currentTime: 42.35,
+    };
+
+    expect(areStudyBasketPanelPropsEqual(prevProps, nextProps)).toBe(true);
+  });
+
+  it("queues selection before scheduling the playback jump", () => {
     const calls: string[] = [];
 
     runStudyBasketSelection(
@@ -501,11 +561,13 @@ describe("StudyBasketPanel desktop drawer", () => {
   it("marks the scroll container during active drawer scroll", () => {
     const scrollRoot = { dataset: {} } as HTMLElement;
 
-    setStudyBasketScrollMode(scrollRoot, true);
+    expect(setStudyBasketScrollMode(scrollRoot, true)).toBe(true);
     expect(scrollRoot.dataset.studyBasketScrolling).toBe("true");
+    expect(setStudyBasketScrollMode(scrollRoot, true)).toBe(false);
 
-    setStudyBasketScrollMode(scrollRoot, false);
+    expect(setStudyBasketScrollMode(scrollRoot, false)).toBe(true);
     expect(scrollRoot.dataset.studyBasketScrolling).toBeUndefined();
+    expect(setStudyBasketScrollMode(scrollRoot, false)).toBe(false);
   });
 
   it("keeps per-item classes stable during drawer scroll", () => {
@@ -517,11 +579,17 @@ describe("StudyBasketPanel desktop drawer", () => {
     );
   });
 
-  it("adds content visibility isolation to drawer sections", () => {
+  it("keeps section containment without estimating an entire long list", () => {
     expect(getStudyBasketSectionStyle()).toEqual({
       contain: "layout paint style",
+    });
+  });
+
+  it("moves content visibility isolation down to individual rows", () => {
+    expect(getStudyBasketItemStyle(148)).toEqual({
+      contain: "layout paint style",
       contentVisibility: "auto",
-      containIntrinsicSize: "240px",
+      containIntrinsicSize: "auto 148px",
     });
   });
 });

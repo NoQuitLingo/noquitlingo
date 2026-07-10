@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+
+import React from "react";
+import { cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type {
+  AudioPlayerActions,
+  AudioPlayerState,
+} from "@lumoralingo/shared";
+
+let virtuosoRenderCount = 0;
+
+vi.mock("react-virtuoso", async () => {
+  const ReactModule = await import("react");
+  return {
+    Virtuoso: ReactModule.forwardRef(
+      (
+        props: { itemContent: (index: number) => React.ReactNode },
+        _ref,
+      ) => {
+        virtuosoRenderCount += 1;
+        return <div data-testid="mock-transcript">{props.itemContent(0)}</div>;
+      },
+    ),
+  };
+});
+
+import { AudioPlayerUI } from "./AudioContentRenderer";
+
+afterEach(() => {
+  cleanup();
+});
+
+beforeEach(() => {
+  virtuosoRenderCount = 0;
+});
+
+const actions: AudioPlayerActions = {
+  play: vi.fn(),
+  pause: vi.fn(),
+  togglePlay: vi.fn(),
+  seekTo: vi.fn(),
+  seekToSegment: vi.fn(),
+  setPlaybackRate: vi.fn(),
+  skip: vi.fn(),
+  toggleSegmentLoop: vi.fn(),
+  setABStart: vi.fn(),
+  setABEnd: vi.fn(),
+  clearABLoop: vi.fn(),
+  toggleABLoop: vi.fn(),
+};
+
+const state = (currentTime: number): AudioPlayerState => ({
+  isPlaying: true,
+  isLoading: false,
+  currentTime,
+  duration: 180,
+  playbackRate: 1,
+  activeSegmentIndex: 0,
+  progress: (currentTime / 180) * 100,
+  loopMode: "off",
+  loopStart: null,
+  loopEnd: null,
+});
+
+describe("AudioPlayerUI transcript render isolation", () => {
+  it("updates player time without rebuilding the transcript viewport", () => {
+    const sharedProps = {
+      bundle: {
+        id: "podcast-render-isolation",
+        source_type: "podcast" as const,
+        title: "Render isolation",
+        blocks: [],
+      },
+      segments: [
+        {
+          index: 0,
+          text: "A stable transcript line.",
+          sentences: ["A stable transcript line."],
+          startTime: 0,
+          endTime: 180,
+        },
+      ],
+      actions,
+      getCollocations: () => [],
+      onWordClick: vi.fn(),
+    };
+
+    const { rerender } = render(
+      <AudioPlayerUI {...sharedProps} state={state(1)} />,
+    );
+
+    expect(virtuosoRenderCount).toBe(1);
+
+    rerender(<AudioPlayerUI {...sharedProps} state={state(61)} />);
+
+    expect(virtuosoRenderCount).toBe(1);
+  });
+});

@@ -1,6 +1,6 @@
 // apps/web/src/components/content/renderers/AudioContentRenderer.tsx
 
-import React, { useCallback, useMemo, useRef, useEffect } from "react";
+import React, { memo, useCallback, useMemo, useRef, useEffect } from "react";
 import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
 import {
   Play,
@@ -58,13 +58,13 @@ interface AudioSegmentBlockProps {
   knownWords?: Set<string>;
   showHighlights?: boolean;
   getCollocations?: (sentence: string) => Collocation[];
-  onClick?: () => void;
+  onSelectSegment?: (index: number) => void;
   onWordClick?: (word: string, sentence: string, keyWord?: string) => void;
   isBookmarked?: boolean;
   onToggleBookmark?: (segment: AudioSegment) => void;
 }
 
-function AudioSegmentBlock({
+const AudioSegmentBlock = memo(function AudioSegmentBlock({
   segment,
   isActive,
   highlightSet,
@@ -73,7 +73,7 @@ function AudioSegmentBlock({
   knownWords,
   showHighlights,
   getCollocations,
-  onClick,
+  onSelectSegment,
   onWordClick,
   isBookmarked,
   onToggleBookmark,
@@ -95,10 +95,10 @@ function AudioSegmentBlock({
         onWordClick(word.toLowerCase(), sentence || "", keyWord || undefined);
       } else {
         // Click on segment itself to seek
-        onClick?.();
+        onSelectSegment?.(segment.index);
       }
     },
-    [isActive, onClick, onWordClick],
+    [isActive, onSelectSegment, onWordClick, segment.index],
   );
 
   return (
@@ -168,7 +168,102 @@ function AudioSegmentBlock({
       </div>
     </div>
   );
+});
+
+interface TranscriptViewportProps {
+  virtuosoRef: React.RefObject<VirtuosoHandle | null>;
+  transcriptScrollerRef: React.RefObject<HTMLElement | null>;
+  segments: AudioSegment[];
+  activeSegmentIndex: number;
+  visibleRange: SegmentRange | null;
+  onVisibleRangeChange: (range: ListRange) => void;
+  onSelectSegment: (index: number) => void;
+  highlightSet?: Set<string>;
+  studyWordSet?: Set<string>;
+  studyPhraseSet?: Set<string>;
+  knownWords?: Set<string>;
+  showHighlights?: boolean;
+  getCollocations?: (sentence: string) => Collocation[];
+  onWordClick?: (word: string, sentence: string, keyWord?: string) => void;
+  bookmarkedSentenceKeys?: Set<string>;
+  getSentenceKey?: (segment: AudioSegment) => string;
+  onToggleSentenceBookmark?: (segment: AudioSegment) => void;
 }
+
+const TranscriptViewport = memo(function TranscriptViewport({
+  virtuosoRef,
+  transcriptScrollerRef,
+  segments,
+  activeSegmentIndex,
+  visibleRange,
+  onVisibleRangeChange,
+  onSelectSegment,
+  highlightSet,
+  studyWordSet,
+  studyPhraseSet,
+  knownWords,
+  showHighlights,
+  getCollocations,
+  onWordClick,
+  bookmarkedSentenceKeys,
+  getSentenceKey,
+  onToggleSentenceBookmark,
+}: TranscriptViewportProps) {
+  return (
+    <Virtuoso
+      ref={virtuosoRef}
+      scrollerRef={(node) => {
+        transcriptScrollerRef.current =
+          node instanceof HTMLElement ? node : null;
+      }}
+      className="h-full overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent hover:scrollbar-thumb-border-hover"
+      totalCount={segments.length}
+      computeItemKey={(index) => segments[index]?.index ?? index}
+      defaultItemHeight={84}
+      overscan={{ main: 480, reverse: 240 }}
+      increaseViewportBy={{ top: 360, bottom: 360 }}
+      initialTopMostItemIndex={
+        activeSegmentIndex >= 0 ? activeSegmentIndex : 0
+      }
+      rangeChanged={onVisibleRangeChange}
+      itemContent={(index) => {
+        const segment = segments[index];
+        const sentenceKey = getSentenceKey?.(segment);
+        const isBookmarked =
+          sentenceKey != null &&
+          Boolean(bookmarkedSentenceKeys?.has(sentenceKey));
+        const shouldShowSegmentCollocations =
+          isSegmentWithinCollocationVisibilityRange({
+            segmentIndex: segment.index,
+            activeSegmentIndex,
+            segmentsLength: segments.length,
+            viewportRange: visibleRange,
+          });
+
+        return (
+          <div className="mx-auto max-w-3xl py-0.5">
+            <AudioSegmentBlock
+              segment={segment}
+              isActive={segment.index === activeSegmentIndex}
+              highlightSet={highlightSet}
+              studyWordSet={studyWordSet}
+              studyPhraseSet={studyPhraseSet}
+              knownWords={knownWords}
+              showHighlights={showHighlights}
+              getCollocations={
+                shouldShowSegmentCollocations ? getCollocations : undefined
+              }
+              onSelectSegment={onSelectSegment}
+              onWordClick={onWordClick}
+              isBookmarked={isBookmarked}
+              onToggleBookmark={onToggleSentenceBookmark}
+            />
+          </div>
+        );
+      }}
+    />
+  );
+});
 
 // ============================================================
 // Speed Menu Component
@@ -677,7 +772,12 @@ export function AudioPlayerUI({
         actions.play();
       }
     },
-    [actions, state.activeSegmentIndex, state.isPlaying],
+    [
+      actions.play,
+      actions.seekToSegment,
+      state.activeSegmentIndex,
+      state.isPlaying,
+    ],
   );
 
   const handlePrevSegment = useCallback(() => {
@@ -831,59 +931,24 @@ export function AudioPlayerUI({
             </div>
           </div>
         ) : segments.length > 0 ? (
-          <Virtuoso
-            ref={virtuosoRef}
-            scrollerRef={(node) => {
-              transcriptScrollerRef.current =
-                node instanceof HTMLElement ? node : null;
-            }}
-            className="h-full overflow-y-auto overflow-x-hidden overscroll-y-contain px-3 sm:px-6 pt-6 sm:pt-12 pb-40 scrollbar-thin scrollbar-thumb-border scrollbar-track-transparent hover:scrollbar-thumb-border-hover"
-            totalCount={segments.length}
-            computeItemKey={(index) => segments[index]?.index ?? index}
-            defaultItemHeight={84}
-            overscan={{ main: 480, reverse: 240 }}
-            increaseViewportBy={{ top: 360, bottom: 360 }}
-            initialTopMostItemIndex={
-              state.activeSegmentIndex >= 0 ? state.activeSegmentIndex : 0
-            }
-            rangeChanged={handleVirtuosoRangeChange}
-            itemContent={(index) => {
-              const segment = segments[index];
-              const sentenceKey = getSentenceKey?.(segment);
-              const isBookmarked =
-                sentenceKey != null &&
-                Boolean(bookmarkedSentenceKeys?.has(sentenceKey));
-              const shouldShowSegmentCollocations =
-                isSegmentWithinCollocationVisibilityRange({
-                  segmentIndex: segment.index,
-                  activeSegmentIndex: state.activeSegmentIndex,
-                  segmentsLength: segments.length,
-                  viewportRange: visibleRange,
-                });
-
-              return (
-                <div className="mx-auto max-w-3xl py-0.5">
-                  <AudioSegmentBlock
-                    segment={segment}
-                    isActive={segment.index === state.activeSegmentIndex}
-                    highlightSet={highlightSet}
-                    studyWordSet={studyWordSet}
-                    studyPhraseSet={studyPhraseSet}
-                    knownWords={knownWords}
-                    showHighlights={showHighlights}
-                    getCollocations={
-                      shouldShowSegmentCollocations
-                        ? getCollocations
-                        : undefined
-                    }
-                    onClick={() => handleSegmentClick(segment.index)}
-                    onWordClick={onWordClick}
-                    isBookmarked={isBookmarked}
-                    onToggleBookmark={onToggleSentenceBookmark}
-                  />
-                </div>
-              );
-            }}
+          <TranscriptViewport
+            virtuosoRef={virtuosoRef}
+            transcriptScrollerRef={transcriptScrollerRef}
+            segments={segments}
+            activeSegmentIndex={state.activeSegmentIndex}
+            visibleRange={visibleRange}
+            onVisibleRangeChange={handleVirtuosoRangeChange}
+            onSelectSegment={handleSegmentClick}
+            highlightSet={highlightSet}
+            studyWordSet={studyWordSet}
+            studyPhraseSet={studyPhraseSet}
+            knownWords={knownWords}
+            showHighlights={showHighlights}
+            getCollocations={getCollocations}
+            onWordClick={onWordClick}
+            bookmarkedSentenceKeys={bookmarkedSentenceKeys}
+            getSentenceKey={getSentenceKey}
+            onToggleSentenceBookmark={onToggleSentenceBookmark}
           />
         ) : (
           <div className="text-center text-text-muted py-12 space-y-4">

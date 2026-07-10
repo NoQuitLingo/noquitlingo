@@ -1,5 +1,4 @@
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -129,6 +128,26 @@ function getUnclearMarkTimeDistance(
   return Math.min(Math.abs(currentTime - start), Math.abs(currentTime - end));
 }
 
+function isBetterStudyBasketCandidate(
+  candidate: StudyBasketCandidate,
+  current: StudyBasketCandidate | null,
+): boolean {
+  if (!current) return true;
+  return (
+    candidate.score < current.score ||
+    (candidate.score === current.score &&
+      (candidate.tieBreaker < current.tieBreaker ||
+        (candidate.tieBreaker === current.tieBreaker &&
+          candidate.order < current.order)))
+  );
+}
+
+function getStudyBasketCandidateKey(
+  candidate: StudyBasketCandidate | null,
+): string | null {
+  return candidate?.key ?? null;
+}
+
 export function getNearestStudyBasketItemKey({
   activeSegmentIndex,
   currentTime,
@@ -139,7 +158,13 @@ export function getNearestStudyBasketItemKey({
   const activeSegment = toFiniteNumber(activeSegmentIndex);
   const playbackTime = toFiniteNumber(currentTime);
   const hasActiveSegment = activeSegment != null && activeSegment >= 0;
-  const candidates: StudyBasketCandidate[] = [];
+  let bestCandidate: StudyBasketCandidate | null = null;
+
+  const considerCandidate = (candidate: StudyBasketCandidate) => {
+    if (isBetterStudyBasketCandidate(candidate, bestCandidate)) {
+      bestCandidate = candidate;
+    }
+  };
 
   const pushSentenceCandidate = (
     key: string,
@@ -148,7 +173,7 @@ export function getNearestStudyBasketItemKey({
   ) => {
     const safeIndex = toFiniteNumber(sentenceIndex);
     if (!hasActiveSegment || safeIndex == null) return;
-    candidates.push({
+    considerCandidate({
       key,
       score: Math.abs(safeIndex - activeSegment),
       tieBreaker: Number.POSITIVE_INFINITY,
@@ -182,7 +207,7 @@ export function getNearestStudyBasketItemKey({
       if (
         timeDistance <= STUDY_BASKET_AUTO_FOCUS_UNCLEAR_TIME_WINDOW_SECONDS
       ) {
-        candidates.push({
+        considerCandidate({
           key,
           score: timeDistance,
           tieBreaker: segmentDistance,
@@ -193,7 +218,7 @@ export function getNearestStudyBasketItemKey({
     }
 
     if (hasActiveSegment && safeIndex != null) {
-      candidates.push({
+      considerCandidate({
         key,
         score: segmentDistance,
         tieBreaker: Number.POSITIVE_INFINITY,
@@ -202,16 +227,7 @@ export function getNearestStudyBasketItemKey({
     }
   });
 
-  if (candidates.length === 0) return null;
-
-  candidates.sort(
-    (left, right) =>
-      left.score - right.score ||
-      left.tieBreaker - right.tieBreaker ||
-      left.order - right.order,
-  );
-
-  return candidates[0]?.key ?? null;
+  return getStudyBasketCandidateKey(bestCandidate);
 }
 
 export function getStudyBasketAutoScrollItemKey({
@@ -226,9 +242,10 @@ export function getStudyBasketAutoScrollItemKey({
   const hasActiveSegment = activeSegment != null && activeSegment >= 0;
 
   if (playbackTime != null && sortedUnclearMarks.length > 0) {
-    const candidates = sortedUnclearMarks.map((item, index) => {
+    let bestCandidate: StudyBasketCandidate | null = null;
+    sortedUnclearMarks.forEach((item, index) => {
       const safeIndex = toFiniteNumber(item.sentenceIndex);
-      return {
+      const candidate = {
         key: `unclear:${item.key}`,
         score: getUnclearMarkTimeDistance(item, playbackTime),
         tieBreaker:
@@ -237,15 +254,11 @@ export function getStudyBasketAutoScrollItemKey({
             : Number.POSITIVE_INFINITY,
         order: lookupItems.length + bookmarkedSentences.length + index,
       };
+      if (isBetterStudyBasketCandidate(candidate, bestCandidate)) {
+        bestCandidate = candidate;
+      }
     });
-
-    candidates.sort(
-      (left, right) =>
-        left.score - right.score ||
-        left.tieBreaker - right.tieBreaker ||
-        left.order - right.order,
-    );
-    return candidates[0]?.key ?? null;
+    return getStudyBasketCandidateKey(bestCandidate);
   }
 
   return getNearestStudyBasketItemKey({
@@ -271,13 +284,16 @@ export function scrollStudyBasketItemIntoView(
 export function setStudyBasketScrollMode(
   scrollRoot: HTMLElement | null,
   isScrolling: boolean,
-): void {
-  if (!scrollRoot) return;
+): boolean {
+  if (!scrollRoot) return false;
+  const wasScrolling = scrollRoot.dataset.studyBasketScrolling === "true";
+  if (wasScrolling === isScrolling) return false;
   if (isScrolling) {
     scrollRoot.dataset.studyBasketScrolling = "true";
-    return;
+    return true;
   }
   delete scrollRoot.dataset.studyBasketScrolling;
+  return true;
 }
 
 type StudyBasketActionScheduler = (callback: () => void) => void;
@@ -307,9 +323,7 @@ export function runStudyBasketSelection(
   action: () => void,
   schedule: StudyBasketActionScheduler = defaultStudyBasketActionScheduler,
 ): void {
-  flushSync(() => {
-    selectStudyBasketItem(key);
-  });
+  selectStudyBasketItem(key);
   schedule(action);
 }
 
@@ -377,8 +391,15 @@ function PodcastReviewAction({
 export function getStudyBasketSectionStyle() {
   return {
     contain: "layout paint style",
+  };
+}
+
+export function getStudyBasketItemStyle(estimatedBlockSize = 88) {
+  const safeBlockSize = Math.max(1, Math.floor(estimatedBlockSize));
+  return {
+    contain: "layout paint style",
     contentVisibility: "auto" as const,
-    containIntrinsicSize: "240px",
+    containIntrinsicSize: `auto ${safeBlockSize}px`,
   };
 }
 
@@ -396,6 +417,235 @@ export function getStudyBasketItemCardClass(
 export function getStudyBasketActionButtonClass(_isScrolling = false) {
   return "px-2 py-1 rounded border border-border text-[11px] text-text-secondary hover:text-text-primary hover:bg-surface-raised";
 }
+
+interface LookupStudyBasketCardProps {
+  item: LookupItem;
+  isSelected: boolean;
+  isScrolling: boolean;
+  selectStudyBasketItem: (key: string) => void;
+  jumpToSentence: (index: number) => void;
+  removeLookupItem: (key: string) => void;
+}
+
+const LookupStudyBasketCard = memo(function LookupStudyBasketCard({
+  item,
+  isSelected,
+  isScrolling,
+  selectStudyBasketItem,
+  jumpToSentence,
+  removeLookupItem,
+}: LookupStudyBasketCardProps) {
+  const selectionKey = `lookup:${item.key}`;
+  return (
+    <div
+      data-study-basket-item-key={selectionKey}
+      data-study-basket-hover-target="true"
+      onClick={() =>
+        runStudyBasketSelection(
+          selectStudyBasketItem,
+          selectionKey,
+          () => jumpToSentence(item.sentenceIndex),
+        )
+      }
+      data-selected-study-basket-item={isSelected}
+      style={getStudyBasketItemStyle(76)}
+      className={getStudyBasketItemCardClass(isSelected, isScrolling)}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm text-text-primary font-medium truncate">
+          {item.text}
+        </span>
+        <button
+          onClick={(event) => {
+            event.stopPropagation();
+            removeLookupItem(item.key);
+          }}
+          className="text-text-muted hover:text-status-error-fg"
+          title="Remove lookup"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      <div className="text-[10px] text-text-muted mt-1 line-clamp-2">
+        {item.sentence || "(No context sentence)"}
+      </div>
+    </div>
+  );
+});
+
+interface SentenceStudyBasketCardProps {
+  item: BookmarkedSentence;
+  isSelected: boolean;
+  isScrolling: boolean;
+  selectStudyBasketItem: (key: string) => void;
+  jumpToSentence: (index: number) => void;
+  removeBookmarkedSentence: (key: string) => void;
+}
+
+const SentenceStudyBasketCard = memo(function SentenceStudyBasketCard({
+  item,
+  isSelected,
+  isScrolling,
+  selectStudyBasketItem,
+  jumpToSentence,
+  removeBookmarkedSentence,
+}: SentenceStudyBasketCardProps) {
+  const selectionKey = `sentence:${item.key}`;
+  return (
+    <div
+      data-study-basket-item-key={selectionKey}
+      data-study-basket-hover-target="true"
+      onClick={() =>
+        runStudyBasketSelection(
+          selectStudyBasketItem,
+          selectionKey,
+          () => jumpToSentence(item.sentenceIndex),
+        )
+      }
+      data-selected-study-basket-item={isSelected}
+      style={getStudyBasketItemStyle(88)}
+      className={getStudyBasketItemCardClass(isSelected, isScrolling)}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <p className="text-sm text-text-secondary leading-snug">
+          {item.sentence}
+        </p>
+        <button
+          onClick={(event) => {
+            event.stopPropagation();
+            removeBookmarkedSentence(item.key);
+          }}
+          className="text-text-muted hover:text-status-error-fg mt-0.5"
+          title="Remove sentence"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+});
+
+interface UnclearStudyBasketCardProps {
+  item: UnclearMark;
+  isSelected: boolean;
+  isScrolling: boolean;
+  showSentence: boolean;
+  focusTranscriptRevealOnDemand: boolean;
+  selectStudyBasketItem: (key: string) => void;
+  playUnclearMark: StudyBasketPanelProps["playUnclearMark"];
+  incrementUnclearMarkJump: (key: string) => void;
+  removeUnclearMark: (key: string) => void;
+  toggleRevealUnclearSentence: (key: string) => void;
+}
+
+const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
+  item,
+  isSelected,
+  isScrolling,
+  showSentence,
+  focusTranscriptRevealOnDemand,
+  selectStudyBasketItem,
+  playUnclearMark,
+  incrementUnclearMarkJump,
+  removeUnclearMark,
+  toggleRevealUnclearSentence,
+}: UnclearStudyBasketCardProps) {
+  const selectionKey = `unclear:${item.key}`;
+  const play = (playbackRate?: number) => {
+    incrementUnclearMarkJump(item.key);
+    playUnclearMark({
+      startTime: item.startTime,
+      markedAtTime: item.markedAtTime,
+      sentenceIndex: item.sentenceIndex,
+      sentence: item.sentence,
+      playbackRate,
+    });
+  };
+
+  return (
+    <div
+      data-study-basket-item-key={selectionKey}
+      data-study-basket-hover-target="true"
+      onClick={() =>
+        runStudyBasketSelection(selectStudyBasketItem, selectionKey, () =>
+          play(),
+        )
+      }
+      data-selected-study-basket-item={isSelected}
+      style={getStudyBasketItemStyle(showSentence ? 148 : 124)}
+      className={getStudyBasketItemCardClass(isSelected, isScrolling)}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] text-text-muted font-mono">
+          #{item.sentenceIndex} ·{" "}
+          {formatStudyBasketTime(item.markedAtTime ?? item.startTime)} · mark x
+          {item.markCount} · jump x{item.jumpCount}
+        </span>
+        <button
+          onClick={(event) => {
+            event.stopPropagation();
+            removeUnclearMark(item.key);
+          }}
+          className="text-text-muted hover:text-status-error-fg"
+          title="Mark resolved"
+        >
+          <Trash2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {showSentence ? (
+        <p className="mt-1 text-sm text-text-secondary leading-snug">
+          {item.sentence || "(No transcript text)"}
+        </p>
+      ) : (
+        <p className="mt-1 text-xs text-text-muted">
+          Click Show Transcript when needed
+        </p>
+      )}
+
+      <div className="mt-2 flex items-center gap-1.5">
+        <button
+          onClick={(event) => {
+            event.stopPropagation();
+            play();
+          }}
+          className={getStudyBasketActionButtonClass(isScrolling)}
+        >
+          Play
+        </button>
+        <button
+          onClick={(event) => {
+            event.stopPropagation();
+            play(0.8);
+          }}
+          className={getStudyBasketActionButtonClass(isScrolling)}
+        >
+          0.8x
+        </button>
+        <button
+          onClick={(event) => {
+            event.stopPropagation();
+            play(0.6);
+          }}
+          className={getStudyBasketActionButtonClass(isScrolling)}
+        >
+          0.6x
+        </button>
+        {focusTranscriptRevealOnDemand && (
+          <button
+            onClick={(event) => {
+              event.stopPropagation();
+              toggleRevealUnclearSentence(item.key);
+            }}
+            className={getStudyBasketActionButtonClass(isScrolling)}
+          >
+            {showSentence ? "Hide" : "Show"} Transcript
+          </button>
+        )}
+      </div>
+    </div>
+  );
+});
 
 const StudyBasketContent = memo(function StudyBasketContent({
   lastJumpPosition,
@@ -439,44 +689,17 @@ const StudyBasketContent = memo(function StudyBasketContent({
         </div>
         <div className="space-y-2">
           {lookupItems.map((item) => (
-            <div
+            <LookupStudyBasketCard
               key={item.key}
-              data-study-basket-item-key={`lookup:${item.key}`}
-              data-study-basket-hover-target="true"
-              onClick={() =>
-                runStudyBasketSelection(
-                  selectStudyBasketItem,
-                  `lookup:${item.key}`,
-                  () => jumpToSentence(item.sentenceIndex),
-                )
-              }
-              data-selected-study-basket-item={
+              item={item}
+              isSelected={
                 selectedStudyBasketItemKey === `lookup:${item.key}`
               }
-              className={getStudyBasketItemCardClass(
-                selectedStudyBasketItemKey === `lookup:${item.key}`,
-                isScrolling,
-              )}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-sm text-text-primary font-medium truncate">
-                  {item.text}
-                </span>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    removeLookupItem(item.key);
-                  }}
-                  className="text-text-muted hover:text-status-error-fg"
-                  title="Remove lookup"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              <div className="text-[10px] text-text-muted mt-1 line-clamp-2">
-                {item.sentence || "(No context sentence)"}
-              </div>
-            </div>
+              isScrolling={isScrolling}
+              selectStudyBasketItem={selectStudyBasketItem}
+              jumpToSentence={jumpToSentence}
+              removeLookupItem={removeLookupItem}
+            />
           ))}
           {lookupItems.length === 0 && (
             <div className="text-xs text-text-muted">
@@ -492,41 +715,17 @@ const StudyBasketContent = memo(function StudyBasketContent({
         </div>
         <div className="space-y-2">
           {bookmarkedSentences.map((item) => (
-            <div
+            <SentenceStudyBasketCard
               key={item.key}
-              data-study-basket-item-key={`sentence:${item.key}`}
-              data-study-basket-hover-target="true"
-              onClick={() =>
-                runStudyBasketSelection(
-                  selectStudyBasketItem,
-                  `sentence:${item.key}`,
-                  () => jumpToSentence(item.sentenceIndex),
-                )
-              }
-              data-selected-study-basket-item={
+              item={item}
+              isSelected={
                 selectedStudyBasketItemKey === `sentence:${item.key}`
               }
-              className={getStudyBasketItemCardClass(
-                selectedStudyBasketItemKey === `sentence:${item.key}`,
-                isScrolling,
-              )}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-sm text-text-secondary leading-snug">
-                  {item.sentence}
-                </p>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    removeBookmarkedSentence(item.key);
-                  }}
-                  className="text-text-muted hover:text-status-error-fg mt-0.5"
-                  title="Remove sentence"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
+              isScrolling={isScrolling}
+              selectStudyBasketItem={selectStudyBasketItem}
+              jumpToSentence={jumpToSentence}
+              removeBookmarkedSentence={removeBookmarkedSentence}
+            />
           ))}
           {bookmarkedSentences.length === 0 && (
             <div className="text-xs text-text-muted">
@@ -546,122 +745,23 @@ const StudyBasketContent = memo(function StudyBasketContent({
               !focusTranscriptRevealOnDemand ||
               revealedUnclearKeys.has(item.key);
             return (
-              <div
+              <UnclearStudyBasketCard
                 key={item.key}
-                data-study-basket-item-key={`unclear:${item.key}`}
-                data-study-basket-hover-target="true"
-                onClick={() =>
-                  runStudyBasketSelection(
-                    selectStudyBasketItem,
-                    `unclear:${item.key}`,
-                    () => {
-                      incrementUnclearMarkJump(item.key);
-                      playUnclearMark({
-                        startTime: item.startTime,
-                        markedAtTime: item.markedAtTime,
-                        sentenceIndex: item.sentenceIndex,
-                        sentence: item.sentence,
-                      });
-                    },
-                  )
-                }
-                data-selected-study-basket-item={
+                item={item}
+                isSelected={
                   selectedStudyBasketItemKey === `unclear:${item.key}`
                 }
-                className={getStudyBasketItemCardClass(
-                  selectedStudyBasketItemKey === `unclear:${item.key}`,
-                  isScrolling,
-                )}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-text-muted font-mono">
-                    #{item.sentenceIndex} •{" "}
-                    {formatStudyBasketTime(item.markedAtTime ?? item.startTime)}{" "}
-                    • mark x{item.markCount} • jump x{item.jumpCount}
-                  </span>
-                  <button
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      removeUnclearMark(item.key);
-                    }}
-                    className="text-text-muted hover:text-status-error-fg"
-                    title="Mark resolved"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-
-                {showSentence ? (
-                  <p className="mt-1 text-sm text-text-secondary leading-snug">
-                    {item.sentence || "(No transcript text)"}
-                  </p>
-                ) : (
-                  <p className="mt-1 text-xs text-text-muted">
-                    Click Show Transcript when needed
-                  </p>
-                )}
-
-                <div className="mt-2 flex items-center gap-1.5">
-                  <button
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      incrementUnclearMarkJump(item.key);
-                      playUnclearMark({
-                        startTime: item.startTime,
-                        markedAtTime: item.markedAtTime,
-                        sentenceIndex: item.sentenceIndex,
-                        sentence: item.sentence,
-                      });
-                    }}
-                    className={getStudyBasketActionButtonClass(isScrolling)}
-                  >
-                    Play
-                  </button>
-                  <button
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      incrementUnclearMarkJump(item.key);
-                      playUnclearMark({
-                        startTime: item.startTime,
-                        markedAtTime: item.markedAtTime,
-                        sentenceIndex: item.sentenceIndex,
-                        sentence: item.sentence,
-                        playbackRate: 0.8,
-                      });
-                    }}
-                    className={getStudyBasketActionButtonClass(isScrolling)}
-                  >
-                    0.8x
-                  </button>
-                  <button
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      incrementUnclearMarkJump(item.key);
-                      playUnclearMark({
-                        startTime: item.startTime,
-                        markedAtTime: item.markedAtTime,
-                        sentenceIndex: item.sentenceIndex,
-                        sentence: item.sentence,
-                        playbackRate: 0.6,
-                      });
-                    }}
-                    className={getStudyBasketActionButtonClass(isScrolling)}
-                  >
-                    0.6x
-                  </button>
-                  {focusTranscriptRevealOnDemand && (
-                    <button
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        toggleRevealUnclearSentence(item.key);
-                      }}
-                      className={getStudyBasketActionButtonClass(isScrolling)}
-                    >
-                      {showSentence ? "Hide" : "Show"} Transcript
-                    </button>
-                  )}
-                </div>
-              </div>
+                isScrolling={isScrolling}
+                showSentence={showSentence}
+                focusTranscriptRevealOnDemand={
+                  focusTranscriptRevealOnDemand
+                }
+                selectStudyBasketItem={selectStudyBasketItem}
+                playUnclearMark={playUnclearMark}
+                incrementUnclearMarkJump={incrementUnclearMarkJump}
+                removeUnclearMark={removeUnclearMark}
+                toggleRevealUnclearSentence={toggleRevealUnclearSentence}
+              />
             );
           })}
           {sortedUnclearMarks.length === 0 && (
@@ -872,33 +972,37 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
           )}
         </div>
 
-        <div
-          ref={desktopDrawerScrollRef}
-          data-study-basket-scroll="desktop"
-          className="p-3 overflow-y-scroll overscroll-y-contain custom-scrollbar space-y-4 min-h-0"
-          style={{ contain: "layout paint", scrollbarGutter: "stable" }}
-          onScroll={handleDesktopDrawerScroll}
-        >
-          <StudyBasketContent
-            lastJumpPosition={lastJumpPosition}
-            returnToLastJumpPosition={returnToLastJumpPosition}
-            lookupItems={lookupItems}
-            removeLookupItem={removeLookupItem}
-            bookmarkedSentences={bookmarkedSentences}
-            removeBookmarkedSentence={removeBookmarkedSentence}
-            sortedUnclearMarks={sortedUnclearMarks}
-            focusTranscriptRevealOnDemand={focusTranscriptRevealOnDemand}
-            revealedUnclearKeys={revealedUnclearKeys}
-            playUnclearMark={playUnclearMark}
-            incrementUnclearMarkJump={incrementUnclearMarkJump}
-            removeUnclearMark={removeUnclearMark}
-            toggleRevealUnclearSentence={toggleRevealUnclearSentence}
-            jumpToSentence={jumpToSentence}
-            defaultUnclearMarkRewindSeconds={defaultUnclearMarkRewindSeconds}
-            selectedStudyBasketItemKey={selectedStudyBasketItemKey}
-            selectStudyBasketItem={resolvedSelectStudyBasketItem}
-          />
-        </div>
+        {showStudySidebarDesktop && (
+          <div
+            ref={desktopDrawerScrollRef}
+            data-study-basket-scroll="desktop"
+            className="p-3 overflow-y-scroll overscroll-y-contain custom-scrollbar space-y-4 min-h-0"
+            style={{ contain: "layout paint", scrollbarGutter: "stable" }}
+            onScroll={handleDesktopDrawerScroll}
+          >
+            <StudyBasketContent
+              lastJumpPosition={lastJumpPosition}
+              returnToLastJumpPosition={returnToLastJumpPosition}
+              lookupItems={lookupItems}
+              removeLookupItem={removeLookupItem}
+              bookmarkedSentences={bookmarkedSentences}
+              removeBookmarkedSentence={removeBookmarkedSentence}
+              sortedUnclearMarks={sortedUnclearMarks}
+              focusTranscriptRevealOnDemand={focusTranscriptRevealOnDemand}
+              revealedUnclearKeys={revealedUnclearKeys}
+              playUnclearMark={playUnclearMark}
+              incrementUnclearMarkJump={incrementUnclearMarkJump}
+              removeUnclearMark={removeUnclearMark}
+              toggleRevealUnclearSentence={toggleRevealUnclearSentence}
+              jumpToSentence={jumpToSentence}
+              defaultUnclearMarkRewindSeconds={
+                defaultUnclearMarkRewindSeconds
+              }
+              selectedStudyBasketItemKey={selectedStudyBasketItemKey}
+              selectStudyBasketItem={resolvedSelectStudyBasketItem}
+            />
+          </div>
+        )}
       </aside>
 
       {showStudySidebarMobile && (
@@ -949,34 +1053,39 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
             />
           )}
         </div>
-        <div
-          ref={mobileDrawerScrollRef}
-          className="p-3 space-y-3 overflow-y-auto min-h-0 overscroll-y-contain pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
-        >
-          <div className="text-xs text-text-muted">
-            Lookups: {lookupItems.length} | Sentences:{" "}
-            {bookmarkedSentences.length} | Unclear: {sortedUnclearMarks.length}
+        {showStudySidebarMobile && (
+          <div
+            ref={mobileDrawerScrollRef}
+            className="p-3 space-y-3 overflow-y-auto min-h-0 overscroll-y-contain pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
+          >
+            <div className="text-xs text-text-muted">
+              Lookups: {lookupItems.length} | Sentences:{" "}
+              {bookmarkedSentences.length} | Unclear:{" "}
+              {sortedUnclearMarks.length}
+            </div>
+            <StudyBasketContent
+              lastJumpPosition={lastJumpPosition}
+              returnToLastJumpPosition={returnToLastJumpPosition}
+              lookupItems={lookupItems}
+              removeLookupItem={removeLookupItem}
+              bookmarkedSentences={bookmarkedSentences}
+              removeBookmarkedSentence={removeBookmarkedSentence}
+              sortedUnclearMarks={sortedUnclearMarks}
+              focusTranscriptRevealOnDemand={focusTranscriptRevealOnDemand}
+              revealedUnclearKeys={revealedUnclearKeys}
+              playUnclearMark={playUnclearMark}
+              incrementUnclearMarkJump={incrementUnclearMarkJump}
+              removeUnclearMark={removeUnclearMark}
+              toggleRevealUnclearSentence={toggleRevealUnclearSentence}
+              jumpToSentence={jumpToSentence}
+              defaultUnclearMarkRewindSeconds={
+                defaultUnclearMarkRewindSeconds
+              }
+              selectedStudyBasketItemKey={selectedStudyBasketItemKey}
+              selectStudyBasketItem={resolvedSelectStudyBasketItem}
+            />
           </div>
-          <StudyBasketContent
-            lastJumpPosition={lastJumpPosition}
-            returnToLastJumpPosition={returnToLastJumpPosition}
-            lookupItems={lookupItems}
-            removeLookupItem={removeLookupItem}
-            bookmarkedSentences={bookmarkedSentences}
-            removeBookmarkedSentence={removeBookmarkedSentence}
-            sortedUnclearMarks={sortedUnclearMarks}
-            focusTranscriptRevealOnDemand={focusTranscriptRevealOnDemand}
-            revealedUnclearKeys={revealedUnclearKeys}
-            playUnclearMark={playUnclearMark}
-            incrementUnclearMarkJump={incrementUnclearMarkJump}
-            removeUnclearMark={removeUnclearMark}
-            toggleRevealUnclearSentence={toggleRevealUnclearSentence}
-            jumpToSentence={jumpToSentence}
-            defaultUnclearMarkRewindSeconds={defaultUnclearMarkRewindSeconds}
-            selectedStudyBasketItemKey={selectedStudyBasketItemKey}
-            selectStudyBasketItem={resolvedSelectStudyBasketItem}
-          />
-        </div>
+        )}
       </aside>
     </>
   );

@@ -1,4 +1,11 @@
-import { useState, useMemo, useEffect, useRef, useCallback } from "react";
+import {
+  memo,
+  useState,
+  useMemo,
+  useEffect,
+  useRef,
+  useCallback,
+} from "react";
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 import {
   Volume2,
@@ -136,6 +143,10 @@ const markdownComponents: Record<
     </code>
   ),
 };
+
+// Streaming explanation chunks should not repeatedly rebuild the much larger
+// static dictionary result tree.
+const MemoizedDictionaryResults = memo(DictionaryResults);
 
 /**
  * Word Inspector Panel - Shows dictionary definition for selected word
@@ -466,7 +477,7 @@ const WordInspector = ({
     >
       {/* Backdrop for mobile only - blurred */}
       <div
-        className="pointer-events-auto absolute inset-0 bg-action-primary-bg/70 backdrop-blur-sm md:bg-transparent"
+        className="pointer-events-auto absolute inset-0 bg-action-primary-bg/70 backdrop-blur-sm md:bg-transparent md:backdrop-blur-none"
         onClick={onClose}
       ></div>
 
@@ -478,7 +489,7 @@ const WordInspector = ({
         aria-modal="true"
         aria-label={`Lookup ${selectedWord}`}
         tabIndex={-1}
-        className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 duration-300 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:slide-in-from-right-10"
+        className="pointer-events-auto relative flex max-h-[85vh] w-full flex-col overflow-hidden border-t border-border-default bg-surface-canvas/90 shadow-2xl shadow-action-primary-bg/30 backdrop-blur-xl animate-in slide-in-from-bottom-10 duration-300 focus:outline-none md:w-[420px] md:rounded-2xl md:border md:bg-surface-canvas md:backdrop-blur-none md:slide-in-from-right-10"
         onPointerDown={onUserActivity}
         onClick={onUserActivity}
         onKeyDown={handleCardKeyDown}
@@ -512,7 +523,8 @@ const WordInspector = ({
         {/* Content - Using DictionaryResults */}
         <div
           ref={contentScrollRef}
-          className="flex-1 overflow-y-auto custom-scrollbar relative z-10 p-1"
+          className="relative z-10 flex-1 overflow-y-auto overscroll-y-contain custom-scrollbar p-1"
+          style={{ contain: "layout paint", scrollbarGutter: "stable" }}
           onScroll={onUserActivity}
         >
           {/* Streaming Context Explanation Section */}
@@ -625,7 +637,7 @@ const WordInspector = ({
               usages.length > 0 ? (
               <div className="flex flex-col h-full">
                 {/* Dictionary Tabs */}
-                <div className="shrink-0 z-10 sticky top-0 bg-surface-canvas/95 px-4 pt-2 backdrop-blur-xl">
+                <div className="shrink-0 z-10 sticky top-0 bg-surface-canvas/95 px-4 pt-2 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
                   <div className="flex items-stretch gap-2">
                     <div className="reading-dictionary-tab-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-1">
                       {orderedDictionaryTabs.map((tab) => (
@@ -778,7 +790,7 @@ const WordInspector = ({
                           return (
                             <div
                               key={idx}
-                              className="group relative overflow-hidden rounded-xl border border-border-subtle bg-surface-raised/50 backdrop-blur-sm transition-all duration-300 hover:border-status-info-fg/30 hover:bg-surface-raised"
+                              className="group relative overflow-hidden rounded-xl border border-border-subtle bg-surface-raised/50 backdrop-blur-sm transition-all duration-300 hover:border-status-info-fg/30 hover:bg-surface-raised md:bg-surface-raised md:backdrop-blur-none"
                             >
                               {/* Left Accent Bar */}
                               <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-status-info-fg/50 to-transparent opacity-50 group-hover:opacity-100 transition-opacity" />
@@ -863,7 +875,7 @@ const WordInspector = ({
 
                   {dictionaryTabs.map((tab) =>
                     effectiveTab === tab.key ? (
-                      <DictionaryResults
+                      <MemoizedDictionaryResults
                         key={tab.key}
                         word={selectedWord}
                         source={tab.label}
@@ -908,7 +920,7 @@ const WordInspector = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex shrink-0 gap-3 border-t border-border-default bg-surface-raised/60 p-4 backdrop-blur-xl">
+        <div className="flex shrink-0 gap-3 border-t border-border-default bg-surface-raised/60 p-4 backdrop-blur-xl md:bg-surface-raised md:backdrop-blur-none">
           <button
             onClick={() => onMarkAsKnown(selectedWord)}
             className="group flex flex-1 items-center justify-center gap-2 rounded-xl border border-border-default py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-muted transition-all hover:border-border-hover hover:bg-surface-card hover:text-text-primary active:scale-95"

@@ -70,6 +70,27 @@ describe("stabilizeActiveSegmentCenter", () => {
     scheduled.shift()?.(0);
     expect(scroll).toHaveBeenCalledTimes(2);
   });
+
+  it("bounds default far-jump correction work to eight frames", () => {
+    const scheduled: FrameRequestCallback[] = [];
+    const scroll = vi.fn();
+
+    stabilizeActiveSegmentCenter({
+      isCentered: () => false,
+      scroll,
+      requestFrame: (callback) => {
+        scheduled.push(callback);
+        return scheduled.length;
+      },
+      cancelFrame: vi.fn(),
+    });
+
+    while (scheduled.length > 0) {
+      scheduled.shift()?.(0);
+    }
+
+    expect(scroll).toHaveBeenCalledTimes(8);
+  });
 });
 
 describe("getNextTranscriptWindow", () => {

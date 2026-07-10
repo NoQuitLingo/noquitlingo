@@ -1,7 +1,12 @@
 import type { VirtuosoHandle } from "react-virtuoso";
 
 const ACTIVE_SEGMENT_CENTER_TOLERANCE_PX = 36;
-const ACTIVE_SEGMENT_CENTER_MAX_RETRY_FRAMES = 72;
+// Virtuoso normally materializes and measures a jumped-to row within a few
+// frames. Keeping the old 72-frame retry loop alive could force layout for
+// roughly 1.2s after a Study Basket jump, competing with immediate drawer
+// scrolling. Eight retries preserve the variable-height correction without
+// leaving a long-running layout poll behind.
+const ACTIVE_SEGMENT_CENTER_MAX_RETRY_FRAMES = 8;
 const ACTIVE_SEGMENT_STABILIZE_JUMP_THRESHOLD = 1;
 const INITIAL_VISIBLE_SEGMENT_COUNT = 120;
 const TRANSCRIPT_EXPAND_CHUNK = 120;

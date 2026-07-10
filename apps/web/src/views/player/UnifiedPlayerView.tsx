@@ -254,6 +254,7 @@ export default function UnifiedPlayerView() {
   const { getCollocations, loadCollocations, prefetchCollocations } =
     useCollocationLoader({
       prefetchAhead: 5,
+      publishLoading: false,
     });
 
   // Word explanation
@@ -671,11 +672,10 @@ export default function UnifiedPlayerView() {
 
   const getCurrentTrackingPositionSeconds = useCallback(() => {
     const snapshotPosition = audioSnapshotRef.current.currentTime;
-    if (Number.isFinite(snapshotPosition)) {
-      return Math.max(0, snapshotPosition || 0);
-    }
-    return Math.max(0, Number(audioState.currentTime || 0));
-  }, [audioState.currentTime]);
+    return Number.isFinite(snapshotPosition)
+      ? Math.max(0, snapshotPosition || 0)
+      : 0;
+  }, []);
 
   const trackPodcastControlNow = useCallback(
     (input: {
@@ -1051,8 +1051,9 @@ export default function UnifiedPlayerView() {
         setGlobalStudyPhraseSet(nextHighlights.phraseSet);
       }
 
+      const audioSnapshot = audioSnapshotRef.current;
       const activeSegment =
-        segments[Math.max(0, audioState.activeSegmentIndex)] || null;
+        segments[Math.max(0, audioSnapshot.activeSegmentIndex)] || null;
       const sentenceIndex = activeSegment?.index ?? 0;
       const sourceId = buildSourceId(sentenceIndex);
       const adjacentContext = resolveAdjacentSentenceContext(
@@ -1080,10 +1081,10 @@ export default function UnifiedPlayerView() {
         range: {
           kind: "timestamp",
           start: Math.round(
-            activeSegment?.startTime || audioState.currentTime || 0,
+            activeSegment?.startTime || audioSnapshot.currentTime || 0,
           ),
           end: Math.round(
-            activeSegment?.endTime || audioState.currentTime || 0,
+            activeSegment?.endTime || audioSnapshot.currentTime || 0,
           ),
         },
         term: cleanWord,
@@ -1099,11 +1100,11 @@ export default function UnifiedPlayerView() {
         sentence,
         sentenceIndex,
         sourceId,
-        positionSeconds: activeSegment?.startTime ?? audioState.currentTime,
+        positionSeconds: activeSegment?.startTime ?? audioSnapshot.currentTime,
       });
       trackPodcastControlNow({
         action: "lookup",
-        positionSeconds: activeSegment?.startTime ?? audioState.currentTime,
+        positionSeconds: activeSegment?.startTime ?? audioSnapshot.currentTime,
         attributes: {
           input_method: lookupOrigin ? "programmatic" : "pointer",
           trigger: lookupOrigin ? "related_lookup" : "transcript_word_click",
@@ -1132,8 +1133,6 @@ export default function UnifiedPlayerView() {
       hookHandleWordClick,
       sourceType,
       segments,
-      audioState.activeSegmentIndex,
-      audioState.currentTime,
       bundle?.id,
       bundle?.title,
       contentId,
@@ -1348,7 +1347,7 @@ export default function UnifiedPlayerView() {
       }
     },
     [
-      audioActions,
+      audioActions.seekTo,
       getCurrentTrackingPositionSeconds,
       trackPodcastControlNow,
       updateSentenceNavigationAnchorForTime,
@@ -1383,7 +1382,7 @@ export default function UnifiedPlayerView() {
       }
     },
     [
-      audioActions,
+      audioActions.seekToSegment,
       subtitleSyncedSegments.length,
       trackPodcastSegmentNavigation,
       updateSentenceNavigationAnchorForSegment,
@@ -1600,8 +1599,16 @@ export default function UnifiedPlayerView() {
     wasPlayingBeforeBasketRef.current = false;
   }, []);
 
+  const setStudySidebarDesktopVisible = useCallback((visible: boolean) => {
+    setShowStudySidebarDesktop(visible);
+    if (visible) {
+      setShowStudySidebarMobile(false);
+    }
+  }, []);
+
   const openStudySidebarMobile = useCallback(() => {
     cancelFocusReplayFlow();
+    setShowStudySidebarDesktop(false);
     setShowStudySidebarMobile((prev) => {
       if (prev) return prev;
       if (audioSnapshotRef.current.isPlaying) {
@@ -1980,6 +1987,29 @@ export default function UnifiedPlayerView() {
     prevSelectedWordRef.current = selectedWord;
   }, [selectedWord, audioState.isPlaying, audioActions]);
 
+  const collocationDisplayLevel =
+    settings.collocationDisplayLevel || "core";
+  const getFilteredCollocations = useCallback(
+    (sentence: string): Collocation[] =>
+      filterCollocationsByLevel(
+        (getCollocations(sentence) ?? []).map((item) => ({
+          reasoning: item.reasoning,
+          text: item.text,
+          key_word: item.key_word ?? "",
+          start_word_idx: item.start_word_idx,
+          end_word_idx: item.end_word_idx,
+          difficulty: item.difficulty,
+          confidence: item.confidence,
+        })),
+        collocationDisplayLevel,
+      ),
+    [collocationDisplayLevel, getCollocations],
+  );
+  const bookmarkedSentenceKeys = useMemo(
+    () => new Set(bookmarkedSentences.map((sentence) => sentence.key)),
+    [bookmarkedSentences],
+  );
+
   // Convert bundle to renderer props format
   const rendererProps = useMemo(() => {
     if (!bundle) return null;
@@ -1990,19 +2020,7 @@ export default function UnifiedPlayerView() {
       studyPhraseSet: mergedStudyHighlights.phraseSet,
       knownWords: sessionKnownWords,
       showHighlights: true,
-      getCollocations: (sentence: string): Collocation[] =>
-        filterCollocationsByLevel(
-          (getCollocations(sentence) ?? []).map((item) => ({
-            reasoning: item.reasoning,
-            text: item.text,
-            key_word: item.key_word ?? "",
-            start_word_idx: item.start_word_idx,
-            end_word_idx: item.end_word_idx,
-            difficulty: item.difficulty,
-            confidence: item.confidence,
-          })),
-          settings.collocationDisplayLevel || "core",
-        ),
+      getCollocations: getFilteredCollocations,
       onWordClick: handleWordClick,
       hideTranscript: sourceType === "podcast" && focusListening,
       onVisibleSegmentRangeChange: handleVisibleSegmentRangeChange,
@@ -2011,7 +2029,7 @@ export default function UnifiedPlayerView() {
       focusUnclearCount: sortedUnclearMarks.length,
       // Pass player state/actions/segments
       segments: subtitleSyncedSegments,
-      bookmarkedSentenceKeys: new Set(bookmarkedSentences.map((s) => s.key)),
+      bookmarkedSentenceKeys,
       getSentenceKey,
       onToggleSentenceBookmark: handleToggleSentenceBookmark,
       state: audioState,
@@ -2032,8 +2050,7 @@ export default function UnifiedPlayerView() {
     activeWordbookHighlights,
     mergedStudyHighlights,
     sessionKnownWords,
-    getCollocations,
-    settings.collocationDisplayLevel,
+    getFilteredCollocations,
     handleWordClick,
     sourceType,
     focusListening,
@@ -2041,7 +2058,7 @@ export default function UnifiedPlayerView() {
     unclearAutoReplayCount,
     sortedUnclearMarks.length,
     subtitleSyncedSegments,
-    bookmarkedSentences,
+    bookmarkedSentenceKeys,
     getSentenceKey,
     handleToggleSentenceBookmark,
     audioState,
@@ -2215,7 +2232,7 @@ export default function UnifiedPlayerView() {
           showStudySidebarDesktop={showStudySidebarDesktop}
           showStudySidebarMobile={showStudySidebarMobile}
           openStudySidebarMobile={openStudySidebarMobile}
-          setShowStudySidebarDesktop={setShowStudySidebarDesktop}
+          setShowStudySidebarDesktop={setStudySidebarDesktopVisible}
           closeStudySidebarMobile={closeStudySidebarMobile}
           lastJumpPosition={lastJumpPosition}
           returnToLastJumpPosition={returnToLastJumpPosition}
