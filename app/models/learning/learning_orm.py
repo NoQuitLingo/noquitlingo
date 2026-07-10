@@ -48,6 +48,8 @@ class VocabLearningLog(Base):
     context_sentence: Mapped[Optional[str]] = mapped_column(
         Text, nullable=True
     )  # The sentence where word was encountered
+    source_title_snapshot: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    chapter_title_snapshot: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     audio_timestamp: Mapped[Optional[float]] = mapped_column(
         Integer, nullable=True
     )  # For audio sources (seconds)

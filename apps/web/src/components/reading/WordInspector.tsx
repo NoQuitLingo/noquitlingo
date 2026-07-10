@@ -75,6 +75,7 @@ interface HistoryItem {
   source_type: string;
   source_id?: string | null;
   source_title?: string | null;
+  chapter_title?: string | null;
   source_label?: string | null;
   created_at: string;
   context_sentence: string;
@@ -103,6 +104,8 @@ interface WordInspectorProps {
   lookupSourceMeta?: {
     sourceType?: string;
     sourceId?: string | null;
+    sourceTitle?: string | null;
+    chapterTitle?: string | null;
   };
   reserveReviewSidebarSpace?: boolean;
 }
@@ -269,6 +272,7 @@ const WordInspector = ({
     for (const item of usages) {
       const label =
         item.source_label ||
+        item.chapter_title ||
         item.source_title ||
         item.source_id ||
         item.source_type.replace(/_/g, " ");
@@ -297,6 +301,7 @@ const WordInspector = ({
 
     for (const item of usages) {
       const sourceLabel =
+        item.chapter_title ||
         item.source_title ||
         item.source_label ||
         item.source_id ||
@@ -761,6 +766,7 @@ const WordInspector = ({
                           ? groupedUsages.map((group, groupIdx) => ({
                               source_type: group.sourceType,
                               source_title: group.sourceLabel,
+                              chapter_title: null,
                               source_label: group.sourceLabel,
                               source_id: null,
                               created_at: group.createdAt,
@@ -832,7 +838,8 @@ const WordInspector = ({
                                 </div>
 
                                 <div className="mb-3 truncate text-xs font-medium text-text-secondary">
-                                  {item.source_title ||
+                                  {item.chapter_title ||
+                                    item.source_title ||
                                     item.source_label ||
                                     item.source_id ||
                                     "Unknown Source"}

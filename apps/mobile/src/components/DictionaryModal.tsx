@@ -108,6 +108,8 @@ interface DictionaryModalProps {
   lookupSourceMeta?: {
     sourceType?: string;
     sourceId?: string | null;
+    sourceTitle?: string | null;
+    chapterTitle?: string | null;
   };
 }
 

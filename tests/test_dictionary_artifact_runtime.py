@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -349,6 +350,58 @@ async def test_dictionary_source_registry_loads_manifest_and_looks_up(tmp_path: 
     assert lookup.found is True
     assert lookup.entry is not None
     assert lookup.entry.senses[0].definitions[0].text == "to move quickly on foot"
+
+
+@pytest.mark.asyncio
+async def test_dictionary_source_registry_offloads_manifest_discovery(
+    tmp_path: Path, monkeypatch
+):
+    _write_fixture_artifact(tmp_path)
+    registry = DictionarySourceRegistry(tmp_path)
+    event_loop_thread = threading.get_ident()
+    original = registry._discover_manifest_paths
+    discovery_threads: list[int] = []
+
+    def _discover_manifest_paths():
+        discovery_threads.append(threading.get_ident())
+        return original()
+
+    monkeypatch.setattr(registry, "_discover_manifest_paths", _discover_manifest_paths)
+
+    await registry.load()
+
+    assert discovery_threads
+    assert all(thread_id != event_loop_thread for thread_id in discovery_threads)
+
+
+@pytest.mark.asyncio
+async def test_dictionary_artifact_reader_offloads_entry_validation(
+    tmp_path: Path, monkeypatch
+):
+    source_dir = _write_fixture_artifact(tmp_path)
+    manifest = DictionaryArtifactManifest.model_validate_json(
+        (source_dir / "manifest.json").read_text(encoding="utf-8")
+    )
+    reader = DictionaryArtifactReader(manifest, source_dir / "dictionary.db")
+    event_loop_thread = threading.get_ident()
+    original = reader._decode_entry_and_coverage
+    validation_threads: list[int] = []
+
+    def _decode_entry_and_coverage(payload_json, coverage_json):
+        validation_threads.append(threading.get_ident())
+        return original(payload_json, coverage_json)
+
+    monkeypatch.setattr(
+        reader,
+        "_decode_entry_and_coverage",
+        _decode_entry_and_coverage,
+    )
+
+    result = await reader.lookup("run")
+
+    assert result.found is True
+    assert validation_threads
+    assert all(thread_id != event_loop_thread for thread_id in validation_threads)
 
 
 @pytest.mark.asyncio

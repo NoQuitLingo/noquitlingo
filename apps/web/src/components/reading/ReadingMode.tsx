@@ -344,6 +344,20 @@ const ReadingMode = () => {
   const [selectedBookFilename, setSelectedBookFilename] = useState<
     string | undefined
   >(undefined);
+  const lookupSourceTitle = useMemo(() => {
+    const selectedBook = books.find(
+      (book) =>
+        book.id === selectedBookFilename ||
+        book.filename === selectedBookFilename,
+    );
+    if (selectedBook?.title?.trim()) {
+      return selectedBook.title.trim();
+    }
+    const filename = selectedArticle?.metadata?.filename;
+    return typeof filename === "string" && filename.trim()
+      ? filename.trim()
+      : null;
+  }, [books, selectedArticle?.metadata?.filename, selectedBookFilename]);
 
   // Settings
   const [showWordlistHighlights, setShowWordlistHighlights] = useState(true);
@@ -1602,6 +1616,8 @@ const ReadingMode = () => {
             sourceId,
             word: normalizedText,
             contextSentence: sentence,
+            sourceTitle: lookupSourceTitle,
+            chapterTitle: selectedArticle?.title || null,
             sentenceIndex,
           }).catch((error) => {
             console.error("Failed to write local lookup event:", error);
@@ -1613,6 +1629,12 @@ const ReadingMode = () => {
             context_sentence: sentence,
             source_type: sourceType,
             source_id: sourceId,
+            ...(lookupSourceTitle
+              ? { source_title: lookupSourceTitle }
+              : {}),
+            ...(selectedArticle?.title
+              ? { chapter_title: selectedArticle.title }
+              : {}),
           })
             .then((logRes) => {
               const lookupId =
@@ -1649,6 +1671,8 @@ const ReadingMode = () => {
         {
           sourceType: selectedArticle?.source_type || "epub",
           sourceId: selectedArticle?.id || null,
+          sourceTitle: lookupSourceTitle,
+          chapterTitle: selectedArticle?.title || null,
         },
         lookupOrigin,
       );
@@ -1702,6 +1726,7 @@ const ReadingMode = () => {
       hookHandleWordClick,
       isDesktopLocalOnly,
       isContentReviewMode,
+      lookupSourceTitle,
       playTtsAudio,
       resolveSentenceIndex,
       selectedArticle,
@@ -2324,6 +2349,8 @@ const ReadingMode = () => {
         lookupSourceMeta={{
           sourceType: selectedArticle?.source_type || "epub",
           sourceId: selectedArticle?.id || null,
+          sourceTitle: lookupSourceTitle,
+          chapterTitle: selectedArticle?.title || null,
         }}
         reserveReviewSidebarSpace={isContentReviewMode}
       />

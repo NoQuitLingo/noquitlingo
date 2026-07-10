@@ -13,12 +13,16 @@ export async function recordDesktopLocalLookupEvent({
   sourceId,
   word,
   contextSentence,
+  sourceTitle,
+  chapterTitle,
   sentenceIndex = -1,
 }: {
   sourceType: string;
   sourceId: string;
   word: string;
   contextSentence: string;
+  sourceTitle?: string | null;
+  chapterTitle?: string | null;
   sentenceIndex?: number;
 }): Promise<boolean> {
   const event = await logVocabularyLookup({
@@ -27,6 +31,8 @@ export async function recordDesktopLocalLookupEvent({
     source_id: sourceId,
     word,
     context_sentence: contextSentence,
+    ...(sourceTitle ? { source_title: sourceTitle } : {}),
+    ...(chapterTitle ? { chapter_title: chapterTitle } : {}),
     sentence_index: sentenceIndex,
   });
   return event.status === "logged" || event.status === "duplicate_skipped";

@@ -383,7 +383,7 @@ interface UnifiedArticleListMobileProps {
   dataSource?: UnifiedArticleListMobileDataSource;
   onBackPress?: () => void;
   onSettingsPress?: () => void;
-  onArticlePress: (sourceId: string) => void;
+  onArticlePress: (sourceId: string, sourceTitle?: string | null) => void;
 }
 
 export interface UnifiedArticleListMobileDataSource {
@@ -1073,7 +1073,7 @@ export default function UnifiedArticleListMobile({
         <TouchableOpacity
           className="bg-surface-card p-4 rounded-xl border border-border mb-3 active:bg-surface-raised"
           style={nativeWindFallbacks.borderDefault}
-          onPress={() => onArticlePress(sourceId)}
+          onPress={() => onArticlePress(sourceId, currentBook?.title || null)}
         >
           <View className="flex-row justify-between items-start">
             <View className="flex-1 mr-4">
@@ -1164,6 +1164,7 @@ export default function UnifiedArticleListMobile({
     },
     [
       handleMarkArticleRead,
+      currentBook?.title,
       markingReadSourceIds,
       metricType,
       onArticlePress,

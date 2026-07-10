@@ -79,20 +79,30 @@ class DictionarySourceRegistry:
         ] = {}
         self._json_inflight: dict[tuple[str, str], asyncio.Task[bytes]] = {}
         self._source_semaphores: dict[str, asyncio.Semaphore] = {}
+        self._load_lock = asyncio.Lock()
         self._loaded = False
 
     async def load(self) -> None:
         if self._loaded:
             return
-        self._sources = {}
+        async with self._load_lock:
+            if self._loaded:
+                return
+            self._sources = await asyncio.to_thread(self._load_sources)
+            self._loaded = True
+
+    def _load_sources(self) -> dict[str, _SourceState]:
+        sources: dict[str, _SourceState] = {}
         for manifest_path in self._discover_manifest_paths():
             state = self._load_manifest_state(manifest_path)
-            self._sources[state.manifest.source_id] = state
-        self._loaded = True
+            sources[state.manifest.source_id] = state
+        return sources
 
     async def reload(self) -> None:
-        self.invalidate()
-        await self.load()
+        async with self._load_lock:
+            self.invalidate()
+            self._sources = await asyncio.to_thread(self._load_sources)
+            self._loaded = True
 
     def invalidate(self) -> None:
         self._loaded = False

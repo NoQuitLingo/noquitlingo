@@ -123,6 +123,29 @@ describe("UnifiedArticleListMobile header navigation", () => {
 
     expect(onBackPress).toHaveBeenCalledTimes(1);
   });
+
+  it("opens a chapter with the selected book title snapshot", async () => {
+    const onArticlePress = jest.fn();
+    mockSentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "book-a", title: "Book A", article_count: 1 }],
+    });
+    mockSentenceStudyApi.getArticles.mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-a:0",
+          title: "Chapter 1",
+          index: 0,
+          sentence_count: 1,
+          status: "not_started",
+        },
+      ],
+    });
+
+    renderReadingList({ onArticlePress });
+    fireEvent.press(await screen.findByText("Chapter 1"));
+
+    expect(onArticlePress).toHaveBeenCalledWith("epub:book-a:0", "Book A");
+  });
 });
 
 describe("UnifiedArticleListMobile mark read action", () => {

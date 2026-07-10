@@ -34,6 +34,11 @@ from app.services.desktop_local_mutation_service import (
 router = APIRouter(prefix="/api/vocabulary", tags=["vocabulary"])
 
 
+def _clean_title_snapshot(value: Optional[str]) -> Optional[str]:
+    cleaned = (value or "").strip()
+    return cleaned or None
+
+
 def _hash_token(value: Optional[str]) -> str:
     normalized = (value or "").strip().lower()
     if not normalized:
@@ -54,6 +59,8 @@ async def log_vocabulary_lookup(
     """
     normalized_word = payload.word.lower().strip()
     normalized_sentence = (payload.context_sentence or "").strip()
+    source_title_snapshot = _clean_title_snapshot(payload.source_title)
+    chapter_title_snapshot = _clean_title_snapshot(payload.chapter_title)
 
     # Check for recent duplicate (same word + same sentence within 60 seconds)
     cutoff_time = utc_now() - timedelta(seconds=60)
@@ -70,6 +77,48 @@ async def log_vocabulary_lookup(
     existing_log = result.scalar_one_or_none()
 
     if existing_log:
+        snapshot_updated = False
+        same_source = (getattr(existing_log, "source_type", None) or "") == (
+            payload.source_type or ""
+        ) and (getattr(existing_log, "source_id", None) or None) == (
+            payload.source_id or None
+        )
+        if same_source:
+            if (
+                not getattr(existing_log, "source_title_snapshot", None)
+                and source_title_snapshot
+            ):
+                existing_log.source_title_snapshot = source_title_snapshot
+                snapshot_updated = True
+            if (
+                not getattr(existing_log, "chapter_title_snapshot", None)
+                and chapter_title_snapshot
+            ):
+                existing_log.chapter_title_snapshot = chapter_title_snapshot
+                snapshot_updated = True
+        if snapshot_updated:
+            await db.commit()
+            await invalidate_lookup_log_write(user_id)
+            response = {"status": "duplicate_skipped", "id": existing_log.id}
+            await record_desktop_local_mutation_if_enabled(
+                db,
+                user_id=user_id,
+                mutation_class="append_only_event",
+                domain="learning",
+                entity_type="vocabulary_lookup_log",
+                entity_id=str(existing_log.id),
+                operation="log",
+                payload={
+                    **response,
+                    "word": normalized_word,
+                    "source_type": payload.source_type,
+                    "source_id": payload.source_id,
+                    "context_sentence": normalized_sentence,
+                    "source_title": source_title_snapshot,
+                    "chapter_title": chapter_title_snapshot,
+                },
+            )
+            return response
         return {"status": "duplicate_skipped", "id": existing_log.id}
 
     log_entry = VocabLearningLog(
@@ -78,6 +127,8 @@ async def log_vocabulary_lookup(
         source_type=payload.source_type,
         source_id=payload.source_id,
         context_sentence=normalized_sentence,
+        source_title_snapshot=source_title_snapshot,
+        chapter_title_snapshot=chapter_title_snapshot,
         created_at=utc_now(),
     )
     db.add(log_entry)
@@ -100,6 +151,8 @@ async def log_vocabulary_lookup(
             "source_type": payload.source_type,
             "source_id": payload.source_id,
             "context_sentence": normalized_sentence,
+            "source_title": source_title_snapshot,
+            "chapter_title": chapter_title_snapshot,
         },
     )
     return response

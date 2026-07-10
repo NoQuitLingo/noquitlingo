@@ -97,6 +97,8 @@ async def test_log_vocabulary_lookup_duplicate_and_create(monkeypatch):
             source_type="epub",
             source_id="epub:a:0",
             context_sentence=" A sentence ",
+            source_title=" Example Book ",
+            chapter_title=" Chapter One ",
         ),
         db=db_new,
         user_id=user.user_id_str,
@@ -105,8 +107,101 @@ async def test_log_vocabulary_lookup_duplicate_and_create(monkeypatch):
     assert db_new.commits == 1
     assert db_new.added[0].word == "hello"
     assert db_new.added[0].context_sentence == "A sentence"
+    assert db_new.added[0].source_title_snapshot == "Example Book"
+    assert db_new.added[0].chapter_title_snapshot == "Chapter One"
     assert narrow_calls == ["u1"]
     assert broad_calls == []
+
+
+@pytest.mark.asyncio
+async def test_log_vocabulary_lookup_backfills_duplicate_snapshot(monkeypatch):
+    invalidations = []
+    mutations = []
+
+    async def _invalidate_lookup_log_write(user_id):
+        invalidations.append(user_id)
+
+    async def _record_mutation(db, **kwargs):
+        _ = db
+        mutations.append(kwargs)
+
+    monkeypatch.setattr(
+        router,
+        "invalidate_lookup_log_write",
+        _invalidate_lookup_log_write,
+    )
+    monkeypatch.setattr(
+        router,
+        "record_desktop_local_mutation_if_enabled",
+        _record_mutation,
+    )
+    duplicate = SimpleNamespace(
+        id=12,
+        source_type="epub",
+        source_id="epub:a:0",
+        source_title_snapshot=None,
+        chapter_title_snapshot=None,
+    )
+    db = _FakeDB([_ExecResult(scalar_one_or_none=duplicate)])
+
+    out = await router.log_vocabulary_lookup(
+        router.VocabularyLogRequest(
+            word="hello",
+            source_type="epub",
+            source_id="epub:a:0",
+            context_sentence="A sentence",
+            source_title="Example Book",
+            chapter_title="Chapter One",
+        ),
+        db=db,
+        user_id="u1",
+    )
+
+    assert out == {"status": "duplicate_skipped", "id": 12}
+    assert duplicate.source_title_snapshot == "Example Book"
+    assert duplicate.chapter_title_snapshot == "Chapter One"
+    assert db.commits == 1
+    assert invalidations == ["u1"]
+    assert mutations[0]["payload"]["source_title"] == "Example Book"
+    assert mutations[0]["payload"]["chapter_title"] == "Chapter One"
+
+
+@pytest.mark.asyncio
+async def test_log_vocabulary_lookup_does_not_copy_titles_across_sources(monkeypatch):
+    async def _unexpected_invalidation(user_id):
+        raise AssertionError(f"unexpected invalidation for {user_id}")
+
+    monkeypatch.setattr(
+        router,
+        "invalidate_lookup_log_write",
+        _unexpected_invalidation,
+    )
+    duplicate = SimpleNamespace(
+        id=13,
+        source_type="epub",
+        source_id="epub:old:0",
+        source_title_snapshot=None,
+        chapter_title_snapshot=None,
+    )
+    db = _FakeDB([_ExecResult(scalar_one_or_none=duplicate)])
+
+    out = await router.log_vocabulary_lookup(
+        router.VocabularyLogRequest(
+            word="hello",
+            source_type="epub",
+            source_id="epub:new:0",
+            context_sentence="A sentence",
+            source_title="New Book",
+            chapter_title="New Chapter",
+        ),
+        db=db,
+        user_id="u1",
+    )
+
+    assert out == {"status": "duplicate_skipped", "id": 13}
+    assert duplicate.source_title_snapshot is None
+    assert duplicate.chapter_title_snapshot is None
+    assert db.commits == 0
 
 
 @pytest.mark.asyncio

@@ -66,6 +66,8 @@ export interface DictionaryLookupClient {
 export interface LookupSourceMeta {
   sourceType?: string;
   sourceId?: string | null;
+  sourceTitle?: string | null;
+  chapterTitle?: string | null;
 }
 
 export interface LookupOrigin {
@@ -80,6 +82,8 @@ export interface LookupLoggedPayload {
   contextSentence: string;
   sourceType: string;
   sourceId?: string | null;
+  sourceTitle?: string | null;
+  chapterTitle?: string | null;
 }
 
 interface DictionaryLookupRequest {
@@ -540,6 +544,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
                 context_sentence: currentSentenceContext,
                 source_type: lookupSource.sourceType || "sentence_study",
                 source_id: lookupSource.sourceId || undefined,
+                ...(lookupSource.sourceTitle
+                  ? { source_title: lookupSource.sourceTitle }
+                  : {}),
+                ...(lookupSource.chapterTitle
+                  ? { chapter_title: lookupSource.chapterTitle }
+                  : {}),
               }).catch((err) => {
                 console.error("Failed to log vocab lookup:", err);
                 return null;
@@ -739,6 +749,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             contextSentence: currentSentenceContext,
             sourceType: lookupSource.sourceType || "sentence_study",
             sourceId: lookupSource.sourceId || null,
+            sourceTitle: lookupSource.sourceTitle || null,
+            chapterTitle: lookupSource.chapterTitle || null,
           });
         }
       } catch (e) {
@@ -938,6 +950,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       setLookupSource({
         sourceType: sourceMeta?.sourceType || "sentence_study",
         sourceId: sourceMeta?.sourceId || null,
+        sourceTitle: sourceMeta?.sourceTitle || null,
+        chapterTitle: sourceMeta?.chapterTitle || null,
       });
       setLookupOrigin(lookupOrigin || null);
 
@@ -985,7 +999,12 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     setGeneratedImage(null);
     setImagePrompt(null);
     setIsPhrase(false);
-    setLookupSource({ sourceType: "sentence_study", sourceId: null });
+    setLookupSource({
+      sourceType: "sentence_study",
+      sourceId: null,
+      sourceTitle: null,
+      chapterTitle: null,
+    });
     setLookupOrigin(null);
   }, [cancelActiveExplanation]);
 

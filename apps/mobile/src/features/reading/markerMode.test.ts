@@ -111,6 +111,8 @@ describe("openReadingDictionaryTap", () => {
       primeSseHeader,
       sentence: "This is a big deal.",
       sourceId: "epub:book:1",
+      sourceTitle: "Example Book",
+      chapterTitle: "Chapter Two",
       word: "big deal",
     });
 
@@ -120,7 +122,12 @@ describe("openReadingDictionaryTap", () => {
       "big deal",
       "This is a big deal.",
       undefined,
-      { sourceType: "epub", sourceId: "epub:book:1" },
+      {
+        sourceType: "epub",
+        sourceId: "epub:book:1",
+        sourceTitle: "Example Book",
+        chapterTitle: "Chapter Two",
+      },
       undefined,
     );
   });

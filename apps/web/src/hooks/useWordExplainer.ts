@@ -45,6 +45,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         sourceId: payload.sourceId || "local-only",
         word: payload.lookupWord,
         contextSentence: payload.contextSentence,
+        sourceTitle: payload.sourceTitle,
+        chapterTitle: payload.chapterTitle,
       }).catch((error) => {
         console.error("Failed to record local dictionary lookup:", error);
       });

@@ -20,8 +20,11 @@ async def _build_source_title_maps(
     db: AsyncSession,
     user_id: str,
     source_keys: Set[Tuple[str, str]],
-) -> Tuple[Dict[Tuple[str, str], str], Dict[int, str]]:
-    source_title_map = await source_title_service.build_source_title_map(
+) -> Tuple[
+    Dict[Tuple[str, str], source_title_service.SourceTitleInfo],
+    Dict[int, str],
+]:
+    source_title_map = await source_title_service.build_source_title_info_map(
         db,
         user_id=user_id,
         source_keys={
@@ -58,7 +61,7 @@ async def fetch_word_contexts(
     word: str,
     limit: int = 50,
 ) -> List[VocabularyContext]:
-    if not word:
+    if not word or limit <= 0:
         return []
 
     word_lower = word.lower().strip()
@@ -76,15 +79,8 @@ async def fetch_word_contexts(
     result = await db.execute(stmt)
     logs = result.scalars().all()
 
-    source_keys = {(log.source_type, log.source_id) for log in logs if log.source_id}
-    source_title_map, podcast_title_map = await _build_source_title_maps(
-        db=db,
-        user_id=user_id,
-        source_keys=source_keys,
-    )
-
     seen_contexts = set()
-    unique_contexts: List[VocabularyContext] = []
+    context_rows: List[Tuple[VocabLearningLog, str, Optional[str], str]] = []
 
     for log in logs:
         source_type = log.source_type or "unknown"
@@ -102,23 +98,57 @@ async def fetch_word_contexts(
         if normalized_key in seen_contexts:
             continue
         seen_contexts.add(normalized_key)
+        context_rows.append((log, source_type, source_id, context_sentence))
+        if len(context_rows) >= limit:
+            break
 
-        source_title: Optional[str] = None
-        if source_id:
-            source_title = source_title_map.get((source_type, source_id))
+    source_keys = {
+        (source_type, source_id)
+        for log, source_type, source_id, _ in context_rows
+        if source_id
+        and (
+            not (getattr(log, "source_title_snapshot", None) or "").strip()
+            or (
+                source_type == "epub"
+                and not (getattr(log, "chapter_title_snapshot", None) or "").strip()
+            )
+        )
+    }
+    if source_keys:
+        source_title_map, podcast_title_map = await _build_source_title_maps(
+            db=db,
+            user_id=user_id,
+            source_keys=source_keys,
+        )
+    else:
+        source_title_map, podcast_title_map = {}, {}
+
+    unique_contexts: List[VocabularyContext] = []
+    for log, source_type, source_id, context_sentence in context_rows:
+        source_title = (
+            getattr(log, "source_title_snapshot", None) or ""
+        ).strip() or None
+        chapter_title = (
+            getattr(log, "chapter_title_snapshot", None) or ""
+        ).strip() or None
+        if source_id and (not source_title or not chapter_title):
+            title_info = source_title_map.get((source_type, source_id))
+            if title_info:
+                source_title = source_title or title_info.source_title
+                chapter_title = chapter_title or title_info.chapter_title
 
         if source_type == "podcast":
             episode_id = _extract_podcast_episode_id(source_id)
             if episode_id is not None:
                 source_title = source_title or podcast_title_map.get(episode_id)
 
-        if not source_title:
+        if not source_title and not chapter_title:
             source_title = source_title_service.derive_source_title(
                 source_type,
                 source_id,
             )
 
-        source_label = source_title or source_id or source_type
+        source_label = chapter_title or source_title or source_id or source_type
 
         unique_contexts.append(
             VocabularyContext(
@@ -126,15 +156,13 @@ async def fetch_word_contexts(
                 source_type=source_type,
                 source_id=source_id,
                 source_title=source_title,
+                chapter_title=chapter_title,
                 source_label=source_label,
                 context_sentence=context_sentence,
                 created_at=log.created_at or utc_now(),
                 word=log.word or word_lower,
             )
         )
-
-        if len(unique_contexts) >= limit:
-            break
 
     return unique_contexts
 
@@ -172,7 +200,7 @@ async def fetch_word_usages(
     enriched_rows = await vocabulary_usage_pipeline.enrich_source_titles(
         db=db,
         user_id=user_id,
-        usage_rows=ranked_rows,
+        usage_rows=ranked_rows[: max(0, limit)],
     )
     return vocabulary_usage_pipeline.map_usage_rows_to_schema(
         usage_rows=enriched_rows,

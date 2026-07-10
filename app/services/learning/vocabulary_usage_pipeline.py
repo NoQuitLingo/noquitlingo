@@ -1,7 +1,7 @@
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from sqlalchemy import desc, func, or_, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.podcast_orm import PodcastEpisode
@@ -64,53 +64,59 @@ def source_id_matches_usage_scope(
     if source_type != "epub" or not source_id or not candidate_source_id:
         return False
 
-    target = parse_source_id(source_id)
-    candidate = parse_source_id(candidate_source_id)
-    return bool(
-        target
-        and candidate
-        and target.source_type == "epub"
-        and candidate.source_type == "epub"
-        and target.item_id == candidate.item_id
-    )
+    target_prefix = _current_epub_book_prefix(source_id)
+    candidate_prefix = _current_epub_book_prefix(candidate_source_id)
+    return bool(target_prefix and target_prefix == candidate_prefix)
 
 
-def _current_epub_book_source_patterns(
+def _current_epub_book_prefix(source_id: str) -> Optional[str]:
+    parsed = parse_source_id(source_id)
+    if not parsed or parsed.source_type != "epub":
+        return None
+    prefix, separator, unit_index = source_id.rpartition(":")
+    if not separator or not prefix or not unit_index.isdigit():
+        return None
+    return prefix
+
+
+def _current_epub_book_source_pattern(
     *,
     source_type: Optional[str],
     source_id: Optional[str],
     scope: str,
-) -> Optional[Tuple[str, str]]:
+) -> Optional[str]:
     if scope != "current_book" or source_type != "epub" or not source_id:
         return None
-    parsed = parse_source_id(source_id)
-    if not parsed or parsed.source_type != "epub":
+    book_prefix = _current_epub_book_prefix(source_id)
+    if not book_prefix:
         return None
-    book_prefix = f"epub:{parsed.item_id}"
-    return f"{book_prefix}:%", f"{book_prefix}@u2:%"
+    return f"{book_prefix}:%"
 
 
 def _apply_source_scope(stmt, column, *, source_type, source_id, scope):
     if scope != "current_book":
         return stmt
 
-    patterns = _current_epub_book_source_patterns(
+    pattern = _current_epub_book_source_pattern(
         source_type=source_type,
         source_id=source_id,
         scope=scope,
     )
-    if not patterns:
+    if not pattern:
         return stmt.where(column == "__no_current_book_scope_match__")
 
-    return stmt.where(or_(column.like(patterns[0]), column.like(patterns[1])))
+    return stmt.where(column.like(pattern))
 
 
 async def _build_source_title_maps(
     db: AsyncSession,
     user_id: str,
     source_keys: Set[Tuple[str, str]],
-) -> Tuple[Dict[Tuple[str, str], str], Dict[int, str]]:
-    source_title_map = await source_title_service.build_source_title_map(
+) -> Tuple[
+    Dict[Tuple[str, str], source_title_service.SourceTitleInfo],
+    Dict[int, str],
+]:
+    source_title_map = await source_title_service.build_source_title_info_map(
         db,
         user_id=user_id,
         source_keys={
@@ -159,6 +165,8 @@ async def collect_usage_rows(
             VocabLearningLog.source_type,
             VocabLearningLog.source_id,
             VocabLearningLog.context_sentence,
+            VocabLearningLog.source_title_snapshot,
+            VocabLearningLog.chapter_title_snapshot,
             VocabLearningLog.created_at,
         )
         .where(
@@ -197,6 +205,8 @@ async def collect_usage_rows(
                 "context_sentence": sentence,
                 "created_at": row.created_at,
                 "word": word_lower,
+                "source_title_hint": getattr(row, "source_title_snapshot", None),
+                "chapter_title_hint": getattr(row, "chapter_title_snapshot", None),
             }
         )
 
@@ -347,36 +357,50 @@ async def enrich_source_titles(
         (row.get("source_type") or "unknown", row.get("source_id"))
         for row in usage_rows
         if row.get("source_id")
+        and (
+            not (row.get("source_title_hint") or "").strip()
+            or (
+                (row.get("source_type") or "unknown") == "epub"
+                and not (row.get("chapter_title_hint") or "").strip()
+            )
+        )
     }
-    source_title_map, podcast_title_map = await _build_source_title_maps(
-        db=db,
-        user_id=user_id,
-        source_keys=source_keys,
-    )
+    if source_keys:
+        source_title_map, podcast_title_map = await _build_source_title_maps(
+            db=db,
+            user_id=user_id,
+            source_keys=source_keys,
+        )
+    else:
+        source_title_map, podcast_title_map = {}, {}
 
     enriched_rows: List[Dict[str, Any]] = []
     for row in usage_rows:
         source_type = row.get("source_type") or "unknown"
         source_id = row.get("source_id")
 
-        source_title = None
-        if source_id:
-            source_title = source_title_map.get((source_type, source_id))
+        source_title = (row.get("source_title_hint") or "").strip() or None
+        chapter_title = (row.get("chapter_title_hint") or "").strip() or None
+        indexed_info = (
+            source_title_map.get((source_type, source_id)) if source_id else None
+        )
+        if indexed_info:
+            source_title = source_title or indexed_info.source_title
+            chapter_title = chapter_title or indexed_info.chapter_title
 
         if source_type == "podcast":
             episode_id = extract_podcast_episode_id(source_id)
             if episode_id is not None:
                 source_title = source_title or podcast_title_map.get(episode_id)
 
-        source_title = (
-            source_title
-            or row.get("source_title_hint")
-            or derive_source_title(source_type, source_id)
+        source_title = source_title or (
+            derive_source_title(source_type, source_id) if not chapter_title else None
         )
-        source_label = source_title or source_id or source_type
+        source_label = chapter_title or source_title or source_id or source_type
 
         enriched = dict(row)
         enriched["source_title"] = source_title
+        enriched["chapter_title"] = chapter_title
         enriched["source_label"] = source_label
         enriched_rows.append(enriched)
 
@@ -399,6 +423,7 @@ def map_usage_rows_to_schema(
                 source_type=row.get("source_type") or "unknown",
                 source_id=row.get("source_id"),
                 source_title=row.get("source_title"),
+                chapter_title=row.get("chapter_title"),
                 source_label=row.get("source_label")
                 or row.get("source_id")
                 or row.get("source_type")

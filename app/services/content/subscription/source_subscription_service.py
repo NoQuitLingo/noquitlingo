@@ -579,7 +579,7 @@ async def resolve_user_accessible_epub_filename(
         )
 
     provider = EpubProvider()
-    filename = provider.resolve_filename(item_reference)
+    filename = await run_in_threadpool(provider.resolve_filename, item_reference)
     if filename:
         if is_local_epub_filename(filename):
             return await _resolve_accessible_local_cache_epub(

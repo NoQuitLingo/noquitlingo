@@ -17,6 +17,8 @@ export interface VocabularyLogRequest {
   source_type?: string;
   source_id?: string | null;
   context_sentence?: string | null;
+  source_title?: string | null;
+  chapter_title?: string | null;
   sentence_index?: number;
   clientMutationId?: string;
 }

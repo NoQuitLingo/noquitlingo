@@ -3,6 +3,7 @@ export interface VocabularyContextItem {
   source_type: string;
   source_id?: string | null;
   source_title?: string | null;
+  chapter_title?: string | null;
   source_label?: string | null;
   context_sentence: string;
   created_at: string;
@@ -17,6 +18,7 @@ export interface VocabularyUsageGroup {
 }
 
 export const getVocabularySourceLabel = (item: VocabularyContextItem) =>
+  item.chapter_title ||
   item.source_title ||
   item.source_label ||
   item.source_id ||

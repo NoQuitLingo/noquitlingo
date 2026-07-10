@@ -137,7 +137,12 @@ async def test_collect_usage_rows_current_book_scope_filters_epub_sources(monkey
                     source_id="epub:book:0",
                     sentence_text="Run in an old source.",
                     created_at=updated_at,
-                )
+                ),
+                SimpleNamespace(
+                    source_id="epub:book-a:4",
+                    sentence_text="Run in the legacy version of this book.",
+                    created_at=updated_at,
+                ),
             ],
         ]
     )
@@ -184,3 +189,35 @@ def test_source_id_matches_usage_scope_current_epub_book():
         source_id="epub:book-a@u2:1",
         scope="current_book",
     )
+    assert not pipeline.source_id_matches_usage_scope(
+        "epub:book-a:4",
+        source_type="epub",
+        source_id="epub:book-a@u2:1",
+        scope="current_book",
+    )
+
+
+@pytest.mark.asyncio
+async def test_enrich_source_titles_skips_metadata_lookup_for_complete_snapshots(
+    monkeypatch,
+):
+    async def _unexpected_title_lookup(*args, **kwargs):
+        raise AssertionError("complete title snapshots must skip metadata lookup")
+
+    monkeypatch.setattr(pipeline, "_build_source_title_maps", _unexpected_title_lookup)
+    rows = [
+        {
+            "source_type": "epub",
+            "source_id": "epub:book:1",
+            "source_title_hint": "Example Book",
+            "chapter_title_hint": "Chapter Two",
+            "context_sentence": "I run daily.",
+            "created_at": datetime.utcnow(),
+            "word": "run",
+        }
+    ]
+
+    enriched = await pipeline.enrich_source_titles(object(), "u1", rows)
+
+    assert enriched[0]["source_title"] == "Example Book"
+    assert enriched[0]["chapter_title"] == "Chapter Two"

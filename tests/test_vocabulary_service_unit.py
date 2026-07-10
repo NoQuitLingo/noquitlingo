@@ -1,9 +1,59 @@
 from datetime import datetime
+from types import SimpleNamespace
 
 import pytest
 
 from app.models.learning.vocabulary_schemas import VocabularyContext
 from app.services.learning import vocabulary_service
+
+
+class _ScalarRows:
+    def __init__(self, rows):
+        self._rows = rows
+
+    def scalars(self):
+        return SimpleNamespace(all=lambda: list(self._rows))
+
+
+class _ContextDb:
+    def __init__(self, rows):
+        self._rows = rows
+
+    async def execute(self, _stmt):
+        return _ScalarRows(self._rows)
+
+
+@pytest.mark.asyncio
+async def test_fetch_word_contexts_prefers_persisted_title_snapshots(monkeypatch):
+    now = datetime.utcnow()
+    log = SimpleNamespace(
+        id=1,
+        word="run",
+        source_type="epub",
+        source_id="epub:book@u2:1",
+        context_sentence="I run daily.",
+        source_title_snapshot="Example Book",
+        chapter_title_snapshot="Chapter Two",
+        created_at=now,
+    )
+
+    async def _title_maps(*args, **kwargs):
+        _ = (args, kwargs)
+        raise AssertionError("complete title snapshots must skip metadata lookup")
+
+    monkeypatch.setattr(vocabulary_service, "_build_source_title_maps", _title_maps)
+
+    result = await vocabulary_service.fetch_word_contexts(
+        db=_ContextDb([log]),
+        user_id="u1",
+        word="run",
+        limit=5,
+    )
+
+    assert len(result) == 1
+    assert result[0].source_title == "Example Book"
+    assert result[0].chapter_title == "Chapter Two"
+    assert result[0].source_label == "Chapter Two"
 
 
 @pytest.mark.asyncio

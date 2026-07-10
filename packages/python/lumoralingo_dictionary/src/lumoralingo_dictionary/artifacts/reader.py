@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -44,9 +45,11 @@ class DictionaryArtifactReader:
 
             payload_json, payload_size, materialized_hash, coverage_json = payload_row
 
-        entry_payload = self._decode_payload(payload_json)
-        entry = DictionaryEntry.model_validate(entry_payload)
-        coverage = self._decode_optional_json(coverage_json)
+        entry, coverage = await asyncio.to_thread(
+            self._decode_entry_and_coverage,
+            payload_json,
+            coverage_json,
+        )
         return DictionaryLookupResponse(
             source_id=self.manifest.source_id,
             word=normalized,
@@ -282,6 +285,18 @@ class DictionaryArtifactReader:
             return None
         data = json.loads(payload)
         return data if isinstance(data, dict) else {"value": data}
+
+    @classmethod
+    def _decode_entry_and_coverage(
+        cls,
+        payload_json: bytes | str,
+        coverage_json: str | None,
+    ) -> tuple[DictionaryEntry, dict[str, Any] | None]:
+        entry_payload = cls._decode_payload(payload_json)
+        return (
+            DictionaryEntry.model_validate(entry_payload),
+            cls._decode_optional_json(coverage_json),
+        )
 
     def _build_lookup_response_json_bytes(
         self,

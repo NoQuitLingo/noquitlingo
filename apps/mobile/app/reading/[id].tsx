@@ -89,7 +89,10 @@ import {
   shouldOpenDictionaryForReadingTap,
 } from "../../src/features/reading/markerMode";
 import { buildLookupReviewPayload } from "../../src/features/reading/readingAutoReview";
-import { getNextReadingContentReviewRoute } from "../../src/features/reading/readingEntryRoute";
+import {
+  buildReadingArticleRoute,
+  getNextReadingContentReviewRoute,
+} from "../../src/features/reading/readingEntryRoute";
 import {
   formatLookupButtonLabel,
   getReadingLookupTriggerStyle,
@@ -330,14 +333,22 @@ const areStringSetsEqual = (left: Set<string>, right: Set<string>): boolean => {
 };
 
 function ReadingScreen() {
-  const { id, review_item_id, review_mode, resume, resume_nonce, renderer } =
-    useLocalSearchParams<{
+  const {
+    id,
+    review_item_id,
+    review_mode,
+    resume,
+    resume_nonce,
+    renderer,
+    source_title,
+  } = useLocalSearchParams<{
       id: string;
       review_item_id?: string;
       review_mode?: string;
       resume?: string;
       resume_nonce?: string;
       renderer?: string;
+      source_title?: string;
     }>();
   const router = useRouter();
   const isContentReviewMode =
@@ -701,6 +712,22 @@ function ReadingScreen() {
     }
     return id || "";
   }, [article?.source_id, id]);
+  const lookupSourceTitle = useMemo(() => {
+    const routeTitle = source_title?.trim();
+    if (routeTitle) return routeTitle;
+    const metadataTitle = article?.metadata?.source_title;
+    if (typeof metadataTitle === "string" && metadataTitle.trim()) {
+      return metadataTitle.trim();
+    }
+    const filename = article?.metadata?.filename;
+    return typeof filename === "string" && filename.trim()
+      ? filename.trim()
+      : null;
+  }, [
+    article?.metadata?.filename,
+    article?.metadata?.source_title,
+    source_title,
+  ]);
 
   const rawTocItems = useMemo<EpubTocItem[]>(
     () => (Array.isArray(article?.metadata?.toc) ? article.metadata.toc : []),
@@ -1754,6 +1781,8 @@ function ReadingScreen() {
           primeSseHeader: primeAuthenticatedSseHeaderFromToken,
           sentence,
           sourceId: normalizedSourceId,
+          sourceTitle: lookupSourceTitle,
+          chapterTitle: article?.title || null,
           word,
           keyWord,
           lookupOrigin,
@@ -1798,6 +1827,8 @@ function ReadingScreen() {
             context_sentence: sentence,
             source_type: "epub",
             source_id: optimisticLookupInput.sourceId,
+            ...(lookupSourceTitle ? { source_title: lookupSourceTitle } : {}),
+            ...(article?.title ? { chapter_title: article.title } : {}),
           })
             .then((response) => {
               const lookupId =
@@ -1839,11 +1870,13 @@ function ReadingScreen() {
     },
     [
       articleSourceId,
+      article?.title,
       accessToken,
       autoPronounce,
       explainWordClick,
       id,
       markerModePrefetchExplanation,
+      lookupSourceTitle,
       playTtsAudio,
       prefetchContextExplanation,
       resolveSentenceIndex,
@@ -1975,9 +2008,11 @@ function ReadingScreen() {
 
   const handleNavigateToSourceId = useCallback(
     (sourceId: string) => {
-      router.replace(`/reading/${encodeURIComponent(sourceId)}` as never);
+      router.replace(
+        buildReadingArticleRoute(sourceId, lookupSourceTitle) as never,
+      );
     },
-    [router],
+    [lookupSourceTitle, router],
   );
 
   const handleLookupPress = useCallback(
@@ -2472,6 +2507,8 @@ function ReadingScreen() {
         lookupSourceMeta={{
           sourceType: "epub",
           sourceId: articleSourceId || null,
+          sourceTitle: lookupSourceTitle,
+          chapterTitle: article?.title || null,
         }}
       />
 

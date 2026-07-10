@@ -52,6 +52,7 @@ export interface VocabularyContextItem {
   source_type: string;
   source_id?: string | null;
   source_title?: string | null;
+  chapter_title?: string | null;
   source_label?: string | null;
   context_sentence: string;
   created_at: string;

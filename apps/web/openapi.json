@@ -27135,6 +27135,17 @@
             ],
             "title": "Source Title"
           },
+          "chapter_title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chapter Title"
+          },
           "source_label": {
             "anyOf": [
               {
@@ -27285,6 +27296,30 @@
               }
             ],
             "title": "Context Sentence"
+          },
+          "source_title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Title"
+          },
+          "chapter_title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 512
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chapter Title"
           }
         },
         "type": "object",

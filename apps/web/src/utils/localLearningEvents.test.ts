@@ -26,6 +26,8 @@ describe("localLearningEvents", () => {
         sourceId: "plain_text:item-1:0",
         word: "offline",
         contextSentence: "Offline reading works.",
+        sourceTitle: "Example Book",
+        chapterTitle: "Chapter Two",
         sentenceIndex: 2,
       }),
     ).resolves.toBe(true);
@@ -37,6 +39,8 @@ describe("localLearningEvents", () => {
         source_id: "plain_text:item-1:0",
         word: "offline",
         context_sentence: "Offline reading works.",
+        source_title: "Example Book",
+        chapter_title: "Chapter Two",
         sentence_index: 2,
       }),
     );

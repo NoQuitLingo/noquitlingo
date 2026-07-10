@@ -5,6 +5,8 @@ export interface VocabularyLogRequest {
   source_type?: string;
   source_id?: string;
   context_sentence?: string;
+  source_title?: string;
+  chapter_title?: string;
 }
 
 export interface VocabularyContext {
@@ -12,6 +14,7 @@ export interface VocabularyContext {
   source_type: string;
   source_id?: string;
   source_title?: string | null;
+  chapter_title?: string | null;
   source_label?: string | null;
   context_sentence: string;
   created_at: string;

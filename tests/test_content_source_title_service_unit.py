@@ -1,3 +1,6 @@
+from pathlib import Path
+from types import SimpleNamespace
+
 import pytest
 
 from app.services.content.subscription import source_title_service
@@ -9,46 +12,60 @@ class _ForbiddenReadingSessionDB:
         raise AssertionError("ReadingSession must not be queried for source titles")
 
 
-class _FakeEpubProvider:
-    def get_book_id(self, filename_or_id):
-        _ = filename_or_id
-        return "stable-book"
+class _RowsResult:
+    def __init__(self, rows):
+        self._rows = rows
 
-    def get_articles(self, filename_or_id):
-        _ = filename_or_id
-        return [
-            {"title": "Chapter One"},
-            {"title": "Chapter Two"},
-        ]
+    def all(self):
+        return list(self._rows)
+
+
+class _IndexedTitleDb:
+    def __init__(self, *, owner_user_id=None):
+        detail_json = (
+            {"owner_user_id": owner_user_id} if owner_user_id is not None else {}
+        )
+        self._item = SimpleNamespace(
+            id=10,
+            title="Example Book",
+            detail_json=detail_json,
+        )
+        self._source = SimpleNamespace(
+            source_id="builtin:reading:local",
+            source_type="reading",
+            detail_json={"provider": "builtin_local"},
+        )
+
+    async def execute(self, _stmt):
+        return _RowsResult(
+            [
+                (
+                    "epub:stable-book:1",
+                    "epub",
+                    "Chapter Two",
+                    self._item,
+                    self._source,
+                )
+            ]
+        )
 
 
 def test_derive_source_title_uses_central_source_id_parser_for_structured_ids():
     assert source_title_service.derive_source_title("epub", "epub:stable-book:1") == (
         "stable book"
     )
-    assert source_title_service.derive_source_title("audiobook", "audiobook:book_1:2") == (
-        "book 1 (Track 2)"
-    )
-    assert source_title_service.derive_source_title("epub", "epub:book:not-a-number") == (
-        "epub:book:not-a-number"
-    )
+    assert source_title_service.derive_source_title(
+        "audiobook", "audiobook:book_1:2"
+    ) == ("book 1 (Track 2)")
+    assert source_title_service.derive_source_title(
+        "epub", "epub:book:not-a-number"
+    ) == ("epub:book:not-a-number")
 
 
 @pytest.mark.asyncio
-async def test_resolve_epub_source_title_from_provider_metadata(monkeypatch):
-    async def _resolve_filename(db, *, user_id, item_reference):
-        _ = (db, user_id, item_reference)
-        return "book.epub"
-
-    monkeypatch.setattr(
-        source_title_service.source_subscription_service,
-        "resolve_user_accessible_epub_filename",
-        _resolve_filename,
-    )
-    monkeypatch.setattr(source_title_service, "EpubProvider", _FakeEpubProvider)
-
+async def test_resolve_epub_source_title_from_persisted_index():
     title = await source_title_service.resolve_source_title(
-        db=object(),
+        db=_IndexedTitleDb(),
         user_id="u1",
         source_type="epub",
         source_id="epub:stable-book:1",
@@ -58,15 +75,41 @@ async def test_resolve_epub_source_title_from_provider_metadata(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_resolve_epub_source_title_respects_source_item_owner():
+    title = await source_title_service.resolve_source_title(
+        db=_IndexedTitleDb(owner_user_id="u2"),
+        user_id="u1",
+        source_type="epub",
+        source_id="epub:stable-book:1",
+    )
+
+    assert title == "stable book"
+
+
+def test_request_title_service_never_parses_epub_files():
+    source = Path(
+        "app/services/content/subscription/source_title_service.py"
+    ).read_text(encoding="utf-8")
+
+    assert "EpubProvider" not in source
+    assert "get_articles(" not in source
+
+
+@pytest.mark.asyncio
 async def test_vocabulary_context_title_does_not_require_reading_session(monkeypatch):
     async def _build_title_map(db, *, user_id, source_keys):
         _ = (db, user_id)
         assert source_keys == {("epub", "epub:stable-book:0")}
-        return {("epub", "epub:stable-book:0"): "Chapter One"}
+        return {
+            ("epub", "epub:stable-book:0"): source_title_service.SourceTitleInfo(
+                source_title="Example Book",
+                chapter_title="Chapter One",
+            )
+        }
 
     monkeypatch.setattr(
         vocabulary_service.source_title_service,
-        "build_source_title_map",
+        "build_source_title_info_map",
         _build_title_map,
     )
 
@@ -76,7 +119,7 @@ async def test_vocabulary_context_title_does_not_require_reading_session(monkeyp
         source_keys={("epub", "epub:stable-book:0")},
     )
 
-    assert title_map == {("epub", "epub:stable-book:0"): "Chapter One"}
+    assert title_map[("epub", "epub:stable-book:0")].chapter_title == ("Chapter One")
     assert podcast_map == {}
 
 
@@ -85,11 +128,16 @@ async def test_vocabulary_usage_title_does_not_require_reading_session(monkeypat
     async def _build_title_map(db, *, user_id, source_keys):
         _ = (db, user_id)
         assert source_keys == {("epub", "epub:stable-book:0")}
-        return {("epub", "epub:stable-book:0"): "Chapter One"}
+        return {
+            ("epub", "epub:stable-book:0"): source_title_service.SourceTitleInfo(
+                source_title="Example Book",
+                chapter_title="Chapter One",
+            )
+        }
 
     monkeypatch.setattr(
         vocabulary_usage_pipeline.source_title_service,
-        "build_source_title_map",
+        "build_source_title_info_map",
         _build_title_map,
     )
 
@@ -99,5 +147,5 @@ async def test_vocabulary_usage_title_does_not_require_reading_session(monkeypat
         source_keys={("epub", "epub:stable-book:0")},
     )
 
-    assert title_map == {("epub", "epub:stable-book:0"): "Chapter One"}
+    assert title_map[("epub", "epub:stable-book:0")].chapter_title == "Chapter One"
     assert podcast_map == {}

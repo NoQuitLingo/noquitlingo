@@ -9,6 +9,8 @@ export type ReadingMarkerTapMode = {
 type ReadingDictionarySourceMeta = {
   sourceType: "epub";
   sourceId: string | null;
+  sourceTitle?: string | null;
+  chapterTitle?: string | null;
 };
 
 type ReadingDictionaryWordClick = (
@@ -88,6 +90,8 @@ export const openReadingDictionaryTap = ({
   primeSseHeader,
   sentence,
   sourceId,
+  sourceTitle,
+  chapterTitle,
   word,
   keyWord,
   lookupOrigin,
@@ -98,6 +102,8 @@ export const openReadingDictionaryTap = ({
   primeSseHeader: (accessToken: string) => void;
   sentence: string;
   sourceId: string;
+  sourceTitle?: string | null;
+  chapterTitle?: string | null;
   word: string;
   keyWord?: string;
   lookupOrigin?: LookupOrigin;
@@ -114,6 +120,8 @@ export const openReadingDictionaryTap = ({
     {
       sourceType: "epub",
       sourceId: normalizedSourceId || null,
+      ...(sourceTitle ? { sourceTitle } : {}),
+      ...(chapterTitle ? { chapterTitle } : {}),
     },
     lookupOrigin,
   );

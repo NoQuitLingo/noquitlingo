@@ -186,6 +186,40 @@ describe("useWordExplainer lookup logging", () => {
     });
   });
 
+  it("persists source and chapter title snapshots with reading lookups", async () => {
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer();
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    act(() => {
+      hook.handleWordClick("Clarity", "Clarity matters.", undefined, {
+        sourceType: "epub",
+        sourceId: "epub:book@u2:1",
+        sourceTitle: "Example Book",
+        chapterTitle: "Chapter Two",
+      });
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(apiPost).toHaveBeenCalledWith("/api/vocabulary/log", {
+      word: "clarity",
+      context_sentence: "Clarity matters.",
+      source_type: "epub",
+      source_id: "epub:book@u2:1",
+      source_title: "Example Book",
+      chapter_title: "Chapter Two",
+    });
+  });
+
   it("queries only explicitly configured dictionary sources", async () => {
     apiGet.mockImplementation(async (url: string) => {
       if (url === "/api/dictionary/sources") {

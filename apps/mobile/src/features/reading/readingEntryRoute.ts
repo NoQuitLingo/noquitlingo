@@ -7,8 +7,15 @@ export const normalizeInitialReadingBookId = (
   return value || null;
 };
 
-export const buildReadingArticleRoute = (sourceId: string) =>
-  `/reading/${encodeURIComponent(sourceId)}`;
+export const buildReadingArticleRoute = (
+  sourceId: string,
+  sourceTitle?: string | null,
+) => {
+  const path = `/reading/${encodeURIComponent(sourceId)}`;
+  const normalizedTitle = sourceTitle?.trim();
+  if (!normalizedTitle) return path;
+  return `${path}?source_title=${encodeURIComponent(normalizedTitle)}`;
+};
 
 export interface ReadingContentReviewRouteItem {
   id: string | number;

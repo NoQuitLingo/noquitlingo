@@ -21,6 +21,12 @@ describe("reading entry route helpers", () => {
     );
   });
 
+  it("carries the source title snapshot into the mobile reading route", () => {
+    expect(buildReadingArticleRoute("epub:book:12", "Example Book")).toBe(
+      "/reading/epub%3Abook%3A12?source_title=Example%20Book",
+    );
+  });
+
   it("builds a mobile article review route for a queue item", () => {
     expect(
       buildReadingContentReviewRoute({
