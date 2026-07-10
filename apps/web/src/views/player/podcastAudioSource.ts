@@ -17,6 +17,7 @@ export type PodcastAudioUrlSource =
 export type ResolvedPodcastAudioSource = {
   audioUrl: string;
   source: PodcastAudioUrlSource;
+  ownedObjectUrl?: string;
   reason?: string;
 };
 
@@ -215,9 +216,11 @@ export async function resolvePodcastAudioSource(
           ? base64ToBlob(payload.dataBase64, mimeType)
           : null;
         if (blob && blob.size > 0) {
+          const objectUrl = URL.createObjectURL(blob);
           return {
-            audioUrl: URL.createObjectURL(blob),
+            audioUrl: objectUrl,
             source: "desktop-file",
+            ownedObjectUrl: objectUrl,
             reason: "desktop-local-file",
           };
         }
@@ -241,6 +244,7 @@ export async function resolvePodcastAudioSource(
       return {
         audioUrl: cachedUrl,
         source: "cache",
+        ownedObjectUrl: cachedUrl,
         reason: `cache:${cacheKey}`,
       };
     }

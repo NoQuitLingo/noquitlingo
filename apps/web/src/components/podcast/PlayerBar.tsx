@@ -5,6 +5,7 @@
 
 import {
   usePodcast,
+  usePodcastPlaybackProgress,
   type PlaybackQueueItem,
 } from "../../context/PodcastContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -386,8 +387,6 @@ export default function PlayerBar() {
     currentPlaybackContext,
     isPlaying,
     isLoading,
-    currentTime,
-    duration,
     playbackRate,
     togglePlayPause,
     skip,
@@ -399,6 +398,7 @@ export default function PlayerBar() {
     startLiveCaptions,
     stopLiveCaptions,
   } = usePodcast();
+  const { currentTime, duration } = usePodcastPlaybackProgress();
   const localOnlyMode = desktopRuntimeState?.desktopRuntimeMode === "local-only";
   const loadLocalCurrentList = () => {
     if (!currentEpisode) {

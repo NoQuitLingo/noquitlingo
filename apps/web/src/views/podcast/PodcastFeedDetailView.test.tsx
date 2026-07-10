@@ -65,6 +65,7 @@ const mocks = vi.hoisted(() => ({
   getFeedDetail: vi.fn(),
   getFavoriteEpisodeIds: vi.fn(),
   usePodcast: vi.fn(),
+  usePodcastPlaybackProgress: vi.fn(),
   addToast: vi.fn(),
 }));
 
@@ -82,6 +83,7 @@ vi.mock("../../api/podcast", () => ({
 
 vi.mock("../../context/PodcastContext", () => ({
   usePodcast: mocks.usePodcast,
+  usePodcastPlaybackProgress: mocks.usePodcastPlaybackProgress,
 }));
 
 vi.mock("../../context/GlobalContext", () => ({
@@ -135,13 +137,15 @@ describe("PodcastFeedDetailView", () => {
     window.scrollTo = vi.fn();
     mocks.getFavoriteEpisodeIds.mockResolvedValue({ episode_ids: [] });
     mocks.getFeedDetail.mockResolvedValue(feedDetailResponse);
+    mocks.usePodcastPlaybackProgress.mockReturnValue({
+      currentTime: 0,
+      duration: 0,
+    });
     mocks.usePodcast.mockReturnValue({
       currentEpisode: null,
       playbackErrorEpisodeId: null,
       isPlaying: false,
       isLoading: false,
-      currentTime: 0,
-      duration: 0,
       playEpisode: vi.fn(),
       togglePlayPause: vi.fn(),
       downloadState: {},

@@ -42,6 +42,7 @@ const authApiMocks = vi.hoisted(() => ({
 
 const pdfDocumentLoaderMocks = vi.hoisted(() => ({
   loadPdfDocument: vi.fn(),
+  destroyPdfDocument: vi.fn(),
 }));
 
 const pdfTextLayerMocks = vi.hoisted(() => ({
@@ -128,6 +129,7 @@ const createPdfDocumentMock = (
   textByPage?: Record<number, string>,
 ) => ({
   numPages: pageCount,
+  destroy: vi.fn(async () => undefined),
   getPage: vi.fn(async (pageNumber: number) => {
     const text = textByPage?.[pageNumber] ?? "opaque";
     return {
@@ -255,6 +257,12 @@ describe("PdfReaderView", () => {
     pdfDocumentLoaderMocks.loadPdfDocument.mockReset();
     pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValue(
       createPdfDocumentMock(2),
+    );
+    pdfDocumentLoaderMocks.destroyPdfDocument.mockReset();
+    pdfDocumentLoaderMocks.destroyPdfDocument.mockImplementation(
+      async (documentProxy: { destroy?: () => void | Promise<void> } | null) => {
+        await documentProxy?.destroy?.();
+      },
     );
     pdfTextLayerMocks.renderPdfTextLayer.mockReset();
     pdfTextLayerMocks.renderPdfTextLayer.mockImplementation(
@@ -611,8 +619,20 @@ describe("PdfReaderView", () => {
       expect(pdfDocumentLoaderMocks.loadPdfDocument).toHaveBeenCalledWith(
         "pdf:sample-pdf:0",
         "document",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
       ),
     );
+  });
+
+  it("destroys the loaded PDF.js document when leaving the reader", async () => {
+    const pdfDocument = createPdfDocumentMock(2);
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(pdfDocument);
+    const view = renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    view.unmount();
+
+    await waitFor(() => expect(pdfDocument.destroy).toHaveBeenCalledOnce());
   });
 
   it("does not flash the fallback page image while the PDF.js document is loading", async () => {
@@ -942,7 +962,11 @@ describe("PdfReaderView", () => {
     );
     expect(thirdPageSlot).not.toBeNull();
 
-    observerInstances[0].trigger([
+    const pageObserver = observerInstances.find((instance) =>
+      instance.observe.mock.calls.some(([target]) => target === thirdPageSlot),
+    );
+    expect(pageObserver).toBeDefined();
+    pageObserver?.trigger([
       {
         target: thirdPageSlot as Element,
         isIntersecting: true,
@@ -956,6 +980,88 @@ describe("PdfReaderView", () => {
         "pdf:sample-pdf:0",
         2,
       ),
+    );
+  });
+
+  it("loads a far PDF page when the native scrollbar jumps before IntersectionObserver reports", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      "IntersectionObserver",
+      vi.fn(() => ({
+        observe: vi.fn(),
+        unobserve: vi.fn(),
+        disconnect: vi.fn(),
+      })),
+    );
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(20),
+    );
+    pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
+      id: "sample-pdf",
+      source_type: "pdf",
+      title: "Sample PDF",
+      blocks: Array.from({ length: 20 }, (_, index) => ({
+        type: "image",
+        page_index: index,
+        image_path: `pages/${index}`,
+        image_width: 800,
+        image_height: 1000,
+        alt: `Page ${index + 1}`,
+      })),
+      metadata: { page_count: 20, document_asset_path: "document" },
+    });
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    await chooseReaderMode(user, "Scroll");
+    const viewport = document.querySelector(
+      "[data-pdf-reader-viewport]",
+    ) as HTMLElement;
+    Object.defineProperty(viewport, "getBoundingClientRect", {
+      configurable: true,
+      value: () => ({
+        top: 0,
+        bottom: 800,
+        height: 800,
+        left: 0,
+        right: 400,
+        width: 400,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }),
+    });
+    document
+      .querySelectorAll<HTMLElement>("[data-pdf-scroll-page-index]")
+      .forEach((slot) => {
+        const index = Number.parseInt(
+          slot.dataset.pdfScrollPageIndex || "0",
+          10,
+        );
+        const top = 80 + (index - 10) * 700;
+        Object.defineProperty(slot, "getBoundingClientRect", {
+          configurable: true,
+          value: () => ({
+            top,
+            bottom: top + 600,
+            height: 600,
+            left: 0,
+            right: 400,
+            width: 400,
+            x: 0,
+            y: top,
+            toJSON: () => ({}),
+          }),
+        });
+      });
+
+    fireEvent.scroll(viewport);
+
+    await waitFor(() => expect(screen.getByText("Page 11 of 20")).toBeVisible());
+    expect(await screen.findByLabelText("PDF page 11 canvas")).toBeVisible();
+    expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
+      "pdf:sample-pdf:0",
+      10,
     );
   });
 
@@ -1005,6 +1111,7 @@ describe("PdfReaderView", () => {
         toJSON: () => ({}),
       }),
     });
+    const pageRectMocks: Array<ReturnType<typeof vi.fn>> = [];
     document
       .querySelectorAll<HTMLElement>("[data-pdf-scroll-page-index]")
       .forEach((slot) => {
@@ -1012,19 +1119,22 @@ describe("PdfReaderView", () => {
           slot.dataset.pdfScrollPageIndex || "0",
           10,
         );
+        const top = 80 + (index - 5) * 700;
+        const getBoundingClientRect = vi.fn(() => ({
+          top,
+          bottom: top + 600,
+          height: 600,
+          left: 0,
+          right: 400,
+          width: 400,
+          x: 0,
+          y: top,
+          toJSON: () => ({}),
+        }));
+        pageRectMocks.push(getBoundingClientRect);
         Object.defineProperty(slot, "getBoundingClientRect", {
           configurable: true,
-          value: () => ({
-            top: index === 5 ? 80 : 1200 + index * 100,
-            bottom: index === 5 ? 780 : 1300 + index * 100,
-            height: index === 5 ? 700 : 100,
-            left: 0,
-            right: 400,
-            width: 400,
-            x: 0,
-            y: index === 5 ? 80 : 1200 + index * 100,
-            toJSON: () => ({}),
-          }),
+          value: getBoundingClientRect,
         });
       });
 
@@ -1032,6 +1142,9 @@ describe("PdfReaderView", () => {
 
     await waitFor(() => expect(screen.getByText("Page 6 of 8")).toBeVisible());
     expect(await screen.findByLabelText("PDF page 6 canvas")).toBeVisible();
+    expect(
+      pageRectMocks.reduce((total, mock) => total + mock.mock.calls.length, 0),
+    ).toBeLessThan(8);
   });
 
   it("keeps the active desktop thumbnail visible while scrolling continuously", async () => {
@@ -1093,7 +1206,11 @@ describe("PdfReaderView", () => {
       value: thumbnailScrollIntoView,
     });
 
-    observerInstances[0].trigger([
+    const pageObserver = observerInstances.find((instance) =>
+      instance.observe.mock.calls.some(([target]) => target === tenthPageSlot),
+    );
+    expect(pageObserver).toBeDefined();
+    pageObserver?.trigger([
       {
         target: tenthPageSlot as Element,
         isIntersecting: true,
@@ -1165,7 +1282,11 @@ describe("PdfReaderView", () => {
       '[data-pdf-scroll-page-index="9"]',
     );
     expect(tenthPageSlot).not.toBeNull();
-    observerInstances[0].trigger([
+    const pageObserver = observerInstances.find((instance) =>
+      instance.observe.mock.calls.some(([target]) => target === tenthPageSlot),
+    );
+    expect(pageObserver).toBeDefined();
+    pageObserver?.trigger([
       {
         target: tenthPageSlot as Element,
         isIntersecting: true,
@@ -1259,6 +1380,79 @@ describe("PdfReaderView", () => {
     expect(
       thumbnailNav.querySelector('img[alt="Page 50 thumbnail"]'),
     ).toBeNull();
+  });
+
+  it("loads thumbnails exposed by dragging the thumbnail scrollbar", async () => {
+    const observerInstances: Array<{
+      observe: ReturnType<typeof vi.fn>;
+      disconnect: ReturnType<typeof vi.fn>;
+      trigger: (entries: Array<Partial<IntersectionObserverEntry>>) => void;
+    }> = [];
+    vi.stubGlobal(
+      "IntersectionObserver",
+      vi.fn((callback: IntersectionObserverCallback) => {
+        const instance = {
+          observe: vi.fn(),
+          unobserve: vi.fn(),
+          disconnect: vi.fn(),
+          trigger: (entries: Array<Partial<IntersectionObserverEntry>>) => {
+            callback(
+              entries as IntersectionObserverEntry[],
+              instance as unknown as IntersectionObserver,
+            );
+          },
+        };
+        observerInstances.push(instance);
+        return instance;
+      }),
+    );
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
+      createPdfDocumentMock(100),
+    );
+    pdfApiMocks.getPdfBundle.mockResolvedValueOnce({
+      id: "sample-pdf",
+      source_type: "pdf",
+      title: "Sample PDF",
+      blocks: Array.from({ length: 100 }, (_, index) => ({
+        type: "image",
+        page_index: index,
+        image_path: `pages/${index}`,
+        image_width: 800,
+        image_height: 1000,
+        alt: `Page ${index + 1}`,
+      })),
+      metadata: { page_count: 100, document_asset_path: "document" },
+    });
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    const thumbnail = screen.getByRole("button", {
+      name: "Page thumbnail 50",
+    });
+    expect(
+      thumbnail.querySelector('img[alt="Page 50 thumbnail"]'),
+    ).toBeNull();
+    const thumbnailObserver = observerInstances.find((instance) =>
+      instance.observe.mock.calls.some(([target]) => target === thumbnail),
+    );
+    expect(thumbnailObserver).toBeDefined();
+
+    thumbnailObserver?.trigger([
+      {
+        target: thumbnail,
+        isIntersecting: true,
+        intersectionRatio: 1,
+      },
+    ]);
+
+    await waitFor(() =>
+      expect(
+        thumbnail.querySelector('img[alt="Page 50 thumbnail"]'),
+      ).toHaveAttribute(
+        "src",
+        "/asset/pdf%3Asample-pdf%3A0/pages%2F49",
+      ),
+    );
   });
 
   it("scrolls to a page from thumbnails in continuous scroll mode", async () => {

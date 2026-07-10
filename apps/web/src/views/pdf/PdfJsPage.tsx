@@ -32,6 +32,8 @@ type PdfPageProxyLike = {
 
 export type PdfDocumentProxyLike = {
   getPage: (pageNumber: number) => Promise<PdfPageProxyLike>;
+  numPages?: number;
+  destroy?: () => void | Promise<void>;
 };
 
 type OverlayRect = {
@@ -121,6 +123,8 @@ const createRangeRects = (
   pageElement: HTMLElement,
   studyWords: Set<string>,
 ): OverlayRect[] => {
+  if (studyWords.size === 0) return [];
+
   const pageRect = pageElement.getBoundingClientRect();
   const walker = document.createTreeWalker(textLayer, NodeFilter.SHOW_TEXT);
   const rects: OverlayRect[] = [];
@@ -132,6 +136,8 @@ const createRangeRects = (
     for (const match of text.matchAll(/\S+/g)) {
       const word = match[0];
       const normalized = normalizeLookupText(word);
+      if (!studyWords.has(normalized)) continue;
+
       const start = match.index || 0;
       const range = document.createRange();
       range.setStart(textNode, start);
@@ -149,7 +155,7 @@ const createRangeRects = (
           top: rect.top - pageRect.top,
           width: rect.width,
           height: rect.height,
-          highlighted: studyWords.has(normalized),
+          highlighted: true,
         });
       });
       range.detach?.();

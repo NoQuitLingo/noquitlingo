@@ -11,7 +11,11 @@ import {
   type ContentAnnotation,
   type ContentAnnotationColor,
 } from "../../api/contentAnnotations";
-import { installPdfJsCompatibilityPolyfills, loadPdfDocument } from "./pdfDocumentLoader";
+import {
+  destroyPdfDocument,
+  installPdfJsCompatibilityPolyfills,
+  loadPdfDocument,
+} from "./pdfDocumentLoader";
 import { PDF_HIGHLIGHT_COLORS, getPdfHighlightSwatch } from "./pdfHighlightColors";
 import { detectPdfRuntimeCapabilities, isMobilePdfDiagnosticsEnabled } from "./pdfRuntimeCapabilities";
 import {
@@ -309,12 +313,25 @@ export default function MobilePdfReaderView() {
     setRenderedPageIndexes(new Set());
     if (!sourceId || !documentAssetPath) return;
     let cancelled = false;
-    loadPdfDocument(sourceId, documentAssetPath)
+    let loadedDocument: PdfDocumentProxyLike | null = null;
+    const abortController = new AbortController();
+    loadPdfDocument(sourceId, documentAssetPath, {
+      signal: abortController.signal,
+    })
       .then((documentProxy) => {
-        if (!cancelled) setPdfDocument(documentProxy as unknown as PdfDocumentProxyLike & { numPages?: number });
+        const nextDocument = documentProxy as unknown as PdfDocumentProxyLike;
+        loadedDocument = nextDocument;
+        if (cancelled) {
+          void Promise.resolve()
+            .then(() => destroyPdfDocument(nextDocument))
+            .catch(() => undefined);
+          loadedDocument = null;
+          return;
+        }
+        setPdfDocument(nextDocument);
       })
       .catch((loadError) => {
-        if (cancelled) return;
+        if (cancelled || abortController.signal.aborted) return;
         const message = loadError instanceof Error ? loadError.message : "PDF.js document load failed.";
         setPdfDocument(null);
         setError(message);
@@ -322,6 +339,17 @@ export default function MobilePdfReaderView() {
       });
     return () => {
       cancelled = true;
+      abortController.abort();
+      const documentToDestroy = loadedDocument;
+      loadedDocument = null;
+      void Promise.resolve()
+        .then(() => destroyPdfDocument(documentToDestroy))
+        .catch((destroyError) => {
+          console.warn(
+            "[MobilePdfReaderView] Failed to destroy PDF.js document:",
+            destroyError,
+          );
+        });
     };
   }, [activeBundle?.metadata?.document_asset_path, sourceId]);
 

@@ -37,7 +37,10 @@ import {
   removePodcastFavoriteEpisode,
 } from "../../utils/podcastFavorites";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
-import { usePodcast } from "../../context/PodcastContext";
+import {
+  usePodcast,
+  usePodcastPlaybackProgress,
+} from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
@@ -174,8 +177,6 @@ export default function PodcastFeedDetailView() {
     playbackErrorEpisodeId,
     isPlaying,
     isLoading,
-    currentTime,
-    duration,
     playEpisode,
     togglePlayPause,
     // Context now handles downloads
@@ -187,6 +188,7 @@ export default function PodcastFeedDetailView() {
     removeDownload,
     finishedEpisodes,
   } = usePodcast();
+  const { currentTime, duration } = usePodcastPlaybackProgress();
   const { addToast } = useToast();
   const {
     state: { settings },

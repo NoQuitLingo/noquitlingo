@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   addToast: vi.fn(),
   usePodcast: vi.fn(),
+  usePodcastPlaybackProgress: vi.fn(),
   getEpisodesBatch: vi.fn(),
   getFavoriteEpisodeIds: vi.fn(),
   addFavoriteEpisode: vi.fn(),
@@ -31,6 +32,7 @@ vi.mock("../../components/ui", () => ({
 
 vi.mock("../../context/PodcastContext", () => ({
   usePodcast: mocks.usePodcast,
+  usePodcastPlaybackProgress: mocks.usePodcastPlaybackProgress,
 }));
 
 vi.mock("../../context/GlobalContext", () => ({
@@ -62,6 +64,10 @@ import PodcastDownloadsView from "./PodcastDownloadsView";
 describe("PodcastDownloadsView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.usePodcastPlaybackProgress.mockReturnValue({
+      currentTime: 0,
+      duration: 0,
+    });
     mocks.getFavoriteEpisodeIds.mockResolvedValue({ episode_ids: [] });
     mocks.getEpisodesBatch.mockResolvedValue([
       {
@@ -82,8 +88,6 @@ describe("PodcastDownloadsView", () => {
       currentEpisode: null,
       playbackErrorEpisodeId: null,
       isPlaying: false,
-      currentTime: 0,
-      duration: 0,
       playEpisode: vi.fn(),
       togglePlayPause: vi.fn(),
       offlineEpisodes: new Set([42]),
@@ -211,8 +215,6 @@ describe("PodcastDownloadsView", () => {
       currentEpisode: null,
       playbackErrorEpisodeId: null,
       isPlaying: false,
-      currentTime: 0,
-      duration: 0,
       playEpisode: vi.fn(),
       togglePlayPause: vi.fn(),
       offlineEpisodes: new Set([42]),

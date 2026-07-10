@@ -5,12 +5,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const playerBarMocks = vi.hoisted(() => ({
   usePodcast: vi.fn(),
+  usePodcastPlaybackProgress: vi.fn(),
   useOptionalDesktopRuntime: vi.fn<() => any>(() => null),
   getCurrentPodcastList: vi.fn(),
 }));
 
 vi.mock("../../context/PodcastContext", () => ({
   usePodcast: playerBarMocks.usePodcast,
+  usePodcastPlaybackProgress: playerBarMocks.usePodcastPlaybackProgress,
 }));
 
 vi.mock("../../context/DesktopRuntimeContext", () => ({
@@ -104,6 +106,10 @@ describe("PlayerBar current list behavior", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     playerBarMocks.useOptionalDesktopRuntime.mockReturnValue(null);
+    playerBarMocks.usePodcastPlaybackProgress.mockReturnValue({
+      currentTime: 12,
+      duration: 120,
+    });
   });
 
   it("waits for the first payload before opening the current-list panel", async () => {
@@ -247,9 +253,6 @@ describe("PlayerBar current list behavior", () => {
       playbackErrorEpisodeId: null,
       isPlaying: true,
       isLoading: false,
-      currentTime: 12,
-      duration: 120,
-      listenedSeconds: 12,
       playbackRate: 1,
       downloadState: {},
       offlineEpisodes: new Set(),

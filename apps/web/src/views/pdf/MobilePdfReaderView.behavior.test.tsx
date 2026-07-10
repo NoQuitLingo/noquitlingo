@@ -16,6 +16,7 @@ const annotationMocks = vi.hoisted(() => ({
 
 const loaderMocks = vi.hoisted(() => ({
   loadPdfDocument: vi.fn(),
+  destroyPdfDocument: vi.fn(),
   installPdfJsCompatibilityPolyfills: vi.fn(),
   documentGetPage: vi.fn(),
 }));
@@ -166,6 +167,12 @@ describe("MobilePdfReaderView", () => {
     annotationMocks.deleteContentAnnotation.mockResolvedValue({});
     loaderMocks.documentGetPage.mockReset();
     loaderMocks.installPdfJsCompatibilityPolyfills.mockClear();
+    loaderMocks.destroyPdfDocument.mockReset();
+    loaderMocks.destroyPdfDocument.mockImplementation(
+      async (documentProxy: { destroy?: () => void | Promise<void> } | null) => {
+        await documentProxy?.destroy?.();
+      },
+    );
     loaderMocks.documentGetPage.mockImplementation(() => new Promise(() => undefined));
     loaderMocks.loadPdfDocument.mockResolvedValue({
       numPages: 1,

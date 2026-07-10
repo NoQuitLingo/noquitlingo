@@ -32,10 +32,12 @@ const mockRangeRect = (rect: Partial<DOMRect>) => {
     toJSON: () => ({}),
     ...rect,
   } as DOMRect;
+  const getClientRects = vi.fn(() => [fullRect] as unknown as DOMRectList);
   Object.defineProperty(Range.prototype, "getClientRects", {
     configurable: true,
-    value: vi.fn(() => [fullRect] as unknown as DOMRectList),
+    value: getClientRects,
   });
+  return getClientRects;
 };
 
 const mockRangeRects = (rects: Array<Partial<DOMRect>>) => {
@@ -612,6 +614,63 @@ describe("PdfJsPage", () => {
     await screen.findByText("language learning can happen quickly");
 
     expect(document.querySelector('[data-pdf-highlight-text="happen"][data-study-highlight="true"]')).toBeNull();
+  });
+
+  it("skips study-highlight geometry when the study-word set is empty", async () => {
+    const getClientRects = mockRangeRect({ left: 30, top: 20, width: 80, height: 14 });
+    const onRenderSuccess = vi.fn();
+    const page = {
+      getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "no automatic highlights", width: 180, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+      }),
+    };
+
+    render(
+      <PdfJsPage
+        pdfDocument={{ getPage: vi.fn().mockResolvedValue(page) }}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set()}
+        onTextSelection={vi.fn()}
+        onRenderSuccess={onRenderSuccess}
+      />,
+    );
+
+    await waitFor(() => expect(onRenderSuccess).toHaveBeenCalled());
+    expect(getClientRects).not.toHaveBeenCalled();
+    expect(document.querySelectorAll("[data-pdf-highlight-text]")).toHaveLength(0);
+  });
+
+  it("measures and renders only words that actually need a study highlight", async () => {
+    const getClientRects = mockRangeRect({ left: 30, top: 20, width: 80, height: 14 });
+    const onRenderSuccess = vi.fn();
+    const page = {
+      getViewport: vi.fn(() => ({ width: 300, height: 100 })),
+      render: vi.fn(() => ({ promise: Promise.resolve() })),
+      getTextContent: vi.fn().mockResolvedValue({
+        items: [{ str: "language learning happens quickly", width: 220, height: 14, transform: [1, 0, 0, 1, 30, 70] }],
+      }),
+    };
+
+    render(
+      <PdfJsPage
+        pdfDocument={{ getPage: vi.fn().mockResolvedValue(page) }}
+        pageNumber={1}
+        scale={1}
+        studyWords={new Set(["happens"])}
+        onTextSelection={vi.fn()}
+        onRenderSuccess={onRenderSuccess}
+      />,
+    );
+
+    await waitFor(() => expect(onRenderSuccess).toHaveBeenCalled());
+    expect(getClientRects).toHaveBeenCalledTimes(1);
+    expect(document.querySelectorAll("[data-pdf-highlight-text]")).toHaveLength(1);
+    expect(
+      document.querySelector('[data-pdf-highlight-text="happens"]'),
+    ).toHaveAttribute("data-study-highlight", "true");
   });
 
   it("reports selected words and phrases from the PDF text layer", async () => {

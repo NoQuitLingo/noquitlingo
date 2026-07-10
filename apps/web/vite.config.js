@@ -15,6 +15,34 @@ function resolveTokenColor(tokenPath) {
 const pwaThemeColor = resolveTokenColor("color.action.primary.bg");
 const pwaBackgroundColor = resolveTokenColor("color.surface.canvas");
 
+const isPackageModule = (moduleId, packageName) =>
+  moduleId.includes(`/node_modules/${packageName}/`);
+
+function resolveManualChunk(moduleId) {
+  const normalizedId = moduleId.replaceAll("\\", "/");
+  if (!normalizedId.includes("/node_modules/")) return undefined;
+
+  if (
+    ["react", "react-dom", "react-router", "react-router-dom", "scheduler"].some(
+      (packageName) => isPackageModule(normalizedId, packageName),
+    )
+  ) {
+    return "react-vendor";
+  }
+
+  if (
+    ["chart.js", "react-chartjs-2"].some((packageName) =>
+      isPackageModule(normalizedId, packageName),
+    )
+  ) {
+    return "chart-vendor";
+  }
+
+  if (isPackageModule(normalizedId, "lucide-react")) return "ui-vendor";
+  if (isPackageModule(normalizedId, "react-markdown")) return "markdown-vendor";
+  return undefined;
+}
+
 // https://vitejs.dev/config/
 const plugins = [react()];
 // Only enable SSL if explicitly requested via HTTPS=true
@@ -159,12 +187,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 1000,
     rollupOptions: {
       output: {
-        manualChunks: {
-          "react-vendor": ["react", "react-dom", "react-router-dom"],
-          "ui-vendor": ["lucide-react"],
-          "chart-vendor": ["chart.js", "react-chartjs-2"],
-          "markdown-vendor": ["react-markdown"],
-        },
+        manualChunks: resolveManualChunk,
       },
     },
   },

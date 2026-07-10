@@ -134,15 +134,18 @@ export function useUnifiedPlayerBundle({
             enrichedData.audio_url,
             { proxyPlaybackEnabled: podcastProxyPlaybackEnabled },
           );
+          const resolvedOwnedObjectUrl =
+            resolvedAudio.ownedObjectUrl ??
+            (resolvedAudio.audioUrl.startsWith("blob:")
+              ? resolvedAudio.audioUrl
+              : null);
           if (cancelled) {
-            if (resolvedAudio.audioUrl.startsWith("blob:")) {
-              URL.revokeObjectURL(resolvedAudio.audioUrl);
+            if (resolvedOwnedObjectUrl) {
+              URL.revokeObjectURL(resolvedOwnedObjectUrl);
             }
             return;
           }
-          nextOwnedObjectUrl = resolvedAudio.audioUrl.startsWith("blob:")
-            ? resolvedAudio.audioUrl
-            : null;
+          nextOwnedObjectUrl = resolvedOwnedObjectUrl;
           enrichedData = {
             ...enrichedData,
             audio_url: resolvedAudio.audioUrl,

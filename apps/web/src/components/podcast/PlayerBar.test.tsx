@@ -2,12 +2,16 @@ import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { usePodcast } from "../../context/PodcastContext";
+import {
+  usePodcast,
+  usePodcastPlaybackProgress,
+} from "../../context/PodcastContext";
 import PlayerBar from "./PlayerBar";
 import { getCurrentPodcastListItems } from "./playerBarCurrentList";
 
 vi.mock("../../context/PodcastContext", () => ({
   usePodcast: vi.fn(),
+  usePodcastPlaybackProgress: vi.fn(),
 }));
 
 function mockPodcast(overrides = {}) {
@@ -25,9 +29,6 @@ function mockPodcast(overrides = {}) {
     playbackErrorEpisodeId: null,
     isPlaying: true,
     isLoading: false,
-    currentTime: 12,
-    duration: 120,
-    listenedSeconds: 12,
     playbackRate: 1,
     downloadState: {},
     offlineEpisodes: new Set(),
@@ -59,6 +60,10 @@ function mockPodcast(overrides = {}) {
 describe("PlayerBar realtime captions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(usePodcastPlaybackProgress).mockReturnValue({
+      currentTime: 12,
+      duration: 120,
+    });
   });
 
   it("renders the Live CC control for an active podcast", () => {

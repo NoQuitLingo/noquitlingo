@@ -193,10 +193,49 @@ const configurePdfWorker = () => {
   workerConfigured = true;
 };
 
-export const loadPdfDocument = async (sourceId: string, assetPath: string) => {
+type PdfDocumentLoadOptions = {
+  signal?: AbortSignal;
+};
+
+type DestroyablePdfDocument = {
+  destroy?: () => void | Promise<void>;
+};
+
+export const destroyPdfDocument = async (
+  documentProxy: DestroyablePdfDocument | null | undefined,
+) => {
+  await documentProxy?.destroy?.();
+};
+
+const createAbortError = () => {
+  if (typeof DOMException !== "undefined") {
+    return new DOMException("PDF document load was cancelled.", "AbortError");
+  }
+  const error = new Error("PDF document load was cancelled.");
+  error.name = "AbortError";
+  return error;
+};
+
+export const loadPdfDocument = async (
+  sourceId: string,
+  assetPath: string,
+  options: PdfDocumentLoadOptions = {},
+) => {
   configurePdfWorker();
   const url = buildContentAssetUrl(sourceId, assetPath);
   const token = await getAccessToken().catch(() => "");
+  if (options.signal?.aborted) throw createAbortError();
+
   const httpHeaders = token ? { Authorization: `Bearer ${token}` } : {};
-  return pdfjsLib.getDocument({ url, httpHeaders }).promise;
+  const loadingTask = pdfjsLib.getDocument({ url, httpHeaders });
+  const abortLoadingTask = () => {
+    void loadingTask.destroy();
+  };
+  options.signal?.addEventListener("abort", abortLoadingTask, { once: true });
+
+  try {
+    return await loadingTask.promise;
+  } finally {
+    options.signal?.removeEventListener("abort", abortLoadingTask);
+  }
 };

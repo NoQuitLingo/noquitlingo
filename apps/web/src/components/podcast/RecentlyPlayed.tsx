@@ -5,7 +5,10 @@
 import { useState, useEffect } from "react";
 import { Play, Clock, Loader2 } from "lucide-react";
 import type { PodcastEpisode, PodcastFeed } from "../../context/PodcastContext";
-import { usePodcast } from "../../context/PodcastContext";
+import {
+  usePodcast,
+  usePodcastPlaybackProgress,
+} from "../../context/PodcastContext";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import {
@@ -28,7 +31,8 @@ function formatProgress(position: number, duration: number) {
 }
 
 export default function RecentlyPlayed() {
-  const { playEpisode, currentEpisode, currentTime, duration } = usePodcast();
+  const { playEpisode, currentEpisode } = usePodcast();
+  const { currentTime, duration } = usePodcastPlaybackProgress();
   const desktopRuntime = useOptionalDesktopRuntime();
   const [items, setItems] = useState<RecentlyPlayedItem[]>([]);
   const [loading, setLoading] = useState(true);

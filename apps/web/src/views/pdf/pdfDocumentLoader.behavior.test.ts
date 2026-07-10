@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { loadPdfDocument } from "./pdfDocumentLoader";
+import { destroyPdfDocument, loadPdfDocument } from "./pdfDocumentLoader";
 
 const authMocks = vi.hoisted(() => ({
   getAccessToken: vi.fn(),
@@ -44,5 +44,38 @@ describe("loadPdfDocument", () => {
       url: "/asset/pdf%3Aitem%3A0/document",
       httpHeaders: { Authorization: "Bearer token-123" },
     });
+  });
+
+  it("destroys an in-flight PDF.js loading task when the request is aborted", async () => {
+    authMocks.getAccessToken.mockResolvedValue("token-123");
+    let rejectLoadingTask: ((reason?: unknown) => void) | undefined;
+    const loadingPromise = new Promise((_resolve, reject) => {
+      rejectLoadingTask = reject;
+    });
+    const destroy = vi.fn(async () => {
+      rejectLoadingTask?.(new Error("loading task destroyed"));
+    });
+    pdfjsMocks.getDocument.mockReturnValue({
+      promise: loadingPromise,
+      destroy,
+    });
+    const abortController = new AbortController();
+
+    const documentPromise = loadPdfDocument("pdf:item:0", "document", {
+      signal: abortController.signal,
+    });
+    await vi.waitFor(() => expect(pdfjsMocks.getDocument).toHaveBeenCalled());
+    abortController.abort();
+
+    await expect(documentPromise).rejects.toThrow("loading task destroyed");
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+
+  it("destroys a loaded PDF.js document proxy on request", async () => {
+    const destroy = vi.fn(async () => undefined);
+
+    await destroyPdfDocument({ destroy });
+
+    expect(destroy).toHaveBeenCalledOnce();
   });
 });

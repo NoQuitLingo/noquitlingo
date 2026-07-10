@@ -108,7 +108,11 @@ vi.mock("./podcast/PodcastSessionTracker", () => ({
   }),
 }));
 
-import { PodcastProvider, usePodcast } from "./PodcastContext";
+import {
+  PodcastProvider,
+  usePodcast,
+  usePodcastPlaybackProgress,
+} from "./PodcastContext";
 import * as podcastApi from "../api/podcast";
 
 type Listener = {
@@ -199,12 +203,19 @@ const queue = [
   { episode: firstEpisode, feed },
   { episode: secondEpisode, feed },
 ];
+const originalRevokeObjectUrlDescriptor = Object.getOwnPropertyDescriptor(
+  URL,
+  "revokeObjectURL",
+);
 
 let latestPodcast: ReturnType<typeof usePodcast> | null = null;
 let audio: MockAudio;
+let podcastStateRenderCount = 0;
+let podcastProgressRenderCount = 0;
 
 function Harness() {
   const podcast = usePodcast();
+  const { currentTime, duration } = usePodcastPlaybackProgress();
 
   useEffect(() => {
     latestPodcast = podcast;
@@ -218,10 +229,26 @@ function Harness() {
       <span data-testid="finished-episodes">
         {Array.from(podcast.finishedEpisodes).join(",")}
       </span>
-      <span data-testid="current-time">{podcast.currentTime.toFixed(2)}</span>
-      <span data-testid="duration">{podcast.duration.toFixed(2)}</span>
+      <span data-testid="current-time">{currentTime.toFixed(2)}</span>
+      <span data-testid="duration">{duration.toFixed(2)}</span>
     </div>
   );
+}
+
+function PodcastStateRenderCounter() {
+  usePodcast();
+  useEffect(() => {
+    podcastStateRenderCount += 1;
+  });
+  return null;
+}
+
+function PodcastProgressRenderCounter() {
+  usePodcastPlaybackProgress();
+  useEffect(() => {
+    podcastProgressRenderCount += 1;
+  });
+  return null;
 }
 
 async function flushPromises(iterations = 4) {
@@ -299,11 +326,22 @@ describe("PodcastProvider playlist completion", () => {
     audio = new MockAudio();
     vi.stubGlobal("Audio", vi.fn(() => audio));
     latestPodcast = null;
+    podcastStateRenderCount = 0;
+    podcastProgressRenderCount = 0;
   });
 
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    if (originalRevokeObjectUrlDescriptor) {
+      Object.defineProperty(
+        URL,
+        "revokeObjectURL",
+        originalRevokeObjectUrlDescriptor,
+      );
+    } else {
+      Reflect.deleteProperty(URL, "revokeObjectURL");
+    }
   });
 
   it("does not re-end a completed playlist episode as unfinished before advancing", async () => {
@@ -621,5 +659,74 @@ describe("PodcastProvider playlist completion", () => {
 
     expect(audio.currentTime).toBe(35);
     expect(screen.getByTestId("current-time")).toHaveTextContent("35.00");
+  });
+
+  it("does not re-render regular podcast consumers for playback progress ticks", async () => {
+    render(
+      <PodcastProvider>
+        <Harness />
+        <PodcastStateRenderCounter />
+        <PodcastProgressRenderCounter />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(firstEpisode, feed, 0);
+    });
+    await finishMetadataLoad();
+    const stateRendersBeforeTick = podcastStateRenderCount;
+    const progressRendersBeforeTick = podcastProgressRenderCount;
+
+    await act(async () => {
+      audio.currentTime = 10;
+      audio.dispatch("timeupdate");
+      await flushPromises();
+    });
+
+    expect(podcastStateRenderCount).toBe(stateRendersBeforeTick);
+    expect(podcastProgressRenderCount).toBeGreaterThan(
+      progressRendersBeforeTick,
+    );
+  });
+
+  it("revokes owned audio object URLs when replacing and stopping playback", async () => {
+    const revokeObjectUrl = vi.fn();
+    Object.defineProperty(URL, "revokeObjectURL", {
+      configurable: true,
+      value: revokeObjectUrl,
+    });
+    mocks.resolvePodcastAudioSource
+      .mockResolvedValueOnce({
+        audioUrl: "blob:episode-one",
+        ownedObjectUrl: "blob:episode-one",
+        source: "cache",
+      })
+      .mockResolvedValueOnce({
+        audioUrl: "blob:episode-two",
+        ownedObjectUrl: "blob:episode-two",
+        source: "cache",
+      });
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(firstEpisode, feed, 0);
+    });
+    await finishMetadataLoad();
+    await act(async () => {
+      await latestPodcast?.playEpisode(secondEpisode, feed, 0);
+    });
+
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:episode-one");
+
+    await act(async () => {
+      await latestPodcast?.stop();
+    });
+
+    expect(revokeObjectUrl).toHaveBeenCalledWith("blob:episode-two");
+    expect(revokeObjectUrl).toHaveBeenCalledTimes(2);
   });
 });

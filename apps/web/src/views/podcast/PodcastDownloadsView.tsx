@@ -33,7 +33,10 @@ import {
   shouldShowTranscriptLongPressHint,
 } from "../../components/podcast/transcriptActionHint";
 import { createTranscriptLongPressController } from "../../components/podcast/useTranscriptLongPress";
-import { usePodcast } from "../../context/PodcastContext";
+import {
+  usePodcast,
+  usePodcastPlaybackProgress,
+} from "../../context/PodcastContext";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import * as podcastApi from "../../api/podcast";
@@ -143,8 +146,6 @@ export default function PodcastDownloadsView() {
     currentEpisode,
     playbackErrorEpisodeId,
     isPlaying,
-    currentTime,
-    duration,
     playEpisode,
     togglePlayPause,
     // Use context for offline state and downloads
@@ -156,6 +157,7 @@ export default function PodcastDownloadsView() {
     cancelDownload,
     finishedEpisodes,
   } = usePodcast();
+  const { currentTime, duration } = usePodcastPlaybackProgress();
   const { addToast } = useToast();
   const {
     state: { settings },
