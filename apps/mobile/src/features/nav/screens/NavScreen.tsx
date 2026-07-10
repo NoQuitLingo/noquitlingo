@@ -692,6 +692,13 @@ export default function NavScreen() {
     };
   }, [accountCacheScopeKey, refreshImageAuthToken]);
 
+  useEffect(() => {
+    if (!accountCacheScopeKey) return;
+    return authService.subscribeAccessToken((token) => {
+      setImageAuthToken((current) => (current === token ? current : token));
+    });
+  }, [accountCacheScopeKey]);
+
   // Re-validate the cached image-auth token every time the nav screen regains
   // focus. Without this, returning from a long podcast playback session leaves
   // `imageAuthToken` holding an expired access token, which (a) makes the

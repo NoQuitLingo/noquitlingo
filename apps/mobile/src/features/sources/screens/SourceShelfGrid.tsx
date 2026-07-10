@@ -191,6 +191,11 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
   onSelectItem,
 }: SourceShelfItemCardProps) {
   const coverImageUrl = resolveSourceListCoverUrl(item);
+  const coverImageSource = buildSourceCoverImageSource(
+    coverImageUrl,
+    imageAuthToken,
+    { deferProtectedUntilToken: true },
+  );
   const generatedCoverKind = getGeneratedCoverKindForShelfItem(
     activeSourceType,
     item.source_format,
@@ -216,12 +221,9 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
               },
             ]}
           >
-            {coverImageUrl ? (
+            {coverImageSource ? (
               <Image
-                source={buildSourceCoverImageSource(
-                  coverImageUrl,
-                  imageAuthToken,
-                )}
+                source={coverImageSource}
                 style={styles.coverMediaFill}
                 contentFit="cover"
                 cachePolicy="memory-disk"

@@ -52,7 +52,8 @@ export const buildComicImageSource = (
   accessToken?: string | null,
 ): ComicImageSource | undefined => {
   if (!uri) return undefined;
-  if (!isProtectedAssetUrl(uri) || !accessToken) return { uri };
+  if (!isProtectedAssetUrl(uri)) return { uri };
+  if (!accessToken) return undefined;
 
   return {
     uri: appendAssetToken(uri, accessToken),

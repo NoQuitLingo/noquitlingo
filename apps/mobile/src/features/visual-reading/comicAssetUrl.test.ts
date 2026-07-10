@@ -38,6 +38,15 @@ describe("mobile comic asset URLs", () => {
     });
   });
 
+  it("does not request protected comic assets before an auth token is ready", () => {
+    expect(
+      buildComicImageSource(
+        "https://api.example.test/api/content/asset?source_id=comic%3Acomic-id%3A0&path=pages%2F12",
+        null,
+      ),
+    ).toBeUndefined();
+  });
+
   it("adds a retry nonce without replacing source or path params", () => {
     expect(
       appendComicAssetRetryParam(

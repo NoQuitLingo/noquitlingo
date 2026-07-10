@@ -7,6 +7,10 @@ type SourceCoverImageSource = {
   };
 };
 
+type SourceCoverImageOptions = {
+  deferProtectedUntilToken?: boolean;
+};
+
 const appendAssetToken = (uri: string, accessToken: string) => {
   try {
     const parsed = new URL(uri);
@@ -26,13 +30,18 @@ const appendAssetToken = (uri: string, accessToken: string) => {
 export const buildSourceCoverImageSource = (
   uri?: string,
   accessToken?: string | null,
+  options: SourceCoverImageOptions = {},
 ): SourceCoverImageSource | undefined => {
   if (!uri) {
     return undefined;
   }
 
-  if (!isProtectedAssetUrl(uri) || !accessToken) {
+  if (!isProtectedAssetUrl(uri)) {
     return { uri };
+  }
+
+  if (!accessToken) {
+    return options.deferProtectedUntilToken ? undefined : { uri };
   }
 
   return {

@@ -15,7 +15,10 @@ import {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const sourcesScreenMocks = vi.hoisted(() => ({
+  accessTokenListener: null as ((token: string | null) => void) | null,
+  appStateChangeListener: null as ((state: string) => void) | null,
   back: vi.fn(),
+  getAccessToken: vi.fn(),
   push: vi.fn(),
   getLocalSourceLibrary: vi.fn(),
   legendListScrollState: { scroll: 0 },
@@ -23,6 +26,8 @@ const sourcesScreenMocks = vi.hoisted(() => ({
   listDownloads: vi.fn(),
   openItem: vi.fn(),
   refreshContentIndex: vi.fn(),
+  refreshAccessToken: vi.fn(),
+  isTokenExpired: vi.fn(),
   getContentIndexStatus: vi.fn(),
   focusEffectCleanups: [] as Array<() => void>,
   trackEvent: vi.fn(),
@@ -38,6 +43,21 @@ vi.mock("react-native", async () => {
   const base = createReactNativeMock(React);
   return {
     ...base,
+    AppState: {
+      currentState: "active",
+      addEventListener: vi.fn(
+        (_event: string, listener: (state: string) => void) => {
+          sourcesScreenMocks.appStateChangeListener = listener;
+          return {
+            remove: () => {
+              if (sourcesScreenMocks.appStateChangeListener === listener) {
+                sourcesScreenMocks.appStateChangeListener = null;
+              }
+            },
+          };
+        },
+      ),
+    },
     useWindowDimensions: () => ({ width: 390, height: 844 }),
   };
 });
@@ -134,9 +154,17 @@ vi.mock("../../nav/useNavBackHandler", () => ({
 
 vi.mock("@lumoralingo/api", () => ({
   authService: {
-    getAccessToken: vi.fn().mockResolvedValue(null),
-    isTokenExpired: vi.fn().mockResolvedValue(false),
-    refreshAccessToken: vi.fn().mockResolvedValue(undefined),
+    getAccessToken: sourcesScreenMocks.getAccessToken,
+    isTokenExpired: sourcesScreenMocks.isTokenExpired,
+    refreshAccessToken: sourcesScreenMocks.refreshAccessToken,
+    subscribeAccessToken: vi.fn((listener: (token: string | null) => void) => {
+      sourcesScreenMocks.accessTokenListener = listener;
+      return () => {
+        if (sourcesScreenMocks.accessTokenListener === listener) {
+          sourcesScreenMocks.accessTokenListener = null;
+        }
+      };
+    }),
   },
   sourcesApi: {
     getLocalSourceLibrary: sourcesScreenMocks.getLocalSourceLibrary,
@@ -154,7 +182,11 @@ vi.mock("../../../utils/analyticsTracker", () => ({
 
 vi.mock("../../../utils/navHelpers", () => ({
   resolveAssetUrl: (value?: string | null) => value?.trim() || undefined,
-  isProtectedAssetUrl: () => false,
+  isProtectedAssetUrl: (value?: string | null) =>
+    Boolean(
+      value?.includes("/api/content/asset") ||
+        value?.includes("/api/content/cover-asset"),
+    ),
 }));
 
 vi.mock("../../../lib/platform-init", () => ({
@@ -305,7 +337,13 @@ const getNearestAncestorBackgroundColor = (node: TestTreeNode) => {
 
 describe("SourcesScreen local library", () => {
   beforeEach(() => {
+    sourcesScreenMocks.accessTokenListener = null;
+    sourcesScreenMocks.appStateChangeListener = null;
     sourcesScreenMocks.back.mockReset();
+    sourcesScreenMocks.getAccessToken.mockReset();
+    sourcesScreenMocks.getAccessToken.mockResolvedValue(null);
+    sourcesScreenMocks.isTokenExpired.mockReset();
+    sourcesScreenMocks.isTokenExpired.mockResolvedValue(false);
     sourcesScreenMocks.push.mockReset();
     sourcesScreenMocks.getLocalSourceLibrary.mockReset();
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue(localLibrary);
@@ -326,6 +364,8 @@ describe("SourcesScreen local library", () => {
     sourcesScreenMocks.useNavBackHandler.mockReset();
     sourcesScreenMocks.refreshContentIndex.mockReset();
     sourcesScreenMocks.refreshContentIndex.mockResolvedValue({ status: "queued" });
+    sourcesScreenMocks.refreshAccessToken.mockReset();
+    sourcesScreenMocks.refreshAccessToken.mockResolvedValue(undefined);
     sourcesScreenMocks.getContentIndexStatus.mockReset();
     sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({ status: "idle" });
     sourcesScreenMocks.focusEffectCleanups = [];
@@ -397,6 +437,83 @@ describe("SourcesScreen local library", () => {
     expect(sourcesScreenMocks.push).toHaveBeenCalledWith(
       "/player/audiobook/audio-one",
     );
+  });
+
+  it("replaces protected cover tokens after auth rotation and app resume", async () => {
+    let currentToken = "initial-token";
+    let tokenExpired = false;
+    sourcesScreenMocks.getAccessToken.mockImplementation(
+      async () => currentToken,
+    );
+    sourcesScreenMocks.isTokenExpired.mockImplementation(
+      async () => tokenExpired,
+    );
+    sourcesScreenMocks.refreshAccessToken.mockImplementation(async () => {
+      currentToken = "resumed-token";
+      tokenExpired = false;
+    });
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+      ...localLibrary,
+      sources: localLibrary.sources.map((source, sourceIndex) =>
+        sourceIndex !== 0
+          ? source
+          : {
+              ...source,
+              items: source.items.map((item, itemIndex) =>
+                itemIndex !== 0
+                  ? item
+                  : {
+                      ...item,
+                      cover_url:
+                        "http://127.0.0.1:8000/api/content/asset?source_id=epub%3Abook-one%3A0&path=cover.jpg",
+                    },
+              ),
+            },
+      ),
+    });
+
+    await renderSourcesScreen();
+
+    const getProtectedCover = () =>
+      screen
+        .getAllByTestId("source-cover-image")
+        .find((image) =>
+          String(image.props.source?.uri || "").includes("/api/content/asset"),
+        );
+
+    await waitFor(() => {
+      expect(getProtectedCover()?.props.source?.headers?.Authorization).toBe(
+        "Bearer initial-token",
+      );
+    });
+
+    await act(async () => {
+      currentToken = "rotated-token";
+      sourcesScreenMocks.accessTokenListener?.(currentToken);
+    });
+    await waitFor(() => {
+      expect(getProtectedCover()?.props.source?.headers?.Authorization).toBe(
+        "Bearer rotated-token",
+      );
+    });
+
+    await act(async () => {
+      sourcesScreenMocks.appStateChangeListener?.("background");
+    });
+    currentToken = "rotated-token";
+    tokenExpired = true;
+    await act(async () => {
+      sourcesScreenMocks.appStateChangeListener?.("active");
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(getProtectedCover()?.props.source?.headers?.Authorization).toBe(
+        "Bearer resumed-token",
+      );
+    });
+    expect(sourcesScreenMocks.refreshAccessToken).toHaveBeenCalledTimes(1);
   });
 
   it("uses neutral placeholders for image-backed source covers", async () => {

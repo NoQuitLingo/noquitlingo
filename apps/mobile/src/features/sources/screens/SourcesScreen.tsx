@@ -3,7 +3,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
-  authService,
   type LocalSourceLibrarySource,
   type SourceDownloadItem,
   type SourceShelfItem,
@@ -32,6 +31,7 @@ import {
   getGeneratedCoverLabel,
 } from "../../../components/GeneratedCover";
 import { useNavBackHandler } from "../../nav/useNavBackHandler";
+import { useProtectedImageAuthToken } from "../../../hooks/useProtectedImageAuthToken";
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import { SourceSelectorCard } from "./SourceSelectorCard";
@@ -234,6 +234,11 @@ function SourceShelfDetail({
   onOpenItem: (item: SourceShelfItem, mode: string) => void;
 }) {
   const coverImageUrl = resolveSourceListCoverUrl(item);
+  const coverImageSource = buildSourceCoverImageSource(
+    coverImageUrl,
+    imageAuthToken,
+    { deferProtectedUntilToken: true },
+  );
   const generatedCoverKind = getGeneratedCoverKindForShelfItem(
     activeSourceType,
     item.source_format,
@@ -272,12 +277,9 @@ function SourceShelfDetail({
             },
           ]}
         >
-          {coverImageUrl ? (
+          {coverImageSource ? (
             <Image
-              source={buildSourceCoverImageSource(
-                coverImageUrl,
-                imageAuthToken,
-              )}
+              source={coverImageSource}
               style={sourceDetailStyles.coverMedia}
               contentFit="cover"
               cachePolicy="memory-disk"
@@ -580,7 +582,10 @@ export function SourcesScreen({
   const indexRefreshPollUntilRef = useRef<number | null>(null);
   const hasPendingReadingIndexesRef = useRef(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [imageAuthToken, setImageAuthToken] = useState<string | null>(null);
+  const {
+    accessToken: imageAuthToken,
+    syncAccessToken: syncImageAuthToken,
+  } = useProtectedImageAuthToken();
   const [loadedLibraryCollectionKey, setLoadedLibraryCollectionKey] = useState<string | null>(
     () => initialShelfSessionRef.current?.loadedLibraryCollectionKey ?? null,
   );
@@ -595,30 +600,12 @@ export function SourcesScreen({
   useFocusEffect(
     useCallback(() => {
       setIsSourceScreenFocused(true);
+      void syncImageAuthToken();
       return () => {
         setIsSourceScreenFocused(false);
       };
-    }, []),
+    }, [syncImageAuthToken]),
   );
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      let token = await authService.getAccessToken();
-      if (token && (await authService.isTokenExpired())) {
-        try {
-          await authService.refreshAccessToken();
-          token = await authService.getAccessToken();
-        } catch {
-          token = null;
-        }
-      }
-      if (!cancelled) setImageAuthToken(token);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const loadData = useCallback(
     async (mode: "initial" | "refresh" | "silent" = "initial") => {

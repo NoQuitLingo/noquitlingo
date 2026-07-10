@@ -49,6 +49,37 @@ describe("AuthService API errors", () => {
   });
 });
 
+describe("AuthService access token subscriptions", () => {
+  it("publishes persisted token changes and stops after unsubscribe", async () => {
+    const service = new AuthService(memoryStorage);
+    const listener = vi.fn();
+    const unsubscribe = service.subscribeAccessToken(listener);
+
+    await service.setAccessToken("fresh-token", 900, "refresh-token");
+    await service.clearTokens();
+
+    expect(listener).toHaveBeenNthCalledWith(1, "fresh-token");
+    expect(listener).toHaveBeenNthCalledWith(2, null);
+
+    unsubscribe();
+    await service.setAccessToken("later-token", 900);
+    expect(listener).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not let a subscriber failure break token persistence", async () => {
+    const service = new AuthService(memoryStorage);
+    service.subscribeAccessToken(() => {
+      throw new Error("render listener failed");
+    });
+
+    await expect(service.setAccessToken("fresh-token", 900)).resolves.toBeUndefined();
+    expect(memoryStorage.setItem).toHaveBeenCalledWith(
+      "access_token",
+      "fresh-token",
+    );
+  });
+});
+
 describe("AuthService headers", () => {
   it("preserves custom headers passed as a Headers instance", async () => {
     const service = new AuthService(memoryStorage);

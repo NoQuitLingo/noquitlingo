@@ -48,7 +48,10 @@ const getComicItemSourceId = (item: ComicCatalogItemWithProgress) => {
 
 export default function ComicLibraryScreen() {
   const router = useRouter();
-  const { accessToken: imageAuthToken } = useComicImageAuthToken();
+  const {
+    accessToken: imageAuthToken,
+    syncAccessToken: syncImageAuthToken,
+  } = useComicImageAuthToken();
   const [ocrJobs, setOcrJobs] = useState<Record<string, ContentOcrJobResponse | null>>(
     {},
   );
@@ -114,8 +117,9 @@ export default function ComicLibraryScreen() {
   useFocusEffect(
     useCallback(() => {
       trackScreenView("visual_reading_library");
+      void syncImageAuthToken();
       void comicsQuery.refetch();
-    }, [comicsQuery.refetch]),
+    }, [comicsQuery.refetch, syncImageAuthToken]),
   );
 
   const openComic = useCallback(

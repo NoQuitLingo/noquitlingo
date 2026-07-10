@@ -24,7 +24,7 @@ describe("buildSourceCoverImageSource", () => {
     ).toEqual({ uri: "https://cdn.example.com/cover.jpg" });
   });
 
-  it("returns a plain uri source for protected covers without token", () => {
+  it("keeps the legacy plain source for protected covers without token", () => {
     expect(
       buildSourceCoverImageSource(
         "http://127.0.0.1:8000/api/content/asset?path=cover.jpg",
@@ -33,6 +33,16 @@ describe("buildSourceCoverImageSource", () => {
     ).toEqual({
       uri: "http://127.0.0.1:8000/api/content/asset?path=cover.jpg",
     });
+  });
+
+  it("can defer protected covers until an auth token is ready", () => {
+    expect(
+      buildSourceCoverImageSource(
+        "http://127.0.0.1:8000/api/content/asset?path=cover.jpg",
+        null,
+        { deferProtectedUntilToken: true },
+      ),
+    ).toBeUndefined();
   });
 
   it("adds authorization headers and token query for protected covers when token exists", () => {

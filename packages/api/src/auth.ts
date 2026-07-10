@@ -17,6 +17,7 @@ const ACCESS_TOKEN_KEY = "access_token";
 const TOKEN_EXPIRY_KEY = "token_expiry";
 const REFRESH_TOKEN_KEY = "refresh_token";
 type RequestHeadersProvider = () => HeadersInit | Promise<HeadersInit>;
+export type AccessTokenListener = (token: string | null) => void;
 
 const getErrorMessageFromPayload = (
   payload: unknown,
@@ -59,6 +60,7 @@ export class AuthService {
   private baseUrl: string = "";
   private refreshPromise: Promise<any> | null = null;
   private requestHeadersProvider: RequestHeadersProvider | null = null;
+  private accessTokenListeners = new Set<AccessTokenListener>();
 
   constructor(storage: TokenStorage = localStorageAdapter) {
     this.storage = storage;
@@ -88,6 +90,23 @@ export class AuthService {
 
   setRequestHeadersProvider(provider: RequestHeadersProvider | null) {
     this.requestHeadersProvider = provider;
+  }
+
+  subscribeAccessToken(listener: AccessTokenListener): () => void {
+    this.accessTokenListeners.add(listener);
+    return () => {
+      this.accessTokenListeners.delete(listener);
+    };
+  }
+
+  private notifyAccessTokenListeners(token: string | null) {
+    this.accessTokenListeners.forEach((listener) => {
+      try {
+        listener(token);
+      } catch {
+        // Token persistence and refresh must not fail because a UI subscriber did.
+      }
+    });
   }
 
   private async applyRequestHeadersProvider(headers: Headers): Promise<Headers> {
@@ -154,6 +173,7 @@ export class AuthService {
     if (typeof refreshToken === "string" && refreshToken.trim()) {
       await this.storage.setItem(REFRESH_TOKEN_KEY, refreshToken.trim());
     }
+    this.notifyAccessTokenListeners(token);
   }
 
   /**
@@ -163,6 +183,7 @@ export class AuthService {
     await this.storage.removeItem(ACCESS_TOKEN_KEY);
     await this.storage.removeItem(TOKEN_EXPIRY_KEY);
     await this.storage.removeItem(REFRESH_TOKEN_KEY);
+    this.notifyAccessTokenListeners(null);
   }
 
   /**
