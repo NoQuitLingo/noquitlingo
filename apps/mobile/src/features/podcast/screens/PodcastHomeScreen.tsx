@@ -164,12 +164,6 @@ const styles = StyleSheet.create({
   libraryListContent: {
     paddingBottom: 24,
   },
-  discoveryColumnWrapper: {
-    justifyContent: "space-between",
-  },
-  discoveryListContent: {
-    paddingBottom: 24,
-  },
   discoverySearchButton: {
     backgroundColor: colorTokens.action.primaryBg,
     borderColor: colorTokens.action.primaryBg,
@@ -258,6 +252,8 @@ const topTabMeta: Array<{
   { key: "playlists", label: "Playlists", Icon: ListMusic },
 ];
 
+const PODCAST_DISCOVERY_LIMIT = 100;
+
 export function PodcastHomeScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{
@@ -288,6 +284,7 @@ export function PodcastHomeScreen() {
     () => ({
       ...podcastQueryOptions,
       category: selectedPodcastCategoryId,
+      limit: PODCAST_DISCOVERY_LIMIT,
       enabled: podcastQueryOptions.enabled && activeTab === "search",
     }),
     [activeTab, podcastQueryOptions, selectedPodcastCategoryId],
@@ -313,7 +310,7 @@ export function PodcastHomeScreen() {
     podcastDiscoveryQueryOptions,
   );
   const { trending, isLoading: trendingLoading } = useTrendingPodcasts(
-    20,
+    PODCAST_DISCOVERY_LIMIT,
     podcastDiscoveryQueryOptions,
   );
   const {
@@ -702,10 +699,6 @@ export function PodcastHomeScreen() {
   }, [activeTab, loadRecentlyPlayed]);
 
   const cardWidth = Math.max(150, (viewportWidth - 32 - 8) / 2);
-  const discoveryCardWidth = Math.max(
-    148,
-    Math.floor((viewportWidth - 32 - 12) / 2),
-  );
 
   const switchTab = (nextTab: PodcastTopTab) => {
     setActiveTab(nextTab);
@@ -785,7 +778,7 @@ export function PodcastHomeScreen() {
       return (
         <PodcastDiscoveryCard
           item={item}
-          width={discoveryCardWidth}
+          width={cardWidth}
           onPress={openFeed}
           onSubscribePress={handleDiscoverySubscribe}
           isSubscribed={isDiscoveryItemSubscribed(item)}
@@ -799,7 +792,7 @@ export function PodcastHomeScreen() {
       );
     },
     [
-      discoveryCardWidth,
+      cardWidth,
       handleDiscoverySubscribe,
       isDiscoveryItemSubscribed,
       isSubscribing,
@@ -1275,10 +1268,11 @@ export function PodcastHomeScreen() {
           ) : null}
 
           <FlatList
+            testID="podcast-discovery-list"
             key={isDiscoverySearchMode ? "search-results" : "search-trending"}
             data={discoveryItems}
             numColumns={2}
-            columnWrapperStyle={styles.discoveryColumnWrapper}
+            columnWrapperStyle={styles.libraryColumnWrapper}
             keyExtractor={(item, index) =>
               item.rss_url
                 ? `rss-${item.rss_url}`
@@ -1288,7 +1282,7 @@ export function PodcastHomeScreen() {
             }
             renderItem={renderDiscoveryItem}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.discoveryListContent}
+            contentContainerStyle={styles.libraryListContent}
             ListHeaderComponent={
               discoveryItems.length > 0 && !discoveryLoading ? (
                 <View className="mb-5 flex-row items-center">

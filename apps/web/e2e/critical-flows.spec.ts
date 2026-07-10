@@ -2506,12 +2506,16 @@ test("podcast search subscribes and previews a discovered feed", async ({
   await expect(page.getByRole("heading", { name: "Search Results" })).toBeVisible();
   await expect(page.getByText("Searchable Podcast")).toBeVisible();
 
-  await page.getByRole("button", { name: /Add/ }).click();
+  await page
+    .getByRole("button", { name: "Subscribe to Searchable Podcast" })
+    .click();
 
   await expect
     .poll(() => subscriptions)
     .toEqual([{ rss_url: "https://example.com/searchable.xml" }]);
-  await expect(page.getByRole("button", { name: /Added/ })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Subscribed to Searchable Podcast" }),
+  ).toBeVisible();
 
   await page.getByRole("heading", { name: "Searchable Podcast" }).click();
 

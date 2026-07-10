@@ -12,6 +12,24 @@ from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
 logger = logging.getLogger(__name__)
 
 
+def enrich_trending_results_from_lookup(
+    results: List[Dict[str, Any]], lookup_items: List[Dict[str, Any]]
+) -> None:
+    lookup_by_id = {
+        str(item.get("collectionId")): item
+        for item in lookup_items
+        if item.get("collectionId") is not None
+    }
+    for result in results:
+        lookup_item = lookup_by_id.get(str(result.get("itunes_id")))
+        if not lookup_item:
+            continue
+        if lookup_item.get("feedUrl"):
+            result["rss_url"] = lookup_item["feedUrl"]
+        if lookup_item.get("artworkUrl600"):
+            result["artwork_url"] = lookup_item["artworkUrl600"]
+
+
 class PodcastTrendingService:
     def __init__(self) -> None:
         self._trending_cache: Dict[str, Dict[str, Any]] = {}
@@ -221,7 +239,7 @@ class PodcastTrendingService:
                 ids = [r["itunes_id"] for r in results if r.get("itunes_id")]
                 if ids:
                     chunk_size = 150
-                    id_map: Dict[str, str] = {}
+                    lookup_items: List[Dict[str, Any]] = []
 
                     for i in range(0, len(ids), chunk_size):
                         chunk = ids[i : i + chunk_size]
@@ -237,16 +255,11 @@ class PodcastTrendingService:
                                 l_res = await client.get(lookup_url)
                                 if l_res.status_code == 200:
                                     l_data = l_res.json()
-                                    for item in l_data.get("results", []):
-                                        c_id = str(item.get("collectionId"))
-                                        if item.get("feedUrl"):
-                                            id_map[c_id] = item.get("feedUrl")
+                                    lookup_items.extend(l_data.get("results", []))
                         except Exception as e:
                             logger.warning(f"Failed to lookup feed URLs batch {i}: {e}")
 
-                    for r in results:
-                        if r.get("itunes_id") in id_map:
-                            r["rss_url"] = id_map[r.get("itunes_id")]
+                    enrich_trending_results_from_lookup(results, lookup_items)
 
             if limit >= 20:
                 self._trending_cache[cache_key] = {"timestamp": now, "data": results}

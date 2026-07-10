@@ -72,4 +72,41 @@ describe("PodcastChannelDiscovery network behavior", () => {
     );
     expect(await screen.findByText("Science English")).toBeInTheDocument();
   });
+
+  it("subscribes from the artwork action without opening the preview", async () => {
+    setOnline(true);
+    const api = createApi();
+    api.getTrendingPodcasts.mockResolvedValue([
+      {
+        itunes_id: 7,
+        title: "Library Style Podcast",
+        author: "Lumora",
+        episode_count: 24,
+        rss_url: "https://example.test/library-style.xml",
+        artwork_url: "https://example.test/artwork.jpg",
+      },
+    ]);
+    const onPreview = vi.fn();
+
+    render(<PodcastChannelDiscovery api={api} onPreview={onPreview} />);
+
+    const subscribe = await screen.findByRole("button", {
+      name: "Subscribe to Library Style Podcast",
+    });
+    expect(subscribe).toHaveClass("absolute", "right-2", "top-2");
+
+    fireEvent.click(subscribe);
+
+    await waitFor(() =>
+      expect(api.subscribeToPodcast).toHaveBeenCalledWith(
+        "https://example.test/library-style.xml",
+      ),
+    );
+    expect(onPreview).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", {
+        name: "Subscribed to Library Style Podcast",
+      }),
+    ).toBeDisabled();
+  });
 });

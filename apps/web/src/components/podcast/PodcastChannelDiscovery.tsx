@@ -9,6 +9,7 @@ import {
 import { Check, Headphones, Loader2, Plus, Search } from "lucide-react";
 
 import * as podcastApi from "../../api/podcast";
+import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
 
 type NotifyType = "success" | "error" | "info";
 
@@ -88,7 +89,6 @@ export default function PodcastChannelDiscovery({
   const [selectedCategory, setSelectedCategory] =
     useState<PodcastCategory | null>(null);
   const [trending, setTrending] = useState<PodcastSearchItem[]>([]);
-  const [previewing, setPreviewing] = useState<number | null>(null);
   const [networkUnavailable, setNetworkUnavailable] =
     useState(isNetworkUnavailable);
   const networkNoticeShownRef = useRef(false);
@@ -236,12 +236,9 @@ export default function PodcastChannelDiscovery({
     if (!ensureNetworkAvailable()) return;
 
     try {
-      setPreviewing(podcast.itunes_id);
       await onPreview(podcast);
     } catch (error) {
       onNotify?.(`Preview failed: ${getErrorMessage(error)}`, "error");
-    } finally {
-      setPreviewing(null);
     }
   }
 
@@ -352,87 +349,82 @@ export default function PodcastChannelDiscovery({
                   : "Trending Podcasts"
                 : "Search Results"}
             </h2>
-            <div
-              className={`grid gap-3 ${
-                compact
-                  ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4"
-                  : "grid-cols-2 md:grid-cols-3 xl:grid-cols-4"
-              }`}
-            >
+            <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {displayList.map((podcast) => (
                 <div
                   key={podcast.itunes_id}
                   onClick={() => void handlePreview(podcast)}
-                  className={`group relative flex h-full w-full flex-col gap-2.5 p-3 bg-surface-card/95 border border-border rounded-xl transition-all ${
+                  className={`group block overflow-hidden rounded-2xl border border-border bg-surface-card/95 backdrop-blur-md transition-all duration-300 ${
                     onPreview
-                      ? "hover:border-action-primary-bg/30 cursor-pointer"
+                      ? "cursor-pointer hover:-translate-y-1 hover:border-action-primary-bg/50 hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.15)]"
                       : ""
                   }`}
                 >
-                  <div className="flex justify-center">
+                  <div className="relative aspect-square overflow-hidden">
                     {podcast.artwork_url ? (
                       <img
                         src={podcast.artwork_url}
-                        alt=""
+                        alt={podcast.title}
                         referrerPolicy="no-referrer"
-                        className="h-20 w-20 rounded-md object-cover border border-border shadow-sm"
+                        loading="lazy"
+                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
                       />
                     ) : (
-                      <div className="h-20 w-20 rounded-md bg-surface-raised flex items-center justify-center border border-border">
-                        <Headphones className="w-6 h-6 text-text-muted" />
+                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-surface-raised to-surface-card">
+                        <Headphones className="h-12 w-12 text-text-muted" />
                       </div>
                     )}
+                    <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60" />
+                    {podcast.rss_url ? (
+                      <button
+                        type="button"
+                        aria-label={`${
+                          subscribed[podcast.itunes_id] ||
+                          podcast.is_subscribed
+                            ? "Subscribed to"
+                            : "Subscribe to"
+                        } ${podcast.title}`}
+                        aria-busy={
+                          subscribing[podcast.itunes_id] || undefined
+                        }
+                        onClick={(event) =>
+                          void handleSubscribe(event, podcast)
+                        }
+                        disabled={
+                          subscribing[podcast.itunes_id] ||
+                          subscribed[podcast.itunes_id] ||
+                          podcast.is_subscribed
+                        }
+                        className={`absolute right-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
+                      >
+                        {subscribing[podcast.itunes_id] ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : subscribed[podcast.itunes_id] ||
+                          podcast.is_subscribed ? (
+                          <Check className="h-4 w-4" />
+                        ) : (
+                          <Plus className="h-4 w-4" />
+                        )}
+                      </button>
+                    ) : null}
                   </div>
 
-                  <div className="flex-1 min-w-0 text-center">
+                  <div className="p-5">
                     <h3
-                      className="text-sm font-semibold text-text-primary line-clamp-2 leading-snug min-h-[2.4rem]"
+                      className="mb-1.5 line-clamp-1 font-serif text-base font-bold text-text-primary transition-colors group-hover:text-action-primary-bg"
                       title={podcast.title}
                     >
                       {podcast.title}
                     </h3>
-                    <p className="text-xs text-text-muted line-clamp-1 mt-1 min-h-[1rem]">
-                      {podcast.author || "Unknown author"}
+                    <p className="mb-3 truncate font-mono text-xs text-text-muted">
+                      {podcast.author || "Unknown Author"}
                     </p>
-                    <div className="mt-1.5 min-h-[1.2rem]">
-                      <span className="text-[10px] text-text-muted uppercase tracking-wide">
-                        {podcast.episode_count > 0
-                          ? `${podcast.episode_count} episodes`
-                          : podcast.genre || "podcast"}
-                      </span>
-                    </div>
+                    <span className="rounded border border-border bg-surface-card px-2 py-1 font-mono text-[10px] text-text-muted">
+                      {podcast.episode_count > 0
+                        ? `${podcast.episode_count} EPS`
+                        : "NEW"}
+                    </span>
                   </div>
-
-                  <button
-                    onClick={(e) => void handleSubscribe(e, podcast)}
-                    disabled={
-                      !podcast.rss_url ||
-                      subscribing[podcast.itunes_id] ||
-                      subscribed[podcast.itunes_id] ||
-                      podcast.is_subscribed
-                    }
-                    className={`relative z-10 mt-auto inline-flex w-full items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border ${
-                      subscribed[podcast.itunes_id] || podcast.is_subscribed
-                        ? "bg-status-success-fg/10 text-status-success-fg border-status-success-fg/20 cursor-default"
-                        : "bg-surface-card text-text-secondary border-border hover:bg-action-primary-bg hover:text-text-inverse hover:border-action-primary-bg"
-                    } disabled:opacity-50`}
-                  >
-                    {subscribing[podcast.itunes_id] ||
-                    previewing === podcast.itunes_id ? (
-                      <Loader2 className="w-3 h-3 animate-spin" />
-                    ) : subscribed[podcast.itunes_id] ||
-                      podcast.is_subscribed ? (
-                      <>
-                        <Check className="w-3 h-3" />
-                        Added
-                      </>
-                    ) : (
-                      <>
-                        <Plus className="w-3 h-3" />
-                        Add
-                      </>
-                    )}
-                  </button>
                 </div>
               ))}
             </div>

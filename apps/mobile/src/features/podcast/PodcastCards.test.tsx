@@ -166,15 +166,14 @@ describe("PodcastDiscoveryCard subscription action", () => {
       "Subscribe to Direct Subscribe",
     );
 
+    expect(subscribeAction.props.className).toContain("absolute right-2 top-2");
     expect(subscribeAction.props.style).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          minHeight: 30,
-          paddingHorizontal: 10,
-        }),
-        expect.objectContaining({
-          backgroundColor: colorTokens.surface.card,
-          borderColor: colorTokens.border.default,
+          backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
+          borderRadius: 999,
+          height: 34,
+          width: 34,
         }),
       ]),
     );
@@ -203,8 +202,9 @@ describe("PodcastDiscoveryCard subscription action", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Subscribed to Already Added")).toBeTruthy();
-    expect(screen.getByText("Added")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Subscribed to Already Added").props.className,
+    ).toContain("absolute right-2 top-2");
     expect(screen.queryByLabelText("Subscribe to Already Added")).toBeNull();
   });
 });

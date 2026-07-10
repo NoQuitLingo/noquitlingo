@@ -10,7 +10,9 @@ const routerMocks = vi.hoisted(() => ({
 
 const podcastDiscoveryMocks = vi.hoisted(() => ({
   categories: [] as Array<{ id: string; name: string }>,
+  searchLimit: null as number | null,
   trending: [] as Array<Record<string, unknown>>,
+  trendingLimit: null as number | null,
 }));
 
 vi.hoisted(() => {
@@ -51,7 +53,7 @@ vi.mock("react-native", async () => {
       const items = Array.from(props.data ?? []);
       return ReactModule.createElement(
         "FlatList",
-        { ref },
+        { ...props, ref },
         renderOptionalComponent(props.ListHeaderComponent),
         items.length === 0
           ? renderOptionalComponent(props.ListEmptyComponent)
@@ -113,17 +115,26 @@ vi.mock("@lumoralingo/shared", () => ({
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
   }),
-  usePodcastSearch: () => ({ results: [], isLoading: false, error: null }),
+  usePodcastSearch: (
+    _query: string,
+    options: { limit?: number } = {},
+  ) => {
+    podcastDiscoveryMocks.searchLimit = options.limit ?? null;
+    return { results: [], isLoading: false, error: null };
+  },
   useSubscriptions: () => ({
     feeds: [],
     isLoading: false,
     error: null,
     refetch: vi.fn(),
   }),
-  useTrendingPodcasts: () => ({
-    trending: podcastDiscoveryMocks.trending,
-    isLoading: false,
-  }),
+  useTrendingPodcasts: (limit: number) => {
+    podcastDiscoveryMocks.trendingLimit = limit;
+    return {
+      trending: podcastDiscoveryMocks.trending,
+      isLoading: false,
+    };
+  },
 }));
 
 vi.mock("@lumoralingo/api", () => ({
@@ -261,7 +272,9 @@ describe("PodcastHomeScreen FlatList layout", () => {
     routerMocks.push.mockClear();
     routerMocks.setParams.mockClear();
     podcastDiscoveryMocks.categories = [];
+    podcastDiscoveryMocks.searchLimit = null;
     podcastDiscoveryMocks.trending = [];
+    podcastDiscoveryMocks.trendingLimit = null;
   });
 
   it("remounts the list when switching from downloads to the library grid", async () => {
@@ -296,9 +309,16 @@ describe("PodcastHomeScreen FlatList layout", () => {
     expect(screen.getByText("Trending Podcasts")).toBeTruthy();
     expect(screen.getByText("All")).toBeTruthy();
     expect(screen.getByText("Education")).toBeTruthy();
-    expect(screen.getByText("Add")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Subscribe to Slow English Lab"),
+    ).toBeTruthy();
     expect(screen.queryByText("Import OPML")).toBeNull();
     expect(screen.getAllByText("Downloads")).toHaveLength(1);
+    expect(podcastDiscoveryMocks.trendingLimit).toBe(100);
+    expect(podcastDiscoveryMocks.searchLimit).toBe(100);
+    expect(
+      screen.getByTestId("podcast-discovery-list").props.columnWrapperStyle,
+    ).toMatchObject({ justifyContent: "space-between" });
 
     expect(screen.getByTestId("podcast-search-field").props.style).toEqual(
       expect.arrayContaining([expect.objectContaining({ height: 56 })]),
