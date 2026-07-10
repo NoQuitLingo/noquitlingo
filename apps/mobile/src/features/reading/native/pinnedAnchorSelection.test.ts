@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { resolvePinnedCurrentSentenceAnchor } from "./pinnedAnchorSelection";
+import {
+  resolvePinnedCurrentSentenceAnchor,
+  shouldPublishPinnedAnchor,
+} from "./pinnedAnchorSelection";
 
 describe("resolvePinnedCurrentSentenceAnchor", () => {
   it("returns null when no sentences are in view", () => {
@@ -39,6 +42,27 @@ describe("resolvePinnedCurrentSentenceAnchor", () => {
     ).toEqual({ anchor: 4, shouldAppendMore: false });
   });
 
+  it("does not infer completion before viewport and content geometry are measured", () => {
+    expect(
+      resolvePinnedCurrentSentenceAnchor({
+        range: { sentenceStartIndex: 0, sentenceEndIndex: 100 },
+        offsetY: 0,
+        viewportHeight: 0,
+        contentHeight: 5000,
+        isFinalChunkMounted: true,
+      }),
+    ).toEqual({ anchor: 0, shouldAppendMore: false });
+    expect(
+      resolvePinnedCurrentSentenceAnchor({
+        range: { sentenceStartIndex: 0, sentenceEndIndex: 100 },
+        offsetY: 0,
+        viewportHeight: 800,
+        contentHeight: 0,
+        isFinalChunkMounted: true,
+      }),
+    ).toEqual({ anchor: 0, shouldAppendMore: false });
+  });
+
   it("requests more chunks instead of saving the end anchor when the chapter looks short but more chunks remain", () => {
     const result = resolvePinnedCurrentSentenceAnchor({
       range: { sentenceStartIndex: 0, sentenceEndIndex: 4 },
@@ -50,6 +74,25 @@ describe("resolvePinnedCurrentSentenceAnchor", () => {
 
     expect(result.shouldAppendMore).toBe(true);
     expect(result.anchor).toBe(0);
+  });
+
+  it("does not let force publishing turn an unmounted final chunk into a final anchor", () => {
+    const result = resolvePinnedCurrentSentenceAnchor({
+      range: { sentenceStartIndex: 0, sentenceEndIndex: 4 },
+      offsetY: 0,
+      viewportHeight: 800,
+      contentHeight: 540,
+      isFinalChunkMounted: false,
+    });
+
+    expect(result).toEqual({ anchor: 0, shouldAppendMore: true });
+    expect(
+      shouldPublishPinnedAnchor({
+        anchor: result.anchor,
+        lastAnchor: result.anchor,
+        forcePublish: true,
+      }),
+    ).toBe(true);
   });
 
   it("reports the final visible sentence when scrolled to the true bottom of a fully mounted chapter", () => {
@@ -121,5 +164,21 @@ describe("resolvePinnedCurrentSentenceAnchor", () => {
         isFinalChunkMounted: true,
       }),
     ).toEqual({ anchor: 7, shouldAppendMore: false });
+  });
+
+  it("publishes the same final anchor again only when explicitly forced", () => {
+    expect(
+      shouldPublishPinnedAnchor({
+        anchor: 4,
+        lastAnchor: 4,
+      }),
+    ).toBe(false);
+    expect(
+      shouldPublishPinnedAnchor({
+        anchor: 4,
+        lastAnchor: 4,
+        forcePublish: true,
+      }),
+    ).toBe(true);
   });
 });

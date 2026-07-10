@@ -22,6 +22,8 @@ import {
   groupEpubUnitsByToc,
   getEpubUnitMetricLabel,
   isSentenceStudyCapableArticle,
+  notifyContentProgressChanged,
+  subscribeContentProgressChanged,
   type EpubTocItem,
 } from "@lumoralingo/shared";
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
@@ -69,6 +71,7 @@ type MetricType = "words" | "sentences";
 type BookArticleCountMap = Record<string, number>;
 
 const READING_UNITS_PAGE_SIZE = 80;
+const READING_UNITS_REQUEST_LIMIT = 500;
 const MOBILE_READING_INDEX_PENDING_STATUSES = new Set([
   "discovered",
   "queued",
@@ -449,6 +452,7 @@ export default function UnifiedArticleListMobile({
     () => new Set(),
   );
   const hasFocusedOnceRef = useRef(false);
+  const articleRequestGenerationRef = useRef(0);
   const booksRef = useRef<BookItem[]>([]);
   const articleListPageRef = useRef(articleListPage);
   const loadedArticleCountRef = useRef(articles.length);
@@ -595,17 +599,23 @@ export default function UnifiedArticleListMobile({
       offset?: number;
       showLoading?: boolean;
     } = {}) => {
+      const requestGeneration = ++articleRequestGenerationRef.current;
+
       if (!selectedBookId) {
         setArticles([]);
         setArticleListToc([]);
         setLoadedArticlesBookId(null);
         setArticleLoadError(null);
         setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
+        setIsLoadingArticles(false);
         setIsLoadingMoreArticles(false);
         return;
       }
 
       const requestBookId = selectedBookId;
+      const isCurrentRequest = () =>
+        articleRequestGenerationRef.current === requestGeneration &&
+        selectedBookIdRef.current === requestBookId;
       const requestLimit = Math.max(
         1,
         Math.floor(limit ?? READING_UNITS_PAGE_SIZE),
@@ -622,6 +632,7 @@ export default function UnifiedArticleListMobile({
         setArticleListToc([]);
         setLoadedArticlesBookId(requestBookId);
         setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
+        setIsLoadingArticles(false);
         setIsLoadingMoreArticles(false);
         setArticleLoadError(
           getMobileUnavailableBookMessage(selectedBook, metricType),
@@ -642,13 +653,62 @@ export default function UnifiedArticleListMobile({
       }
       setArticleLoadError(null);
       try {
-        const data = await articleDataSource.getArticles(
-          requestBookId,
-          shouldPageArticles
-            ? { limit: requestLimit, offset: requestOffset }
-            : undefined,
-        );
-        if (selectedBookIdRef.current !== requestBookId) return;
+        let data: Awaited<
+          ReturnType<UnifiedArticleListMobileDataSource["getArticles"]>
+        >;
+        if (!shouldPageArticles) {
+          data = await articleDataSource.getArticles(requestBookId);
+          if (!isCurrentRequest()) return;
+        } else {
+          const combinedUnits: ArticleItem[] = [];
+          let nextRequestOffset = requestOffset;
+          let firstPage: Record<string, any> | null = null;
+          let lastPage: Record<string, any> | null = null;
+
+          while (combinedUnits.length < requestLimit) {
+            const pageLimit = Math.min(
+              READING_UNITS_REQUEST_LIMIT,
+              requestLimit - combinedUnits.length,
+            );
+            const page = (await articleDataSource.getArticles(requestBookId, {
+              limit: pageLimit,
+              offset: nextRequestOffset,
+            })) as Record<string, any>;
+            if (!isCurrentRequest()) return;
+
+            firstPage ??= page;
+            lastPage = page;
+            const pageUnits = (page.units || page.articles || []) as ArticleItem[];
+            combinedUnits.push(...pageUnits);
+
+            const responseOffset = Number.isFinite(Number(page.offset))
+              ? Number(page.offset)
+              : nextRequestOffset;
+            const nextOffset = responseOffset + pageUnits.length;
+            const total = resolveArticleCountFromResponse(page);
+            const hasMore = Boolean(
+              page.has_more ?? (total !== null && nextOffset < total),
+            );
+            if (
+              pageUnits.length === 0 ||
+              !hasMore ||
+              nextOffset <= nextRequestOffset
+            ) {
+              break;
+            }
+            nextRequestOffset = nextOffset;
+          }
+
+          data = {
+            ...(firstPage || {}),
+            ...(lastPage || {}),
+            units: combinedUnits,
+            offset: requestOffset,
+            toc: firstPage?.toc ?? lastPage?.toc,
+          } as Awaited<
+            ReturnType<UnifiedArticleListMobileDataSource["getArticles"]>
+          >;
+        }
         const loadedArticles = (data.units ||
           data.articles ||
           []) as ArticleItem[];
@@ -701,23 +761,22 @@ export default function UnifiedArticleListMobile({
         setLoadedArticlesBookId(requestBookId);
         setArticleLoadError(null);
       } catch (error) {
-        if (selectedBookIdRef.current !== requestBookId) return;
+        if (!isCurrentRequest()) return;
         console.error("Failed to load articles:", error);
-        if (!append) {
+        if (!append && showLoading) {
           setArticles([]);
-        }
-        setLoadedArticlesBookId(requestBookId);
-        if (!append) {
+          setLoadedArticlesBookId(requestBookId);
           setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
-        }
-        if (!append) {
           setArticleLoadError(getMobileArticleLoadErrorMessage(error));
         }
       } finally {
-        if (append) {
-          setIsLoadingMoreArticles(false);
-        } else if (showLoading && selectedBookIdRef.current === requestBookId) {
-          setIsLoadingArticles(false);
+        if (isCurrentRequest()) {
+          if (append) {
+            setIsLoadingMoreArticles(false);
+          } else {
+            setIsLoadingMoreArticles(false);
+            setIsLoadingArticles(false);
+          }
         }
       }
     },
@@ -730,6 +789,8 @@ export default function UnifiedArticleListMobile({
       setArticleListToc([]);
       setArticleLoadError(null);
       setArticleListPage({ total: 0, nextOffset: 0, hasMore: false });
+      setIsLoadingArticles(false);
+      setIsLoadingMoreArticles(false);
       return;
     }
 
@@ -738,6 +799,24 @@ export default function UnifiedArticleListMobile({
     void loadArticles();
   }, [isLoadingBooks, loadArticles, selectedBookId]);
 
+  const refreshLoadedArticles = useCallback(() => {
+    const currentPage = articleListPageRef.current;
+    const refreshLimit =
+      metricType === "words"
+        ? Math.max(
+            READING_UNITS_PAGE_SIZE,
+            currentPage.nextOffset,
+            loadedArticleCountRef.current,
+          )
+        : undefined;
+    void loadArticles({
+      append: false,
+      limit: refreshLimit,
+      offset: 0,
+      showLoading: false,
+    });
+  }, [loadArticles, metricType]);
+
   useFocusEffect(
     useCallback(() => {
       if (!selectedBookId || isLoadingBooks) {
@@ -745,25 +824,25 @@ export default function UnifiedArticleListMobile({
         return;
       }
 
+      const unsubscribeProgressChanged =
+        metricType === "words"
+          ? subscribeContentProgressChanged((event) => {
+              if (event.sourceType !== "epub") return;
+              refreshLoadedArticles();
+            })
+          : () => undefined;
+
       if (!hasFocusedOnceRef.current) {
         hasFocusedOnceRef.current = true;
-        return;
+        return unsubscribeProgressChanged;
       }
 
-      const currentPage = articleListPageRef.current;
-      const refreshLimit =
-        metricType === "words"
-          ? Math.max(
-              READING_UNITS_PAGE_SIZE,
-              currentPage.nextOffset,
-              loadedArticleCountRef.current,
-            )
-          : undefined;
-      void loadArticles({ limit: refreshLimit, showLoading: false });
+      refreshLoadedArticles();
+      return unsubscribeProgressChanged;
     }, [
       isLoadingBooks,
-      loadArticles,
       metricType,
+      refreshLoadedArticles,
       selectedBookId,
     ]),
   );
@@ -863,7 +942,7 @@ export default function UnifiedArticleListMobile({
       });
 
       try {
-        await articleDataSource.putProgress({
+        const response = await articleDataSource.putProgress({
           source_type: "epub",
           source_id: sourceId,
           anchor: { kind: anchorKind, index: Math.max(0, total - 1) },
@@ -885,6 +964,12 @@ export default function UnifiedArticleListMobile({
             };
           }),
         );
+        notifyContentProgressChanged({
+          sourceType: "epub",
+          sourceId: response?.source_id || sourceId,
+          status: response?.is_completed ? "finished" : "progress",
+          origin: "mobile",
+        });
       } catch (error) {
         console.error("Failed to mark chapter as read:", error);
       } finally {

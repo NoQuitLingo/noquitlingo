@@ -32,6 +32,16 @@ const flushPromises = async () => {
   }
 };
 
+function createDeferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
 function renderHookHarness(Harness: React.ComponentType) {
   const result = render(React.createElement(Harness));
   return result;
@@ -119,7 +129,13 @@ describe("useReadingTracker", () => {
     });
 
     await act(async () => {
-      vi.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(999);
+      await flushPromises();
+    });
+    expect(contentProgressApi.putProgress).not.toHaveBeenCalled();
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
       await flushPromises();
     });
 
@@ -132,6 +148,166 @@ describe("useReadingTracker", () => {
       source_type: "epub",
       source_id: "epub:book:1",
       anchor: { kind: "sentence", index: 7 },
+    });
+  });
+
+  it("flushes an immediate sentence anchor without advancing the debounce timer", async () => {
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A.", "B.", "C.", "D."],
+      });
+
+      return React.createElement("TestHarness");
+    }
+
+    const view = renderHookHarness(Harness);
+    await act(async () => {
+      await flushPromises();
+    });
+
+    act(() => {
+      trackerApi.onSentenceView(3, { immediate: true });
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+    expect(contentProgressApi.putProgress).toHaveBeenCalledWith({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 3 },
+    });
+
+    await act(async () => {
+      view.unmount();
+      await flushPromises();
+    });
+    expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it("submits immediate progress writes in anchor report order", async () => {
+    const firstPut = createDeferred<{
+      source_type: string;
+      source_id: string;
+      anchor: { kind: "sentence"; index: number };
+      updated_at: string;
+    }>();
+    contentProgressApi.putProgress.mockImplementationOnce(() => firstPut.promise);
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A.", "B.", "C.", "D.", "E.", "F.", "G.", "H."],
+      });
+
+      return React.createElement("TestHarness");
+    }
+
+    renderHookHarness(Harness);
+    await act(async () => {
+      await flushPromises();
+    });
+
+    act(() => {
+      trackerApi.onSentenceView(7, { immediate: true });
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+    expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      trackerApi.onSentenceView(2);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(999);
+      await flushPromises();
+    });
+    expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+      await flushPromises();
+    });
+    expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      firstPut.resolve({
+        source_type: "epub",
+        source_id: "epub:book:1",
+        anchor: { kind: "sentence", index: 7 },
+        updated_at: "2026-01-01T00:00:00Z",
+      });
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(2);
+    expect(contentProgressApi.putProgress).toHaveBeenNthCalledWith(1, {
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 7 },
+    });
+    expect(contentProgressApi.putProgress).toHaveBeenNthCalledWith(2, {
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 2 },
+    });
+  });
+
+  it("continues queued writes after a fire-and-forget operation rejects", async () => {
+    const firstPut = createDeferred<never>();
+    contentProgressApi.putProgress.mockImplementationOnce(() => firstPut.promise);
+    storageAdapter.setItem.mockRejectedValueOnce(new Error("storage unavailable"));
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A.", "B.", "C.", "D."],
+      });
+
+      return React.createElement("TestHarness");
+    }
+
+    renderHookHarness(Harness);
+    await act(async () => {
+      await flushPromises();
+    });
+
+    act(() => {
+      trackerApi.onSentenceView(3, { immediate: true });
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    act(() => {
+      trackerApi.onSentenceView(1);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(1000);
+      await flushPromises();
+    });
+    expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      firstPut.reject(new Error("offline"));
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(2);
+    expect(contentProgressApi.putProgress).toHaveBeenLastCalledWith({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 1 },
     });
   });
 
@@ -217,6 +393,51 @@ describe("useReadingTracker", () => {
       active_seconds_delta: 2,
       anchor: { kind: "page", index: 2 },
     });
+    expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not post the same activity twice when blur and unmount flush concurrently", async () => {
+    const activityPost = createDeferred<{ status: string }>();
+    contentProgressApi.postActivity.mockImplementationOnce(
+      () => activityPost.promise,
+    );
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A."],
+      });
+
+      return React.createElement("TestHarness");
+    }
+
+    renderHookHarness(Harness);
+    await act(async () => {
+      await flushPromises();
+    });
+
+    let firstFlush!: Promise<void>;
+    let secondFlush!: Promise<void>;
+    act(() => {
+      vi.advanceTimersByTime(2500);
+      firstFlush = trackerApi.flushActivity();
+      secondFlush = trackerApi.flushActivity();
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(contentProgressApi.postActivity).toHaveBeenCalledTimes(1);
+    expect(contentProgressApi.postActivity).toHaveBeenCalledWith(
+      expect.objectContaining({ active_seconds_delta: 2 }),
+    );
+
+    await act(async () => {
+      activityPost.resolve({ status: "ok" });
+      await Promise.all([firstFlush, secondFlush]);
+    });
   });
 
   it("does not backfill the idle threshold window when interaction resumes after inactivity", async () => {
@@ -287,6 +508,62 @@ describe("useReadingTracker", () => {
       anchor: { kind: "sentence", index: 3 },
       attempt_count: 1,
     });
+  });
+
+  it("stores a failed write under its captured source after switching sections", async () => {
+    const firstPut = createDeferred<never>();
+    contentProgressApi.putProgress.mockImplementationOnce(() => firstPut.promise);
+    const events: unknown[] = [];
+    const unsubscribe = subscribeContentProgressChanged((event) => {
+      events.push(event);
+    });
+    let trackerApi!: ReturnType<typeof useReadingTracker>;
+
+    function Harness() {
+      trackerApi = useReadingTracker({
+        articleId: "epub:book:1",
+        articleTitle: "Tracked Reading",
+        sentences: ["A."],
+      });
+
+      return React.createElement("TestHarness");
+    }
+
+    try {
+      renderHookHarness(Harness);
+      await act(async () => {
+        await flushPromises();
+      });
+
+      act(() => {
+        trackerApi.onPageView(2, { immediate: true });
+        trackerApi.setContentSource("epub:book:2", "epub");
+      });
+      await act(async () => {
+        await flushPromises();
+      });
+      expect(contentProgressApi.putProgress).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        firstPut.reject(new Error("offline"));
+        await flushPromises();
+      });
+
+      const pendingCall = storageAdapter.setItem.mock.calls.find(([key]) =>
+        key.startsWith("lumoralingo:content-progress-pending:v1"),
+      );
+      expect(pendingCall?.[0]).toContain("epub%3Abook%3A1");
+      expect(pendingCall?.[0]).not.toContain("epub%3Abook%3A2");
+      expect(JSON.parse(pendingCall?.[1] || "{}")).toMatchObject({
+        source_type: "epub",
+        source_id: "epub:book:1",
+        anchor: { kind: "page", index: 2 },
+        attempt_count: 1,
+      });
+      expect(events).toEqual([]);
+    } finally {
+      unsubscribe();
+    }
   });
 
   it("retries scoped pending progress when tracking starts", async () => {

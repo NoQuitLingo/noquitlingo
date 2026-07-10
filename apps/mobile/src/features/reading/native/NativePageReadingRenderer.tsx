@@ -44,6 +44,7 @@ type SectionImageNode = NativeImageNode & {
   sectionSourceId: string;
   sectionTitle: string;
   sectionDenseIndex: number;
+  sectionPageCount: number;
 };
 
 type SectionHeaderNode = NativeArticleHeaderNode & {
@@ -61,6 +62,12 @@ type ViewablePageEntry = {
   item?: NativePageReadingItem;
 };
 
+export interface VisiblePageProgressEvent {
+  pageIndex: number;
+  pageCount: number;
+  sourceId: string;
+}
+
 interface NativePageReadingRendererProps {
   nodes: NativeReadingNode[];
   sections?: NativePageReadingSection[];
@@ -76,11 +83,12 @@ interface NativePageReadingRendererProps {
   onLoadPreviousSection?: () => void | Promise<void>;
   onLoadNextSection?: () => void | Promise<void>;
   onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
-  onVisiblePageChange?: (pageIndex: number, sourceId?: string) => void;
+  onVisiblePageChange?: (event: VisiblePageProgressEvent) => void;
 }
 
 export interface NativePageReadingRendererHandle {
   jumpToPage: (pageIndex: number, options?: { animated?: boolean }) => void;
+  publishCurrentAnchor: () => void;
 }
 
 const EMPTY_PAGE_NODE: EmptyPageNode = { kind: "empty", nodeId: "empty-pages" };
@@ -138,12 +146,14 @@ const getInitialDensePageIndex = (
 const getActiveDensePageIndex = ({
   viewableItems,
   imagePages,
+  pageItemIndexes,
   itemOffsets,
   scrollOffset,
   fallbackPageListOffset,
 }: {
   viewableItems?: ViewablePageEntry[];
-  imagePages: NativeImageNode[];
+  imagePages: SectionImageNode[];
+  pageItemIndexes: number[];
   itemOffsets: Map<number, number>;
   scrollOffset: number;
   fallbackPageListOffset: number;
@@ -159,10 +169,21 @@ const getActiveDensePageIndex = ({
       return;
     }
 
-    const denseIndex = imagePages.findIndex(
-      (page) =>
-        page.nodeId === item.nodeId || page.nodeId.endsWith(`:${item.nodeId}`),
+    const exactDenseIndex = imagePages.findIndex(
+      (page) => page.nodeId === item.nodeId,
     );
+    const denseIndexFromItem =
+      exactDenseIndex < 0 && typeof entry.index === "number"
+        ? pageItemIndexes.indexOf(entry.index)
+        : -1;
+    const denseIndex =
+      exactDenseIndex >= 0
+        ? exactDenseIndex
+        : denseIndexFromItem >= 0
+          ? denseIndexFromItem
+          : imagePages.findIndex((page) =>
+              page.nodeId.endsWith(`:${item.nodeId}`),
+            );
     if (denseIndex < 0) {
       return;
     }
@@ -171,10 +192,13 @@ const getActiveDensePageIndex = ({
       fallbackDenseIndex = denseIndex;
     }
 
+    const resolvedPageItemIndex = pageItemIndexes[denseIndex];
     const itemIndex =
-      typeof entry.index === "number"
-        ? entry.index
-        : fallbackPageListOffset + denseIndex;
+      typeof resolvedPageItemIndex === "number" && resolvedPageItemIndex >= 0
+        ? resolvedPageItemIndex
+        : typeof entry.index === "number"
+          ? entry.index
+          : fallbackPageListOffset + denseIndex;
     const offset = itemOffsets.get(itemIndex);
     if (typeof offset !== "number") {
       return;
@@ -232,9 +256,13 @@ export const NativePageReadingRenderer = forwardRef<
   ref,
 ) {
   const listRef = useRef<any>(null);
-  const lastVisiblePageRef = useRef<number | null>(null);
+  const lastVisiblePageKeyRef = useRef<string | null>(null);
+  const currentPageKeyRef = useRef<string | null>(null);
   const itemOffsetsRef = useRef<Map<number, number>>(new Map());
+  const viewableItemsRef = useRef<ViewablePageEntry[]>([]);
   const scrollOffsetRef = useRef(0);
+  const viewportHeightRef = useRef(0);
+  const contentHeightRef = useRef(0);
   const isDraggingRef = useRef(false);
   const nextSectionTriggeredRef = useRef(false);
   const readingSections = useMemo<NativePageReadingSection[]>(
@@ -257,25 +285,39 @@ export const NativePageReadingRenderer = forwardRef<
   const imagePages = useMemo(
     () =>
       readingSections.flatMap((section) => {
-        let sectionDenseIndex = 0;
-        return section.nodes
-          .filter(
-            (node): node is NativeImageNode =>
-              node.kind === "image" && Boolean(node.imagePath),
-          )
-          .map((node) => ({
-            ...node,
-            nodeId: `${section.sourceId}:${node.nodeId}`,
-            sectionSourceId: section.sourceId,
-            sectionTitle: section.title,
-            sectionDenseIndex: sectionDenseIndex++,
-          }));
+        const sectionImages = section.nodes.filter(
+          (node): node is NativeImageNode =>
+            node.kind === "image" && Boolean(node.imagePath),
+        );
+        return sectionImages.map((node, sectionDenseIndex) => ({
+          ...node,
+          nodeId: `${section.sourceId}:${node.nodeId}`,
+          sectionSourceId: section.sourceId,
+          sectionTitle: section.title,
+          sectionDenseIndex,
+          sectionPageCount: sectionImages.length,
+        }));
       }),
     [readingSections],
   );
-  const [currentDensePageIndex, setCurrentDensePageIndex] = useState(() =>
-    getInitialDensePageIndex(initialPageIndex, imagePages.length),
+  const getInitialSourceDensePageIndex = useCallback(() => {
+    const sourcePages = imagePages
+      .map((page, denseIndex) => ({ page, denseIndex }))
+      .filter(({ page }) => page.sectionSourceId === (sourceId || ""));
+    if (sourcePages.length === 0) {
+      return getInitialDensePageIndex(initialPageIndex, imagePages.length);
+    }
+    const localIndex = getInitialDensePageIndex(
+      initialPageIndex,
+      sourcePages.length,
+    );
+    return sourcePages[localIndex]?.denseIndex ?? sourcePages[0].denseIndex;
+  }, [imagePages, initialPageIndex, sourceId]);
+  const initialSourceDensePageIndex = getInitialSourceDensePageIndex();
+  const [currentDensePageIndex, setCurrentDensePageIndex] = useState(
+    initialSourceDensePageIndex,
   );
+  const currentDensePageIndexRef = useRef(initialSourceDensePageIndex);
   const [nextSectionProgress, setNextSectionProgress] = useState(0);
 
   const data = useMemo<NativePageReadingItem[]>(() => {
@@ -310,21 +352,35 @@ export const NativePageReadingRenderer = forwardRef<
       ...(hasContinuation ? [CONTINUATION_NODE] : []),
     ].filter(Boolean) as NativePageReadingItem[];
   }, [imagePages, nextSection, previousSection, readingSections]);
+  const geometryDataRef = useRef(data);
+  if (geometryDataRef.current !== data) {
+    geometryDataRef.current = data;
+    contentHeightRef.current = 0;
+    itemOffsetsRef.current.clear();
+  }
 
   const pageListOffset = data[0]?.kind === "article-header" ? 1 : 0;
-  const continuationIndex = data.findIndex((item) => item.kind === "continuation");
-  const nextSectionSourceId = nextSection?.sourceId;
-  const initialDensePageIndex = getInitialDensePageIndex(
-    initialPageIndex,
-    imagePages.length,
+  const pageItemIndexes = useMemo(() => {
+    const itemIndexByNodeId = new Map(
+      data.map((item, itemIndex) => [item.nodeId, itemIndex] as const),
+    );
+    return imagePages.map((page) => itemIndexByNodeId.get(page.nodeId) ?? -1);
+  }, [data, imagePages]);
+  const continuationIndex = data.findIndex(
+    (item) => item.kind === "continuation",
   );
+  const nextSectionSourceId = nextSection?.sourceId;
+  const initialDensePageIndex = initialSourceDensePageIndex;
+  const initialDensePageIndexRef = useRef(initialDensePageIndex);
+  initialDensePageIndexRef.current = initialDensePageIndex;
   const initialScrollIndex =
     imagePages.length > 0 &&
     typeof initialPageIndex === "number" &&
     Number.isFinite(initialPageIndex) &&
     initialPageIndex >= 0 &&
-    initialPageIndex < imagePages.length
-      ? pageListOffset + initialDensePageIndex
+    initialPageIndex <
+      (imagePages[initialDensePageIndex]?.sectionPageCount ?? imagePages.length)
+      ? pageItemIndexes[initialDensePageIndex]
       : undefined;
 
   const getItemOffset = useCallback((itemIndex: number) => {
@@ -339,18 +395,49 @@ export const NativePageReadingRenderer = forwardRef<
 
   const getCurrentItemOffsets = useCallback(() => {
     const offsets = new Map<number, number>();
-    data.forEach((_item, index) => {
+    viewableItemsRef.current.forEach((entry) => {
+      if (entry.item?.kind !== "image" || typeof entry.index !== "number") {
+        return;
+      }
+      const index = entry.index;
       const offset = getItemOffset(index);
       if (offset !== null) {
         offsets.set(index, offset);
       }
     });
     return offsets;
-  }, [data, getItemOffset]);
+  }, [getItemOffset]);
 
   useEffect(() => {
-    setCurrentDensePageIndex(initialDensePageIndex);
+    const requestedDensePageIndex = initialDensePageIndexRef.current;
+    currentDensePageIndexRef.current = requestedDensePageIndex;
+    setCurrentDensePageIndex(requestedDensePageIndex);
+    const requestedPage = imagePages[requestedDensePageIndex];
+    currentPageKeyRef.current = requestedPage
+      ? `${requestedPage.sectionSourceId}:${requestedPage.sectionDenseIndex}`
+      : null;
   }, [initialPageIndex, sourceId]);
+
+  useEffect(() => {
+    const retainedPageKey = currentPageKeyRef.current;
+    const retainedDensePageIndex = retainedPageKey
+      ? imagePages.findIndex(
+          (page) =>
+            `${page.sectionSourceId}:${page.sectionDenseIndex}` ===
+            retainedPageKey,
+        )
+      : -1;
+    const nextDensePageIndex =
+      retainedDensePageIndex >= 0
+        ? retainedDensePageIndex
+        : initialDensePageIndexRef.current;
+    currentDensePageIndexRef.current = nextDensePageIndex;
+    setCurrentDensePageIndex(nextDensePageIndex);
+    const nextPage = imagePages[nextDensePageIndex];
+    currentPageKeyRef.current = nextPage
+      ? `${nextPage.sectionSourceId}:${nextPage.sectionDenseIndex}`
+      : null;
+  }, [imagePages]);
 
   useEffect(() => {
     nextSectionTriggeredRef.current = false;
@@ -384,6 +471,7 @@ export const NativePageReadingRenderer = forwardRef<
         sectionSourceId: previousLoadedSection.sourceId,
         sectionTitle: previousLoadedSection.title,
         sectionDenseIndex: 0,
+        sectionPageCount: 1,
       });
     }
     if (nextBoundary && nextLoadedSection) {
@@ -392,6 +480,7 @@ export const NativePageReadingRenderer = forwardRef<
         sectionSourceId: nextLoadedSection.sourceId,
         sectionTitle: nextLoadedSection.title,
         sectionDenseIndex: 0,
+        sectionPageCount: 1,
       });
     }
 
@@ -418,65 +507,164 @@ export const NativePageReadingRenderer = forwardRef<
   ]);
 
   const publishDensePageIndex = useCallback(
-    (densePageIndex: number) => {
+    (densePageIndex: number, options: { forcePublish?: boolean } = {}) => {
       const page = imagePages[densePageIndex];
-      setCurrentDensePageIndex(densePageIndex);
-      if (densePageIndex === lastVisiblePageRef.current) {
-        return;
+      if (!page) {
+        return false;
       }
-      lastVisiblePageRef.current = densePageIndex;
-      onVisiblePageChange?.(
-        page?.sectionDenseIndex ?? densePageIndex,
-        page?.sectionSourceId,
+
+      currentDensePageIndexRef.current = densePageIndex;
+      setCurrentDensePageIndex((previous) =>
+        previous === densePageIndex ? previous : densePageIndex,
       );
+      const pageKey = `${page.sectionSourceId}:${page.sectionDenseIndex}`;
+      currentPageKeyRef.current = pageKey;
+      if (
+        options.forcePublish !== true &&
+        pageKey === lastVisiblePageKeyRef.current
+      ) {
+        return true;
+      }
+
+      lastVisiblePageKeyRef.current = pageKey;
+      onVisiblePageChange?.({
+        pageIndex: page.sectionDenseIndex,
+        pageCount: page.sectionPageCount,
+        sourceId: page.sectionSourceId,
+      });
+      return true;
     },
     [imagePages, onVisiblePageChange],
   );
 
-  const jumpToPage = useCallback(
-    (pageIndex: number, options?: { animated?: boolean }) => {
-      if (
-        !Number.isFinite(pageIndex) ||
-        pageIndex < 0 ||
-        pageIndex >= imagePages.length
-      ) {
-        return;
+  const getCurrentDensePageIndex = useCallback(
+    (options: { allowCurrentFallback?: boolean } = {}) => {
+      if (imagePages.length === 0) {
+        return null;
       }
 
-      const nextPageIndex = clampDensePageIndex(pageIndex, imagePages.length);
-      publishDensePageIndex(nextPageIndex);
-      listRef.current?.scrollToIndex({
-        index: pageListOffset + nextPageIndex,
-        animated: options?.animated ?? true,
-      });
-    },
-    [imagePages.length, pageListOffset, publishDensePageIndex],
-  );
+      const viewportHeight = viewportHeightRef.current;
+      const contentHeight = contentHeightRef.current;
+      const hasStableGeometry = viewportHeight > 0 && contentHeight > 0;
+      const isScrollable = contentHeight > viewportHeight + 1;
+      const isAtTrueBottom =
+        hasStableGeometry &&
+        isScrollable &&
+        scrollOffsetRef.current + viewportHeight >= contentHeight - 2;
+      const isCompleteNoScroll = hasStableGeometry && !isScrollable;
+      if (isAtTrueBottom || isCompleteNoScroll) {
+        return imagePages.length - 1;
+      }
 
-  useImperativeHandle(ref, () => ({ jumpToPage }), [jumpToPage]);
-
-  const handleViewableItemsChanged = useCallback(
-    ({ viewableItems }: { viewableItems?: ViewablePageEntry[] }) => {
-      const densePageIndex = getActiveDensePageIndex({
-        viewableItems,
+      const viewableDensePageIndex = getActiveDensePageIndex({
+        viewableItems: viewableItemsRef.current,
         imagePages,
+        pageItemIndexes,
         itemOffsets: getCurrentItemOffsets(),
         scrollOffset: scrollOffsetRef.current,
         fallbackPageListOffset: pageListOffset,
       });
-      if (densePageIndex === null) {
-        return;
+      if (viewableDensePageIndex !== null) {
+        return viewableDensePageIndex;
       }
-      if (
-        densePageIndex < 0 ||
-        densePageIndex === lastVisiblePageRef.current
-      ) {
+
+      if (options.allowCurrentFallback !== true) {
+        return null;
+      }
+
+      const currentDensePageIndex = currentDensePageIndexRef.current;
+      return currentDensePageIndex >= 0 &&
+        currentDensePageIndex < imagePages.length
+        ? currentDensePageIndex
+        : initialDensePageIndex;
+    },
+    [
+      getCurrentItemOffsets,
+      imagePages,
+      initialDensePageIndex,
+      pageItemIndexes,
+      pageListOffset,
+    ],
+  );
+
+  const publishCurrentPage = useCallback(
+    (options: { forcePublish?: boolean } = {}) => {
+      const densePageIndex = getCurrentDensePageIndex({
+        allowCurrentFallback: options.forcePublish === true,
+      });
+      if (densePageIndex === null) {
+        return false;
+      }
+      return publishDensePageIndex(densePageIndex, options);
+    },
+    [getCurrentDensePageIndex, publishDensePageIndex],
+  );
+
+  const jumpToPage = useCallback(
+    (pageIndex: number, options?: { animated?: boolean }) => {
+      if (!Number.isFinite(pageIndex) || pageIndex < 0) {
         return;
       }
 
-      publishDensePageIndex(densePageIndex);
+      const targetSourceId = sourceId || readingSections[0]?.sourceId || "";
+      const sourcePageIndexes = imagePages
+        .map((page, denseIndex) => ({ page, denseIndex }))
+        .filter(({ page }) => page.sectionSourceId === targetSourceId)
+        .map(({ denseIndex }) => denseIndex);
+      if (
+        sourcePageIndexes.length === 0 ||
+        pageIndex >= sourcePageIndexes.length
+      ) {
+        return;
+      }
+      const sourceLocalPageIndex = clampDensePageIndex(
+        pageIndex,
+        sourcePageIndexes.length,
+      );
+      const nextPageIndex = sourcePageIndexes[sourceLocalPageIndex];
+      const targetItemIndex = pageItemIndexes[nextPageIndex];
+      if (typeof targetItemIndex !== "number" || targetItemIndex < 0) {
+        return;
+      }
+
+      publishDensePageIndex(nextPageIndex);
+      listRef.current?.scrollToIndex({
+        index: targetItemIndex,
+        animated: options?.animated ?? true,
+      });
     },
-    [getCurrentItemOffsets, imagePages, pageListOffset, publishDensePageIndex],
+    [
+      imagePages,
+      pageItemIndexes,
+      publishDensePageIndex,
+      readingSections,
+      sourceId,
+    ],
+  );
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      jumpToPage,
+      publishCurrentAnchor: () => {
+        publishCurrentPage({ forcePublish: true });
+      },
+    }),
+    [jumpToPage, publishCurrentPage],
+  );
+
+  useEffect(() => {
+    if (imagePages.length === 1) {
+      publishDensePageIndex(0);
+    }
+  }, [imagePages, publishDensePageIndex]);
+
+  const handleViewableItemsChanged = useCallback(
+    ({ viewableItems }: { viewableItems?: ViewablePageEntry[] }) => {
+      viewableItemsRef.current = viewableItems || [];
+      publishCurrentPage();
+    },
+    [publishCurrentPage],
   );
 
   const renderItem = useCallback(
@@ -587,10 +775,26 @@ export const NativePageReadingRenderer = forwardRef<
       nativeEvent: {
         contentOffset: { y: number };
         layoutMeasurement?: { height: number };
+        contentSize?: { height: number };
       };
     }) => {
       const offsetY = event.nativeEvent.contentOffset.y;
       scrollOffsetRef.current = offsetY;
+      const measuredViewportHeight = event.nativeEvent.layoutMeasurement?.height;
+      if (
+        typeof measuredViewportHeight === "number" &&
+        Number.isFinite(measuredViewportHeight)
+      ) {
+        viewportHeightRef.current = measuredViewportHeight;
+      }
+      const measuredContentHeight = event.nativeEvent.contentSize?.height;
+      if (
+        typeof measuredContentHeight === "number" &&
+        Number.isFinite(measuredContentHeight)
+      ) {
+        contentHeightRef.current = measuredContentHeight;
+      }
+      publishCurrentPage();
 
       if (
         !nextSectionSourceId ||
@@ -630,6 +834,7 @@ export const NativePageReadingRenderer = forwardRef<
       nextSectionSourceId,
       onLoadNextSection,
       onNavigateToSection,
+      publishCurrentPage,
     ],
   );
 
@@ -664,6 +869,21 @@ export const NativePageReadingRenderer = forwardRef<
           setNextSectionProgress(0);
         }}
         onViewableItemsChanged={handleViewableItemsChanged}
+        onContentSizeChange={(_width: number, height: number) => {
+          if (typeof height === "number" && Number.isFinite(height)) {
+            contentHeightRef.current = height;
+          }
+          publishCurrentPage();
+        }}
+        onLayout={(event: {
+          nativeEvent: { layout?: { height?: number } };
+        }) => {
+          const height = event.nativeEvent.layout?.height;
+          if (typeof height === "number" && Number.isFinite(height)) {
+            viewportHeightRef.current = height;
+          }
+          publishCurrentPage();
+        }}
         contentContainerStyle={styles.contentContainer}
       />
     </View>

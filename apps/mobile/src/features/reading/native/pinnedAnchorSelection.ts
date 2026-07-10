@@ -17,6 +17,12 @@ export interface PinnedAnchorOutput {
   shouldAppendMore: boolean;
 }
 
+export interface PinnedAnchorPublishInput {
+  anchor: number | null;
+  lastAnchor: number | null;
+  forcePublish?: boolean;
+}
+
 const defaultEpsilon = 1;
 
 export function resolvePinnedCurrentSentenceAnchor(
@@ -32,11 +38,14 @@ export function resolvePinnedCurrentSentenceAnchor(
 
   const viewportHeight = Math.max(0, input.viewportHeight);
   const contentHeight = Math.max(0, input.contentHeight);
-  const isScrollable = contentHeight > viewportHeight + epsilon;
+  const hasStableGeometry = viewportHeight > 0 && contentHeight > 0;
+  const isScrollable =
+    hasStableGeometry && contentHeight > viewportHeight + epsilon;
   const isAtTrueBottom =
+    hasStableGeometry &&
     isScrollable &&
     input.offsetY + viewportHeight >= contentHeight - epsilon;
-  const isCompleteNoScroll = !isScrollable;
+  const isCompleteNoScroll = hasStableGeometry && !isScrollable;
 
   if (input.isFinalChunkMounted && (isAtTrueBottom || isCompleteNoScroll)) {
     if (end !== null) {
@@ -53,4 +62,13 @@ export function resolvePinnedCurrentSentenceAnchor(
   }
 
   return { anchor: start ?? end, shouldAppendMore: false };
+}
+
+export function shouldPublishPinnedAnchor(
+  input: PinnedAnchorPublishInput,
+): boolean {
+  return (
+    input.anchor !== null &&
+    (input.forcePublish === true || input.anchor !== input.lastAnchor)
+  );
 }

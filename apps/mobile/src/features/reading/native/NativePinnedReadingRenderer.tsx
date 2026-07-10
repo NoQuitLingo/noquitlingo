@@ -32,7 +32,10 @@ import {
   selectInitialPinnedChunks,
   type PinnedReadingChunk,
 } from "./pinnedReadingChunks";
-import { resolvePinnedCurrentSentenceAnchor } from "./pinnedAnchorSelection";
+import {
+  resolvePinnedCurrentSentenceAnchor,
+  shouldPublishPinnedAnchor,
+} from "./pinnedAnchorSelection";
 
 interface NativePinnedReadingRendererProps {
   nodes: NativeReadingNode[];
@@ -673,65 +676,74 @@ export const NativePinnedReadingRenderer = forwardRef<
 
   const tryPendingJumpRef = useRef<(() => void) | null>(null);
 
-  const reportVisibleRange = useCallback(() => {
-    const range = getVisibleItemRange({
-      itemLayouts: itemLayoutsRef.current,
-      nodes,
-      offsetY: scrollOffsetRef.current,
-      viewportHeight: viewportHeightRef.current,
-    });
-    tryPendingJumpRef.current?.();
-    if (!range) {
-      return;
-    }
-
-    onViewableItemRangeChangeRef.current?.({
-      firstIndex: range.firstIndex,
-      lastIndex: range.lastIndex,
-      direction: scrollDirectionRef.current,
-    });
-    emitBenchmarkEvent({
-      type: "viewable-range",
-      ...range,
-      direction: scrollDirectionRef.current,
-    });
-
-    const totalChunks = plan.chunks.length;
-    const isFinalChunkMounted =
-      totalChunks === 0 ||
-      mountedChunkRangeRef.current.end >= totalChunks - 1;
-    const resolved = resolvePinnedCurrentSentenceAnchor({
-      range: {
-        sentenceStartIndex: range.sentenceStartIndex,
-        sentenceEndIndex: range.sentenceEndIndex,
-      },
-      offsetY: scrollOffsetRef.current,
-      viewportHeight: viewportHeightRef.current,
-      contentHeight: contentHeightRef.current,
-      isFinalChunkMounted,
-    });
-
-    if (resolved.shouldAppendMore) {
-      appendNextChunks(appendBufferChunkCount, "pinned-anchor-fill");
-    }
-
-    if (range.sentenceStartIndex !== null) {
-      onViewableSentenceAnchorChangeRef.current?.(range.sentenceStartIndex);
-    }
-
-    if (resolved.anchor !== null) {
-      if (lastVisibleSentenceRef.current !== resolved.anchor) {
-        lastVisibleSentenceRef.current = resolved.anchor;
-        onVisibleSentenceChangeRef.current?.(resolved.anchor);
-      }
-      emitBenchmarkEvent({
-        type: "active-sentence",
-        sentenceIndex: resolved.anchor,
-        source: "measured",
+  const reportVisibleRange = useCallback(
+    (options: { forcePublish?: boolean } = {}) => {
+      const range = getVisibleItemRange({
+        itemLayouts: itemLayoutsRef.current,
+        nodes,
         offsetY: scrollOffsetRef.current,
+        viewportHeight: viewportHeightRef.current,
       });
-    }
-  }, [appendNextChunks, emitBenchmarkEvent, nodes, plan.chunks.length]);
+      tryPendingJumpRef.current?.();
+      if (!range) {
+        return;
+      }
+
+      onViewableItemRangeChangeRef.current?.({
+        firstIndex: range.firstIndex,
+        lastIndex: range.lastIndex,
+        direction: scrollDirectionRef.current,
+      });
+      emitBenchmarkEvent({
+        type: "viewable-range",
+        ...range,
+        direction: scrollDirectionRef.current,
+      });
+
+      const totalChunks = plan.chunks.length;
+      const isFinalChunkMounted =
+        totalChunks === 0 ||
+        mountedChunkRangeRef.current.end >= totalChunks - 1;
+      const resolved = resolvePinnedCurrentSentenceAnchor({
+        range: {
+          sentenceStartIndex: range.sentenceStartIndex,
+          sentenceEndIndex: range.sentenceEndIndex,
+        },
+        offsetY: scrollOffsetRef.current,
+        viewportHeight: viewportHeightRef.current,
+        contentHeight: contentHeightRef.current,
+        isFinalChunkMounted,
+      });
+
+      if (resolved.shouldAppendMore) {
+        appendNextChunks(appendBufferChunkCount, "pinned-anchor-fill");
+      }
+
+      if (range.sentenceStartIndex !== null) {
+        onViewableSentenceAnchorChangeRef.current?.(range.sentenceStartIndex);
+      }
+
+      if (resolved.anchor !== null) {
+        if (
+          shouldPublishPinnedAnchor({
+            anchor: resolved.anchor,
+            lastAnchor: lastVisibleSentenceRef.current,
+            forcePublish: options.forcePublish,
+          })
+        ) {
+          lastVisibleSentenceRef.current = resolved.anchor;
+          onVisibleSentenceChangeRef.current?.(resolved.anchor);
+        }
+        emitBenchmarkEvent({
+          type: "active-sentence",
+          sentenceIndex: resolved.anchor,
+          source: "measured",
+          offsetY: scrollOffsetRef.current,
+        });
+      }
+    },
+    [appendNextChunks, emitBenchmarkEvent, nodes, plan.chunks.length],
+  );
 
   const compensatePendingPrepend = useCallback(() => {
     const pending = pendingPrependCompensationRef.current;
@@ -837,6 +849,9 @@ export const NativePinnedReadingRenderer = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
+      publishCurrentAnchor: () => {
+        reportVisibleRange({ forcePublish: true });
+      },
       jumpToSentence: (sentenceIndex, options = {}) => {
         const targetChunkIndex = findPinnedChunkForSentence(plan, sentenceIndex);
         const animated = options.animated ?? false;
@@ -888,6 +903,7 @@ export const NativePinnedReadingRenderer = forwardRef<
       emitBenchmarkEvent,
       plan,
       prependChunksThrough,
+      reportVisibleRange,
       sentenceToNodeIndex,
       tryPendingJump,
     ],

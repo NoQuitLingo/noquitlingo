@@ -446,7 +446,11 @@ describe("NativePageReadingRenderer", () => {
       });
     });
 
-    expect(onVisiblePageChange).toHaveBeenCalledWith(1, "epub:book:0");
+    expect(onVisiblePageChange).toHaveBeenCalledWith({
+      pageIndex: 1,
+      pageCount: 2,
+      sourceId: "epub:book:0",
+    });
   });
 
   it("reports the page selected by the viewport top anchor instead of the first viewable row", () => {
@@ -473,7 +477,11 @@ describe("NativePageReadingRenderer", () => {
       });
     });
 
-    expect(onVisiblePageChange).toHaveBeenLastCalledWith(1, "epub:book:0");
+    expect(onVisiblePageChange).toHaveBeenLastCalledWith({
+      pageIndex: 1,
+      pageCount: 2,
+      sourceId: "epub:book:0",
+    });
   });
 
   it("reports the only page when a chapter contains exactly one image", () => {
@@ -504,13 +512,329 @@ describe("NativePageReadingRenderer", () => {
       />,
     );
 
+    expect(onVisiblePageChange).toHaveBeenCalledWith({
+      pageIndex: 0,
+      pageCount: 1,
+      sourceId: "epub:book:0",
+    });
+  });
+
+  it("force publishes the only page again through its imperative handle", () => {
+    const rendererRef = React.createRef<NativePageReadingRendererHandle>();
+    const onVisiblePageChange = vi.fn();
+    const singlePageNodes: NativeReadingNode[] = [
+      {
+        kind: "image",
+        nodeId: "image:only",
+        blockIndex: 0,
+        pageIndex: 0,
+        imagePath: "images/only.png",
+      },
+    ];
+
+    renderTree(
+      <NativePageReadingRenderer
+        ref={rendererRef}
+        nodes={singlePageNodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        onVisiblePageChange={onVisiblePageChange}
+      />,
+    );
+    expect(onVisiblePageChange).toHaveBeenCalledOnce();
+    onVisiblePageChange.mockClear();
+
     act(() => {
-      latestLegendListProps.onViewableItemsChanged?.({
-        viewableItems: [{ index: 1, item: singlePageNodes[1] }],
+      rendererRef.current?.publishCurrentAnchor();
+    });
+
+    expect(onVisiblePageChange).toHaveBeenCalledWith({
+      pageIndex: 0,
+      pageCount: 1,
+      sourceId: "epub:book:0",
+    });
+  });
+
+  it("reports the last rendered page when all pages fit without scrolling", () => {
+    const onVisiblePageChange = vi.fn();
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        onVisiblePageChange={onVisiblePageChange}
+      />,
+    );
+
+    act(() => {
+      latestLegendListProps.onLayout?.({
+        nativeEvent: { layout: { height: 600 } },
+      });
+      latestLegendListProps.onContentSizeChange?.(0, 420);
+    });
+
+    expect(onVisiblePageChange).toHaveBeenLastCalledWith({
+      pageIndex: 1,
+      pageCount: 2,
+      sourceId: "epub:book:0",
+    });
+  });
+
+  it("keeps the current section final page at true bottom when the next section is only a continuation", () => {
+    const onVisiblePageChange = vi.fn();
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        nextSection={{ title: "Next Chapter", sourceId: "epub:book:1" }}
+        onVisiblePageChange={onVisiblePageChange}
+      />,
+    );
+
+    act(() => {
+      latestLegendListProps.onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 700 },
+          contentSize: { height: 1000 },
+          layoutMeasurement: { height: 300 },
+        },
       });
     });
 
-    expect(onVisiblePageChange).toHaveBeenCalledWith(0, "epub:book:0");
+    expect(onVisiblePageChange).toHaveBeenLastCalledWith({
+      pageIndex: 1,
+      pageCount: 2,
+      sourceId: "epub:book:0",
+    });
+  });
+
+  it("reports the next section local page when that section is rendered at true bottom", () => {
+    const onVisiblePageChange = vi.fn();
+    const nextSectionNodes: NativeReadingNode[] = [
+      {
+        kind: "article-header",
+        nodeId: "article-header-next",
+        blockIndex: -1,
+        title: "Next Chapter",
+      },
+      {
+        kind: "image",
+        nodeId: "image:next",
+        blockIndex: 0,
+        pageIndex: 0,
+        imagePath: "images/next.png",
+      },
+    ];
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sections={[
+          {
+            sourceId: "epub:book:0",
+            title: "Current Chapter",
+            nodes: pageNodes,
+          },
+          {
+            sourceId: "epub:book:1",
+            title: "Next Chapter",
+            nodes: nextSectionNodes,
+          },
+        ]}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        onVisiblePageChange={onVisiblePageChange}
+      />,
+    );
+
+    act(() => {
+      latestLegendListProps.onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 1700 },
+          contentSize: { height: 2000 },
+          layoutMeasurement: { height: 300 },
+        },
+      });
+    });
+
+    expect(onVisiblePageChange).toHaveBeenLastCalledWith({
+      pageIndex: 0,
+      pageCount: 1,
+      sourceId: "epub:book:1",
+    });
+  });
+
+  it("does not reuse old bottom geometry after appending a rendered section", () => {
+    const onVisiblePageChange = vi.fn();
+    const nextSectionNodes: NativeReadingNode[] = [
+      {
+        kind: "image",
+        nodeId: "image:next",
+        blockIndex: 0,
+        pageIndex: 0,
+        imagePath: "images/next.png",
+      },
+    ];
+    const tree = renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sections={[
+          {
+            sourceId: "epub:book:0",
+            title: "Current Chapter",
+            nodes: pageNodes,
+          },
+        ]}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        onVisiblePageChange={onVisiblePageChange}
+      />,
+    );
+
+    act(() => {
+      latestLegendListProps.onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 700 },
+          contentSize: { height: 1000 },
+          layoutMeasurement: { height: 300 },
+        },
+      });
+    });
+    const staleCurrentPage = latestLegendListProps.data[2];
+
+    act(() => {
+      tree.rerender(
+        <NativePageReadingRenderer
+          nodes={pageNodes}
+          sections={[
+            {
+              sourceId: "epub:book:0",
+              title: "Current Chapter",
+              nodes: pageNodes,
+            },
+            {
+              sourceId: "epub:book:1",
+              title: "Next Chapter",
+              nodes: nextSectionNodes,
+            },
+          ]}
+          sourceId="epub:book:0"
+          baseUrl="https://api.test"
+          onVisiblePageChange={onVisiblePageChange}
+        />,
+      );
+    });
+    onVisiblePageChange.mockClear();
+
+    act(() => {
+      latestLegendListProps.onViewableItemsChanged?.({
+        viewableItems: [{ index: 2, item: staleCurrentPage }],
+      });
+    });
+    expect(onVisiblePageChange).not.toHaveBeenCalledWith({
+      pageIndex: 0,
+      pageCount: 1,
+      sourceId: "epub:book:1",
+    });
+
+    act(() => {
+      latestLegendListProps.onContentSizeChange?.(0, 2000);
+      latestLegendListProps.onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 1700 },
+          contentSize: { height: 2000 },
+          layoutMeasurement: { height: 300 },
+        },
+      });
+    });
+    expect(onVisiblePageChange).toHaveBeenLastCalledWith({
+      pageIndex: 0,
+      pageCount: 1,
+      sourceId: "epub:book:1",
+    });
+  });
+
+  it("preserves the section-aware current page when prepend leaves stale viewability indexes", () => {
+    const rendererRef = React.createRef<NativePageReadingRendererHandle>();
+    const onVisiblePageChange = vi.fn();
+    const previousSectionNodes: NativeReadingNode[] = [
+      {
+        kind: "image",
+        nodeId: "image:previous-0",
+        blockIndex: 0,
+        pageIndex: 0,
+        imagePath: "images/previous-0.png",
+      },
+      {
+        kind: "image",
+        nodeId: "image:previous-1",
+        blockIndex: 1,
+        pageIndex: 1,
+        imagePath: "images/previous-1.png",
+      },
+    ];
+    const tree = renderTree(
+      <NativePageReadingRenderer
+        ref={rendererRef}
+        nodes={pageNodes}
+        sections={[
+          {
+            sourceId: "epub:book:0",
+            title: "Current Chapter",
+            nodes: pageNodes,
+          },
+        ]}
+        sourceId="epub:book:0"
+        baseUrl="https://api.test"
+        onVisiblePageChange={onVisiblePageChange}
+      />,
+    );
+
+    act(() => {
+      latestLegendListProps.onViewableItemsChanged?.({
+        viewableItems: [{ index: 2, item: latestLegendListProps.data[2] }],
+      });
+    });
+    expect(onVisiblePageChange).toHaveBeenLastCalledWith({
+      pageIndex: 1,
+      pageCount: 2,
+      sourceId: "epub:book:0",
+    });
+
+    act(() => {
+      tree.rerender(
+        <NativePageReadingRenderer
+          ref={rendererRef}
+          nodes={pageNodes}
+          sections={[
+            {
+              sourceId: "epub:book:-1",
+              title: "Previous Chapter",
+              nodes: previousSectionNodes,
+            },
+            {
+              sourceId: "epub:book:0",
+              title: "Current Chapter",
+              nodes: pageNodes,
+            },
+          ]}
+          sourceId="epub:book:0"
+          baseUrl="https://api.test"
+          onVisiblePageChange={onVisiblePageChange}
+        />,
+      );
+    });
+    onVisiblePageChange.mockClear();
+
+    act(() => {
+      rendererRef.current?.publishCurrentAnchor();
+    });
+
+    expect(onVisiblePageChange).toHaveBeenCalledWith({
+      pageIndex: 1,
+      pageCount: 2,
+      sourceId: "epub:book:0",
+    });
   });
 
   it("reports the final page section-local index when the viewport reaches the true bottom of a section", () => {
@@ -563,6 +887,10 @@ describe("NativePageReadingRenderer", () => {
       });
     });
 
-    expect(onVisiblePageChange).toHaveBeenLastCalledWith(2, "epub:book:0");
+    expect(onVisiblePageChange).toHaveBeenLastCalledWith({
+      pageIndex: 2,
+      pageCount: 3,
+      sourceId: "epub:book:0",
+    });
   });
 });

@@ -944,6 +944,72 @@ describe("NativeReadingRenderer", () => {
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
   });
 
+  it("reports the final sentence when sentence layouts arrive before container geometry", () => {
+    const onVisibleSentenceChange = vi.fn();
+    renderTree(
+      <NativeReadingRenderer
+        nodes={[
+          nodes[0],
+          {
+            kind: "paragraph",
+            nodeId: "paragraph:layout-first",
+            blockIndex: 1,
+            sentenceStartIndex: 0,
+            sentenceEndIndex: 2,
+            sentences: ["First.", "Middle.", "Final."],
+          },
+        ]}
+        sentenceToNodeIndex={{ 0: 1, 1: 1, 2: 1 }}
+        getCollocations={() => []}
+        onVisibleSentenceChange={onVisibleSentenceChange}
+      />,
+    );
+
+    act(() => {
+      fireSentenceLayout("sentence-0", { y: 0, height: 40 });
+      fireSentenceLayout("sentence-1", { y: 50, height: 40 });
+      fireSentenceLayout("sentence-2", { y: 100, height: 40 });
+      latestFlatListProps().onContentSizeChange?.(0, 200);
+      latestFlatListProps().onLayout?.({
+        nativeEvent: { layout: { height: 600 } },
+      });
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
+  });
+
+  it("force publishes the current measured anchor through its imperative handle", () => {
+    const rendererRef = React.createRef<NativeReadingRendererHandle>();
+    const onVisibleSentenceChange = vi.fn();
+    renderTree(
+      <NativeReadingRenderer
+        ref={rendererRef}
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+        onVisibleSentenceChange={onVisibleSentenceChange}
+      />,
+    );
+
+    act(() => {
+      latestFlatListProps().onLayout?.({
+        nativeEvent: { layout: { height: 600 } },
+      });
+      latestFlatListProps().onContentSizeChange?.(0, 200);
+      fireSentenceLayout("sentence-0", { y: 0, height: 40 });
+      fireSentenceLayout("sentence-1", { y: 50, height: 40 });
+    });
+    expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(1);
+    onVisibleSentenceChange.mockClear();
+
+    act(() => {
+      rendererRef.current?.publishCurrentAnchor();
+    });
+
+    expect(onVisibleSentenceChange).toHaveBeenCalledOnce();
+    expect(onVisibleSentenceChange).toHaveBeenCalledWith(1);
+  });
+
   it("does not regress the bottom case after the no-scroll fix", () => {
     const onVisibleSentenceChange = vi.fn();
     renderTree(

@@ -28,6 +28,10 @@ export interface UseReadingTrackerProps {
   initialProgressSuppressed?: boolean;
 }
 
+export interface ReadingAnchorReportOptions {
+  immediate?: boolean;
+}
+
 export interface ReadingTrackerState {
   isActive: boolean;
   activeStartTime: number;
@@ -185,6 +189,7 @@ export function useReadingTracker({
   const stateRef = useRef<ReadingTrackerState>(
     createInitialTrackerState(initialProgressSuppressed),
   );
+  const progressWriteChainRef = useRef<Promise<void>>(Promise.resolve());
 
   if (activeArticleIdRef.current !== articleId) {
     activeArticleIdRef.current = articleId;
@@ -246,13 +251,6 @@ export function useReadingTracker({
     }, IDLE_THRESHOLD_MS);
   }, [recordActiveTime]);
 
-  const getPendingProgressKey = useCallback(async () => {
-    return getPendingProgressKeyForSource(
-      sourceTypeRef.current,
-      sourceIdRef.current,
-    );
-  }, []);
-
   const storePendingProgress = useCallback(
     async (request: ContentProgressRequest) => {
       const storage = getPlatformAdapter()?.storage;
@@ -260,7 +258,10 @@ export function useReadingTracker({
         return;
       }
 
-      const pendingKey = await getPendingProgressKey();
+      const pendingKey = await getPendingProgressKeyForSource(
+        request.source_type,
+        request.source_id,
+      );
       let previousAttempts = 0;
       try {
         const previous = JSON.parse(
@@ -278,61 +279,86 @@ export function useReadingTracker({
       };
       await storage.setItem(pendingKey, JSON.stringify(pending));
     },
-    [getPendingProgressKey],
+    [],
   );
 
-  const retryPendingProgress = useCallback(async () => {
+  const enqueueProgressWrite = useCallback(
+    (operation: () => Promise<void>): Promise<void> => {
+      const queued = progressWriteChainRef.current
+        .catch(() => undefined)
+        .then(operation);
+      // Attach a rejection handler synchronously so fire-and-forget callers do
+      // not create unhandled rejections. Return the original operation promise
+      // so explicit callers can still await that operation's settled result.
+      progressWriteChainRef.current = queued.then(
+        () => undefined,
+        () => undefined,
+      );
+      return queued;
+    },
+    [],
+  );
+
+  const retryPendingProgress = useCallback((): Promise<void> => {
     const storage = getPlatformAdapter()?.storage;
-    if (!storage || !sourceIdRef.current) {
-      return;
+    const retrySourceType = sourceTypeRef.current;
+    const retrySourceId = sourceIdRef.current;
+    if (!storage || !retrySourceId) {
+      return Promise.resolve();
     }
 
-    const pendingKey = await getPendingProgressKey();
-    let pending: PendingContentProgress | null = null;
-    try {
-      pending = JSON.parse(
-        (await storage.getItem(pendingKey)) || "null",
-      ) as PendingContentProgress | null;
-    } catch {
-      pending = null;
-    }
-
-    if (
-      !pending ||
-      pending.source_type !== sourceTypeRef.current ||
-      pending.source_id !== sourceIdRef.current ||
-      !normalizeAnchor(pending.anchor)
-    ) {
-      return;
-    }
-
-    const request: ContentProgressRequest = {
-      source_type: pending.source_type,
-      source_id: pending.source_id,
-      anchor: normalizeAnchor(pending.anchor)!,
-    };
-
-    try {
-      const response = await contentProgressApi.putProgress(request);
-      if (response?.source_id && sourceIdRef.current === request.source_id) {
-        sourceIdRef.current = response.source_id;
+    return enqueueProgressWrite(async () => {
+      const pendingKey = await getPendingProgressKeyForSource(
+        retrySourceType,
+        retrySourceId,
+      );
+      let pending: PendingContentProgress | null = null;
+      try {
+        pending = JSON.parse(
+          (await storage.getItem(pendingKey)) || "null",
+        ) as PendingContentProgress | null;
+      } catch {
+        pending = null;
       }
-      notifyContentProgressChanged({
-        sourceType: sourceTypeRef.current as "epub" | "comic",
-        sourceId: response?.source_id || request.source_id,
-        status: response?.is_completed ? "finished" : "progress",
-        origin: "mobile",
-      });
-      await storage.removeItem(pendingKey);
-    } catch (error) {
-      const status = getErrorStatus(error);
-      if (status !== null && status >= 400 && status < 500) {
+
+      const normalizedAnchor = pending ? normalizeAnchor(pending.anchor) : null;
+      if (
+        !pending ||
+        pending.source_type !== retrySourceType ||
+        pending.source_id !== retrySourceId ||
+        !normalizedAnchor
+      ) {
+        return;
+      }
+
+      const request: ContentProgressRequest = {
+        source_type: pending.source_type,
+        source_id: pending.source_id,
+        anchor: normalizedAnchor,
+      };
+
+      try {
+        const response = await contentProgressApi.putProgress(request);
+        if (response?.source_id && sourceIdRef.current === request.source_id) {
+          sourceIdRef.current = response.source_id;
+        }
+        notifyContentProgressChanged({
+          sourceType: request.source_type as "epub" | "comic",
+          sourceId: response?.source_id || request.source_id,
+          status: response?.is_completed ? "finished" : "progress",
+          origin: "mobile",
+        });
         await storage.removeItem(pendingKey);
+      } catch (error) {
+        const status = getErrorStatus(error);
+        if (status !== null && status >= 400 && status < 500) {
+          await storage.removeItem(pendingKey);
+        }
       }
-    }
-  }, [getPendingProgressKey]);
+    });
+  }, [enqueueProgressWrite]);
 
-  const flushProgress = useCallback(async () => {
+  const flushProgress = useCallback((): Promise<void> => {
     const anchor = stateRef.current.currentAnchor;
     if (
       !anchor ||
@@ -340,7 +366,7 @@ export function useReadingTracker({
       stateRef.current.progressSuppressed ||
       !sourceIdRef.current
     ) {
-      return;
+      return Promise.resolve();
     }
 
     if (timerRef.current.progress) {
@@ -354,35 +380,41 @@ export function useReadingTracker({
       anchor,
     };
     stateRef.current.progressDirty = false;
-    const pendingKey = await getPendingProgressKey();
 
-    try {
-      const response = await contentProgressApi.putProgress(request);
-      if (response?.source_id && sourceIdRef.current === request.source_id) {
-        sourceIdRef.current = response.source_id;
-      }
-      notifyContentProgressChanged({
-        sourceType: sourceTypeRef.current as "epub" | "comic",
-        sourceId: response?.source_id || request.source_id,
-        status: response?.is_completed ? "finished" : "progress",
-        origin: "mobile",
-      });
-      const storage = getPlatformAdapter()?.storage;
-      if (storage) {
-        await storage.removeItem(pendingKey);
-      }
-    } catch (error) {
-      const status = getErrorStatus(error);
-      const storage = getPlatformAdapter()?.storage;
-      if (status !== null && status >= 400 && status < 500) {
+    return enqueueProgressWrite(async () => {
+      const pendingKey = await getPendingProgressKeyForSource(
+        request.source_type,
+        request.source_id,
+      );
+
+      try {
+        const response = await contentProgressApi.putProgress(request);
+        if (response?.source_id && sourceIdRef.current === request.source_id) {
+          sourceIdRef.current = response.source_id;
+        }
+        notifyContentProgressChanged({
+          sourceType: request.source_type as "epub" | "comic",
+          sourceId: response?.source_id || request.source_id,
+          status: response?.is_completed ? "finished" : "progress",
+          origin: "mobile",
+        });
+        const storage = getPlatformAdapter()?.storage;
         if (storage) {
           await storage.removeItem(pendingKey);
         }
-        return;
+      } catch (error) {
+        const status = getErrorStatus(error);
+        const storage = getPlatformAdapter()?.storage;
+        if (status !== null && status >= 400 && status < 500) {
+          if (storage) {
+            await storage.removeItem(pendingKey);
+          }
+          return;
+        }
+        await storePendingProgress(request);
       }
-      await storePendingProgress(request);
-    }
-  }, [getPendingProgressKey, storePendingProgress]);
+    });
+  }, [enqueueProgressWrite, storePendingProgress]);
 
   const scheduleProgressFlush = useCallback(() => {
     if (timerRef.current.progress) {
@@ -415,15 +447,18 @@ export function useReadingTracker({
         : {}),
     };
 
+    // Reserve the whole-second delta before awaiting. Focus cleanup and
+    // unmount cleanup can run back-to-back during navigation; draining here
+    // keeps those concurrent flushes from posting the same activity twice.
+    stateRef.current.pendingActivityMs = Math.max(
+      0,
+      stateRef.current.pendingActivityMs - seconds * 1000,
+    );
+
     try {
       await contentProgressApi.postActivity(request);
     } catch (error) {
       console.error("[ReadingTracker] Activity flush failed", error);
-    } finally {
-      stateRef.current.pendingActivityMs = Math.max(
-        0,
-        stateRef.current.pendingActivityMs - seconds * 1000,
-      );
     }
   }, [recordActiveTime]);
 
@@ -433,7 +468,7 @@ export function useReadingTracker({
   }, [recordActiveTime, resetIdleTimer]);
 
   const setAnchor = useCallback(
-    (anchor: ContentAnchor, options: { immediate?: boolean } = {}) => {
+    (anchor: ContentAnchor, options: ReadingAnchorReportOptions = {}) => {
       const normalized = normalizeAnchor(anchor);
       if (!normalized || !sourceIdRef.current) {
         return;
@@ -482,23 +517,23 @@ export function useReadingTracker({
   );
 
   const onSentenceView = useCallback(
-    (index: number | string) => {
+    (index: number | string, options?: ReadingAnchorReportOptions) => {
       const parsed = typeof index === "string" ? Number.parseInt(index, 10) : index;
       if (!Number.isFinite(parsed)) {
         return;
       }
-      setAnchor({ kind: "sentence", index: parsed });
+      setAnchor({ kind: "sentence", index: parsed }, options);
     },
     [setAnchor],
   );
 
   const onPageView = useCallback(
-    (index: number | string) => {
+    (index: number | string, options?: ReadingAnchorReportOptions) => {
       const parsed = typeof index === "string" ? Number.parseInt(index, 10) : index;
       if (!Number.isFinite(parsed)) {
         return;
       }
-      setAnchor({ kind: "page", index: parsed });
+      setAnchor({ kind: "page", index: parsed }, options);
     },
     [setAnchor],
   );

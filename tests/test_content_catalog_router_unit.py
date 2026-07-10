@@ -485,6 +485,72 @@ async def test_indexed_epub_units_with_status_includes_saved_reading_progress(
 
 
 @pytest.mark.asyncio
+async def test_indexed_single_page_epub_unit_is_completed_at_page_zero(
+    db_session, monkeypatch
+):
+    item = await _seed_indexed_epub(
+        db_session,
+        user_id="u_indexed_single_page",
+        include_unit=False,
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-book:0",
+            source_type="epub",
+            unit_index=0,
+            title="Single Page Unit",
+            preview="One page",
+            progress_unit="page",
+            progress_total=1,
+            content_profile="fixed_layout",
+            capabilities_json={"supports_sentence_study": False},
+            detail_json={"filename": "book-1.epub", "page_count": 1},
+            status="active",
+            indexed_generation=1,
+        )
+    )
+    db_session.add(
+        ContentProgress(
+            user_id="u_indexed_single_page",
+            source_type="epub",
+            source_id="epub:stable-book:0",
+            anchor_kind="page",
+            anchor_index=0,
+            updated_at=datetime(2026, 1, 5, 10, 0, 0),
+        )
+    )
+    await db_session.flush()
+
+    class _ProviderBoom:
+        def __init__(self):
+            pass
+
+        list_books = _boom
+        get_articles = _boom
+        resolve_filename = _boom
+
+    _patch_epub_provider(monkeypatch, _ProviderBoom)
+
+    payload = await router.get_content_units_with_status(
+        "epub",
+        "book-1.epub",
+        "u_indexed_single_page",
+        db_session,
+    )
+
+    unit = payload["units"][0]
+    assert unit["progress_unit"] == "page"
+    assert unit["status"] == "completed"
+    assert unit["content_progress"] == {
+        "anchor": {"kind": "page", "index": 0},
+        "current_index": 1,
+        "total": 1,
+        "updated_at": "2026-01-05T10:00:00",
+    }
+
+
+@pytest.mark.asyncio
 async def test_units_query_endpoint_supports_slash_item_ids_with_status(db_session):
     user_id = "u_slash_query"
     item_id = "01_economist/te_2026.02.28/TheEconomist.2026.02.28.epub"

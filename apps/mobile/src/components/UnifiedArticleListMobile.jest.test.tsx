@@ -1,10 +1,19 @@
 import React from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { FlatList } from "react-native";
 import { contentProgressApi, sentenceStudyApi } from "@lumoralingo/api";
+import {
+  notifyContentProgressChanged,
+  subscribeContentProgressChanged,
+  type ContentProgressChangedEvent,
+} from "@lumoralingo/shared";
 
-import UnifiedArticleListMobile from "./UnifiedArticleListMobile";
+import UnifiedArticleListMobile, {
+  type UnifiedArticleListMobileDataSource,
+} from "./UnifiedArticleListMobile";
 
-const focusEffects: Array<() => void> = [];
+const focusEffects: Array<() => void | (() => void)> = [];
+const focusCleanups = new Set<() => void>();
 
 jest.mock("@lumoralingo/api", () => ({
   sentenceStudyApi: {
@@ -35,9 +44,47 @@ const mockSentenceStudyApi = jest.mocked(sentenceStudyApi);
 const mockContentProgressApi = jest.mocked(contentProgressApi);
 
 beforeEach(() => {
+  focusCleanups.forEach((cleanup) => cleanup());
+  focusCleanups.clear();
   focusEffects.length = 0;
   jest.clearAllMocks();
 });
+
+afterEach(() => {
+  focusCleanups.forEach((cleanup) => cleanup());
+  focusCleanups.clear();
+});
+
+const runLatestFocusEffect = () => {
+  const cleanup = focusEffects.at(-1)?.();
+  if (typeof cleanup === "function") {
+    focusCleanups.add(cleanup);
+    return () => {
+      cleanup();
+      focusCleanups.delete(cleanup);
+    };
+  }
+  return () => undefined;
+};
+
+const progressEvent = (
+  sourceType: ContentProgressChangedEvent["sourceType"] = "epub",
+): ContentProgressChangedEvent => ({
+  sourceType,
+  sourceId: `${sourceType}:test:0`,
+  status: "finished",
+  origin: "mobile",
+});
+
+const createDeferred = <T,>() => {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+};
 
 const renderReadingList = (props: Partial<React.ComponentProps<typeof UnifiedArticleListMobile>> = {}) =>
   render(
@@ -71,6 +118,7 @@ describe("UnifiedArticleListMobile header navigation", () => {
 
     renderReadingList({ onBackPress });
 
+    await screen.findByText("Chapter 1");
     fireEvent.press(await screen.findByText("Back"));
 
     expect(onBackPress).toHaveBeenCalledTimes(1);
@@ -80,6 +128,11 @@ describe("UnifiedArticleListMobile header navigation", () => {
 describe("UnifiedArticleListMobile mark read action", () => {
   it("marks a chapter as read from the row action without opening it", async () => {
     const onArticlePress = jest.fn();
+    const progressEvents: ContentProgressChangedEvent[] = [];
+    const unsubscribe = subscribeContentProgressChanged((event) => {
+      progressEvents.push(event);
+    });
+    focusCleanups.add(unsubscribe);
     mockSentenceStudyApi.getBooks.mockResolvedValue({
       items: [{ id: "book-a", title: "Book A", article_count: 1 }],
     });
@@ -96,7 +149,10 @@ describe("UnifiedArticleListMobile mark read action", () => {
         },
       ],
     });
-    mockContentProgressApi.putProgress.mockResolvedValue({} as never);
+    mockContentProgressApi.putProgress.mockResolvedValue({
+      source_id: "epub:book-a:0",
+      is_completed: true,
+    } as never);
 
     renderReadingList({ showMarkRead: true, onArticlePress });
 
@@ -111,6 +167,14 @@ describe("UnifiedArticleListMobile mark read action", () => {
     });
     expect(onArticlePress).not.toHaveBeenCalled();
     expect(await screen.findByText("Read")).toBeTruthy();
+    expect(progressEvents).toContainEqual({
+      sourceType: "epub",
+      sourceId: "epub:book-a:0",
+      status: "finished",
+      origin: "mobile",
+    });
+    unsubscribe();
+    focusCleanups.delete(unsubscribe);
   });
 });
 
@@ -253,15 +317,18 @@ describe("UnifiedArticleListMobile loading transitions", () => {
     const view = renderReadingList();
     await screen.findByText("Chapter A");
 
-    view.rerender(
-      <UnifiedArticleListMobile
-        title="Reading"
-        emptyText="No chapters"
-        metricType="words"
-        initialBookId="book-b"
-        onArticlePress={jest.fn()}
-      />,
-    );
+    await act(async () => {
+      view.rerender(
+        <UnifiedArticleListMobile
+          title="Reading"
+          emptyText="No chapters"
+          metricType="words"
+          initialBookId="book-b"
+          onArticlePress={jest.fn()}
+        />,
+      );
+      await Promise.resolve();
+    });
 
     expect(screen.queryByText("Chapter A")).toBeNull();
   });
@@ -340,19 +407,290 @@ describe("UnifiedArticleListMobile focus refresh", () => {
     const initialLoadCount = mockSentenceStudyApi.getArticles.mock.calls.length;
     expect(initialLoadCount).toBeGreaterThan(0);
 
+    let cleanupFocus = () => undefined;
     act(() => {
-      focusEffects.at(-1)?.();
+      cleanupFocus = runLatestFocusEffect();
     });
     await Promise.resolve();
     expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(initialLoadCount);
 
     act(() => {
-      focusEffects.at(-1)?.();
+      cleanupFocus();
+      cleanupFocus = runLatestFocusEffect();
     });
     await waitFor(() => {
       expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(
         initialLoadCount + 1,
       );
     });
+    cleanupFocus();
+  });
+
+  it("refreshes Reading units for EPUB progress events while focused", async () => {
+    mockSentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "book-a", title: "Book A", article_count: 1 }],
+    });
+    mockSentenceStudyApi.getArticles.mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-a:0",
+          title: "Chapter 1",
+          index: 0,
+          sentence_count: 1,
+          status: "not_started",
+        },
+      ],
+    });
+
+    renderReadingList();
+    await screen.findByText("Chapter 1");
+    const initialLoadCount = mockSentenceStudyApi.getArticles.mock.calls.length;
+
+    let cleanupFocus = () => undefined;
+    act(() => {
+      cleanupFocus = runLatestFocusEffect();
+      notifyContentProgressChanged(progressEvent());
+    });
+
+    await waitFor(() => {
+      expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(
+        initialLoadCount + 1,
+      );
+    });
+    cleanupFocus();
+  });
+
+  it("ignores non-EPUB progress events and stops refreshing after focus cleanup", async () => {
+    mockSentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "book-a", title: "Book A", article_count: 1 }],
+    });
+    mockSentenceStudyApi.getArticles.mockResolvedValue({
+      units: [
+        {
+          source_id: "epub:book-a:0",
+          title: "Chapter 1",
+          index: 0,
+          sentence_count: 1,
+          status: "not_started",
+        },
+      ],
+    });
+
+    renderReadingList();
+    await screen.findByText("Chapter 1");
+    const initialLoadCount = mockSentenceStudyApi.getArticles.mock.calls.length;
+
+    let cleanupFocus = () => undefined;
+    act(() => {
+      cleanupFocus = runLatestFocusEffect();
+      (["podcast", "audiobook", "comic"] as const).forEach((sourceType) => {
+        notifyContentProgressChanged(progressEvent(sourceType));
+      });
+    });
+    await act(async () => undefined);
+    expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(initialLoadCount);
+
+    act(() => {
+      cleanupFocus();
+      notifyContentProgressChanged(progressEvent());
+    });
+    await act(async () => undefined);
+    expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(initialLoadCount);
+  });
+
+  it("keeps the newest event refresh when an older focus refresh resolves later", async () => {
+    const staleFocusResponse = createDeferred<Record<string, unknown>>();
+    const freshEventResponse = createDeferred<Record<string, unknown>>();
+    mockSentenceStudyApi.getBooks.mockResolvedValue({
+      items: [{ id: "book-a", title: "Book A", article_count: 1 }],
+    });
+    mockSentenceStudyApi.getArticles
+      .mockResolvedValueOnce({
+        units: [
+          {
+            source_id: "epub:book-a:0",
+            title: "Chapter 1",
+            index: 0,
+            sentence_count: 1,
+            status: "not_started",
+          },
+        ],
+      })
+      .mockImplementationOnce(() => staleFocusResponse.promise)
+      .mockImplementationOnce(() => freshEventResponse.promise);
+
+    renderReadingList();
+    await screen.findByText("Chapter 1");
+
+    let cleanupFocus = () => undefined;
+    act(() => {
+      cleanupFocus = runLatestFocusEffect();
+    });
+    act(() => {
+      cleanupFocus();
+      cleanupFocus = runLatestFocusEffect();
+    });
+    expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(2);
+
+    act(() => {
+      notifyContentProgressChanged(progressEvent());
+    });
+    expect(mockSentenceStudyApi.getArticles).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      freshEventResponse.resolve({
+        units: [
+          {
+            source_id: "epub:book-a:0",
+            title: "Chapter 1",
+            index: 0,
+            sentence_count: 1,
+            status: "completed",
+          },
+        ],
+      });
+      await freshEventResponse.promise;
+    });
+    expect(await screen.findByText("COMPLETED")).toBeTruthy();
+
+    await act(async () => {
+      staleFocusResponse.resolve({
+        units: [
+          {
+            source_id: "epub:book-a:0",
+            title: "Chapter 1",
+            index: 0,
+            sentence_count: 1,
+            status: "not_started",
+          },
+        ],
+      });
+      await staleFocusResponse.promise;
+    });
+    expect(screen.getByText("COMPLETED")).toBeTruthy();
+    cleanupFocus();
+  });
+
+  it("preserves every loaded Reading page when an event refreshes the list", async () => {
+    const getArticles = jest.fn().mockResolvedValue({
+      units: Array.from({ length: 81 }, (_, index) => ({
+        source_id: `epub:book-a:${index}`,
+        title: `Chapter ${index + 1}`,
+        index,
+        sentence_count: 1,
+        status: "not_started",
+      })),
+      total: 81,
+      offset: 0,
+      has_more: false,
+    });
+    const dataSource: UnifiedArticleListMobileDataSource = {
+      getBooks: jest.fn().mockResolvedValue({
+        items: [{ id: "book-a", title: "Book A", article_count: 81 }],
+      }),
+      getArticles,
+      putProgress: jest.fn(),
+    };
+
+    renderReadingList({ dataSource });
+    await screen.findByText("Chapter 1");
+
+    let cleanupFocus = () => undefined;
+    act(() => {
+      cleanupFocus = runLatestFocusEffect();
+      notifyContentProgressChanged(progressEvent());
+    });
+
+    await waitFor(() => {
+      expect(getArticles).toHaveBeenCalledTimes(2);
+    });
+    expect(getArticles).toHaveBeenNthCalledWith(2, "book-a", {
+      limit: 81,
+      offset: 0,
+    });
+    cleanupFocus();
+  });
+
+  it("refreshes more than 500 loaded units in backend-safe chunks", async () => {
+    const allUnits = Array.from({ length: 501 }, (_, index) => ({
+      source_id: `epub:book-a:${index}`,
+      title: `Chapter ${index + 1}`,
+      index,
+      sentence_count: 1,
+      status: index === 500 ? "completed" : "not_started",
+    }));
+    let seedInitialRange = true;
+    const getArticles = jest.fn(
+      async (
+        _bookId?: string,
+        options?: { limit?: number; offset?: number },
+      ) => {
+        if (seedInitialRange) {
+          seedInitialRange = false;
+          return {
+            units: allUnits,
+            total: allUnits.length,
+            offset: 0,
+            has_more: false,
+          };
+        }
+
+        const offset = options?.offset ?? 0;
+        const limit = options?.limit ?? 80;
+        const units = allUnits.slice(offset, offset + limit);
+        return {
+          units,
+          total: allUnits.length,
+          offset,
+          has_more: offset + units.length < allUnits.length,
+        };
+      },
+    );
+    const dataSource: UnifiedArticleListMobileDataSource = {
+      getBooks: jest.fn().mockResolvedValue({
+        items: [
+          { id: "book-a", title: "Book A", article_count: allUnits.length },
+        ],
+      }),
+      getArticles,
+      putProgress: jest.fn(),
+    };
+
+    renderReadingList({ dataSource });
+    await screen.findByText("Chapter 1");
+
+    let cleanupFocus = () => undefined;
+    act(() => {
+      cleanupFocus = runLatestFocusEffect();
+      notifyContentProgressChanged(progressEvent());
+    });
+
+    await waitFor(() => {
+      expect(getArticles).toHaveBeenCalledTimes(3);
+    });
+    expect(getArticles).toHaveBeenNthCalledWith(2, "book-a", {
+      limit: 500,
+      offset: 0,
+    });
+    expect(getArticles).toHaveBeenNthCalledWith(3, "book-a", {
+      limit: 1,
+      offset: 500,
+    });
+    const articleList = screen
+      .UNSAFE_getAllByType(FlatList as never)
+      .find((list) =>
+        list.props.data?.some(
+          (row: { kind?: string; sourceId?: string }) =>
+            row.kind === "article" && row.sourceId === "epub:book-a:500",
+        ),
+      );
+    expect(articleList).toBeTruthy();
+    expect(
+      articleList?.props.data.find(
+        (row: { kind?: string; sourceId?: string }) =>
+          row.kind === "article" && row.sourceId === "epub:book-a:500",
+      )?.item.status,
+    ).toBe("completed");
+    cleanupFocus();
   });
 });

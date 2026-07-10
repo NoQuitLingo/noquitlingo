@@ -123,7 +123,13 @@ import {
   NativePageReadingRenderer,
   type NativePageReadingSection,
   type NativePageReadingRendererHandle,
+  type VisiblePageProgressEvent,
 } from "../../src/features/reading/native/NativePageReadingRenderer";
+import {
+  flushReadingOnBlur,
+  reportReadingAnchor,
+  settleReadingRestore,
+} from "../../src/features/reading/readingProgressReporting";
 import { getMobileReaderChromeState } from "../../src/features/reading/native/readerMode";
 import { ReadingLookupSheet } from "../../src/features/reading/native/ReadingLookupSheet";
 import { ReadingReviewSheet } from "../../src/features/reading/native/ReadingReviewSheet";
@@ -351,6 +357,8 @@ function ReadingScreen() {
     onWordClick: trackWordClick,
     onInteraction: trackDictionaryInteraction,
     setContentSource: setTrackerContentSource,
+    flushProgress,
+    flushActivity,
   } = tracker;
 
   const autoAddLookupToReview = useSettingsStore(
@@ -1027,8 +1035,9 @@ function ReadingScreen() {
       setIsReaderFocused(true);
       return () => {
         setIsReaderFocused(false);
+        flushReadingOnBlur({ flushProgress, flushActivity });
       };
-    }, []),
+    }, [flushActivity, flushProgress]),
   );
 
   useEffect(() => {
@@ -1715,11 +1724,16 @@ function ReadingScreen() {
   const markRestoreSettled = useCallback(() => {
     restoreSettleCancelRef.current?.();
     restoreSettleCancelRef.current = scheduleReaderRestoreSettled(() => {
-      setTrackerProgressSuppressed(false);
-      setRestorePhase("restored");
+      settleReadingRestore({
+        isPageReader,
+        setProgressSuppressed: setTrackerProgressSuppressed,
+        setRestorePhase: () => setRestorePhase("restored"),
+        proseRenderer: rendererRef.current,
+        pageRenderer: pageRendererRef.current,
+      });
       restoreSettleCancelRef.current = null;
     });
-  }, [setRestorePhase, setTrackerProgressSuppressed]);
+  }, [isPageReader, setRestorePhase, setTrackerProgressSuppressed]);
 
   useEffect(() => {
     const normalizedSourceId = articleSourceId.trim();
@@ -1762,7 +1776,8 @@ function ReadingScreen() {
           normalizedSourceId &&
           resumedSourceRef.current !== appliedRestoreKey,
       );
-      if (suppressForRestore || pendingInitialRestore) {
+      const progressSuppressed = suppressForRestore || pendingInitialRestore;
+      if (progressSuppressed) {
         return;
       }
 
@@ -1770,12 +1785,16 @@ function ReadingScreen() {
       setVisibleSentenceIndex((previous) =>
         previous === sentenceIndex ? previous : sentenceIndex,
       );
-      if (isContentReviewMode) {
-        return;
-      }
-      trackSentenceView(sentenceIndex);
+      reportReadingAnchor({
+        index: sentenceIndex,
+        total: allSentences.length,
+        suppressed: progressSuppressed,
+        isContentReviewMode,
+        report: trackSentenceView,
+      });
     },
     [
+      allSentences.length,
       articleSourceId,
       isContentReviewMode,
       isPageReader,
@@ -1786,17 +1805,23 @@ function ReadingScreen() {
   );
 
   const handleVisiblePageChange = useCallback(
-    (pageIndex: number, sourceId?: string) => {
-      if (shouldSuppressAnchorReportForRestore(restorePhaseRef.current)) {
+    (event: VisiblePageProgressEvent) => {
+      const progressSuppressed = shouldSuppressAnchorReportForRestore(
+        restorePhaseRef.current,
+      );
+      if (progressSuppressed) {
         return;
       }
-      if (sourceId) {
-        setTrackerContentSource(sourceId, "epub");
+      if (event.sourceId) {
+        setTrackerContentSource(event.sourceId, "epub");
       }
-      if (isContentReviewMode) {
-        return;
-      }
-      trackPageView(pageIndex);
+      reportReadingAnchor({
+        index: event.pageIndex,
+        total: event.pageCount,
+        suppressed: progressSuppressed,
+        isContentReviewMode,
+        report: trackPageView,
+      });
     },
     [isContentReviewMode, setTrackerContentSource, trackPageView],
   );

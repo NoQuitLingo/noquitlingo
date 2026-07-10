@@ -96,6 +96,7 @@ export interface NativeReadingRendererHandle {
     sentenceIndex: number,
     options?: SentenceJumpOptions,
   ) => void;
+  publishCurrentAnchor: () => void;
 }
 
 type PendingJump = {
@@ -287,6 +288,10 @@ export const NativeReadingRenderer = forwardRef<
   const pendingJumpSettleTimerRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
+  const anchorReportFrameRef = useRef<number | null>(null);
+  const anchorReportTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const isScrollActiveRef = useRef(false);
   const isDraggingRef = useRef(false);
   const isMomentumRef = useRef(false);
@@ -463,6 +468,16 @@ export const NativeReadingRenderer = forwardRef<
       if (pendingJumpSettleTimerRef.current !== null) {
         clearTimeout(pendingJumpSettleTimerRef.current);
         pendingJumpSettleTimerRef.current = null;
+      }
+      if (anchorReportFrameRef.current !== null) {
+        if (typeof cancelAnimationFrame === "function") {
+          cancelAnimationFrame(anchorReportFrameRef.current);
+        }
+        anchorReportFrameRef.current = null;
+      }
+      if (anchorReportTimerRef.current !== null) {
+        clearTimeout(anchorReportTimerRef.current);
+        anchorReportTimerRef.current = null;
       }
       hasLightweightParagraphsRef.current = false;
       lightweightRowIndicesRef.current = new Set();
@@ -814,6 +829,28 @@ export const NativeReadingRenderer = forwardRef<
     return activeSentenceIndex !== null;
   }, [getCurrentItemOffsets, onVisibleSentenceChange]);
 
+  const schedulePostLayoutAnchorReport = useCallback(() => {
+    if (
+      anchorReportFrameRef.current !== null ||
+      anchorReportTimerRef.current !== null
+    ) {
+      return;
+    }
+
+    const run = () => {
+      anchorReportFrameRef.current = null;
+      anchorReportTimerRef.current = null;
+      reportActiveSentence();
+    };
+
+    if (typeof requestAnimationFrame === "function") {
+      anchorReportFrameRef.current = requestAnimationFrame(run);
+      return;
+    }
+
+    anchorReportTimerRef.current = setTimeout(run, 0);
+  }, [reportActiveSentence]);
+
   const getSentenceAbsoluteOffset = useCallback(
     (
       sentenceIndex: number,
@@ -857,6 +894,7 @@ export const NativeReadingRenderer = forwardRef<
     visibleItemIndicesRef.current = new Set();
     retainedItemRangeRef.current = null;
     lastViewableSentenceAnchorRef.current = null;
+    lastVisibleSentenceRef.current = null;
     pendingJumpRef.current = null;
     if (pendingJumpSettleTimerRef.current !== null) {
       clearTimeout(pendingJumpSettleTimerRef.current);
@@ -1179,14 +1217,6 @@ export const NativeReadingRenderer = forwardRef<
     ],
   );
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      jumpToSentence,
-    }),
-    [jumpToSentence],
-  );
-
   const handleSentenceLayout = useCallback(
     (sentenceIndex: number, localY: number, height?: number) => {
       registerSentenceLayout(registryRef.current, sentenceIndex, localY, height);
@@ -1198,36 +1228,61 @@ export const NativeReadingRenderer = forwardRef<
       }
 
       reportActiveSentence();
+      schedulePostLayoutAnchorReport();
 
       const pendingJump = pendingJumpRef.current;
       if (pendingJump?.sentenceIndex === sentenceIndex) {
         adjustPendingJump();
       }
     },
-    [adjustPendingJump, getItemOffset, reportActiveSentence],
+    [
+      adjustPendingJump,
+      getItemOffset,
+      reportActiveSentence,
+      schedulePostLayoutAnchorReport,
+    ],
   );
 
-  const publishFallbackVisibleParagraph = useCallback(() => {
-    const sentenceIndex = getViewableParagraphAnchor(
-      visibleItemIndicesRef.current,
-    );
-    if (
-      sentenceIndex !== null &&
-      lastVisibleSentenceRef.current !== sentenceIndex
-    ) {
-      lastVisibleSentenceRef.current = sentenceIndex;
-      emitBenchmarkEvent({
-        type: "active-sentence",
-        sentenceIndex,
-        source: "viewable-fallback",
-        offsetY: scrollOffsetRef.current,
-      });
-      onVisibleSentenceChange?.(sentenceIndex);
-      return true;
-    }
+  const publishFallbackVisibleParagraph = useCallback(
+    (forcePublish = false) => {
+      const sentenceIndex = getViewableParagraphAnchor(
+        visibleItemIndicesRef.current,
+      );
+      if (
+        sentenceIndex !== null &&
+        (forcePublish || lastVisibleSentenceRef.current !== sentenceIndex)
+      ) {
+        lastVisibleSentenceRef.current = sentenceIndex;
+        emitBenchmarkEvent({
+          type: "active-sentence",
+          sentenceIndex,
+          source: "viewable-fallback",
+          offsetY: scrollOffsetRef.current,
+        });
+        onVisibleSentenceChange?.(sentenceIndex);
+        return true;
+      }
 
-    return sentenceIndex !== null;
-  }, [getViewableParagraphAnchor, onVisibleSentenceChange]);
+      return sentenceIndex !== null;
+    },
+    [getViewableParagraphAnchor, onVisibleSentenceChange],
+  );
+
+  const publishCurrentAnchor = useCallback(() => {
+    if (reportActiveSentence(true)) {
+      return;
+    }
+    publishFallbackVisibleParagraph(true);
+  }, [publishFallbackVisibleParagraph, reportActiveSentence]);
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      jumpToSentence,
+      publishCurrentAnchor,
+    }),
+    [jumpToSentence, publishCurrentAnchor],
+  );
 
   const reportActiveSentenceDuringScroll = useCallback(
     (force = false) => {
@@ -1301,9 +1356,15 @@ export const NativeReadingRenderer = forwardRef<
         if (!reportActiveSentence()) {
           publishFallbackVisibleParagraph();
         }
+        schedulePostLayoutAnchorReport();
       }
     },
-    [nodes, publishFallbackVisibleParagraph, reportActiveSentence],
+    [
+      nodes,
+      publishFallbackVisibleParagraph,
+      reportActiveSentence,
+      schedulePostLayoutAnchorReport,
+    ],
   );
 
   const handleViewableItemsChanged = useCallback(
@@ -1688,6 +1749,8 @@ export const NativeReadingRenderer = forwardRef<
         }
 
         adjustPendingJump();
+        reportActiveSentence();
+        schedulePostLayoutAnchorReport();
       }}
       onLayout={(event: {
         nativeEvent: { layout?: { height?: number } };
@@ -1698,6 +1761,8 @@ export const NativeReadingRenderer = forwardRef<
         }
 
         adjustPendingJump();
+        reportActiveSentence();
+        schedulePostLayoutAnchorReport();
       }}
       onScrollToIndexFailed={(info: {
         averageItemLength?: number;
