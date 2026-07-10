@@ -219,15 +219,16 @@ export const PageRendererStates = {
           nextSection={{ title: "Next chapter", sourceId: "next" }}
           onImagePress={noop}
           onNavigateToSection={noop}
-          onLoadPreviousSection={noop}
-          onLoadNextSection={noop}
         />
       </SurfaceCard>
       <SurfaceCard variant="subtle" className="h-56 overflow-hidden p-0">
         <Text className="px-4 pt-4 text-text-primary text-base font-bold">
           Empty image pages
         </Text>
-        <NativePageReadingRenderer nodes={[]} sourceId="storybook:empty-pages" />
+        <NativePageReadingRenderer
+          nodes={[]}
+          sourceId="storybook:empty-pages"
+        />
       </SurfaceCard>
     </View>
   ),

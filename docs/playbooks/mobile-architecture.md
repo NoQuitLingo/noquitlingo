@@ -42,6 +42,10 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Prose `FlatList` batch settings are intentionally tiny (`initialNumToRender=1`, `maxToRenderPerBatch=1`, `updateCellsBatchingPeriod=100`, `windowSize=5`) because tokenized paragraph mount cost, not `onScroll`, is the observed jank source on real devices. Raise these only after real-device verification shows no load-boundary jank regression.
 - Rendering no longer has a persistent clickability window. Hydrated paragraph rows subscribe to their own sentence decoration snapshot; `NativeSentence` resolves the latest collocation target at press time and falls back to the base word when decoration has not arrived. Temporary lightweight rows are only a scroll-time mount-cost guard and must hydrate after idle.
 - Collocation notification policy may still be region-aware for visual refresh cost, but lookup must never depend on decoration notification timing. Keep `FlatList extraData` limited to settings and structural row state; collocation data updates should refresh through paragraph-level subscriptions.
+- Image-page and prose continuation are navigation boundaries, not infinite-scroll data boundaries. Do not fetch or append an adjacent article into the current renderer; the bottom continuation must call the same source-id route replacement used by the TOC so progress, lookup indexes, and renderer memory remain scoped to one article.
+- Detect the deliberate extra upward pull with a simultaneous pan gesture because Android emits no further scroll offset at the true bottom. Animate pull progress and release readiness, support articles that do not fill the viewport, and keep a labeled press action as the accessibility and retry fallback.
+- Image-page prefetch may warm adjacent images inside the current article only. Do not prefetch an adjacent article payload merely for bottom continuation.
+- The pinned prose renderer should expose its continuation footer only when the current article's actual final chunk is mounted; navigating onward must not mutate or extend its chunk plan.
 
 ## Native Reading Chrome and Lookup Sheet
 

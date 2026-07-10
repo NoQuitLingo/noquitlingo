@@ -9,6 +9,7 @@ import React, {
   useState,
 } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { GestureDetector } from "react-native-gesture-handler";
 import type { Collocation, CollocationStore } from "@lumoralingo/shared";
 import {
   markMobilePerformance,
@@ -18,6 +19,11 @@ import { colorTokens, rgbaToken, surfaceStyles } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
+import {
+  ReadingContinuationFooter,
+  useReadingContinuation,
+  type ReadingContinuationLink,
+} from "./ReadingContinuation";
 import type {
   NativeReadingBenchmarkEvent,
   NativeReadingNode,
@@ -78,6 +84,8 @@ interface NativePinnedReadingRendererProps {
   initialChunkCount?: number;
   initialSentenceIndex?: number | null;
   initialAfterChunkCount?: number;
+  nextSection?: ReadingContinuationLink | null;
+  onNavigateToSection?: (sourceId: string) => void | Promise<void>;
 }
 
 type ItemLayout = {
@@ -277,6 +285,8 @@ export const NativePinnedReadingRenderer = forwardRef<
     initialChunkCount = defaultInitialPinnedChunkCount,
     initialSentenceIndex,
     initialAfterChunkCount = defaultInitialAfterPinnedChunkCount,
+    nextSection,
+    onNavigateToSection,
   },
   ref,
 ) {
@@ -307,6 +317,14 @@ export const NativePinnedReadingRenderer = forwardRef<
   const [mountedChunkRange, setMountedChunkRange] =
     useState<MountedChunkRange>(initialChunkRange);
   const mountedChunkRangeRef = useRef<MountedChunkRange>(initialChunkRange);
+  const isFinalChunkMounted =
+    plan.chunks.length === 0 || mountedChunkRange.end >= plan.chunks.length - 1;
+  const visibleNextSection = isFinalChunkMounted ? nextSection : null;
+  const continuation = useReadingContinuation({
+    contentKey: `${nodes.length}:${nodes.at(-1)?.nodeId || "empty"}`,
+    nextSection: visibleNextSection,
+    onNavigateToSection,
+  });
   const scrollRef = useRef<ScrollView | null>(null);
   const chunkLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
   const itemLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
@@ -380,20 +398,23 @@ export const NativePinnedReadingRenderer = forwardRef<
     onViewableItemRangeChangeRef.current = onViewableItemRangeChange;
   }, [onViewableItemRangeChange]);
 
-  const emitBenchmarkEvent = useCallback((event: NativeReadingBenchmarkEvent) => {
-    if (event.type === "tap" && event.phase === "press-in") {
-      markMobilePerformance("reading:lookup:start");
-    }
-    if (event.type === "lookup-handler-end") {
-      markMobilePerformance("reading:lookup:end");
-      measureMobilePerformance(
-        "reading:lookup:latency",
-        "reading:lookup:start",
-        "reading:lookup:end",
-      );
-    }
-    onBenchmarkEventRef.current?.(event);
-  }, []);
+  const emitBenchmarkEvent = useCallback(
+    (event: NativeReadingBenchmarkEvent) => {
+      if (event.type === "tap" && event.phase === "press-in") {
+        markMobilePerformance("reading:lookup:start");
+      }
+      if (event.type === "lookup-handler-end") {
+        markMobilePerformance("reading:lookup:end");
+        measureMobilePerformance(
+          "reading:lookup:latency",
+          "reading:lookup:start",
+          "reading:lookup:end",
+        );
+      }
+      onBenchmarkEventRef.current?.(event);
+    },
+    [],
+  );
 
   useEffect(() => {
     mountedChunkRangeRef.current = mountedChunkRange;
@@ -543,7 +564,10 @@ export const NativePinnedReadingRenderer = forwardRef<
         return;
       }
       const current = mountedChunkRangeRef.current;
-      const requestedEnd = Math.min(plan.chunks.length - 1, Math.max(0, chunkIndex));
+      const requestedEnd = Math.min(
+        plan.chunks.length - 1,
+        Math.max(0, chunkIndex),
+      );
       const nextRange = {
         start: Math.max(0, Math.min(current.start, requestedEnd)),
         end: Math.max(current.end, requestedEnd),
@@ -571,7 +595,10 @@ export const NativePinnedReadingRenderer = forwardRef<
         return;
       }
       const current = mountedChunkRangeRef.current;
-      const requestedStart = Math.max(0, Math.min(chunkIndex, plan.chunks.length - 1));
+      const requestedStart = Math.max(
+        0,
+        Math.min(chunkIndex, plan.chunks.length - 1),
+      );
       const nextRange = {
         start: Math.min(current.start, requestedStart),
         end: Math.max(current.end, requestedStart),
@@ -580,11 +607,20 @@ export const NativePinnedReadingRenderer = forwardRef<
         return;
       }
 
-      if (options.preserveVisiblePosition !== false && nextRange.start < current.start) {
+      if (
+        options.preserveVisiblePosition !== false &&
+        nextRange.start < current.start
+      ) {
         const pending = pendingPrependCompensationRef.current;
         pendingPrependCompensationRef.current = {
-          startIndex: Math.min(pending?.startIndex ?? nextRange.start, nextRange.start),
-          endIndex: Math.max(pending?.endIndex ?? current.start - 1, current.start - 1),
+          startIndex: Math.min(
+            pending?.startIndex ?? nextRange.start,
+            nextRange.start,
+          ),
+          endIndex: Math.max(
+            pending?.endIndex ?? current.start - 1,
+            current.start - 1,
+          ),
           previousOffsetY: pending?.previousOffsetY ?? scrollOffsetRef.current,
         };
       }
@@ -752,7 +788,11 @@ export const NativePinnedReadingRenderer = forwardRef<
     }
 
     let prependedHeight = 0;
-    for (let index = pending.startIndex; index <= pending.endIndex; index += 1) {
+    for (
+      let index = pending.startIndex;
+      index <= pending.endIndex;
+      index += 1
+    ) {
       const layout = chunkLayoutsRef.current.get(index);
       if (!layout) {
         return;
@@ -788,16 +828,22 @@ export const NativePinnedReadingRenderer = forwardRef<
       return;
     }
 
-    const sentenceLayout = sentenceLayoutsRef.current.get(pendingJump.sentenceIndex);
+    const sentenceLayout = sentenceLayoutsRef.current.get(
+      pendingJump.sentenceIndex,
+    );
     if (!sentenceLayout) {
       const itemIndex = sentenceToNodeIndex[pendingJump.sentenceIndex];
       const itemLayout =
-        typeof itemIndex === "number" ? itemLayoutsRef.current.get(itemIndex) : null;
+        typeof itemIndex === "number"
+          ? itemLayoutsRef.current.get(itemIndex)
+          : null;
       if (itemLayout && !pendingJump.coarseScrolled) {
         const targetY = Math.max(
           0,
           pendingJump.align === "center"
-            ? itemLayout.y - viewportHeightRef.current / 2 + itemLayout.height / 2
+            ? itemLayout.y -
+                viewportHeightRef.current / 2 +
+                itemLayout.height / 2
             : itemLayout.y,
         );
         pendingJumpRef.current = {
@@ -805,7 +851,10 @@ export const NativePinnedReadingRenderer = forwardRef<
           coarseScrolled: true,
           expiresAt: getNow() + 5000,
         };
-        scrollRef.current?.scrollTo({ y: targetY, animated: pendingJump.animated });
+        scrollRef.current?.scrollTo({
+          y: targetY,
+          animated: pendingJump.animated,
+        });
         scrollOffsetRef.current = targetY;
         emitBenchmarkEvent({
           type: "jump",
@@ -823,7 +872,9 @@ export const NativePinnedReadingRenderer = forwardRef<
     const targetY = Math.max(
       0,
       pendingJump.align === "center"
-        ? sentenceLayout.y - viewportHeightRef.current / 2 + sentenceLayout.height / 2
+        ? sentenceLayout.y -
+            viewportHeightRef.current / 2 +
+            sentenceLayout.height / 2
         : sentenceLayout.y,
     );
     pendingJumpRef.current = null;
@@ -853,7 +904,10 @@ export const NativePinnedReadingRenderer = forwardRef<
         reportVisibleRange({ forcePublish: true });
       },
       jumpToSentence: (sentenceIndex, options = {}) => {
-        const targetChunkIndex = findPinnedChunkForSentence(plan, sentenceIndex);
+        const targetChunkIndex = findPinnedChunkForSentence(
+          plan,
+          sentenceIndex,
+        );
         const animated = options.animated ?? false;
         const align = options.align ?? "start";
         emitBenchmarkEvent({
@@ -962,7 +1016,8 @@ export const NativePinnedReadingRenderer = forwardRef<
       const ownedSentenceIndices =
         itemIndexToSentenceIndicesRef.current.get(itemIndex);
       ownedSentenceIndices?.forEach((sentenceIndex) => {
-        const sentenceLayout = sentenceLocalLayoutsRef.current.get(sentenceIndex);
+        const sentenceLayout =
+          sentenceLocalLayoutsRef.current.get(sentenceIndex);
         if (!sentenceLayout) {
           return;
         }
@@ -971,7 +1026,8 @@ export const NativePinnedReadingRenderer = forwardRef<
           height: sentenceLayout.height,
         });
       });
-      const { sentenceStartIndex, sentenceEndIndex } = getNodeSentenceRange(node);
+      const { sentenceStartIndex, sentenceEndIndex } =
+        getNodeSentenceRange(node);
       emitBenchmarkEvent({
         type: "cell-layout",
         itemIndex,
@@ -1066,7 +1122,9 @@ export const NativePinnedReadingRenderer = forwardRef<
         });
       }
       const itemLayout =
-        typeof itemIndex === "number" ? itemLayoutsRef.current.get(itemIndex) : null;
+        typeof itemIndex === "number"
+          ? itemLayoutsRef.current.get(itemIndex)
+          : null;
       sentenceLayoutsRef.current.set(sentenceIndex, {
         y: (itemLayout?.y ?? 0) + localY,
         height,
@@ -1082,7 +1140,9 @@ export const NativePinnedReadingRenderer = forwardRef<
         <View style={styles.header}>
           <Text style={styles.eyebrow}>Reading Mode</Text>
           <Text style={styles.title}>{node.title}</Text>
-          {node.metaLine ? <Text style={styles.meta}>{node.metaLine}</Text> : null}
+          {node.metaLine ? (
+            <Text style={styles.meta}>{node.metaLine}</Text>
+          ) : null}
         </View>
       );
     }
@@ -1130,7 +1190,11 @@ export const NativePinnedReadingRenderer = forwardRef<
 
     return (
       <View style={styles.heading}>
-        <Text style={node.kind === "subtitle" ? styles.subtitleText : styles.headingText}>
+        <Text
+          style={
+            node.kind === "subtitle" ? styles.subtitleText : styles.headingText
+          }
+        >
           {node.text}
         </Text>
       </View>
@@ -1138,135 +1202,162 @@ export const NativePinnedReadingRenderer = forwardRef<
   };
 
   return (
-    <ScrollView
-      ref={scrollRef}
-      testID="pinned-reading-renderer"
-      style={styles.scrollView}
-      contentContainerStyle={styles.contentContainer}
-      scrollEventThrottle={16}
-      keyboardShouldPersistTaps="always"
-      onScrollBeginDrag={() => {
-        isDraggingRef.current = true;
-        lastDragStartAtRef.current = getNow();
-        setScrollActivity(true);
-        if (scrollOffsetRef.current <= prependThresholdMinPx) {
-          prependPreviousChunks(appendBufferChunkCount, "pinned-prepend-drag");
-        }
-      }}
-      onScrollEndDrag={() => {
-        isDraggingRef.current = false;
-        lastScrollEndAtRef.current = getNow();
-        scheduleScrollIdle();
-      }}
-      onMomentumScrollBegin={() => {
-        isMomentumRef.current = true;
-        setScrollActivity(true);
-      }}
-      onMomentumScrollEnd={() => {
-        isMomentumRef.current = false;
-        lastMomentumEndAtRef.current = getNow();
-        setScrollActivity(false);
-      }}
-      onContentSizeChange={(_width, height) => {
-        contentHeightRef.current = height;
-        tryPendingJump();
-        reportVisibleRange();
-      }}
-      onLayout={(event) => {
-        viewportHeightRef.current = event.nativeEvent.layout.height;
-        reportVisibleRange();
-        tryPendingJump();
-      }}
-      onScroll={(event) => {
-        const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
-        const nextOffsetY = contentOffset.y;
-        const previousOffsetY = scrollOffsetRef.current;
-        scrollDirectionRef.current =
-          nextOffsetY > previousOffsetY + 2
-            ? "down"
-            : nextOffsetY < previousOffsetY - 2
-              ? "up"
-              : scrollDirectionRef.current;
-        scrollOffsetRef.current = nextOffsetY;
-        lastScrollEventAtRef.current = getNow();
-        viewportHeightRef.current = layoutMeasurement.height;
-        contentHeightRef.current = contentSize.height;
-        setScrollActivity(true);
-        scheduleScrollIdle();
-        reportVisibleRange();
-
-        if (
-          nextOffsetY + layoutMeasurement.height >=
-          contentSize.height -
-            Math.max(
-              appendThresholdMinPx,
-              layoutMeasurement.height * appendThresholdViewportMultiplier,
-            )
-        ) {
-          appendNextChunks(appendBufferChunkCount);
-        }
-
-        if (
-          scrollDirectionRef.current === "up" &&
-          nextOffsetY <=
-            Math.max(
-              prependThresholdMinPx,
-              layoutMeasurement.height * prependThresholdViewportMultiplier,
-            )
-        ) {
-          prependPreviousChunks(appendBufferChunkCount);
-        }
-
-        const now = getNow();
-        if (now - lastBenchmarkScrollReportAtRef.current >= benchmarkScrollReportIntervalMs) {
-          lastBenchmarkScrollReportAtRef.current = now;
-          emitBenchmarkEvent({
-            type: "scroll",
-            offsetY: nextOffsetY,
-            direction: scrollDirectionRef.current,
-            viewportHeight: layoutMeasurement.height,
-            contentHeight: contentSize.height,
-            activeSentenceIndex: lastVisibleSentenceRef.current,
-            eventTimeMs: now,
-          });
-        }
-      }}
-    >
-      {debugLabel ? (
-        <View style={styles.summaryPill}>
-          <Text style={styles.summaryText}>
-            {debugLabel} · {mountedChunks.length}/{plan.chunks.length} chunks
-          </Text>
-        </View>
-      ) : null}
-      {mountedChunks.map((chunk) => (
-        <View
-          key={chunk.chunkIndex}
-          testID={`pinned-chunk-${chunk.chunkIndex}`}
-          onLayout={(event) => handleChunkLayout(chunk, event)}
-        >
-          {showChunkMarkers ? (
-            <Text style={styles.chunkMarker}>
-              chunk {chunk.chunkIndex + 1}/{plan.chunks.length} · sentences {getChunkDisplayRange(chunk)}
-            </Text>
-          ) : null}
-          {chunk.nodes.map((node, offset) => {
-            const itemIndex = chunk.nodeStartIndex + offset;
-            return (
-              <View
-                key={node.nodeId}
-                testID={`pinned-node-${itemIndex}`}
-                onLayout={(event) =>
-                  handleItemLayout(chunk.chunkIndex, node, itemIndex, event)
-                }
-              >
-                {renderNode(node, itemIndex)}
-              </View>
+    <GestureDetector gesture={continuation.gesture}>
+      <ScrollView
+        ref={scrollRef}
+        testID="pinned-reading-renderer"
+        style={styles.scrollView}
+        contentContainerStyle={styles.contentContainer}
+        scrollEventThrottle={16}
+        keyboardShouldPersistTaps="always"
+        onScrollBeginDrag={() => {
+          isDraggingRef.current = true;
+          lastDragStartAtRef.current = getNow();
+          setScrollActivity(true);
+          if (scrollOffsetRef.current <= prependThresholdMinPx) {
+            prependPreviousChunks(
+              appendBufferChunkCount,
+              "pinned-prepend-drag",
             );
-          })}
-        </View>
-      ))}
-    </ScrollView>
+          }
+        }}
+        onScrollEndDrag={() => {
+          isDraggingRef.current = false;
+          lastScrollEndAtRef.current = getNow();
+          scheduleScrollIdle();
+        }}
+        onMomentumScrollBegin={() => {
+          isMomentumRef.current = true;
+          setScrollActivity(true);
+        }}
+        onMomentumScrollEnd={() => {
+          isMomentumRef.current = false;
+          lastMomentumEndAtRef.current = getNow();
+          setScrollActivity(false);
+        }}
+        onContentSizeChange={(_width, height) => {
+          contentHeightRef.current = height;
+          continuation.setContentHeight(height);
+          tryPendingJump();
+          reportVisibleRange();
+        }}
+        onLayout={(event) => {
+          viewportHeightRef.current = event.nativeEvent.layout.height;
+          continuation.setViewportHeight(event.nativeEvent.layout.height);
+          reportVisibleRange();
+          tryPendingJump();
+        }}
+        onScroll={(event) => {
+          const { contentOffset, contentSize, layoutMeasurement } =
+            event.nativeEvent;
+          const nextOffsetY = contentOffset.y;
+          const previousOffsetY = scrollOffsetRef.current;
+          scrollDirectionRef.current =
+            nextOffsetY > previousOffsetY + 2
+              ? "down"
+              : nextOffsetY < previousOffsetY - 2
+                ? "up"
+                : scrollDirectionRef.current;
+          scrollOffsetRef.current = nextOffsetY;
+          lastScrollEventAtRef.current = getNow();
+          viewportHeightRef.current = layoutMeasurement.height;
+          contentHeightRef.current = contentSize.height;
+          continuation.updateScrollGeometry({
+            contentHeight: contentSize.height,
+            offsetY: nextOffsetY,
+            viewportHeight: layoutMeasurement.height,
+          });
+          setScrollActivity(true);
+          scheduleScrollIdle();
+          reportVisibleRange();
+
+          if (
+            nextOffsetY + layoutMeasurement.height >=
+            contentSize.height -
+              Math.max(
+                appendThresholdMinPx,
+                layoutMeasurement.height * appendThresholdViewportMultiplier,
+              )
+          ) {
+            appendNextChunks(appendBufferChunkCount);
+          }
+
+          if (
+            scrollDirectionRef.current === "up" &&
+            nextOffsetY <=
+              Math.max(
+                prependThresholdMinPx,
+                layoutMeasurement.height * prependThresholdViewportMultiplier,
+              )
+          ) {
+            prependPreviousChunks(appendBufferChunkCount);
+          }
+
+          const now = getNow();
+          if (
+            now - lastBenchmarkScrollReportAtRef.current >=
+            benchmarkScrollReportIntervalMs
+          ) {
+            lastBenchmarkScrollReportAtRef.current = now;
+            emitBenchmarkEvent({
+              type: "scroll",
+              offsetY: nextOffsetY,
+              direction: scrollDirectionRef.current,
+              viewportHeight: layoutMeasurement.height,
+              contentHeight: contentSize.height,
+              activeSentenceIndex: lastVisibleSentenceRef.current,
+              eventTimeMs: now,
+            });
+          }
+        }}
+        onTouchCancel={continuation.resetPullProgress}
+      >
+        {debugLabel ? (
+          <View style={styles.summaryPill}>
+            <Text style={styles.summaryText}>
+              {debugLabel} · {mountedChunks.length}/{plan.chunks.length} chunks
+            </Text>
+          </View>
+        ) : null}
+        {mountedChunks.map((chunk) => (
+          <View
+            key={chunk.chunkIndex}
+            testID={`pinned-chunk-${chunk.chunkIndex}`}
+            onLayout={(event) => handleChunkLayout(chunk, event)}
+          >
+            {showChunkMarkers ? (
+              <Text style={styles.chunkMarker}>
+                chunk {chunk.chunkIndex + 1}/{plan.chunks.length} · sentences{" "}
+                {getChunkDisplayRange(chunk)}
+              </Text>
+            ) : null}
+            {chunk.nodes.map((node, offset) => {
+              const itemIndex = chunk.nodeStartIndex + offset;
+              return (
+                <View
+                  key={node.nodeId}
+                  testID={`pinned-node-${itemIndex}`}
+                  onLayout={(event) =>
+                    handleItemLayout(chunk.chunkIndex, node, itemIndex, event)
+                  }
+                >
+                  {renderNode(node, itemIndex)}
+                </View>
+              );
+            })}
+          </View>
+        ))}
+        {visibleNextSection ? (
+          <ReadingContinuationFooter
+            key={`reading-continuation:${visibleNextSection.sourceId}`}
+            nextSection={visibleNextSection}
+            pullProgress={continuation.pullProgress}
+            requestNextSection={continuation.requestNextSection}
+            status={continuation.status}
+          />
+        ) : null}
+      </ScrollView>
+    </GestureDetector>
   );
 });
 

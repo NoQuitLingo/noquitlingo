@@ -7,7 +7,21 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Reanimated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from "react-native-reanimated";
 
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { colorTokens, rgbaToken } from "../../../styles";
@@ -26,15 +40,17 @@ type EmptyPageNode = {
 
 type ContinuationNode = {
   kind: "continuation";
-  nodeId: "page-continuation";
+  nodeId: string;
 };
+
+type ContinuationStatus = "idle" | "loading" | "error";
 
 type PageReadingSectionLink = {
   title: string;
   sourceId: string;
 };
 
-export type NativePageReadingSection = {
+type NativePageReadingSection = {
   sourceId: string;
   title: string;
   nodes: NativeReadingNode[];
@@ -70,18 +86,13 @@ export interface VisiblePageProgressEvent {
 
 interface NativePageReadingRendererProps {
   nodes: NativeReadingNode[];
-  sections?: NativePageReadingSection[];
   initialPageIndex?: number | null;
   sourceId?: string;
   baseUrl?: string;
   accessToken?: string;
   previousSection?: PageReadingSectionLink | null;
   nextSection?: PageReadingSectionLink | null;
-  previousLoadedSection?: NativePageReadingSection | null;
-  nextLoadedSection?: NativePageReadingSection | null;
-  onNavigateToSection?: (sourceId: string) => void;
-  onLoadPreviousSection?: () => void | Promise<void>;
-  onLoadNextSection?: () => void | Promise<void>;
+  onNavigateToSection?: (sourceId: string) => void | Promise<void>;
   onImagePress?: (imageUrl: string, alt?: string, caption?: string) => void;
   onVisiblePageChange?: (event: VisiblePageProgressEvent) => void;
 }
@@ -92,15 +103,15 @@ export interface NativePageReadingRendererHandle {
 }
 
 const EMPTY_PAGE_NODE: EmptyPageNode = { kind: "empty", nodeId: "empty-pages" };
-const CONTINUATION_NODE: ContinuationNode = {
-  kind: "continuation",
-  nodeId: "page-continuation",
-};
-const NEXT_SECTION_SCROLL_TRIGGER_DISTANCE = 220;
+const NEXT_SECTION_PULL_ACTIVATION_DISTANCE = 10;
+const NEXT_SECTION_PULL_TRIGGER_DISTANCE = 76;
+const NEXT_SECTION_PULL_RESET_DURATION = 160;
+const NEXT_SECTION_BOTTOM_TOLERANCE = 4;
 const VIEWPORT_TOP_ANCHOR_OFFSET = 32;
 const PAGE_READING_DRAW_DISTANCE = 1800;
 
-const getPageReadingItemType = (item: NativePageReadingItem): string => item.kind;
+const getPageReadingItemType = (item: NativePageReadingItem): string =>
+  item.kind;
 
 const getEstimatedPageReadingItemSize = (
   _index: number,
@@ -238,18 +249,13 @@ export const NativePageReadingRenderer = forwardRef<
 >(function NativePageReadingRenderer(
   {
     nodes,
-    sections,
     initialPageIndex,
     sourceId,
     baseUrl = "",
     accessToken,
     previousSection,
     nextSection,
-    previousLoadedSection,
-    nextLoadedSection,
     onNavigateToSection,
-    onLoadPreviousSection,
-    onLoadNextSection,
     onImagePress,
     onVisiblePageChange,
   },
@@ -263,24 +269,28 @@ export const NativePageReadingRenderer = forwardRef<
   const scrollOffsetRef = useRef(0);
   const viewportHeightRef = useRef(0);
   const contentHeightRef = useRef(0);
-  const isDraggingRef = useRef(false);
-  const nextSectionTriggeredRef = useRef(false);
+  const requestedNextSectionRef = useRef<string | null>(null);
+  const continuationStatusRef = useRef<ContinuationStatus>("idle");
+  const scrollOffsetValue = useSharedValue(0);
+  const viewportHeightValue = useSharedValue(0);
+  const contentHeightValue = useSharedValue(0);
+  const pullStartTranslationY = useSharedValue(Number.NaN);
+  const pullProgress = useSharedValue(0);
+  const pullReady = useSharedValue(false);
+  const pullCommitted = useSharedValue(false);
   const readingSections = useMemo<NativePageReadingSection[]>(
-    () =>
-      sections && sections.length > 0
-        ? sections
-        : [
-            {
-              sourceId: sourceId || "",
-              title:
-                nodes.find(
-                  (node): node is NativeArticleHeaderNode =>
-                    node.kind === "article-header",
-                )?.title || "",
-              nodes,
-            },
-          ],
-    [nodes, sections, sourceId],
+    () => [
+      {
+        sourceId: sourceId || "",
+        title:
+          nodes.find(
+            (node): node is NativeArticleHeaderNode =>
+              node.kind === "article-header",
+          )?.title || "",
+        nodes,
+      },
+    ],
+    [nodes, sourceId],
   );
   const imagePages = useMemo(
     () =>
@@ -318,12 +328,19 @@ export const NativePageReadingRenderer = forwardRef<
     initialSourceDensePageIndex,
   );
   const currentDensePageIndexRef = useRef(initialSourceDensePageIndex);
-  const [nextSectionProgress, setNextSectionProgress] = useState(0);
+  const [continuationStatus, setContinuationStatus] =
+    useState<ContinuationStatus>("idle");
+
+  const updateContinuationStatus = useCallback((status: ContinuationStatus) => {
+    continuationStatusRef.current = status;
+    setContinuationStatus(status);
+  }, []);
 
   const data = useMemo<NativePageReadingItem[]>(() => {
     const sectionItems = readingSections.flatMap((section) => {
       const header = section.nodes.find(
-        (node): node is NativeArticleHeaderNode => node.kind === "article-header",
+        (node): node is NativeArticleHeaderNode =>
+          node.kind === "article-header",
       );
       const sectionImages = imagePages.filter(
         (page) => page.sectionSourceId === section.sourceId,
@@ -346,12 +363,17 @@ export const NativePageReadingRenderer = forwardRef<
         ...sectionImages,
       ];
     });
-    const hasContinuation = imagePages.length > 0 && (previousSection || nextSection);
+    const hasContinuation =
+      imagePages.length > 0 && (previousSection || nextSection);
+    const continuationNode: ContinuationNode = {
+      kind: "continuation",
+      nodeId: `page-continuation:${readingSections.at(-1)?.sourceId || sourceId || "unknown"}:${nextSection?.sourceId || "end"}`,
+    };
     return [
       ...(sectionItems.length > 0 ? sectionItems : [EMPTY_PAGE_NODE]),
-      ...(hasContinuation ? [CONTINUATION_NODE] : []),
+      ...(hasContinuation ? [continuationNode] : []),
     ].filter(Boolean) as NativePageReadingItem[];
-  }, [imagePages, nextSection, previousSection, readingSections]);
+  }, [imagePages, nextSection, previousSection, readingSections, sourceId]);
   const geometryDataRef = useRef(data);
   if (geometryDataRef.current !== data) {
     geometryDataRef.current = data;
@@ -366,9 +388,6 @@ export const NativePageReadingRenderer = forwardRef<
     );
     return imagePages.map((page) => itemIndexByNodeId.get(page.nodeId) ?? -1);
   }, [data, imagePages]);
-  const continuationIndex = data.findIndex(
-    (item) => item.kind === "continuation",
-  );
   const nextSectionSourceId = nextSection?.sourceId;
   const initialDensePageIndex = initialSourceDensePageIndex;
   const initialDensePageIndexRef = useRef(initialDensePageIndex);
@@ -440,9 +459,208 @@ export const NativePageReadingRenderer = forwardRef<
   }, [imagePages]);
 
   useEffect(() => {
-    nextSectionTriggeredRef.current = false;
-    setNextSectionProgress(0);
-  }, [nextSectionSourceId, sourceId]);
+    requestedNextSectionRef.current = null;
+    updateContinuationStatus("idle");
+    pullStartTranslationY.value = Number.NaN;
+    pullReady.value = false;
+    pullCommitted.value = false;
+    pullProgress.value = withTiming(0, {
+      duration: NEXT_SECTION_PULL_RESET_DURATION,
+    });
+  }, [
+    nextSectionSourceId,
+    pullCommitted,
+    pullProgress,
+    pullReady,
+    pullStartTranslationY,
+    sourceId,
+    updateContinuationStatus,
+  ]);
+
+  useEffect(() => {
+    contentHeightValue.value = 0;
+  }, [contentHeightValue, data]);
+
+  const requestNextSection = useCallback(async () => {
+    const requestedSourceId = nextSectionSourceId;
+    if (
+      !requestedSourceId ||
+      !onNavigateToSection ||
+      requestedNextSectionRef.current === requestedSourceId ||
+      continuationStatusRef.current === "loading"
+    ) {
+      return;
+    }
+
+    requestedNextSectionRef.current = requestedSourceId;
+    updateContinuationStatus("loading");
+    pullProgress.value = withTiming(1, { duration: 120 });
+
+    try {
+      await onNavigateToSection(requestedSourceId);
+    } catch {
+      if (requestedNextSectionRef.current === requestedSourceId) {
+        requestedNextSectionRef.current = null;
+        updateContinuationStatus("error");
+        pullProgress.value = withTiming(0, {
+          duration: NEXT_SECTION_PULL_RESET_DURATION,
+        });
+      }
+    }
+  }, [
+    nextSectionSourceId,
+    onNavigateToSection,
+    pullProgress,
+    updateContinuationStatus,
+  ]);
+
+  const resetPullProgress = useCallback(() => {
+    pullStartTranslationY.value = Number.NaN;
+    pullReady.value = false;
+    pullCommitted.value = false;
+    if (continuationStatusRef.current !== "loading") {
+      pullProgress.value = withTiming(0, {
+        duration: NEXT_SECTION_PULL_RESET_DURATION,
+      });
+    }
+  }, [pullCommitted, pullProgress, pullReady, pullStartTranslationY]);
+
+  const continuationGesture = useMemo(() => {
+    const canContinue = Boolean(
+      nextSectionSourceId &&
+      onNavigateToSection &&
+      continuationStatus !== "loading",
+    );
+    const panGesture = Gesture.Pan()
+      .enabled(canContinue)
+      .activeOffsetY([-6, 6])
+      .failOffsetX([-32, 32])
+      .onBegin(() => {
+        const viewportHeight = viewportHeightValue.value;
+        const contentHeight = contentHeightValue.value;
+        const scrollOffset = Math.max(scrollOffsetValue.value, 0);
+        const hasGeometry = viewportHeight > 0 && contentHeight > 0;
+        const atBottom =
+          hasGeometry &&
+          (contentHeight <= viewportHeight + NEXT_SECTION_BOTTOM_TOLERANCE ||
+            scrollOffset + viewportHeight >=
+              contentHeight - NEXT_SECTION_BOTTOM_TOLERANCE);
+
+        pullCommitted.value = false;
+        pullReady.value = false;
+        pullStartTranslationY.value = atBottom ? 0 : Number.NaN;
+        if (!atBottom) {
+          pullProgress.value = 0;
+        }
+      })
+      .onUpdate((event) => {
+        const viewportHeight = viewportHeightValue.value;
+        const contentHeight = contentHeightValue.value;
+        const scrollOffset = Math.max(scrollOffsetValue.value, 0);
+        const hasGeometry = viewportHeight > 0 && contentHeight > 0;
+        const atBottom =
+          hasGeometry &&
+          (contentHeight <= viewportHeight + NEXT_SECTION_BOTTOM_TOLERANCE ||
+            scrollOffset + viewportHeight >=
+              contentHeight - NEXT_SECTION_BOTTOM_TOLERANCE);
+
+        if (!atBottom) {
+          pullStartTranslationY.value = Number.NaN;
+          pullProgress.value = 0;
+          pullReady.value = false;
+          return;
+        }
+
+        if (Number.isNaN(pullStartTranslationY.value)) {
+          pullStartTranslationY.value = event.translationY;
+          return;
+        }
+
+        const verticalPull = pullStartTranslationY.value - event.translationY;
+        if (
+          verticalPull <= NEXT_SECTION_PULL_ACTIVATION_DISTANCE ||
+          Math.abs(event.translationX) > verticalPull
+        ) {
+          pullProgress.value = 0;
+          pullReady.value = false;
+          return;
+        }
+
+        const nextProgress = Math.min(
+          1,
+          (verticalPull - NEXT_SECTION_PULL_ACTIVATION_DISTANCE) /
+            NEXT_SECTION_PULL_TRIGGER_DISTANCE,
+        );
+        pullProgress.value = nextProgress;
+        pullReady.value = nextProgress >= 1;
+      })
+      .onEnd((_event, success) => {
+        if (success && pullReady.value) {
+          pullCommitted.value = true;
+          pullProgress.value = withTiming(1, { duration: 100 });
+          runOnJS(requestNextSection)();
+          return;
+        }
+        pullProgress.value = withTiming(0, {
+          duration: NEXT_SECTION_PULL_RESET_DURATION,
+        });
+      })
+      .onFinalize(() => {
+        pullStartTranslationY.value = Number.NaN;
+        pullReady.value = false;
+        if (!pullCommitted.value) {
+          pullProgress.value = withTiming(0, {
+            duration: NEXT_SECTION_PULL_RESET_DURATION,
+          });
+        }
+        pullCommitted.value = false;
+      });
+
+    return Gesture.Simultaneous(Gesture.Native(), panGesture);
+  }, [
+    contentHeightValue,
+    continuationStatus,
+    nextSectionSourceId,
+    onNavigateToSection,
+    pullCommitted,
+    pullProgress,
+    pullReady,
+    pullStartTranslationY,
+    requestNextSection,
+    scrollOffsetValue,
+    viewportHeightValue,
+  ]);
+
+  const continuationCardAnimatedStyle = useAnimatedStyle(() => {
+    const progress = pullProgress.value;
+    return {
+      transform: [
+        { translateY: progress * -12 },
+        { scale: 1 + progress * 0.012 },
+      ] as const,
+    };
+  });
+
+  const continuationFillAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: pullProgress.value > 0 ? 1 : 0,
+    transform: [{ scaleX: Math.max(pullProgress.value, 0.001) }] as const,
+  }));
+
+  const continuationIdlePromptAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: Math.max(0, 1 - pullProgress.value * 4),
+  }));
+
+  const continuationReadyPromptAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: Math.max(0, Math.min(1, pullProgress.value * 4 - 3)),
+  }));
+
+  const continuationIconAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: 0.72 + pullProgress.value * 0.28,
+    transform: [
+      { translateY: pullProgress.value * -4 },
+      { scale: 0.92 + pullProgress.value * 0.12 },
+    ] as const,
+  }));
 
   useEffect(() => {
     const adjacentDenseIndexes = [
@@ -453,36 +671,6 @@ export const NativePageReadingRenderer = forwardRef<
     const preloadTargets = adjacentDenseIndexes
       .map((pageIndex) => imagePages[pageIndex])
       .filter((page): page is SectionImageNode => Boolean(page));
-
-    const previousBoundary = previousLoadedSection?.nodes
-      .filter(
-        (node): node is NativeImageNode =>
-          node.kind === "image" && Boolean(node.imagePath),
-      )
-      .at(-1);
-    const nextBoundary = nextLoadedSection?.nodes.find(
-      (node): node is NativeImageNode =>
-        node.kind === "image" && Boolean(node.imagePath),
-    );
-
-    if (previousBoundary && previousLoadedSection) {
-      preloadTargets.push({
-        ...previousBoundary,
-        sectionSourceId: previousLoadedSection.sourceId,
-        sectionTitle: previousLoadedSection.title,
-        sectionDenseIndex: 0,
-        sectionPageCount: 1,
-      });
-    }
-    if (nextBoundary && nextLoadedSection) {
-      preloadTargets.push({
-        ...nextBoundary,
-        sectionSourceId: nextLoadedSection.sourceId,
-        sectionTitle: nextLoadedSection.title,
-        sectionDenseIndex: 0,
-        sectionPageCount: 1,
-      });
-    }
 
     preloadTargets.forEach((page) => {
       const imagePath = page.imagePath;
@@ -501,8 +689,6 @@ export const NativePageReadingRenderer = forwardRef<
     baseUrl,
     currentDensePageIndex,
     imagePages,
-    nextLoadedSection,
-    previousLoadedSection,
     sourceId,
   ]);
 
@@ -693,8 +879,13 @@ export const NativePageReadingRenderer = forwardRef<
       }
 
       if (item.kind === "continuation") {
-        const progressWidth = `${Math.round(nextSectionProgress * 100)}%` as `${number}%`;
-        const pullOffset = nextSectionProgress * -12;
+        const isLoadingNextSection = continuationStatus === "loading";
+        const didFailNextSection = continuationStatus === "error";
+        const nextSectionAccessibilityLabel = isLoadingNextSection
+          ? `Opening next section: ${nextSection?.title || ""}`
+          : didFailNextSection
+            ? `Could not open next section: ${nextSection?.title || ""}. Swipe up or double tap to retry.`
+            : `Continue to next section: ${nextSection?.title || ""}. Swipe up at the end or double tap.`;
         return (
           <View style={styles.continuation} testID="page-reading-continuation">
             {previousSection ? (
@@ -702,37 +893,113 @@ export const NativePageReadingRenderer = forwardRef<
                 accessibilityLabel={`Previous section: ${previousSection.title}`}
                 accessibilityRole="button"
                 onPress={() => {
-                  if (onLoadPreviousSection) {
-                    void onLoadPreviousSection();
-                    return;
-                  }
-                  onNavigateToSection?.(previousSection.sourceId);
+                  void onNavigateToSection?.(previousSection.sourceId);
                 }}
                 style={styles.continuationButton}
               >
                 <Text style={styles.continuationEyebrow}>Previous section</Text>
-                <Text style={styles.continuationTitle}>{previousSection.title}</Text>
+                <Text style={styles.continuationTitle}>
+                  {previousSection.title}
+                </Text>
               </Pressable>
             ) : null}
             {nextSection ? (
-              <View
-                accessibilityLabel={`Keep scrolling to continue: ${nextSection.title}`}
-                style={[
-                  styles.continuationTrigger,
-                  { transform: [{ translateY: pullOffset }] },
-                ]}
+              <Pressable
+                accessibilityHint="Swipe up once more at the end of the page, or double tap, to open the next section."
+                accessibilityLabel={nextSectionAccessibilityLabel}
+                accessibilityRole="button"
+                accessibilityState={{
+                  busy: isLoadingNextSection,
+                  disabled: isLoadingNextSection,
+                }}
+                disabled={isLoadingNextSection}
+                onPress={() => {
+                  void requestNextSection();
+                }}
+                testID="page-reading-next-section-trigger"
               >
-                <Text style={[styles.continuationEyebrow, styles.continuationEyebrowPrimary]}>
-                  Keep scrolling to continue
-                </Text>
-                <Text style={styles.continuationTitle}>{nextSection.title}</Text>
-                <Text style={styles.continuationHint}>
-                  Drag through this resistance zone to open the next section.
-                </Text>
-                <View style={styles.continuationTrack}>
-                  <View style={[styles.continuationFill, { width: progressWidth }]} />
-                </View>
-              </View>
+                <Reanimated.View
+                  style={[
+                    styles.continuationTrigger,
+                    continuationCardAnimatedStyle,
+                  ]}
+                  testID="page-reading-next-section-card"
+                >
+                  {isLoadingNextSection ? (
+                    <View style={styles.continuationStatusRow}>
+                      <ActivityIndicator
+                        color={colorTokens.status.warning}
+                        size="small"
+                      />
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        style={[
+                          styles.continuationEyebrow,
+                          styles.continuationEyebrowPrimary,
+                        ]}
+                      >
+                        Opening next section…
+                      </Text>
+                    </View>
+                  ) : didFailNextSection ? (
+                    <View style={styles.continuationStatusRow}>
+                      <Text style={styles.continuationErrorIcon}>!</Text>
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        style={[
+                          styles.continuationEyebrow,
+                          styles.continuationEyebrowError,
+                        ]}
+                      >
+                        Couldn’t open next section
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.continuationStatusRow}>
+                      <Reanimated.View
+                        style={[
+                          styles.continuationPullIcon,
+                          continuationIconAnimatedStyle,
+                        ]}
+                      >
+                        <Text style={styles.continuationPullIconText}>↑</Text>
+                      </Reanimated.View>
+                      <View style={styles.continuationPromptSlot}>
+                        <Reanimated.Text
+                          style={[
+                            styles.continuationEyebrow,
+                            styles.continuationEyebrowPrimary,
+                            continuationIdlePromptAnimatedStyle,
+                          ]}
+                        >
+                          Keep scrolling to continue
+                        </Reanimated.Text>
+                        <Reanimated.Text
+                          style={[
+                            styles.continuationEyebrow,
+                            styles.continuationEyebrowPrimary,
+                            styles.continuationReadyPrompt,
+                            continuationReadyPromptAnimatedStyle,
+                          ]}
+                        >
+                          Release to continue
+                        </Reanimated.Text>
+                      </View>
+                    </View>
+                  )}
+                  <Text style={styles.continuationTitle}>
+                    {nextSection.title}
+                  </Text>
+                  <View style={styles.continuationTrack}>
+                    <Reanimated.View
+                      style={[
+                        styles.continuationFill,
+                        continuationFillAnimatedStyle,
+                      ]}
+                    />
+                  </View>
+                </Reanimated.View>
+              </Pressable>
             ) : null}
           </View>
         );
@@ -760,12 +1027,17 @@ export const NativePageReadingRenderer = forwardRef<
     [
       accessToken,
       baseUrl,
+      continuationCardAnimatedStyle,
+      continuationFillAnimatedStyle,
+      continuationIconAnimatedStyle,
+      continuationIdlePromptAnimatedStyle,
+      continuationReadyPromptAnimatedStyle,
+      continuationStatus,
       nextSection,
-      nextSectionProgress,
       onImagePress,
-      onLoadPreviousSection,
       onNavigateToSection,
       previousSection,
+      requestNextSection,
       sourceId,
     ],
   );
@@ -780,12 +1052,15 @@ export const NativePageReadingRenderer = forwardRef<
     }) => {
       const offsetY = event.nativeEvent.contentOffset.y;
       scrollOffsetRef.current = offsetY;
-      const measuredViewportHeight = event.nativeEvent.layoutMeasurement?.height;
+      scrollOffsetValue.value = offsetY;
+      const measuredViewportHeight =
+        event.nativeEvent.layoutMeasurement?.height;
       if (
         typeof measuredViewportHeight === "number" &&
         Number.isFinite(measuredViewportHeight)
       ) {
         viewportHeightRef.current = measuredViewportHeight;
+        viewportHeightValue.value = measuredViewportHeight;
       }
       const measuredContentHeight = event.nativeEvent.contentSize?.height;
       if (
@@ -793,99 +1068,56 @@ export const NativePageReadingRenderer = forwardRef<
         Number.isFinite(measuredContentHeight)
       ) {
         contentHeightRef.current = measuredContentHeight;
+        contentHeightValue.value = measuredContentHeight;
       }
       publishCurrentPage();
-
-      if (
-        !nextSectionSourceId ||
-        (!onLoadNextSection && !onNavigateToSection) ||
-        continuationIndex < 0 ||
-        !isDraggingRef.current
-      ) {
-        return;
-      }
-
-      const viewportHeight = event.nativeEvent.layoutMeasurement?.height;
-      const continuationOffset = getItemOffset(continuationIndex);
-      if (typeof viewportHeight !== "number" || typeof continuationOffset !== "number") {
-        return;
-      }
-
-      const visibleDistance = offsetY + viewportHeight - continuationOffset;
-      const rawProgress = Math.max(
-        0,
-        Math.min(1, visibleDistance / NEXT_SECTION_SCROLL_TRIGGER_DISTANCE),
-      );
-      const easedProgress = 1 - Math.pow(1 - rawProgress, 3);
-      setNextSectionProgress(easedProgress);
-
-      if (rawProgress >= 1 && !nextSectionTriggeredRef.current) {
-        nextSectionTriggeredRef.current = true;
-        if (onLoadNextSection) {
-          void onLoadNextSection();
-        } else {
-          onNavigateToSection?.(nextSectionSourceId);
-        }
-      }
     },
     [
-      continuationIndex,
-      getItemOffset,
-      nextSectionSourceId,
-      onLoadNextSection,
-      onNavigateToSection,
+      contentHeightValue,
       publishCurrentPage,
+      scrollOffsetValue,
+      viewportHeightValue,
     ],
   );
 
   return (
     <View style={styles.container}>
-      <LegendList
-        ref={listRef}
-        data={data}
-        keyExtractor={(item) => item.nodeId}
-        renderItem={renderItem}
-        initialScrollIndex={initialScrollIndex}
-        recycleItems
-        maintainVisibleContentPosition
-        drawDistance={PAGE_READING_DRAW_DISTANCE}
-        getItemType={getPageReadingItemType}
-        getEstimatedItemSize={getEstimatedPageReadingItemSize}
-        scrollEventThrottle={16}
-        onScroll={handleScroll}
-        refreshing={false}
-        onRefresh={
-          previousSection && onLoadPreviousSection
-            ? () => {
-                void onLoadPreviousSection();
-              }
-            : undefined
-        }
-        onScrollBeginDrag={() => {
-          isDraggingRef.current = true;
-        }}
-        onScrollEndDrag={() => {
-          isDraggingRef.current = false;
-          setNextSectionProgress(0);
-        }}
-        onViewableItemsChanged={handleViewableItemsChanged}
-        onContentSizeChange={(_width: number, height: number) => {
-          if (typeof height === "number" && Number.isFinite(height)) {
-            contentHeightRef.current = height;
-          }
-          publishCurrentPage();
-        }}
-        onLayout={(event: {
-          nativeEvent: { layout?: { height?: number } };
-        }) => {
-          const height = event.nativeEvent.layout?.height;
-          if (typeof height === "number" && Number.isFinite(height)) {
-            viewportHeightRef.current = height;
-          }
-          publishCurrentPage();
-        }}
-        contentContainerStyle={styles.contentContainer}
-      />
+      <GestureDetector gesture={continuationGesture}>
+        <LegendList
+          ref={listRef}
+          data={data}
+          keyExtractor={(item) => item.nodeId}
+          renderItem={renderItem}
+          initialScrollIndex={initialScrollIndex}
+          recycleItems
+          maintainVisibleContentPosition
+          drawDistance={PAGE_READING_DRAW_DISTANCE}
+          getItemType={getPageReadingItemType}
+          getEstimatedItemSize={getEstimatedPageReadingItemSize}
+          scrollEventThrottle={16}
+          onScroll={handleScroll}
+          onTouchCancel={resetPullProgress}
+          onViewableItemsChanged={handleViewableItemsChanged}
+          onContentSizeChange={(_width: number, height: number) => {
+            if (typeof height === "number" && Number.isFinite(height)) {
+              contentHeightRef.current = height;
+              contentHeightValue.value = height;
+            }
+            publishCurrentPage();
+          }}
+          onLayout={(event: {
+            nativeEvent: { layout?: { height?: number } };
+          }) => {
+            const height = event.nativeEvent.layout?.height;
+            if (typeof height === "number" && Number.isFinite(height)) {
+              viewportHeightRef.current = height;
+              viewportHeightValue.value = height;
+            }
+            publishCurrentPage();
+          }}
+          contentContainerStyle={styles.contentContainer}
+        />
+      </GestureDetector>
     </View>
   );
 });
@@ -900,11 +1132,12 @@ const styles = StyleSheet.create({
   continuation: {
     gap: 12,
     paddingHorizontal: 18,
-    paddingTop: 14,
+    paddingTop: 10,
   },
   continuationButton: {
     backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.9),
     borderColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.14),
+    borderCurve: "continuous",
     borderRadius: 18,
     borderWidth: 1,
     paddingHorizontal: 16,
@@ -914,13 +1147,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.1),
     borderColor: rgbaToken(colorTokens.status.warningRgb, 0.35),
-    borderRadius: 24,
+    borderCurve: "continuous",
+    borderRadius: 20,
     borderStyle: "dashed",
     borderWidth: 1,
-    minHeight: 190,
+    minHeight: 112,
     justifyContent: "center",
     paddingHorizontal: 18,
-    paddingVertical: 26,
+    paddingVertical: 16,
   },
   continuationEyebrow: {
     color: colorTokens.text.muted,
@@ -932,32 +1166,77 @@ const styles = StyleSheet.create({
   continuationEyebrowPrimary: {
     color: colorTokens.status.warning,
   },
+  continuationEyebrowError: {
+    color: colorTokens.status.error,
+  },
+  continuationErrorIcon: {
+    color: colorTokens.status.error,
+    fontSize: 16,
+    fontWeight: "800",
+    lineHeight: 20,
+    textAlign: "center",
+    width: 24,
+  },
+  continuationStatusRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+    justifyContent: "center",
+    minHeight: 28,
+  },
+  continuationPullIcon: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.14),
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.28),
+    borderCurve: "continuous",
+    borderRadius: 12,
+    borderWidth: 1,
+    height: 24,
+    justifyContent: "center",
+    width: 24,
+  },
+  continuationPullIconText: {
+    color: colorTokens.status.warning,
+    fontSize: 15,
+    fontWeight: "800",
+    lineHeight: 18,
+  },
+  continuationPromptSlot: {
+    height: 16,
+    justifyContent: "center",
+    minWidth: 208,
+    position: "relative",
+  },
+  continuationReadyPrompt: {
+    left: 0,
+    position: "absolute",
+    right: 0,
+    textAlign: "center",
+  },
   continuationTitle: {
     color: colorTokens.text.primary,
     fontSize: 15,
     fontWeight: "700",
     lineHeight: 21,
-    marginTop: 5,
-  },
-  continuationHint: {
-    color: colorTokens.text.muted,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 8,
-    textAlign: "center",
+    marginTop: 2,
   },
   continuationTrack: {
     alignSelf: "stretch",
     backgroundColor: rgbaToken(colorTokens.surface.raisedRgb, 0.88),
+    borderCurve: "continuous",
     borderRadius: 999,
-    height: 6,
-    marginTop: 18,
+    height: 4,
+    marginTop: 12,
     overflow: "hidden",
   },
   continuationFill: {
+    alignSelf: "stretch",
     backgroundColor: colorTokens.status.warning,
+    borderCurve: "continuous",
     borderRadius: 999,
     height: "100%",
+    transformOrigin: "left center",
+    width: "100%",
   },
   emptyState: {
     alignItems: "center",

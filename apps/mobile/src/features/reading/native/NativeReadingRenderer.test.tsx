@@ -43,14 +43,19 @@ const performanceMarkMocks = vi.hoisted(() => ({
 vi.mock("../../../utils/mobilePerformanceMarks", () => performanceMarkMocks);
 
 vi.mock("react-native", async () => {
-  const actual = await vi.importActual<typeof import("react-native")>(
-    "react-native",
-  );
+  const actual =
+    await vi.importActual<typeof import("react-native")>("react-native");
   const React = await import("react");
 
   const FlatList = React.forwardRef<any, any>((props, ref) => {
     flatListHarness.setLatestProps(props);
     React.useImperativeHandle(ref, () => legendListApi);
+
+    const footer = props.ListFooterComponent
+      ? React.isValidElement(props.ListFooterComponent)
+        ? props.ListFooterComponent
+        : React.createElement(props.ListFooterComponent)
+      : null;
 
     return React.createElement(
       actual.View,
@@ -63,6 +68,7 @@ vi.mock("react-native", async () => {
           child,
         );
       }),
+      footer,
     );
   });
 
@@ -250,7 +256,9 @@ describe("NativeReadingRenderer", () => {
       expect(performanceMarkMocks.markMobilePerformance).toHaveBeenCalledWith(
         "reading:lookup:end",
       );
-      expect(performanceMarkMocks.measureMobilePerformance).toHaveBeenCalledWith(
+      expect(
+        performanceMarkMocks.measureMobilePerformance,
+      ).toHaveBeenCalledWith(
         "reading:lookup:latency",
         "reading:lookup:start",
         "reading:lookup:end",
@@ -409,9 +417,15 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(latestFlatListProps().extraData.collocationStore).toBe(collocationStore);
-    expect(latestFlatListProps().extraData.legacyGetCollocations).toBeUndefined();
-    expect(latestFlatListProps().extraData.legacyCollocationVersion).toBeUndefined();
+    expect(latestFlatListProps().extraData.collocationStore).toBe(
+      collocationStore,
+    );
+    expect(
+      latestFlatListProps().extraData.legacyGetCollocations,
+    ).toBeUndefined();
+    expect(
+      latestFlatListProps().extraData.legacyCollocationVersion,
+    ).toBeUndefined();
   });
 
   it("defers mounted paragraph collocation updates while scroll is active", () => {
@@ -464,17 +478,13 @@ describe("NativeReadingRenderer", () => {
         listeners.forEach((listener) => listener());
       });
 
-      expect(getFocusTextStyles().join("|")).not.toContain(
-        focusUnderlineColor,
-      );
+      expect(getFocusTextStyles().join("|")).not.toContain(focusUnderlineColor);
 
       act(() => {
         latestFlatListProps().onMomentumScrollEnd?.();
       });
 
-      expect(getFocusTextStyles().join("|")).not.toContain(
-        focusUnderlineColor,
-      );
+      expect(getFocusTextStyles().join("|")).not.toContain(focusUnderlineColor);
 
       act(() => {
         vi.runOnlyPendingTimers();
@@ -495,9 +505,7 @@ describe("NativeReadingRenderer", () => {
       />,
     );
 
-    expect(
-      screen.queryAllByTestId("token-0-focus"),
-    ).not.toHaveLength(0);
+    expect(screen.queryAllByTestId("token-0-focus")).not.toHaveLength(0);
 
     act(() => {
       latestFlatListProps().onScrollBeginDrag?.();
@@ -512,9 +520,7 @@ describe("NativeReadingRenderer", () => {
       );
     });
 
-    expect(
-      screen.queryAllByTestId("token-0-focus"),
-    ).not.toHaveLength(0);
+    expect(screen.queryAllByTestId("token-0-focus")).not.toHaveLength(0);
   });
 
   it("keeps retained rows rich while far measured rows can stay lightweight during active scroll", () => {
@@ -582,12 +588,8 @@ describe("NativeReadingRenderer", () => {
       );
     });
 
-    expect(
-      screen.queryAllByTestId("token-0-focus"),
-    ).not.toHaveLength(0);
-    expect(
-      screen.queryAllByTestId("token-24-focus"),
-    ).toHaveLength(0);
+    expect(screen.queryAllByTestId("token-0-focus")).not.toHaveLength(0);
+    expect(screen.queryAllByTestId("token-24-focus")).toHaveLength(0);
   });
 
   it("keeps prose clipping disabled so dynamic heights stay stable", () => {
@@ -942,6 +944,39 @@ describe("NativeReadingRenderer", () => {
     });
 
     expect(onVisibleSentenceChange).toHaveBeenLastCalledWith(2);
+  });
+
+  it("renders an accessible next-section continuation inside prose reading", () => {
+    const onNavigateToSection = vi.fn();
+    renderTree(
+      <NativeReadingRenderer
+        nodes={nodes}
+        sentenceToNodeIndex={{ 0: 1, 1: 1 }}
+        getCollocations={() => []}
+        nextSection={{
+          sourceId: "epub:book:1",
+          title: "The Next Chapter",
+        }}
+        onNavigateToSection={onNavigateToSection}
+      />,
+    );
+
+    expect(screen.getByText("Keep scrolling to continue")).toBeTruthy();
+    expect(screen.getByText("The Next Chapter")).toBeTruthy();
+    expect(
+      screen.queryByText("At the end, swipe up once more — or tap here."),
+    ).toBeNull();
+    expect(
+      screen.getByTestId("reading-next-section-card").props.style,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ minHeight: 112, paddingVertical: 16 }),
+      ]),
+    );
+
+    fireEvent.press(screen.getByTestId("reading-next-section-trigger"));
+
+    expect(onNavigateToSection).toHaveBeenCalledWith("epub:book:1");
   });
 
   it("reports the final sentence when sentence layouts arrive before container geometry", () => {

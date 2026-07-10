@@ -1,5 +1,5 @@
 import React from "react";
-import { act, render } from "@testing-library/react-native/pure";
+import { act, fireEvent, render } from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 let latestLegendListProps: any;
@@ -31,6 +31,7 @@ vi.mock("react-native", async () => {
   Image.prefetch = mockImagePrefetch;
 
   return {
+    ActivityIndicator: createHostComponent("ActivityIndicator"),
     View: createHostComponent("View"),
     Text: createHostComponent("Text"),
     Pressable: createHostComponent("Pressable"),
@@ -39,6 +40,26 @@ vi.mock("react-native", async () => {
       create: (styles: unknown) => styles,
       flatten: (style: any) => style,
     },
+  };
+});
+
+vi.mock("react-native-gesture-handler", async () => {
+  return await import("../../../test/reactNativeGestureHandlerMock");
+});
+
+vi.mock("react-native-reanimated", async () => {
+  const React = await import("react");
+  const { Text, View } = await import("react-native");
+
+  return {
+    default: {
+      Text,
+      View,
+    },
+    runOnJS: (callback: (...args: unknown[]) => unknown) => callback,
+    useAnimatedStyle: (factory: () => unknown) => factory(),
+    useSharedValue: (value: unknown) => React.useRef({ value }).current,
+    withTiming: (value: unknown) => value,
   };
 });
 
@@ -67,6 +88,7 @@ vi.mock("./LegendListAdapter", async () => {
 });
 
 beforeEach(() => {
+  latestLegendListProps = undefined;
   mockImageGetSize.mockReset();
   mockImagePrefetch.mockReset();
   legendListApi.scrollToIndex.mockReset();
@@ -80,6 +102,27 @@ import type { NativeReadingNode } from "./types";
 
 const renderTree = (element: React.ReactElement) => {
   return render(element);
+};
+
+const createDeferred = <Value,>() => {
+  let resolve!: (value: Value) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<Value>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, reject, resolve };
+};
+
+const getContinuationPanGesture = () => {
+  const simultaneousGesture = latestLegendListProps?.gesture;
+  const panGesture = simultaneousGesture?.__gestures?.find(
+    (gesture: any) => gesture?.__type === "Pan",
+  );
+  if (!panGesture) {
+    throw new Error("Continuation pan gesture was not registered");
+  }
+  return panGesture;
 };
 
 const pageNodes: NativeReadingNode[] = [
@@ -233,8 +276,20 @@ describe("NativePageReadingRenderer", () => {
     );
 
     expect(latestLegendListProps.recycleItems).toBe(true);
-    expect(latestLegendListProps.getEstimatedItemSize(0, latestLegendListProps.data[0], "article-header")).toBeGreaterThan(0);
-    expect(latestLegendListProps.getEstimatedItemSize(1, latestLegendListProps.data[1], "image")).toBeGreaterThan(0);
+    expect(
+      latestLegendListProps.getEstimatedItemSize(
+        0,
+        latestLegendListProps.data[0],
+        "article-header",
+      ),
+    ).toBeGreaterThan(0);
+    expect(
+      latestLegendListProps.getEstimatedItemSize(
+        1,
+        latestLegendListProps.data[1],
+        "image",
+      ),
+    ).toBeGreaterThan(0);
   });
 
   it("jumps to dense page indexes through its imperative handle", () => {
@@ -280,6 +335,7 @@ describe("NativePageReadingRenderer", () => {
   });
 
   it("renders bottom continuation links for adjacent TOC sections", () => {
+    const onNavigateToSection = vi.fn();
     const screen = renderTree(
       <NativePageReadingRenderer
         nodes={pageNodes}
@@ -287,7 +343,7 @@ describe("NativePageReadingRenderer", () => {
         baseUrl="https://api.test"
         previousSection={{ title: "Previous Chapter", sourceId: "epub:book:0" }}
         nextSection={{ title: "Next Chapter", sourceId: "epub:book:2" }}
-        onNavigateToSection={() => {}}
+        onNavigateToSection={onNavigateToSection}
       />,
     );
 
@@ -295,51 +351,146 @@ describe("NativePageReadingRenderer", () => {
     expect(screen.getByText("Previous Chapter")).toBeTruthy();
     expect(screen.getByText("Keep scrolling to continue")).toBeTruthy();
     expect(screen.getByText("Next Chapter")).toBeTruthy();
+    expect(
+      screen.queryByText("At the end, swipe up once more — or tap here."),
+    ).toBeNull();
+    expect(
+      screen.getByTestId("page-reading-next-section-card").props.style,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ minHeight: 112, paddingVertical: 16 }),
+      ]),
+    );
+    expect(
+      latestLegendListProps.data.filter((item: any) => item.kind === "image"),
+    ).toHaveLength(2);
+
+    fireEvent.press(screen.getByLabelText("Previous section: Previous Chapter"));
+    expect(onNavigateToSection).toHaveBeenCalledWith("epub:book:0");
   });
 
-  it("renders multiple loaded image sections in one LegendList surface", () => {
+  it("navigates to the next section after a deliberate extra upward pull at the true bottom", async () => {
+    const onNavigateToSection = vi.fn();
     renderTree(
       <NativePageReadingRenderer
         nodes={pageNodes}
         sourceId="epub:book:1"
         baseUrl="https://api.test"
-        sections={[
-          {
-            sourceId: "epub:book:1",
-            title: "Current Chapter",
-            nodes: pageNodes,
-          },
-          {
-            sourceId: "epub:book:2",
-            title: "Next Chapter",
-            nodes: [
-              {
-                kind: "article-header",
-                nodeId: "article-header-next",
-                blockIndex: -1,
-                title: "Next Chapter",
-              },
-              {
-                kind: "image",
-                nodeId: "image:next",
-                blockIndex: 0,
-                pageIndex: 0,
-                imagePath: "images/next.png",
-              },
-            ],
-          },
-        ]}
+        nextSection={{ title: "Next Chapter", sourceId: "epub:book:2" }}
+        onNavigateToSection={onNavigateToSection}
       />,
     );
 
-    const imageRows = latestLegendListProps.data.filter(
-      (item: any) => item.kind === "image",
+    act(() => {
+      latestLegendListProps.onLayout?.({
+        nativeEvent: { layout: { height: 600 } },
+      });
+      latestLegendListProps.onContentSizeChange?.(0, 1000);
+      latestLegendListProps.onScroll?.({
+        nativeEvent: {
+          contentOffset: { y: 400 },
+          contentSize: { height: 1000 },
+          layoutMeasurement: { height: 600 },
+        },
+      });
+    });
+
+    const panGesture = getContinuationPanGesture();
+    act(() => {
+      panGesture.__handlers.onBegin?.();
+      panGesture.__handlers.onUpdate?.({
+        translationX: 0,
+        translationY: -52,
+      });
+      panGesture.__handlers.onEnd?.({}, true);
+      panGesture.__handlers.onFinalize?.();
+    });
+    expect(onNavigateToSection).not.toHaveBeenCalled();
+
+    await act(async () => {
+      panGesture.__handlers.onBegin?.();
+      panGesture.__handlers.onUpdate?.({
+        translationX: 0,
+        translationY: -110,
+      });
+      panGesture.__handlers.onEnd?.({}, true);
+      panGesture.__handlers.onFinalize?.();
+      await Promise.resolve();
+    });
+
+    expect(onNavigateToSection).toHaveBeenCalledWith("epub:book:2");
+  });
+
+  it("supports the same extra pull when the whole one-page chapter fits the viewport", async () => {
+    const onNavigateToSection = vi.fn();
+    renderTree(
+      <NativePageReadingRenderer
+        nodes={[pageNodes[0], pageNodes[1]]}
+        sourceId="epub:book:1"
+        baseUrl="https://api.test"
+        nextSection={{ title: "Next Chapter", sourceId: "epub:book:2" }}
+        onNavigateToSection={onNavigateToSection}
+      />,
     );
-    expect(imageRows.map((item: any) => item.sectionSourceId)).toEqual([
-      "epub:book:1",
-      "epub:book:1",
-      "epub:book:2",
-    ]);
+
+    act(() => {
+      latestLegendListProps.onLayout?.({
+        nativeEvent: { layout: { height: 700 } },
+      });
+      latestLegendListProps.onContentSizeChange?.(0, 640);
+    });
+
+    const panGesture = getContinuationPanGesture();
+    await act(async () => {
+      panGesture.__handlers.onBegin?.();
+      panGesture.__handlers.onUpdate?.({
+        translationX: 0,
+        translationY: -110,
+      });
+      panGesture.__handlers.onEnd?.({}, true);
+      panGesture.__handlers.onFinalize?.();
+      await Promise.resolve();
+    });
+
+    expect(onNavigateToSection).toHaveBeenCalledWith("epub:book:2");
+  });
+
+  it("offers tap-to-continue fallback with loading feedback and retry", async () => {
+    const firstAttempt = createDeferred<void>();
+    const onNavigateToSection = vi
+      .fn<(sourceId: string) => Promise<void>>()
+      .mockImplementationOnce(() => firstAttempt.promise)
+      .mockResolvedValueOnce(undefined);
+    const screen = renderTree(
+      <NativePageReadingRenderer
+        nodes={pageNodes}
+        sourceId="epub:book:1"
+        baseUrl="https://api.test"
+        nextSection={{ title: "Next Chapter", sourceId: "epub:book:2" }}
+        onNavigateToSection={onNavigateToSection}
+      />,
+    );
+
+    act(() => {
+      fireEvent.press(screen.getByTestId("page-reading-next-section-trigger"));
+    });
+    expect(screen.getByText("Opening next section…")).toBeTruthy();
+
+    await act(async () => {
+      firstAttempt.reject(new Error("navigation failed"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText("Couldn’t open next section")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByTestId("page-reading-next-section-trigger"));
+      await Promise.resolve();
+    });
+
+    expect(onNavigateToSection).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Opening next section…")).toBeTruthy();
   });
 
   it("prefetches adjacent page image URLs", () => {
@@ -369,56 +520,6 @@ describe("NativePageReadingRenderer", () => {
       "images/page 8.png",
     ]);
     expect(urls[0].searchParams.get("token")).toBe("token-1");
-  });
-
-  it("prefetches adjacent section image URLs", () => {
-    renderTree(
-      <NativePageReadingRenderer
-        nodes={pageNodes}
-        sourceId="epub:book:1"
-        baseUrl="https://api.test"
-        accessToken="token-1"
-        initialPageIndex={0}
-        previousLoadedSection={{
-          sourceId: "epub:book:0",
-          title: "Previous Chapter",
-          nodes: [
-            {
-              kind: "image",
-              nodeId: "image:previous",
-              blockIndex: 0,
-              imagePath: "images/previous.png",
-            },
-          ],
-        }}
-        nextLoadedSection={{
-          sourceId: "epub:book:2",
-          title: "Next Chapter",
-          nodes: [
-            {
-              kind: "image",
-              nodeId: "image:next",
-              blockIndex: 0,
-              imagePath: "images/next.png",
-            },
-          ],
-        }}
-      />,
-    );
-
-    const urls = mockImagePrefetch.mock.calls.map(([url]) => new URL(url));
-    expect(urls.map((url) => url.searchParams.get("source_id"))).toContain(
-      "epub:book:0",
-    );
-    expect(urls.map((url) => url.searchParams.get("source_id"))).toContain(
-      "epub:book:2",
-    );
-    expect(urls.map((url) => url.searchParams.get("path"))).toContain(
-      "images/previous.png",
-    );
-    expect(urls.map((url) => url.searchParams.get("path"))).toContain(
-      "images/next.png",
-    );
   });
 
   it("reports dense visible page indexes from viewable image rows", () => {
@@ -603,234 +704,6 @@ describe("NativePageReadingRenderer", () => {
     });
 
     expect(onVisiblePageChange).toHaveBeenLastCalledWith({
-      pageIndex: 1,
-      pageCount: 2,
-      sourceId: "epub:book:0",
-    });
-  });
-
-  it("reports the next section local page when that section is rendered at true bottom", () => {
-    const onVisiblePageChange = vi.fn();
-    const nextSectionNodes: NativeReadingNode[] = [
-      {
-        kind: "article-header",
-        nodeId: "article-header-next",
-        blockIndex: -1,
-        title: "Next Chapter",
-      },
-      {
-        kind: "image",
-        nodeId: "image:next",
-        blockIndex: 0,
-        pageIndex: 0,
-        imagePath: "images/next.png",
-      },
-    ];
-    renderTree(
-      <NativePageReadingRenderer
-        nodes={pageNodes}
-        sections={[
-          {
-            sourceId: "epub:book:0",
-            title: "Current Chapter",
-            nodes: pageNodes,
-          },
-          {
-            sourceId: "epub:book:1",
-            title: "Next Chapter",
-            nodes: nextSectionNodes,
-          },
-        ]}
-        sourceId="epub:book:0"
-        baseUrl="https://api.test"
-        onVisiblePageChange={onVisiblePageChange}
-      />,
-    );
-
-    act(() => {
-      latestLegendListProps.onScroll?.({
-        nativeEvent: {
-          contentOffset: { y: 1700 },
-          contentSize: { height: 2000 },
-          layoutMeasurement: { height: 300 },
-        },
-      });
-    });
-
-    expect(onVisiblePageChange).toHaveBeenLastCalledWith({
-      pageIndex: 0,
-      pageCount: 1,
-      sourceId: "epub:book:1",
-    });
-  });
-
-  it("does not reuse old bottom geometry after appending a rendered section", () => {
-    const onVisiblePageChange = vi.fn();
-    const nextSectionNodes: NativeReadingNode[] = [
-      {
-        kind: "image",
-        nodeId: "image:next",
-        blockIndex: 0,
-        pageIndex: 0,
-        imagePath: "images/next.png",
-      },
-    ];
-    const tree = renderTree(
-      <NativePageReadingRenderer
-        nodes={pageNodes}
-        sections={[
-          {
-            sourceId: "epub:book:0",
-            title: "Current Chapter",
-            nodes: pageNodes,
-          },
-        ]}
-        sourceId="epub:book:0"
-        baseUrl="https://api.test"
-        onVisiblePageChange={onVisiblePageChange}
-      />,
-    );
-
-    act(() => {
-      latestLegendListProps.onScroll?.({
-        nativeEvent: {
-          contentOffset: { y: 700 },
-          contentSize: { height: 1000 },
-          layoutMeasurement: { height: 300 },
-        },
-      });
-    });
-    const staleCurrentPage = latestLegendListProps.data[2];
-
-    act(() => {
-      tree.rerender(
-        <NativePageReadingRenderer
-          nodes={pageNodes}
-          sections={[
-            {
-              sourceId: "epub:book:0",
-              title: "Current Chapter",
-              nodes: pageNodes,
-            },
-            {
-              sourceId: "epub:book:1",
-              title: "Next Chapter",
-              nodes: nextSectionNodes,
-            },
-          ]}
-          sourceId="epub:book:0"
-          baseUrl="https://api.test"
-          onVisiblePageChange={onVisiblePageChange}
-        />,
-      );
-    });
-    onVisiblePageChange.mockClear();
-
-    act(() => {
-      latestLegendListProps.onViewableItemsChanged?.({
-        viewableItems: [{ index: 2, item: staleCurrentPage }],
-      });
-    });
-    expect(onVisiblePageChange).not.toHaveBeenCalledWith({
-      pageIndex: 0,
-      pageCount: 1,
-      sourceId: "epub:book:1",
-    });
-
-    act(() => {
-      latestLegendListProps.onContentSizeChange?.(0, 2000);
-      latestLegendListProps.onScroll?.({
-        nativeEvent: {
-          contentOffset: { y: 1700 },
-          contentSize: { height: 2000 },
-          layoutMeasurement: { height: 300 },
-        },
-      });
-    });
-    expect(onVisiblePageChange).toHaveBeenLastCalledWith({
-      pageIndex: 0,
-      pageCount: 1,
-      sourceId: "epub:book:1",
-    });
-  });
-
-  it("preserves the section-aware current page when prepend leaves stale viewability indexes", () => {
-    const rendererRef = React.createRef<NativePageReadingRendererHandle>();
-    const onVisiblePageChange = vi.fn();
-    const previousSectionNodes: NativeReadingNode[] = [
-      {
-        kind: "image",
-        nodeId: "image:previous-0",
-        blockIndex: 0,
-        pageIndex: 0,
-        imagePath: "images/previous-0.png",
-      },
-      {
-        kind: "image",
-        nodeId: "image:previous-1",
-        blockIndex: 1,
-        pageIndex: 1,
-        imagePath: "images/previous-1.png",
-      },
-    ];
-    const tree = renderTree(
-      <NativePageReadingRenderer
-        ref={rendererRef}
-        nodes={pageNodes}
-        sections={[
-          {
-            sourceId: "epub:book:0",
-            title: "Current Chapter",
-            nodes: pageNodes,
-          },
-        ]}
-        sourceId="epub:book:0"
-        baseUrl="https://api.test"
-        onVisiblePageChange={onVisiblePageChange}
-      />,
-    );
-
-    act(() => {
-      latestLegendListProps.onViewableItemsChanged?.({
-        viewableItems: [{ index: 2, item: latestLegendListProps.data[2] }],
-      });
-    });
-    expect(onVisiblePageChange).toHaveBeenLastCalledWith({
-      pageIndex: 1,
-      pageCount: 2,
-      sourceId: "epub:book:0",
-    });
-
-    act(() => {
-      tree.rerender(
-        <NativePageReadingRenderer
-          ref={rendererRef}
-          nodes={pageNodes}
-          sections={[
-            {
-              sourceId: "epub:book:-1",
-              title: "Previous Chapter",
-              nodes: previousSectionNodes,
-            },
-            {
-              sourceId: "epub:book:0",
-              title: "Current Chapter",
-              nodes: pageNodes,
-            },
-          ]}
-          sourceId="epub:book:0"
-          baseUrl="https://api.test"
-          onVisiblePageChange={onVisiblePageChange}
-        />,
-      );
-    });
-    onVisiblePageChange.mockClear();
-
-    act(() => {
-      rendererRef.current?.publishCurrentAnchor();
-    });
-
-    expect(onVisiblePageChange).toHaveBeenCalledWith({
       pageIndex: 1,
       pageCount: 2,
       sourceId: "epub:book:0",

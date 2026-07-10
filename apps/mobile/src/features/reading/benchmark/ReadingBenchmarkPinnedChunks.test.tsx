@@ -1,9 +1,17 @@
 import React from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react-native/pure";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react-native/pure";
 
 import type { CollocationStore } from "@lumoralingo/shared";
-import type { NativeParagraphNode, NormalizedArticleNodes } from "../native/types";
+import type {
+  NativeParagraphNode,
+  NormalizedArticleNodes,
+} from "../native/types";
 
 const paragraphBlockMock = vi.hoisted(() => ({
   render: vi.fn(),
@@ -59,7 +67,11 @@ vi.mock("../native/NativeParagraphBlock", async () => {
         React.createElement(
           "View",
           null,
-          React.createElement("Text", null, props.lightweight ? "lightweight" : "rich"),
+          React.createElement(
+            "Text",
+            null,
+            props.lightweight ? "lightweight" : "rich",
+          ),
           React.createElement("Text", null, props.node.sentences.join(" ")),
         ),
       );
@@ -92,7 +104,9 @@ const normalized: NormalizedArticleNodes = {
       blockIndex: -1,
       title: "Pinned Test",
     },
-    ...Array.from({ length: 8 }, (_, index) => makeParagraph(`p${index}`, index)),
+    ...Array.from({ length: 8 }, (_, index) =>
+      makeParagraph(`p${index}`, index),
+    ),
   ],
   sentenceToNodeIndex: Object.fromEntries(
     Array.from({ length: 8 }, (_, index) => [index, index + 1]),
@@ -158,9 +172,8 @@ describe("ReadingBenchmarkPinnedChunks", () => {
   beforeAll(async () => {
     const module = await import("./ReadingBenchmarkPinnedChunks");
     ({ ReadingBenchmarkPinnedChunks } = module);
-    ({ NativePinnedReadingRenderer } = await import(
-      "../native/NativePinnedReadingRenderer"
-    ));
+    ({ NativePinnedReadingRenderer } =
+      await import("../native/NativePinnedReadingRenderer"));
   });
 
   afterEach(() => {
@@ -349,8 +362,18 @@ describe("ReadingBenchmarkPinnedChunks", () => {
       fireEvent(screen.getByTestId("pinned-reading-renderer"), "layout", {
         nativeEvent: { layout: { height: 700 } },
       });
-      fireEvent(screen.getByTestId("pinned-reading-renderer"), "contentSizeChange", 360, 1500);
-      fireEvent(screen.getByTestId("pinned-reading-renderer"), "contentSizeChange", 360, 2200);
+      fireEvent(
+        screen.getByTestId("pinned-reading-renderer"),
+        "contentSizeChange",
+        360,
+        1500,
+      );
+      fireEvent(
+        screen.getByTestId("pinned-reading-renderer"),
+        "contentSizeChange",
+        360,
+        2200,
+      );
     });
 
     expect(events).not.toContainEqual(
@@ -445,5 +468,28 @@ describe("ReadingBenchmarkPinnedChunks", () => {
     expect(events).toContainEqual(
       expect.objectContaining({ type: "jump", phase: "requested" }),
     );
+  });
+
+  it("navigates from the final pinned chunk without appending prose nodes", () => {
+    const onNavigateToSection = vi.fn();
+    render(
+      <NativePinnedReadingRenderer
+        nodes={normalized.nodes}
+        sentenceToNodeIndex={normalized.sentenceToNodeIndex}
+        collocationStore={collocationStore}
+        highlightSet={new Set()}
+        maxParagraphsPerChunk={4}
+        initialChunkCount={10}
+        nextSection={{ sourceId: "epub:book:1", title: "Next Chapter" }}
+        onNavigateToSection={onNavigateToSection}
+      />,
+    );
+
+    expect(screen.getByText("Keep scrolling to continue")).toBeTruthy();
+    expect(screen.getByTestId("pinned-chunk-0")).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId("reading-next-section-trigger"));
+
+    expect(onNavigateToSection).toHaveBeenCalledWith("epub:book:1");
   });
 });

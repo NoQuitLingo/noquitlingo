@@ -53,7 +53,7 @@ describe("ReadingLookupSheet under Jest", () => {
     fireEvent.press(screen.getByTestId("lookup-jump-id:1"));
     fireEvent.press(screen.getByTestId("lookup-delete-id:1"));
 
-    expect(onJumpToSentence).toHaveBeenCalledWith(4);
+    expect(onJumpToSentence).toHaveBeenCalledWith(4, "epub:book:1");
     expect(onDeleteItem).toHaveBeenCalledWith(
       expect.objectContaining({ key: "id:1" }),
     );

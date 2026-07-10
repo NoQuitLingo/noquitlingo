@@ -28,7 +28,7 @@ interface ReadingLookupSheetProps {
   items: ReadingLookupItem[];
   loadFailed: boolean;
   onClose: () => void;
-  onJumpToSentence: (sentenceIndex: number) => void;
+  onJumpToSentence: (sentenceIndex: number, sourceId: string) => void;
   onDeleteItem: (item: ReadingLookupItem) => void;
 }
 
@@ -188,7 +188,7 @@ export function ReadingLookupSheet({
                   lineHeight: 18,
                 }}
               >
-                Collected reading lookups for this article.
+                Collected lookups for this reading.
               </Text>
             </View>
 
@@ -214,7 +214,9 @@ export function ReadingLookupSheet({
                 >
                   <Pressable
                     testID={`lookup-jump-${item.key}`}
-                    onPress={() => onJumpToSentence(item.sentenceIndex)}
+                    onPress={() =>
+                      onJumpToSentence(item.sentenceIndex, item.sourceId)
+                    }
                     style={{ flex: 1, paddingRight: 12 }}
                   >
                     <View

@@ -121,7 +121,6 @@ import type {
 import { MobileReadingToolbar } from "../../src/features/reading/native/MobileReadingToolbar";
 import {
   NativePageReadingRenderer,
-  type NativePageReadingSection,
   type NativePageReadingRendererHandle,
   type VisiblePageProgressEvent,
 } from "../../src/features/reading/native/NativePageReadingRenderer";
@@ -234,7 +233,10 @@ const buildSentenceRangeAroundIndex = (
     return null;
   }
 
-  const anchor = Math.min(Math.max(Math.floor(sentenceIndex), 0), sentenceCount - 1);
+  const anchor = Math.min(
+    Math.max(Math.floor(sentenceIndex), 0),
+    sentenceCount - 1,
+  );
   return {
     startIndex: Math.max(0, anchor - before),
     endIndex: Math.min(sentenceCount - 1, anchor + after),
@@ -377,17 +379,14 @@ function ReadingScreen() {
   const activeWordbookWords = useSettingsStore(
     (state) => state.activeWordbookWords,
   );
-  const {
-    collocationStore,
-    loadCollocations,
-    prefetchCollocations,
-  } = useCollocationLoader({
-    enabled: !!article,
-    prefetchAhead: 24,
-    publishBatchSize: 5,
-    publishCacheVersion: false,
-    publishLoading: false,
-  });
+  const { collocationStore, loadCollocations, prefetchCollocations } =
+    useCollocationLoader({
+      enabled: !!article,
+      prefetchAhead: 24,
+      publishBatchSize: 5,
+      publishCacheVersion: false,
+      publishLoading: false,
+    });
   const readingSentenceStudySourceId = useMemo(
     () => resolveReadingSentenceStudySourceId(article, id),
     [article, id],
@@ -716,14 +715,14 @@ function ReadingScreen() {
     [tocItems],
   );
   const tocSourceItemId = useMemo(() => {
-    const value = article?.metadata?.source_item_id || article?.metadata?.filename;
+    const value =
+      article?.metadata?.source_item_id || article?.metadata?.filename;
     return typeof value === "string" ? value.trim() : "";
   }, [article?.metadata?.filename, article?.metadata?.source_item_id]);
   const adjacentTocSections = useMemo(
     () => getAdjacentNavigableEpubTocItems(tocItems, articleSourceId),
     [articleSourceId, tocItems],
   );
-
   useEffect(() => {
     if (!tocSourceItemId) {
       setTocProgressBySourceId({});
@@ -741,7 +740,7 @@ function ReadingScreen() {
       .then((response) => {
         if (!isActive) return;
         const units = Array.isArray((response as { units?: unknown }).units)
-          ? ((response as { units: ReadingUnitProgressItem[] }).units)
+          ? (response as { units: ReadingUnitProgressItem[] }).units
           : [];
         setTocUnits(
           units.filter(
@@ -832,10 +831,7 @@ function ReadingScreen() {
         const masteredTexts =
           pendingMastered.size === 0
             ? serverMasteredTexts
-            : new Set<string>([
-                ...serverMasteredTexts,
-                ...pendingMastered,
-              ]);
+            : new Set<string>([...serverMasteredTexts, ...pendingMastered]);
         const baseMapped = filterOutMasteredLookupItems(
           mapReadingLookupLogsToItems(logs, resolveSentenceIndex, sourceId),
         );
@@ -1086,14 +1082,14 @@ function ReadingScreen() {
 
   const isArticleFetchSettled = Boolean(
     article &&
-      articleSourceId.trim() &&
-      articleFetchSettledSourceId === articleSourceId.trim(),
+    articleSourceId.trim() &&
+    articleFetchSettledSourceId === articleSourceId.trim(),
   );
   const isLookupItemsLoading = Boolean(
     article &&
-      articleSourceId.trim() &&
-      lookupLoadedSourceId !== articleSourceId.trim() &&
-      !lookupLoadFailed,
+    articleSourceId.trim() &&
+    lookupLoadedSourceId !== articleSourceId.trim() &&
+    !lookupLoadFailed,
   );
 
   useEffect(() => {
@@ -1172,18 +1168,26 @@ function ReadingScreen() {
     return () => {
       clearTimeout(handle);
     };
-  }, [isPageReader, isReaderScrolling, isRichWindowExpanded, visibleSentenceIndex]);
+  }, [
+    isPageReader,
+    isReaderScrolling,
+    isRichWindowExpanded,
+    visibleSentenceIndex,
+  ]);
 
-  const handleReaderScrollActivityChange = useCallback((isScrolling: boolean) => {
-    isReaderScrollingRef.current = isScrolling;
-    if (isScrolling && viewableCollocationFlushTimeoutRef.current) {
-      clearTimeout(viewableCollocationFlushTimeoutRef.current);
-      viewableCollocationFlushTimeoutRef.current = null;
-    }
-    setIsReaderScrolling((previous) =>
-      previous === isScrolling ? previous : isScrolling,
-    );
-  }, []);
+  const handleReaderScrollActivityChange = useCallback(
+    (isScrolling: boolean) => {
+      isReaderScrollingRef.current = isScrolling;
+      if (isScrolling && viewableCollocationFlushTimeoutRef.current) {
+        clearTimeout(viewableCollocationFlushTimeoutRef.current);
+        viewableCollocationFlushTimeoutRef.current = null;
+      }
+      setIsReaderScrolling((previous) =>
+        previous === isScrolling ? previous : isScrolling,
+      );
+    },
+    [],
+  );
 
   useEffect(() => {
     if (isPageReader || isReaderScrolling || visibleSentenceIndex === null) {
@@ -1282,7 +1286,8 @@ function ReadingScreen() {
       return;
     }
 
-    const anchor = resumeSentenceIndex ?? lastKnownSentenceIndexRef.current ?? 0;
+    const anchor =
+      resumeSentenceIndex ?? lastKnownSentenceIndexRef.current ?? 0;
     didInitialCollocationLoadRef.current = true;
     lastKnownSentenceIndexRef.current = anchor;
     setRichWindowAnchorIndex((previous) => previous ?? anchor);
@@ -1310,7 +1315,10 @@ function ReadingScreen() {
 
   const handleViewableSentenceAnchorChange = useCallback(
     (sentenceIndex: number) => {
-      if (typeof sentenceIndex !== "number" || !Number.isFinite(sentenceIndex)) {
+      if (
+        typeof sentenceIndex !== "number" ||
+        !Number.isFinite(sentenceIndex)
+      ) {
         return;
       }
 
@@ -1333,7 +1341,8 @@ function ReadingScreen() {
     [loadReaderCollocationWindowAtIndex],
   );
 
-  const collocationWindowAnchorIndex = visibleSentenceIndex ?? richWindowAnchorIndex;
+  const collocationWindowAnchorIndex =
+    visibleSentenceIndex ?? richWindowAnchorIndex;
 
   useEffect(() => {
     if (isPageReader || isReaderScrolling || !allSentences.length) {
@@ -1577,132 +1586,16 @@ function ReadingScreen() {
     ],
   );
 
-  const currentPageSection = useMemo<NativePageReadingSection>(
-    () => ({
-      sourceId: articleSourceId,
-      title: renderArticle?.title || "",
-      nodes: normalizedArticleNodes.nodes,
-    }),
-    [articleSourceId, normalizedArticleNodes.nodes, renderArticle?.title],
-  );
-  const [pageSections, setPageSections] = useState<NativePageReadingSection[]>([
-    currentPageSection,
-  ]);
-  const [pageSectionCache, setPageSectionCache] = useState<
-    Record<string, NativePageReadingSection>
-  >(() => ({ [currentPageSection.sourceId]: currentPageSection }));
-  const pageSectionCacheRef = useRef<Record<string, NativePageReadingSection>>({
-    [currentPageSection.sourceId]: currentPageSection,
-  });
-  const pageSectionLoadingRef = useRef<Set<string>>(new Set());
+  const previousPageSection = adjacentTocSections.previous;
+  const nextPageSection = adjacentTocSections.next;
 
-  useEffect(() => {
-    if (!isPageReader || !currentPageSection.sourceId) {
-      return;
-    }
-    pageSectionCacheRef.current = {
-      [currentPageSection.sourceId]: currentPageSection,
-    };
-    setPageSectionCache(pageSectionCacheRef.current);
-    setPageSections([currentPageSection]);
-  }, [currentPageSection, isPageReader]);
-
-  const getPageSectionNeighbor = useCallback(
-    (direction: "previous" | "next") => {
-      const edgeSourceId =
-        direction === "previous"
-          ? pageSections[0]?.sourceId
-          : pageSections[pageSections.length - 1]?.sourceId;
-      return getAdjacentNavigableEpubTocItems(tocItems, edgeSourceId)[
-        direction
-      ];
-    },
-    [pageSections, tocItems],
-  );
-
-  const loadPageSection = useCallback(
-    async (sourceId: string): Promise<NativePageReadingSection | null> => {
-      const cached = pageSectionCacheRef.current[sourceId];
-      if (cached) {
-        return cached;
-      }
-      if (pageSectionLoadingRef.current.has(sourceId)) {
-        return null;
-      }
-
-      pageSectionLoadingRef.current.add(sourceId);
-      try {
-        const data = (await readingApi.getArticleDetail(sourceId)) as any;
-        const normalized = normalizeArticleNodes(data);
-        const section: NativePageReadingSection = {
-          sourceId: data.source_id || data.id || sourceId,
-          title: data.title || "",
-          nodes: normalized.nodes,
-        };
-        pageSectionCacheRef.current = {
-          ...pageSectionCacheRef.current,
-          [section.sourceId]: section,
-          [sourceId]: section,
-        };
-        setPageSectionCache(pageSectionCacheRef.current);
-        return section;
-      } catch (error) {
-        console.error("Failed to load adjacent image section", error);
-        return null;
-      } finally {
-        pageSectionLoadingRef.current.delete(sourceId);
-      }
-    },
-    [],
-  );
-
-  const loadAdjacentPageSection = useCallback(
-    async (direction: "previous" | "next") => {
-      const neighbor = getPageSectionNeighbor(direction);
-      if (!neighbor) {
-        return;
-      }
-      const section = await loadPageSection(neighbor.sourceId);
-      if (!section) {
-        return;
-      }
-      setPageSections((prev) => {
-        if (prev.some((item) => item.sourceId === section.sourceId)) {
-          return prev;
+  const proseNextSection =
+    !isContentReviewMode && nextPageSection
+      ? {
+          title: nextPageSection.item.title,
+          sourceId: nextPageSection.sourceId,
         }
-        return direction === "previous"
-          ? [section, ...prev]
-          : [...prev, section];
-      });
-    },
-    [getPageSectionNeighbor, loadPageSection],
-  );
-
-  useEffect(() => {
-    if (!isPageReader || pageSections.length === 0) {
-      return;
-    }
-    const previous = getPageSectionNeighbor("previous");
-    const next = getPageSectionNeighbor("next");
-    if (previous) {
-      void loadPageSection(previous.sourceId);
-    }
-    if (next) {
-      void loadPageSection(next.sourceId);
-    }
-  }, [
-    getPageSectionNeighbor,
-    isPageReader,
-    loadPageSection,
-    pageSections.length,
-  ]);
-
-  const previousPageSection = isPageReader
-    ? getPageSectionNeighbor("previous")
-    : adjacentTocSections.previous;
-  const nextPageSection = isPageReader
-    ? getPageSectionNeighbor("next")
-    : adjacentTocSections.next;
+      : null;
 
   const filteredCollocationStore = useMemo(
     () => ({
@@ -1772,9 +1665,9 @@ function ReadingScreen() {
       const appliedRestoreKey = restoreRequestKey || normalizedSourceId;
       const pendingInitialRestore = Boolean(
         !isPageReader &&
-          resumeAnchor?.kind === "sentence" &&
-          normalizedSourceId &&
-          resumedSourceRef.current !== appliedRestoreKey,
+        resumeAnchor?.kind === "sentence" &&
+        normalizedSourceId &&
+        resumedSourceRef.current !== appliedRestoreKey,
       );
       const progressSuppressed = suppressForRestore || pendingInitialRestore;
       if (progressSuppressed) {
@@ -1844,11 +1737,11 @@ function ReadingScreen() {
       lookupOrigin?: LookupOrigin,
     ) => {
       const normalizedText = word.toLowerCase().trim();
-      const normalizedSourceId = articleSourceId.trim();
       const sentenceIndex = resolveMarkerModeSentenceIndex(
         rendererSentenceIndex,
         () => resolveSentenceIndex(sentence),
       );
+      const normalizedSourceId = articleSourceId.trim();
 
       const tapMode = markerTapModeRef.current;
       const shouldOpenDictionary = shouldOpenDictionaryForReadingTap(tapMode);
@@ -1872,7 +1765,7 @@ function ReadingScreen() {
         module: "reading",
         action: "word_tap",
         source_type: "reading",
-        content_id: id,
+        content_id: normalizedSourceId || id,
         attributes: { word },
       });
       trackWordClick();
@@ -2080,11 +1973,25 @@ function ReadingScreen() {
     explainer.closeInspector();
   };
 
-  const handleLookupPress = useCallback((item: ReadingLookupItem) => {
-    setLookupVisible(false);
-    lastKnownSentenceIndexRef.current = item.sentenceIndex;
-    rendererRef.current?.jumpToSentence(item.sentenceIndex);
-  }, []);
+  const handleNavigateToSourceId = useCallback(
+    (sourceId: string) => {
+      router.replace(`/reading/${encodeURIComponent(sourceId)}` as never);
+    },
+    [router],
+  );
+
+  const handleLookupPress = useCallback(
+    (item: ReadingLookupItem) => {
+      setLookupVisible(false);
+      if (item.sourceId && item.sourceId !== articleSourceId) {
+        handleNavigateToSourceId(item.sourceId);
+        return;
+      }
+      lastKnownSentenceIndexRef.current = item.sentenceIndex;
+      rendererRef.current?.jumpToSentence(item.sentenceIndex);
+    },
+    [articleSourceId, handleNavigateToSourceId],
+  );
 
   const handleRemoveReviewSignal = useCallback((signalKey: string) => {
     setReviewSignals((prev) => {
@@ -2106,13 +2013,6 @@ function ReadingScreen() {
     lastKnownSentenceIndexRef.current = sentenceIndex;
     rendererRef.current?.jumpToSentence(sentenceIndex);
   }, []);
-
-  const handleNavigateToSourceId = useCallback(
-    (sourceId: string) => {
-      router.replace(`/reading/${encodeURIComponent(sourceId)}` as never);
-    },
-    [router],
-  );
 
   const handleTocSelect = useCallback(
     (sourceId: string, actionType: "current" | "navigate") => {
@@ -2301,7 +2201,10 @@ function ReadingScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
       <Stack.Screen options={{ headerShown: false }} />
 
       <MobileReadingToolbar
@@ -2341,7 +2244,6 @@ function ReadingScreen() {
             ref={pageRendererRef}
             key={articleSourceId}
             nodes={normalizedArticleNodes.nodes}
-            sections={pageSections}
             sourceId={articleSourceId}
             baseUrl={getApiBaseUrl()}
             accessToken={accessToken}
@@ -2362,18 +2264,6 @@ function ReadingScreen() {
                   }
                 : null
             }
-            previousLoadedSection={
-              previousPageSection
-                ? pageSectionCache[previousPageSection.sourceId] || null
-                : null
-            }
-            nextLoadedSection={
-              nextPageSection
-                ? pageSectionCache[nextPageSection.sourceId] || null
-                : null
-            }
-            onLoadPreviousSection={() => loadAdjacentPageSection("previous")}
-            onLoadNextSection={() => loadAdjacentPageSection("next")}
             onNavigateToSection={handleNavigateToSourceId}
             onImagePress={handleImagePress}
             onVisiblePageChange={handleVisiblePageChange}
@@ -2402,6 +2292,8 @@ function ReadingScreen() {
             onViewableItemRangeChange={handleViewableItemRangeChange}
             onScrollActivityChange={handleReaderScrollActivityChange}
             initialSentenceIndex={resumeSentenceIndex}
+            nextSection={proseNextSection}
+            onNavigateToSection={handleNavigateToSourceId}
           />
         ) : (
           <NativeReadingRenderer
@@ -2431,6 +2323,8 @@ function ReadingScreen() {
             onViewableItemRangeChange={handleViewableItemRangeChange}
             onScrollActivityChange={handleReaderScrollActivityChange}
             initialSentenceIndex={resumeSentenceIndex}
+            nextSection={proseNextSection}
+            onNavigateToSection={handleNavigateToSourceId}
           />
         )}
       </View>
@@ -2513,9 +2407,11 @@ function ReadingScreen() {
         items={lookupItems}
         loadFailed={lookupLoadFailed}
         onClose={() => setLookupVisible(false)}
-        onJumpToSentence={(sentenceIndex) => {
+        onJumpToSentence={(sentenceIndex, sourceId) => {
           const item = lookupItems.find(
-            (entry) => entry.sentenceIndex === sentenceIndex,
+            (entry) =>
+              entry.sentenceIndex === sentenceIndex &&
+              entry.sourceId === sourceId,
           );
           if (item) {
             handleLookupPress(item);
@@ -2566,7 +2462,7 @@ function ReadingScreen() {
           handleWordClick(
             term,
             explainer.currentSentenceContext || "",
-            undefined,
+            lastKnownSentenceIndexRef.current ?? undefined,
             term,
             origin,
           )

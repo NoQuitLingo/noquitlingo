@@ -44,7 +44,7 @@ describe("ReadingLookupSheet behavior", () => {
     ).toBeTruthy();
 
     fireEvent.press(screen.getByTestId("lookup-jump-word:focus:12"));
-    expect(onJumpToSentence).toHaveBeenCalledWith(12);
+    expect(onJumpToSentence).toHaveBeenCalledWith(12, "epub:book:1");
 
     fireEvent.press(screen.getByTestId("lookup-delete-word:focus:12"));
     expect(onDeleteItem).toHaveBeenCalledWith(item);
