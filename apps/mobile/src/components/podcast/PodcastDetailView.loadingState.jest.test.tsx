@@ -1,8 +1,9 @@
 import React from "react";
-import { ActivityIndicator } from "react-native";
+import { ActivityIndicator, TouchableOpacity } from "react-native";
 import { render } from "@testing-library/react-native";
 
 import { PodcastEpisodeRow } from "./PodcastDetailView";
+import { STYLE_TINT_DANGER } from "./podcastStyles";
 
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
@@ -109,5 +110,23 @@ describe("PodcastDetailView loading playback state", () => {
       isCurrentEpisodeBuffering: true,
     });
     expect(nonCurrentView.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+  });
+
+  it("shows a spinner without fading the favorite action while saving", () => {
+    const view = renderPodcastEpisodeRow({
+      isFavorite: true,
+      isFavoriteLoading: true,
+      onToggleFavorite: jest.fn(),
+    });
+
+    expect(view.UNSAFE_getAllByType(ActivityIndicator)).toHaveLength(1);
+    const favoriteAction = view
+      .UNSAFE_getAllByType(TouchableOpacity)
+      .find((node) => node.props.disabled === true);
+
+    expect(favoriteAction).toBeDefined();
+    expect(favoriteAction?.props.className).not.toContain("opacity-50");
+    expect(favoriteAction?.props.activeOpacity).toBe(1);
+    expect(favoriteAction?.props.style).not.toContain(STYLE_TINT_DANGER);
   });
 });

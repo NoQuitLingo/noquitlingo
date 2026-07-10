@@ -360,17 +360,19 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   if (onToggleFavorite) {
     actions.push({
       key: "favorite",
-      icon: (
-          <Heart
-            size={16}
-            color={isFavorite ? ICON_DANGER : ICON_MUTED}
-            fill={isFavorite ? ICON_DANGER : "none"}
-          />
+      icon: isFavoriteLoading ? (
+        <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
+      ) : (
+        <Heart
+          size={16}
+          color={isFavorite ? ICON_DANGER : ICON_MUTED}
+          fill={isFavorite ? ICON_DANGER : "none"}
+        />
       ),
       onPress: () => {
         onToggleFavorite(item.id, !isFavorite);
       },
-      style: isFavorite ? STYLE_TINT_DANGER : undefined,
+      style: isFavorite && !isFavoriteLoading ? STYLE_TINT_DANGER : undefined,
       disabled: !!isFavoriteLoading,
     });
   }
@@ -537,8 +539,11 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
                   action.onPress();
                 }}
                 disabled={action.disabled}
+                activeOpacity={action.key === "favorite" ? 1 : undefined}
                 className={`h-9 w-9 items-center justify-center rounded-lg border bg-surface-raised ${
-                  action.disabled ? "opacity-50" : ""
+                  action.disabled && action.key !== "favorite"
+                    ? "opacity-50"
+                    : ""
                 }`}
                 style={[STYLE_BORDER_DEFAULT, action.style]}
               >
@@ -879,8 +884,16 @@ export const PodcastDetailView = ({
       currentEpisodeId,
       isCurrentEpisodePlaying: Boolean(isCurrentEpisodePlaying),
       isCurrentEpisodeBuffering: Boolean(isCurrentEpisodeBuffering),
+      favoriteEpisodeIds,
+      favoriteLoading,
     }),
-    [currentEpisodeId, isCurrentEpisodeBuffering, isCurrentEpisodePlaying],
+    [
+      currentEpisodeId,
+      favoriteEpisodeIds,
+      favoriteLoading,
+      isCurrentEpisodeBuffering,
+      isCurrentEpisodePlaying,
+    ],
   );
 
   const renderEpisodeItem = useCallback(

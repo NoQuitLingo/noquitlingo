@@ -276,21 +276,19 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
 
   const addFavoriteMutation = useMutation({
     mutationFn: (episodeId: number) => podcastApi.addFavoriteEpisode(episodeId),
-    onSuccess: () => {
+    onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: podcastQueryKeys.favoritesBase(scopeKey),
-      });
-    },
+      }),
   });
 
   const removeFavoriteMutation = useMutation({
     mutationFn: (episodeId: number) =>
       podcastApi.removeFavoriteEpisode(episodeId),
-    onSuccess: () => {
+    onSuccess: () =>
       queryClient.invalidateQueries({
         queryKey: podcastQueryKeys.favoritesBase(scopeKey),
-      });
-    },
+      }),
   });
 
   return {

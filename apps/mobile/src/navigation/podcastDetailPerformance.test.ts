@@ -84,6 +84,23 @@ describe("Podcast detail performance", () => {
     expect(extraDataBlock).not.toContain("currentDurationSeconds");
   });
 
+  it("passes favorite state through LegendList extraData", () => {
+    const source = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../components/podcast/PodcastDetailView.tsx",
+      ),
+      "utf8",
+    );
+    const extraDataBlock = source.slice(
+      source.indexOf("const listExtraData = useMemo"),
+      source.indexOf("const renderEpisodeItem = useCallback"),
+    );
+
+    expect(extraDataBlock).toContain("favoriteEpisodeIds");
+    expect(extraDataBlock).toContain("favoriteLoading");
+  });
+
   it("does not enable native pull-to-refresh in the podcast detail list", () => {
     const source = readFileSync(
       join(

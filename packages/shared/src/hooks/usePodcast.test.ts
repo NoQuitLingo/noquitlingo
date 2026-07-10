@@ -2,24 +2,28 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   fetchNextPageMock,
+  invalidateQueriesMock,
   keepPreviousDataMock,
   podcastGetFeedMock,
   refetchMock,
   useInfiniteQueryMock,
+  useMutationMock,
 } = vi.hoisted(() => ({
   fetchNextPageMock: vi.fn(),
+  invalidateQueriesMock: vi.fn(),
   keepPreviousDataMock: vi.fn(),
   podcastGetFeedMock: vi.fn(),
   refetchMock: vi.fn(),
   useInfiniteQueryMock: vi.fn(),
+  useMutationMock: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
   keepPreviousData: keepPreviousDataMock,
   useInfiniteQuery: useInfiniteQueryMock,
-  useMutation: vi.fn(),
+  useMutation: useMutationMock,
   useQuery: vi.fn(),
-  useQueryClient: vi.fn(() => ({ invalidateQueries: vi.fn() })),
+  useQueryClient: vi.fn(() => ({ invalidateQueries: invalidateQueriesMock })),
 }));
 
 vi.mock("@lumoralingo/api", () => ({
@@ -29,7 +33,7 @@ vi.mock("@lumoralingo/api", () => ({
   apiPost: vi.fn(),
 }));
 
-import { usePodcastFeedDetailQuery } from "./usePodcast";
+import { usePodcastFeedDetailQuery, usePodcastMutations } from "./usePodcast";
 
 describe("usePodcastFeedDetailQuery", () => {
   beforeEach(() => {
@@ -86,5 +90,34 @@ describe("usePodcastFeedDetailQuery", () => {
     const options = useInfiniteQueryMock.mock.calls[0]?.[0];
 
     expect(options.placeholderData).toBe(keepPreviousDataMock);
+  });
+});
+
+describe("usePodcastMutations", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useMutationMock.mockReturnValue({
+      mutateAsync: vi.fn(),
+      isPending: false,
+    });
+  });
+
+  it("keeps favorite mutations pending until favorite queries refresh", () => {
+    const invalidation = Promise.resolve();
+    invalidateQueriesMock.mockReturnValue(invalidation);
+
+    usePodcastMutations({ scopeKey: "mobile-account-a" });
+
+    const addFavoriteOptions = useMutationMock.mock.calls[2]?.[0];
+    const removeFavoriteOptions = useMutationMock.mock.calls[3]?.[0];
+
+    expect(addFavoriteOptions.onSuccess()).toBe(invalidation);
+    expect(removeFavoriteOptions.onSuccess()).toBe(invalidation);
+    expect(invalidateQueriesMock).toHaveBeenNthCalledWith(1, {
+      queryKey: ["podcast", "mobile-account-a", "favorites"],
+    });
+    expect(invalidateQueriesMock).toHaveBeenNthCalledWith(2, {
+      queryKey: ["podcast", "mobile-account-a", "favorites"],
+    });
   });
 });
