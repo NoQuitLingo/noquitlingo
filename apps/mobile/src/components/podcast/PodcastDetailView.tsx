@@ -3,6 +3,7 @@ import {
   Text,
   Image,
   TouchableOpacity,
+  Pressable,
   ScrollView,
   ActivityIndicator,
   TextInput,
@@ -78,6 +79,7 @@ interface Props {
   onSubscribe?: () => void;
   onUnsubscribe?: () => void;
   isSubscribing?: boolean;
+  isUnsubscribing?: boolean;
   onPlayEpisode: (episode: PodcastEpisode) => void;
   onIntensiveEpisode?: (episode: PodcastEpisode) => void;
   favoriteEpisodeIds?: Set<number>;
@@ -147,8 +149,72 @@ const ICON_DANGER = colorTokens.status.error;
 const ICON_INVERSE = colorTokens.text.inverse;
 const ICON_MUTED = colorTokens.text.muted;
 const ICON_PRIMARY = colorTokens.text.primary;
-const ICON_SUBSCRIBE = colorTokens.overlay.scrim;
 const ICON_SUCCESS = colorTokens.status.success;
+
+interface PodcastSubscriptionActionProps {
+  title: string;
+  isSubscribed: boolean;
+  isSubscribing?: boolean;
+  isUnsubscribing?: boolean;
+  onSubscribe?: () => void;
+  onUnsubscribe?: () => void;
+}
+
+export function PodcastSubscriptionAction({
+  title,
+  isSubscribed,
+  isSubscribing = false,
+  isUnsubscribing = false,
+  onSubscribe,
+  onUnsubscribe,
+}: PodcastSubscriptionActionProps) {
+  const onPress = isSubscribed ? onUnsubscribe : onSubscribe;
+  if (!onPress) {
+    return null;
+  }
+
+  const isPending = isSubscribed ? isUnsubscribing : isSubscribing;
+  const accessibilityLabel = isSubscribed
+    ? `Unsubscribe from ${title}`
+    : `Subscribe to ${title}`;
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={isPending}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      accessibilityState={{ busy: isPending, disabled: isPending }}
+      className="flex-row items-center"
+      style={[
+        styles.subscriptionAction,
+        isSubscribed ? STYLE_TINT_SUCCESS : STYLE_TINT_PRIMARY,
+        isPending ? styles.disabledAction : undefined,
+      ]}
+    >
+      {isPending ? (
+        <ActivityIndicator
+          size="small"
+          color={isSubscribed ? ICON_SUCCESS : ACCENT_PRIMARY_HEX}
+        />
+      ) : isSubscribed ? (
+        <>
+          <Check size={12} color={ICON_SUCCESS} />
+          <Text className="ml-1 text-status-success-fg text-[10px] font-bold uppercase">
+            Subscribed
+          </Text>
+        </>
+      ) : (
+        <>
+          <Plus size={12} color={ACCENT_PRIMARY_HEX} />
+          <Text className="ml-1 text-action-primary-bg text-[10px] font-bold uppercase">
+            Subscribe
+          </Text>
+        </>
+      )}
+    </Pressable>
+  );
+}
 
 const formatDurationLabel = (seconds?: number) => {
   if (!seconds || seconds <= 0) return "";
@@ -210,6 +276,17 @@ const getTranscriptMeta = (status?: string): TranscriptMeta => {
 };
 
 const styles = StyleSheet.create({
+  subscriptionAction: {
+    alignItems: "center",
+    borderRadius: 8,
+    borderWidth: 1,
+    flexDirection: "row",
+    minHeight: 28,
+    paddingHorizontal: 8,
+  },
+  disabledAction: {
+    opacity: 0.6,
+  },
   episodeCardShadow: {
     shadowColor: colorTokens.text.primary,
     shadowOpacity: 0.05,
@@ -593,7 +670,9 @@ export const PodcastDetailView = ({
   isRefreshDisabled,
   onRefresh,
   onSubscribe,
+  onUnsubscribe,
   isSubscribing,
+  isUnsubscribing,
   onPlayEpisode,
   onIntensiveEpisode,
   favoriteEpisodeIds,
@@ -727,35 +806,20 @@ export const PodcastDetailView = ({
                   </Text>
                 </View>
               ) : null}
+              <PodcastSubscriptionAction
+                title={feed.title}
+                isSubscribed={is_subscribed}
+                isSubscribing={isSubscribing}
+                isUnsubscribing={isUnsubscribing}
+                onSubscribe={onSubscribe}
+                onUnsubscribe={onUnsubscribe}
+              />
             </View>
           </View>
         </View>
 
-        <View className="flex-row flex-wrap gap-2">
-          {!is_subscribed && onSubscribe ? (
-            <TouchableOpacity
-              onPress={onSubscribe}
-              disabled={isSubscribing}
-              className="flex-row items-center rounded-xl border bg-action-primary-bg px-2.5 py-1.5"
-              style={STYLE_BORDER_PRIMARY}
-            >
-              {isSubscribing ? (
-                <ActivityIndicator
-                  size="small"
-                  color={ICON_SUBSCRIBE}
-                />
-              ) : (
-                <>
-                  <Plus size={13} color={ICON_SUBSCRIBE} />
-                  <Text className="ml-1.5 text-action-primary-fg text-[10px] font-bold uppercase">
-                    Subscribe
-                  </Text>
-                </>
-              )}
-            </TouchableOpacity>
-          ) : null}
-
-          {feed.website_url ? (
+        {feed.website_url ? (
+          <View className="flex-row flex-wrap gap-2">
             <TouchableOpacity
               className="flex-row items-center rounded-xl border bg-surface-raised px-2.5 py-1.5"
               style={STYLE_BORDER_DEFAULT}
@@ -766,8 +830,8 @@ export const PodcastDetailView = ({
                 Website
               </Text>
             </TouchableOpacity>
-          ) : null}
-        </View>
+          </View>
+        ) : null}
 
         {feedDescription ? (
           <View className="mt-3">

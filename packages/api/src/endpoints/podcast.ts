@@ -11,6 +11,11 @@ export interface ItunesSearchResult {
   is_subscribed: boolean;
 }
 
+export interface PodcastCategory {
+  id: string;
+  name: string;
+}
+
 export interface PodcastFeed {
   id: number;
   title: string;
@@ -390,16 +395,31 @@ function parseApiErrorMessage(text: string, fallback: string) {
 }
 
 export const podcastApi = {
-  async search(query: string, limit = 20) {
+  async search(query: string, limit = 20, category?: string | null) {
+    const params = new URLSearchParams({
+      q: query,
+      limit: String(limit),
+    });
+    if (category) {
+      params.set("category", category);
+    }
     return apiGet(
-      `/api/podcast/search?q=${encodeURIComponent(query)}&limit=${limit}`,
+      `/api/podcast/search?${params.toString()}`,
     ) as Promise<ItunesSearchResult[]>;
   },
 
-  async getTrending(limit = 20) {
-    return apiGet(`/api/podcast/trending?limit=${limit}`) as Promise<
+  async getTrending(limit = 20, category?: string | null) {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (category) {
+      params.set("category", category);
+    }
+    return apiGet(`/api/podcast/trending?${params.toString()}`) as Promise<
       ItunesSearchResult[]
     >;
+  },
+
+  async getCategories() {
+    return apiGet("/api/podcast/categories") as Promise<PodcastCategory[]>;
   },
 
   async getSubscriptions() {

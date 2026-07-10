@@ -4,36 +4,120 @@ const {
   fetchNextPageMock,
   invalidateQueriesMock,
   keepPreviousDataMock,
+  podcastGetCategoriesMock,
   podcastGetFeedMock,
+  podcastGetTrendingMock,
+  podcastSearchMock,
   refetchMock,
+  setQueryDataMock,
   useInfiniteQueryMock,
   useMutationMock,
+  useQueryMock,
 } = vi.hoisted(() => ({
   fetchNextPageMock: vi.fn(),
   invalidateQueriesMock: vi.fn(),
   keepPreviousDataMock: vi.fn(),
+  podcastGetCategoriesMock: vi.fn(),
   podcastGetFeedMock: vi.fn(),
+  podcastGetTrendingMock: vi.fn(),
+  podcastSearchMock: vi.fn(),
   refetchMock: vi.fn(),
+  setQueryDataMock: vi.fn(),
   useInfiniteQueryMock: vi.fn(),
   useMutationMock: vi.fn(),
+  useQueryMock: vi.fn(),
 }));
 
 vi.mock("@tanstack/react-query", () => ({
   keepPreviousData: keepPreviousDataMock,
   useInfiniteQuery: useInfiniteQueryMock,
   useMutation: useMutationMock,
-  useQuery: vi.fn(),
-  useQueryClient: vi.fn(() => ({ invalidateQueries: invalidateQueriesMock })),
+  useQuery: useQueryMock,
+  useQueryClient: vi.fn(() => ({
+    invalidateQueries: invalidateQueriesMock,
+    setQueryData: setQueryDataMock,
+  })),
 }));
 
 vi.mock("@lumoralingo/api", () => ({
   podcastApi: {
+    getCategories: podcastGetCategoriesMock,
     getFeed: podcastGetFeedMock,
+    getTrending: podcastGetTrendingMock,
+    search: podcastSearchMock,
   },
   apiPost: vi.fn(),
 }));
 
-import { usePodcastFeedDetailQuery, usePodcastMutations } from "./usePodcast";
+import {
+  usePodcastCategories,
+  usePodcastFeedDetailQuery,
+  usePodcastMutations,
+  usePodcastSearch,
+  useTrendingPodcasts,
+} from "./usePodcast";
+
+describe("podcast discovery queries", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useQueryMock.mockImplementation((options: any) => ({
+      data: [],
+      isLoading: false,
+      error: null,
+      options,
+    }));
+  });
+
+  it("scopes categories to the active account and keeps them fresh", async () => {
+    usePodcastCategories({ scopeKey: "mobile-account-a" });
+
+    const options = useQueryMock.mock.calls[0]?.[0];
+    expect(options.queryKey).toEqual([
+      "podcast",
+      "mobile-account-a",
+      "categories",
+    ]);
+    expect(options.staleTime).toBe(1000 * 60 * 60);
+
+    await options.queryFn();
+    expect(podcastGetCategoriesMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("includes category selection in search and trending cache keys", async () => {
+    usePodcastSearch("speech", {
+      scopeKey: "mobile-account-a",
+      limit: 12,
+      category: "1304",
+    });
+    useTrendingPodcasts(20, {
+      scopeKey: "mobile-account-a",
+      category: "1304",
+    });
+
+    const searchOptions = useQueryMock.mock.calls[0]?.[0];
+    const trendingOptions = useQueryMock.mock.calls[1]?.[0];
+    expect(searchOptions.queryKey).toEqual([
+      "podcast",
+      "mobile-account-a",
+      "search",
+      "speech",
+      12,
+      "1304",
+    ]);
+    expect(trendingOptions.queryKey).toEqual([
+      "podcast",
+      "mobile-account-a",
+      "trending",
+      20,
+      "1304",
+    ]);
+
+    await searchOptions.queryFn();
+    await trendingOptions.queryFn();
+    expect(podcastSearchMock).toHaveBeenCalledWith("speech", 12, "1304");
+    expect(podcastGetTrendingMock).toHaveBeenCalledWith(20, "1304");
+  });
+});
 
 describe("usePodcastFeedDetailQuery", () => {
   beforeEach(() => {
@@ -100,6 +184,39 @@ describe("usePodcastMutations", () => {
       mutateAsync: vi.fn(),
       isPending: false,
     });
+  });
+
+  it("updates the scoped subscription cache before refreshing it", () => {
+    const invalidation = Promise.resolve();
+    invalidateQueriesMock.mockReturnValue(invalidation);
+
+    usePodcastMutations({ scopeKey: "mobile-account-a" });
+
+    const subscribeOptions = useMutationMock.mock.calls[0]?.[0];
+    const unsubscribeOptions = useMutationMock.mock.calls[1]?.[0];
+    const subscribedFeed = {
+      id: 7,
+      title: "Daily Demo",
+      rss_url: "https://example.com/feed.xml",
+    };
+
+    expect(subscribeOptions.onSuccess(subscribedFeed)).toBe(invalidation);
+    expect(setQueryDataMock).toHaveBeenNthCalledWith(
+      1,
+      ["podcast", "mobile-account-a", "subscriptions"],
+      expect.any(Function),
+    );
+    expect(setQueryDataMock.mock.calls[0]?.[1]([])).toEqual([subscribedFeed]);
+
+    expect(unsubscribeOptions.onSuccess({ success: true }, 7)).toBe(
+      invalidation,
+    );
+    expect(setQueryDataMock.mock.calls[1]?.[1]([
+      subscribedFeed,
+      { id: 8, title: "Keep", rss_url: "https://example.com/keep.xml" },
+    ])).toEqual([
+      { id: 8, title: "Keep", rss_url: "https://example.com/keep.xml" },
+    ]);
   });
 
   it("keeps favorite mutations pending until favorite queries refresh", () => {

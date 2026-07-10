@@ -25,6 +25,7 @@ export interface PodcastFeedDetailQueryOptions extends PodcastQueryScopeOptions 
 
 export interface UsePodcastSearchOptions extends PodcastQueryScopeOptions {
   limit?: number;
+  category?: string | null;
 }
 
 const defaultPodcastScopeKey = "default";
@@ -38,10 +39,32 @@ const isQueryEnabled = (options?: PodcastQueryScopeOptions) =>
 export const podcastQueryKeys = {
   all: (scopeKey?: string | null) =>
     ["podcast", normalizePodcastScopeKey(scopeKey)] as const,
-  search: (query: string, limit?: number, scopeKey?: string | null) =>
-    [...podcastQueryKeys.all(scopeKey), "search", query, limit ?? null] as const,
-  trending: (limit: number, scopeKey?: string | null) =>
-    [...podcastQueryKeys.all(scopeKey), "trending", limit] as const,
+  search: (
+    query: string,
+    limit?: number,
+    category?: string | null,
+    scopeKey?: string | null,
+  ) =>
+    [
+      ...podcastQueryKeys.all(scopeKey),
+      "search",
+      query,
+      limit ?? null,
+      category ?? null,
+    ] as const,
+  trending: (
+    limit: number,
+    category?: string | null,
+    scopeKey?: string | null,
+  ) =>
+    [
+      ...podcastQueryKeys.all(scopeKey),
+      "trending",
+      limit,
+      category ?? null,
+    ] as const,
+  categories: (scopeKey?: string | null) =>
+    [...podcastQueryKeys.all(scopeKey), "categories"] as const,
   subscriptions: (scopeKey?: string | null) =>
     [...podcastQueryKeys.all(scopeKey), "subscriptions"] as const,
   feedBase: (feedId: number, scopeKey?: string | null) =>
@@ -72,8 +95,14 @@ export function usePodcastSearch(
   options: UsePodcastSearchOptions = {},
 ) {
   const q = useQuery({
-    queryKey: podcastQueryKeys.search(query, options.limit, options.scopeKey),
-    queryFn: () => podcastApi.search(query, options.limit),
+    queryKey: podcastQueryKeys.search(
+      query,
+      options.limit,
+      options.category,
+      options.scopeKey,
+    ),
+    queryFn: () =>
+      podcastApi.search(query, options.limit, options.category),
     enabled: !!query && isQueryEnabled(options),
   });
 
@@ -86,16 +115,37 @@ export function usePodcastSearch(
 
 export function useTrendingPodcasts(
   limit = 10,
-  options: PodcastQueryScopeOptions = {},
+  options: UsePodcastSearchOptions = {},
 ) {
   const q = useQuery({
-    queryKey: podcastQueryKeys.trending(limit, options.scopeKey),
-    queryFn: () => podcastApi.getTrending(limit),
+    queryKey: podcastQueryKeys.trending(
+      limit,
+      options.category,
+      options.scopeKey,
+    ),
+    queryFn: () => podcastApi.getTrending(limit, options.category),
     enabled: isQueryEnabled(options),
   });
 
   return {
     trending: q.data || [],
+    isLoading: q.isLoading,
+    error: q.error ? (q.error as Error).message : null,
+  };
+}
+
+export function usePodcastCategories(
+  options: PodcastQueryScopeOptions = {},
+) {
+  const q = useQuery({
+    queryKey: podcastQueryKeys.categories(options.scopeKey),
+    queryFn: () => podcastApi.getCategories(),
+    enabled: isQueryEnabled(options),
+    staleTime: 1000 * 60 * 60,
+  });
+
+  return {
+    categories: q.data || [],
     isLoading: q.isLoading,
     error: q.error ? (q.error as Error).message : null,
   };
@@ -255,21 +305,43 @@ export function usePodcastPreview(
 export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
   const queryClient = useQueryClient();
   const scopeKey = options.scopeKey;
+  const subscriptionsQueryKey = podcastQueryKeys.subscriptions(scopeKey);
 
   const subscribeMutation = useMutation({
     mutationFn: (rssUrl: string) => podcastApi.subscribe(rssUrl),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: podcastQueryKeys.subscriptions(scopeKey),
+    onSuccess: (feed) => {
+      queryClient.setQueryData<PodcastFeed[]>(
+        subscriptionsQueryKey,
+        (currentFeeds = []) => {
+          const existingIndex = currentFeeds.findIndex(
+            (currentFeed) =>
+              currentFeed.id === feed.id || currentFeed.rss_url === feed.rss_url,
+          );
+          if (existingIndex < 0) {
+            return [...currentFeeds, feed];
+          }
+
+          return currentFeeds.map((currentFeed, index) =>
+            index === existingIndex ? feed : currentFeed,
+          );
+        },
+      );
+      return queryClient.invalidateQueries({
+        queryKey: subscriptionsQueryKey,
       });
     },
   });
 
   const unsubscribeMutation = useMutation({
     mutationFn: (feedId: number) => podcastApi.unsubscribe(feedId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({
-        queryKey: podcastQueryKeys.subscriptions(scopeKey),
+    onSuccess: (_result, feedId) => {
+      queryClient.setQueryData<PodcastFeed[]>(
+        subscriptionsQueryKey,
+        (currentFeeds = []) =>
+          currentFeeds.filter((currentFeed) => currentFeed.id !== feedId),
+      );
+      return queryClient.invalidateQueries({
+        queryKey: subscriptionsQueryKey,
       });
     },
   });
@@ -297,6 +369,7 @@ export function usePodcastMutations(options: PodcastQueryScopeOptions = {}) {
     addFavorite: addFavoriteMutation.mutateAsync,
     removeFavorite: removeFavoriteMutation.mutateAsync,
     isSubscribing: subscribeMutation.isPending,
+    isUnsubscribing: unsubscribeMutation.isPending,
     isAddingFavorite: addFavoriteMutation.isPending,
     isRemovingFavorite: removeFavoriteMutation.isPending,
   };

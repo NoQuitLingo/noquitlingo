@@ -24,7 +24,9 @@ vi.mock("react-native", async () => {
   };
 
   return {
+    ActivityIndicator: createHostComponent("ActivityIndicator"),
     Image: createHostComponent("ReactNativeImage"),
+    Pressable: createHostComponent("Pressable"),
     StyleSheet: {
       absoluteFill,
       absoluteFillObject: absoluteFill,
@@ -48,10 +50,14 @@ vi.mock("expo-image", async () => {
 vi.mock("lucide-react-native", async () => {
   const React = await import("react");
   return {
+    Check: (props: Record<string, unknown>) =>
+      React.createElement("Check", props),
     Headphones: (props: Record<string, unknown>) =>
       React.createElement("Headphones", props),
     MoreHorizontal: (props: Record<string, unknown>) =>
       React.createElement("MoreHorizontal", props),
+    Plus: (props: Record<string, unknown>) =>
+      React.createElement("Plus", props),
     Trash2: (props: Record<string, unknown>) =>
       React.createElement("Trash2", props),
   };
@@ -132,6 +138,74 @@ describe("PodcastDiscoveryCard artwork", () => {
         expect.objectContaining({ position: "absolute", left: 0, right: 0 }),
       ]),
     );
+  });
+});
+
+describe("PodcastDiscoveryCard subscription action", () => {
+  it("subscribes from the card without opening the podcast preview", () => {
+    const item = {
+      title: "Direct Subscribe",
+      author: "Example",
+      rss_url: "https://example.com/feed.xml",
+      is_subscribed: false,
+    } as any;
+    const onPress = vi.fn();
+    const onSubscribePress = vi.fn();
+    const stopPropagation = vi.fn();
+
+    render(
+      <PodcastDiscoveryCard
+        item={item}
+        onPress={onPress}
+        onSubscribePress={onSubscribePress}
+        width={160}
+      />,
+    );
+
+    const subscribeAction = screen.getByLabelText(
+      "Subscribe to Direct Subscribe",
+    );
+
+    expect(subscribeAction.props.style).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          minHeight: 30,
+          paddingHorizontal: 10,
+        }),
+        expect.objectContaining({
+          backgroundColor: colorTokens.surface.card,
+          borderColor: colorTokens.border.default,
+        }),
+      ]),
+    );
+
+    fireEvent.press(subscribeAction, {
+      stopPropagation,
+    });
+
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+    expect(onSubscribePress).toHaveBeenCalledWith(item);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it("shows the current subscription state instead of another subscribe button", () => {
+    render(
+      <PodcastDiscoveryCard
+        item={{
+          title: "Already Added",
+          rss_url: "https://example.com/added.xml",
+          is_subscribed: false,
+        } as any}
+        isSubscribed
+        onPress={vi.fn()}
+        onSubscribePress={vi.fn()}
+        width={160}
+      />,
+    );
+
+    expect(screen.getByLabelText("Subscribed to Already Added")).toBeTruthy();
+    expect(screen.getByText("Added")).toBeTruthy();
+    expect(screen.queryByLabelText("Subscribe to Already Added")).toBeNull();
   });
 });
 

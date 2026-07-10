@@ -1,7 +1,14 @@
-import { useState } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { memo, useCallback, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { type ItunesSearchResult, type PodcastFeed } from "@lumoralingo/api";
-import { MoreHorizontal, Trash2 } from "lucide-react-native";
+import { Check, MoreHorizontal, Plus, Trash2 } from "lucide-react-native";
 
 import { Chip } from "../../components/ui";
 import { colorTokens, shadowTokens } from "../../styles/tokens";
@@ -40,6 +47,18 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
     width: 34,
   },
+  discoveryAction: {
+    alignItems: "center",
+    borderRadius: 8,
+    borderWidth: 1,
+    flexDirection: "row",
+    justifyContent: "center",
+    minHeight: 30,
+    paddingHorizontal: 10,
+  },
+  disabledAction: {
+    opacity: 0.6,
+  },
 });
 
 const getItemImageUrls = (item: PodcastCardItem) =>
@@ -51,30 +70,52 @@ const getEpisodeLabel = (item: PodcastCardItem) => {
   return `${count} EPS`;
 };
 
-export function PodcastDiscoveryCard({
+interface PodcastDiscoveryCardProps {
+  item: PodcastCardItem;
+  onPress: (item: PodcastCardItem) => void;
+  onSubscribePress?: (item: PodcastCardItem) => void;
+  isSubscribed?: boolean;
+  isSubscriptionPending?: boolean;
+  isSubscriptionDisabled?: boolean;
+  width: number;
+}
+
+export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
   item,
   onPress,
+  onSubscribePress,
+  isSubscribed: isSubscribedOverride,
+  isSubscriptionPending = false,
+  isSubscriptionDisabled = false,
   width,
-}: {
-  item: PodcastCardItem;
-  onPress: () => void;
-  width: number;
-}) {
+}: PodcastDiscoveryCardProps) {
   const imageUrls = getItemImageUrls(item);
-  const isSubscribed =
+  const itemIsSubscribed =
     "is_subscribed" in item && typeof item.is_subscribed === "boolean"
       ? item.is_subscribed
       : false;
+  const isSubscribed = isSubscribedOverride ?? itemIsSubscribed;
+  const canSubscribe = Boolean(item.rss_url?.trim() && onSubscribePress);
   const metaLabel =
     item.episode_count && item.episode_count > 0
       ? `${item.episode_count} episodes`
       : "genre" in item && item.genre
         ? item.genre
         : "podcast";
+  const handlePress = useCallback(() => {
+    onPress(item);
+  }, [item, onPress]);
+  const handleSubscribePress = useCallback(
+    (event: { stopPropagation: () => void }) => {
+      event.stopPropagation();
+      onSubscribePress?.(item);
+    },
+    [item, onSubscribePress],
+  );
 
   return (
-    <TouchableOpacity
-      onPress={onPress}
+    <Pressable
+      onPress={handlePress}
       className="mb-3 rounded-xl border border-border-default bg-surface-card p-3"
       style={[surfaceStyles.card, { width }]}
     >
@@ -106,19 +147,50 @@ export function PodcastDiscoveryCard({
         </Text>
       </View>
 
-      <View
-        className="mt-2 rounded-lg border px-2 py-1.5"
-        style={isSubscribed ? statusToViewStyle("success") : surfaceStyles.input}
-      >
-        <Text
-          className={`text-center text-[10px] font-bold uppercase ${isSubscribed ? "text-status-success-fg" : "text-text-secondary"}`}
+      {isSubscribed ? (
+        <View
+          accessibilityLabel={`Subscribed to ${item.title}`}
+          className="mt-2"
+          style={[styles.discoveryAction, statusToViewStyle("success")]}
         >
-          {isSubscribed ? "Added" : "Preview"}
-        </Text>
-      </View>
-    </TouchableOpacity>
+          <Check size={12} color={colorTokens.status.success} />
+          <Text className="ml-1 text-[10px] font-bold uppercase text-status-success-fg">
+            Added
+          </Text>
+        </View>
+      ) : canSubscribe ? (
+        <Pressable
+          onPress={handleSubscribePress}
+          disabled={isSubscriptionDisabled || isSubscriptionPending}
+          accessibilityRole="button"
+          accessibilityLabel={`Subscribe to ${item.title}`}
+          accessibilityState={{
+            busy: isSubscriptionPending,
+            disabled: isSubscriptionDisabled || isSubscriptionPending,
+          }}
+          className="mt-2"
+          style={[
+            styles.discoveryAction,
+            surfaceStyles.card,
+            (isSubscriptionDisabled || isSubscriptionPending) &&
+              styles.disabledAction,
+          ]}
+        >
+          {isSubscriptionPending ? (
+            <ActivityIndicator size="small" color={colorTokens.text.muted} />
+          ) : (
+            <>
+              <Plus size={12} color={colorTokens.text.muted} />
+              <Text className="ml-1 text-[10px] font-bold uppercase text-text-secondary">
+                Add
+              </Text>
+            </>
+          )}
+        </Pressable>
+      ) : null}
+    </Pressable>
   );
-}
+});
 
 export function LibraryFeedCard({
   item,

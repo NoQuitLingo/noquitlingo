@@ -4,6 +4,7 @@ import {
   Alert,
   FlatList,
   Modal,
+  Pressable,
   SectionList,
   ScrollView,
   StyleSheet,
@@ -16,7 +17,12 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useSubscriptions, useTrendingPodcasts, usePodcastSearch } from "@lumoralingo/shared";
+import {
+  usePodcastCategories,
+  usePodcastSearch,
+  useSubscriptions,
+  useTrendingPodcasts,
+} from "@lumoralingo/shared";
 import { podcastApi, type PodcastEpisode, type PodcastFeed } from "@lumoralingo/api";
 import {
   selectCurrentEpisode,
@@ -54,6 +60,7 @@ import { DOWNLOAD_COVER_OVERLAY_COLOR } from "../downloadsCoverOverlay";
 import { withFeedImageFallback } from "../episodeMetadata";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
 import { PodcastPlaylistList } from "../PodcastPlaylistList";
+import { getPodcastSubscriptionErrorMessage } from "../podcastSubscriptionFeedback";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
 import {
   ChevronLeft,
@@ -157,6 +164,39 @@ const styles = StyleSheet.create({
   libraryListContent: {
     paddingBottom: 24,
   },
+  discoveryColumnWrapper: {
+    justifyContent: "space-between",
+  },
+  discoveryListContent: {
+    paddingBottom: 24,
+  },
+  discoverySearchButton: {
+    backgroundColor: colorTokens.action.primaryBg,
+    borderColor: colorTokens.action.primaryBg,
+    height: 56,
+    width: 56,
+  },
+  discoverySearchField: {
+    height: 56,
+  },
+  discoveryCategoryActive: {
+    backgroundColor: colorTokens.action.primaryBg,
+    borderColor: colorTokens.action.primaryBg,
+  },
+  discoveryCategoryInactive: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+  },
+  discoveryCategoryContent: {
+    gap: 8,
+    paddingRight: 4,
+  },
+  discoveryEmptyState: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+    borderStyle: "dashed",
+    borderWidth: 1,
+  },
   bottomBorderDefault: {
     borderBottomColor: colorTokens.border.default,
   },
@@ -236,10 +276,21 @@ export function PodcastHomeScreen() {
   );
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedPodcastCategoryId, setSelectedPodcastCategoryId] = useState<
+    string | null
+  >(null);
   const downloadScopeKey = useActiveMobilePersistenceScopeKey();
   const podcastQueryOptions = useMemo(
     () => ({ scopeKey: downloadScopeKey, enabled: Boolean(downloadScopeKey) }),
     [downloadScopeKey],
+  );
+  const podcastDiscoveryQueryOptions = useMemo(
+    () => ({
+      ...podcastQueryOptions,
+      category: selectedPodcastCategoryId,
+      enabled: podcastQueryOptions.enabled && activeTab === "search",
+    }),
+    [activeTab, podcastQueryOptions, selectedPodcastCategoryId],
   );
 
   useEffect(() => {
@@ -252,17 +303,24 @@ export function PodcastHomeScreen() {
     }
   }, [searchInput, searchQuery]);
 
-  const { feeds: subscriptions, isLoading: subsLoading, refetch } =
-    useSubscriptions(podcastQueryOptions);
+  const {
+    feeds: subscriptions,
+    isLoading: subsLoading,
+    error: subscriptionsError,
+    refetch,
+  } = useSubscriptions(podcastQueryOptions);
+  const { categories: podcastCategories } = usePodcastCategories(
+    podcastDiscoveryQueryOptions,
+  );
   const { trending, isLoading: trendingLoading } = useTrendingPodcasts(
-    10,
-    podcastQueryOptions,
+    20,
+    podcastDiscoveryQueryOptions,
   );
   const {
     results: searchResults,
     isLoading: searchLoading,
     error: searchError,
-  } = usePodcastSearch(searchQuery, podcastQueryOptions);
+  } = usePodcastSearch(searchQuery, podcastDiscoveryQueryOptions);
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
   const currentPodcastEpisode = usePodcastStore(selectCurrentEpisode);
@@ -270,8 +328,30 @@ export function PodcastHomeScreen() {
   const isCurrentPodcastBuffering = usePodcastStore((state) => state.isBuffering);
   const { items: favoriteItems, isLoading: favoritesLoading } =
     usePodcastFavorites(200, 0, podcastQueryOptions);
-  const { addFavorite, removeFavorite, unsubscribe } =
-    usePodcastMutations(podcastQueryOptions);
+  const {
+    subscribe,
+    unsubscribe,
+    addFavorite,
+    removeFavorite,
+    isSubscribing,
+  } = usePodcastMutations(podcastQueryOptions);
+  const selectedPodcastCategory = useMemo(
+    () =>
+      podcastCategories.find(
+        (category) => category.id === selectedPodcastCategoryId,
+      ) ?? null,
+    [podcastCategories, selectedPodcastCategoryId],
+  );
+  const isDiscoverySearchMode = searchQuery.trim().length > 0;
+  const discoveryItems = isDiscoverySearchMode ? searchResults : trending;
+  const discoveryLoading = isDiscoverySearchMode
+    ? searchLoading
+    : trendingLoading;
+  const discoveryTitle = isDiscoverySearchMode
+    ? "Search Results"
+    : selectedPodcastCategory
+      ? `Trending in ${selectedPodcastCategory.name}`
+      : "Trending Podcasts";
 
   const [sortMode, setSortMode] = useState<"favorite-time" | "channel-grouped">(
     "favorite-time",
@@ -307,6 +387,9 @@ export function PodcastHomeScreen() {
   const latestDownloadScopeKeyRef = useRef<string | null>(downloadScopeKey);
   const [subscriptionAccessCounts, setSubscriptionAccessCounts] =
     useState<PodcastFeedAccessCounts>({});
+  const [subscribingRssUrl, setSubscribingRssUrl] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -406,6 +489,32 @@ export function PodcastHomeScreen() {
   const sortedSubscriptions = useMemo(
     () => sortPodcastFeedsByAccessCount(subscriptions, subscriptionAccessCounts),
     [subscriptionAccessCounts, subscriptions],
+  );
+  const subscribedFeedByRssUrl = useMemo(() => {
+    const feedsByRssUrl = new Map<string, PodcastFeed>();
+    for (const feed of subscriptions) {
+      const rssUrl = feed.rss_url?.trim();
+      if (rssUrl) {
+        feedsByRssUrl.set(rssUrl, feed);
+      }
+    }
+    return feedsByRssUrl;
+  }, [subscriptions]);
+  const hasAuthoritativeSubscriptionState =
+    !subsLoading && !subscriptionsError;
+  const isDiscoveryItemSubscribed = useCallback(
+    (item: PodcastCardItem) => {
+      const rssUrl = item.rss_url?.trim();
+      const itemState = "is_subscribed" in item && item.is_subscribed === true;
+      if (!rssUrl) {
+        return itemState;
+      }
+      if (hasAuthoritativeSubscriptionState) {
+        return subscribedFeedByRssUrl.has(rssUrl);
+      }
+      return itemState || subscribedFeedByRssUrl.has(rssUrl);
+    },
+    [hasAuthoritativeSubscriptionState, subscribedFeedByRssUrl],
   );
 
   useEffect(() => {
@@ -595,7 +704,7 @@ export function PodcastHomeScreen() {
   const cardWidth = Math.max(150, (viewportWidth - 32 - 8) / 2);
   const discoveryCardWidth = Math.max(
     148,
-    Math.floor((viewportWidth - 32 - 10) / 2),
+    Math.floor((viewportWidth - 32 - 12) / 2),
   );
 
   const switchTab = (nextTab: PodcastTopTab) => {
@@ -613,19 +722,91 @@ export function PodcastHomeScreen() {
     router.setParams(nextParams as never);
   };
 
-  const openFeed = (item: PodcastCardItem) => {
-    if ("id" in item && typeof item.id === "number") {
-      router.push(
-        mobileRoutes.podcastFeed(item.id, { title: item.title }) as never,
-      );
-      return;
-    }
+  const openFeed = useCallback(
+    (item: PodcastCardItem) => {
+      if ("id" in item && typeof item.id === "number") {
+        router.push(
+          mobileRoutes.podcastFeed(item.id, { title: item.title }) as never,
+        );
+        return;
+      }
 
-    const rssUrl = "rss_url" in item ? item.rss_url : undefined;
-    if (rssUrl) {
-      router.push(`/podcast/preview?rss_url=${encodeURIComponent(rssUrl)}`);
-    }
-  };
+      const rssUrl = item.rss_url?.trim();
+      const subscribedFeed = rssUrl
+        ? subscribedFeedByRssUrl.get(rssUrl)
+        : undefined;
+      if (subscribedFeed) {
+        router.push(
+          mobileRoutes.podcastFeed(subscribedFeed.id, {
+            title: subscribedFeed.title,
+          }) as never,
+        );
+        return;
+      }
+      if (rssUrl) {
+        router.push(`/podcast/preview?rss_url=${encodeURIComponent(rssUrl)}`);
+      }
+    },
+    [router, subscribedFeedByRssUrl],
+  );
+
+  const handleDiscoverySubscribe = useCallback(
+    async (item: PodcastCardItem) => {
+      const rssUrl = item.rss_url?.trim();
+      if (!rssUrl) {
+        Alert.alert(
+          "Subscription unavailable",
+          "This podcast does not provide a valid RSS feed.",
+        );
+        return;
+      }
+      if (subscribingRssUrl || isSubscribing) {
+        return;
+      }
+
+      setSubscribingRssUrl(rssUrl);
+      try {
+        await subscribe(rssUrl);
+      } catch (error) {
+        Alert.alert(
+          "Couldn't subscribe",
+          getPodcastSubscriptionErrorMessage(error, "subscribe"),
+        );
+      } finally {
+        setSubscribingRssUrl(null);
+      }
+    },
+    [isSubscribing, subscribe, subscribingRssUrl],
+  );
+
+  const renderDiscoveryItem = useCallback(
+    ({ item }: { item: PodcastCardItem }) => {
+      const rssUrl = item.rss_url?.trim() || "";
+      return (
+        <PodcastDiscoveryCard
+          item={item}
+          width={discoveryCardWidth}
+          onPress={openFeed}
+          onSubscribePress={handleDiscoverySubscribe}
+          isSubscribed={isDiscoveryItemSubscribed(item)}
+          isSubscriptionPending={
+            Boolean(rssUrl) && subscribingRssUrl === rssUrl
+          }
+          isSubscriptionDisabled={
+            Boolean(subscribingRssUrl) || isSubscribing
+          }
+        />
+      );
+    },
+    [
+      discoveryCardWidth,
+      handleDiscoverySubscribe,
+      isDiscoveryItemSubscribed,
+      isSubscribing,
+      openFeed,
+      subscribingRssUrl,
+    ],
+  );
 
   const handleLibraryFeedUnsubscribe = useCallback(
     (feed: PodcastFeed) => {
@@ -639,11 +820,10 @@ export function PodcastHomeScreen() {
             onPress: async () => {
               try {
                 await unsubscribe(feed.id);
-                await refetch();
-              } catch (error: any) {
+              } catch (error) {
                 Alert.alert(
-                  "Unsubscribe failed",
-                  error?.message || "Could not unsubscribe from this podcast.",
+                  "Couldn't unsubscribe",
+                  getPodcastSubscriptionErrorMessage(error, "unsubscribe"),
                 );
               }
             },
@@ -653,7 +833,7 @@ export function PodcastHomeScreen() {
         { cancelable: true },
       );
     },
-    [refetch, unsubscribe],
+    [unsubscribe],
   );
 
   const handlePlay = (episodeId: number) => {
@@ -796,30 +976,6 @@ export function PodcastHomeScreen() {
     } finally {
       setImporting(false);
       setImportStatusText("");
-    }
-  };
-
-  const handleOpenOpmlFromSearch = async () => {
-    const action = await new Promise<"import" | "export" | "cancel">(
-      (resolve) => {
-        Alert.alert("OPML", "Choose an action", [
-          { text: "Import OPML", onPress: () => resolve("import") },
-          { text: "Export OPML", onPress: () => resolve("export") },
-          {
-            text: "Cancel",
-            style: "cancel",
-            onPress: () => resolve("cancel"),
-          },
-        ]);
-      },
-    );
-
-    if (action === "import") {
-      await handleImportOpml();
-      return;
-    }
-    if (action === "export") {
-      await handleExportOpml();
     }
   };
 
@@ -1032,99 +1188,140 @@ export function PodcastHomeScreen() {
         </View>
       ) : activeTab === "search" ? (
         <View className="flex-1 px-4 pt-4">
-          <View className="mb-4 flex-row items-center">
+          <View className="mb-6 flex-row items-center">
             <SearchInput
-              className="flex-1 px-4 py-3.5"
+              className="flex-1 rounded-2xl px-4 py-0"
+              style={styles.discoverySearchField}
+              testID="podcast-search-field"
               value={searchInput}
               onChangeText={setSearchInput}
               placeholder="Search podcasts..."
               onSubmitEditing={handleSubmitSearch}
             />
             <IconButton
+              accessibilityLabel="Search podcasts"
               onPress={handleSubmitSearch}
-              disabled={searchLoading}
-              className="ml-2 h-12 w-12 rounded-xl"
-              style={{
-                backgroundColor: colorTokens.action.primaryBg,
-                borderColor: colorTokens.action.primaryBg,
-              }}
+              disabled={discoveryLoading}
+              className="ml-3 rounded-2xl"
+              style={styles.discoverySearchButton}
               icon={
-                searchLoading ? (
-                  <ActivityIndicator size="small" color={colorTokens.text.inverse} />
+                discoveryLoading ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={colorTokens.text.inverse}
+                  />
                 ) : (
-                  <Search size={15} color={colorTokens.text.inverse} />
+                  <Search size={18} color={colorTokens.text.inverse} />
                 )
               }
             />
           </View>
 
+          {podcastCategories.length > 0 ? (
+            <View className="mb-6">
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.discoveryCategoryContent}
+              >
+                <Pressable
+                  onPress={() => setSelectedPodcastCategoryId(null)}
+                  className="rounded-full border px-3 py-1.5"
+                  style={
+                    selectedPodcastCategoryId === null
+                      ? styles.discoveryCategoryActive
+                      : styles.discoveryCategoryInactive
+                  }
+                >
+                  <Text
+                    className={`text-xs font-bold uppercase ${
+                      selectedPodcastCategoryId === null
+                        ? "text-text-inverse"
+                        : "text-text-secondary"
+                    }`}
+                  >
+                    All
+                  </Text>
+                </Pressable>
+                {podcastCategories.map((category) => {
+                  const active = selectedPodcastCategoryId === category.id;
+                  return (
+                    <Pressable
+                      key={category.id}
+                      onPress={() =>
+                        setSelectedPodcastCategoryId(category.id)
+                      }
+                      className="rounded-full border px-3 py-1.5"
+                      style={
+                        active
+                          ? styles.discoveryCategoryActive
+                          : styles.discoveryCategoryInactive
+                      }
+                    >
+                      <Text
+                        className={`text-xs font-bold uppercase ${
+                          active
+                            ? "text-text-inverse"
+                            : "text-text-secondary"
+                        }`}
+                      >
+                        {category.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+            </View>
+          ) : null}
+
           <FlatList
-            key={searchQuery.trim().length > 0 ? "search-results" : "search-trending"}
-            data={searchQuery.trim().length > 0 ? searchResults : trending}
+            key={isDiscoverySearchMode ? "search-results" : "search-trending"}
+            data={discoveryItems}
             numColumns={2}
-            columnWrapperStyle={{ justifyContent: "space-between" }}
+            columnWrapperStyle={styles.discoveryColumnWrapper}
             keyExtractor={(item, index) =>
               item.rss_url
                 ? `rss-${item.rss_url}`
-                : item.itunes_id
+                : "itunes_id" in item && item.itunes_id
                   ? `itunes-${item.itunes_id}`
                   : `search-${item.title || "unknown"}-${index}`
             }
-            renderItem={({ item }) => (
-              <PodcastDiscoveryCard
-                item={item}
-                width={discoveryCardWidth}
-                onPress={() => openFeed(item)}
-              />
-            )}
+            renderItem={renderDiscoveryItem}
             showsVerticalScrollIndicator={false}
-            contentContainerStyle={{ paddingBottom: 24 }}
+            contentContainerStyle={styles.discoveryListContent}
             ListHeaderComponent={
-              <View className="mb-3 flex-row items-center">
-                <View className="mr-2 h-5 w-1 rounded-full bg-action-primary-bg" />
-                <Text className="text-text-primary text-sm font-bold font-serif">
-                  {searchQuery.trim().length > 0 ? "Search Results" : "Trending Podcasts"}
-                </Text>
-              </View>
-            }
-            ListEmptyComponent={
-              (searchQuery.trim().length > 0 ? searchLoading : trendingLoading) ? (
-                <View className="items-center py-8">
-                  <ActivityIndicator color={colorTokens.text.primary} />
-                </View>
-              ) : (
-                <Text className="mt-4 text-center text-text-muted text-sm">
-                  {searchQuery.trim().length > 0
-                    ? searchError || `No results found for "${searchQuery}".`
-                    : "No trending podcasts right now."}
-                </Text>
-              )
-            }
-            ListFooterComponent={
-              searchQuery.trim().length === 0 ? (
-                <View className="mb-2 mt-1 flex-row">
-                  <TouchableOpacity
-                    onPress={() => switchTab("downloads")}
-                    className="mr-2 flex-1 rounded-xl border border-border-default bg-surface-card px-3 py-3"
-                    style={surfaceStyles.input}
-                  >
-                    <View className="flex-row items-center justify-center">
-                      <Download size={14} color={colorTokens.text.muted} />
-                      <Text className="ml-1.5 text-text-secondary text-[11px] font-bold uppercase">Downloads</Text>
-                    </View>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={handleOpenOpmlFromSearch}
-                    className="flex-1 rounded-xl border border-border-default bg-surface-card px-3 py-3"
-                    style={surfaceStyles.input}
-                  >
-                    <View className="flex-row items-center justify-center">
-                      <Upload size={14} color={colorTokens.text.muted} />
-                      <Text className="ml-1.5 text-text-secondary text-[11px] font-bold uppercase">Import OPML</Text>
-                    </View>
-                  </TouchableOpacity>
+              discoveryItems.length > 0 && !discoveryLoading ? (
+                <View className="mb-5 flex-row items-center">
+                  <View className="mr-3 h-8 w-1.5 rounded-full bg-action-primary-bg" />
+                  <Text className="text-text-primary text-xl font-bold font-serif">
+                    {discoveryTitle}
+                  </Text>
                 </View>
               ) : null
+            }
+            ListEmptyComponent={
+              discoveryLoading ? (
+                <View className="items-center py-12">
+                  <ActivityIndicator
+                    size="large"
+                    color={colorTokens.action.primaryBg}
+                  />
+                  <Text className="mt-3 text-text-muted text-xs font-mono uppercase">
+                    Searching iTunes...
+                  </Text>
+                </View>
+              ) : (
+                <View
+                  className="items-center rounded-2xl px-4 py-12"
+                  style={styles.discoveryEmptyState}
+                >
+                  <Text className="text-center text-text-muted text-sm">
+                    {isDiscoverySearchMode
+                      ? searchError || `No results found for "${searchQuery}".`
+                      : "No channels found"}
+                  </Text>
+                </View>
+              )
             }
           />
         </View>

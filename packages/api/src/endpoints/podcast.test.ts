@@ -53,6 +53,27 @@ describe("podcastApi", () => {
     expect(episode.image_url).toBe("https://cdn.example.com/feed-cover.jpg");
   });
 
+  it("requests web-aligned podcast discovery categories and filters", async () => {
+    apiGetMock.mockResolvedValue([]);
+
+    await podcastApi.getCategories();
+    await podcastApi.getTrending(20, "1304");
+    await podcastApi.search("speech & sound", 12, "1304");
+
+    expect(apiGetMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/podcast/categories",
+    );
+    expect(apiGetMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/podcast/trending?limit=20&category=1304",
+    );
+    expect(apiGetMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/podcast/search?q=speech+%26+sound&limit=12&category=1304",
+    );
+  });
+
   it("sends the backend position sync payload shape", async () => {
     vi.spyOn(Date, "now").mockReturnValue(1710000000000);
 

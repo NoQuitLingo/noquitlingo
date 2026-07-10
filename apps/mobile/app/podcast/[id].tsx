@@ -33,6 +33,7 @@ import {
 } from "../../src/utils/podcastPlaylists";
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
+import { getPodcastSubscriptionErrorMessage } from "../../src/features/podcast/podcastSubscriptionFeedback";
 import { STYLE_BORDER_DEFAULT } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { surfaceStyles } from "../../src/styles/surfaces";
@@ -78,8 +79,14 @@ export default function PodcastDetailScreen() {
   const isPlaying = usePodcastStore(selectIsPlaying);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
 
-  const { subscribe, unsubscribe, addFavorite, removeFavorite, isSubscribing } =
-    usePodcastMutations(podcastQueryOptions);
+  const {
+    subscribe,
+    unsubscribe,
+    addFavorite,
+    removeFavorite,
+    isSubscribing,
+    isUnsubscribing,
+  } = usePodcastMutations(podcastQueryOptions);
   const [favoriteLoading, setFavoriteLoading] = useState<
     Record<number, boolean>
   >({});
@@ -273,15 +280,18 @@ export default function PodcastDetailScreen() {
     try {
       await subscribe(data.feed.rss_url);
       await refetch();
-    } catch (e) {
-      console.error(e);
+    } catch (error) {
+      Alert.alert(
+        "Couldn't subscribe",
+        getPodcastSubscriptionErrorMessage(error, "subscribe"),
+      );
     }
   };
 
   const handleUnsubscribe = async () => {
     Alert.alert(
       "Unsubscribe Podcast",
-      "Are you sure you want to unsubscribe from this podcast? This action cannot be undone.",
+      `Unsubscribe from ${data.feed.title}? You can subscribe again at any time.`,
       [
         { text: "Cancel", style: "cancel" },
         {
@@ -291,8 +301,11 @@ export default function PodcastDetailScreen() {
             try {
               await unsubscribe(data.feed.id);
               router.replace(mobileRoutes.podcastRoot() as never);
-            } catch (e) {
-              console.error(e);
+            } catch (error) {
+              Alert.alert(
+                "Couldn't unsubscribe",
+                getPodcastSubscriptionErrorMessage(error, "unsubscribe"),
+              );
             }
           },
         },
@@ -410,6 +423,7 @@ export default function PodcastDetailScreen() {
         onSubscribe={handleSubscribe}
         onUnsubscribe={handleUnsubscribe}
         isSubscribing={isSubscribing}
+        isUnsubscribing={isUnsubscribing}
         query={query}
         onQueryChange={setQuery}
         progressFilter={progressFilter}

@@ -1,9 +1,12 @@
 import React from "react";
 import { ActivityIndicator, TouchableOpacity } from "react-native";
-import { render } from "@testing-library/react-native";
+import { fireEvent, render } from "@testing-library/react-native";
 
-import { PodcastEpisodeRow } from "./PodcastDetailView";
-import { STYLE_TINT_DANGER } from "./podcastStyles";
+import {
+  PodcastEpisodeRow,
+  PodcastSubscriptionAction,
+} from "./PodcastDetailView";
+import { STYLE_TINT_DANGER, STYLE_TINT_SUCCESS } from "./podcastStyles";
 
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
@@ -128,5 +131,44 @@ describe("PodcastDetailView loading playback state", () => {
     expect(favoriteAction?.props.className).not.toContain("opacity-50");
     expect(favoriteAction?.props.activeOpacity).toBe(1);
     expect(favoriteAction?.props.style).not.toContain(STYLE_TINT_DANGER);
+  });
+});
+
+describe("PodcastDetailView subscription action", () => {
+  it("offers unsubscribe on an already subscribed podcast", () => {
+    const onUnsubscribe = jest.fn();
+    const view = render(
+      <PodcastSubscriptionAction
+        title="Daily English"
+        isSubscribed
+        onUnsubscribe={onUnsubscribe}
+      />,
+    );
+
+    fireEvent.press(view.getByLabelText("Unsubscribe from Daily English"));
+
+    expect(view.getByText("Subscribed")).toBeTruthy();
+    expect(
+      view.getByLabelText("Unsubscribe from Daily English").props.style,
+    ).toContain(STYLE_TINT_SUCCESS);
+    expect(onUnsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables the unsubscribe action while the request is pending", () => {
+    const view = render(
+      <PodcastSubscriptionAction
+        title="Daily English"
+        isSubscribed
+        isUnsubscribing
+        onUnsubscribe={jest.fn()}
+      />,
+    );
+
+    const action = view.getByLabelText("Unsubscribe from Daily English");
+    expect(action.props.accessibilityState).toMatchObject({
+      busy: true,
+      disabled: true,
+    });
+    expect(view.UNSAFE_getAllByType(ActivityIndicator)).toHaveLength(1);
   });
 });

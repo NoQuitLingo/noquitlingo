@@ -20,6 +20,8 @@ import {
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
+import { mobileRoutes } from "../../src/navigation/routes";
+import { getPodcastSubscriptionErrorMessage } from "../../src/features/podcast/podcastSubscriptionFeedback";
 
 const ICON_PRIMARY = colorTokens.text.primary;
 
@@ -64,11 +66,15 @@ export default function PodcastPreviewScreen() {
 
   const handleSubscribe = async () => {
     try {
-      await subscribe(data.feed.rss_url);
-      // After subscribing, we could redirect to the real feed page or just show subscribed state
-      // For simplicity, just stay here and let UI update
-    } catch (e) {
-      console.error(e);
+      const feed = await subscribe(data.feed.rss_url);
+      router.replace(
+        mobileRoutes.podcastFeed(feed.id, { title: feed.title }) as never,
+      );
+    } catch (error) {
+      Alert.alert(
+        "Couldn't subscribe",
+        getPodcastSubscriptionErrorMessage(error, "subscribe"),
+      );
     }
   };
 

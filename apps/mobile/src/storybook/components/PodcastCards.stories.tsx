@@ -25,6 +25,7 @@ const searchResult: ItunesSearchResult = {
   episode_count: 88,
   is_subscribed: false,
   artwork_url: localArtworkDataUri,
+  rss_url: "https://example.com/slow-english.xml",
 };
 
 const feed: PodcastFeed & { is_subscribed?: boolean } = {
@@ -74,7 +75,12 @@ export const DiscoveryAndLibraryCards = {
   render: () => (
     <View className="gap-4">
       <View className="flex-row flex-wrap gap-3">
-        <PodcastDiscoveryCard item={searchResult} width={150} onPress={() => {}} />
+        <PodcastDiscoveryCard
+          item={searchResult}
+          width={150}
+          onPress={() => {}}
+          onSubscribePress={() => {}}
+        />
         <PodcastDiscoveryCard item={feed} width={150} onPress={() => {}} />
       </View>
       <View className="flex-row flex-wrap gap-3">

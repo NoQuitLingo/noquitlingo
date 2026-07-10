@@ -8,6 +8,11 @@ const routerMocks = vi.hoisted(() => ({
   setParams: vi.fn(),
 }));
 
+const podcastDiscoveryMocks = vi.hoisted(() => ({
+  categories: [] as Array<{ id: string; name: string }>,
+  trending: [] as Array<Record<string, unknown>>,
+}));
+
 vi.hoisted(() => {
   (globalThis as typeof globalThis & { __DEV__?: boolean }).__DEV__ = false;
 });
@@ -95,11 +100,30 @@ vi.mock("expo-audio", () => ({
 
 vi.mock("@lumoralingo/shared", () => ({
   formatDuration: (value: number) => String(value),
+  usePodcastCategories: () => ({
+    categories: podcastDiscoveryMocks.categories,
+    isLoading: false,
+    error: null,
+  }),
   usePodcastFavorites: () => ({ items: [], isLoading: false }),
-  usePodcastMutations: () => ({ addFavorite: vi.fn(), removeFavorite: vi.fn() }),
+  usePodcastMutations: () => ({
+    addFavorite: vi.fn(),
+    isSubscribing: false,
+    removeFavorite: vi.fn(),
+    subscribe: vi.fn(),
+    unsubscribe: vi.fn(),
+  }),
   usePodcastSearch: () => ({ results: [], isLoading: false, error: null }),
-  useSubscriptions: () => ({ feeds: [], isLoading: false, refetch: vi.fn() }),
-  useTrendingPodcasts: () => ({ trending: [], isLoading: false }),
+  useSubscriptions: () => ({
+    feeds: [],
+    isLoading: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
+  useTrendingPodcasts: () => ({
+    trending: podcastDiscoveryMocks.trending,
+    isLoading: false,
+  }),
 }));
 
 vi.mock("@lumoralingo/api", () => ({
@@ -212,6 +236,7 @@ vi.mock("lucide-react-native", async () => {
     CloudOff: Icon,
     Download: Icon,
     Heart: Icon,
+    Headphones: Icon,
     Library: Icon,
     ListMusic: Icon,
     ListPlus: Icon,
@@ -235,6 +260,8 @@ describe("PodcastHomeScreen FlatList layout", () => {
     routerMocks.params = { tab: "downloads" };
     routerMocks.push.mockClear();
     routerMocks.setParams.mockClear();
+    podcastDiscoveryMocks.categories = [];
+    podcastDiscoveryMocks.trending = [];
   });
 
   it("remounts the list when switching from downloads to the library grid", async () => {
@@ -245,5 +272,44 @@ describe("PodcastHomeScreen FlatList layout", () => {
         /Changing numColumns on the fly/,
       );
     });
+  });
+
+  it("matches web discovery structure without duplicate footer actions", () => {
+    routerMocks.params = { tab: "search" };
+    podcastDiscoveryMocks.categories = [
+      { id: "1304", name: "Education" },
+      { id: "1318", name: "Technology" },
+    ];
+    podcastDiscoveryMocks.trending = [
+      {
+        itunes_id: 1001,
+        title: "Slow English Lab",
+        author: "Lumora Radio",
+        episode_count: 88,
+        is_subscribed: false,
+        rss_url: "https://example.com/slow-english.xml",
+      },
+    ];
+
+    render(<PodcastHomeScreen />);
+
+    expect(screen.getByText("Trending Podcasts")).toBeTruthy();
+    expect(screen.getByText("All")).toBeTruthy();
+    expect(screen.getByText("Education")).toBeTruthy();
+    expect(screen.getByText("Add")).toBeTruthy();
+    expect(screen.queryByText("Import OPML")).toBeNull();
+    expect(screen.getAllByText("Downloads")).toHaveLength(1);
+
+    expect(screen.getByTestId("podcast-search-field").props.style).toEqual(
+      expect.arrayContaining([expect.objectContaining({ height: 56 })]),
+    );
+    expect(screen.getByLabelText("Search podcasts").props.style).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ height: 56, width: 56 }),
+      ]),
+    );
+
+    fireEvent.press(screen.getByText("Education"));
+    expect(screen.getByText("Trending in Education")).toBeTruthy();
   });
 });
