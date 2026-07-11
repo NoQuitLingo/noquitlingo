@@ -145,14 +145,14 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
       </div>
 
       {/* Sentences */}
-        <div
-          data-audio-segment-text="true"
-          className={`space-y-0.5 text-base sm:text-lg leading-snug font-sans ${isActive ? "text-text-primary" : "text-text-secondary"}`}
-        >
-          {getSegmentSentences(segment).map((sentence: string, idx: number) => {
-            const collocations = getCollocations?.(sentence) || [];
-            return (
-              <SentenceBlock
+      <div
+        data-audio-segment-text="true"
+        className={`space-y-0.5 text-base sm:text-lg leading-snug font-sans ${isActive ? "text-text-primary" : "text-text-secondary"}`}
+      >
+        {getSegmentSentences(segment).map((sentence: string, idx: number) => {
+          const collocations = getCollocations?.(sentence) || [];
+          return (
+            <SentenceBlock
               key={idx}
               text={sentence}
               highlightSet={highlightSet}
@@ -222,9 +222,7 @@ const TranscriptViewport = memo(function TranscriptViewport({
       defaultItemHeight={84}
       overscan={{ main: 480, reverse: 240 }}
       increaseViewportBy={{ top: 360, bottom: 360 }}
-      initialTopMostItemIndex={
-        activeSegmentIndex >= 0 ? activeSegmentIndex : 0
-      }
+      initialTopMostItemIndex={activeSegmentIndex >= 0 ? activeSegmentIndex : 0}
       rangeChanged={onVisibleRangeChange}
       itemContent={(index) => {
         const segment = segments[index];
@@ -901,12 +899,12 @@ export function AudioPlayerUI({
                     <button
                       onClick={() => onFocusMark?.()}
                       disabled={!onFocusMark}
+                      aria-label="Mark unclear (M)"
+                      title="Mark unclear (M)"
                       className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-action-primary-bg/35 bg-action-primary-bg/10 px-3 text-[11px] font-mono uppercase tracking-wider text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      <span className="inline-flex h-5 min-w-[1.3rem] items-center justify-center rounded-full border border-action-primary-bg/30 bg-action-primary-bg/10 px-1 text-[10px] text-action-primary-bg">
-                        M
-                      </span>
-                      Mark Unclear
+                      <Flag aria-hidden="true" className="h-3.5 w-3.5" />
+                      <span>Mark Unclear</span>
                     </button>
                     <button
                       onClick={() =>
@@ -914,12 +912,26 @@ export function AudioPlayerUI({
                         onToggleSentenceBookmark?.(activeSegment)
                       }
                       disabled={!activeSegment || !onToggleSentenceBookmark}
+                      aria-label={
+                        isActiveSegmentBookmarked
+                          ? "Remove saved sentence (S)"
+                          : "Save sentence (S)"
+                      }
+                      aria-pressed={isActiveSegmentBookmarked}
+                      title={
+                        isActiveSegmentBookmarked
+                          ? "Remove saved sentence (S)"
+                          : "Save sentence (S)"
+                      }
                       className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-action-primary-bg/35 bg-action-primary-bg/10 px-3 text-[11px] font-mono uppercase tracking-wider text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-45"
                     >
-                      <span className="inline-flex h-5 min-w-[1.3rem] items-center justify-center rounded-full border border-action-primary-bg/30 bg-action-primary-bg/10 px-1 text-[10px] text-action-primary-bg">
-                        S
+                      <Bookmark
+                        aria-hidden="true"
+                        className={`h-3.5 w-3.5 ${isActiveSegmentBookmarked ? "fill-current" : ""}`}
+                      />
+                      <span>
+                        {isActiveSegmentBookmarked ? "Saved" : "Save Sentence"}
                       </span>
-                      {isActiveSegmentBookmarked ? "Saved" : "Save Sentence"}
                     </button>
                   </div>
                   <p className="text-[11px] text-text-muted sm:text-right">

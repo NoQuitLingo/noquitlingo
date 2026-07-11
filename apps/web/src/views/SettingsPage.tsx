@@ -52,6 +52,7 @@ import { dictionaryApi } from "../api/dictionary";
 import {
   areDictionarySourceSelectionsEqual,
   getDefaultDictionarySourceIds,
+  normalizeBackendOrigin,
   normalizeDictionarySourceSelection,
   setDictionarySourceSelectionEnabled,
 } from "@lumoralingo/shared";
@@ -481,6 +482,14 @@ const getActiveApiOrigin = (): string => {
   return resolveBackendOrigin();
 };
 
+const areBackendOriginsEqual = (left: string, right: string): boolean => {
+  try {
+    return normalizeBackendOrigin(left) === normalizeBackendOrigin(right);
+  } catch {
+    return false;
+  }
+};
+
 const buildSafeEnvironmentInfo = (
   desktopInfo: DesktopRuntimeInfo | null,
   settings: WebSettings,
@@ -542,6 +551,17 @@ const getDesktopProviderConfig = (
   domain: DesktopProviderDomain,
 ): DesktopProviderConfig =>
   normalizeDesktopProviderConfig(snapshot?.providerSettings?.[domain]);
+
+const areDesktopProviderConfigsEqual = (
+  left: DesktopProviderConfig,
+  right: DesktopProviderConfig,
+): boolean =>
+  left.mode === right.mode &&
+  left.provider === right.provider &&
+  left.endpointUrl === right.endpointUrl &&
+  left.configured === right.configured;
+
+type DesktopProviderTextField = "provider" | "endpointUrl";
 
 const getProviderModeLabel = (mode: DesktopProviderMode) => {
   if (mode === "local") return "Local endpoint";
@@ -1036,6 +1056,8 @@ const SortableDictionarySourceRow = ({
 // --- Main Page ---
 
 const SettingsPage = () => {
+  const { revalidateUserProfile } = useAuth();
+  const profileRevalidationStartedRef = useRef(false);
   const [desktopInfoLoading, setDesktopInfoLoading] = useState(true);
   const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
     null,
@@ -1097,6 +1119,8 @@ const SettingsPage = () => {
   > | null>(null);
   const pendingDictionarySourceIdsRef = useRef<string[] | null>(null);
   const dictionarySourceInteractionVersionRef = useRef(0);
+  const persistedDesktopSettingsSnapshotRef =
+    useRef<DesktopSettingsSnapshot | null>(null);
   const {
     state: { settings },
     actions: { updateSetting },
@@ -1109,6 +1133,14 @@ const SettingsPage = () => {
   const KEYMAP_OPTIONS: Array<"standard" | "vim"> = ["standard", "vim"];
   const REALTIME_PROVIDER_OPTIONS = ["", "voxtral", "fun_asr", "xfyun_rtasr"];
   const REPLAY_COUNT_OPTIONS: number[] = [0, 1, 2, 3, 4, 5];
+  useEffect(() => {
+    if (profileRevalidationStartedRef.current) {
+      return;
+    }
+    profileRevalidationStartedRef.current = true;
+    void revalidateUserProfile();
+  }, [revalidateUserProfile]);
+
   useEffect(() => {
     return () => {
       if (environmentCopyResetTimerRef.current) {
@@ -1209,8 +1241,16 @@ const SettingsPage = () => {
   const canUseDesktopLocalApi = desktopBackendIsLocal && activeApiIsLocal;
   const canUseDesktopLocalBackup =
     isDesktopApp && desktopLocalOnlyMode && canUseDesktopLocalApi;
+  const desktopBackendIsManaged =
+    desktopInfo?.backendMode === "managed" ||
+    desktopInfo?.backendMode === "sidecar";
+  const activeApiUsesManagedLocalBackend =
+    desktopBackendIsManaged &&
+    desktopBackendIsLocal &&
+    activeApiIsLocal &&
+    areBackendOriginsEqual(activeApiOrigin, desktopInfo?.backendBaseUrl || "");
   const canConfigureDesktopLocalProviders =
-    isDesktopApp && desktopLocalOnlyMode;
+    isDesktopApp && desktopLocalOnlyMode && activeApiUsesManagedLocalBackend;
   const desktopDictionaryIsLocal = desktopInfo?.dictionaryIsLocal === true;
   const canConfigureDesktopDictionaryArtifacts =
     isDesktopApp && desktopDictionaryIsLocal;
@@ -1766,22 +1806,47 @@ const SettingsPage = () => {
   const saveDesktopProviderConfig = async (
     domain: DesktopProviderDomain,
     patch: Partial<DesktopProviderConfig> = {},
+    blurredField?: DesktopProviderTextField,
   ) => {
     if (!canConfigureDesktopLocalProviders) {
       setDesktopActionMessage(
-        "Local provider configuration is only available in Desktop Local-Only mode.",
+        "Local provider configuration is only available when Desktop Local-Only is using its managed local backend.",
       );
       return;
     }
 
     const nextSnapshot = buildDesktopProviderSettingsSnapshot(domain, patch);
+    const nextConfig = getDesktopProviderConfig(nextSnapshot, domain);
+    const persistedConfig = getDesktopProviderConfig(
+      persistedDesktopSettingsSnapshotRef.current,
+      domain,
+    );
+    const hasEffectiveChange = blurredField
+      ? nextConfig[blurredField] !== persistedConfig[blurredField]
+      : !areDesktopProviderConfigsEqual(nextConfig, persistedConfig);
+    if (!hasEffectiveChange) {
+      return;
+    }
+
     setDesktopSettingsSnapshot(nextSnapshot);
     setProviderSettingsSaving(true);
     try {
       const saved = await saveDesktopSettingsSnapshot(nextSnapshot);
+      if (saved) {
+        const persistedBase =
+          persistedDesktopSettingsSnapshotRef.current ||
+          createDefaultDesktopSettingsSnapshot(desktopInfo);
+        persistedDesktopSettingsSnapshotRef.current = {
+          ...persistedBase,
+          providerSettings: {
+            ...(persistedBase.providerSettings || {}),
+            [domain]: nextConfig,
+          },
+        };
+      }
       setDesktopActionMessage(
         saved
-          ? "Local provider settings saved."
+          ? "Local provider settings saved. Restart Desktop to apply them to the managed local backend."
           : "Local provider settings could not be saved.",
       );
     } catch (error) {
@@ -1859,6 +1924,7 @@ const SettingsPage = () => {
           setDesktopInfo(runtimeInfo);
         }
         if (!cancelled) {
+          persistedDesktopSettingsSnapshotRef.current = settingsSnapshot;
           setDesktopSettingsSnapshot(settingsSnapshot);
         }
       } finally {
@@ -3465,7 +3531,7 @@ const SettingsPage = () => {
                     {canConfigureDesktopLocalProviders ? (
                       <SettingsRow
                         title="Local Providers"
-                        description="Configure provider-backed AI, voice, OCR, transcription, and Live CC features. Remote endpoints may send selected content outside this device when invoked."
+                        description="These device-local settings apply only to Desktop's managed local backend. Explicit values here override its environment defaults. API keys and other secrets stay in the backend environment or secure runtime; Desktop settings do not store them. Saved changes take effect after restarting Desktop and its managed local backend. Remote endpoints may send selected content outside this device when invoked."
                         contentMode="full"
                       >
                         <div className="space-y-3">
@@ -3524,8 +3590,12 @@ const SettingsPage = () => {
                                         provider: event.target.value,
                                       })
                                     }
-                                    onBlur={() =>
-                                      void saveDesktopProviderConfig(row.domain)
+                                    onBlur={(event) =>
+                                      void saveDesktopProviderConfig(
+                                        row.domain,
+                                        { provider: event.currentTarget.value },
+                                        "provider",
+                                      )
                                     }
                                     placeholder="optional"
                                     className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"
@@ -3548,8 +3618,14 @@ const SettingsPage = () => {
                                         endpointUrl: event.target.value,
                                       })
                                     }
-                                    onBlur={() =>
-                                      void saveDesktopProviderConfig(row.domain)
+                                    onBlur={(event) =>
+                                      void saveDesktopProviderConfig(
+                                        row.domain,
+                                        {
+                                          endpointUrl: event.currentTarget.value,
+                                        },
+                                        "endpointUrl",
+                                      )
                                     }
                                     placeholder={row.endpointPlaceholder}
                                     className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 font-mono text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"

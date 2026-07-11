@@ -1,5 +1,23 @@
 import { apiGet, apiPost, apiDelete, apiPatch, authFetch } from "../auth";
 
+export type PodcastArtworkVariant = "thumb" | "large";
+
+export type PodcastFeedArtworkPath =
+  `/api/podcast/feed/${number}/artwork?variant=${PodcastArtworkVariant}`;
+
+export function buildPodcastFeedArtworkPath(
+  feedId: number,
+  variant: PodcastArtworkVariant = "thumb",
+): PodcastFeedArtworkPath {
+  if (!Number.isSafeInteger(feedId) || feedId <= 0) {
+    throw new RangeError("feedId must be a positive safe integer");
+  }
+  if (variant !== "thumb" && variant !== "large") {
+    throw new RangeError('variant must be "thumb" or "large"');
+  }
+  return `/api/podcast/feed/${feedId}/artwork?variant=${variant}`;
+}
+
 export interface ItunesSearchResult {
   itunes_id?: number;
   title: string;

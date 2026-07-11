@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Dimensions,
-  Image,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import { Radio } from "lucide-react-native";
+import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
 import { Circle, Path, Svg } from "react-native-svg";
 
+import { PodcastArtworkImage } from "../../podcast/PodcastArtworkImage";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken, shadowTokens } from "../../../styles/tokens";
+import { resolveAssetUrl } from "../../../utils/navHelpers";
 
 export interface CurvePoint {
   day: number;
@@ -705,6 +706,9 @@ export const PodcastRanking = ({
       </View>
 
       {sorted.map((channel, index) => {
+        const artworkUri = channel.image_url?.trim()
+          ? resolveAssetUrl(buildPodcastFeedArtworkPath(channel.feed_id))
+          : undefined;
         const relativeSeconds = Math.max(0, channel.total_seconds) / maxSeconds;
         const width =
           channel.total_seconds > 0
@@ -735,15 +739,11 @@ export const PodcastRanking = ({
                   className="w-10 h-10 rounded-lg border border-border-default bg-surface-raised overflow-hidden items-center justify-center mr-2.5"
                   style={nativeWindFallbacks.borderDefault}
                 >
-                  {channel.image_url ? (
-                    <Image
-                      source={{ uri: channel.image_url }}
-                      className="w-full h-full"
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <Radio size={16} color={colorTokens.text.muted} />
-                  )}
+                  <PodcastArtworkImage
+                    uri={artworkUri}
+                    className="h-full w-full"
+                    fallbackIconSize={16}
+                  />
                 </View>
 
                 <Text

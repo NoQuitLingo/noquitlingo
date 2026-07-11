@@ -201,7 +201,6 @@ describe("Podcast detail performance", () => {
     );
 
     expect(source).toContain("styles.actionIconSlot");
-    expect(source).toContain('testID="podcast-transcript-action-icon-slot"');
     expect(source).toContain('testID="podcast-live-caption-action-icon-slot"');
     expect(source).toContain('testID="podcast-favorite-action-icon-slot"');
   });

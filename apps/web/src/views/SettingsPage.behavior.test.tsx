@@ -7,6 +7,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDictionarySourceSelectionEnabled } from "@lumoralingo/shared";
@@ -40,6 +41,7 @@ const settingsMocks = vi.hoisted(() => ({
   deleteWordbook: vi.fn(),
   importWordsToWordbook: vi.fn(),
   setActiveWordbooks: vi.fn(),
+  getAuthBaseUrl: vi.fn(),
   getDesktopRuntimeInfo: vi.fn(),
   getDesktopSystemPath: vi.fn(),
   pickDesktopDirectory: vi.fn(),
@@ -57,6 +59,7 @@ const settingsMocks = vi.hoisted(() => ({
   dictionaryListLocalImportJobs: vi.fn(),
   dictionaryCancelLocalImportJob: vi.fn(),
   dictionaryRetryLocalImportJob: vi.fn(),
+  revalidateUserProfile: vi.fn(),
 }));
 
 vi.mock("../components/layout/AppTopNav", () => ({
@@ -79,6 +82,7 @@ vi.mock("../components/layout/AccountMenu", () => ({
 vi.mock("../context/AuthContext", () => ({
   useAuth: () => ({
     user: { username: "Ada", email: "ada@example.com" },
+    revalidateUserProfile: settingsMocks.revalidateUserProfile,
   }),
 }));
 
@@ -106,6 +110,10 @@ vi.mock("../context/GlobalContext", () => ({
       updateSetting: settingsMocks.updateSetting,
     },
   }),
+}));
+
+vi.mock("../api/auth", () => ({
+  getAuthBaseUrl: settingsMocks.getAuthBaseUrl,
 }));
 
 vi.mock("../api/userSettings", () => ({
@@ -276,6 +284,7 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.deleteWordbook.mockReset();
     settingsMocks.importWordsToWordbook.mockReset();
     settingsMocks.setActiveWordbooks.mockReset();
+    settingsMocks.getAuthBaseUrl.mockReset();
     settingsMocks.getDesktopRuntimeInfo.mockReset();
     settingsMocks.getDesktopSystemPath.mockReset();
     settingsMocks.pickDesktopDirectory.mockReset();
@@ -293,9 +302,11 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.dictionaryListLocalImportJobs.mockReset();
     settingsMocks.dictionaryCancelLocalImportJob.mockReset();
     settingsMocks.dictionaryRetryLocalImportJob.mockReset();
+    settingsMocks.revalidateUserProfile.mockReset();
 
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
     settingsMocks.getActiveWordbookWords.mockResolvedValue({ words: [] });
+    settingsMocks.getAuthBaseUrl.mockReturnValue("http://127.0.0.1:8000");
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue(null);
     settingsMocks.getDesktopSystemPath.mockResolvedValue("");
     settingsMocks.saveBlobWithDesktopDialog.mockResolvedValue(false);
@@ -310,7 +321,22 @@ describe("SettingsPage Storybook opener", () => {
       createDictionaryImportCapabilities(),
     );
     settingsMocks.dictionaryListLocalImportJobs.mockResolvedValue([]);
+    settingsMocks.revalidateUserProfile.mockResolvedValue(undefined);
     setSettingsViewport(false);
+  });
+
+  it("requests user profile revalidation when Settings mounts", async () => {
+    render(
+      <StrictMode>
+        <MemoryRouter>
+          <SettingsPage />
+        </MemoryRouter>
+      </StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(settingsMocks.revalidateUserProfile).toHaveBeenCalledTimes(1);
+    });
   });
 
   it("shows account management inside settings for mobile web", async () => {
@@ -494,6 +520,15 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     expect(await screen.findByText("Local Providers")).toBeInTheDocument();
+    expect(
+      screen.getByText(/apply only to Desktop's managed local backend/i),
+    ).toHaveTextContent(/explicit values here override its environment defaults/i);
+    expect(
+      screen.getByText(/API keys and other secrets stay in the backend environment or secure runtime/i),
+    ).toHaveTextContent(/Desktop settings do not store them/i);
+    expect(
+      screen.getByText(/Saved changes take effect after restarting Desktop/i),
+    ).toHaveTextContent(/managed local backend/i);
 
     await user.selectOptions(
       screen.getByLabelText("AI provider mode"),
@@ -517,8 +552,98 @@ describe("SettingsPage Storybook opener", () => {
       );
     });
     expect(
-      await screen.findByText("Local provider settings saved."),
+      await screen.findByText(
+        "Local provider settings saved. Restart Desktop to apply them to the managed local backend.",
+      ),
     ).toBeInTheDocument();
+  });
+
+  it("hides and does not save Local Providers when the active API is remote", async () => {
+    settingsMocks.getAuthBaseUrl.mockReturnValue("https://api.example.com");
+    settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+      platform: "win32",
+      appVersion: "1.2.3",
+      desktopRuntimeMode: "local-only",
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      dictionaryMode: "sidecar",
+      dictionaryBaseUrl: "http://127.0.0.1:8001",
+      dictionaryIsLocal: true,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "C:/logs",
+    });
+    settingsMocks.loadDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "local-only",
+      backendBaseUrl: "",
+      cloudSyncEnabled: false,
+      localMergeRequired: false,
+      providerSettings: {
+        ai: {
+          mode: "local",
+          provider: "ollama",
+          endpointUrl: "http://127.0.0.1:11434",
+          configured: true,
+        },
+      },
+    });
+
+    renderSettingsPage();
+
+    expect(await screen.findByText("App Version")).toBeInTheDocument();
+    expect(screen.queryByText("Local Providers")).not.toBeInTheDocument();
+    expect(settingsMocks.saveDesktopSettingsSnapshot).not.toHaveBeenCalled();
+  });
+
+  it("does not save or flash saving when unchanged provider inputs blur", async () => {
+    const user = userEvent.setup();
+    settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+      platform: "win32",
+      appVersion: "1.2.3",
+      desktopRuntimeMode: "local-only",
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      dictionaryMode: "sidecar",
+      dictionaryBaseUrl: "http://127.0.0.1:8001",
+      dictionaryIsLocal: true,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "C:/logs",
+    });
+    settingsMocks.loadDesktopSettingsSnapshot.mockResolvedValue({
+      desktopRuntimeMode: "local-only",
+      backendBaseUrl: "",
+      cloudSyncEnabled: false,
+      localMergeRequired: false,
+      providerSettings: {
+        ai: {
+          mode: "local",
+          provider: "ollama",
+          endpointUrl: "http://127.0.0.1:11434",
+          configured: true,
+        },
+      },
+    });
+    settingsMocks.saveDesktopSettingsSnapshot.mockImplementation(
+      () => new Promise(() => {}),
+    );
+
+    renderSettingsPage();
+
+    expect(await screen.findByText("Local Providers")).toBeInTheDocument();
+    const providerInput = screen.getByLabelText("AI provider name");
+    const endpointInput = screen.getByLabelText("AI provider endpoint");
+    expect(providerInput).toHaveValue("ollama");
+    expect(endpointInput).toHaveValue("http://127.0.0.1:11434");
+
+    await user.click(providerInput);
+    await user.click(endpointInput);
+    fireEvent.blur(endpointInput);
+
+    expect(settingsMocks.saveDesktopSettingsSnapshot).not.toHaveBeenCalled();
+    expect(
+      screen.queryByText("Saving local provider settings..."),
+    ).not.toBeInTheDocument();
   });
 
   it("saves a Desktop local dictionary runtime artifact directory", async () => {

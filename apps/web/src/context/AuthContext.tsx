@@ -7,20 +7,25 @@ import {
   useState,
   useEffect,
   useCallback,
+  useRef,
 } from "react";
 import type { ReactNode } from "react";
 import {
   getCurrentUser,
+  getAuthBaseUrl,
   logout as apiLogout,
   login as apiLogin,
 } from "../api/auth";
+import { readAccountRegistry } from "../auth/accountProfiles";
 import { useDesktopRuntime } from "./DesktopRuntimeContext";
 
 interface AuthUser {
   id?: number | string;
   email?: string;
-  username?: string;
-  [key: string]: unknown;
+  username?: string | null;
+  avatar_url?: string | null;
+  localProfileId?: string;
+  isLocalProfile?: boolean;
 }
 
 interface AuthContextValue {
@@ -30,6 +35,7 @@ interface AuthContextValue {
   isAuthenticated: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  revalidateUserProfile: () => Promise<void>;
   setUser: (user: AuthUser | null) => void;
 }
 
@@ -40,11 +46,21 @@ const getErrorMessage = (error: unknown): string => {
   return "Authentication failed";
 };
 
+const getActiveAuthScope = () => ({
+  accountId: readAccountRegistry().activeAccountId,
+  backendBaseUrl: getAuthBaseUrl(),
+});
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const desktopRuntime = useDesktopRuntime();
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUserState] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const userStateVersionRef = useRef(0);
+  const setUser = useCallback((nextUser: AuthUser | null) => {
+    userStateVersionRef.current += 1;
+    setUserState(nextUser);
+  }, []);
 
   // Check authentication on mount
   useEffect(() => {
@@ -110,6 +126,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     desktopRuntime.isDesktop,
     desktopRuntime.loading,
     desktopRuntime.localProfile,
+    setUser,
+  ]);
+
+  const revalidateUserProfile = useCallback(async (): Promise<void> => {
+    if (desktopRuntime.loading) {
+      return;
+    }
+    if (
+      desktopRuntime.isDesktop &&
+      desktopRuntime.desktopRuntimeMode !== "cloud" &&
+      desktopRuntime.desktopRuntimeMode !== "self-hosted"
+    ) {
+      return;
+    }
+
+    const requestVersion = userStateVersionRef.current + 1;
+    userStateVersionRef.current = requestVersion;
+
+    try {
+      const requestScope = getActiveAuthScope();
+      const nextUser = await getCurrentUser();
+      if (!nextUser || userStateVersionRef.current !== requestVersion) {
+        return;
+      }
+
+      const currentScope = getActiveAuthScope();
+      if (
+        currentScope.accountId !== requestScope.accountId ||
+        currentScope.backendBaseUrl !== requestScope.backendBaseUrl
+      ) {
+        return;
+      }
+
+      setUserState(nextUser);
+      setError(null);
+    } catch (err: unknown) {
+      console.warn("User profile revalidation failed:", err);
+    }
+  }, [
+    desktopRuntime.desktopRuntimeMode,
+    desktopRuntime.isDesktop,
+    desktopRuntime.loading,
   ]);
 
   // Listen for session expiration events from axios client
@@ -124,7 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       window.removeEventListener("auth:session-expired", handleSessionExpired);
     };
-  }, []);
+  }, [setUser]);
 
   const login = useCallback(
     async (email: string, password: string): Promise<void> => {
@@ -138,7 +196,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    [],
+    [setUser],
   );
 
   const logout = useCallback(async () => {
@@ -155,7 +213,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setUser(null);
     }
-  }, [desktopRuntime.desktopRuntimeMode, desktopRuntime.isDesktop]);
+  }, [desktopRuntime.desktopRuntimeMode, desktopRuntime.isDesktop, setUser]);
 
   const value = {
     user,
@@ -164,6 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isAuthenticated: !!user,
     login,
     logout,
+    revalidateUserProfile,
     setUser,
   };
 

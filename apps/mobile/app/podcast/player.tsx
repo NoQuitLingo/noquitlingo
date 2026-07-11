@@ -27,7 +27,6 @@ import {
 } from "react";
 import {
   ChevronDown,
-  ChevronRight,
   Play,
   Pause,
   Music,
@@ -36,7 +35,6 @@ import {
   Gauge,
   Heart,
   ListMusic,
-  BookOpen,
   Download,
   ListPlus,
   Minus,
@@ -66,7 +64,6 @@ import {
   STYLE_PLAYER_COVER_FALLBACK,
   STYLE_PLAYER_PRIMARY_BUTTON,
   STYLE_PLAYER_SPEED_OPTION,
-  STYLE_TINT_DANGER,
   STYLE_TINT_PRIMARY,
 } from "../../src/components/podcast/podcastStyles";
 import {
@@ -96,6 +93,7 @@ import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/p
 import { resolvePodcastPlayerRouteSyncAction } from "../../src/features/podcast/playerRouteSync";
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
+import { PodcastTranscriptActionButton } from "../../src/features/podcast/PodcastTranscriptActionButton";
 import {
   createInitialMobileLiveCaptionState,
   getMobileLiveCaptionDisplay,
@@ -1043,14 +1041,6 @@ export default function PodcastPlayerScreen() {
   const transcriptAction = getPodcastTranscriptAction(
     transcriptStatusOverride || displayEpisode.transcript_status,
   );
-  const isTranscriptBusy =
-    isTranscriptionStarting || transcriptAction.kind === "wait";
-  const transcriptActionStyle =
-    transcriptAction.kind === "open"
-      ? STYLE_TINT_PRIMARY
-      : transcriptAction.kind === "retry"
-        ? STYLE_TINT_DANGER
-        : STYLE_PLAYER_SPEED_OPTION;
   const liveCaptionButtonLabel = getPodcastLiveCaptionButtonText();
   const liveCaptionButtonUnavailable =
     !liveCaptionsOpen && !liveCaptionAvailability.canStartLiveCaptions;
@@ -1088,51 +1078,6 @@ export default function PodcastPlayerScreen() {
         ) : (
           <ArtworkTitleStage episode={displayEpisode} />
         )}
-
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityState={{
-            disabled: transcriptAction.disabled || isTranscriptionStarting,
-            busy: isTranscriptBusy,
-          }}
-          disabled={transcriptAction.disabled || isTranscriptionStarting}
-          onPress={() => {
-            void handleTranscriptAction();
-          }}
-          className="mb-4 w-full flex-row items-center rounded-xl border px-3 py-2.5"
-          style={transcriptActionStyle}
-        >
-          <View
-            testID="podcast-transcript-action-icon-slot"
-            style={styles.actionIconSlot}
-          >
-            {isTranscriptBusy ? (
-              <ActivityIndicator size="small" color={ICON_PRIMARY} />
-            ) : (
-              <BookOpen size={18} color={ICON_PRIMARY} />
-            )}
-          </View>
-          <View className="ml-3 flex-1">
-            <Text className="text-text-primary text-xs font-bold uppercase tracking-wide">
-              {transcriptAction.label}
-            </Text>
-            <Text className="text-text-muted text-xs" numberOfLines={1}>
-              {transcriptAction.description}
-            </Text>
-          </View>
-          <View className="ml-2 flex-row items-center gap-1">
-            <Text className="font-mono text-[10px] font-bold uppercase text-text-muted">
-              {transcriptAction.kind === "open"
-                ? "Ready"
-                : transcriptAction.kind === "wait"
-                  ? "Working"
-                  : transcriptAction.kind === "retry"
-                    ? "Retry"
-                    : "AI"}
-            </Text>
-            <ChevronRight size={15} color={ICON_MUTED} />
-          </View>
-        </TouchableOpacity>
 
         {/* Actions */}
         <View className="w-full mb-6">
@@ -1387,6 +1332,12 @@ export default function PodcastPlayerScreen() {
                 Playlist
               </Text>
             </TouchableOpacity>
+
+            <PodcastTranscriptActionButton
+              action={transcriptAction}
+              isStarting={isTranscriptionStarting}
+              onPress={handleTranscriptAction}
+            />
           </ScrollView>
         </View>
 

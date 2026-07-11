@@ -1,6 +1,6 @@
 import { contentReviewApi, reviewApi } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Image } from "expo-image";
 import {
   AlertTriangle,
@@ -29,6 +29,7 @@ import Animated, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
+import { useProtectedImageAuthToken } from "../../../hooks/useProtectedImageAuthToken";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
@@ -201,6 +202,10 @@ export default function ReviewHubScreen() {
   const setLastReviewMode = useSettingsStore(
     (state) => state.setLastReviewMode,
   );
+  const {
+    accessToken: imageAuthToken,
+    syncAccessToken: syncImageAuthToken,
+  } = useProtectedImageAuthToken();
   const [data, setData] = useState<ReviewHubData>(EMPTY_DATA);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -215,6 +220,12 @@ export default function ReviewHubScreen() {
   useEffect(() => {
     trackScreenView("review_hub");
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void syncImageAuthToken();
+    }, [syncImageAuthToken]),
+  );
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -561,6 +572,7 @@ export default function ReviewHubScreen() {
                   >
                     <ReviewModeCard
                       mode={mode}
+                      imageAuthToken={imageAuthToken}
                       sentenceItem={data.sentence.items[0]}
                       contentItem={
                         mode.id === "reading"
@@ -697,6 +709,7 @@ function ReviewCoverStage({
   title,
   subtitle,
   captionLabel,
+  imageAuthToken,
   imageUrl,
   statusLabel,
 }: {
@@ -704,10 +717,13 @@ function ReviewCoverStage({
   title: string;
   subtitle: string;
   captionLabel?: string;
+  imageAuthToken?: string | null;
   imageUrl?: string;
   statusLabel: string;
 }) {
-  const imageSource = buildSourceCoverImageSource(imageUrl, null);
+  const imageSource = buildSourceCoverImageSource(imageUrl, imageAuthToken, {
+    deferProtectedUntilToken: true,
+  });
   const usesLoadedImageAspect = mode !== "podcast";
   const [loadedImageAspect, setLoadedImageAspect] = useState<{
     aspectRatio: number;
@@ -834,10 +850,12 @@ function ReviewCoverStage({
 
 export function ReviewModeCard({
   mode,
+  imageAuthToken,
   sentenceItem,
   contentItem,
 }: {
   mode: ReviewModeCardData;
+  imageAuthToken?: string | null;
   sentenceItem?: SentencePreviewItem;
   contentItem?: ContentReviewHubItem;
 }) {
@@ -883,6 +901,7 @@ export function ReviewModeCard({
         title={coverTitle}
         subtitle={subtitle}
         captionLabel={coverCaption}
+        imageAuthToken={imageAuthToken}
         imageUrl={imageUrl}
         statusLabel={statusLabel}
       />

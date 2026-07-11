@@ -34,6 +34,7 @@ jest.mock("react-native-svg", () => ({
 }));
 
 jest.mock("lucide-react-native", () => ({
+  Headphones: () => null,
   Radio: () => null,
 }));
 
@@ -231,5 +232,55 @@ describe("PerformanceWidgets", () => {
       "10%",
       "3%",
     ]);
+  });
+
+  it("loads podcast ranking covers through the backend feed thumbnail", () => {
+    render(
+      <PodcastRanking
+        channels={[
+          {
+            feed_id: 21,
+            title: "Cached Mobile Cover",
+            image_url: "https://images.example.com/direct-mobile-cover.jpg",
+            total_seconds: 60,
+            total_minutes: 1,
+          },
+        ]}
+      />,
+    );
+
+    const image = screen.getByTestId("podcast-artwork-image");
+    const source = image.props.source as { uri: string };
+
+    expect(source.uri).not.toBe(
+      "https://images.example.com/direct-mobile-cover.jpg",
+    );
+    expect(source.uri).toContain(
+      "/api/podcast/feed/21/artwork?variant=thumb",
+    );
+    expect(screen.getByText("Cached Mobile Cover")).toBeTruthy();
+    expect(screen.queryByTestId("podcast-artwork-fallback")).toBeNull();
+  });
+
+  it("shows an intentional fallback when a podcast ranking cover fails", () => {
+    render(
+      <PodcastRanking
+        channels={[
+          {
+            feed_id: 22,
+            title: "Unavailable Mobile Cover",
+            image_url: "https://images.example.com/unavailable-mobile-cover.jpg",
+            total_seconds: 60,
+            total_minutes: 1,
+          },
+        ]}
+      />,
+    );
+
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "error");
+
+    expect(screen.queryByTestId("podcast-artwork-image")).toBeNull();
+    expect(screen.getByTestId("podcast-artwork-fallback")).toBeTruthy();
+    expect(screen.getByText("Unavailable Mobile Cover")).toBeTruthy();
   });
 });

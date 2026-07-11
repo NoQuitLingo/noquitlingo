@@ -1,8 +1,10 @@
 /** @vitest-environment jsdom */
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AudioPlayerUI } from "./AudioContentRenderer";
+
+afterEach(cleanup);
 
 const noop = vi.fn();
 
@@ -40,6 +42,98 @@ const actions = {
 };
 
 describe("AudioPlayerUI controls", () => {
+  it("uses icon-and-text Focus actions while exposing shortcuts and saved state", () => {
+    const onFocusMark = vi.fn();
+    const onToggleSentenceBookmark = vi.fn();
+    const focusSegment = {
+      index: 0,
+      text: "A sentence to save.",
+      sentences: ["A sentence to save."],
+      startTime: 0,
+      endTime: 5,
+    };
+    const focusState = { ...state, activeSegmentIndex: 0 };
+    const sharedProps = {
+      bundle: {
+        id: "podcast-focus-actions",
+        source_type: "podcast" as const,
+        title: "Focus actions",
+        blocks: [],
+      },
+      segments: [focusSegment],
+      state: focusState,
+      actions,
+      hideTranscript: true,
+      onFocusMark,
+      onToggleSentenceBookmark,
+      getSentenceKey: () => "focus-sentence-0",
+    };
+
+    const { rerender } = render(<AudioPlayerUI {...sharedProps} />);
+
+    const markButton = screen.getByRole("button", {
+      name: "Mark unclear (M)",
+    });
+    const saveButton = screen.getByRole("button", {
+      name: "Save sentence (S)",
+    });
+
+    expect(markButton).toHaveTextContent("Mark Unclear");
+    expect(markButton).toHaveAttribute("title", "Mark unclear (M)");
+    expect(markButton.querySelector("svg")).not.toBeNull();
+    expect(saveButton).toHaveTextContent("Save Sentence");
+    expect(saveButton).toHaveAttribute("title", "Save sentence (S)");
+    expect(saveButton).toHaveAttribute("aria-pressed", "false");
+    expect(saveButton.querySelector("svg")).not.toHaveClass("fill-current");
+    expect(screen.queryByText(/^M$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^S$/)).not.toBeInTheDocument();
+
+    fireEvent.click(markButton);
+    fireEvent.click(saveButton);
+
+    expect(onFocusMark).toHaveBeenCalledTimes(1);
+    expect(onToggleSentenceBookmark).toHaveBeenCalledWith(focusSegment);
+
+    rerender(
+      <AudioPlayerUI
+        {...sharedProps}
+        bookmarkedSentenceKeys={new Set(["focus-sentence-0"])}
+      />,
+    );
+
+    const savedButton = screen.getByRole("button", {
+      name: "Remove saved sentence (S)",
+    });
+    expect(savedButton).toHaveTextContent("Saved");
+    expect(savedButton).toHaveAttribute("title", "Remove saved sentence (S)");
+    expect(savedButton).toHaveAttribute("aria-pressed", "true");
+    expect(savedButton.querySelector("svg")).toHaveClass("fill-current");
+  });
+
+  it("keeps unavailable Focus actions disabled", () => {
+    render(
+      <AudioPlayerUI
+        bundle={{
+          id: "podcast-focus-actions-disabled",
+          source_type: "podcast",
+          title: "Focus actions disabled",
+          blocks: [],
+        }}
+        segments={[]}
+        state={state}
+        actions={actions}
+        hideTranscript
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Mark unclear (M)" }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Save sentence (S)" }),
+    ).toBeDisabled();
+  });
+
   it("renders loop tools with icon affordances instead of bare abbreviations", () => {
     const { container } = render(
       <AudioPlayerUI
@@ -76,9 +170,9 @@ describe("AudioPlayerUI controls", () => {
     expect(
       container.querySelector("[data-audio-loop-actions]"),
     ).not.toHaveTextContent("Clear");
-    expect(container.querySelector("[data-audio-loop-status]")).toContainElement(
-      clearAB,
-    );
+    expect(
+      container.querySelector("[data-audio-loop-status]"),
+    ).toContainElement(clearAB);
 
     expect(
       container.querySelector("[data-audio-player-controls]")?.className,
@@ -100,15 +194,15 @@ describe("AudioPlayerUI controls", () => {
     ).toContain("justify-center");
     expect(setA.className).toContain("text-action-primary-bg");
     expect(setB.className).toContain("text-action-primary-bg");
-    expect(container.querySelector("[data-audio-progress-time]")).toHaveTextContent(
-      "0:002:00",
-    );
+    expect(
+      container.querySelector("[data-audio-progress-time]"),
+    ).toHaveTextContent("0:002:00");
     expect(
       container.querySelector("[data-audio-progress-time]")?.className,
     ).not.toContain("max-w-4xl");
-    expect(container.querySelector("[data-audio-loop-tools]")).not.toHaveTextContent(
-      "0:00 /2:00",
-    );
+    expect(
+      container.querySelector("[data-audio-loop-tools]"),
+    ).not.toHaveTextContent("0:00 /2:00");
   });
 
   it("uses learner-facing copy for the active loop state", () => {
@@ -126,11 +220,11 @@ describe("AudioPlayerUI controls", () => {
       />,
     );
 
-    expect(container.querySelector("[data-audio-loop-status]")).toHaveTextContent(
-      "Loop: Line",
-    );
-    expect(container.querySelector("[data-audio-loop-status]")).not.toHaveTextContent(
-      "SEGMENT",
-    );
+    expect(
+      container.querySelector("[data-audio-loop-status]"),
+    ).toHaveTextContent("Loop: Line");
+    expect(
+      container.querySelector("[data-audio-loop-status]"),
+    ).not.toHaveTextContent("SEGMENT");
   });
 });

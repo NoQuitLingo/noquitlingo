@@ -1,0 +1,77 @@
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+
+import { PodcastTranscriptActionButton } from "./PodcastTranscriptActionButton";
+import { getPodcastTranscriptAction } from "./transcriptionAction";
+
+jest.mock("lucide-react-native", () => ({
+  BookOpen: () => null,
+}));
+
+describe("PodcastTranscriptActionButton", () => {
+  it.each([
+    ["none", "Generate for Intensive Listening", "AI", false],
+    ["pending", "Generating transcript", "Working", true],
+    ["failed", "Retry generation", "Retry", false],
+    ["completed", "Open Intensive Listening", "Ready", false],
+  ])(
+    "presents the %s transcript state",
+    (status, description, stateLabel, disabled) => {
+      render(
+        <PodcastTranscriptActionButton
+          action={getPodcastTranscriptAction(status)}
+          onPress={jest.fn()}
+        />,
+      );
+
+      const action = screen.getByRole("button", {
+        name: `Transcript: ${description}. ${stateLabel}`,
+      });
+      expect(screen.getByText("Transcript")).toBeTruthy();
+      expect(screen.getByText(stateLabel)).toBeTruthy();
+      expect(action.props.accessibilityState).toEqual({
+        disabled,
+        busy: disabled,
+      });
+    },
+  );
+
+  it("runs the provided handler for an enabled transcript action", () => {
+    const onPress = jest.fn();
+    render(
+      <PodcastTranscriptActionButton
+        action={getPodcastTranscriptAction("failed")}
+        onPress={onPress}
+      />,
+    );
+
+    fireEvent.press(
+      screen.getByRole("button", {
+        name: "Transcript: Retry generation. Retry",
+      }),
+    );
+
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables the transcript action while startup is in progress", () => {
+    const onPress = jest.fn();
+    render(
+      <PodcastTranscriptActionButton
+        action={getPodcastTranscriptAction("none")}
+        isStarting
+        onPress={onPress}
+      />,
+    );
+    const action = screen.getByRole("button", {
+      name: "Transcript: Generate for Intensive Listening. AI",
+    });
+
+    expect(action.props.accessibilityState).toEqual({
+      disabled: true,
+      busy: true,
+    });
+    fireEvent.press(action);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+});

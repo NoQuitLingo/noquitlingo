@@ -43,9 +43,18 @@ vi.mock("@lumoralingo/store", () => ({
 }));
 
 vi.mock("expo-router", () => ({
+  useFocusEffect: (callback: () => void) => callback(),
   useLocalSearchParams: () => reviewHubMocks.searchParams,
   useRouter: () => ({
     push: reviewHubMocks.push,
+  }),
+}));
+
+vi.mock("../../../hooks/useProtectedImageAuthToken", () => ({
+  useProtectedImageAuthToken: () => ({
+    accessToken: "review-cover-token",
+    refreshAccessToken: vi.fn(),
+    syncAccessToken: vi.fn(),
   }),
 }));
 

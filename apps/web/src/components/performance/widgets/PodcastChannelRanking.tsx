@@ -1,6 +1,9 @@
+import { useState } from "react";
 import { Radio } from "lucide-react";
+import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
 
-import { resolveListCoverImageUrl } from "../../../utils/coverResource";
+import PodcastArtworkImage from "../../podcast/PodcastArtworkImage";
+import { resolveBackendResourceUrl } from "../../../utils/mediaUrl";
 
 interface PodcastChannelEntry {
   feed_id: number;
@@ -12,6 +15,43 @@ interface PodcastChannelEntry {
 
 interface PodcastChannelRankingProps {
   channels: PodcastChannelEntry[];
+}
+
+function PodcastChannelArtwork({ channel }: { channel: PodcastChannelEntry }) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const hasArtwork = Boolean(channel.image_url?.trim());
+  const artworkUrl = hasArtwork
+    ? resolveBackendResourceUrl(buildPodcastFeedArtworkPath(channel.feed_id))
+    : undefined;
+  const activeArtworkUrl = failed ? undefined : artworkUrl;
+
+  return (
+    <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border-default bg-surface-raised">
+      <div
+        className="flex h-full w-full items-center justify-center"
+        role={activeArtworkUrl ? undefined : "img"}
+        aria-label={
+          activeArtworkUrl
+            ? undefined
+            : `${channel.title} podcast cover unavailable`
+        }
+        aria-hidden={activeArtworkUrl ? true : undefined}
+      >
+        <Radio className="h-4 w-4 text-text-muted" aria-hidden="true" />
+      </div>
+      {activeArtworkUrl ? (
+        <PodcastArtworkImage
+          src={activeArtworkUrl}
+          alt={channel.title}
+          referrerPolicy="no-referrer"
+          className={`absolute inset-0 h-full w-full object-cover ${loaded ? "opacity-100" : "opacity-0"}`}
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+      ) : null}
+    </div>
+  );
 }
 
 function formatDuration(seconds: number): string {
@@ -63,7 +103,6 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
       </div>
 
       {channels.map((channel, index) => {
-        const imageUrl = resolveListCoverImageUrl(channel);
         const relativeSeconds = Math.max(0, channel.total_seconds) / maxSeconds;
         const barWidth = Math.max(
           Math.sqrt(relativeSeconds) * 100,
@@ -87,20 +126,7 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
                   {index + 1}
                 </span>
 
-                <div className="relative h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-border-default bg-surface-raised">
-                  {imageUrl ? (
-                    <img
-                      src={imageUrl}
-                      alt={channel.title}
-                      className="h-full w-full object-cover"
-                      loading="lazy"
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center">
-                      <Radio className="h-4 w-4 text-text-muted" />
-                    </div>
-                  )}
-                </div>
+                <PodcastChannelArtwork channel={channel} />
 
                 <div className="min-w-0">
                   <div className="truncate text-sm font-semibold text-text-primary">

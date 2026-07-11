@@ -17,7 +17,44 @@ vi.mock("../auth", () => ({
   authFetch: authFetchMock,
 }));
 
-import { podcastApi } from "./podcast";
+import {
+  buildPodcastFeedArtworkPath,
+  podcastApi,
+  type PodcastArtworkVariant,
+} from "./podcast";
+
+describe("buildPodcastFeedArtworkPath", () => {
+  it("builds relative feed artwork paths for supported variants", () => {
+    expect(buildPodcastFeedArtworkPath(42)).toBe(
+      "/api/podcast/feed/42/artwork?variant=thumb",
+    );
+    expect(buildPodcastFeedArtworkPath(42, "large")).toBe(
+      "/api/podcast/feed/42/artwork?variant=large",
+    );
+    expect(buildPodcastFeedArtworkPath(42)).not.toMatch(/^https?:\/\//);
+  });
+
+  it.each([
+    0,
+    -1,
+    1.5,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    Number.MAX_SAFE_INTEGER + 1,
+    "42" as unknown as number,
+  ])(
+    "rejects invalid feed id %s",
+    (feedId) => {
+      expect(() => buildPodcastFeedArtworkPath(feedId)).toThrow(RangeError);
+    },
+  );
+
+  it("rejects unsupported artwork variants at runtime", () => {
+    expect(() =>
+      buildPodcastFeedArtworkPath(42, "original" as PodcastArtworkVariant),
+    ).toThrow(RangeError);
+  });
+});
 
 describe("podcastApi", () => {
   beforeEach(() => {

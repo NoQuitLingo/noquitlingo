@@ -19,6 +19,7 @@ import Card from "./cards/Card";
 import StudyTimeChart from "./widgets/StudyTimeChart";
 import PodcastChannelRanking from "./widgets/PodcastChannelRanking";
 import StudyContributionGraph from "./widgets/StudyContributionGraph";
+import PerformanceReportSkeleton from "./PerformanceReportSkeleton";
 import { formatDuration, formatWordCount } from "./utils";
 import { selectLearningActivityDailyData } from "./learningActivityData";
 
@@ -206,12 +207,7 @@ const PerformanceReport = () => {
             </div>
           </header>
           {loading ? (
-            <div className="flex min-h-[45vh] flex-col items-center justify-center gap-4">
-              <div className="h-16 w-16 animate-spin rounded-full border-4 border-border-subtle border-t-action-primary-bg" />
-              <div className="text-action-primary-bg text-xs font-bold tracking-[0.3em] animate-pulse">
-                ANALYZING METRICS...
-              </div>
-            </div>
+            <PerformanceReportSkeleton />
           ) : !data ? (
             <div className="flex min-h-[45vh] items-center justify-center p-8 text-center text-status-error-fg">
               <div className="rounded-2xl border border-status-error-fg/30 bg-status-error-fg/5 p-6 shadow-card backdrop-blur-xl">

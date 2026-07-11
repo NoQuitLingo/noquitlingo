@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import PodcastChannelRanking from "./PodcastChannelRanking";
@@ -73,14 +73,14 @@ describe("PodcastChannelRanking", () => {
     ]);
   });
 
-  it("resolves backend-relative channel artwork before rendering img src", () => {
+  it("loads channel artwork through the backend cache and keeps it after success", async () => {
     render(
       <PodcastChannelRanking
         channels={[
           {
             feed_id: 9,
-            title: "Relative Artwork",
-            image_url: "/api/podcast/feed/9/image",
+            title: "Cached Artwork",
+            image_url: "https://images.example.com/direct-cover.jpg",
             total_seconds: 60,
             total_minutes: 1,
           },
@@ -88,8 +88,50 @@ describe("PodcastChannelRanking", () => {
       />,
     );
 
-    const image = screen.getByRole("img", { name: "Relative Artwork" });
-    expect(image).not.toHaveAttribute("src", "/api/podcast/feed/9/image");
-    expect(image.getAttribute("src")).toContain("/api/podcast/feed/9/image");
+    const image = await screen.findByRole("img", { name: "Cached Artwork" });
+    expect(image).not.toHaveAttribute(
+      "src",
+      "https://images.example.com/direct-cover.jpg",
+    );
+    expect(image.getAttribute("src")).toContain(
+      "/api/podcast/feed/9/artwork?variant=thumb",
+    );
+    expect(image).toHaveClass("opacity-0");
+
+    fireEvent.load(image);
+
+    expect(screen.getByRole("img", { name: "Cached Artwork" })).toHaveClass(
+      "opacity-100",
+    );
+  });
+
+  it("replaces failed channel artwork with an intentional fallback", async () => {
+    render(
+      <PodcastChannelRanking
+        channels={[
+          {
+            feed_id: 10,
+            title: "Unavailable Artwork",
+            image_url: "https://images.example.com/unavailable-cover.jpg",
+            total_seconds: 60,
+            total_minutes: 1,
+          },
+        ]}
+      />,
+    );
+
+    const image = await screen.findByRole("img", {
+      name: "Unavailable Artwork",
+    });
+    fireEvent.error(image);
+
+    expect(
+      screen.queryByRole("img", { name: "Unavailable Artwork" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("img", {
+        name: "Unavailable Artwork podcast cover unavailable",
+      }),
+    ).toBeInTheDocument();
   });
 });
