@@ -239,13 +239,10 @@ The default Docker runtime image includes Calibre `ebook-convert` for out-of-the
 
 ## Documentation
 
-- `docs/DEVELOPER_ONBOARDING.md`
+- `docs/README.md`
 - `docs/playbooks/`
-- `docs/mobile-architecture.md`
-- `docs/podcast-system.md`
-- `docs/playbooks/desktop-runtime-release.md`
-- `docs/playbooks/content-source-subscriptions-v1.md`
-- `apps/services/dictionary-service/README.md`
+- `docs/guides/`
+- `docs/plans/`
 
 ## Notes
 

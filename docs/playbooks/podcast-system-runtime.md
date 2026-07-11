@@ -10,7 +10,6 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 ## Overview
 
 - Podcast system supports offline playback with PWA Cache API and episode state tracking (resume position, finished status).
-- Base documentation: `docs/podcast-system.md`.
 
 ## Favorites (Server-backed)
 
@@ -133,7 +132,7 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 
 ## AI Transcription (Intensive Listening)
 
-- Design doc: `docs/podcast-ai-transcription-design.md`.
+- Current job-architecture design: [Podcast transcription job architecture](../plans/2026-07-06-podcast-transcription-job-architecture-design.md).
 - Mobile Live CC / Intensive alignment design: `docs/plans/2026-05-03-mobile-podcast-live-cc-intensive-alignment-design.md`.
 - Deployment modes: `docs/playbooks/podcast-transcription-deployment-modes.md`.
 - Architecture: client-server, optional remote transcription.

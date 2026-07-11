@@ -225,12 +225,4 @@ Load these on demand before touching the matching area:
 | Voice integrations | `docs/playbooks/voice-integrations.md` |
 | Web nav/home/theme v2 | `docs/playbooks/web-nav-home-theme-v2.md` |
 
-Additional reference docs:
-
-- `docs/MOBILE_QUICK_REFERENCE.md`
-- `docs/auth-system.md`
-- `docs/coach-service.md`
-- `docs/mobile-architecture.md`
-- `docs/podcast-system.md`
-- `docs/transcription-service.md`
-- `docs/common-pitfalls.md`
+Additional documentation lives in `docs/README.md`.

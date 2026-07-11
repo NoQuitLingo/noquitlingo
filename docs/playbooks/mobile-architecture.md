@@ -11,7 +11,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 
 - Mobile stack is React Native + Expo + NativeWind.
 - Core concerns include audio background tasks, native Reading rendering, voice PTT, Zustand persistence, and SSE streaming.
-- Reference architecture doc: `docs/mobile-architecture.md`.
+- Voice setup and HTTPS/device troubleshooting live in [Mobile Voice Debugging](mobile-voice-debugging.md).
 
 ## Shared List and Content Contract
 

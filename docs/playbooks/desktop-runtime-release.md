@@ -7,6 +7,15 @@ description: Use when developing, packaging, testing, or diagnosing the Electron
 
 > **When to use**: 开发或排查桌面端（Electron）运行时、预加载 IPC、托盘行为、打包发布、CI 验证时。
 
+## Local Commands
+
+```powershell
+pnpm dev:desktop
+pnpm test:desktop:smoke
+pnpm test:desktop:e2e
+pnpm dist:desktop:win
+```
+
 ## Runtime Modes & Sidecar Build
 
 - Desktop backend modes: `LUMORALINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
