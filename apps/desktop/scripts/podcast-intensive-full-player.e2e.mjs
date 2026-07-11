@@ -512,6 +512,7 @@ async function run() {
         LUMORALINGO_DESKTOP_TRAY: "false",
         LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
         LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
         LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });

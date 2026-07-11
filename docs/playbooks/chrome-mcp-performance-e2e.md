@@ -77,3 +77,18 @@
 - Use `chrome-devtools_list_network_requests` to verify key API status codes.
 - Use `chrome-devtools_list_console_messages` to confirm no new errors.
 - Convert stable repeated flows into Playwright E2E tests.
+
+## 9. Promote Repeated Performance Flows
+
+Use Chrome MCP for discovery and attribution. When the same Desktop route needs repeated timing, account setup, request correlation, or a regression budget, promote the flow to a scenario for the generic Electron route probe documented in `desktop-e2e-automation.md`.
+
+- Chrome MCP answers why a route is slow with traces, waterfalls, and interactive inspection.
+- The route probe answers whether a known semantic journey remains within an expected envelope across repeated runs.
+- Scenarios wait for route-owned visible readiness markers, not `networkidle`.
+- Remote account scenarios remain diagnostic; only controlled fixtures should enforce CI budgets.
+
+```powershell
+pnpm --filter @lumoralingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
+```
+
+Retain the generated JSON report when comparing before and after behavior. It includes summary percentiles and a sanitized request timeline, including requests that began before the measured action.

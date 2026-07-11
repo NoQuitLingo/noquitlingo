@@ -28,6 +28,8 @@ This command starts:
 - `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
 - `LUMORALINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
 - `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
+- `LUMORALINGO_DESKTOP_USER_DATA_DIR`: optional Chromium profile override, primarily for automation
+- `LUMORALINGO_DESKTOP_APP_DATA_DIR`: optional Electron app-data override; automated runs should isolate this with the user-data directory
 
 ## Desktop API Bridge (Preload)
 
@@ -137,6 +139,17 @@ pnpm --filter @lumoralingo/desktop test:e2e
 ```
 
 This Playwright Electron test validates preload IPC runtime access, settings snapshot persistence, tray task-summary IPC, and deep-link routing (`lumoralingo://...`).
+
+## Route Performance Diagnostics
+
+Desktop route performance journeys use a generic Electron runner with isolated `userData` and `appData`, repeated timings, semantic readiness checks, sanitized request timelines, and optional budgets.
+
+```bash
+pnpm --filter @lumoralingo/desktop test:route-performance-probe
+pnpm --filter @lumoralingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
+```
+
+The Podcast Downloads scenario runs with `pnpm --filter @lumoralingo/desktop diagnose:podcast-downloads` after setting the `LL_PERF_*` environment variables documented in `docs/playbooks/desktop-e2e-automation.md`. Real remote scenarios are diagnostic by default; enforce budgets only against controlled fixtures.
 
 ## Package Installer
 

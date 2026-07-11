@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+function requireEnv(name) {
+  const value = process.env[name]?.trim();
+  assert(value, `${name} is required`);
+  return value;
+}
+
+function numberEnv(name, fallback) {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  assert(
+    Number.isFinite(value) && value > 0,
+    `${name} must be a positive number`,
+  );
+  return value;
+}
+
+function boolEnv(name) {
+  return /^(1|true|yes)$/i.test(process.env[name]?.trim() || "");
+}
+
+const appUrl = process.env.LL_PERF_APP_URL?.trim() || "http://127.0.0.1:5173";
+const backendUrl = requireEnv("LL_PERF_BACKEND_URL");
+const contentRoot = requireEnv("LL_PERF_CONTENT_ROOT");
+const audioMapPath = requireEnv("LL_PERF_PODCAST_AUDIO_MAP");
+const expectedDownloads = numberEnv("LL_PERF_EXPECTED_DOWNLOADS", 7);
+const warmBudgetMs = numberEnv("LL_PERF_BUDGET_MS", 1500);
+const coldBudgetMs = numberEnv("LL_PERF_COLD_BUDGET_MS", 2500);
+const downloadsUrl = new URL("/podcast/downloads", appUrl).toString();
+const libraryUrl = new URL("/podcast", appUrl).toString();
+
+async function waitForDownloadCount(page) {
+  await page
+    .getByRole("status", { name: "Offline downloads status" })
+    .waitFor({ state: "visible", timeout: 30_000 });
+  await page.waitForFunction(
+    ({ count, label }) =>
+      document
+        .querySelector('[role="status"][aria-label="Offline downloads status"]')
+        ?.textContent?.includes(`${count} ${label}`) === true,
+    {
+      count: expectedDownloads,
+      label: expectedDownloads === 1 ? "Episode" : "Episodes",
+    },
+    { timeout: 30_000 },
+  );
+}
+
+export default {
+  name: "podcast-downloads",
+  appUrl,
+  timeoutMs: 30_000,
+  enforceBudget: boolEnv("LL_PERF_ENFORCE_BUDGET"),
+  authentication: {
+    backendUrl,
+    email: requireEnv("LL_PERF_EMAIL"),
+    password: requireEnv("LL_PERF_PASSWORD"),
+  },
+  desktopSettings: {
+    desktopRuntimeMode: "cloud",
+    cloudSyncEnabled: true,
+    backendOverrideEnabled: false,
+    backendBaseUrl: "",
+    desktopContentDownloadDir: contentRoot,
+  },
+  requestFilter: (request) =>
+    request.url.includes("/api/") ||
+    request.url.includes("PodcastDownloadsView"),
+  async prepare({ session, writeAppDataJson }) {
+    assert(session?.scopeHash, "Authenticated offline scope is unavailable");
+    const audioMap = JSON.parse(readFileSync(audioMapPath, "utf8"));
+    assert.equal(
+      Object.keys(audioMap).length,
+      expectedDownloads,
+      `Expected ${expectedDownloads} podcast audio records`,
+    );
+    const normalizedRoot = contentRoot.replace(/\\/g, "/").toLowerCase();
+    for (const record of Object.values(audioMap)) {
+      assert(
+        typeof record?.path === "string" &&
+          record.path
+            .replace(/\\/g, "/")
+            .toLowerCase()
+            .startsWith(normalizedRoot),
+        "Podcast audio map contains a path outside LL_PERF_CONTENT_ROOT",
+      );
+    }
+    await writeAppDataJson(
+      `lumoralingo/desktop_exported_audio_map_${session.scopeHash}.json`,
+      audioMap,
+    );
+  },
+  measurements: [
+    {
+      name: "cold-direct",
+      runs: 1,
+      budgetMs: coldBudgetMs,
+      afterReadyMs: 150,
+      start: ({ page }) =>
+        page.goto(downloadsUrl, {
+          waitUntil: "domcontentloaded",
+          timeout: 30_000,
+        }),
+      waitUntil: ({ page }) => waitForDownloadCount(page),
+    },
+    {
+      name: "library-to-downloads",
+      runs: numberEnv("LL_PERF_RUNS", 3),
+      budgetMs: warmBudgetMs,
+      afterReadyMs: 150,
+      async beforeEach({ page }) {
+        if (page.url().includes("/podcast/downloads")) {
+          await page.getByRole("button", { name: /^Library$/ }).click();
+        } else if (page.url() !== libraryUrl) {
+          await page.goto(libraryUrl, { waitUntil: "domcontentloaded" });
+        }
+        await page.waitForURL(/\/podcast(?:\?|$)/, { timeout: 30_000 });
+        await page.getByText(/\d+ subscriptions/).waitFor({
+          state: "visible",
+          timeout: 30_000,
+        });
+        await page.waitForTimeout(250);
+      },
+      start: ({ page }) =>
+        page.getByRole("button", { name: /^Downloads(?:\s+\d+)?$/ }).click(),
+      waitUntil: ({ page }) => waitForDownloadCount(page),
+    },
+  ],
+};

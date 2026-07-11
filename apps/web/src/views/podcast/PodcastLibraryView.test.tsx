@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { coverOverlayActionMenuButtonClass } from "../shared/coverActionStyles";
 import PodcastLibraryView from "./PodcastLibraryView";
@@ -44,6 +50,8 @@ vi.mock("../../utils/desktopBridge", () => ({
 }));
 
 describe("PodcastLibraryView cover actions", () => {
+  afterEach(cleanup);
+
   beforeEach(() => {
     mocks.getSubscriptions.mockResolvedValue([
       {
@@ -86,5 +94,44 @@ describe("PodcastLibraryView cover actions", () => {
       expect(closeButton.className).toContain(className);
       expect(unsubscribeButton.className).toContain(className);
     }
+  });
+
+  it("limits concurrent artwork requests so podcast navigation stays responsive", async () => {
+    mocks.getSubscriptions.mockResolvedValue(
+      Array.from({ length: 8 }, (_, index) => ({
+        author: `Host ${index}`,
+        episode_count: index + 1,
+        id: index + 1,
+        image_url: `https://example.com/podcast-${index}.jpg`,
+        title: `Library Podcast ${index}`,
+      })),
+    );
+
+    const { container } = render(
+      <MemoryRouter>
+        <PodcastLibraryView />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("8 subscriptions");
+
+    await waitFor(() => {
+      expect(container.querySelectorAll("img[src]")).toHaveLength(3);
+    });
+
+    const initiallyLoadedUrls = Array.from(
+      container.querySelectorAll<HTMLImageElement>("img[src]"),
+      (image) => image.src,
+    );
+    fireEvent.load(container.querySelector("img[src]") as HTMLImageElement);
+
+    await waitFor(() => {
+      const currentUrls = Array.from(
+        container.querySelectorAll<HTMLImageElement>("img[src]"),
+        (image) => image.src,
+      );
+      expect(currentUrls).toHaveLength(4);
+      expect(currentUrls).not.toEqual(initiallyLoadedUrls);
+    });
   });
 });

@@ -92,7 +92,13 @@ const DIAGNOSTICS_SAFE_IPC_CHANNELS = new Set<string>([
   IPC_CHANNELS.openLogDir,
   IPC_CHANNELS.retryLoad,
 ]);
-const userDataDirOverride = process.env.LUMORALINGO_DESKTOP_USER_DATA_DIR?.trim();
+const appDataDirOverride = process.env.LUMORALINGO_DESKTOP_APP_DATA_DIR?.trim();
+if (appDataDirOverride) {
+  mkdirSync(appDataDirOverride, { recursive: true });
+  app.setPath("appData", appDataDirOverride);
+}
+const userDataDirOverride =
+  process.env.LUMORALINGO_DESKTOP_USER_DATA_DIR?.trim();
 if (userDataDirOverride) {
   app.setPath("userData", userDataDirOverride);
   app.setPath("sessionData", join(userDataDirOverride, "session"));

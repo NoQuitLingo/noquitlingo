@@ -11,6 +11,7 @@ import {
 } from "../../context/PodcastContext";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
+import PodcastArtworkImage from "./PodcastArtworkImage";
 import {
   podcastLibraryAdapter,
   type PodcastRecentlyPlayedItem,
@@ -129,7 +130,7 @@ export default function RecentlyPlayed() {
             >
               <div className="relative aspect-square">
                 {coverImage ? (
-                  <img
+                  <PodcastArtworkImage
                     src={coverImage}
                     alt=""
                     referrerPolicy="no-referrer"

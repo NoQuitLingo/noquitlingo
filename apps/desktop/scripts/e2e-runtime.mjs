@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import http from "node:http";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
@@ -70,6 +70,7 @@ async function run() {
         LUMORALINGO_DESKTOP_TRAY: "true",
         LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
         LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
         LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
@@ -91,6 +92,14 @@ async function run() {
     assert(runtimeInfo, "runtime info should be available from preload bridge");
     assert.equal(runtimeInfo.appUrl, BASE_URL);
     assert.equal(runtimeInfo.backendMode, "off");
+    const isolatedAppDataPath = await window.evaluate(async () =>
+      window.lumoraDesktop?.getSystemPath?.("appData"),
+    );
+    assert.equal(
+      resolve(isolatedAppDataPath).toLowerCase(),
+      resolve(userDataDir).toLowerCase(),
+      "desktop E2E app-data should stay inside the temporary profile",
+    );
 
     const saveOk = await window.evaluate(async () => {
       return window.lumoraDesktop?.saveSettingsSnapshot

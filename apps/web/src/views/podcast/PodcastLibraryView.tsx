@@ -20,6 +20,7 @@ import {
   Trash2,
 } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
+import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
 import RecentlyPlayed from "../../components/podcast/RecentlyPlayed";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import {
@@ -505,11 +506,10 @@ export default function PodcastLibraryView() {
                   >
                   <div className="aspect-square relative overflow-hidden">
                     {coverImageUrl ? (
-                      <img
+                      <PodcastArtworkImage
                         src={coverImageUrl}
                         alt={feed.title}
                         referrerPolicy="no-referrer"
-                        loading="lazy"
                         className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-110"
                       />
                     ) : (

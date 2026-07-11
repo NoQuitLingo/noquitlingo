@@ -18,7 +18,7 @@
     "dist:linux": "pnpm build && pnpm build:sidecar:backend && electron-builder --linux",
     "publish:win": "pnpm build && pnpm build:sidecar:backend && electron-builder --win --publish always --config.win.signAndEditExecutable=true",
     "preview": "electron-vite preview",
-    "test:smoke": "pnpm build && node scripts/file-system-ipc-bounds.test.mjs && node scripts/local-media-protocol.test.mjs && node scripts/renderer-polish-style.test.mjs && node scripts/smoke-test.mjs",
+    "test:smoke": "pnpm build && node scripts/file-system-ipc-bounds.test.mjs && node scripts/local-media-protocol.test.mjs && node scripts/renderer-polish-style.test.mjs && node scripts/route-performance-probe.test.mjs && node scripts/smoke-test.mjs",
     "test:e2e": "pnpm build && node scripts/e2e-runtime.mjs",
     "test:e2e:podcast-intensive": "pnpm build && node scripts/podcast-intensive-analytics.e2e.mjs",
     "test:e2e:podcast-intensive:full": "pnpm --filter @lumoralingo/web build && pnpm build && node scripts/podcast-intensive-full-player.e2e.mjs",
@@ -26,6 +26,9 @@
     "test:profile-store": "pnpm build && node scripts/desktop-profile-store.test.mjs",
     "test:readiness": "node scripts/desktop-readiness-probe.test.mjs",
     "test:managed-env": "pnpm build && node scripts/managed-backend-env.test.mjs",
+    "test:route-performance-probe": "node scripts/route-performance-probe.test.mjs",
+    "diagnose:route-performance": "pnpm build && node scripts/route-performance-probe.mjs",
+    "diagnose:podcast-downloads": "pnpm build && node scripts/route-performance-probe.mjs scripts/podcast-downloads.performance.mjs",
     "lint": "tsc --noEmit",
     "typecheck": "tsc --noEmit"
   },

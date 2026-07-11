@@ -1,4 +1,5 @@
 import { Check, Loader2, Music, Pause, Play } from "lucide-react";
+import PodcastArtworkImage from "./PodcastArtworkImage";
 
 interface PodcastCoverPlayButtonProps {
   imageUrl?: string | null;
@@ -39,7 +40,7 @@ export default function PodcastCoverPlayButton({
       title={isDownloading ? "Downloading" : "Play"}
     >
       {imageUrl ? (
-        <img
+        <PodcastArtworkImage
           src={imageUrl}
           alt=""
           className="w-full h-full object-cover"

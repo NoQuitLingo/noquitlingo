@@ -6,7 +6,7 @@ import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 
 const BASE_URL = "/api/podcast";
 const searchCache = new Map<string, { timestamp: number; data: unknown }>();
-const inFlightGetRequests = new Map<string, Promise<unknown>>();
+const inFlightReadRequests = new Map<string, Promise<unknown>>();
 const CACHE_TTL = 5 * 60 * 1000;
 
 interface SearchPodcastsOptions {
@@ -256,14 +256,17 @@ const isRecord = (value: unknown): value is Record<string, unknown> => {
   return typeof value === "object" && value !== null;
 };
 
-function dedupeInFlightGet<T>(key: string, loader: () => Promise<T>): Promise<T> {
-  const existing = inFlightGetRequests.get(key);
+function dedupeInFlightRead<T>(
+  key: string,
+  loader: () => Promise<T>,
+): Promise<T> {
+  const existing = inFlightReadRequests.get(key);
   if (existing) return existing as Promise<T>;
 
   const promise = loader().finally(() => {
-    inFlightGetRequests.delete(key);
+    inFlightReadRequests.delete(key);
   });
-  inFlightGetRequests.set(key, promise);
+  inFlightReadRequests.set(key, promise);
   return promise;
 }
 
@@ -330,7 +333,7 @@ export async function unsubscribeFromPodcast(feedId: number) {
 
 export async function getSubscriptions() {
   const url = `${BASE_URL}/feeds`;
-  return dedupeInFlightGet(url, () => apiGet(url));
+  return dedupeInFlightRead(`GET:${url}`, () => apiGet(url));
 }
 
 export async function getFeedDetail(
@@ -552,9 +555,10 @@ export async function getCurrentPodcastTranscriptionJob(
 export async function getPodcastTranscriptionJobsBatch(
   episodeIds: number[],
 ): Promise<PodcastTranscriptionJobsBatchResponse> {
-  return apiPost(`${BASE_URL}/transcription-jobs/batch`, {
-    episode_ids: episodeIds,
-  });
+  const url = `${BASE_URL}/transcription-jobs/batch`;
+  return dedupeInFlightRead(`POST:${url}:${episodeIds.join(",")}`, () =>
+    apiPost(url, { episode_ids: episodeIds }),
+  );
 }
 
 export async function saveTranscriptionJobResult(payload: {
@@ -574,15 +578,16 @@ export async function saveTranscriptionJobResult(payload: {
 
 export async function getRecentlyPlayed(limit = 10) {
   const url = `${BASE_URL}/recently-played?limit=${limit}`;
-  return dedupeInFlightGet(url, () => apiGet(url));
+  return dedupeInFlightRead(`GET:${url}`, () => apiGet(url));
 }
 
 export function resetPodcastApiRequestCacheForTest() {
-  inFlightGetRequests.clear();
+  inFlightReadRequests.clear();
 }
 
 export async function getFavoriteEpisodeIds() {
-  return apiGet(`${BASE_URL}/favorites/ids`);
+  const url = `${BASE_URL}/favorites/ids`;
+  return dedupeInFlightRead(`GET:${url}`, () => apiGet(url));
 }
 
 export async function getFavorites(limit = 100, offset = 0) {
@@ -677,7 +682,10 @@ export async function getEpisodeDetail(episodeId: number) {
 }
 
 export async function getEpisodesBatch(episodeIds: number[]) {
-  return apiPost(`${BASE_URL}/episodes/batch`, { episode_ids: episodeIds });
+  const url = `${BASE_URL}/episodes/batch`;
+  return dedupeInFlightRead(`POST:${url}:${episodeIds.join(",")}`, () =>
+    apiPost(url, { episode_ids: episodeIds }),
+  );
 }
 
 export async function resolvePosition(

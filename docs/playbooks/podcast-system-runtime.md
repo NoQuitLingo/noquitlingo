@@ -105,6 +105,7 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Routes for saved playlists remain `/podcast/playlists` and `/podcast/playlist/:playlistId`.
 - Playlist detail should prune stale episode IDs (missing from `/api/podcast/episodes/batch`) to keep counts/details consistent.
 - Downloads badge source of truth is `PodcastContext.offlineEpisodes` (not direct `localStorage.offline_episodes`).
+- Podcast surfaces that render many backend artwork URLs must use the shared `PodcastArtworkImage` queue. Keep artwork low-priority and bounded so slow cache misses cannot occupy every HTTP/1.1 connection and block navigation-critical API requests.
 
 ## Podcast Layout and Background Playback (Web)
 

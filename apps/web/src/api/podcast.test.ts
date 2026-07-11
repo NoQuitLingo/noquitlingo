@@ -12,6 +12,8 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 import {
   createPodcastPlaylist,
   deletePodcastPlaylist,
+  getEpisodesBatch,
+  getFavoriteEpisodeIds,
   getRecentlyPlayed,
   getSubscriptions,
   getPodcastPlaylists,
@@ -89,6 +91,65 @@ describe("podcast API request dedupe", () => {
     await expect(getSubscriptions()).resolves.toEqual([]);
 
     expect(mockedApiGet).toHaveBeenCalledTimes(2);
+  });
+
+  it("deduplicates concurrent favorite ID fetches", async () => {
+    const response = { episode_ids: [42] };
+    const deferred = createDeferred<typeof response>();
+    mockedApiGet.mockReturnValueOnce(deferred.promise);
+
+    const first = getFavoriteEpisodeIds();
+    const second = getFavoriteEpisodeIds();
+
+    expect(mockedApiGet).toHaveBeenCalledTimes(1);
+    expect(mockedApiGet).toHaveBeenCalledWith("/api/podcast/favorites/ids");
+
+    deferred.resolve(response);
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      response,
+      response,
+    ]);
+  });
+
+  it("deduplicates concurrent episode batch fetches with the same IDs", async () => {
+    const response = [{ episode: { id: 42 } }];
+    const deferred = createDeferred<typeof response>();
+    mockedApiPost.mockReturnValueOnce(deferred.promise);
+
+    const first = getEpisodesBatch([42, 43]);
+    const second = getEpisodesBatch([42, 43]);
+
+    expect(mockedApiPost).toHaveBeenCalledTimes(1);
+    expect(mockedApiPost).toHaveBeenCalledWith("/api/podcast/episodes/batch", {
+      episode_ids: [42, 43],
+    });
+
+    deferred.resolve(response);
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      response,
+      response,
+    ]);
+  });
+
+  it("deduplicates concurrent transcription job batch fetches", async () => {
+    const response = { jobs: {} };
+    const deferred = createDeferred<typeof response>();
+    mockedApiPost.mockReturnValueOnce(deferred.promise);
+
+    const first = getPodcastTranscriptionJobsBatch([42, 43]);
+    const second = getPodcastTranscriptionJobsBatch([42, 43]);
+
+    expect(mockedApiPost).toHaveBeenCalledTimes(1);
+    expect(mockedApiPost).toHaveBeenCalledWith(
+      "/api/podcast/transcription-jobs/batch",
+      { episode_ids: [42, 43] },
+    );
+
+    deferred.resolve(response);
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      response,
+      response,
+    ]);
   });
 
   it("calls server-backed playlist endpoints", async () => {
