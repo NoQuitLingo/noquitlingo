@@ -20,6 +20,9 @@ import { colorTokens } from "../../styles/tokens";
 const settingsMocks = vi.hoisted(() => ({
   logout: vi.fn(),
   refreshUser: vi.fn(),
+  requestMediaLibraryPermissionsAsync: vi.fn(),
+  launchImageLibraryAsync: vi.fn(),
+  uploadAvatar: vi.fn(),
   changePassword: vi.fn(),
   replace: vi.fn(),
   push: vi.fn(),
@@ -140,6 +143,7 @@ vi.mock("lucide-react-native", () => ({
   ArrowLeftRight: () => null,
   Bell: () => null,
   BookOpen: () => null,
+  Camera: () => null,
   Check: () => null,
   ChevronLeft: () => null,
   ChevronRight: () => null,
@@ -343,6 +347,15 @@ vi.mock("@expo/ui/jetpack-compose/modifiers", () => ({
   width: (value: number) => ({ type: "width", value }),
 }));
 
+vi.mock("expo-image-picker", () => ({
+  requestMediaLibraryPermissionsAsync: settingsMocks.requestMediaLibraryPermissionsAsync,
+  launchImageLibraryAsync: settingsMocks.launchImageLibraryAsync,
+}));
+
+vi.mock("expo-file-system/legacy", () => ({
+  getInfoAsync: vi.fn(),
+}));
+
 vi.mock("@expo/ui/swift-ui/modifiers", () => ({
   tint: (color: string) => ({ color, type: "tint" }),
 }));
@@ -499,6 +512,9 @@ vi.mock("@expo/ui/community/menu", async () => {
 });
 
 vi.mock("@lumoralingo/api", () => ({
+  authService: {
+    uploadAvatar: settingsMocks.uploadAvatar,
+  },
   dictionaryApi: {
     listSources: settingsMocks.listSources,
   },
@@ -510,6 +526,7 @@ vi.mock("@lumoralingo/api", () => ({
     importWordsToWordbook: vi.fn(),
     setActiveWordbooks: settingsMocks.setActiveWordbooks,
   },
+  MAX_AVATAR_FILE_BYTES: 5 * 1024 * 1024,
 }));
 
 vi.mock("@lumoralingo/store", async () => {

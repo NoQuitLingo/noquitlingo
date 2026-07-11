@@ -43,6 +43,7 @@ vi.mock("../../api/auth", () => ({
   changePassword: vi.fn(),
   getCurrentUser: mockGetCurrentUser,
   initializeAuthBaseUrlFromStorage: vi.fn(),
+  uploadAvatar: vi.fn(),
 }));
 
 describe("AccountMenu settings mode", () => {
@@ -66,7 +67,7 @@ describe("AccountMenu settings mode", () => {
     expect(screen.getByRole("button", { name: "Change Password" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add Account" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Accounts" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Saved Accounts" })).toBeInTheDocument();
     expect(screen.getByLabelText("Switch to other@example.com")).toBeInTheDocument();
     expect(screen.queryByLabelText("Switch to ada@example.com")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Delete other@example.com" })).toHaveTextContent("");

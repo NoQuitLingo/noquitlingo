@@ -93,6 +93,7 @@ import { AccountMenu } from "../components/layout/AccountMenu";
 import { readAccountRegistry, type AccountProfile } from "../auth/accountProfiles";
 import { useAuth } from "../context/AuthContext";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
+import { resolveBackendResourceUrl } from "../utils/mediaUrl";
 
 // --- Reusable Components for Scalability ---
 
@@ -189,7 +190,7 @@ const MobileAccountSummaryRow = ({
   onClick: () => void;
 }) => {
   const { user } = useAuth() as {
-    user?: { username?: string; email?: string } | null;
+    user?: { username?: string; email?: string; avatar_url?: string | null } | null;
   };
   const [activeAccount, setActiveAccount] = useState<AccountProfile | null>(null);
 
@@ -205,6 +206,9 @@ const MobileAccountSummaryRow = ({
     user?.username || user?.email || activeAccount?.email || "No active session";
   const backendLabel = activeAccount?.backendBaseUrl || "No backend selected";
   const profileInitial = displayName[0]?.toUpperCase() || "U";
+  const avatarUrl = user?.avatar_url
+    ? resolveBackendResourceUrl(user.avatar_url, { accessTokenFallback: "never" })
+    : "";
 
   return (
     <button
@@ -212,8 +216,12 @@ const MobileAccountSummaryRow = ({
       onClick={onClick}
       className="mb-6 flex w-full items-center gap-3 text-left"
     >
-      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-text-primary text-lg font-bold text-text-inverse">
-        {profileInitial}
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-text-primary text-lg font-bold text-text-inverse">
+        {avatarUrl ? (
+          <img alt="" src={avatarUrl} className="h-full w-full object-cover" />
+        ) : (
+          profileInitial
+        )}
       </span>
       <span className="min-w-0 flex-1 pr-3">
         <span className="mb-1 block text-xs font-semibold uppercase text-text-muted">
@@ -2395,8 +2403,11 @@ const SettingsPage = () => {
               ? renderMobileBackHeader()
               : null}
 
-            {isMobileSettingsViewport && showSettingsGroup("account") ? (
-              <SettingsSection title="Account" icon={User}>
+            {showSettingsGroup("account") ? (
+              <SettingsSection
+                title={isDesktopSettingsLayout ? "Account Settings" : "Account"}
+                icon={User}
+              >
                 <AccountMenu mode="settings" />
               </SettingsSection>
             ) : null}

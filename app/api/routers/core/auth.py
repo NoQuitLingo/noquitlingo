@@ -2,7 +2,10 @@
 Authentication API endpoints: register, login, refresh, logout, profile.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response, Cookie
+import asyncio
+
+from fastapi import APIRouter, Depends, HTTPException, status, Response, Cookie, File, UploadFile
+from fastapi.responses import FileResponse
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.ext.asyncio import AsyncSession
 from typing import Optional
@@ -26,6 +29,13 @@ from app.services.core.auth import (
     create_token_pair,
     get_password_hash,
     verify_password,
+)
+from app.services.core.user_avatar import (
+    MAX_AVATAR_BYTES,
+    InvalidAvatarError,
+    avatar_path,
+    delete_avatar,
+    save_avatar,
 )
 from app.config import settings
 from app.api.security.auth_deps import (
@@ -263,6 +273,57 @@ async def update_profile(
     await db.commit()
     await db.refresh(current_user)
     return current_user
+
+
+@router.post("/me/avatar", response_model=UserResponse)
+async def update_avatar(
+    file: UploadFile = File(...),
+    current_user: User = Depends(require_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> User:
+    """Replace the current user's avatar with a normalized WebP image."""
+    image_bytes = await file.read(MAX_AVATAR_BYTES + 1)
+    if len(image_bytes) > MAX_AVATAR_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Avatar image must be 5 MB or smaller",
+        )
+
+    try:
+        avatar_key = await asyncio.to_thread(save_avatar, image_bytes)
+    except InvalidAvatarError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    previous_avatar_key = current_user.avatar_key
+    current_user.avatar_key = avatar_key
+    try:
+        await db.commit()
+        await db.refresh(current_user)
+    except Exception:
+        await asyncio.to_thread(delete_avatar, avatar_key)
+        raise
+
+    await asyncio.to_thread(delete_avatar, previous_avatar_key)
+    return current_user
+
+
+@router.get("/avatars/{avatar_key}")
+async def get_avatar(avatar_key: str) -> FileResponse:
+    """Serve an immutable avatar by its non-enumerable identifier."""
+    try:
+        path = avatar_path(avatar_key)
+    except InvalidAvatarError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND) from exc
+    if not path.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return FileResponse(
+        path,
+        media_type="image/webp",
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
 
 
 @router.post("/change-password")

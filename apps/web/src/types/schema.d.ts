@@ -154,6 +154,46 @@ export interface paths {
         patch: operations["update_profile_api_auth_me_patch"];
         trace?: never;
     };
+    "/api/auth/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Update Avatar
+         * @description Replace the current user's avatar with a normalized WebP image.
+         */
+        post: operations["update_avatar_api_auth_me_avatar_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/avatars/{avatar_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Avatar
+         * @description Serve an immutable avatar by its non-enumerable identifier.
+         */
+        get: operations["get_avatar_api_auth_avatars__avatar_key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/change-password": {
         parameters: {
             query?: never;
@@ -4430,6 +4470,11 @@ export interface components {
              */
             model: string;
         };
+        /** Body_update_avatar_api_auth_me_avatar_post */
+        Body_update_avatar_api_auth_me_avatar_post: {
+            /** File */
+            file: string;
+        };
         /** Category */
         Category: {
             /** Id */
@@ -8394,6 +8439,8 @@ export interface components {
             email: string;
             /** Username */
             username?: string | null;
+            /** Avatar Url */
+            avatar_url?: string | null;
             /**
              * Role
              * @default user
@@ -9024,6 +9071,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_avatar_api_auth_me_avatar_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_update_avatar_api_auth_me_avatar_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_avatar_api_auth_avatars__avatar_key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                avatar_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

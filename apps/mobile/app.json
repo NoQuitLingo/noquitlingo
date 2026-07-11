@@ -46,6 +46,12 @@
       "./plugins/with-expo-audio-playback",
       "expo-audio",
       "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Lumora Lingo to choose a profile picture."
+        }
+      ],
       "expo-sharing",
       [
         "expo-splash-screen",

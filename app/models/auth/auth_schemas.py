@@ -96,6 +96,7 @@ class UserResponse(BaseModel):
     id: int
     email: str
     username: Optional[str] = None
+    avatar_url: Optional[str] = None
     role: str = "user"
     is_active: bool = True
     created_at: datetime

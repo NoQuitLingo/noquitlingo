@@ -1,6 +1,7 @@
 import { TokenStorage, localStorageAdapter } from "./storage";
 
 const API_BASE = "/api/auth";
+export const MAX_AVATAR_FILE_BYTES = 5 * 1024 * 1024;
 
 /**
  * User profile returned from API
@@ -9,6 +10,7 @@ export interface UserProfile {
   id: string;
   email: string;
   username: string | null;
+  avatar_url: string | null;
   role: "user" | "admin";
   is_active: boolean;
   created_at: string;
@@ -406,6 +408,14 @@ export class AuthService {
     }
 
     return await response.json();
+  }
+
+  async uploadAvatar(formData: FormData): Promise<UserProfile> {
+    const response = await this.authFetch(`${API_BASE}/me/avatar`, {
+      method: "POST",
+      body: formData,
+    });
+    return this.handleResponse<UserProfile>(response);
   }
 
   /**

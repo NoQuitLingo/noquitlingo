@@ -1,5 +1,6 @@
 import {
   Alert,
+  ActivityIndicator,
   Pressable,
   View,
   Text,
@@ -10,8 +11,13 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
+import { getInfoAsync } from "expo-file-system/legacy";
+import { Image } from "expo-image";
 import {
+  authService,
   dictionaryApi,
+  MAX_AVATAR_FILE_BYTES,
   userSettingsApi,
   type DictionarySourceSummary,
   type WordbookSummary,
@@ -39,6 +45,7 @@ import {
   LogOut,
   ListChecks,
   Database,
+  Camera,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -72,6 +79,7 @@ import {
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens } from "../../styles/tokens";
+import { resolveAssetUrl } from "../../utils/navHelpers";
 
 const styles = StyleSheet.create({
   sectionShell: {
@@ -104,6 +112,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginRight: 12,
     width: 48,
+    overflow: "hidden",
   },
   avatarLarge: {
     alignItems: "center",
@@ -113,6 +122,27 @@ const styles = StyleSheet.create({
     height: 80,
     justifyContent: "center",
     width: 80,
+    overflow: "hidden",
+  },
+  avatarImage: {
+    height: "100%",
+    width: "100%",
+  },
+  avatarEditBadge: {
+    alignItems: "center",
+    backgroundColor: colorTokens.surface.raised,
+    borderColor: colorTokens.border.subtle,
+    borderRadius: 15,
+    borderWidth: 1,
+    bottom: -2,
+    height: 30,
+    justifyContent: "center",
+    position: "absolute",
+    right: -4,
+    width: 30,
+  },
+  avatarPicker: {
+    position: "relative",
   },
   cacheProgressFill: {
     backgroundColor: colorTokens.text.primary,
@@ -456,6 +486,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   const router = useRouter();
 
   const [passwordFormVisible, setPasswordFormVisible] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
@@ -533,6 +564,70 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     enabledDictionarySourceIds.length > 0
       ? enabledDictionarySourceIds
       : defaultDictionarySourceIds;
+  const avatarUri = resolveAssetUrl(user?.avatar_url);
+
+  const renderAvatar = (size: "small" | "large") => {
+    const containerStyle = size === "large" ? styles.avatarLarge : styles.accountHeroAvatar;
+    if (avatarUri) {
+      return (
+        <View style={containerStyle}>
+          <Image contentFit="cover" source={{ uri: avatarUri }} style={styles.avatarImage} />
+        </View>
+      );
+    }
+    return (
+      <View style={containerStyle}>
+        <Text className={size === "large" ? "text-text-inverse font-bold text-2xl" : "text-text-inverse font-bold text-lg"}>
+          {(user?.username || user?.email || activeAccount?.email || "U")[0]?.toUpperCase() || "U"}
+        </Text>
+      </View>
+    );
+  };
+
+  const handleChooseAvatar = async () => {
+    if (avatarBusy) return;
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) {
+      showMessageDialog("Photo access required", "Allow photo access to choose a profile picture.");
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      allowsEditing: true,
+      aspect: [1, 1],
+      exif: false,
+      mediaTypes: ["images"],
+      quality: 1,
+    });
+    if (result.canceled || !result.assets[0]) return;
+
+    const asset = result.assets[0];
+    const fileInfo = asset.fileSize == null ? await getInfoAsync(asset.uri) : null;
+    const fileSize = asset.fileSize ?? (fileInfo?.exists ? fileInfo.size : undefined);
+    if (fileSize != null && fileSize > MAX_AVATAR_FILE_BYTES) {
+      showMessageDialog("Image too large", "Choose an image that is 5 MB or smaller.");
+      return;
+    }
+
+    setAvatarBusy(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", {
+        uri: asset.uri,
+        name: asset.fileName || "avatar.jpg",
+        type: asset.mimeType || "image/jpeg",
+      } as unknown as Blob);
+      await authService.uploadAvatar(formData);
+      await refreshUser();
+    } catch (error) {
+      showMessageDialog(
+        "Avatar update failed",
+        error instanceof Error ? error.message : "Please try again.",
+      );
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
 
   const refreshAccounts = async () => {
     try {
@@ -989,11 +1084,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
       onPress={() => router.push("/settings/account" as never)}
       style={styles.accountHero}
     >
-      <View style={styles.accountHeroAvatar}>
-        <Text className="text-text-inverse font-bold text-lg">
-          {(user?.username || user?.email || activeAccount?.email || "U")[0]?.toUpperCase() || "U"}
-        </Text>
-      </View>
+      {renderAvatar("small")}
       <View className="flex-1 pr-3">
         <Text className="text-text-muted text-xs font-semibold uppercase mb-1">
           Account
@@ -1011,17 +1102,33 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
 
   const renderAccountProfileHeader = () => (
     <View className="items-center mb-8">
-      <View style={styles.avatarLarge}>
-        <Text className="text-text-inverse font-bold text-2xl">
-          {(user?.username || user?.email || activeAccount?.email || "U")[0]?.toUpperCase() || "U"}
-        </Text>
-      </View>
+      <Pressable
+        accessibilityLabel="Choose profile picture"
+        accessibilityRole="button"
+        disabled={avatarBusy}
+        onPress={() => void handleChooseAvatar()}
+        style={styles.avatarPicker}
+      >
+        {renderAvatar("large")}
+        <View style={styles.avatarEditBadge}>
+          {avatarBusy ? (
+            <ActivityIndicator color={colorTokens.text.primary} size="small" />
+          ) : (
+            <Camera color={colorTokens.text.primary} size={15} />
+          )}
+        </View>
+      </Pressable>
       <Text className="text-text-primary font-semibold text-lg mt-4 text-center" numberOfLines={1}>
         {user?.username || user?.email || activeAccount?.email || "No active session"}
       </Text>
       <Text className="text-text-muted text-sm mt-1 text-center" numberOfLines={1}>
         {activeAccount?.backendBaseUrl || "No backend selected"}
       </Text>
+      {avatarBusy ? (
+        <Text className="text-text-muted text-xs mt-2 text-center">
+          Uploading profile picture...
+        </Text>
+      ) : null}
     </View>
   );
 
@@ -1085,23 +1192,19 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     <>
       {renderHeader("Account")}
       {renderAccountProfileHeader()}
+      {renderSavedAccountsList()}
       <Section title="Account Actions">
         <Item icon={Key} label="Change Password" onPress={() => setPasswordFormVisible(true)} />
         <Item icon={Plus} label="Add Account" onPress={handleAddAccount} />
         <Item icon={LogOut} label="Log out" onPress={handleLogout} />
       </Section>
-      {renderSavedAccountsList()}
     </>
   );
 
   const renderSavedAccountsList = () => (
-      <Section title="Accounts">
-        {!accountsLoaded ? (
-          <Text className="text-text-muted text-sm py-4">Loading saved accounts...</Text>
-        ) : otherSavedAccounts.length === 0 ? (
-          <Text className="text-text-muted text-sm py-4">No other saved accounts on this device.</Text>
-        ) : (
-          otherSavedAccounts.map((account) => {
+    accountsLoaded && otherSavedAccounts.length > 0 ? (
+      <Section title="Saved Accounts">
+        {otherSavedAccounts.map((account) => {
             const switching = switchingAccountId === account.id;
             const disabled = switching || Boolean(removingAccountId);
             return (
@@ -1138,9 +1241,9 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
                 />
               </View>
             );
-          })
-        )}
+          })}
       </Section>
+    ) : null
   );
 
   const renderPreferences = () => (

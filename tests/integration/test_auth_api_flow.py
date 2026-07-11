@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from io import BytesIO
 import uuid
 
 import pytest
+from PIL import Image
 
 from app.api.routers.core import auth as auth_router
 
@@ -170,3 +172,46 @@ async def test_update_profile_and_change_password_flow(db_only_client, monkeypat
     )
     assert new_login_response.status_code == 200
     assert new_login_response.json()["access_token"]
+
+
+@pytest.mark.asyncio
+async def test_avatar_upload_and_replacement_flow(db_only_client, monkeypatch, tmp_path):
+    monkeypatch.setattr(auth_router.settings, "ALLOW_REGISTRATION", True)
+    monkeypatch.setattr(auth_router.settings, "USER_HOME", tmp_path)
+    token_payload = await _register_and_login(
+        db_only_client,
+        f"integration-{uuid.uuid4().hex}@example.com",
+        "abc12345",
+        "avatar_user",
+    )
+    headers = {"Authorization": f"Bearer {token_payload['access_token']}"}
+
+    first_image = BytesIO()
+    Image.new("RGB", (800, 600), "#336699").save(first_image, format="PNG")
+    first_response = await db_only_client.post(
+        "/api/auth/me/avatar",
+        files={"file": ("avatar.png", first_image.getvalue(), "image/png")},
+        headers=headers,
+    )
+    assert first_response.status_code == 200
+    first_url = first_response.json()["avatar_url"]
+    assert first_url.startswith("/api/auth/avatars/")
+
+    stored_response = await db_only_client.get(first_url)
+    assert stored_response.status_code == 200
+    assert stored_response.headers["content-type"] == "image/webp"
+    with Image.open(BytesIO(stored_response.content)) as stored_image:
+        assert stored_image.size == (512, 512)
+
+    replacement = BytesIO()
+    Image.new("RGB", (400, 900), "#993366").save(replacement, format="JPEG")
+    replacement_response = await db_only_client.post(
+        "/api/auth/me/avatar",
+        files={"file": ("replacement.jpg", replacement.getvalue(), "image/jpeg")},
+        headers=headers,
+    )
+    assert replacement_response.status_code == 200
+    replacement_url = replacement_response.json()["avatar_url"]
+    assert replacement_url != first_url
+    assert (await db_only_client.get(replacement_url)).status_code == 200
+    assert (await db_only_client.get(first_url)).status_code == 404

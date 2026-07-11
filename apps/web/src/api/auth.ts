@@ -1,5 +1,6 @@
 import {
   authService,
+  type UserProfile,
   authFetch as sharedAuthFetch,
   apiGet as sharedApiGet,
   apiPost as sharedApiPost,
@@ -279,6 +280,10 @@ async function getDesktopLocalProfileHeaders(): Promise<Record<string, string>> 
 }
 
 authService.setRequestHeadersProvider(getDesktopLocalProfileHeaders);
+
+export function uploadAvatar(formData: FormData): Promise<UserProfile> {
+  return authService.uploadAvatar(formData);
+}
 
 async function withDesktopLocalProfileHeader(
   options?: RequestInit,

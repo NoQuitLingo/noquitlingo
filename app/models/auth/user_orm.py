@@ -24,6 +24,7 @@ class User(Base):
     )
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
     username: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    avatar_key: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
 
     # Role and permissions
     role: Mapped[str] = mapped_column(String(20), default="user")  # user, admin
@@ -58,3 +59,9 @@ class User(Base):
     def user_id_str(self) -> str:
         """Return string user_id for compatibility with existing code."""
         return str(self.id)
+
+    @property
+    def avatar_url(self) -> Optional[str]:
+        if not self.avatar_key:
+            return None
+        return f"/api/auth/avatars/{self.avatar_key}"

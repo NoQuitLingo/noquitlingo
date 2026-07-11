@@ -4,6 +4,7 @@ import { ChevronDown, User } from "lucide-react";
 
 import { useAuth } from "../../context/AuthContext";
 import { AccountMenu } from "./AccountMenu";
+import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { APP_TOP_NAV_TABS, type TopNavTabId } from "./appTopNavConfig";
 import {
   AppTitlebarBrand,
@@ -96,11 +97,14 @@ export default function AppTopNav({
 }: AppTopNavProps) {
   const navigate = useNavigate();
   const { user } = useAuth() as {
-    user?: { username?: string; email?: string } | null;
+    user?: { username?: string; email?: string; avatar_url?: string | null } | null;
   };
   const [isDesktopUserMenuOpen, setIsDesktopUserMenuOpen] = useState(false);
   const desktopUserMenuRef = useRef<HTMLDivElement | null>(null);
   const userName = user?.username || user?.email?.split("@")[0] || "Learner";
+  const avatarUrl = user?.avatar_url
+    ? resolveBackendResourceUrl(user.avatar_url, { accessTokenFallback: "never" })
+    : "";
   const desktopShell = getDesktopWindowControls();
 
   const goHome = () => {
@@ -210,8 +214,12 @@ export default function AppTopNav({
                 onClick={() => setIsDesktopUserMenuOpen((open) => !open)}
                 className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1.5 transition-colors duration-200 hover:bg-surface-card"
               >
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-action-primary-bg text-text-inverse">
-                  <User className="h-4 w-4" />
+                <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-action-primary-bg text-text-inverse">
+                  {avatarUrl ? (
+                    <img alt="" src={avatarUrl} className="h-full w-full object-cover" />
+                  ) : (
+                    <User className="h-4 w-4" />
+                  )}
                 </div>
                 <span className="max-w-32 truncate text-sm font-semibold text-text-primary">
                   {userName}
