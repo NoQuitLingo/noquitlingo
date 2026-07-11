@@ -8,22 +8,43 @@ wheels/
 
 # Virtual environments
 .venv
-.env
+.env*
+!.env.example
+!.env.*.example
+!apps/web/.env.https
 .lumoralingo/
 
 # Resources (large dictionary files)
-resources/
-!resources/test_data/
+resources/*
 !apps/desktop/resources/
 !apps/desktop/resources/**
+
+# Local databases and credentials
 *.db
-key.pem
-cert.pem
+*.db-shm
+*.db-wal
+*.sqlite*
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.mobileprovision
+
+# Local logs and caches
 *.log
 logs/
 deploy/logs/
 tmp/
 dictionary-artifacts/
+.pnpm-store/
+.mindfs/
+.tmp/
+.pytest_cache/
+.ruff_cache/
+*.tsbuildinfo
 
 node_modules/
 package-lock.json
@@ -55,10 +76,14 @@ apps/web/storybook-static/
 opencode.json
 .ocx/
 
-docs/evals
+/docs/evals/*
 docs/plans/pending/
 
 .claude
 .codex
 .gemini
 apps/mobile/build-*.apk
+
+# Generated API intermediates and local-only experiments
+/apps/web/openapi.json
+/experiments/local/
