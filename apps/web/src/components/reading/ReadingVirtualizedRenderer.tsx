@@ -91,8 +91,11 @@ export function getTopSentenceIndexFromContainer(
   const containerRect = container.getBoundingClientRect();
   const scrollRemaining =
     container.scrollHeight - container.scrollTop - container.clientHeight;
-  const isScrolledToBottom =
-    container.scrollHeight > container.clientHeight + 1 && scrollRemaining <= 2;
+  const hasViewport = container.clientHeight > 0;
+  const hasContent = container.scrollHeight > 0;
+  const isScrollable = container.scrollHeight > container.clientHeight + 1;
+  const isScrolledToBottom = hasViewport && isScrollable && scrollRemaining <= 2;
+  const isCompleteNoScroll = hasViewport && hasContent && !isScrollable;
   const elements = Array.from(
     container.querySelectorAll<HTMLElement>("[data-sentence-idx]"),
   );
@@ -125,7 +128,7 @@ export function getTopSentenceIndexFromContainer(
     }
   }
 
-  if (isScrolledToBottom) {
+  if (isScrolledToBottom || isCompleteNoScroll) {
     return lastVisible?.index ?? firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
   }
 
@@ -286,12 +289,6 @@ const ReadingVirtualizedRenderer = forwardRef<
     trackerRef?.current?.setProgressSuppressed(true);
   }, [trackerRef]);
 
-  const finishRestoreAfterScrollSettles = useCallback(() => {
-    return scheduleRestoreSuppressionRelease(trackerRef, undefined, 180, () => {
-      restoreActiveRef.current = false;
-    });
-  }, [trackerRef]);
-
   const publishRangeForListRange = useCallback(
     (range: ListRange) => {
       publishVisibleRange(
@@ -381,21 +378,33 @@ const ReadingVirtualizedRenderer = forwardRef<
       return;
     }
 
+    let cancelled = false;
     suppressProgressDuringRestore();
     const frame = window.requestAnimationFrame(() => {
       scrollToSentence(resumeIndex, "center", "auto");
     });
-    const cleanupRestore = finishRestoreAfterScrollSettles();
+    const cleanupRestore = scheduleRestoreSuppressionRelease(
+      trackerRef,
+      undefined,
+      180,
+      () => {
+        restoreActiveRef.current = false;
+        if (!cancelled) {
+          scheduleTopSentenceAnchorPublish();
+        }
+      },
+    );
 
     return () => {
+      cancelled = true;
       window.cancelAnimationFrame(frame);
       cleanupRestore();
       trackerRef?.current?.setProgressSuppressed(false);
     };
   }, [
     articleId,
-    finishRestoreAfterScrollSettles,
     initialSentenceIndex,
+    scheduleTopSentenceAnchorPublish,
     scrollToSentence,
     suppressProgressDuringRestore,
     trackerRef,

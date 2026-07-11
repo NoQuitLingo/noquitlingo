@@ -72,6 +72,24 @@ describe("getTopSentenceIndexFromContainer", () => {
     expect(getTopSentenceIndexFromContainer(container)).toBe(22);
   });
 
+  it("uses the final visible sentence when the complete chapter fits without scrolling", () => {
+    const container = fakeContainer(
+      0,
+      800,
+      [
+        { index: 0, top: 120, bottom: 170 },
+        { index: 1, top: 180, bottom: 230 },
+        { index: 2, top: 240, bottom: 290 },
+        { index: 3, top: 300, bottom: 350 },
+        { index: 4, top: 360, bottom: 410 },
+        { index: 5, top: 420, bottom: 470 },
+      ],
+      { scrollTop: 0, scrollHeight: 600, clientHeight: 800 },
+    );
+
+    expect(getTopSentenceIndexFromContainer(container)).toBe(5);
+  });
+
   it("publishes top sentence anchors on ordinary scroll events", () => {
     const listeners: Record<string, EventListener> = {};
     const scroller = {
