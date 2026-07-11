@@ -1,19 +1,30 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AccountMenu } from "./AccountMenu";
 
-const { mockActivateAccountById, mockGetCurrentUser } = vi.hoisted(() => ({
+const {
+  mockActivateAccountById,
+  mockGetCurrentUser,
+  mockLogout,
+  mockRemoveAccountProfile,
+} = vi.hoisted(() => ({
   mockActivateAccountById: vi.fn(),
   mockGetCurrentUser: vi.fn(),
+  mockLogout: vi.fn().mockResolvedValue(undefined),
+  mockRemoveAccountProfile: vi.fn(() => ({
+    activeAccountId: null,
+    accounts: [],
+    tokensByAccountId: {},
+  })),
 }));
 
 vi.mock("../../context/AuthContext", () => ({
   useAuth: () => ({
     user: { username: "Ada", email: "ada@example.com" },
-    logout: vi.fn(),
+    logout: mockLogout,
     setUser: vi.fn(),
   }),
 }));
@@ -35,7 +46,7 @@ vi.mock("../../auth/accountProfiles", () => ({
     ],
     tokensByAccountId: {},
   }),
-  removeAccountProfile: vi.fn(),
+  removeAccountProfile: mockRemoveAccountProfile,
 }));
 
 vi.mock("../../api/auth", () => ({
@@ -84,5 +95,37 @@ describe("AccountMenu settings mode", () => {
     await user.click(screen.getByLabelText("Switch to other@example.com"));
 
     expect(mockActivateAccountById).toHaveBeenCalledWith("other-account");
+  });
+});
+
+describe("AccountMenu menu mode", () => {
+  it("combines active details and signs out while removing the active account", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter>
+        <AccountMenu />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getAllByText("ada@example.com")).toHaveLength(1);
+    expect(
+      screen.getByText("Local - http://127.0.0.1:8000"),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Log out and remove account" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Switch Account")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: /^Log out$/ }),
+    ).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("menuitem", { name: "Log out and remove account" }),
+    );
+
+    await waitFor(() => {
+      expect(mockLogout).toHaveBeenCalledTimes(1);
+      expect(mockRemoveAccountProfile).toHaveBeenCalledWith("active-account");
+    });
   });
 });

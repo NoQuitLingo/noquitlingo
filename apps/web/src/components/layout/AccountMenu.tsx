@@ -88,6 +88,13 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
   const switchableAccounts = accounts.filter(
     (item) => item.id !== activeAccountId,
   );
+  const menuUserName =
+    userName === "Learner" && activeAccount?.email
+      ? activeAccount.email.split("@")[0]
+      : userName;
+  const menuUserEmail = userEmail || activeAccount?.email || "";
+  const showMenuUserEmail =
+    Boolean(menuUserEmail) && menuUserEmail !== menuUserName;
   const profileInitial = (
     activeAccount?.email || userName || userEmail || "L"
   )[0].toUpperCase();
@@ -153,8 +160,19 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
 
     const deletingActive = account.id === activeAccountId;
     setRemovingAccountId(account.id);
+    if (deletingActive) {
+      setIsLoggingOut(true);
+    }
 
     try {
+      if (deletingActive) {
+        try {
+          await logout();
+        } catch (error) {
+          console.error("Logout failed:", error);
+        }
+      }
+
       const registry = removeAccountProfile(account.id);
       initializeAuthBaseUrlFromStorage();
       refreshAccounts();
@@ -183,6 +201,9 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
       refreshAccounts();
     } finally {
       setRemovingAccountId(null);
+      if (deletingActive) {
+        setIsLoggingOut(false);
+      }
     }
   };
 
@@ -477,63 +498,45 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-text-primary">
-              {userName}
+              {menuUserName}
             </p>
-            {userEmail ? (
+            {showMenuUserEmail ? (
               <p className="mt-0.5 truncate text-xs text-text-muted">
-                {userEmail}
+                {menuUserEmail}
               </p>
             ) : null}
-            {activeAccountId ? (
-              <p className="mt-1 text-[10px] font-mono uppercase tracking-wider text-action-primary-bg">
-                Active account
+            {activeAccount ? (
+              <p className="mt-1 truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
+                {getBackendTag(activeAccount.backendBaseUrl)} -{" "}
+                {activeAccount.backendBaseUrl}
               </p>
             ) : null}
           </div>
+          {activeAccount ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => void handleRemoveAccount(activeAccount)}
+              disabled={isLoggingOut || Boolean(removingAccountId)}
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
+              aria-label="Log out and remove account"
+              title="Log out and remove account"
+            >
+              {isLoggingOut || removingAccountId === activeAccount.id ? (
+                <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
+              ) : (
+                <LogOut className="h-4 w-4" />
+              )}
+            </button>
+          ) : null}
         </div>
       </div>
 
-      {accounts.length > 0 ? (
+      {switchableAccounts.length > 0 ? (
         <div className="mt-2 border-t border-border-default pt-2">
-          {activeAccount ? (
-            <div className={itemClass}>
-              <div className="flex items-center justify-between gap-2">
-                <span className="truncate text-sm font-semibold text-text-primary">
-                  {activeAccount.email}
-                </span>
-                <div className="flex items-center gap-1">
-                  <span className="rounded-full border border-action-primary-bg/30 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide text-action-primary-bg">
-                    Active
-                  </span>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => setAccountPendingRemoval(activeAccount)}
-                    disabled={Boolean(removingAccountId)}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-50"
-                    aria-label="Delete active account"
-                    title="Delete account"
-                  >
-                    {removingAccountId === activeAccount.id ? (
-                      <span className="h-3.5 w-3.5 rounded-full border border-border-default border-t-action-primary-bg animate-spin" />
-                    ) : (
-                      <Trash2 className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-              </div>
-              <span className="mt-1 block truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
-                {getBackendTag(activeAccount.backendBaseUrl)} -{" "}
-                {activeAccount.backendBaseUrl}
-              </span>
-            </div>
-          ) : null}
-
-          {switchableAccounts.length > 0 ? (
-            <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-text-muted">
-              Switch Account
-            </p>
-          ) : null}
+          <p className="px-3 py-1 text-[10px] font-mono uppercase tracking-wider text-text-muted">
+            Switch Account
+          </p>
 
           <div className="max-h-40 overflow-y-auto">
             {switchableAccounts.map((account) => {
@@ -593,17 +596,6 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
         <UserPlus className="h-4 w-4" />
         <span>Add account</span>
       </button>
-      <button
-        type="button"
-        role="menuitem"
-        onClick={() => void handleLogout()}
-        disabled={isLoggingOut}
-        className="inline-flex w-full cursor-pointer items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-text-primary transition-colors duration-200 hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        <LogOut className="h-4 w-4" />
-        <span>{isLoggingOut ? "Logging out..." : "Log out"}</span>
-      </button>
-
       <ConfirmDialog
         isOpen={accountPendingRemoval !== null}
         onClose={() => setAccountPendingRemoval(null)}
