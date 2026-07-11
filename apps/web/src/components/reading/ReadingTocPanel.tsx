@@ -61,7 +61,7 @@ const ReadingTocPanel = ({
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      activeItemRef.current?.scrollIntoView({ block: "nearest" });
+      activeItemRef.current?.scrollIntoView({ block: "center" });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [activeItem?.id]);
