@@ -18,6 +18,7 @@ from app.models.orm import (
     SourceItemUnit,
 )
 from app.services.content.reading import remote_reading_cover_cache_service
+from app.services.content_providers.comic import provider as comic_provider
 
 
 def _data_image_uri(color: str = "blue") -> str:
@@ -677,7 +678,7 @@ async def test_comic_catalog_and_units_read_index_without_provider_scan(
         resolve_item_reference = _boom
         get_units = _boom
 
-    monkeypatch.setattr(router, "ComicProvider", _ProviderBoom)
+    monkeypatch.setattr(comic_provider, "ComicProvider", _ProviderBoom)
 
     catalog = await router.get_content_catalog("comic", "u1", db_session)
     units = await router.get_content_units("comic", "comic-id", "u1", db_session)

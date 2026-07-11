@@ -14,14 +14,14 @@ def test_dictionary_microservice_query_service_exists():
 @pytest.mark.asyncio
 async def test_dictionary_microservice_backend_loads_source_metadata(monkeypatch):
     from dictionary_service.services.sqlite_backend import SQLiteDictionaryBackend
+    from lumoralingo_dictionary.runtime import backends
 
     backend = SQLiteDictionaryBackend(base_dir=r"resources/dictionaries")
 
+    monkeypatch.setattr(backends.os.path, "exists", lambda _p: True)
     monkeypatch.setattr(
-        "dictionary_service.services.sqlite_backend.os.path.exists", lambda _p: True
-    )
-    monkeypatch.setattr(
-        "dictionary_service.services.sqlite_backend.os.walk",
+        backends.os,
+        "walk",
         lambda _p: [
             (r"resources/dictionaries/collins", [], ["CollinsCOBUILD.db"]),
             (r"resources/dictionaries/ldoce", [], ["LDOCE6.db"]),

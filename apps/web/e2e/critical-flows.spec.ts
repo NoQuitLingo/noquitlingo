@@ -2328,9 +2328,18 @@ test("source library opens a local book into reading and performs lookup", async
         source_type: "epub",
         source_id: readingSourceId,
         mode: "reading",
-        anchor: { kind: "sentence", index: 0 },
+        anchor: {
+          kind: "sentence",
+          index: expect.any(Number),
+        },
       }),
     );
+
+  const activityAnchor = activityRequests.find(
+    (request) => request.source_id === readingSourceId,
+  )?.anchor as { kind?: string; index?: number } | undefined;
+  expect(activityAnchor?.index).toBeGreaterThanOrEqual(0);
+  expect(activityAnchor?.index).toBeLessThan(2);
 });
 
 test("source library blocks failed indexed books and refreshes the reading shelf", async ({

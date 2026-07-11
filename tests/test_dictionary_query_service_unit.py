@@ -384,14 +384,14 @@ async def test_sqlite_backend_loads_source_metadata_without_shared_connections(
     monkeypatch,
 ):
     from app.services.dictionary.sqlite_backend import SQLiteDictionaryBackend
+    from lumoralingo_dictionary.runtime import backends
 
     backend = SQLiteDictionaryBackend(base_dir=r"resources/dictionaries")
 
+    monkeypatch.setattr(backends.os.path, "exists", lambda _p: True)
     monkeypatch.setattr(
-        "app.services.dictionary.sqlite_backend.os.path.exists", lambda _p: True
-    )
-    monkeypatch.setattr(
-        "app.services.dictionary.sqlite_backend.os.walk",
+        backends.os,
+        "walk",
         lambda _p: [
             (r"resources/dictionaries/collins", [], ["CollinsCOBUILD.db"]),
             (r"resources/dictionaries/ldoce", [], ["LDOCE6.db"]),

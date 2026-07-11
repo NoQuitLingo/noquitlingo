@@ -162,7 +162,7 @@ def test_compile_mdx_script_can_resolve_source_from_import_plan(tmp_path: Path):
 
 
 def test_compile_import_plan_resource_policies():
-    from scripts.compile_dictionary_import_plan import choose_resource_paths
+    from lumoralingo_dictionary.compilers.import_plan import choose_resource_paths
 
     source = {
         "mdd_paths": ["a.mdd", "a.1.mdd"],
