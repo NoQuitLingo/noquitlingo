@@ -1,5 +1,5 @@
 import React from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   act,
   fireEvent,
@@ -18,6 +18,7 @@ import {
 import { colorTokens } from "../../styles/tokens";
 
 const settingsMocks = vi.hoisted(() => ({
+  expoFileUris: [] as string[],
   logout: vi.fn(),
   refreshUser: vi.fn(),
   requestMediaLibraryPermissionsAsync: vi.fn(),
@@ -356,6 +357,21 @@ vi.mock("expo-file-system/legacy", () => ({
   getInfoAsync: vi.fn(),
 }));
 
+vi.mock("expo-file-system", () => ({
+  File: class MockExpoFile {
+    readonly name = "avatar.jpg";
+    readonly type = "image/jpeg";
+
+    constructor(readonly uri: string) {
+      settingsMocks.expoFileUris.push(uri);
+    }
+
+    async bytes() {
+      return new Uint8Array([255, 216, 255]);
+    }
+  },
+}));
+
 vi.mock("@expo/ui/swift-ui/modifiers", () => ({
   tint: (color: string) => ({ color, type: "tint" }),
 }));
@@ -640,9 +656,14 @@ async function settleAsyncStateUpdates() {
 }
 
 describe("SettingsScreen saved accounts", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     settingsMocks.dictionarySectionProps = null;
+    settingsMocks.expoFileUris = [];
     vi.spyOn(Alert, "alert").mockImplementation(() => undefined);
     expoUiMockState.hostStyles = [];
     expoUiMockState.pickerStyles = [];
@@ -669,6 +690,68 @@ describe("SettingsScreen saved accounts", () => {
       maxSizeBytes: 0,
       sizeBytes: 0,
     });
+  });
+
+  it("uploads a cropped JPEG as an Expo file-backed form part", async () => {
+    class ExpoLikeFormData {
+      private readonly parts: [string, unknown][] = [];
+
+      append(name: string, value: unknown) {
+        this.parts.push([name, value]);
+      }
+
+      entries() {
+        return this.parts[Symbol.iterator]();
+      }
+    }
+
+    vi.stubGlobal("FormData", ExpoLikeFormData);
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    settingsMocks.requestMediaLibraryPermissionsAsync.mockResolvedValue({
+      granted: true,
+    });
+    settingsMocks.launchImageLibraryAsync.mockResolvedValue({
+      canceled: false,
+      assets: [
+        {
+          fileName: "cropped-avatar.jpg",
+          fileSize: 1024,
+          mimeType: "image/jpeg",
+          uri: "file:///cache/cropped-avatar.jpg",
+        },
+      ],
+    });
+    settingsMocks.uploadAvatar.mockImplementationOnce(async (formData: FormData) => {
+      for (const [, part] of formData.entries()) {
+        if (
+          typeof part !== "string" &&
+          !(typeof part === "object" && part !== null && "bytes" in part)
+        ) {
+          throw new Error("Unsupported FormDataPart implementation");
+        }
+      }
+      return {};
+    });
+
+    renderWithProviders(<AccountSettingsScreen />);
+    fireEvent.press(await screen.findByLabelText("Choose profile picture"));
+
+    await waitFor(() => {
+      expect(settingsMocks.refreshUser).toHaveBeenCalledTimes(1);
+    });
+    expect(settingsMocks.expoFileUris).toEqual([
+      "file:///cache/cropped-avatar.jpg",
+    ]);
+    expect(Alert.alert).not.toHaveBeenCalledWith(
+      "Avatar update failed",
+      "Unsupported FormDataPart implementation",
+    );
   });
 
   it("shows only settings categories on the first layer", async () => {

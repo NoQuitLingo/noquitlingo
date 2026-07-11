@@ -12,6 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
+import { File } from "expo-file-system";
 import { getInfoAsync } from "expo-file-system/legacy";
 import { Image } from "expo-image";
 import {
@@ -612,11 +613,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     setAvatarBusy(true);
     try {
       const formData = new FormData();
-      formData.append("file", {
-        uri: asset.uri,
-        name: asset.fileName || "avatar.jpg",
-        type: asset.mimeType || "image/jpeg",
-      } as unknown as Blob);
+      formData.append("file", new File(asset.uri));
       await authService.uploadAvatar(formData);
       await refreshUser();
     } catch (error) {
