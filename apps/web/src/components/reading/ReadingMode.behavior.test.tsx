@@ -15,6 +15,56 @@ function createDeferred<T>() {
   return { promise, resolve };
 }
 
+const readingBundle = (index: number, title: string) => ({
+  id: `epub:book-one:${index}`,
+  title,
+  source_type: "epub" as const,
+  sentence_count: 2,
+  blocks: [{ type: "paragraph", sentences: ["First.", "Final."] }],
+  sentences: [],
+  metadata: {
+    source_item_id: "book-one",
+    toc: [
+      { id: "chapter-1", title: "Chapter One", source_id: "epub:book-one:0" },
+      { id: "chapter-2", title: "Chapter Two", source_id: "epub:book-one:1" },
+      { id: "chapter-3", title: "Chapter Three", source_id: "epub:book-one:2" },
+    ],
+  },
+  study_highlights: [],
+  unclear_sentences: [],
+});
+
+interface ReadingTrackerMockInstance {
+  sourceId: string;
+  start: ReturnType<typeof vi.fn>;
+  end: ReturnType<typeof vi.fn>;
+  setAnchor: ReturnType<typeof vi.fn>;
+}
+
+interface MockReaderViewProps {
+  article: {
+    id: string;
+    title: string;
+    metadata?: { toc?: unknown[] };
+    studyWordSet?: Set<string>;
+    studyPhraseSet?: Set<string>;
+  };
+  onBackToLibrary: () => void;
+  onNavigateToSource?: (sourceId: string) => void;
+  onWordClick: (word: string, sentence: string, keyWord?: string) => void;
+  trackerRef?: React.RefObject<{
+    sourceId: string;
+    setAnchor: (anchor: unknown) => void;
+  } | null>;
+  customWordbookBanner?: string | null;
+  onDismissCustomWordbookBanner?: () => void;
+  reviewWorkspaceHeader?: React.ReactNode;
+  tocProgressBySourceId?: Record<
+    string,
+    { status?: string | null; progressPercent?: number | null }
+  >;
+}
+
 const readingApiMocks = vi.hoisted(() => ({
   getEpubCatalog: vi.fn(),
   getEpubUnitsWithStatus: vi.fn(),
@@ -28,6 +78,7 @@ const readingTrackerMocks = vi.hoisted(() => ({
   end: vi.fn(),
   setAnchor: vi.fn(),
   getPendingReadingProgress: vi.fn(),
+  instances: [] as ReadingTrackerMockInstance[],
 }));
 
 const sharedMocks = vi.hoisted(() => ({
@@ -53,74 +104,100 @@ const apiClientMocks = vi.hoisted(() => ({
   invalidateUnfamiliarItemsCache: vi.fn(),
 }));
 
-vi.mock("./ReaderView", () => ({
-  default: (props: {
-    article: {
-      title: string;
-      metadata?: { toc?: unknown[] };
-      studyWordSet?: Set<string>;
-      studyPhraseSet?: Set<string>;
-    };
-    onBackToLibrary: () => void;
-    onWordClick: (word: string, sentence: string, keyWord?: string) => void;
-    customWordbookBanner?: string | null;
-    onDismissCustomWordbookBanner?: () => void;
-    reviewWorkspaceHeader?: React.ReactNode;
-    tocProgressBySourceId?: Record<
-      string,
-      { status?: string | null; progressPercent?: number | null }
-    >;
-  }) => (
-    <div>
-      <div>{props.reviewWorkspaceHeader}</div>
-      {props.customWordbookBanner ? (
+vi.mock("./ReaderView", async () => {
+  const React = await vi.importActual<typeof import("react")>("react");
+  return {
+    default: function MockReaderView(props: MockReaderViewProps) {
+      const { article, trackerRef } = props;
+      React.useEffect(() => {
+        trackerRef?.current?.setAnchor({ kind: "sentence", index: 0 });
+      }, [article.id, trackerRef]);
+
+      return (
         <div>
-          <span>{props.customWordbookBanner}</span>
-          <button type="button" onClick={props.onDismissCustomWordbookBanner}>
-            Dismiss custom wordbook banner
+          <div>{props.reviewWorkspaceHeader}</div>
+          {props.customWordbookBanner ? (
+            <div>
+              <span>{props.customWordbookBanner}</span>
+              <button
+                type="button"
+                onClick={props.onDismissCustomWordbookBanner}
+              >
+                Dismiss custom wordbook banner
+              </button>
+            </div>
+          ) : null}
+          <h1>{article.title}</h1>
+          <div data-testid="study-words">
+            {Array.from(article.studyWordSet || [])
+              .sort()
+              .join(", ")}
+          </div>
+          <div data-testid="study-phrases">
+            {Array.from(article.studyPhraseSet || [])
+              .sort()
+              .join(", ")}
+          </div>
+          <div data-testid="toc-progress-props">
+            {JSON.stringify(props.tocProgressBySourceId || {})}
+          </div>
+          <div data-testid="toc-props">
+            {JSON.stringify(article.metadata?.toc || [])}
+          </div>
+          <div data-testid="reader-tracker-state">
+            {trackerRef?.current?.sourceId || "missing"}
+          </div>
+          <button
+            type="button"
+            onClick={() => props.onNavigateToSource?.("epub:book-one:1")}
+          >
+            Navigate chapter two
+          </button>
+          <button
+            type="button"
+            onClick={() => props.onNavigateToSource?.("epub:book-one:2")}
+          >
+            Navigate chapter three
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              trackerRef?.current?.setAnchor({ kind: "sentence", index: 0 })
+            }
+          >
+            Publish visible anchor
+          </button>
+          <button type="button" onClick={props.onBackToLibrary}>
+            Back
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              props.onWordClick("opaque", "The rule was opaque.", "opaque")
+            }
+          >
+            Mark opaque
           </button>
         </div>
-      ) : null}
-      <h1>{props.article.title}</h1>
-      <div data-testid="study-words">
-        {Array.from(props.article.studyWordSet || [])
-          .sort()
-          .join(", ")}
-      </div>
-      <div data-testid="study-phrases">
-        {Array.from(props.article.studyPhraseSet || [])
-          .sort()
-          .join(", ")}
-      </div>
-      <div data-testid="toc-progress-props">
-        {JSON.stringify(props.tocProgressBySourceId || {})}
-      </div>
-      <div data-testid="toc-props">
-        {JSON.stringify(props.article.metadata?.toc || [])}
-      </div>
-      <button type="button" onClick={props.onBackToLibrary}>
-        Back
-      </button>
-      <button
-        type="button"
-        onClick={() =>
-          props.onWordClick("opaque", "The rule was opaque.", "opaque")
-        }
-      >
-        Mark opaque
-      </button>
-    </div>
-  ),
-}));
+      );
+    },
+  };
+});
 
 vi.mock("../../utils/ReadingTracker", () => ({
   default: vi.fn().mockImplementation((article: unknown, api: unknown) => {
     readingTrackerMocks.construct(article, api);
-    return {
-      start: readingTrackerMocks.start,
-      end: readingTrackerMocks.end,
-      setAnchor: readingTrackerMocks.setAnchor,
+    const sourceId = String((article as { id?: unknown })?.id || "");
+    const instance: ReadingTrackerMockInstance = {
+      sourceId,
+      start: vi.fn(() => readingTrackerMocks.start(sourceId)),
+      end: vi.fn(() => readingTrackerMocks.end(sourceId)),
+      setAnchor: vi.fn((anchor: unknown) =>
+        readingTrackerMocks.setAnchor(sourceId, anchor),
+      ),
     };
+    readingTrackerMocks.instances.push(instance);
+    return instance;
   }),
   getPendingReadingProgress: readingTrackerMocks.getPendingReadingProgress,
 }));
@@ -214,6 +291,7 @@ describe("ReadingMode behavior", () => {
     readingTrackerMocks.end.mockReset();
     readingTrackerMocks.setAnchor.mockReset();
     readingTrackerMocks.getPendingReadingProgress.mockReset();
+    readingTrackerMocks.instances.length = 0;
     readingTrackerMocks.start.mockResolvedValue(undefined);
     readingTrackerMocks.end.mockResolvedValue(undefined);
     readingTrackerMocks.getPendingReadingProgress.mockReturnValue(null);
@@ -516,6 +594,246 @@ describe("ReadingMode behavior", () => {
         expect.anything(),
       );
     });
+  });
+
+  it("keeps the old article mounted until the next tracker is installed", async () => {
+    const user = userEvent.setup();
+    const previousEnd = createDeferred<void>();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
+    readingApiMocks.getReadingBundle.mockImplementation(
+      async (sourceId: string) =>
+        sourceId.endsWith(":1")
+          ? readingBundle(1, "Chapter Two")
+          : readingBundle(0, "Chapter One"),
+    );
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Chapter One" }),
+    ).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByTestId("reader-tracker-state")).toHaveTextContent(
+        "epub:book-one:0",
+      );
+    });
+    const previousTracker = readingTrackerMocks.instances.find(
+      (tracker) => tracker.sourceId === "epub:book-one:0",
+    );
+    expect(previousTracker).toBeDefined();
+    readingTrackerMocks.end.mockImplementation((sourceId: string) =>
+      sourceId === "epub:book-one:0"
+        ? previousEnd.promise
+        : Promise.resolve(),
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Navigate chapter two" }),
+    );
+    await waitFor(() => {
+      expect(readingApiMocks.getReadingBundle).toHaveBeenCalledWith(
+        "epub:book-one:1",
+        { includeSentences: false },
+        null,
+      );
+      expect(previousTracker?.end).toHaveBeenCalledTimes(1);
+    });
+
+    expect(
+      screen.getByRole("heading", { name: "Chapter One" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Chapter Two" }),
+    ).toBeNull();
+
+    await act(async () => {
+      previousEnd.resolve();
+      await previousEnd.promise;
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "Chapter Two" }),
+    ).toBeVisible();
+    const chapterTwoTracker = readingTrackerMocks.instances.find(
+      (tracker) => tracker.sourceId === "epub:book-one:1",
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("reader-tracker-state")).toHaveTextContent(
+        "epub:book-one:1",
+      );
+      expect(chapterTwoTracker?.setAnchor).toHaveBeenCalledWith({
+        kind: "sentence",
+        index: 0,
+      });
+    });
+  });
+
+  it("does not let a slower obsolete chapter replace the latest tracker", async () => {
+    const user = userEvent.setup();
+    const chapterTwoStart = createDeferred<void>();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
+    readingApiMocks.getReadingBundle.mockImplementation((sourceId: string) => {
+      if (sourceId.endsWith(":2")) {
+        return Promise.resolve(readingBundle(2, "Chapter Three"));
+      }
+      if (sourceId.endsWith(":1")) {
+        return Promise.resolve(readingBundle(1, "Chapter Two"));
+      }
+      return Promise.resolve(readingBundle(0, "Chapter One"));
+    });
+    readingTrackerMocks.start.mockImplementation((sourceId: string) =>
+      sourceId === "epub:book-one:1"
+        ? chapterTwoStart.promise
+        : Promise.resolve(),
+    );
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Chapter One" }),
+    ).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByTestId("reader-tracker-state")).toHaveTextContent(
+        "epub:book-one:0",
+      );
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Navigate chapter two" }),
+    );
+    await waitFor(() => {
+      const chapterTwoTracker = readingTrackerMocks.instances.find(
+        (tracker) => tracker.sourceId === "epub:book-one:1",
+      );
+      expect(chapterTwoTracker?.start).toHaveBeenCalledTimes(1);
+    });
+    const chapterTwoTracker = readingTrackerMocks.instances.find(
+      (tracker) => tracker.sourceId === "epub:book-one:1",
+    );
+    expect(chapterTwoTracker).toBeDefined();
+
+    await user.click(
+      screen.getByRole("button", { name: "Publish visible anchor" }),
+    );
+    expect(chapterTwoTracker?.setAnchor).not.toHaveBeenCalled();
+
+    await user.click(
+      screen.getByRole("button", { name: "Navigate chapter three" }),
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Chapter Three" }),
+    ).toBeVisible();
+    const chapterThreeTracker = readingTrackerMocks.instances.find(
+      (tracker) => tracker.sourceId === "epub:book-one:2",
+    );
+    await waitFor(() => {
+      expect(screen.getByTestId("reader-tracker-state")).toHaveTextContent(
+        "epub:book-one:2",
+      );
+      expect(chapterThreeTracker?.setAnchor).toHaveBeenCalledWith({
+        kind: "sentence",
+        index: 0,
+      });
+    });
+
+    await act(async () => {
+      chapterTwoStart.resolve();
+      await chapterTwoStart.promise;
+    });
+    await waitFor(() => {
+      expect(chapterTwoTracker?.end).toHaveBeenCalledTimes(1);
+    });
+
+    expect(
+      screen.queryByRole("heading", { name: "Chapter Two" }),
+    ).toBeNull();
+    expect(screen.getByTestId("reader-tracker-state")).toHaveTextContent(
+      "epub:book-one:2",
+    );
+    expect(chapterTwoTracker?.setAnchor).not.toHaveBeenCalled();
+    expect(readingTrackerMocks.construct).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "epub:book-one:2" }),
+      expect.anything(),
+    );
+  });
+
+  it("disposes a tracker that fails to start without exposing it", async () => {
+    const user = userEvent.setup();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
+    readingApiMocks.getReadingBundle.mockImplementation(
+      async (sourceId: string) =>
+        sourceId.endsWith(":1")
+          ? readingBundle(1, "Chapter Two")
+          : readingBundle(0, "Chapter One"),
+    );
+    readingTrackerMocks.start.mockImplementation((sourceId: string) =>
+      sourceId === "epub:book-one:1"
+        ? Promise.reject(new Error("tracker start failed"))
+        : Promise.resolve(),
+    );
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(
+      await screen.findByRole("heading", { name: "Chapter One" }),
+    ).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByTestId("reader-tracker-state")).toHaveTextContent(
+        "epub:book-one:0",
+      );
+    });
+
+    await user.click(
+      screen.getByRole("button", { name: "Navigate chapter two" }),
+    );
+    await waitFor(() => {
+      const failedTracker = readingTrackerMocks.instances.find(
+        (tracker) => tracker.sourceId === "epub:book-one:1",
+      );
+      expect(failedTracker?.end).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId("reader-tracker-state")).toHaveTextContent(
+        "missing",
+      );
+    });
+    const failedTracker = readingTrackerMocks.instances.find(
+      (tracker) => tracker.sourceId === "epub:book-one:1",
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Publish visible anchor" }),
+    );
+
+    expect(failedTracker?.setAnchor).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("heading", { name: "Chapter Two" }),
+    ).toBeNull();
   });
 
   it("hydrates TOC progress while directly opening a chapter", async () => {

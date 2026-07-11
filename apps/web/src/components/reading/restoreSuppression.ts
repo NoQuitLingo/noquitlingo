@@ -26,17 +26,35 @@ export function scheduleRestoreSuppressionRelease(
   delayMs = 180,
   onRelease?: () => void,
 ) {
+  const tracker = trackerRef?.current;
+  let cancelled = false;
+  let released = false;
   const release = () => {
+    if (released) {
+      return;
+    }
+    released = true;
     onRelease?.();
-    trackerRef?.current?.setProgressSuppressed(false);
+    tracker?.setProgressSuppressed(false);
   };
   const timer = scheduler.setTimeout(() => {
+    if (cancelled) {
+      return;
+    }
     scheduler.requestAnimationFrame(() => {
-      scheduler.requestAnimationFrame(release);
+      if (cancelled) {
+        return;
+      }
+      scheduler.requestAnimationFrame(() => {
+        if (!cancelled) {
+          release();
+        }
+      });
     });
   }, delayMs);
 
   return () => {
+    cancelled = true;
     scheduler.clearTimeout(timer);
     release();
   };

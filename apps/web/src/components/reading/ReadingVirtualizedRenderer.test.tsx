@@ -38,10 +38,16 @@ function fakeContainer(
 
 describe("getTopSentenceIndexFromContainer", () => {
   it("uses the first sentence starting at or below the viewport top", () => {
-    const container = fakeContainer(100, 500, [
-      { index: 4, top: 80, bottom: 120 },
-      { index: 5, top: 130, bottom: 160 },
-    ]);
+    const container = fakeContainer(
+      100,
+      500,
+      [
+        { index: 4, top: 80, bottom: 120 },
+        { index: 5, top: 130, bottom: 160 },
+        { index: 6, top: 180, bottom: 220 },
+      ],
+      { scrollTop: 200, scrollHeight: 1000, clientHeight: 400 },
+    );
 
     expect(getTopSentenceIndexFromContainer(container)).toBe(5);
   });

@@ -399,7 +399,6 @@ const ReadingVirtualizedRenderer = forwardRef<
       cancelled = true;
       window.cancelAnimationFrame(frame);
       cleanupRestore();
-      trackerRef?.current?.setProgressSuppressed(false);
     };
   }, [
     articleId,

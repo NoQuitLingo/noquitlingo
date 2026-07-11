@@ -1023,6 +1023,52 @@ const ReadingMode = () => {
           unclearSentenceMap[info.sentence_index] = info;
         });
         data.unclearSentenceMap = unclearSentenceMap;
+
+        await shutdownTracker();
+
+        if (
+          isUnmountedRef.current ||
+          loadEpoch !== articleLoadEpochRef.current
+        ) {
+          return;
+        }
+
+        if (!isContentReviewMode) {
+          const tracker = new ReadingTracker(
+            {
+              id: sourceId,
+              source_type: data.source_type,
+              title: data.title,
+              sentences: collectArticleSentences(data),
+            },
+            readingTrackerApi,
+          );
+          try {
+            await tracker.start();
+          } catch (error) {
+            try {
+              await tracker.end();
+            } catch (cleanupError) {
+              console.error(
+                "[ReadingMode] Failed to clean up tracker after start failure:",
+                cleanupError,
+              );
+            }
+            throw error;
+          }
+
+          if (
+            isUnmountedRef.current ||
+            loadEpoch !== articleLoadEpochRef.current
+          ) {
+            await tracker.end();
+            return;
+          }
+          trackerRef.current = tracker;
+        } else {
+          trackerRef.current = null;
+        }
+
         setSelectedArticle(data);
         collocationFilterCacheRef.current.clear();
         setLookupItems([]);
@@ -1189,43 +1235,6 @@ const ReadingMode = () => {
             }
           });
 
-        // Start reading session tracking
-        await shutdownTracker();
-
-        if (isContentReviewMode) {
-          trackerRef.current = null;
-          return;
-        }
-
-        if (
-          isUnmountedRef.current ||
-          loadEpoch !== articleLoadEpochRef.current
-        ) {
-          return;
-        }
-
-        const tracker = new ReadingTracker(
-          {
-            id: sourceId,
-            source_type: data.source_type,
-            title: data.title,
-            sentences: collectArticleSentences(data),
-          },
-          readingTrackerApi,
-        );
-
-        trackerRef.current = tracker;
-        await tracker.start();
-
-        if (
-          isUnmountedRef.current ||
-          loadEpoch !== articleLoadEpochRef.current
-        ) {
-          await tracker.end();
-          if (trackerRef.current === tracker) {
-            trackerRef.current = null;
-          }
-        }
       } catch (e) {
         console.error(e);
       } finally {
