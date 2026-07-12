@@ -236,6 +236,7 @@ const StudyingView = ({
                   highlightSet={highlightSet}
                   studyWordSet={globalDifficultWords} // Use global difficult words as study word highlights (Amber underline)
                   studyPhraseSet={new Set()} // No phrase highlights in sentence study mode
+                  wordbookPhraseSet={new Set(settings.activeWordbookPhrases || [])}
                   knownWords={knownWords}
                   showHighlights={true}
                   collocations={visibleCollocations}

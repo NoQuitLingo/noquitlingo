@@ -85,6 +85,19 @@ describe("SentenceBlock collocation precedence", () => {
     expect(html).toContain("study-highlight");
   });
 
+  it("renders Wordbook phrases with Wordbook styling and semantics", () => {
+    const html = renderToString(
+      <SentenceBlock
+        text="You should take care of it."
+        wordbookPhraseSet={new Set(["take care of"])}
+      />,
+    );
+    expect(html).toContain('data-wordbook-phrase="true"');
+    expect(html).toContain('data-word="take care of"');
+    expect(html).toContain("border-dotted");
+    expect(html).not.toContain('data-study-phrase="true"');
+  });
+
   it("does not mark a detected shorter phrase studied because a longer history phrase contains it", () => {
     const html = renderToString(
       <SentenceBlock

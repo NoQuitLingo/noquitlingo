@@ -130,6 +130,7 @@ function InteractiveSegmentText({
   collocationStore,
   collocationDisplayLevel,
   activeWordbookSet,
+  activeWordbookPhraseSet,
   globalStudyWordSet,
   globalStudyPhraseSet,
   setSelectedSegmentId,
@@ -144,6 +145,7 @@ function InteractiveSegmentText({
   collocationStore: CollocationStore;
   collocationDisplayLevel: CollocationDisplayLevel;
   activeWordbookSet: Set<string>;
+  activeWordbookPhraseSet: Set<string>;
   globalStudyWordSet: Set<string>;
   globalStudyPhraseSet: Set<string>;
   setSelectedSegmentId: (id: string) => void;
@@ -178,6 +180,7 @@ function InteractiveSegmentText({
     highlightSet: activeWordbookSet,
     studyWordSet: globalStudyWordSet,
     studyPhraseSet: globalStudyPhraseSet,
+    wordbookPhraseSet: activeWordbookPhraseSet,
     collocations: collocations as any,
     showHighlights: true,
     preserveWordBoundaries: false,
@@ -334,6 +337,13 @@ export default function UnifiedPlayerRoute() {
   );
   const activeWordbookWords = useSettingsStore(
     (state) => state.activeWordbookWords,
+  );
+  const activeWordbookPhrases = useSettingsStore(
+    (state) => state.activeWordbookPhrases,
+  );
+  const activeWordbookPhraseSet = useMemo(
+    () => new Set(activeWordbookPhrases),
+    [activeWordbookPhrases],
   );
   const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
     new Set(),
@@ -1061,6 +1071,7 @@ export default function UnifiedPlayerRoute() {
           collocationStore={collocationStore}
           collocationDisplayLevel={collocationDisplayLevel}
           activeWordbookSet={activeWordbookSet}
+          activeWordbookPhraseSet={activeWordbookPhraseSet}
           globalStudyWordSet={mergedStudyHighlights.wordSet}
           globalStudyPhraseSet={mergedStudyHighlights.phraseSet}
           setSelectedSegmentId={setSelectedSegmentId}
@@ -1074,6 +1085,7 @@ export default function UnifiedPlayerRoute() {
     [
       activeWordbookHighlightsBySegmentId,
       activeWordbookSet,
+      activeWordbookPhraseSet,
       collocationStore,
       collocationDisplayLevel,
       handleWordClick,

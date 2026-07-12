@@ -61,12 +61,11 @@ import { useGlobalState } from "../context/GlobalContext";
 import { getAuthBaseUrl } from "../api/auth";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
 import {
-  createWordbook,
   deleteWordbook,
-  getActiveWordbookWords,
+  getActiveWordbookEntries,
   getWordbooks,
-  importWordsToWordbook,
-  setActiveWordbooks,
+  importWordbook,
+  setWordbookActive,
   type WordbookSummary,
 } from "../api/userSettings";
 import {
@@ -1393,11 +1392,15 @@ const SettingsPage = () => {
   };
 
   const syncActiveWordsToGlobal = async () => {
-    const activeWordsResponse = await getActiveWordbookWords();
-    const nextWords = Array.isArray(activeWordsResponse?.words)
-      ? activeWordsResponse.words
+    const activeEntries = await getActiveWordbookEntries();
+    const nextWords = Array.isArray(activeEntries.snapshot?.words)
+      ? activeEntries.snapshot.words
+      : [];
+    const nextPhrases = Array.isArray(activeEntries.snapshot?.phrases)
+      ? activeEntries.snapshot.phrases
       : [];
     updateSetting("activeWordbookWords", nextWords);
+    updateSetting("activeWordbookPhrases", nextPhrases);
   };
 
   const refreshWordbooks = async () => {
@@ -2101,15 +2104,6 @@ const SettingsPage = () => {
     return () => window.removeEventListener("keydown", handleEscape);
   }, [wordbookDeleteTarget, wordbookBusy]);
 
-  const deriveWordbookNameFromFile = (fileName: string) => {
-    const withoutExtension = fileName.replace(/\.[^.]+$/, "").trim();
-    const normalized = withoutExtension
-      .replace(/[\s_-]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    return normalized || "Imported Wordbook";
-  };
-
   const handleImportWordbookFile = async (
     event: ChangeEvent<HTMLInputElement>,
   ) => {
@@ -2122,28 +2116,11 @@ const SettingsPage = () => {
     setWordbookBusy(true);
     setWordbookImportBusy(true);
     try {
-      const expectedName = deriveWordbookNameFromFile(file.name);
-      let targetBook = wordbooks.find(
-        (book) => book.name.toLowerCase() === expectedName.toLowerCase(),
-      );
-
-      if (!targetBook) {
-        const created = await createWordbook(expectedName);
-        targetBook = created.item;
-      }
-
-      const result = await importWordsToWordbook(targetBook.id, file);
-      const currentActiveIds = wordbooks
-        .filter((book) => book.is_active)
-        .map((book) => book.id);
-      const nextActiveIds = Array.from(
-        new Set([...currentActiveIds, targetBook.id]),
-      );
-      await setActiveWordbooks(nextActiveIds);
+      const result = await importWordbook(file);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
       setWordbookMessage(
-        `Imported ${result.imported_count} new words into "${targetBook.name}".`,
+        `Added ${result.imported_count} entries to "${result.item.name}". ${result.duplicate_count} duplicates and ${result.skipped_count} invalid rows skipped.`,
       );
     } catch (error) {
       console.error("Failed to import wordbook file:", error);
@@ -2157,17 +2134,12 @@ const SettingsPage = () => {
   };
 
   const handleToggleActiveWordbook = async (bookId: number) => {
-    const currentActiveIds = wordbooks
-      .filter((book) => book.is_active)
-      .map((book) => book.id);
-    const isCurrentlyActive = currentActiveIds.includes(bookId);
-    const nextActiveIds = isCurrentlyActive
-      ? currentActiveIds.filter((id) => id !== bookId)
-      : [...currentActiveIds, bookId];
+    const current = wordbooks.find((book) => book.id === bookId);
+    if (!current) return;
 
     setWordbookBusy(true);
     try {
-      await setActiveWordbooks(nextActiveIds);
+      await setWordbookActive(bookId, !current.is_active);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
       setWordbookMessage("");
@@ -2570,7 +2542,7 @@ const SettingsPage = () => {
                               {book.name}
                             </div>
                             <div className="text-xs text-text-muted">
-                              {book.word_count} words
+                              {book.entry_count} entries
                             </div>
                           </div>
                           {renderWordbookActiveCheckbox(book)}
@@ -2654,7 +2626,7 @@ const SettingsPage = () => {
                                 {book.name}
                               </div>
                               <div className="text-xs text-text-muted">
-                                {book.word_count} words
+                                {book.entry_count} entries
                               </div>
                             </div>
                             <div className="flex items-center gap-2 shrink-0">

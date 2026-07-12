@@ -1,4 +1,5 @@
 import React, { memo, useCallback, useMemo } from "react";
+import { matchWordbookPhrases } from "@lumoralingo/shared";
 import type { SentenceBlockProps, Collocation } from "../types";
 
 interface RenderCollocation extends Collocation {
@@ -9,6 +10,7 @@ interface RenderStudyPhrase {
   normalized: string;
   start_word_idx: number;
   end_word_idx: number;
+  isWordbook: boolean;
 }
 
 const WORD_TOKEN_PATTERN = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
@@ -113,6 +115,7 @@ const arePropsEqual = (
   if (!areSetsEqual(prev.highlightSet, next.highlightSet)) return false;
   if (!areSetsEqual(prev.studyWordSet, next.studyWordSet)) return false;
   if (!areSetsEqual(prev.studyPhraseSet, next.studyPhraseSet)) return false;
+  if (!areSetsEqual(prev.wordbookPhraseSet, next.wordbookPhraseSet)) return false;
   if (!areSetsEqual(prev.knownWords, next.knownWords)) return false;
   if (prev.collocations !== next.collocations) return false;
   if (prev.unclearInfo !== next.unclearInfo) return false;
@@ -125,6 +128,7 @@ export const SentenceBlock = memo(function SentenceBlock({
   highlightSet,
   studyWordSet = new Set(),
   studyPhraseSet = new Set(),
+  wordbookPhraseSet = new Set(),
   knownWords = new Set(),
   showHighlights = true,
   collocations = [],
@@ -157,14 +161,22 @@ export const SentenceBlock = memo(function SentenceBlock({
   }, [knownWords]);
 
   const studiedPhraseMeta = useMemo(
-    () =>
-      Array.from(studyPhraseSet || [])
-        .map((phrase) => ({
+    () => {
+      const matchedWordbookPhrases = matchWordbookPhrases(sentenceText, wordbookPhraseSet);
+      return (
+      [
+        ...Array.from(studyPhraseSet || []).map((phrase) => ({ phrase, isWordbook: false })),
+        ...Array.from(matchedWordbookPhrases).map((phrase) => ({ phrase, isWordbook: true })),
+      ]
+        .map(({ phrase, isWordbook }) => ({
           normalized: normalizePhrase(phrase),
           tokens: tokenizePhrase(phrase),
+          isWordbook,
         }))
-        .filter((item) => item.tokens.length > 1),
-    [studyPhraseSet],
+        .filter((item) => item.tokens.length > 1)
+      );
+    },
+    [sentenceText, studyPhraseSet, wordbookPhraseSet],
   );
 
   const isStudiedCollocation = useCallback(
@@ -176,6 +188,7 @@ export const SentenceBlock = memo(function SentenceBlock({
       if (!normalized || tokens.length < 2) return false;
 
       for (const studied of studiedPhraseMeta) {
+        if (studied.isWordbook) continue;
         if (studied.normalized === normalized) return true;
         if (areTokenArraysEqual(studied.tokens, tokens)) return true;
         if (isContiguousSubsequence(studied.tokens, tokens)) return true;
@@ -244,6 +257,7 @@ export const SentenceBlock = memo(function SentenceBlock({
             normalized: studied.normalized,
             start_word_idx: start,
             end_word_idx: start + studied.tokens.length - 1,
+            isWordbook: studied.isWordbook,
           });
         }
       }
@@ -405,17 +419,23 @@ export const SentenceBlock = memo(function SentenceBlock({
         }
 
         const phraseText = studyPhraseInfo.normalized;
+        const phraseClassName = studyPhraseInfo.isWordbook
+          ? `${interactiveWords ? "reading-word cursor-pointer hover:text-text-primary" : ""} px-1 py-0.5 rounded text-text-primary border-b-[1.5px] border-dotted border-action-primary-bg/70 bg-action-primary-bg/5`.trim()
+          : `${interactiveWords ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm px-1 py-0.5 rounded text-text-primary`.trim();
         result.push(
           <span
             key={`study-phrase-${studyPhraseInfo.start_word_idx}`}
             data-word={phraseText}
             data-sentence={sentenceText}
-            data-study-phrase="true"
-            className={`${interactiveWords ? "reading-word cursor-pointer hover:text-text-primary" : ""} study-highlight study-highlight-warm px-1 py-0.5 rounded text-text-primary`.trim()}
+            data-study-phrase={studyPhraseInfo.isWordbook ? undefined : "true"}
+            data-wordbook-phrase={studyPhraseInfo.isWordbook ? "true" : undefined}
+            className={phraseClassName}
             title={
               !interactiveWords
                 ? undefined
-                : "You looked this phrase up during study"
+                : studyPhraseInfo.isWordbook
+                  ? "From your imported Wordbook"
+                  : "You looked this phrase up during study"
             }
           >
             {phraseTokens.join("")}

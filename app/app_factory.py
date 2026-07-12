@@ -15,6 +15,7 @@ from fastapi import status as http_status
 from fastapi.exceptions import RequestValidationError
 from fastapi import HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -897,6 +898,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="LumoraLingo", lifespan=lifespan)
     register_exception_handlers(app)
     configure_cors(app)
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
     register_request_duration_middleware(app)
     include_routers(app)
     register_remote_log_route(app)

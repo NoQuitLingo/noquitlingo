@@ -1,4 +1,4 @@
-import type { Collocation } from "@lumoralingo/shared";
+import { matchWordbookPhrases, type Collocation } from "@lumoralingo/shared";
 import type { NativeSentenceTokenSpan } from "./types";
 
 interface RenderSentenceTokensOptions {
@@ -6,6 +6,7 @@ interface RenderSentenceTokensOptions {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+  wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   showHighlights?: boolean;
   collocations?: Collocation[];
@@ -14,6 +15,7 @@ interface RenderSentenceTokensOptions {
 
 interface RenderCollocation extends Collocation {
   isStudiedPhrase: boolean;
+  isWordbookPhrase?: boolean;
 }
 
 const WORD_TOKEN_PATTERN = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
@@ -105,6 +107,7 @@ export const buildNativeSentenceTokenSpans = ({
   highlightSet = new Set<string>(),
   studyWordSet = new Set<string>(),
   studyPhraseSet = new Set<string>(),
+  wordbookPhraseSet = new Set<string>(),
   knownWords = new Set<string>(),
   showHighlights = true,
   collocations = [],
@@ -116,10 +119,15 @@ export const buildNativeSentenceTokenSpans = ({
   }
 
   const normalizedKnownSet = normalizeKnownWords(knownWords);
-  const studiedPhraseMeta = Array.from(studyPhraseSet)
-    .map((phrase) => ({
+  const matchedWordbookPhrases = matchWordbookPhrases(sentenceText, wordbookPhraseSet);
+  const studiedPhraseMeta = [
+    ...Array.from(studyPhraseSet).map((phrase) => ({ phrase, isWordbookPhrase: false })),
+    ...Array.from(matchedWordbookPhrases).map((phrase) => ({ phrase, isWordbookPhrase: true })),
+  ]
+    .map(({ phrase, isWordbookPhrase }) => ({
       normalized: normalizePhrase(phrase),
       tokens: tokenizePhrase(phrase),
+      isWordbookPhrase,
     }))
     .filter((item) => item.tokens.length > 1);
 
@@ -131,6 +139,7 @@ export const buildNativeSentenceTokenSpans = ({
     if (!normalized || tokens.length < 2) return false;
 
     for (const studied of studiedPhraseMeta) {
+      if (studied.isWordbookPhrase) continue;
       if (studied.normalized === normalized) return true;
       if (areTokenArraysEqual(studied.tokens, tokens)) return true;
       if (isContiguousSubsequence(tokens, studied.tokens)) return true;
@@ -233,6 +242,7 @@ export const buildNativeSentenceTokenSpans = ({
           start_word_idx: startIndex,
           end_word_idx: endIndex,
           isStudiedPhrase: true,
+          isWordbookPhrase: studied.isWordbookPhrase,
         });
       }
     });
@@ -245,6 +255,7 @@ export const buildNativeSentenceTokenSpans = ({
     ...(collocations || []).map((collocation) => ({
       ...collocation,
       isStudiedPhrase: isStudiedCollocation(collocation.text),
+      isWordbookPhrase: false,
     })),
   ]
     .sort((a, b) => {
@@ -404,7 +415,11 @@ export const buildNativeSentenceTokenSpans = ({
           text: tokens.slice(startTokenIndex, afterEndTokenIndex).join(""),
           lookupText: collocationLookupKey,
           keyWord: collocationKeyWord,
-          variant: isStudiedPhrase ? "study-phrase" : "collocation",
+          variant: collocation.isWordbookPhrase
+            ? "wordbook-phrase"
+            : isStudiedPhrase
+              ? "study-phrase"
+              : "collocation",
           isWord: true,
           tokenIndex: startTokenIndex,
           wordIndex: collocation.start_word_idx,
@@ -443,7 +458,11 @@ export const buildNativeSentenceTokenSpans = ({
             text: tokens[innerTokenIndex],
             lookupText: collocationLookupKey,
             keyWord: collocationKeyWord,
-            variant: isStudiedPhrase ? "study-phrase" : "collocation",
+            variant: collocation.isWordbookPhrase
+              ? "wordbook-phrase"
+              : isStudiedPhrase
+                ? "study-phrase"
+                : "collocation",
             isWord: true,
             tokenIndex: innerTokenIndex,
             wordIndex: innerWordIndex,
@@ -465,7 +484,11 @@ export const buildNativeSentenceTokenSpans = ({
               text: tokens[spacerTokenIndex],
               lookupText: collocationLookupKey,
               keyWord: collocationKeyWord,
-              variant: isStudiedPhrase ? "study-phrase" : "collocation",
+              variant: collocation.isWordbookPhrase
+                ? "wordbook-phrase"
+                : isStudiedPhrase
+                  ? "study-phrase"
+                  : "collocation",
               isWord: false,
               tokenIndex: spacerTokenIndex,
               charStart: spacerCharStart,
@@ -497,7 +520,11 @@ export const buildNativeSentenceTokenSpans = ({
           text: tokens.slice(innerTokenIndex, spanEndTokenIndex).join(""),
           lookupText: collocationLookupKey,
           keyWord: collocationKeyWord,
-          variant: isStudiedPhrase ? "study-phrase" : "collocation",
+          variant: collocation.isWordbookPhrase
+            ? "wordbook-phrase"
+            : isStudiedPhrase
+              ? "study-phrase"
+              : "collocation",
           isWord: true,
           tokenIndex: innerTokenIndex,
           wordIndex: innerWordIndex,

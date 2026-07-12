@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import hashlib
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -187,6 +188,7 @@ async def append_desktop_local_mutation(
     entity_id: str | None = None,
     payload: dict[str, Any] | None = None,
     base_version: str | None = None,
+    commit: bool = True,
 ) -> dict[str, Any]:
     normalized_class = mutation_class.strip()
     definition = MUTATION_CLASSES.get(normalized_class)
@@ -218,7 +220,10 @@ async def append_desktop_local_mutation(
         sync_state="pending",
     )
     db.add(mutation)
-    await db.commit()
+    if commit:
+        await db.commit()
+    else:
+        await db.flush()
     await db.refresh(mutation)
     return _mutation_to_payload(mutation)
 
@@ -260,6 +265,36 @@ async def record_desktop_local_mutation_if_enabled(
         operation=operation,
         payload=payload,
         base_version=base_version,
+    )
+
+
+async def append_desktop_local_mutation_without_commit(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    mutation_class: str,
+    domain: str,
+    entity_type: str,
+    operation: str,
+    entity_id: str | None = None,
+    payload: dict[str, Any] | None = None,
+    base_version: str | None = None,
+    command_id: str | None = None,
+) -> dict[str, Any] | None:
+    if not is_desktop_local_mutation_outbox_enabled(db):
+        return None
+    return await append_desktop_local_mutation(
+        db,
+        user_id=user_id,
+        client_mutation_id=command_id or f"wordbook:{uuid.uuid4()}",
+        mutation_class=mutation_class,
+        domain=domain,
+        entity_type=entity_type,
+        operation=operation,
+        entity_id=entity_id,
+        payload=payload,
+        base_version=base_version,
+        commit=False,
     )
 
 

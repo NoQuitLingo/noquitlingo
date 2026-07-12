@@ -90,6 +90,9 @@ export interface ContentBundle {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+
+  /** Shared Wordbook phrases (same visual treatment as Wordbook words) */
+  wordbookPhraseSet?: Set<string>;
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
 }
 
@@ -139,6 +142,9 @@ export interface ContentRendererProps {
 
   /** 学习短语集合 (looked up during study - amber background) */
   studyPhraseSet?: Set<string>;
+
+  /** Shared Wordbook phrases */
+  wordbookPhraseSet?: Set<string>;
 
   /** 已知词汇集合 */
   knownWords?: Set<string>;
@@ -306,6 +312,9 @@ export interface SentenceBlockProps {
 
   /** 学习短语集合 (looked up during study - amber background) */
   studyPhraseSet?: Set<string>;
+
+  /** Shared Wordbook phrases */
+  wordbookPhraseSet?: Set<string>;
 
   /** 已知词汇 */
   knownWords?: Set<string>;

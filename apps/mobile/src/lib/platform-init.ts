@@ -32,6 +32,7 @@ import {
   invalidateMobilePersistenceScopeCache,
   refreshActiveNativePodcastSyncScopeId,
 } from "./persistenceScope";
+import { refreshActiveWordbookSnapshot } from "./activeWordbookSnapshot";
 import {
   invalidateAuthenticatedSseHeader,
   warmAuthenticatedSseHeader,
@@ -387,6 +388,9 @@ export function initializePlatformAdapters() {
           "change",
           (nextAppState: AppStateStatus) => {
             callback(nextAppState === "active");
+            if (nextAppState === "active") {
+              void refreshActiveWordbookSnapshot().catch(() => undefined);
+            }
           },
         );
         return () => subscription.remove();
@@ -400,7 +404,9 @@ export function initializePlatformAdapters() {
   // 3. Resolve API base URL from account-aware runtime state.
   void syncApiBaseUrlFromRuntime()
     .then(() => syncMobilePreferencesOnce())
-    .then(() => refreshActiveNativePodcastSyncScopeId());
+    .then(() => refreshActiveNativePodcastSyncScopeId())
+    .then(() => refreshActiveWordbookSnapshot())
+    .catch(() => undefined);
 
   settingsStoreUnsubscribe?.();
   backendSettingsKey = getBackendSettingsKey(useSettingsStore.getState());

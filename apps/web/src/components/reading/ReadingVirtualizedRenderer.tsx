@@ -50,6 +50,7 @@ interface ReadingVirtualizedRendererProps {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+  wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   selectedWord?: string | null;
   showHighlights?: boolean;
@@ -195,6 +196,7 @@ const ReadingVirtualizedRenderer = forwardRef<
     highlightSet,
     studyWordSet,
     studyPhraseSet,
+    wordbookPhraseSet,
     knownWords,
     selectedWord,
     showHighlights = true,
@@ -475,6 +477,7 @@ const ReadingVirtualizedRenderer = forwardRef<
                   highlightSet={highlightSet}
                   studyWordSet={studyWordSet}
                   studyPhraseSet={studyPhraseSet}
+                  wordbookPhraseSet={wordbookPhraseSet}
                   knownWords={knownWords}
                   showHighlights={showHighlights}
                   collocations={collocations}
@@ -495,6 +498,7 @@ const ReadingVirtualizedRenderer = forwardRef<
       onImageClick,
       showHighlights,
       studyPhraseSet,
+      wordbookPhraseSet,
       studyWordSet,
       unclearSentenceMap,
     ],

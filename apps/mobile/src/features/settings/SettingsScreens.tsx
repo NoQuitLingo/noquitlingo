@@ -78,6 +78,10 @@ import {
   SettingsTextField,
 } from "./ExpoSettingsControls";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
+import {
+  detachActiveWordbookSnapshot,
+  refreshActiveWordbookSnapshot,
+} from "../../lib/activeWordbookSnapshot";
 import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens } from "../../styles/tokens";
 import { resolveAssetUrl } from "../../utils/navHelpers";
@@ -426,7 +430,7 @@ const WordbookRow = memo(function WordbookRow({
             </Text>
           </View>
           <Text className="text-text-muted text-xs mt-1">
-            {book.word_count} words
+            {book.entry_count} entries
           </Text>
         </View>
         <View className="flex-row items-center gap-2">
@@ -479,6 +483,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     setFocusListeningQuickMarkEnabled,
     setFocusListeningTranscriptRevealOnDemand,
     setActiveWordbookWords,
+    setActiveWordbookPhrases,
     setBackendOverrideEnabled,
     setBackendBaseUrl,
     setRealtimeCaptionProvider,
@@ -548,7 +553,6 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     [cancelPendingScrollUnlock, setSettingsScrollEnabledNative],
   );
 
-  const activeWordbooks = wordbooks.filter((book) => book.is_active);
   const activeAccount =
     accounts.find((account) => account.id === activeAccountId) || null;
   const otherSavedAccounts = activeAccountId
@@ -658,10 +662,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   };
 
   const syncActiveWordbookWords = async () => {
-    const response = await userSettingsApi.getActiveWordbookWords();
-    setActiveWordbookWords(
-      Array.isArray(response?.words) ? response.words : [],
-    );
+    await refreshActiveWordbookSnapshot();
   };
 
   const refreshPlaybackCacheInfo = async (showBusy = true) => {
@@ -734,6 +735,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   useEffect(() => cancelPendingScrollUnlock, [cancelPendingScrollUnlock]);
 
   const handleLogout = () => {
+    detachActiveWordbookSnapshot();
     void (async () => {
       await logout();
       await refreshAccounts();
@@ -749,9 +751,11 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     setSwitchingAccountId(account.id);
     try {
       await activateMobileAccountById(account.id);
+      detachActiveWordbookSnapshot();
       setWordbooks([]);
       setWordbookMessage("");
       setActiveWordbookWords([]);
+      setActiveWordbookPhrases([]);
       await Promise.all([refreshUser(), refreshAccounts()]);
       try {
         await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
@@ -787,8 +791,10 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
               setRemovingAccountId(account.id);
               try {
                 const registry = await removeMobileAccountById(account.id);
+                detachActiveWordbookSnapshot();
                 setWordbooks([]);
                 setActiveWordbookWords([]);
+                setActiveWordbookPhrases([]);
                 await refreshUser();
                 await refreshAccounts();
                 if (registry.activeAccountId) {
@@ -912,15 +918,6 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     );
   };
 
-  const deriveWordbookNameFromFile = (fileName: string) => {
-    const withoutExtension = fileName.replace(/\.[^.]+$/, "").trim();
-    const normalized = withoutExtension
-      .replace(/[\s_-]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    return normalized || "Imported Wordbook";
-  };
-
   const handleRefreshWordbooks = async () => {
     setWordbookBusy(true);
     setWordbookMessage("");
@@ -948,36 +945,18 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
       }
 
       const asset = result.assets[0];
-      const expectedName = deriveWordbookNameFromFile(
-        asset.name || "Imported Wordbook",
-      );
 
       setWordbookBusy(true);
       setWordbookMessage("");
 
-      let targetBook = wordbooks.find(
-        (book) => book.name.toLowerCase() === expectedName.toLowerCase(),
-      );
-
-      if (!targetBook) {
-        const created = await userSettingsApi.createWordbook(expectedName);
-        targetBook = created.item;
-      }
-
-      const importResult = await userSettingsApi.importWordsToWordbook(
-        targetBook.id,
-        asset.uri,
-        asset.name || `${expectedName}.txt`,
-        asset.mimeType || "text/plain",
-      );
-
-      const nextActiveIds = Array.from(
-        new Set([...activeWordbooks.map((book) => book.id), targetBook.id]),
-      );
-      await userSettingsApi.setActiveWordbooks(nextActiveIds);
+      const importResult = await userSettingsApi.importWordbook({
+        uri: asset.uri,
+        name: asset.name || "Imported Wordbook.txt",
+        type: asset.mimeType || "text/plain",
+      });
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
       setWordbookMessage(
-        `Imported ${importResult.imported_count} new words into \"${targetBook.name}\".`,
+        `Added ${importResult.imported_count} entries to \"${importResult.item.name}\". ${importResult.duplicate_count} duplicates and ${importResult.skipped_count} invalid rows skipped.`,
       );
     } catch (error) {
       console.error("Failed to import wordbook", error);
@@ -992,11 +971,9 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   const handleToggleWordbook = async (bookId: number) => {
     if (updatingWordbookIdsRef.current.has(bookId)) return;
 
-    const currentActiveIds = activeWordbooks.map((book) => book.id);
-    const nextActiveIds = currentActiveIds.includes(bookId)
-      ? currentActiveIds.filter((id) => id !== bookId)
-      : [...currentActiveIds, bookId];
     const previousWordbooks = wordbooks;
+    const current = wordbooks.find((book) => book.id === bookId);
+    if (!current) return;
 
     setWordbookMessage("");
     updatingWordbookIdsRef.current.add(bookId);
@@ -1006,7 +983,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
       ),
     );
     try {
-      await userSettingsApi.setActiveWordbooks(nextActiveIds);
+      await userSettingsApi.setWordbookActive(bookId, !current.is_active);
       await syncActiveWordbookWords();
     } catch (error) {
       setWordbooks(previousWordbooks);

@@ -266,7 +266,10 @@ class Settings(BaseSettings):
 
     # User Wordbook Limits
     WORD_BOOK_MAX_BOOKS_PER_USER: int = 10
-    WORD_BOOK_MAX_WORDS_PER_BOOK: int = 30000
+    WORD_BOOK_MAX_ENTRIES_PER_BOOK: int = 30000
+    WORD_BOOK_MAX_ENTRIES_PER_USER: int = 50000
+    WORD_BOOK_MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024
+    WORD_BOOK_MAX_ENTRY_LENGTH: int = 200
 
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"

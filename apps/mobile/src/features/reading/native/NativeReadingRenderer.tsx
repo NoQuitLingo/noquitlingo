@@ -61,6 +61,7 @@ interface NativeReadingRendererProps {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+  wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, unknown>;
   getCollocations?: (sentence: string) => Collocation[];
@@ -249,6 +250,7 @@ export const NativeReadingRenderer = forwardRef<
     highlightSet,
     studyWordSet,
     studyPhraseSet,
+    wordbookPhraseSet,
     knownWords,
     unclearSentenceMap,
     getCollocations,
@@ -279,12 +281,14 @@ export const NativeReadingRenderer = forwardRef<
   // preserved without forcing FlatList-wide re-renders.
   const studyWordSetRef = useRef<Set<string> | undefined>(studyWordSet);
   const studyPhraseSetRef = useRef<Set<string> | undefined>(studyPhraseSet);
+  const wordbookPhraseSetRef = useRef<Set<string> | undefined>(wordbookPhraseSet);
   const highlightSetRef = useRef<Set<string> | undefined>(highlightSet);
   const unclearSentenceMapRef = useRef<Record<number, unknown> | undefined>(
     unclearSentenceMap,
   );
   studyWordSetRef.current = studyWordSet;
   studyPhraseSetRef.current = studyPhraseSet;
+  wordbookPhraseSetRef.current = wordbookPhraseSet;
   highlightSetRef.current = highlightSet;
   unclearSentenceMapRef.current = unclearSentenceMap;
   const itemLayoutsRef = useRef<Map<number, ItemLayout>>(new Map());
@@ -1616,6 +1620,7 @@ export const NativeReadingRenderer = forwardRef<
               highlightSet={highlightSetRef.current}
               studyWordSet={studyWordSetRef.current}
               studyPhraseSet={studyPhraseSetRef.current}
+              wordbookPhraseSet={wordbookPhraseSetRef.current}
               knownWords={knownWords}
               unclearSentenceMap={unclearSentenceMapRef.current}
               collocationStore={collocationStore}

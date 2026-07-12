@@ -19,6 +19,7 @@ interface NativeParagraphBlockProps {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+  wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   decorationsFrozen?: boolean;
   unclearSentenceMap?: Record<number, unknown>;
@@ -63,6 +64,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   highlightSet,
   studyWordSet,
   studyPhraseSet,
+  wordbookPhraseSet,
   knownWords,
   decorationsFrozen = false,
   unclearSentenceMap,
@@ -209,6 +211,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
             highlightSet={highlightSet}
             studyWordSet={decorationsFrozen ? undefined : studyWordSet}
             studyPhraseSet={decorationsFrozen ? undefined : studyPhraseSet}
+            wordbookPhraseSet={decorationsFrozen ? undefined : wordbookPhraseSet}
             knownWords={knownWords}
             collocations={sentenceCollocations}
             resolveLookupText={resolveLookupText}

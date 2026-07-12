@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import select
 
 from app.api.routers.learning import content_review as content_review_router
+from app.api.routers.learning import wordbooks as wordbooks_router
 from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.models.learning.content_review_schemas import (
     AbandonContentReviewRequest,
@@ -66,38 +67,81 @@ async def test_vocabulary_lookup_and_delete_record_local_mutations(
 
 
 @pytest.mark.asyncio
-async def test_wordbook_create_import_active_and_delete_record_local_mutations(
+async def test_wordbook_import_active_and_delete_record_local_mutations(
     client,
     db_session,
     monkeypatch,
 ):
     _enable_desktop_local_outbox(monkeypatch)
+    async def _run_in_test_transaction(db, command):
+        return await command(db)
 
-    created = await client.post("/api/settings/wordbooks", json={"name": "Core"})
-    book_id = created.json()["item"]["id"]
+    monkeypatch.setattr(wordbooks_router, "run_wordbook_command", _run_in_test_transaction)
+
     imported = await client.post(
-        f"/api/settings/wordbooks/{book_id}/import",
-        files={"file": ("words.txt", b"alpha\nbeta\nalpha\n", "text/plain")},
+        "/api/settings/wordbooks/import",
+        files={"file": ("Core.txt", b"alpha\nbeta\nalpha\n", "text/plain")},
     )
+    book_id = imported.json()["item"]["id"]
+    before_deactivation = await client.get("/api/settings/wordbooks/active-entries")
     active = await client.patch(
-        "/api/settings/wordbooks/active",
-        json={"book_ids": [book_id]},
+        f"/api/settings/wordbooks/{book_id}/active",
+        json={"is_active": False},
+    )
+    listed = await client.get("/api/settings/wordbooks")
+    after_deactivation = await client.get(
+        "/api/settings/wordbooks/active-entries",
+        headers={"If-None-Match": before_deactivation.headers["ETag"]},
     )
     deleted = await client.delete(f"/api/settings/wordbooks/{book_id}")
 
-    assert created.status_code == 200
     assert imported.status_code == 200
     assert active.status_code == 200
+    assert active.json()["item"]["is_active"] is False
+    assert listed.json()["items"][0]["is_active"] is False
+    assert after_deactivation.status_code == 200
+    assert after_deactivation.json() == {"words": [], "phrases": [], "total": 0}
     assert deleted.status_code == 200
     rows = await _mutation_rows(db_session)
     assert [(row.entity_type, row.operation) for row in rows] == [
-        ("wordbook", "create"),
-        ("wordbook", "import_words"),
-        ("wordbook_active_selection", "set_active"),
+        ("wordbook", "import_entries"),
+        ("wordbook", "set_active"),
         ("wordbook", "delete"),
     ]
-    assert rows[1].payload_json["imported_count"] == 2
-    assert rows[2].payload_json["active_book_ids"] == [book_id]
+    assert rows[0].payload_json["imported_count"] == 2
+    assert rows[1].payload_json["is_active"] is False
+
+
+@pytest.mark.asyncio
+async def test_wordbook_deactivation_persists_without_desktop_local_outbox(
+    client,
+    monkeypatch,
+):
+    async def _run_in_test_transaction(db, command):
+        return await command(db)
+
+    monkeypatch.setattr(wordbooks_router, "run_wordbook_command", _run_in_test_transaction)
+    imported = await client.post(
+        "/api/settings/wordbooks/import",
+        files={"file": ("Core.txt", b"alpha\nbeta\n", "text/plain")},
+    )
+    book_id = imported.json()["item"]["id"]
+    before_deactivation = await client.get("/api/settings/wordbooks/active-entries")
+
+    active = await client.patch(
+        f"/api/settings/wordbooks/{book_id}/active",
+        json={"is_active": False},
+    )
+    listed = await client.get("/api/settings/wordbooks")
+    after_deactivation = await client.get(
+        "/api/settings/wordbooks/active-entries",
+        headers={"If-None-Match": before_deactivation.headers["ETag"]},
+    )
+
+    assert active.json()["item"]["is_active"] is False
+    assert listed.json()["items"][0]["is_active"] is False
+    assert after_deactivation.status_code == 200
+    assert after_deactivation.json() == {"words": [], "phrases": [], "total": 0}
 
 
 @pytest.mark.asyncio

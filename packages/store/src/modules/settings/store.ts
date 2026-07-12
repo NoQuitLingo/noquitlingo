@@ -22,6 +22,7 @@ export const useSettingsStore = create<SettingsState>()(
       focusListeningQuickMarkEnabled: true,
       focusListeningTranscriptRevealOnDemand: true,
       activeWordbookWords: [],
+      activeWordbookPhrases: [],
       podcastSubtitleOffsetSeconds: 0,
       audiobookSubtitleOffsetSeconds: 0,
       unclearMarkAutoReplayCount: 2,
@@ -58,6 +59,8 @@ export const useSettingsStore = create<SettingsState>()(
       ) => set({ focusListeningTranscriptRevealOnDemand }),
       setActiveWordbookWords: (activeWordbookWords) =>
         set({ activeWordbookWords }),
+      setActiveWordbookPhrases: (activeWordbookPhrases) =>
+        set({ activeWordbookPhrases }),
       setPodcastSubtitleOffsetSeconds: (podcastSubtitleOffsetSeconds) =>
         set({ podcastSubtitleOffsetSeconds }),
       setAudiobookSubtitleOffsetSeconds: (audiobookSubtitleOffsetSeconds) =>
@@ -77,6 +80,12 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: "lumoralingo-settings",
       storage: createJSONStorage(() => zustandStorage),
+      merge: (persisted, current) => ({
+        ...current,
+        ...(persisted as Partial<SettingsState>),
+        activeWordbookWords: [],
+        activeWordbookPhrases: [],
+      }),
     },
   ),
 );

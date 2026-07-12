@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import List
 
 from pydantic import BaseModel, Field
 
@@ -9,36 +8,34 @@ class WordbookSummary(BaseModel):
     name: str
     is_active: bool
     word_count: int = 0
+    phrase_count: int = 0
+    entry_count: int = 0
     created_at: datetime
     updated_at: datetime
 
 
 class WordbookListResponse(BaseModel):
-    items: List[WordbookSummary] = Field(default_factory=list)
-
-
-class WordbookCreateRequest(BaseModel):
-    name: str = Field(min_length=1, max_length=80)
-
-
-class WordbookCreateResponse(BaseModel):
-    item: WordbookSummary
+    items: list[WordbookSummary] = Field(default_factory=list)
 
 
 class WordbookSetActiveRequest(BaseModel):
-    book_ids: List[int] = Field(default_factory=list)
+    is_active: bool
 
 
 class WordbookSetActiveResponse(BaseModel):
-    active_book_ids: List[int] = Field(default_factory=list)
+    item: WordbookSummary
 
 
 class WordbookImportResponse(BaseModel):
-    book_id: int
+    item: WordbookSummary
+    created: bool
     imported_count: int
+    duplicate_count: int
+    skipped_count: int
     total_count: int
 
 
-class WordbookActiveWordsResponse(BaseModel):
-    words: List[str] = Field(default_factory=list)
+class WordbookActiveEntriesResponse(BaseModel):
+    words: list[str] = Field(default_factory=list)
+    phrases: list[str] = Field(default_factory=list)
     total: int = 0

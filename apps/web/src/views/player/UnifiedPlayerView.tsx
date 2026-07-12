@@ -2018,6 +2018,7 @@ export default function UnifiedPlayerView() {
       highlightSet: activeWordbookHighlights,
       studyWordSet: mergedStudyHighlights.wordSet,
       studyPhraseSet: mergedStudyHighlights.phraseSet,
+      wordbookPhraseSet: new Set(settings.activeWordbookPhrases || []),
       knownWords: sessionKnownWords,
       showHighlights: true,
       getCollocations: getFilteredCollocations,
@@ -2048,6 +2049,7 @@ export default function UnifiedPlayerView() {
   }, [
     bundle,
     activeWordbookHighlights,
+    settings.activeWordbookPhrases,
     mergedStudyHighlights,
     sessionKnownWords,
     getFilteredCollocations,

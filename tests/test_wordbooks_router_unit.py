@@ -1,109 +1,89 @@
 import io
+from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
+from fastapi import HTTPException, Response
 from starlette.datastructures import UploadFile
 
 from app.api.routers.learning import wordbooks as router
-from app.models.learning.wordbook_schemas import (
-    WordbookCreateRequest,
-    WordbookSetActiveRequest,
-)
+from app.models.learning.wordbook_schemas import WordbookSetActiveRequest
+from app.services.learning.wordbook_settings_service import WordbookCounts
+
+
+class _Db:
+    async def rollback(self):
+        return None
+
+
+@pytest.fixture(autouse=True)
+def _run_commands_inline(monkeypatch):
+    async def _run(db, command):
+        return await command(db)
+
+    monkeypatch.setattr(router, "run_wordbook_command", _run)
+
+
+def _book(**overrides):
+    values = {
+        "id": 1,
+        "name": "Core",
+        "is_active": True,
+        "created_at": "2026-01-01T00:00:00Z",
+        "updated_at": "2026-01-01T00:00:00Z",
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
 
 
 @pytest.mark.asyncio
-async def test_wordbooks_router_list_and_active_words(monkeypatch):
-    class _Book:
-        id = 1
-        name = "Core"
-        is_active = True
-        created_at = "2026-01-01T00:00:00Z"
-        updated_at = "2026-01-01T00:00:00Z"
-
+async def test_wordbooks_router_lists_typed_counts(monkeypatch):
     async def _list(_db, _user_id):
-        return [(_Book(), 12)]
+        return [(_book(), WordbookCounts(12, 3))]
 
-    async def _active(_db, _user_id):
-        return ["apple", "banana"]
-
-    monkeypatch.setattr(
-        router.wordbook_settings_service, "list_wordbooks_with_counts", _list
-    )
-    monkeypatch.setattr(router.wordbook_settings_service, "get_active_words", _active)
-
-    listed = await router.list_wordbooks(db=object(), user_id="u1")
-    assert listed.items[0].name == "Core"
+    monkeypatch.setattr(router.wordbook_settings_service, "list_wordbooks_with_counts", _list)
+    listed = await router.list_wordbooks(db=_Db(), user_id="u1")
     assert listed.items[0].word_count == 12
+    assert listed.items[0].phrase_count == 3
+    assert listed.items[0].entry_count == 15
 
-    active = await router.get_active_wordbook_words(db=object(), user_id="u1")
+
+@pytest.mark.asyncio
+async def test_active_entries_sets_etag_and_handles_304(monkeypatch):
+    async def _active(_db, _user_id):
+        return ["apple"], ["take care of"]
+
+    monkeypatch.setattr(router.wordbook_settings_service, "get_active_entries", _active)
+    response = Response()
+    active = await router.get_active_wordbook_entries(
+        response=response, if_none_match=None, db=_Db(), user_id="u1"
+    )
     assert active.total == 2
-    assert active.words == ["apple", "banana"]
+    etag = response.headers["etag"]
+    not_modified = await router.get_active_wordbook_entries(
+        response=Response(), if_none_match=etag, db=_Db(), user_id="u1"
+    )
+    assert not_modified.status_code == 304
 
 
 @pytest.mark.asyncio
-async def test_wordbooks_router_create_and_set_active(monkeypatch):
-    class _Book:
-        id = 3
-        name = "My Book"
-        is_active = True
-        created_at = "2026-01-01T00:00:00Z"
-        updated_at = "2026-01-01T00:00:00Z"
-
-    async def _create(_db, _user_id, _name):
-        return _Book()
-
-    async def _list(_db, _user_id):
-        return [(_Book(), 0)]
-
-    async def _set_active(_db, _user_id, _book_ids):
-        return [3]
-
-    monkeypatch.setattr(router.wordbook_settings_service, "create_wordbook", _create)
-    monkeypatch.setattr(
-        router.wordbook_settings_service, "list_wordbooks_with_counts", _list
-    )
-    monkeypatch.setattr(
-        router.wordbook_settings_service, "set_active_wordbooks", _set_active
-    )
-
-    created = await router.create_wordbook(
-        WordbookCreateRequest(name="My Book"),
-        db=object(),
-        user_id="u1",
-    )
-    assert created.item.id == 3
-
-    active = await router.set_active_wordbooks(
-        WordbookSetActiveRequest(book_ids=[3]),
-        db=object(),
-        user_id="u1",
-    )
-    assert active.active_book_ids == [3]
-
-
-@pytest.mark.asyncio
-async def test_wordbooks_router_import_and_delete_errors(monkeypatch):
-    async def _import(*_args, **_kwargs):
-        raise ValueError("Unsupported file type")
-
-    async def _delete(*_args, **_kwargs):
-        raise LookupError("Wordbook not found")
-
-    monkeypatch.setattr(
-        router.wordbook_settings_service, "import_words_into_book", _import
-    )
-    monkeypatch.setattr(router.wordbook_settings_service, "delete_wordbook", _delete)
-
+async def test_import_rejects_unsupported_file_with_422():
     upload = UploadFile(filename="words.json", file=io.BytesIO(b"{}"))
-    with pytest.raises(HTTPException) as import_exc:
-        await router.import_wordbook_file(
-            1,
-            file=upload,
-            db=object(),
-            user_id="u1",
-        )
-    assert import_exc.value.status_code == 400
+    with pytest.raises(HTTPException) as error:
+        await router.import_wordbook_file(file=upload, db=_Db(), user_id="u1")
+    assert error.value.status_code == 422
 
-    with pytest.raises(HTTPException) as delete_exc:
-        await router.delete_wordbook(1, db=object(), user_id="u1")
-    assert delete_exc.value.status_code == 404
+
+@pytest.mark.asyncio
+async def test_single_wordbook_activation(monkeypatch):
+    async def _set(_db, _user_id, _book_id, is_active):
+        return _book(is_active=is_active), WordbookCounts(2, 1)
+
+    monkeypatch.setattr(router.wordbook_settings_service, "set_wordbook_active", _set)
+    result = await router.set_wordbook_active(
+        1,
+        WordbookSetActiveRequest(is_active=False),
+        db=_Db(),
+        user_id="u1",
+    )
+    assert result.item.is_active is False
+    assert result.item.entry_count == 3

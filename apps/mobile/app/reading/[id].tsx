@@ -390,6 +390,13 @@ function ReadingScreen() {
   const activeWordbookWords = useSettingsStore(
     (state) => state.activeWordbookWords,
   );
+  const activeWordbookPhrases = useSettingsStore(
+    (state) => state.activeWordbookPhrases,
+  );
+  const activeWordbookPhraseSet = useMemo(
+    () => new Set(activeWordbookPhrases),
+    [activeWordbookPhrases],
+  );
   const { collocationStore, loadCollocations, prefetchCollocations } =
     useCollocationLoader({
       enabled: !!article,
@@ -2317,6 +2324,7 @@ function ReadingScreen() {
             highlightSet={visibleHighlightSet}
             studyWordSet={renderArticle?.studyWordSet}
             studyPhraseSet={renderArticle?.studyPhraseSet}
+            wordbookPhraseSet={activeWordbookPhraseSet}
             knownWords={masteredLookupTexts}
             unclearSentenceMap={renderArticle?.unclearSentenceMap}
             onWordPress={handleWordClick}
@@ -2348,6 +2356,7 @@ function ReadingScreen() {
             highlightSet={visibleHighlightSet}
             studyWordSet={renderArticle?.studyWordSet}
             studyPhraseSet={renderArticle?.studyPhraseSet}
+            wordbookPhraseSet={activeWordbookPhraseSet}
             knownWords={masteredLookupTexts}
             unclearSentenceMap={renderArticle?.unclearSentenceMap}
             onWordPress={handleWordClick}

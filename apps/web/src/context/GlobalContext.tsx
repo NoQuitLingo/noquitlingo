@@ -5,6 +5,7 @@ import {
   useState,
   useMemo,
   useEffect,
+  useLayoutEffect,
   useRef,
 } from "react";
 import type { ReactNode } from "react";
@@ -19,7 +20,7 @@ import {
   saveDesktopSettingsSnapshot,
   type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
-import { getActiveWordbookWords } from "../api/userSettings";
+import { getActiveWordbookEntries } from "../api/userSettings";
 import { initializeAuthBaseUrlFromSettings } from "../api/auth";
 import { getActiveAccountProfile } from "../auth/accountProfiles";
 
@@ -28,6 +29,7 @@ export interface GlobalSettings {
   autoAddLookupToReview: boolean;
   markerModePrefetchExplanation: boolean;
   activeWordbookWords: string[];
+  activeWordbookPhrases: string[];
   podcastSpeed: number;
   podcastProxyPlaybackEnabled: boolean;
   podcastKeymapMode: "standard" | "vim";
@@ -67,6 +69,7 @@ export const DEFAULT_SETTINGS = {
   autoAddLookupToReview: true,
   markerModePrefetchExplanation: true,
   activeWordbookWords: [] as string[],
+  activeWordbookPhrases: [] as string[],
   podcastSpeed: 1.0,
   podcastProxyPlaybackEnabled: false,
   podcastKeymapMode: "vim" as const,
@@ -85,6 +88,34 @@ export const DEFAULT_SETTINGS = {
   enabledDictionarySourceIds: [] as string[],
   learningLanguage: "en",
   desktopContentDownloadDir: "",
+};
+
+interface CachedWordbookSnapshot {
+  etag: string | null;
+  words: string[];
+  phrases: string[];
+}
+
+const activeWordbookCacheKey = (
+  account = getActiveAccountProfile(),
+): string | null => {
+  if (!account) return null;
+  return `shared-wordbooks-active-v2:${encodeURIComponent(account.backendBaseUrl)}:${encodeURIComponent(account.id)}`;
+};
+
+const readCachedWordbookSnapshot = (
+  key = activeWordbookCacheKey(),
+): CachedWordbookSnapshot | null => {
+  if (!key) return null;
+  try {
+    const value = JSON.parse(localStorage.getItem(key) || "null");
+    if (!value || !Array.isArray(value.words) || !Array.isArray(value.phrases)) {
+      return null;
+    }
+    return { etag: typeof value.etag === "string" ? value.etag : null, words: value.words, phrases: value.phrases };
+  } catch {
+    return null;
+  }
 };
 
 const syncedPreferenceKeySet = new Set<string>(SYNCED_PREFERENCE_KEYS);
@@ -112,6 +143,8 @@ const webSyncedPreferencesStorage = {
 export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   const desktopRuntime = isDesktopRuntime();
   const activeAccount = getActiveAccountProfile();
+  const wordbookCacheKey = activeWordbookCacheKey(activeAccount);
+  const wordbookSelectionGenerationRef = useRef(0);
   const syncedPreferences = useSyncedPreferences({
     account: activeAccount
       ? {
@@ -132,25 +165,14 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       const parsed = saved
         ? (JSON.parse(saved) as Partial<GlobalSettings>)
         : null;
+      const cachedWordbookSnapshot = readCachedWordbookSnapshot();
+      localStorage.removeItem("shared-wordbooks-active-v1");
       const normalized = parsed
           ? {
               ...parsed,
               learningLanguage: DEFAULT_SETTINGS.learningLanguage,
-              activeWordbookWords: Array.isArray(parsed.activeWordbookWords)
-              ? parsed.activeWordbookWords
-              : Array.isArray(
-                    (
-                      parsed as unknown as {
-                        readingCustomWordbookWords?: string[];
-                      }
-                    ).readingCustomWordbookWords,
-                  )
-                ? (
-                    parsed as unknown as {
-                      readingCustomWordbookWords?: string[];
-                    }
-                  ).readingCustomWordbookWords || []
-                : [],
+              activeWordbookWords: cachedWordbookSnapshot?.words || [],
+              activeWordbookPhrases: cachedWordbookSnapshot?.phrases || [],
             enabledDictionarySourceIds: Array.isArray(
               parsed.enabledDictionarySourceIds,
             )
@@ -169,10 +191,31 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
   useEffect(() => {
     try {
       localStorage.setItem("user_settings", JSON.stringify(settings));
+      if (wordbookCacheKey) {
+        const cached = readCachedWordbookSnapshot(wordbookCacheKey);
+        localStorage.setItem(
+          wordbookCacheKey,
+          JSON.stringify({
+            etag: cached?.etag || null,
+            words: settings.activeWordbookWords,
+            phrases: settings.activeWordbookPhrases,
+          }),
+        );
+      }
     } catch (e) {
       console.warn("Failed to save settings:", e);
     }
-  }, [settings]);
+  }, [settings, wordbookCacheKey]);
+
+  useLayoutEffect(() => {
+    wordbookSelectionGenerationRef.current += 1;
+    const cached = readCachedWordbookSnapshot(wordbookCacheKey);
+    setSettings((prev) => ({
+      ...prev,
+      activeWordbookWords: cached?.words || [],
+      activeWordbookPhrases: cached?.phrases || [],
+    }));
+  }, [wordbookCacheKey]);
 
   useEffect(() => {
     if (!desktopRuntime) {
@@ -244,6 +287,8 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
 
   useEffect(() => {
     let cancelled = false;
+    const selectedGeneration = wordbookSelectionGenerationRef.current;
+    const selectedCacheKey = wordbookCacheKey;
 
     const sameWords = (a: string[], b: string[]) => {
       if (a.length !== b.length) {
@@ -257,33 +302,52 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
       return true;
     };
 
-    (async () => {
+    const refresh = async () => {
       try {
-        const data = await getActiveWordbookWords();
-        const nextWords = Array.isArray(data?.words) ? data.words : [];
-        if (cancelled) {
+        if (!selectedCacheKey) return;
+        const cached = readCachedWordbookSnapshot(selectedCacheKey);
+        const data = await getActiveWordbookEntries(cached?.etag);
+        if (data.notModified || !data.snapshot) return;
+        const nextWords = Array.isArray(data.snapshot.words) ? data.snapshot.words : [];
+        const nextPhrases = Array.isArray(data.snapshot.phrases) ? data.snapshot.phrases : [];
+        localStorage.setItem(selectedCacheKey, JSON.stringify({ etag: data.etag, words: nextWords, phrases: nextPhrases }));
+        if (
+          cancelled ||
+          selectedGeneration !== wordbookSelectionGenerationRef.current
+        ) {
           return;
         }
 
         setSettings((prev) => {
           const prevWords = prev.activeWordbookWords || [];
-          if (sameWords(prevWords, nextWords)) {
+          const prevPhrases = prev.activeWordbookPhrases || [];
+          if (
+            sameWords(prevWords, nextWords) &&
+            sameWords(prevPhrases, nextPhrases)
+          ) {
             return prev;
           }
           return {
             ...prev,
             activeWordbookWords: nextWords,
+            activeWordbookPhrases: nextPhrases,
           };
         });
       } catch {
         // Not authenticated or transient network failure; keep local settings.
       }
-    })();
+    };
+    void refresh();
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", handleVisibility);
 
     return () => {
       cancelled = true;
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, []);
+  }, [wordbookCacheKey]);
 
   useEffect(() => {
     if (!desktopRuntime) {

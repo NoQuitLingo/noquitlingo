@@ -229,6 +229,7 @@ interface ReadingArticleData {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+  wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
 }
@@ -371,6 +372,10 @@ const ReadingMode = () => {
   const customWordbookSet = useMemo(
     () => toCustomWordbookSet(settings.activeWordbookWords),
     [settings.activeWordbookWords],
+  );
+  const customWordbookPhraseSet = useMemo(
+    () => new Set(settings.activeWordbookPhrases || []),
+    [settings.activeWordbookPhrases],
   );
 
   const collectArticleSentences = useCallback(
@@ -978,6 +983,7 @@ const ReadingMode = () => {
 
         // Vocabulary highlights from custom imported wordbook (Settings)
         data.highlightSet = buildCustomHighlightSetForArticle(data);
+        data.wordbookPhraseSet = customWordbookPhraseSet;
         if (isContentReviewMode) {
           data.metadata = {
             ...(data.metadata || {}),
@@ -1247,6 +1253,7 @@ const ReadingMode = () => {
       buildCustomHighlightSetForArticle,
       cancelDeferredLookupLogHydration,
       collectArticleSentences,
+      customWordbookPhraseSet,
       fetchLookupLogsPageForSource,
       fetchRemainingLookupLogsForSource,
       isDesktopLocalOnly,
@@ -1292,15 +1299,16 @@ const ReadingMode = () => {
         prevHighlightSet.size === nextHighlightSet.size &&
         Array.from(nextHighlightSet).every((word) => prevHighlightSet.has(word))
       ) {
-        return prev;
+        if (prev.wordbookPhraseSet === customWordbookPhraseSet) return prev;
       }
 
       return {
         ...prev,
         highlightSet: nextHighlightSet,
+        wordbookPhraseSet: customWordbookPhraseSet,
       };
     });
-  }, [buildCustomHighlightSetForArticle]);
+  }, [buildCustomHighlightSetForArticle, customWordbookPhraseSet]);
 
   useEffect(() => {
     isUnmountedRef.current = false;

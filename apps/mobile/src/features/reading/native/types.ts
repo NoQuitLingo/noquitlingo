@@ -220,6 +220,7 @@ export type NativeSentenceTokenVariant =
   | "word"
   | "study-word"
   | "study-phrase"
+  | "wordbook-phrase"
   | "vocab"
   | "collocation";
 

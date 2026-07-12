@@ -1,34 +1,61 @@
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Response, UploadFile
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps.auth import get_current_user_id
+from app.config import settings
 from app.core.db import get_db
 from app.models.learning.wordbook_schemas import (
-    WordbookActiveWordsResponse,
-    WordbookCreateRequest,
-    WordbookCreateResponse,
+    WordbookActiveEntriesResponse,
     WordbookImportResponse,
     WordbookListResponse,
     WordbookSetActiveRequest,
     WordbookSetActiveResponse,
     WordbookSummary,
 )
-from app.services.learning.wordbook_settings_service import wordbook_settings_service
-from app.services.desktop_local_mutation_service import (
-    record_desktop_local_mutation_if_enabled,
+from app.services.learning.wordbook_parser import WordbookParseError, parse_wordbook_upload
+from app.services.learning.wordbook_settings_service import (
+    WordbookCounts,
+    WordbookDatabaseBusyError,
+    WordbookQuotaError,
+    active_entries_etag,
+    run_wordbook_command,
+    wordbook_settings_service,
 )
 
+
 router = APIRouter(prefix="/api/settings/wordbooks", tags=["wordbooks"])
+_CHUNK_BYTES = 1024 * 1024
 
 
-def _to_summary(book, word_count: int) -> WordbookSummary:
+def _to_summary(book, counts: WordbookCounts) -> WordbookSummary:
     return WordbookSummary(
         id=book.id,
         name=book.name,
         is_active=book.is_active,
-        word_count=word_count,
+        word_count=counts.words,
+        phrase_count=counts.phrases,
+        entry_count=counts.total,
         created_at=book.created_at,
         updated_at=book.updated_at,
+    )
+
+
+async def _read_bounded(file: UploadFile) -> bytes:
+    content = bytearray()
+    while len(content) <= settings.WORD_BOOK_MAX_UPLOAD_BYTES:
+        chunk = await file.read(
+            min(_CHUNK_BYTES, settings.WORD_BOOK_MAX_UPLOAD_BYTES + 1 - len(content))
+        )
+        if not chunk:
+            return bytes(content)
+        content.extend(chunk)
+    raise HTTPException(
+        status_code=413,
+        detail={"code": "wordbook_upload_too_large", "message": "The file is too large"},
     )
 
 
@@ -38,115 +65,88 @@ async def list_wordbooks(
     user_id: str = Depends(get_current_user_id),
 ):
     rows = await wordbook_settings_service.list_wordbooks_with_counts(db, user_id)
-    return WordbookListResponse(
-        items=[_to_summary(book, count) for book, count in rows]
-    )
+    return WordbookListResponse(items=[_to_summary(book, counts) for book, counts in rows])
 
 
-@router.post("", response_model=WordbookCreateResponse)
-async def create_wordbook(
-    payload: WordbookCreateRequest,
-    db: AsyncSession = Depends(get_db),
-    user_id: str = Depends(get_current_user_id),
-):
-    try:
-        book = await wordbook_settings_service.create_wordbook(
-            db, user_id, payload.name
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    rows = await wordbook_settings_service.list_wordbooks_with_counts(db, user_id)
-    matched = next((row for row in rows if row[0].id == book.id), None)
-    if matched is None:
-        summary = _to_summary(book, 0)
-    else:
-        summary = _to_summary(matched[0], matched[1])
-    response = WordbookCreateResponse(item=summary)
-    await record_desktop_local_mutation_if_enabled(
-        db,
-        user_id=user_id,
-        mutation_class="versioned_user_authored_record",
-        domain="learning",
-        entity_type="wordbook",
-        entity_id=str(summary.id),
-        operation="create",
-        payload=response.model_dump(mode="json"),
-    )
-    return response
-
-
-@router.post("/{book_id}/import", response_model=WordbookImportResponse)
+@router.post("/import", response_model=WordbookImportResponse)
 async def import_wordbook_file(
-    book_id: int,
     file: UploadFile = File(...),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
-    content = await file.read()
+    filename = file.filename or ""
+    content = await _read_bounded(file)
     try:
-        (
-            imported_count,
-            total_count,
-        ) = await wordbook_settings_service.import_words_into_book(
-            db,
-            user_id,
-            book_id,
-            file.filename or "",
+        parsed = await run_in_threadpool(
+            parse_wordbook_upload,
+            filename,
             content,
+            max_entry_length=settings.WORD_BOOK_MAX_ENTRY_LENGTH,
         )
-    except LookupError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    response = WordbookImportResponse(
-        book_id=book_id,
-        imported_count=imported_count,
-        total_count=total_count,
+        result = await run_wordbook_command(
+            db,
+            lambda command_db: wordbook_settings_service.import_upload(
+                command_db, user_id, Path(filename).stem.strip(), parsed
+            ),
+        )
+    except WordbookQuotaError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=422, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
+    except (WordbookParseError, ValueError) as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "invalid_wordbook_file", "message": str(exc)},
+        ) from exc
+    except IntegrityError as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "wordbook_write_conflict", "message": "Wordbook write conflict"},
+        ) from exc
+    except WordbookDatabaseBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "wordbook_database_busy",
+                "message": "Wordbook storage is busy. Please retry.",
+            },
+        ) from exc
+    return WordbookImportResponse(
+        item=_to_summary(result.book, result.counts),
+        created=result.created,
+        imported_count=result.imported_count,
+        duplicate_count=result.duplicate_count,
+        skipped_count=result.skipped_count,
+        total_count=result.counts.total,
     )
-    await record_desktop_local_mutation_if_enabled(
-        db,
-        user_id=user_id,
-        mutation_class="versioned_user_authored_record",
-        domain="learning",
-        entity_type="wordbook",
-        entity_id=str(book_id),
-        operation="import_words",
-        payload={
-            **response.model_dump(mode="json"),
-            "filename": file.filename or "",
-        },
-    )
-    return response
 
 
-@router.patch("/active", response_model=WordbookSetActiveResponse)
-async def set_active_wordbooks(
+@router.patch("/{book_id}/active", response_model=WordbookSetActiveResponse)
+async def set_wordbook_active(
+    book_id: int,
     payload: WordbookSetActiveRequest,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
     try:
-        active_ids = await wordbook_settings_service.set_active_wordbooks(
+        book, counts = await run_wordbook_command(
             db,
-            user_id,
-            payload.book_ids,
+            lambda command_db: wordbook_settings_service.set_wordbook_active(
+                command_db, user_id, book_id, payload.is_active
+            ),
         )
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-    response = WordbookSetActiveResponse(active_book_ids=active_ids)
-    await record_desktop_local_mutation_if_enabled(
-        db,
-        user_id=user_id,
-        mutation_class="versioned_user_authored_record",
-        domain="learning",
-        entity_type="wordbook_active_selection",
-        operation="set_active",
-        payload=response.model_dump(mode="json"),
-    )
-    return response
+    except LookupError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except WordbookDatabaseBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "wordbook_database_busy", "message": "Wordbook storage is busy. Please retry."},
+        ) from exc
+    return WordbookSetActiveResponse(item=_to_summary(book, counts))
 
 
 @router.delete("/{book_id}")
@@ -156,27 +156,41 @@ async def delete_wordbook(
     user_id: str = Depends(get_current_user_id),
 ):
     try:
-        await wordbook_settings_service.delete_wordbook(db, user_id, book_id)
+        await run_wordbook_command(
+            db,
+            lambda command_db: wordbook_settings_service.delete_wordbook(
+                command_db, user_id, book_id
+            ),
+        )
     except LookupError as exc:
+        await db.rollback()
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    response = {"status": "ok", "book_id": book_id}
-    await record_desktop_local_mutation_if_enabled(
-        db,
-        user_id=user_id,
-        mutation_class="versioned_user_authored_record",
-        domain="learning",
-        entity_type="wordbook",
-        entity_id=str(book_id),
-        operation="delete",
-        payload=response,
-    )
-    return response
+    except WordbookDatabaseBusyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "wordbook_database_busy", "message": "Wordbook storage is busy. Please retry."},
+        ) from exc
+    return {"status": "ok", "book_id": book_id}
 
 
-@router.get("/active-words", response_model=WordbookActiveWordsResponse)
-async def get_active_wordbook_words(
+@router.get("/active-entries", response_model=WordbookActiveEntriesResponse)
+async def get_active_wordbook_entries(
+    response: Response,
+    if_none_match: str | None = Header(default=None),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
-    words = await wordbook_settings_service.get_active_words(db, user_id)
-    return WordbookActiveWordsResponse(words=words, total=len(words))
+    words, phrases = await wordbook_settings_service.get_active_entries(db, user_id)
+    etag = active_entries_etag(words, phrases)
+    headers = {
+        "Cache-Control": "private, no-cache",
+        "Vary": "Authorization, Accept-Encoding",
+        "ETag": etag,
+    }
+    if if_none_match == etag:
+        return Response(status_code=304, headers=headers)
+    for name, value in headers.items():
+        response.headers[name] = value
+    return WordbookActiveEntriesResponse(
+        words=words, phrases=phrases, total=len(words) + len(phrases)
+    )

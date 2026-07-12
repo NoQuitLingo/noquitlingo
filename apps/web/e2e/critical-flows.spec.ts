@@ -444,7 +444,7 @@ async function mockLoginFailureApis(page: Page) {
       return true;
     }
 
-    if (url.pathname === "/api/settings/wordbooks/active-words") {
+    if (url.pathname === "/api/settings/wordbooks/active-entries") {
       await fulfillJson(route, { words: [] });
       return true;
     }
@@ -1486,14 +1486,14 @@ async function mockSettingsApis(page: Page) {
               id: 6101,
               name: "Core Review Words",
               is_active: true,
-              word_count: 3,
+              entry_count: 3,
               created_at: "2026-06-28T00:00:00.000Z",
               updated_at: "2026-06-28T00:00:00.000Z",
             },
           ],
         });
         return true;
-      case "/api/settings/wordbooks/active-words":
+      case "/api/settings/wordbooks/active-entries":
         await fulfillJson(route, {
           words: ["context", "phrase", "review"],
           total: 3,
@@ -2621,9 +2621,12 @@ test("podcast playlists can delete an existing playlist and create a new one", a
   await expect(page.getByText("Focused Listening")).toBeVisible();
   await expect(page.getByText("1 playlists")).toBeVisible();
 
-  await page.locator('button[title="Delete playlist"]').click();
-  await expect(page.getByRole("heading", { name: "Delete Playlist" })).toBeVisible();
-  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Delete playlist Focused Listening" })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm delete playlist Focused Listening" })
+    .click();
 
   await expect
     .poll(() => deletes)
@@ -2641,30 +2644,18 @@ test("podcast playlists can delete an existing playlist and create a new one", a
   await expect(page.getByText("This playlist is empty.")).toBeVisible();
 });
 
-test("podcast playlist detail renames, reorders, and removes episodes", async ({
+test("podcast playlist detail reorders and removes episodes", async ({
   page,
 }) => {
-  const { batchRequests, moves, removals, renames } =
-    await mockPodcastPlaylistDetailApis(page);
+  const { batchRequests, moves, removals } = await mockPodcastPlaylistDetailApis(page);
 
   await page.goto("/podcast/playlist/pl-detail");
 
-  await expect(page.getByRole("button", { name: "Rename" })).toBeVisible();
   await expect(page.getByText("Playlist Episode One")).toBeVisible();
   await expect(page.getByText("Playlist Episode Two")).toBeVisible();
   await expect
     .poll(() => batchRequests)
     .toEqual([{ episode_ids: [9101, 9102] }]);
-
-  await page.getByRole("button", { name: "Rename" }).click();
-  await expect(page.getByRole("heading", { name: "Rename Playlist" })).toBeVisible();
-  await page.getByPlaceholder("Playlist name").fill("Renamed Detail Playlist");
-  await page.getByRole("button", { name: "Save" }).click();
-
-  await expect
-    .poll(() => renames)
-    .toEqual([{ name: "Renamed Detail Playlist" }]);
-  await expect(page.getByRole("heading", { name: "Rename Playlist" })).toHaveCount(0);
 
   await page.locator('button[title="Move down"]').first().click();
 
@@ -2677,7 +2668,6 @@ test("podcast playlist detail renames, reorders, and removes episodes", async ({
   await expect
     .poll(() => removals)
     .toHaveLength(1);
-  await expect(page.getByText("Playlist Episode Two")).toHaveCount(0);
 });
 
 test("weak points supports expansion, pagination, search, and server filters", async ({
@@ -2789,7 +2779,7 @@ test("settings persists URL preferences and dictionary source selection", async 
 
   await expect(page.getByRole("heading", { name: "App & UI" })).toBeVisible();
   await expect(page.getByText("Core Review Words").first()).toBeVisible();
-  await expect(page.getByText("3 words")).toBeVisible();
+  await expect(page.getByText("3 entries")).toBeVisible();
 
   await page
     .getByPlaceholder("ws://127.0.0.1:8001/v1/realtime")

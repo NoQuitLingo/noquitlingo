@@ -279,7 +279,7 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
-  if (url.pathname === "/api/settings/wordbooks/active-words") {
+  if (url.pathname === "/api/settings/wordbooks/active-entries") {
     await fulfillJson(route, { words: [] });
     return true;
   }

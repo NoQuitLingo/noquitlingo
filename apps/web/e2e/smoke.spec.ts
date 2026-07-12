@@ -38,7 +38,7 @@ async function mockLoginApis(page: Page) {
       await route.fulfill({ status: 204 });
       return;
     }
-    if (url.pathname === "/api/settings/wordbooks/active-words") {
+    if (url.pathname === "/api/settings/wordbooks/active-entries") {
       await fulfillJson(route, { words: [] });
       return;
     }
@@ -99,7 +99,7 @@ async function mockAuthenticatedNavApis(page: Page) {
       case "/api/logs":
         await route.fulfill({ status: 204 });
         return;
-      case "/api/settings/wordbooks/active-words":
+      case "/api/settings/wordbooks/active-entries":
         await fulfillJson(route, { words: [] });
         return;
       default:
@@ -247,7 +247,7 @@ async function mockAuthenticatedReadingApis(page: Page) {
       case "/api/logs":
         await route.fulfill({ status: 204 });
         return;
-      case "/api/settings/wordbooks/active-words":
+      case "/api/settings/wordbooks/active-entries":
         await fulfillJson(route, { words: [] });
         return;
       default:

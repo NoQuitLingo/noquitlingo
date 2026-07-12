@@ -36,11 +36,10 @@ const settingsMocks = vi.hoisted(() => ({
   },
   updateSetting: vi.fn(),
   getWordbooks: vi.fn(),
-  getActiveWordbookWords: vi.fn(),
-  createWordbook: vi.fn(),
+  getActiveWordbookEntries: vi.fn(),
   deleteWordbook: vi.fn(),
-  importWordsToWordbook: vi.fn(),
-  setActiveWordbooks: vi.fn(),
+  importWordbook: vi.fn(),
+  setWordbookActive: vi.fn(),
   getAuthBaseUrl: vi.fn(),
   getDesktopRuntimeInfo: vi.fn(),
   getDesktopSystemPath: vi.fn(),
@@ -117,12 +116,11 @@ vi.mock("../api/auth", () => ({
 }));
 
 vi.mock("../api/userSettings", () => ({
-  createWordbook: settingsMocks.createWordbook,
   deleteWordbook: settingsMocks.deleteWordbook,
-  getActiveWordbookWords: settingsMocks.getActiveWordbookWords,
+  getActiveWordbookEntries: settingsMocks.getActiveWordbookEntries,
   getWordbooks: settingsMocks.getWordbooks,
-  importWordsToWordbook: settingsMocks.importWordsToWordbook,
-  setActiveWordbooks: settingsMocks.setActiveWordbooks,
+  importWordbook: settingsMocks.importWordbook,
+  setWordbookActive: settingsMocks.setWordbookActive,
 }));
 
 vi.mock("../utils/desktopBridge", () => ({
@@ -279,11 +277,10 @@ describe("SettingsPage Storybook opener", () => {
     };
     settingsMocks.updateSetting.mockReset();
     settingsMocks.getWordbooks.mockReset();
-    settingsMocks.getActiveWordbookWords.mockReset();
-    settingsMocks.createWordbook.mockReset();
+    settingsMocks.getActiveWordbookEntries.mockReset();
     settingsMocks.deleteWordbook.mockReset();
-    settingsMocks.importWordsToWordbook.mockReset();
-    settingsMocks.setActiveWordbooks.mockReset();
+    settingsMocks.importWordbook.mockReset();
+    settingsMocks.setWordbookActive.mockReset();
     settingsMocks.getAuthBaseUrl.mockReset();
     settingsMocks.getDesktopRuntimeInfo.mockReset();
     settingsMocks.getDesktopSystemPath.mockReset();
@@ -305,7 +302,11 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.revalidateUserProfile.mockReset();
 
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
-    settingsMocks.getActiveWordbookWords.mockResolvedValue({ words: [] });
+    settingsMocks.getActiveWordbookEntries.mockResolvedValue({
+      notModified: false,
+      etag: null,
+      snapshot: { words: [], phrases: [], total: 0 },
+    });
     settingsMocks.getAuthBaseUrl.mockReturnValue("http://127.0.0.1:8000");
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue(null);
     settingsMocks.getDesktopSystemPath.mockResolvedValue("");
@@ -838,7 +839,7 @@ describe("SettingsPage Storybook opener", () => {
     await user.click(await screen.findByRole("checkbox", { name: /Core wordbook/i }));
 
     await waitFor(() => {
-      expect(settingsMocks.setActiveWordbooks).toHaveBeenCalledWith([]);
+      expect(settingsMocks.setWordbookActive).toHaveBeenCalledWith(1, false);
     });
     expect(screen.queryByText("Active wordbooks updated.")).not.toBeInTheDocument();
   });
@@ -852,7 +853,7 @@ describe("SettingsPage Storybook opener", () => {
         { id: 2, name: "Extra", word_count: 8, is_active: false },
       ],
     });
-    settingsMocks.setActiveWordbooks.mockImplementation(
+    settingsMocks.setWordbookActive.mockImplementation(
       () =>
         new Promise<void>((resolve) => {
           resolveActiveWordbooks = resolve;

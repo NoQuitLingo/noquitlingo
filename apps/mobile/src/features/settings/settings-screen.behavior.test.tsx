@@ -31,8 +31,8 @@ const settingsMocks = vi.hoisted(() => ({
   activateMobileAccountById: vi.fn(),
   removeMobileAccountById: vi.fn(),
   getWordbooks: vi.fn(),
-  getActiveWordbookWords: vi.fn(),
-  setActiveWordbooks: vi.fn(),
+  getActiveWordbookEntries: vi.fn(),
+  setWordbookActive: vi.fn(),
   listSources: vi.fn(),
   getMedia3PodcastPlaybackCacheInfo: vi.fn(),
   setTtsRate: vi.fn(),
@@ -535,14 +535,19 @@ vi.mock("@lumoralingo/api", () => ({
     listSources: settingsMocks.listSources,
   },
   userSettingsApi: {
-    createWordbook: vi.fn(),
     deleteWordbook: vi.fn(),
-    getActiveWordbookWords: settingsMocks.getActiveWordbookWords,
+    getActiveWordbookEntries: settingsMocks.getActiveWordbookEntries,
     getWordbooks: settingsMocks.getWordbooks,
-    importWordsToWordbook: vi.fn(),
-    setActiveWordbooks: settingsMocks.setActiveWordbooks,
+    importWordbook: vi.fn(),
+    setWordbookActive: settingsMocks.setWordbookActive,
   },
   MAX_AVATAR_FILE_BYTES: 5 * 1024 * 1024,
+}));
+
+vi.mock("../../lib/activeWordbookSnapshot", () => ({
+  detachActiveWordbookSnapshot: vi.fn(),
+  refreshActiveWordbookSnapshot: () =>
+    settingsMocks.getActiveWordbookEntries(),
 }));
 
 vi.mock("@lumoralingo/store", async () => {
@@ -572,6 +577,7 @@ vi.mock("@lumoralingo/store", async () => {
     setFocusListeningQuickMarkEnabled: vi.fn(),
     setFocusListeningTranscriptRevealOnDemand: vi.fn(),
     setActiveWordbookWords: vi.fn(),
+    setActiveWordbookPhrases: vi.fn(),
     setBackendOverrideEnabled: vi.fn(),
     setBackendBaseUrl: vi.fn(),
     setRealtimeCaptionProvider: vi.fn(),
@@ -683,7 +689,11 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.autoPronounce = false;
     storeMockState.settings.enabledDictionarySourceIds = [];
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
-    settingsMocks.getActiveWordbookWords.mockResolvedValue({ words: [] });
+    settingsMocks.getActiveWordbookEntries.mockResolvedValue({
+      notModified: false,
+      etag: null,
+      snapshot: { words: [], phrases: [], total: 0 },
+    });
     settingsMocks.listSources.mockResolvedValue({ items: [] });
     settingsMocks.getMedia3PodcastPlaybackCacheInfo.mockResolvedValue({
       available: false,
@@ -971,7 +981,7 @@ describe("SettingsScreen saved accounts", () => {
     const sources = deferred<{ items: unknown[] }>();
 
     settingsMocks.getWordbooks.mockReturnValue(wordbooks.promise);
-    settingsMocks.getActiveWordbookWords.mockReturnValue(activeWords.promise);
+    settingsMocks.getActiveWordbookEntries.mockReturnValue(activeWords.promise);
     settingsMocks.listSources.mockReturnValue(sources.promise);
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
@@ -1095,7 +1105,7 @@ describe("SettingsScreen saved accounts", () => {
     settingsMocks.getWordbooks
       .mockResolvedValueOnce({ items: [] })
       .mockReturnValueOnce(refreshedWordbooks.promise);
-    settingsMocks.getActiveWordbookWords
+    settingsMocks.getActiveWordbookEntries
       .mockResolvedValueOnce({ words: [] })
       .mockReturnValueOnce(refreshedActiveWords.promise);
 
@@ -1244,7 +1254,7 @@ describe("SettingsScreen saved accounts", () => {
         items: [{ id: 1, name: "Old Account Words", word_count: 3, is_active: true }],
       })
       .mockReturnValueOnce(refreshedWordbooks.promise);
-    settingsMocks.getActiveWordbookWords
+    settingsMocks.getActiveWordbookEntries
       .mockResolvedValueOnce({ words: [] })
       .mockReturnValueOnce(refreshedActiveWords.promise);
 
@@ -1309,7 +1319,7 @@ describe("SettingsScreen saved accounts", () => {
     await waitFor(() => {
       expect(settingsMocks.getWordbooks).toHaveBeenCalledTimes(2);
     });
-    expect(settingsMocks.getActiveWordbookWords).toHaveBeenCalledTimes(2);
+    expect(settingsMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(2);
   });
 
   it("updates TTS speed from the native picker options", async () => {
@@ -1524,10 +1534,10 @@ describe("SettingsScreen saved accounts", () => {
     settingsMocks.getWordbooks.mockResolvedValue({
       items: [{ id: 1, name: "Travel", word_count: 12, is_active: false }],
     });
-    settingsMocks.getActiveWordbookWords
+    settingsMocks.getActiveWordbookEntries
       .mockResolvedValueOnce({ words: [] })
       .mockReturnValueOnce(refreshedActiveWords.promise);
-    settingsMocks.setActiveWordbooks.mockReturnValue(activeWordbooks.promise);
+    settingsMocks.setWordbookActive.mockReturnValue(activeWordbooks.promise);
 
     renderWithProviders(<WordbooksSettingsScreen />);
 
@@ -1551,7 +1561,7 @@ describe("SettingsScreen saved accounts", () => {
       await flushMicrotasks();
     });
 
-    expect(settingsMocks.setActiveWordbooks).toHaveBeenCalledWith([1]);
+    expect(settingsMocks.setWordbookActive).toHaveBeenCalledWith(1, true);
     expect(expoUiMockState.checkboxProps.at(-1)?.value).toBe(true);
     expect(expoUiMockState.checkboxProps.at(-1)?.disabled).toBeFalsy();
     expect(screen.queryByText(/Import a txt\/csv word list/)).toBeNull();

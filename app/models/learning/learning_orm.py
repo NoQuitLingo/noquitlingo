@@ -429,13 +429,18 @@ class UserWordbook(Base):
 
     __tablename__ = "user_wordbooks"
     __table_args__ = (
-        UniqueConstraint("user_id", "name", name="uq_user_wordbooks_user_name"),
+        UniqueConstraint(
+            "user_id",
+            "comparison_name",
+            name="uq_user_wordbooks_user_comparison_name",
+        ),
         Index("idx_user_wordbooks_user_active", "user_id", "is_active"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, index=True)
     name: Mapped[str] = mapped_column(Text)
+    comparison_name: Mapped[str] = mapped_column(Text)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
     created_at: Mapped[datetime] = mapped_column(
@@ -447,28 +452,27 @@ class UserWordbook(Base):
 
 
 class UserWordbookEntry(Base):
-    """Normalized words that belong to a user wordbook."""
+    """A canonical word or phrase that belongs to a user wordbook."""
 
     __tablename__ = "user_wordbook_entries"
     __table_args__ = (
         UniqueConstraint(
-            "user_id",
             "book_id",
-            "word",
-            name="uq_user_wordbook_entries_user_book_word",
+            "comparison_value",
+            name="uq_user_wordbook_entries_book_comparison_value",
         ),
         Index("idx_user_wordbook_entries_book", "book_id"),
-        Index("idx_user_wordbook_entries_user_word", "user_id", "word"),
+        CheckConstraint("kind IN ('word', 'phrase')", name="ck_user_wordbook_entries_kind"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[str] = mapped_column(Text, index=True)
     book_id: Mapped[int] = mapped_column(
         Integer,
         ForeignKey("user_wordbooks.id", ondelete="CASCADE"),
-        index=True,
     )
-    word: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    display_text: Mapped[str] = mapped_column(Text)
+    comparison_value: Mapped[str] = mapped_column(Text)
 
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()

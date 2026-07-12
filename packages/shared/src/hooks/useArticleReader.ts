@@ -81,6 +81,9 @@ export function resolveReadingTrackerArticleId(
 
 export function normalizeArticleDetail(raw: Record<string, any>): ArticleDetail {
   const normalized = { ...raw } as ArticleDetail;
+  if (typeof raw.content !== "string" && typeof raw.full_text === "string") {
+    normalized.content = raw.full_text;
+  }
   const canonicalSourceId = String(raw.source_id || raw.id || "").trim();
   if (canonicalSourceId) {
     normalized.source_id = canonicalSourceId;

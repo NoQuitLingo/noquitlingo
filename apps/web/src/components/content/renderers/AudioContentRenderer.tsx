@@ -55,6 +55,7 @@ interface AudioSegmentBlockProps {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+  wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   showHighlights?: boolean;
   getCollocations?: (sentence: string) => Collocation[];
@@ -70,6 +71,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
   highlightSet,
   studyWordSet,
   studyPhraseSet,
+  wordbookPhraseSet,
   knownWords,
   showHighlights,
   getCollocations,
@@ -158,6 +160,7 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
               highlightSet={highlightSet}
               studyWordSet={studyWordSet}
               studyPhraseSet={studyPhraseSet}
+              wordbookPhraseSet={wordbookPhraseSet}
               knownWords={knownWords}
               showHighlights={showHighlights}
               collocations={collocations}
@@ -181,6 +184,7 @@ interface TranscriptViewportProps {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+  wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   showHighlights?: boolean;
   getCollocations?: (sentence: string) => Collocation[];
@@ -201,6 +205,7 @@ const TranscriptViewport = memo(function TranscriptViewport({
   highlightSet,
   studyWordSet,
   studyPhraseSet,
+  wordbookPhraseSet,
   knownWords,
   showHighlights,
   getCollocations,
@@ -246,6 +251,7 @@ const TranscriptViewport = memo(function TranscriptViewport({
               highlightSet={highlightSet}
               studyWordSet={studyWordSet}
               studyPhraseSet={studyPhraseSet}
+              wordbookPhraseSet={wordbookPhraseSet}
               knownWords={knownWords}
               showHighlights={showHighlights}
               getCollocations={
@@ -621,6 +627,7 @@ export function AudioPlayerUI({
   highlightSet,
   studyWordSet,
   studyPhraseSet,
+  wordbookPhraseSet,
   knownWords,
   showHighlights = true,
   getCollocations,
@@ -954,6 +961,7 @@ export function AudioPlayerUI({
             highlightSet={highlightSet}
             studyWordSet={studyWordSet}
             studyPhraseSet={studyPhraseSet}
+            wordbookPhraseSet={wordbookPhraseSet}
             knownWords={knownWords}
             showHighlights={showHighlights}
             getCollocations={getCollocations}

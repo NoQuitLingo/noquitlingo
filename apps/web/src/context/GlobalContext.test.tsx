@@ -5,6 +5,11 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const contextMocks = vi.hoisted(() => ({
+  activeAccount: {
+    id: "account-1",
+    email: "ada@example.com",
+    backendBaseUrl: "https://api.example.com",
+  } as { id: string; email: string; backendBaseUrl: string } | null,
   syncedActions: {
     updatePreference: vi.fn(),
     updatePreferences: vi.fn(),
@@ -16,7 +21,11 @@ const contextMocks = vi.hoisted(() => ({
     syncStatus: "synced",
     lastError: null,
   },
-  getActiveWordbookWords: vi.fn(async () => ({ words: [] })),
+  getActiveWordbookEntries: vi.fn(async () => ({
+    notModified: false,
+    etag: null as string | null,
+    snapshot: { words: [] as string[], phrases: [] as string[], total: 0 },
+  })),
   initializeAuthBaseUrlFromSettings: vi.fn(),
   isDesktopRuntime: vi.fn(() => false),
   loadDesktopSettingsSnapshot: vi.fn(),
@@ -39,15 +48,11 @@ vi.mock("../components/ui/Toast", () => ({
 }));
 
 vi.mock("../auth/accountProfiles", () => ({
-  getActiveAccountProfile: () => ({
-    id: "account-1",
-    email: "ada@example.com",
-    backendBaseUrl: "https://api.example.com",
-  }),
+  getActiveAccountProfile: () => contextMocks.activeAccount,
 }));
 
 vi.mock("../api/userSettings", () => ({
-  getActiveWordbookWords: contextMocks.getActiveWordbookWords,
+  getActiveWordbookEntries: contextMocks.getActiveWordbookEntries,
 }));
 
 vi.mock("../api/auth", () => ({
@@ -79,6 +84,16 @@ describe("GlobalContext synced preferences", () => {
     contextMocks.syncedData.hydrated = true;
     contextMocks.isDesktopRuntime.mockReturnValue(false);
     contextMocks.loadDesktopSettingsSnapshot.mockResolvedValue(null);
+    contextMocks.activeAccount = {
+      id: "account-1",
+      email: "ada@example.com",
+      backendBaseUrl: "https://api.example.com",
+    };
+    contextMocks.getActiveWordbookEntries.mockResolvedValue({
+      notModified: false,
+      etag: null,
+      snapshot: { words: [], phrases: [], total: 0 },
+    });
   });
 
   it("hydrates syncable preferences from the synced snapshot", async () => {
@@ -164,5 +179,42 @@ describe("GlobalContext synced preferences", () => {
     expect(saved?.enabledDictionarySourceIds).toBeUndefined();
     expect(saved?.podcastSpeed).toBeUndefined();
     expect(saved?.realtimeCaptionProvider).toBeUndefined();
+  });
+
+  it("does not publish an in-flight response after the account changes", async () => {
+    let resolveFirst!: (value: {
+      notModified: boolean;
+      etag: string | null;
+      snapshot: { words: string[]; phrases: string[]; total: number };
+    }) => void;
+    contextMocks.getActiveWordbookEntries.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveFirst = resolve; }),
+    );
+
+    const { result, rerender } = renderHook(() => useGlobalState(), { wrapper });
+    await waitFor(() => expect(contextMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(1));
+
+    contextMocks.activeAccount = {
+      id: "account-2",
+      email: "grace@example.com",
+      backendBaseUrl: "https://api.example.com",
+    };
+    rerender();
+    await waitFor(() => expect(contextMocks.getActiveWordbookEntries).toHaveBeenCalledTimes(2));
+
+    await act(async () => {
+      resolveFirst({
+        notModified: false,
+        etag: 'W/"old"',
+        snapshot: { words: ["old-account"], phrases: [], total: 1 },
+      });
+    });
+
+    expect(result.current.state.settings.activeWordbookWords).toEqual([]);
+    expect(
+      localStorage.getItem(
+        "shared-wordbooks-active-v2:https%3A%2F%2Fapi.example.com:account-2",
+      ),
+    ).not.toContain("old-account");
   });
 });

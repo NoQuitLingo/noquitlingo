@@ -54,6 +54,7 @@ function TextContentRendererComponent({
   highlightSet,
   studyWordSet,
   studyPhraseSet,
+  wordbookPhraseSet,
   knownWords,
   showHighlights = true,
   getCollocations,
@@ -247,6 +248,7 @@ function TextContentRendererComponent({
                         highlightSet={highlightSet}
                         studyWordSet={studyWordSet}
                         studyPhraseSet={studyPhraseSet}
+                        wordbookPhraseSet={wordbookPhraseSet}
                         knownWords={knownWords}
                         showHighlights={showHighlights}
                         collocations={collocations}
@@ -293,6 +295,7 @@ function TextContentRendererComponent({
                   highlightSet={highlightSet}
                   studyWordSet={studyWordSet}
                   studyPhraseSet={studyPhraseSet}
+                  wordbookPhraseSet={wordbookPhraseSet}
                   knownWords={knownWords}
                   showHighlights={showHighlights}
                   collocations={collocations}

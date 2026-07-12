@@ -6,6 +6,32 @@ const getLookupSpans = (
 ) => spans.filter((span) => span.lookupText);
 
 describe("buildNativeSentenceTokenSpans", () => {
+  it("keeps Wordbook phrase styling distinct from study phrases", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Please take care of it.",
+        wordbookPhraseSet: new Set(["take care of"]),
+      }),
+    );
+    expect(spans).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "take",
+          lookupText: "take care of",
+          variant: "wordbook-phrase",
+        }),
+      ]),
+    );
+    expect(spans).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          lookupText: "take care of",
+          variant: "study-phrase",
+        }),
+      ]),
+    );
+  });
+
   it("lets study phrases beat collocation styling", () => {
     const spans = getLookupSpans(
       buildNativeSentenceTokenSpans({

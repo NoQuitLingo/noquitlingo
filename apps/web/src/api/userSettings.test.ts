@@ -1,93 +1,40 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { authMock } = vi.hoisted(() => ({
-  authMock: {
-    apiDelete: vi.fn(),
-    apiGet: vi.fn(),
-    apiPatch: vi.fn(),
-    apiPost: vi.fn(),
-    authFetch: vi.fn(),
+const { api } = vi.hoisted(() => ({
+  api: {
+    getWordbooks: vi.fn(),
+    importWordbook: vi.fn(),
+    setWordbookActive: vi.fn(),
+    deleteWordbook: vi.fn(),
+    getActiveWordbookEntries: vi.fn(),
   },
 }));
 
-vi.mock("./auth", () => authMock);
+vi.mock("@lumoralingo/api", () => ({ userSettingsApi: api }));
 
 import {
-  createWordbook,
   deleteWordbook,
-  getActiveWordbookWords,
+  getActiveWordbookEntries,
   getWordbooks,
-  importWordsToWordbook,
-  parseWordbookFileText,
-  setActiveWordbooks,
+  importWordbook,
+  setWordbookActive,
 } from "./userSettings";
 
 describe("userSettings wordbook adapter", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    authMock.authFetch.mockResolvedValue(
-      new Response(
-        JSON.stringify({ book_id: 1, imported_count: 2, total_count: 2 }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      ),
-    );
-  });
+  beforeEach(() => vi.clearAllMocks());
 
-  it("parses wordbook text without splitting phrases", () => {
-    expect(parseWordbookFileText("Focus\nfocus, spaced phrase\tReview")).toEqual([
-      "focus",
-      "spaced phrase",
-      "review",
-    ]);
-  });
-
-  it("routes wordbook reads and mutations to the sidecar API", async () => {
-    authMock.apiGet
-      .mockResolvedValueOnce({ items: [] })
-      .mockResolvedValueOnce({ words: ["focus"], total: 1 });
-    authMock.apiPost.mockResolvedValueOnce({
-      item: {
-        id: 1,
-        name: "Core",
-        is_active: false,
-        word_count: 0,
-        created_at: "2026-07-02T00:00:00.000Z",
-        updated_at: "2026-07-02T00:00:00.000Z",
-      },
-    });
-    authMock.apiPatch.mockResolvedValueOnce({ active_book_ids: [1] });
-    authMock.apiDelete.mockResolvedValueOnce({ status: "ok", book_id: 1 });
-
+  it("delegates the coordinated Wordbook interface to the shared API package", async () => {
+    const file = new File(["Focus\nReview"], "core.txt", { type: "text/plain" });
     await getWordbooks();
-    await createWordbook("Core");
-    await importWordsToWordbook(
-      1,
-      new File(["Focus\nReview"], "core.txt", { type: "text/plain" }),
-    );
-    await setActiveWordbooks([1]);
-    await getActiveWordbookWords();
+    await importWordbook(file);
+    await setWordbookActive(1, true);
+    await getActiveWordbookEntries('W/"wordbooks-old"');
     await deleteWordbook(1);
 
-    expect(authMock.apiGet).toHaveBeenCalledWith("/api/settings/wordbooks");
-    expect(authMock.apiPost).toHaveBeenCalledWith("/api/settings/wordbooks", {
-      name: "Core",
-    });
-    expect(authMock.authFetch).toHaveBeenCalledWith(
-      "/api/settings/wordbooks/1/import",
-      expect.objectContaining({
-        method: "POST",
-        body: expect.any(FormData),
-      }),
-    );
-    expect(authMock.apiPatch).toHaveBeenCalledWith(
-      "/api/settings/wordbooks/active",
-      { book_ids: [1] },
-    );
-    expect(authMock.apiGet).toHaveBeenCalledWith(
-      "/api/settings/wordbooks/active-words",
-    );
-    expect(authMock.apiDelete).toHaveBeenCalledWith(
-      "/api/settings/wordbooks/1",
-    );
+    expect(api.getWordbooks).toHaveBeenCalledOnce();
+    expect(api.importWordbook).toHaveBeenCalledWith(file, "core.txt");
+    expect(api.setWordbookActive).toHaveBeenCalledWith(1, true);
+    expect(api.getActiveWordbookEntries).toHaveBeenCalledWith('W/"wordbooks-old"');
+    expect(api.deleteWordbook).toHaveBeenCalledWith(1);
   });
 });

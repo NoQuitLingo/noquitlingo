@@ -41,6 +41,7 @@ interface NativeSentenceProps {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+  wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   collocations?: Collocation[];
   onSentenceLayout?: (
@@ -294,6 +295,14 @@ export const getNativeSentenceTokenStyle = (
         ...baseInteractiveTokenStyle,
         ...studyPhraseHighlightStyle,
       };
+    case "wordbook-phrase":
+      return {
+        ...baseInteractiveTokenStyle,
+        backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.05),
+        borderBottomColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.7),
+        borderBottomWidth: 1.5,
+        borderStyle: "dotted",
+      };
     case "vocab":
       return {
         ...baseInteractiveTokenStyle,
@@ -354,6 +363,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   highlightSet,
   studyWordSet,
   studyPhraseSet,
+  wordbookPhraseSet,
   knownWords,
   collocations,
   resolveLookupText,
@@ -801,6 +811,7 @@ export const NativeSentence = React.memo(function NativeSentence({
             highlightSet,
             studyWordSet: effectiveStudyWordSet,
             studyPhraseSet: effectiveStudyPhraseSet,
+            wordbookPhraseSet,
             knownWords,
             collocations,
             preserveWordBoundaries: true,
@@ -814,6 +825,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       lightweight,
       showHighlights,
       text,
+      wordbookPhraseSet,
     ],
   );
 

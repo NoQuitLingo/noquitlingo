@@ -27,6 +27,17 @@ describe("normalizeArticleDetail", () => {
 
     expect(article.source_id).toBe("epub:stable-book@u2:3");
   });
+
+  it("maps backend full_text to content for whole-article matching", () => {
+    const article = normalizeArticleDetail({
+      id: "epub:stable-book@u2:3",
+      full_text: "Democracy is the epitome of capitalism.",
+      blocks: [],
+      metadata: { filename: "book.epub" },
+    });
+
+    expect(article.content).toBe("Democracy is the epitome of capitalism.");
+  });
 });
 
 describe("mergePendingReadingProgress", () => {

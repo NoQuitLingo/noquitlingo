@@ -1,76 +1,55 @@
-import { apiDelete, apiGet, apiPatch, apiPost, authFetch } from "../auth";
+import { apiDelete, apiGet, apiPatch, authFetch } from "../auth";
+import type { components } from "../schema";
 
-export interface WordbookSummary {
-  id: number;
-  name: string;
-  is_active: boolean;
-  word_count: number;
-  created_at: string;
-  updated_at: string;
+export type WordbookSummary = components["schemas"]["WordbookSummary"];
+export type WordbookListResponse = components["schemas"]["WordbookListResponse"];
+export type WordbookImportResponse = components["schemas"]["WordbookImportResponse"];
+export type WordbookActiveEntriesResponse =
+  components["schemas"]["WordbookActiveEntriesResponse"];
+
+export interface ActiveEntriesResult {
+  notModified: boolean;
+  etag: string | null;
+  snapshot?: WordbookActiveEntriesResponse;
 }
 
-export interface WordbookListResponse {
-  items: WordbookSummary[];
-}
+type NativeUpload = { uri: string; name: string; type: string };
 
-export interface WordbookImportResponse {
-  book_id: number;
-  imported_count: number;
-  total_count: number;
-}
-
-export interface WordbookActiveWordsResponse {
-  words: string[];
-  total: number;
-}
+const responseError = async (response: Response, fallback: string) => {
+  const payload = await response.json().catch(() => null);
+  const detail = payload?.detail;
+  if (typeof detail === "string") return detail;
+  if (detail && typeof detail.message === "string") return detail.message;
+  return fallback;
+};
 
 export const userSettingsApi = {
   async getWordbooks() {
     return apiGet("/api/settings/wordbooks") as Promise<WordbookListResponse>;
   },
 
-  async createWordbook(name: string) {
-    return apiPost("/api/settings/wordbooks", {
-      name,
-    }) as Promise<{ item: WordbookSummary }>;
-  },
-
-  async importWordsToWordbook(
-    bookId: number,
-    fileUri: string,
-    fileName = "wordbook.txt",
-    mimeType = "text/plain",
-  ) {
+  async importWordbook(file: Blob | NativeUpload, filename?: string) {
     const formData = new FormData();
-    formData.append("file", {
-      uri: fileUri,
-      name: fileName,
-      type: mimeType,
-    } as any);
-
-    const response = await authFetch(
-      `/api/settings/wordbooks/${bookId}/import`,
-      {
-        method: "POST",
-        headers: {
-          Accept: "application/json",
-        },
-        body: formData,
-      },
-    );
-
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(text || "Failed to import wordbook");
+    if (file instanceof Blob) {
+      formData.append("file", file, filename);
+    } else {
+      formData.append("file", file as any);
     }
-
+    const response = await authFetch("/api/settings/wordbooks/import", {
+      method: "POST",
+      headers: { Accept: "application/json" },
+      body: formData,
+    });
+    if (!response.ok) {
+      throw new Error(await responseError(response, "Failed to import Wordbook"));
+    }
     return response.json() as Promise<WordbookImportResponse>;
   },
 
-  async setActiveWordbooks(bookIds: number[]) {
-    return apiPatch("/api/settings/wordbooks/active", {
-      book_ids: bookIds,
-    }) as Promise<{ active_book_ids: number[] }>;
+  async setWordbookActive(bookId: number, isActive: boolean) {
+    return apiPatch(`/api/settings/wordbooks/${bookId}/active`, {
+      is_active: isActive,
+    }) as Promise<{ item: WordbookSummary }>;
   },
 
   async deleteWordbook(bookId: number) {
@@ -80,9 +59,20 @@ export const userSettingsApi = {
     }>;
   },
 
-  async getActiveWordbookWords() {
-    return apiGet(
-      "/api/settings/wordbooks/active-words",
-    ) as Promise<WordbookActiveWordsResponse>;
+  async getActiveWordbookEntries(etag?: string | null): Promise<ActiveEntriesResult> {
+    const response = await authFetch("/api/settings/wordbooks/active-entries", {
+      headers: etag ? { "If-None-Match": etag } : undefined,
+    });
+    if (response.status === 304) {
+      return { notModified: true, etag: response.headers.get("ETag") || etag || null };
+    }
+    if (!response.ok) {
+      throw new Error(await responseError(response, "Failed to load active Wordbook entries"));
+    }
+    return {
+      notModified: false,
+      etag: response.headers.get("ETag"),
+      snapshot: (await response.json()) as WordbookActiveEntriesResponse,
+    };
   },
 };

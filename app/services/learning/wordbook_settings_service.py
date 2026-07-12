@@ -1,242 +1,355 @@
-import csv
-import io
-import re
-from typing import Iterable, Sequence
+from __future__ import annotations
 
-from sqlalchemy import delete, func, select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+import hashlib
+import asyncio
+from dataclasses import dataclass
+from typing import Awaitable, Callable, TypeVar
+
+from sqlalchemy import case, func, select, text
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import settings
-from app.models.orm import (
-    UserWordbook,
-    UserWordbookEntry,
+from app.db.capabilities import dialect_name_from_session
+from app.models.orm import UserWordbook, UserWordbookEntry
+from app.services.desktop_local_mutation_service import (
+    append_desktop_local_mutation_without_commit,
 )
+from app.services.learning.wordbook_parser import ParsedWordbookUpload
 
 
-_TOKEN_PATTERN = re.compile(r"[a-zA-Z'-]+")
-_CLEAN_PATTERN = re.compile(r"[^a-zA-Z'-]")
+class WordbookQuotaError(ValueError):
+    def __init__(self, message: str, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+class WordbookDatabaseBusyError(RuntimeError):
+    pass
+
+
+_T = TypeVar("_T")
+
+
+async def run_wordbook_command(
+    request_db: AsyncSession,
+    command: Callable[[AsyncSession], Awaitable[_T]],
+) -> _T:
+    if dialect_name_from_session(request_db) != "sqlite":
+        try:
+            result = await command(request_db)
+            await request_db.commit()
+            return result
+        except Exception:
+            await request_db.rollback()
+            raise
+
+    if request_db.in_transaction():
+        await request_db.rollback()
+    session_factory = async_sessionmaker(
+        bind=request_db.bind,
+        class_=AsyncSession,
+        expire_on_commit=False,
+        autoflush=False,
+    )
+    for attempt in range(3):
+        async with session_factory() as command_db:
+            try:
+                await command_db.execute(text("BEGIN IMMEDIATE"))
+                result = await command(command_db)
+                await command_db.commit()
+                return result
+            except OperationalError as exc:
+                await command_db.rollback()
+                message = str(exc).lower()
+                if "locked" not in message and "busy" not in message:
+                    raise
+                if attempt == 2:
+                    raise WordbookDatabaseBusyError from exc
+        await asyncio.sleep(0.05 * (attempt + 1))
+    raise RuntimeError("unreachable")
+
+
+@dataclass(frozen=True)
+class WordbookCounts:
+    words: int
+    phrases: int
+
+    @property
+    def total(self) -> int:
+        return self.words + self.phrases
+
+
+@dataclass(frozen=True)
+class WordbookImportResult:
+    book: UserWordbook
+    counts: WordbookCounts
+    created: bool
+    imported_count: int
+    duplicate_count: int
+    skipped_count: int
+
+
+def active_entries_etag(words: list[str], phrases: list[str]) -> str:
+    canonical = "".join(f"w\0{item}\0" for item in words) + "".join(
+        f"p\0{item}\0" for item in phrases
+    )
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return f'W/"wordbooks-{digest}"'
 
 
 class WordbookSettingsService:
-    def __init__(self, max_words_per_book: int, max_books_per_user: int) -> None:
-        self.max_words_per_book = max_words_per_book
+    def __init__(
+        self,
+        max_entries_per_book: int,
+        max_books_per_user: int,
+        max_entries_per_user: int,
+    ) -> None:
+        self.max_entries_per_book = max_entries_per_book
         self.max_books_per_user = max_books_per_user
+        self.max_entries_per_user = max_entries_per_user
 
-    def _normalize_token(self, raw: str) -> str:
-        return _CLEAN_PATTERN.sub("", raw).strip().lower()
-
-    def _normalize_many(self, values: Iterable[str]) -> list[str]:
-        words: list[str] = []
-        seen: set[str] = set()
-        for value in values:
-            for token in _TOKEN_PATTERN.findall(value):
-                normalized = self._normalize_token(token)
-                if len(normalized) < 2 or normalized in seen:
-                    continue
-                seen.add(normalized)
-                words.append(normalized)
-        return words
-
-    def parse_words_from_upload(self, filename: str, content: bytes) -> list[str]:
-        if not filename:
-            raise ValueError("Missing file name")
-
-        suffix = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
-        if suffix not in {"txt", "csv"}:
-            raise ValueError("Unsupported file type. Please upload .txt or .csv")
-
-        try:
-            text = content.decode("utf-8-sig")
-        except UnicodeDecodeError as exc:
-            raise ValueError("Invalid file encoding. Please use UTF-8") from exc
-
-        if suffix == "txt":
-            return self._normalize_many(text.splitlines())
-
-        reader = csv.reader(io.StringIO(text))
-        cells: list[str] = []
-        for row in reader:
-            cells.extend(row)
-        return self._normalize_many(cells)
+    async def _lock_user(self, db: AsyncSession, user_id: str) -> None:
+        dialect = dialect_name_from_session(db)
+        if dialect == "sqlite" and not db.in_transaction():
+            await db.execute(text("BEGIN IMMEDIATE"))
+        elif dialect == "postgresql":
+            digest = hashlib.sha256(user_id.encode("utf-8")).digest()[:8]
+            key = int.from_bytes(digest, byteorder="big", signed=True)
+            await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
 
     async def list_wordbooks_with_counts(
-        self,
-        db: AsyncSession,
-        user_id: str,
-    ) -> list[tuple[UserWordbook, int]]:
-        count_subquery = (
+        self, db: AsyncSession, user_id: str
+    ) -> list[tuple[UserWordbook, WordbookCounts]]:
+        counts = (
             select(
                 UserWordbookEntry.book_id,
-                func.count(UserWordbookEntry.id).label("word_count"),
+                func.sum(case((UserWordbookEntry.kind == "word", 1), else_=0)).label("words"),
+                func.sum(case((UserWordbookEntry.kind == "phrase", 1), else_=0)).label("phrases"),
             )
-            .where(UserWordbookEntry.user_id == user_id)
             .group_by(UserWordbookEntry.book_id)
             .subquery()
         )
+        rows = (
+            await db.execute(
+                select(
+                    UserWordbook,
+                    func.coalesce(counts.c.words, 0),
+                    func.coalesce(counts.c.phrases, 0),
+                )
+                .outerjoin(counts, counts.c.book_id == UserWordbook.id)
+                .where(UserWordbook.user_id == user_id)
+                .order_by(UserWordbook.created_at.asc(), UserWordbook.id.asc())
+            )
+        ).all()
+        return [
+            (book, WordbookCounts(int(words), int(phrases)))
+            for book, words, phrases in rows
+        ]
 
-        stmt = (
-            select(UserWordbook, func.coalesce(count_subquery.c.word_count, 0))
-            .outerjoin(count_subquery, count_subquery.c.book_id == UserWordbook.id)
-            .where(UserWordbook.user_id == user_id)
-            .order_by(UserWordbook.created_at.asc(), UserWordbook.id.asc())
-        )
-        result = await db.execute(stmt)
-        rows = result.all()
-        return [(book, int(word_count)) for book, word_count in rows]
-
-    async def create_wordbook(
+    async def import_upload(
         self,
         db: AsyncSession,
         user_id: str,
         name: str,
-    ) -> UserWordbook:
-        normalized_name = name.strip()
-        if not normalized_name:
-            raise ValueError("Wordbook name cannot be empty")
-
-        count_stmt = select(func.count(UserWordbook.id)).where(
-            UserWordbook.user_id == user_id
-        )
-        count_result = await db.execute(count_stmt)
-        existing_count = int(count_result.scalar_one() or 0)
-        if existing_count >= self.max_books_per_user:
-            raise ValueError(
-                f"You can create at most {self.max_books_per_user} wordbooks"
+        parsed: ParsedWordbookUpload,
+    ) -> WordbookImportResult:
+        display_name = name.strip()
+        comparison_name = display_name.casefold()
+        if not display_name:
+            raise ValueError("The filename must contain a Wordbook name")
+        await self._lock_user(db, user_id)
+        book = await db.scalar(
+            select(UserWordbook).where(
+                UserWordbook.user_id == user_id,
+                UserWordbook.comparison_name == comparison_name,
             )
-
-        existing_stmt = select(UserWordbook.id).where(
-            UserWordbook.user_id == user_id,
-            UserWordbook.name == normalized_name,
         )
-        existing_result = await db.execute(existing_stmt)
-        if existing_result.scalar_one_or_none() is not None:
-            raise ValueError("A wordbook with the same name already exists")
+        created = book is None
+        if created:
+            book_count = int(
+                await db.scalar(
+                    select(func.count(UserWordbook.id)).where(UserWordbook.user_id == user_id)
+                )
+                or 0
+            )
+            if book_count >= self.max_books_per_user:
+                raise WordbookQuotaError(
+                    f"You can have at most {self.max_books_per_user} Wordbooks",
+                    "wordbook_count_limit",
+                )
+            book = UserWordbook(
+                user_id=user_id,
+                name=display_name,
+                comparison_name=comparison_name,
+                is_active=True,
+            )
+            db.add(book)
+            await db.flush()
 
-        book = UserWordbook(user_id=user_id, name=normalized_name, is_active=True)
-        db.add(book)
-        await db.commit()
+        existing = set(
+            (
+                await db.scalars(
+                    select(UserWordbookEntry.comparison_value).where(
+                        UserWordbookEntry.book_id == book.id
+                    )
+                )
+            ).all()
+        )
+        incoming = [entry for entry in parsed.entries if entry.comparison_value not in existing]
+        duplicate_count = parsed.duplicate_count + len(parsed.entries) - len(incoming)
+        if len(existing) + len(incoming) > self.max_entries_per_book:
+            raise WordbookQuotaError(
+                f"A Wordbook can contain at most {self.max_entries_per_book} entries",
+                "wordbook_entry_limit",
+            )
+        account_total = int(
+            await db.scalar(
+                select(func.count(UserWordbookEntry.id))
+                .join(UserWordbook, UserWordbookEntry.book_id == UserWordbook.id)
+                .where(UserWordbook.user_id == user_id)
+            )
+            or 0
+        )
+        if account_total + len(incoming) > self.max_entries_per_user:
+            raise WordbookQuotaError(
+                f"Your account can contain at most {self.max_entries_per_user} Wordbook entries",
+                "account_wordbook_entry_limit",
+            )
+        inserted_count = 0
+        if incoming:
+            values = [
+                {
+                    "book_id": book.id,
+                    "kind": entry.kind,
+                    "display_text": entry.display_text,
+                    "comparison_value": entry.comparison_value,
+                }
+                for entry in incoming
+            ]
+            dialect = dialect_name_from_session(db)
+            if dialect == "postgresql":
+                statement = postgresql_insert(UserWordbookEntry).values(values)
+                statement = statement.on_conflict_do_nothing(
+                    index_elements=["book_id", "comparison_value"]
+                )
+                inserted_count = int((await db.execute(statement)).rowcount or 0)
+            elif dialect == "sqlite":
+                statement = sqlite_insert(UserWordbookEntry).values(values)
+                statement = statement.on_conflict_do_nothing(
+                    index_elements=["book_id", "comparison_value"]
+                )
+                inserted_count = int((await db.execute(statement)).rowcount or 0)
+            else:
+                db.add_all([UserWordbookEntry(**value) for value in values])
+                inserted_count = len(values)
+            duplicate_count += len(incoming) - inserted_count
+        activation_changed = not book.is_active
+        book.is_active = True
+        await db.flush()
+        counts = await self._counts(db, book.id)
+        if inserted_count or created or activation_changed:
+            await self._append_outbox(
+                db,
+                user_id,
+                book.id,
+                "import_entries",
+                {"imported_count": inserted_count, "entry_count": counts.total, "is_active": True},
+            )
         await db.refresh(book)
-        return book
-
-    async def _get_wordbook_or_raise(
-        self,
-        db: AsyncSession,
-        user_id: str,
-        book_id: int,
-    ) -> UserWordbook:
-        stmt = select(UserWordbook).where(
-            UserWordbook.id == book_id,
-            UserWordbook.user_id == user_id,
+        return WordbookImportResult(
+            book, counts, created, inserted_count, duplicate_count, parsed.skipped_count
         )
-        result = await db.execute(stmt)
-        book = result.scalar_one_or_none()
+
+    async def _get_wordbook(
+        self, db: AsyncSession, user_id: str, book_id: int
+    ) -> UserWordbook:
+        book = await db.scalar(
+            select(UserWordbook).where(
+                UserWordbook.id == book_id, UserWordbook.user_id == user_id
+            )
+        )
         if book is None:
             raise LookupError("Wordbook not found")
         return book
 
-    async def import_words_into_book(
+    async def _counts(self, db: AsyncSession, book_id: int) -> WordbookCounts:
+        words, phrases = (
+            await db.execute(
+                select(
+                    func.sum(case((UserWordbookEntry.kind == "word", 1), else_=0)),
+                    func.sum(case((UserWordbookEntry.kind == "phrase", 1), else_=0)),
+                ).where(UserWordbookEntry.book_id == book_id)
+            )
+        ).one()
+        return WordbookCounts(int(words or 0), int(phrases or 0))
+
+    async def _append_outbox(
         self,
         db: AsyncSession,
         user_id: str,
         book_id: int,
-        filename: str,
-        content: bytes,
-    ) -> tuple[int, int]:
-        await self._get_wordbook_or_raise(db, user_id, book_id)
-        incoming_words = self.parse_words_from_upload(filename, content)
-
-        existing_stmt = select(UserWordbookEntry.word).where(
-            UserWordbookEntry.user_id == user_id,
-            UserWordbookEntry.book_id == book_id,
-        )
-        existing_result = await db.execute(existing_stmt)
-        existing_words = set(existing_result.scalars().all())
-
-        new_words = [word for word in incoming_words if word not in existing_words]
-        next_total = len(existing_words) + len(new_words)
-        if next_total > self.max_words_per_book:
-            raise ValueError(
-                f"Wordbook exceeds max size {self.max_words_per_book}. "
-                f"Current={len(existing_words)}, incoming_new={len(new_words)}"
-            )
-
-        if new_words:
-            db.add_all(
-                [
-                    UserWordbookEntry(user_id=user_id, book_id=book_id, word=word)
-                    for word in new_words
-                ]
-            )
-            await db.commit()
-
-        return len(new_words), next_total
-
-    async def set_active_wordbooks(
-        self,
-        db: AsyncSession,
-        user_id: str,
-        book_ids: Sequence[int],
-    ) -> list[int]:
-        ids = sorted({int(book_id) for book_id in book_ids})
-
-        all_stmt = select(UserWordbook.id).where(UserWordbook.user_id == user_id)
-        all_result = await db.execute(all_stmt)
-        all_ids = {int(value) for value in all_result.scalars().all()}
-
-        if not set(ids).issubset(all_ids):
-            raise ValueError("Some wordbooks do not exist")
-
-        await db.execute(
-            update(UserWordbook)
-            .where(UserWordbook.user_id == user_id)
-            .values(is_active=False)
-        )
-        if ids:
-            await db.execute(
-                update(UserWordbook)
-                .where(UserWordbook.user_id == user_id, UserWordbook.id.in_(ids))
-                .values(is_active=True)
-            )
-
-        await db.commit()
-        return ids
-
-    async def delete_wordbook(
-        self, db: AsyncSession, user_id: str, book_id: int
+        operation: str,
+        payload: dict,
     ) -> None:
-        await self._get_wordbook_or_raise(db, user_id, book_id)
+        await append_desktop_local_mutation_without_commit(
+            db,
+            user_id=user_id,
+            mutation_class="versioned_user_authored_record",
+            domain="learning",
+            entity_type="wordbook",
+            entity_id=str(book_id),
+            operation=operation,
+            payload={"book_id": book_id, **payload},
+        )
 
-        await db.execute(
-            delete(UserWordbookEntry).where(
-                UserWordbookEntry.user_id == user_id,
-                UserWordbookEntry.book_id == book_id,
+    async def set_wordbook_active(
+        self, db: AsyncSession, user_id: str, book_id: int, is_active: bool
+    ) -> tuple[UserWordbook, WordbookCounts]:
+        await self._lock_user(db, user_id)
+        book = await self._get_wordbook(db, user_id, book_id)
+        changed = book.is_active != is_active
+        book.is_active = is_active
+        counts = await self._counts(db, book.id)
+        if changed:
+            await self._append_outbox(
+                db, user_id, book.id, "set_active", {"is_active": is_active}
             )
-        )
-        await db.execute(
-            delete(UserWordbook).where(
-                UserWordbook.user_id == user_id,
-                UserWordbook.id == book_id,
-            )
-        )
-        await db.commit()
+        await db.flush()
+        await db.refresh(book)
+        return book, counts
 
-    async def get_active_words(self, db: AsyncSession, user_id: str) -> list[str]:
-        stmt = (
-            select(UserWordbookEntry.word)
-            .distinct()
-            .join(UserWordbook, UserWordbookEntry.book_id == UserWordbook.id)
-            .where(
-                UserWordbookEntry.user_id == user_id,
-                UserWordbook.user_id == user_id,
-                UserWordbook.is_active.is_(True),
+    async def delete_wordbook(self, db: AsyncSession, user_id: str, book_id: int) -> None:
+        await self._lock_user(db, user_id)
+        book = await self._get_wordbook(db, user_id, book_id)
+        await db.delete(book)
+        await self._append_outbox(db, user_id, book_id, "delete", {})
+
+    async def get_active_entries(
+        self, db: AsyncSession, user_id: str
+    ) -> tuple[list[str], list[str]]:
+        rows = (
+            await db.execute(
+                select(UserWordbookEntry.kind, UserWordbookEntry.comparison_value)
+                .distinct()
+                .join(UserWordbook, UserWordbookEntry.book_id == UserWordbook.id)
+                .where(
+                    UserWordbook.user_id == user_id,
+                    UserWordbook.is_active.is_(True),
+                )
+                .order_by(UserWordbookEntry.kind, UserWordbookEntry.comparison_value)
             )
-            .order_by(UserWordbookEntry.word.asc())
+        ).all()
+        return (
+            [value for kind, value in rows if kind == "word"],
+            [value for kind, value in rows if kind == "phrase"],
         )
-        result = await db.execute(stmt)
-        return list(result.scalars().all())
 
 
 wordbook_settings_service = WordbookSettingsService(
-    max_words_per_book=settings.WORD_BOOK_MAX_WORDS_PER_BOOK,
+    max_entries_per_book=settings.WORD_BOOK_MAX_ENTRIES_PER_BOOK,
     max_books_per_user=settings.WORD_BOOK_MAX_BOOKS_PER_USER,
+    max_entries_per_user=settings.WORD_BOOK_MAX_ENTRIES_PER_USER,
 )

@@ -3530,15 +3530,14 @@ export interface paths {
         /** List Wordbooks */
         get: operations["list_wordbooks_api_settings_wordbooks_get"];
         put?: never;
-        /** Create Wordbook */
-        post: operations["create_wordbook_api_settings_wordbooks_post"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/settings/wordbooks/{book_id}/import": {
+    "/api/settings/wordbooks/import": {
         parameters: {
             query?: never;
             header?: never;
@@ -3548,14 +3547,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Import Wordbook File */
-        post: operations["import_wordbook_file_api_settings_wordbooks__book_id__import_post"];
+        post: operations["import_wordbook_file_api_settings_wordbooks_import_post"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/settings/wordbooks/active": {
+    "/api/settings/wordbooks/{book_id}/active": {
         parameters: {
             query?: never;
             header?: never;
@@ -3568,8 +3567,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Set Active Wordbooks */
-        patch: operations["set_active_wordbooks_api_settings_wordbooks_active_patch"];
+        /** Set Wordbook Active */
+        patch: operations["set_wordbook_active_api_settings_wordbooks__book_id__active_patch"];
         trace?: never;
     };
     "/api/settings/wordbooks/{book_id}": {
@@ -3589,15 +3588,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/settings/wordbooks/active-words": {
+    "/api/settings/wordbooks/active-entries": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Active Wordbook Words */
-        get: operations["get_active_wordbook_words_api_settings_wordbooks_active_words_get"];
+        /** Get Active Wordbook Entries */
+        get: operations["get_active_wordbook_entries_api_settings_wordbooks_active_entries_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3821,6 +3820,7 @@ export interface paths {
         put?: never;
         /**
          * Interact
+         * @deprecated
          * @description Handle user interaction in the recursive voice practice loop.
          *     User sends intention (CONTINUE / HUH), and Server returns the next step and audio.
          */
@@ -3840,6 +3840,7 @@ export interface paths {
         };
         /**
          * Get Next Content
+         * @deprecated
          * @description Get the next piece of content from the content feeder.
          *
          *     Args:
@@ -3874,6 +3875,7 @@ export interface paths {
         };
         /**
          * Get Difficult Words
+         * @deprecated
          * @description Get the user's most difficult words (highest HUH? rate).
          *
          *     Returns:
@@ -3897,6 +3899,7 @@ export interface paths {
         };
         /**
          * Get Word Examples
+         * @deprecated
          * @description Get ALL examples for a word, grouped by sense.
          *
          *     Args:
@@ -3925,6 +3928,7 @@ export interface paths {
         put?: never;
         /**
          * Generate Context
+         * @deprecated
          * @description Generate a micro-scenario for a given word/example.
          */
         post: operations["generate_context_api_voice_practice_context_post"];
@@ -4385,8 +4389,8 @@ export interface components {
             /** File */
             file: string;
         };
-        /** Body_import_wordbook_file_api_settings_wordbooks__book_id__import_post */
-        Body_import_wordbook_file_api_settings_wordbooks__book_id__import_post: {
+        /** Body_import_wordbook_file_api_settings_wordbooks_import_post */
+        Body_import_wordbook_file_api_settings_wordbooks_import_post: {
             /** File */
             file: string;
         };
@@ -8726,31 +8730,29 @@ export interface components {
              */
             status: string;
         };
-        /** WordbookActiveWordsResponse */
-        WordbookActiveWordsResponse: {
+        /** WordbookActiveEntriesResponse */
+        WordbookActiveEntriesResponse: {
             /** Words */
             words?: string[];
+            /** Phrases */
+            phrases?: string[];
             /**
              * Total
              * @default 0
              */
             total: number;
         };
-        /** WordbookCreateRequest */
-        WordbookCreateRequest: {
-            /** Name */
-            name: string;
-        };
-        /** WordbookCreateResponse */
-        WordbookCreateResponse: {
-            item: components["schemas"]["WordbookSummary"];
-        };
         /** WordbookImportResponse */
         WordbookImportResponse: {
-            /** Book Id */
-            book_id: number;
+            item: components["schemas"]["WordbookSummary"];
+            /** Created */
+            created: boolean;
             /** Imported Count */
             imported_count: number;
+            /** Duplicate Count */
+            duplicate_count: number;
+            /** Skipped Count */
+            skipped_count: number;
             /** Total Count */
             total_count: number;
         };
@@ -8761,13 +8763,12 @@ export interface components {
         };
         /** WordbookSetActiveRequest */
         WordbookSetActiveRequest: {
-            /** Book Ids */
-            book_ids?: number[];
+            /** Is Active */
+            is_active: boolean;
         };
         /** WordbookSetActiveResponse */
         WordbookSetActiveResponse: {
-            /** Active Book Ids */
-            active_book_ids?: number[];
+            item: components["schemas"]["WordbookSummary"];
         };
         /** WordbookSummary */
         WordbookSummary: {
@@ -8782,6 +8783,16 @@ export interface components {
              * @default 0
              */
             word_count: number;
+            /**
+             * Phrase Count
+             * @default 0
+             */
+            phrase_count: number;
+            /**
+             * Entry Count
+             * @default 0
+             */
+            entry_count: number;
             /**
              * Created At
              * Format: date-time
@@ -15928,7 +15939,7 @@ export interface operations {
             };
         };
     };
-    create_wordbook_api_settings_wordbooks_post: {
+    import_wordbook_file_api_settings_wordbooks_import_post: {
         parameters: {
             query?: never;
             header?: {
@@ -15939,44 +15950,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WordbookCreateRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WordbookCreateResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    import_wordbook_file_api_settings_wordbooks__book_id__import_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                book_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": components["schemas"]["Body_import_wordbook_file_api_settings_wordbooks__book_id__import_post"];
+                "multipart/form-data": components["schemas"]["Body_import_wordbook_file_api_settings_wordbooks_import_post"];
             };
         };
         responses: {
@@ -16000,13 +15974,15 @@ export interface operations {
             };
         };
     };
-    set_active_wordbooks_api_settings_wordbooks_active_patch: {
+    set_wordbook_active_api_settings_wordbooks__book_id__active_patch: {
         parameters: {
             query?: never;
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
-            path?: never;
+            path: {
+                book_id: number;
+            };
             cookie?: never;
         };
         requestBody: {
@@ -16068,10 +16044,11 @@ export interface operations {
             };
         };
     };
-    get_active_wordbook_words_api_settings_wordbooks_active_words_get: {
+    get_active_wordbook_entries_api_settings_wordbooks_active_entries_get: {
         parameters: {
             query?: never;
             header?: {
+                "if-none-match"?: string | null;
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path?: never;
@@ -16085,7 +16062,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WordbookActiveWordsResponse"];
+                    "application/json": components["schemas"]["WordbookActiveEntriesResponse"];
                 };
             };
             /** @description Validation Error */

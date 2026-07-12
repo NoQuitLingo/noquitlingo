@@ -54,6 +54,7 @@ interface NativePinnedReadingRendererProps {
   highlightSet?: Set<string>;
   studyWordSet?: Set<string>;
   studyPhraseSet?: Set<string>;
+  wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, unknown>;
   getCollocations?: (sentence: string) => Collocation[];
@@ -268,6 +269,7 @@ export const NativePinnedReadingRenderer = forwardRef<
     highlightSet,
     studyWordSet,
     studyPhraseSet,
+    wordbookPhraseSet,
     knownWords,
     unclearSentenceMap,
     getCollocations,
@@ -1158,6 +1160,7 @@ export const NativePinnedReadingRenderer = forwardRef<
           highlightSet={highlightSet}
           studyWordSet={studyWordSet}
           studyPhraseSet={studyPhraseSet}
+          wordbookPhraseSet={wordbookPhraseSet}
           knownWords={knownWords}
           unclearSentenceMap={unclearSentenceMap}
           collocationStore={collocationStore}

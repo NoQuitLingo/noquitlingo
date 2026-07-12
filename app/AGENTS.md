@@ -58,6 +58,7 @@ app/
 |   |   |   |-- review.py
 |   |   |   |-- sentence_study.py
 |   |   |   |-- study_basket.py
+|   |   |   |-- wordbooks.py
 |   |   |   `-- vocabulary.py
 |   |   |-- voice_interfaces/
 |   |   |   |-- deepgram/
@@ -122,6 +123,7 @@ app/
 |   |   |-- review_schemas.py
 |   |   |-- sentence_study_schemas.py
 |   |   |-- study_basket_schemas.py
+|   |   |-- wordbook_schemas.py
 |   |   `-- vocabulary_schemas.py
 |   |-- orm/
 |   |   `-- __init__.py
@@ -181,6 +183,8 @@ app/
 |   |   |-- progress_cursor_service.py
 |   |   |-- review_service.py
 |   |   |-- sentence_study_service.py
+|   |   |-- wordbook_parser.py
+|   |   |-- wordbook_settings_service.py
 |   |   |-- vocabulary_service.py
 |   |   `-- word_list_service.py
 |   |-- transcription/
@@ -253,6 +257,7 @@ app/
 - `app/api/routers/learning/review.py`: 处理复习调度接口逻辑。
 - `app/api/routers/learning/sentence_study.py`: 处理句子学习接口逻辑。
 - `app/api/routers/learning/study_basket.py`: 处理学习篮子接口逻辑。
+- `app/api/routers/learning/wordbooks.py`: 处理共享词书查询与命令的 HTTP 映射。
 - `app/api/routers/learning/vocabulary.py`: 处理词汇学习接口逻辑。
 - `app/api/routers/voice_interfaces/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/routers/voice_interfaces/deepgram/__init__.py`: 声明 Python 包并导出模块入口。
@@ -305,6 +310,7 @@ app/
 - `app/models/learning/review_schemas.py`: 定义该子域数据模型。
 - `app/models/learning/sentence_study_schemas.py`: 定义该子域数据模型。
 - `app/models/learning/study_basket_schemas.py`: 定义该子域数据模型。
+- `app/models/learning/wordbook_schemas.py`: 定义共享词书接口模型。
 - `app/models/learning/vocabulary_schemas.py`: 定义该子域数据模型。
 - `app/models/orm/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/voice/__init__.py`: 声明 Python 包并导出模块入口。
@@ -354,6 +360,8 @@ app/
 - `app/services/learning/progress_cursor_service.py`: 封装跨内容学习进度游标 upsert 与 locator 构造。
 - `app/services/learning/review_service.py`: 实现复习调度与评分逻辑。
 - `app/services/learning/sentence_study_service.py`: 实现句子学习业务流程。
+- `app/services/learning/wordbook_parser.py`: 解析和规范化共享词书上传内容。
+- `app/services/learning/wordbook_settings_service.py`: 编排共享词书事务、配额和存储。
 - `app/services/learning/vocabulary_service.py`: 实现词汇学习与上下文聚合。
 - `app/services/learning/word_list_service.py`: 实现词单管理逻辑。
 - `app/services/transcription/__init__.py`: 声明 Python 包并导出模块入口。
