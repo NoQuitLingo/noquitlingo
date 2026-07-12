@@ -1,7 +1,6 @@
 import {
   View,
   Text,
-  Image,
   TouchableOpacity,
   ActivityIndicator,
   Alert,
@@ -30,7 +29,6 @@ import {
   ChevronDown,
   Play,
   Pause,
-  Music,
   SkipBack,
   SkipForward,
   Gauge,
@@ -62,7 +60,6 @@ import {
 } from "../../src/features/podcast/episodeMetadata";
 import {
   STYLE_BORDER_DEFAULT,
-  STYLE_PLAYER_COVER_FALLBACK,
   STYLE_PLAYER_PRIMARY_BUTTON,
   STYLE_PLAYER_SPEED_OPTION,
   STYLE_TINT_PRIMARY,
@@ -90,7 +87,11 @@ import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
 } from "../../src/features/podcast/downloadScope";
-import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
+import {
+  resolvePodcastPlayerArtworkUrls,
+  resolvePodcastPlayerDisplayEpisode,
+} from "../../src/features/podcast/playerDisplayEpisode";
+import { PodcastArtworkImage } from "../../src/features/podcast/PodcastArtworkImage";
 import { resolvePodcastPlayerRouteSyncAction } from "../../src/features/podcast/playerRouteSync";
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
@@ -166,6 +167,7 @@ function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
     width: viewportWidth,
     height: viewportHeight,
   });
+  const artworkUrls = resolvePodcastPlayerArtworkUrls(episode);
 
   return (
     <>
@@ -176,20 +178,11 @@ function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
           { width: artworkSize, height: artworkSize },
         ]}
       >
-        {episode.image_url ? (
-          <Image
-            source={{ uri: episode.image_url }}
-            resizeMode="cover"
-            className="w-full h-full"
-          />
-        ) : (
-          <View
-            className="h-full w-full items-center justify-center"
-            style={STYLE_PLAYER_COVER_FALLBACK}
-          >
-            <Music size={44} color={ICON_MUTED} />
-          </View>
-        )}
+        <PodcastArtworkImage
+          uris={artworkUrls}
+          className="w-full h-full"
+          fallbackIconSize={44}
+        />
       </View>
 
       <View className="w-full mb-8">

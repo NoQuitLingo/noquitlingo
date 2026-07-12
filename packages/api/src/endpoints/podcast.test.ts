@@ -18,6 +18,7 @@ vi.mock("../auth", () => ({
 }));
 
 import {
+  buildPodcastEpisodeArtworkPath,
   buildPodcastFeedArtworkPath,
   podcastApi,
   type PodcastArtworkVariant,
@@ -52,6 +53,28 @@ describe("buildPodcastFeedArtworkPath", () => {
   it("rejects unsupported artwork variants at runtime", () => {
     expect(() =>
       buildPodcastFeedArtworkPath(42, "original" as PodcastArtworkVariant),
+    ).toThrow(RangeError);
+  });
+});
+
+describe("buildPodcastEpisodeArtworkPath", () => {
+  it("builds relative episode artwork paths for supported variants", () => {
+    expect(buildPodcastEpisodeArtworkPath(42)).toBe(
+      "/api/podcast/episode/42/artwork?variant=thumb",
+    );
+    expect(buildPodcastEpisodeArtworkPath(42, "large")).toBe(
+      "/api/podcast/episode/42/artwork?variant=large",
+    );
+    expect(buildPodcastEpisodeArtworkPath(42)).not.toMatch(/^https?:\/\//);
+  });
+
+  it("rejects invalid episode ids and unsupported variants", () => {
+    expect(() => buildPodcastEpisodeArtworkPath(0)).toThrow(RangeError);
+    expect(() =>
+      buildPodcastEpisodeArtworkPath(
+        42,
+        "original" as PodcastArtworkVariant,
+      ),
     ).toThrow(RangeError);
   });
 });

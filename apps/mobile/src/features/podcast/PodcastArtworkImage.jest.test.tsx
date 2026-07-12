@@ -1,5 +1,5 @@
-import React, { act } from "react";
-import { render, screen } from "@testing-library/react-native";
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react-native";
 
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 
@@ -12,13 +12,26 @@ const getRenderedImageUri = () =>
     .uri;
 
 describe("PodcastArtworkImage", () => {
+  it("falls back from large player artwork to the existing thumbnail", () => {
+    render(
+      <PodcastArtworkImage
+        uris={[
+          "https://api.test/episode/42/artwork?variant=large",
+          "https://api.test/episode/42/artwork?variant=thumb",
+        ]}
+      />,
+    );
+    expect(getRenderedImageUri()).toContain("variant=large");
+
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "error");
+    expect(getRenderedImageUri()).toContain("variant=thumb");
+  });
+
   it("retries artwork URIs when the candidate list changes", () => {
     const view = render(<PodcastArtworkImage uris={["download-cover"]} />);
     expect(getRenderedImageUri()).toBe("download-cover");
 
-    act(() => {
-      screen.getByTestId("podcast-artwork-image").props.onError();
-    });
+    fireEvent(screen.getByTestId("podcast-artwork-image"), "error");
     expect(screen.queryByTestId("podcast-artwork-image")).toBeNull();
     expect(screen.getByTestId("podcast-artwork-fallback")).toBeTruthy();
 

@@ -5,17 +5,36 @@ export type PodcastArtworkVariant = "thumb" | "large";
 export type PodcastFeedArtworkPath =
   `/api/podcast/feed/${number}/artwork?variant=${PodcastArtworkVariant}`;
 
-export function buildPodcastFeedArtworkPath(
-  feedId: number,
-  variant: PodcastArtworkVariant = "thumb",
-): PodcastFeedArtworkPath {
-  if (!Number.isSafeInteger(feedId) || feedId <= 0) {
-    throw new RangeError("feedId must be a positive safe integer");
+export type PodcastEpisodeArtworkPath =
+  `/api/podcast/episode/${number}/artwork?variant=${PodcastArtworkVariant}`;
+
+function validatePodcastArtworkPath(
+  resourceId: number,
+  resourceName: "feedId" | "episodeId",
+  variant: PodcastArtworkVariant,
+) {
+  if (!Number.isSafeInteger(resourceId) || resourceId <= 0) {
+    throw new RangeError(`${resourceName} must be a positive safe integer`);
   }
   if (variant !== "thumb" && variant !== "large") {
     throw new RangeError('variant must be "thumb" or "large"');
   }
+}
+
+export function buildPodcastFeedArtworkPath(
+  feedId: number,
+  variant: PodcastArtworkVariant = "thumb",
+): PodcastFeedArtworkPath {
+  validatePodcastArtworkPath(feedId, "feedId", variant);
   return `/api/podcast/feed/${feedId}/artwork?variant=${variant}`;
+}
+
+export function buildPodcastEpisodeArtworkPath(
+  episodeId: number,
+  variant: PodcastArtworkVariant = "thumb",
+): PodcastEpisodeArtworkPath {
+  validatePodcastArtworkPath(episodeId, "episodeId", variant);
+  return `/api/podcast/episode/${episodeId}/artwork?variant=${variant}`;
 }
 
 export interface ItunesSearchResult {

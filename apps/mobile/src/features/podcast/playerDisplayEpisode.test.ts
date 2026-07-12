@@ -9,7 +9,10 @@ vi.mock("../../utils/navHelpers", () => ({
   },
 }));
 
-import { resolvePodcastPlayerDisplayEpisode } from "./playerDisplayEpisode";
+import {
+  resolvePodcastPlayerArtworkUrls,
+  resolvePodcastPlayerDisplayEpisode,
+} from "./playerDisplayEpisode";
 
 const episode = (
   overrides: Partial<PodcastEpisode> = {},
@@ -111,5 +114,27 @@ describe("resolvePodcastPlayerDisplayEpisode", () => {
     expect(displayEpisode?.image_url).toMatch(
       /^https?:\/\/.*\/api\/podcast\/episode\/42\/artwork\?variant=thumb/,
     );
+  });
+});
+
+describe("resolvePodcastPlayerArtworkUrls", () => {
+  it("prefers the large backend variant and retains the current cover as fallback", () => {
+    expect(
+      resolvePodcastPlayerArtworkUrls(
+        episode({
+          image_url:
+            "http://127.0.0.1:8000/api/podcast/episode/42/artwork?variant=thumb",
+        }),
+      ),
+    ).toEqual([
+      "http://127.0.0.1:8000/api/podcast/episode/42/artwork?variant=large",
+      "http://127.0.0.1:8000/api/podcast/episode/42/artwork?variant=thumb",
+    ]);
+  });
+
+  it("still requests backend artwork when cached episode metadata has no cover", () => {
+    expect(resolvePodcastPlayerArtworkUrls(episode())).toEqual([
+      "http://127.0.0.1:8000/api/podcast/episode/42/artwork?variant=large",
+    ]);
   });
 });
