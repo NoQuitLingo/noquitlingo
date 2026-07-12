@@ -44,6 +44,7 @@ import {
   type DailyStudyEntry,
   type PodcastChannelEntry,
 } from "../../src/features/performance/components/PerformanceWidgets";
+import { StatsLoadingSkeleton } from "../../src/features/performance/components/StatsLoadingSkeleton";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken, shadowTokens } from "../../src/styles/tokens";
@@ -194,12 +195,7 @@ export default function StatsScreen() {
         className="flex-1 bg-surface-canvas"
         style={surfaceStyles.page}
       >
-        <View className="flex-1 items-center justify-center">
-          <ActivityIndicator size="large" color={colorTokens.text.primary} />
-          <Text className="text-action-primary-bg text-xs font-bold tracking-[0.25em] mt-4">
-            ANALYZING METRICS...
-          </Text>
-        </View>
+        <StatsLoadingSkeleton />
       </SafeAreaView>
     );
   }

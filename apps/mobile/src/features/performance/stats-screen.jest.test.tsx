@@ -135,7 +135,7 @@ const loadedStats = {
 };
 
 describe("StatsScreen", () => {
-  it("keeps the loading state inside the tab safe-area shell", () => {
+  it("renders section-by-section skeletons inside the tab safe-area shell", () => {
     const view = render(<StatsScreen />);
 
     const rootJson = view.toJSON();
@@ -147,6 +147,18 @@ describe("StatsScreen", () => {
       "left",
       "right",
     ]);
+    expect(screen.getByTestId("stats-loading-skeleton")).toBeTruthy();
+    expect(screen.getByTestId("stats-controls-skeleton")).toBeTruthy();
+    expect(screen.getAllByTestId("stats-kpi-skeleton-card")).toHaveLength(4);
+    expect(screen.getByTestId("stats-trends-skeleton")).toBeTruthy();
+    expect(screen.getByTestId("stats-activity-skeleton")).toBeTruthy();
+    expect(screen.getByTestId("stats-podcast-skeleton")).toBeTruthy();
+    expect(
+      screen.getAllByTestId("stats-skeleton-shimmer", {
+        includeHiddenElements: true,
+      }),
+    ).toHaveLength(7);
+    expect(screen.queryByText("ANALYZING METRICS...")).toBeNull();
   });
 
   it("renders day week month granularity controls in the loaded state", () => {
