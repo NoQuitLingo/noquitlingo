@@ -194,3 +194,53 @@ export async function moveEpisodeInPlaylist(
     await podcastApi.moveEpisodeInPlaylist(playlistId, episodeId, direction),
   );
 }
+
+export async function reorderEpisodeInPlaylist(
+  playlist: PodcastPlaylist,
+  episodeId: number,
+  fromIndex: number,
+  toIndex: number,
+): Promise<PodcastPlaylist> {
+  if (
+    !Number.isInteger(fromIndex) ||
+    !Number.isInteger(toIndex) ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= playlist.items.length ||
+    toIndex >= playlist.items.length ||
+    playlist.items[fromIndex]?.episodeId !== episodeId
+  ) {
+    throw new Error("Playlist order changed before the episode could be moved");
+  }
+  if (fromIndex === toIndex) return playlist;
+
+  const direction = toIndex < fromIndex ? "up" : "down";
+  let updatedPlaylist = playlist;
+  for (let index = 0; index < Math.abs(toIndex - fromIndex); index += 1) {
+    updatedPlaylist = fromServerPlaylist(
+      await podcastApi.moveEpisodeInPlaylist(playlist.id, episodeId, direction),
+    );
+  }
+  return updatedPlaylist;
+}
+
+export async function pruneMissingEpisodesFromPlaylist(
+  playlistId: string,
+  existingEpisodeIds: number[],
+): Promise<{ playlist: PodcastPlaylist; removedCount: number }> {
+  const playlist = await getPlaylistById(playlistId);
+  if (!playlist) {
+    throw new Error("Playlist not found");
+  }
+
+  const existingSet = new Set(existingEpisodeIds);
+  const missingItems = playlist.items.filter(
+    (item) => !existingSet.has(item.episodeId),
+  );
+  let current = playlist;
+  for (const item of missingItems) {
+    current = await removeEpisodeFromPlaylist(playlistId, item.episodeId);
+  }
+
+  return { playlist: current, removedCount: missingItems.length };
+}

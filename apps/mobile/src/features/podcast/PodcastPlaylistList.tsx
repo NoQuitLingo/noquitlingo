@@ -1,21 +1,28 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
+  Alert,
   FlatList,
+  StyleSheet,
   Text,
-  TouchableOpacity,
   View,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
 import { useRouter } from "expo-router";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
-import { ListMusic, PlayCircle, Trash2 } from "lucide-react-native";
+import { ListMusic } from "lucide-react-native";
 
 import { audioService } from "../../services/AudioService";
-import { STYLE_BORDER_DEFAULT } from "../../components/podcast/podcastStyles";
 import { colorTokens } from "../../styles/tokens";
+import { resolveAssetUrl } from "../../utils/navHelpers";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
+import { PodcastPlaylistRailRow } from "./PodcastPlaylistRailRow";
+import {
+  buildPodcastPlaylistCoverMap,
+  getPodcastPlaylistCoverDataKey,
+  getPodcastPlaylistCoverEpisodeIds,
+  type PodcastPlaylistCoverBatchItem,
+} from "./podcastPlaylistCovers";
 
 interface EpisodeBatchItem {
   episode: PodcastEpisode;
@@ -29,10 +36,11 @@ interface EpisodeBatchItem {
 interface PodcastPlaylistListProps {
   playlists: PodcastPlaylist[];
   contentContainerStyle?: StyleProp<ViewStyle>;
-  onDeletePlaylist?: (playlist: PodcastPlaylist) => void;
+  onDeletePlaylist?: (playlist: PodcastPlaylist) => Promise<void> | void;
 }
 
 interface PodcastPlaylistListSurfaceProps extends PodcastPlaylistListProps {
+  coverImageUrls?: Record<string, string[]>;
   playingPlaylistId?: string | null;
   onOpenPlaylist: (playlist: PodcastPlaylist) => void;
   onPlayFromTop: (playlist: PodcastPlaylist) => void;
@@ -41,57 +49,37 @@ interface PodcastPlaylistListSurfaceProps extends PodcastPlaylistListProps {
 const DEFAULT_CONTENT_CONTAINER_STYLE: ViewStyle = { paddingBottom: 24 };
 
 const getPlaylistKey = (item: PodcastPlaylist) => item.id;
+const PlaylistSeparator = () => <View style={styles.separator} />;
+const PlaylistBoundary = () => <View style={styles.boundary} />;
 
 export function PodcastPlaylistListSurface({
   playlists,
   contentContainerStyle = DEFAULT_CONTENT_CONTAINER_STYLE,
   onDeletePlaylist,
+  coverImageUrls = {},
   playingPlaylistId = null,
   onOpenPlaylist,
   onPlayFromTop,
 }: PodcastPlaylistListSurfaceProps) {
   const renderItem = useCallback(
     ({ item }: { item: PodcastPlaylist }) => (
-      <View
-        className="mb-3 flex-row items-center rounded-xl border border-border-default bg-surface-card p-4"
-        style={STYLE_BORDER_DEFAULT}
-      >
-        <TouchableOpacity className="flex-1" onPress={() => onOpenPlaylist(item)}>
-          <View className="flex-row items-center gap-2">
-            <Text
-              className="text-text-primary font-bold flex-shrink"
-              numberOfLines={1}
-            >
-              {item.name}
-            </Text>
-          </View>
-          <Text className="mt-1 text-text-muted text-xs">
-            {item.items.length} episodes
-          </Text>
-        </TouchableOpacity>
-
-        {item.items.length > 0 && (
-          <TouchableOpacity
-            className="p-2"
-            disabled={playingPlaylistId !== null}
-            onPress={() => onPlayFromTop(item)}
-          >
-            {playingPlaylistId === item.id ? (
-              <ActivityIndicator size="small" color={colorTokens.text.muted} />
-            ) : (
-              <PlayCircle size={16} color={colorTokens.action.primaryBg} />
-            )}
-          </TouchableOpacity>
-        )}
-
-        {onDeletePlaylist && (
-          <TouchableOpacity className="p-2" onPress={() => onDeletePlaylist(item)}>
-            <Trash2 size={16} color={colorTokens.status.error} />
-          </TouchableOpacity>
-        )}
-      </View>
+      <PodcastPlaylistRailRow
+        coverImageUrls={coverImageUrls[item.id]}
+        isPlaybackDisabled={playingPlaylistId !== null}
+        isPlaying={playingPlaylistId === item.id}
+        onDeletePlaylist={onDeletePlaylist}
+        onOpenPlaylist={onOpenPlaylist}
+        onPlayFromTop={onPlayFromTop}
+        playlist={item}
+      />
     ),
-    [onDeletePlaylist, onOpenPlaylist, onPlayFromTop, playingPlaylistId],
+    [
+      coverImageUrls,
+      onDeletePlaylist,
+      onOpenPlaylist,
+      onPlayFromTop,
+      playingPlaylistId,
+    ],
   );
 
   return (
@@ -99,12 +87,19 @@ export function PodcastPlaylistListSurface({
       data={playlists}
       keyExtractor={getPlaylistKey}
       contentContainerStyle={contentContainerStyle}
+      ItemSeparatorComponent={PlaylistSeparator}
+      ListHeaderComponent={playlists.length > 0 ? PlaylistBoundary : null}
+      ListFooterComponent={playlists.length > 0 ? PlaylistBoundary : null}
       ListEmptyComponent={
         <View className="items-center py-14">
           <ListMusic size={34} color={colorTokens.text.muted} />
           <Text className="mt-3 text-text-muted text-sm">No playlists yet</Text>
+          <Text className="mt-2 text-center text-text-muted text-xs">
+            Create a playlist and add episodes from feed pages.
+          </Text>
         </View>
       }
+      keyboardShouldPersistTaps="handled"
       renderItem={renderItem}
     />
   );
@@ -116,7 +111,67 @@ export function PodcastPlaylistList({
   onDeletePlaylist,
 }: PodcastPlaylistListProps) {
   const router = useRouter();
-  const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(null);
+  const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(
+    null,
+  );
+  const [coverImageUrls, setCoverImageUrls] = useState<
+    Record<string, string[]>
+  >({});
+  const coverBatchItemByEpisodeIdRef = useRef(
+    new Map<number, PodcastPlaylistCoverBatchItem | null>(),
+  );
+  const coverDataKey = getPodcastPlaylistCoverDataKey(playlists);
+  const coverPlaylists = useMemo(() => playlists, [coverDataKey]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const episodeIds = getPodcastPlaylistCoverEpisodeIds(coverPlaylists);
+    if (episodeIds.length === 0) {
+      setCoverImageUrls({});
+      return;
+    }
+
+    const loadPlaylistCovers = async () => {
+      try {
+        const missingEpisodeIds = episodeIds.filter(
+          (episodeId) => !coverBatchItemByEpisodeIdRef.current.has(episodeId),
+        );
+        if (missingEpisodeIds.length > 0) {
+          const data = (await podcastApi.getEpisodesBatch(
+            missingEpisodeIds,
+          )) as PodcastPlaylistCoverBatchItem[];
+          missingEpisodeIds.forEach((episodeId) =>
+            coverBatchItemByEpisodeIdRef.current.set(episodeId, null),
+          );
+          data.forEach((item) =>
+            coverBatchItemByEpisodeIdRef.current.set(item.episode.id, item),
+          );
+        }
+        if (!cancelled) {
+          setCoverImageUrls(
+            buildPodcastPlaylistCoverMap(
+              coverPlaylists,
+              episodeIds
+                .map((episodeId) =>
+                  coverBatchItemByEpisodeIdRef.current.get(episodeId),
+                )
+                .filter((item): item is PodcastPlaylistCoverBatchItem =>
+                  Boolean(item),
+                ),
+              resolveAssetUrl,
+            ),
+          );
+        }
+      } catch {
+        // Keep already-rendered artwork while a refresh is temporarily unavailable.
+      }
+    };
+
+    void loadPlaylistCovers();
+    return () => {
+      cancelled = true;
+    };
+  }, [coverDataKey, coverPlaylists]);
 
   const handleOpenPlaylist = useCallback(
     (playlist: PodcastPlaylist) => {
@@ -156,6 +211,13 @@ export function PodcastPlaylistList({
           pathname: "/podcast/player",
           params: { episodeId: firstItem.episode.id.toString() },
         });
+      } catch (error) {
+        Alert.alert(
+          "Playback failed",
+          error instanceof Error
+            ? error.message
+            : "Could not play this playlist.",
+        );
       } finally {
         setPlayingPlaylistId(null);
       }
@@ -167,10 +229,22 @@ export function PodcastPlaylistList({
     <PodcastPlaylistListSurface
       playlists={playlists}
       contentContainerStyle={contentContainerStyle}
+      coverImageUrls={coverImageUrls}
       onDeletePlaylist={onDeletePlaylist}
       playingPlaylistId={playingPlaylistId}
       onOpenPlaylist={handleOpenPlaylist}
-      onPlayFromTop={(playlist) => void handlePlayFromTop(playlist)}
+      onPlayFromTop={handlePlayFromTop}
     />
   );
 }
+
+const styles = StyleSheet.create({
+  boundary: {
+    backgroundColor: colorTokens.border.default,
+    height: StyleSheet.hairlineWidth,
+  },
+  separator: {
+    backgroundColor: colorTokens.border.subtle,
+    height: StyleSheet.hairlineWidth,
+  },
+});

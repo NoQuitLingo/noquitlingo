@@ -1,0 +1,814 @@
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  View,
+  Text,
+  TouchableOpacity,
+  Pressable,
+  ScrollView,
+  TextInput,
+  ActivityIndicator,
+  StyleSheet,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import Sortable, {
+  type SortableGridDragEndCallback,
+  type SortableGridRenderItem,
+} from "react-native-sortables";
+import {
+  ChevronLeft,
+  Check,
+  GripVertical,
+  Pencil,
+  Play,
+  X,
+} from "lucide-react-native";
+import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import {
+  usePodcastStore,
+  selectCurrentEpisode,
+  selectIsPlaying,
+} from "@lumoralingo/store";
+import {
+  getPlaylistById,
+  pruneMissingEpisodesFromPlaylist,
+  removeEpisodeFromPlaylist,
+  renamePlaylist,
+  reorderEpisodeInPlaylist,
+  type PodcastPlaylist,
+} from "../../../utils/podcastPlaylists";
+import { audioService } from "../../../services/AudioService";
+import {
+  STYLE_BORDER_BOTTOM_DEFAULT,
+  STYLE_BORDER_DEFAULT,
+} from "../../../components/podcast/podcastStyles";
+import { PodcastArtworkImage } from "../PodcastArtworkImage";
+import {
+  resolvePodcastEpisodeArtworkImageUrls,
+  type PodcastArtworkCandidate,
+} from "../podcastHomeHelpers";
+import { surfaceStyles } from "../../../styles/surfaces";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { resolveAssetUrl } from "../../../utils/navHelpers";
+
+const ICON_MUTED = colorTokens.text.muted;
+const ICON_PRIMARY = colorTokens.text.primary;
+
+interface EpisodeBatchItem {
+  episode: PodcastEpisode;
+  feed: PodcastArtworkCandidate & {
+    id: number;
+    title: string;
+  };
+}
+
+function getEpisodeMembershipKey(episodeIds: number[]): string {
+  return [...episodeIds].sort((a, b) => a - b).join(",");
+}
+
+function sortEpisodeBatchItems(
+  items: EpisodeBatchItem[],
+  episodeIds: number[],
+): EpisodeBatchItem[] {
+  const indexMap = new Map<number, number>();
+  episodeIds.forEach((id, index) => indexMap.set(id, index));
+  return [...items].sort(
+    (a, b) =>
+      (indexMap.get(a.episode.id) ?? Number.MAX_SAFE_INTEGER) -
+      (indexMap.get(b.episode.id) ?? Number.MAX_SAFE_INTEGER),
+  );
+}
+
+const getEpisodeKey = (item: EpisodeBatchItem) => item.episode.id.toString();
+
+export default function PodcastPlaylistDetailScreen() {
+  const { playlistId = "" } = useLocalSearchParams<{
+    playlistId: string;
+  }>();
+  const router = useRouter();
+  const currentEpisode = usePodcastStore(selectCurrentEpisode);
+  const isPlaying = usePodcastStore(selectIsPlaying);
+  const [playlist, setPlaylist] = useState<PodcastPlaylist | null>(null);
+  const [playlistLoaded, setPlaylistLoaded] = useState(false);
+  const [items, setItems] = useState<EpisodeBatchItem[]>([]);
+  const [itemsLoading, setItemsLoading] = useState(false);
+  const [isEditingName, setIsEditingName] = useState(false);
+  const [isRenaming, setIsRenaming] = useState(false);
+  const [isReordering, setIsReordering] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+  const loadedEpisodeDataKeyRef = useRef<string | null>(null);
+  const reorderInFlightRef = useRef(false);
+  const scrollViewRef = useRef<ScrollView>(null);
+  const pendingScrollUnlockFrameRef = useRef<number | null>(null);
+
+  const episodeIds = useMemo(
+    () => playlist?.items.map((item) => item.episodeId) ?? [],
+    [playlist],
+  );
+  const episodeIdsKey = useMemo(() => episodeIds.join(","), [episodeIds]);
+  const episodeDataKey = getEpisodeMembershipKey(episodeIds);
+  const loadPlaylist = useCallback(async () => {
+    setPlaylistLoaded(false);
+    loadedEpisodeDataKeyRef.current = null;
+    try {
+      const current = await getPlaylistById(playlistId);
+      setItems([]);
+      setItemsLoading(Boolean(current?.items.length));
+      setPlaylist(current);
+      setRenameValue(current?.name ?? "");
+      setIsEditingName(false);
+    } catch {
+      setItems([]);
+      setItemsLoading(false);
+      setPlaylist(null);
+    } finally {
+      setPlaylistLoaded(true);
+    }
+  }, [playlistId]);
+
+  useEffect(() => {
+    void loadPlaylist();
+  }, [loadPlaylist]);
+
+  useEffect(
+    () => () => {
+      if (pendingScrollUnlockFrameRef.current !== null) {
+        cancelAnimationFrame(pendingScrollUnlockFrameRef.current);
+      }
+    },
+    [],
+  );
+
+  useEffect(() => {
+    const loadItems = async () => {
+      if (!playlist || episodeIds.length === 0) {
+        loadedEpisodeDataKeyRef.current = episodeDataKey;
+        setItems([]);
+        setItemsLoading(false);
+        return;
+      }
+
+      if (loadedEpisodeDataKeyRef.current === episodeDataKey) {
+        setItems((current) => {
+          const sorted = sortEpisodeBatchItems(current, episodeIds);
+          return sorted.every((item, index) => item === current[index])
+            ? current
+            : sorted;
+        });
+        return;
+      }
+
+      setItemsLoading(true);
+      try {
+        const data = (await podcastApi.getEpisodesBatch(
+          episodeIds,
+        )) as EpisodeBatchItem[];
+
+        const existingIds = data.map((item) => item.episode.id);
+        const { playlist: prunedPlaylist, removedCount } =
+          await pruneMissingEpisodesFromPlaylist(playlist.id, existingIds);
+        const orderedEpisodeIds = prunedPlaylist.items.map(
+          (item) => item.episodeId,
+        );
+        loadedEpisodeDataKeyRef.current =
+          getEpisodeMembershipKey(orderedEpisodeIds);
+        if (removedCount > 0) {
+          setPlaylist(prunedPlaylist);
+          Alert.alert(
+            "Playlist updated",
+            `${removedCount} unavailable episode${removedCount > 1 ? "s" : ""} removed.`,
+          );
+        }
+        setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
+      } catch (error) {
+        Alert.alert(
+          "Unable to load playlist",
+          error instanceof Error
+            ? error.message
+            : "Could not load playlist episodes.",
+        );
+      } finally {
+        setItemsLoading(false);
+      }
+    };
+
+    void loadItems();
+  }, [episodeDataKey, episodeIdsKey, playlist?.id]);
+
+  const handleRemove = useCallback(
+    async (episodeId: number) => {
+      if (!playlist || reorderInFlightRef.current) return;
+      try {
+        const updatedPlaylist = await removeEpisodeFromPlaylist(
+          playlist.id,
+          episodeId,
+        );
+        loadedEpisodeDataKeyRef.current = getEpisodeMembershipKey(
+          updatedPlaylist.items.map((item) => item.episodeId),
+        );
+        setPlaylist(updatedPlaylist);
+        setItems((current) =>
+          current.filter((item) => item.episode.id !== episodeId),
+        );
+      } catch (error) {
+        Alert.alert(
+          "Remove failed",
+          error instanceof Error
+            ? error.message
+            : "Could not remove this episode.",
+        );
+      }
+    },
+    [playlist],
+  );
+
+  const handleRename = useCallback(async () => {
+    if (!playlist || isRenaming) return;
+    const name = renameValue.trim();
+    if (!name) return;
+    if (name === playlist.name) {
+      setRenameValue(playlist.name);
+      setIsEditingName(false);
+      return;
+    }
+
+    setIsRenaming(true);
+    try {
+      const renamedPlaylist = await renamePlaylist(playlist.id, name);
+      setPlaylist(renamedPlaylist);
+      setRenameValue(renamedPlaylist.name);
+      setIsEditingName(false);
+    } catch (error) {
+      Alert.alert(
+        "Rename failed",
+        error instanceof Error
+          ? error.message
+          : "Could not rename this playlist.",
+      );
+    } finally {
+      setIsRenaming(false);
+    }
+  }, [isRenaming, playlist, renameValue]);
+
+  const commitEpisodeReorder = useCallback(
+    async (
+      nextItems: EpisodeBatchItem[],
+      fromIndex: number,
+      toIndex: number,
+    ) => {
+      if (!playlist || reorderInFlightRef.current || fromIndex === toIndex) {
+        return;
+      }
+      const movedItem = items[fromIndex];
+      if (!movedItem) return;
+
+      const previousPlaylist = playlist;
+      const previousItems = items;
+      const playlistItemByEpisodeId = new Map(
+        playlist.items.map((item) => [item.episodeId, item]),
+      );
+      const nextPlaylistItems = nextItems
+        .map((item) => playlistItemByEpisodeId.get(item.episode.id))
+        .filter((item): item is PodcastPlaylist["items"][number] =>
+          Boolean(item),
+        );
+      if (nextPlaylistItems.length !== playlist.items.length) return;
+
+      reorderInFlightRef.current = true;
+      setIsReordering(true);
+      setItems(nextItems);
+      setPlaylist({ ...playlist, items: nextPlaylistItems });
+
+      try {
+        const updatedPlaylist = await reorderEpisodeInPlaylist(
+          previousPlaylist,
+          movedItem.episode.id,
+          fromIndex,
+          toIndex,
+        );
+        const updatedEpisodeIds = updatedPlaylist.items.map(
+          (item) => item.episodeId,
+        );
+        loadedEpisodeDataKeyRef.current =
+          getEpisodeMembershipKey(updatedEpisodeIds);
+        setPlaylist(updatedPlaylist);
+        setItems((current) =>
+          sortEpisodeBatchItems(current, updatedEpisodeIds),
+        );
+      } catch (error) {
+        let restoredPlaylist = previousPlaylist;
+        try {
+          restoredPlaylist =
+            (await getPlaylistById(previousPlaylist.id)) ?? previousPlaylist;
+        } catch {
+          // Fall back to the pre-drag snapshot when recovery is unavailable.
+        }
+        const restoredEpisodeIds = restoredPlaylist.items.map(
+          (item) => item.episodeId,
+        );
+        loadedEpisodeDataKeyRef.current =
+          getEpisodeMembershipKey(restoredEpisodeIds);
+        setPlaylist(restoredPlaylist);
+        setItems(sortEpisodeBatchItems(previousItems, restoredEpisodeIds));
+        Alert.alert(
+          "Reorder failed",
+          error instanceof Error
+            ? error.message
+            : "Could not reorder this episode.",
+        );
+      } finally {
+        reorderInFlightRef.current = false;
+        setIsReordering(false);
+      }
+    },
+    [items, playlist],
+  );
+
+  const handleEpisodeDragEnd = useCallback<
+    SortableGridDragEndCallback<EpisodeBatchItem>
+  >(
+    ({ data, fromIndex, toIndex }) => {
+      void commitEpisodeReorder(data, fromIndex, toIndex);
+    },
+    [commitEpisodeReorder],
+  );
+
+  const handleEpisodeDragStart = useCallback(() => {
+    if (pendingScrollUnlockFrameRef.current !== null) {
+      cancelAnimationFrame(pendingScrollUnlockFrameRef.current);
+      pendingScrollUnlockFrameRef.current = null;
+    }
+    scrollViewRef.current?.setNativeProps({ scrollEnabled: false });
+  }, []);
+
+  const finishEpisodeDrag = useCallback(() => {
+    pendingScrollUnlockFrameRef.current = requestAnimationFrame(() => {
+      pendingScrollUnlockFrameRef.current = requestAnimationFrame(() => {
+        scrollViewRef.current?.setNativeProps({ scrollEnabled: true });
+        pendingScrollUnlockFrameRef.current = null;
+      });
+    });
+  }, []);
+
+  const handleAccessibleReorder = useCallback(
+    (index: number, offset: -1 | 1) => {
+      const toIndex = index + offset;
+      if (toIndex < 0 || toIndex >= items.length) return;
+      const nextItems = [...items];
+      const [movedItem] = nextItems.splice(index, 1);
+      if (!movedItem) return;
+      nextItems.splice(toIndex, 0, movedItem);
+      void commitEpisodeReorder(nextItems, index, toIndex);
+    },
+    [commitEpisodeReorder, items],
+  );
+
+  const handlePlayFromItem = useCallback(
+    async (item: EpisodeBatchItem, startPosition?: number) => {
+      if (!playlist) return;
+      await audioService.playEpisode(item.episode, startPosition, "normal", {
+        mode: "playlist",
+        playlistId: playlist.id,
+        playlistName: playlist.name,
+        sourceName: playlist.name,
+        queue: items.map((entry) => entry.episode),
+      });
+      router.push({
+        pathname: "/podcast/player",
+        params: { episodeId: item.episode.id.toString() },
+      });
+    },
+    [items, playlist, router],
+  );
+
+  const renderItem = useCallback<SortableGridRenderItem<EpisodeBatchItem>>(
+    ({ item, index }) => (
+      <PlaylistEpisodeRow
+        index={index}
+        isCurrent={currentEpisode?.id === item.episode.id}
+        isCurrentAndPlaying={
+          currentEpisode?.id === item.episode.id && isPlaying
+        }
+        isReordering={isReordering}
+        item={item}
+        itemCount={items.length}
+        onAccessibleReorder={handleAccessibleReorder}
+        onPlay={handlePlayFromItem}
+        onRemove={handleRemove}
+      />
+    ),
+    [
+      currentEpisode?.id,
+      handleAccessibleReorder,
+      handlePlayFromItem,
+      handleRemove,
+      isPlaying,
+      isReordering,
+      items.length,
+    ],
+  );
+
+  if (!playlistLoaded) {
+    return (
+      <SafeAreaView
+        className="flex-1 bg-surface-canvas items-center justify-center px-6"
+        style={surfaceStyles.page}
+      >
+        <ActivityIndicator size="large" color={ICON_PRIMARY} />
+        <Text className="text-text-secondary mt-4">Loading playlist...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  if (!playlist) {
+    return (
+      <SafeAreaView
+        className="flex-1 bg-surface-canvas items-center justify-center px-6"
+        style={surfaceStyles.page}
+      >
+        <Text className="text-text-secondary mb-4">Playlist not found</Text>
+        <TouchableOpacity
+          onPress={() => router.replace("/podcast/playlists")}
+          className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
+          style={STYLE_BORDER_DEFAULT}
+        >
+          <Text className="text-text-primary">Back to Playlists</Text>
+        </TouchableOpacity>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
+      <View
+        className="h-14 flex-row items-center px-4 border-b border-border-default bg-surface-card"
+        style={STYLE_BORDER_BOTTOM_DEFAULT}
+      >
+        <TouchableOpacity
+          onPress={() => router.back()}
+          className="p-2 -ml-2 mr-2"
+        >
+          <ChevronLeft size={24} color={ICON_PRIMARY} />
+        </TouchableOpacity>
+        {isEditingName ? (
+          <View style={styles.titleEditor}>
+            <TextInput
+              accessibilityLabel={`Playlist name for ${playlist.name}`}
+              autoFocus
+              editable={!isRenaming}
+              onChangeText={setRenameValue}
+              onSubmitEditing={() => void handleRename()}
+              returnKeyType="done"
+              selectTextOnFocus
+              style={styles.titleInput}
+              value={renameValue}
+            />
+            <Pressable
+              accessibilityLabel={
+                isRenaming
+                  ? `Renaming playlist ${playlist.name}`
+                  : `Confirm rename playlist ${playlist.name}`
+              }
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: !renameValue.trim() || isRenaming,
+              }}
+              disabled={!renameValue.trim() || isRenaming}
+              hitSlop={4}
+              onPress={() => void handleRename()}
+              style={styles.headerAction}
+            >
+              {isRenaming ? (
+                <ActivityIndicator
+                  color={colorTokens.action.primaryBg}
+                  size="small"
+                />
+              ) : (
+                <Check size={18} color={colorTokens.action.primaryBg} />
+              )}
+            </Pressable>
+            <Pressable
+              accessibilityLabel={`Cancel rename playlist ${playlist.name}`}
+              accessibilityRole="button"
+              disabled={isRenaming}
+              hitSlop={4}
+              onPress={() => {
+                setRenameValue(playlist.name);
+                setIsEditingName(false);
+              }}
+              style={styles.headerAction}
+            >
+              <X size={18} color={ICON_MUTED} />
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            <Text
+              className="text-text-primary font-bold flex-1"
+              numberOfLines={1}
+            >
+              {playlist.name}
+            </Text>
+            <Pressable
+              accessibilityLabel={`Rename playlist ${playlist.name}`}
+              accessibilityRole="button"
+              accessibilityState={{ disabled: isReordering }}
+              disabled={isReordering}
+              hitSlop={4}
+              onPress={() => {
+                setRenameValue(playlist.name);
+                setIsEditingName(true);
+              }}
+              style={styles.headerAction}
+            >
+              <Pencil size={17} color={ICON_MUTED} />
+            </Pressable>
+          </>
+        )}
+      </View>
+
+      {itemsLoading ? (
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color={ICON_PRIMARY} />
+        </View>
+      ) : (
+        <ScrollView
+          ref={scrollViewRef}
+          contentContainerStyle={styles.listContent}
+          keyboardShouldPersistTaps="handled"
+          style={styles.scroll}
+        >
+          {items.length === 0 ? (
+            <View className="items-center py-20">
+              <Text className="text-text-muted">This playlist is empty.</Text>
+            </View>
+          ) : (
+            <>
+              <View style={styles.boundary} />
+              <Sortable.Grid
+                activeItemOpacity={1}
+                activeItemScale={1}
+                activeItemShadowOpacity={0}
+                autoScrollEnabled={false}
+                columns={1}
+                customHandle
+                data={items}
+                dimensionsAnimationType="none"
+                dragActivationDelay={120}
+                inactiveItemOpacity={1}
+                inactiveItemScale={1}
+                keyExtractor={getEpisodeKey}
+                onActiveItemDropped={finishEpisodeDrag}
+                onDragEnd={handleEpisodeDragEnd}
+                onDragStart={handleEpisodeDragStart}
+                overDrag="vertical"
+                renderItem={renderItem}
+                rowGap={0}
+                sortEnabled={!isEditingName && !isReordering}
+                strategy="insert"
+              />
+              <View style={styles.boundary} />
+            </>
+          )}
+        </ScrollView>
+      )}
+    </SafeAreaView>
+  );
+}
+
+interface PlaylistEpisodeRowProps {
+  index: number;
+  isCurrent: boolean;
+  isCurrentAndPlaying: boolean;
+  isReordering: boolean;
+  item: EpisodeBatchItem;
+  itemCount: number;
+  onAccessibleReorder: (index: number, offset: -1 | 1) => void;
+  onPlay: (item: EpisodeBatchItem, startPosition?: number) => Promise<void>;
+  onRemove: (episodeId: number) => Promise<void>;
+}
+
+const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
+  index,
+  isCurrent,
+  isCurrentAndPlaying,
+  isReordering,
+  item,
+  itemCount,
+  onAccessibleReorder,
+  onPlay,
+  onRemove,
+}: PlaylistEpisodeRowProps) {
+  const artworkUris = resolvePodcastEpisodeArtworkImageUrls(
+    item.episode,
+    item.feed,
+    resolveAssetUrl,
+  );
+  const isFirst = index === 0;
+  const isLast = index === itemCount - 1;
+  const hasReorderTarget = itemCount > 1;
+  const reorderInteractionDisabled = !hasReorderTarget || isReordering;
+  const handleAccessibilityAction = useCallback(
+    (event: { nativeEvent: { actionName: string } }) => {
+      if (event.nativeEvent.actionName === "decrement" && !isFirst) {
+        onAccessibleReorder(index, -1);
+      }
+      if (event.nativeEvent.actionName === "increment" && !isLast) {
+        onAccessibleReorder(index, 1);
+      }
+    },
+    [index, isFirst, isLast, onAccessibleReorder],
+  );
+
+  return (
+    <View
+      accessibilityState={{ selected: isCurrent }}
+      style={[styles.episodeRow, isCurrent ? styles.episodeRowCurrent : null]}
+      testID={`playlist-episode-row-${item.episode.id}`}
+    >
+      <Sortable.Handle
+        mode={hasReorderTarget ? "draggable" : "non-draggable"}
+      >
+        <Pressable
+          accessibilityActions={[
+            { label: "Move up", name: "decrement" },
+            { label: "Move down", name: "increment" },
+          ]}
+          accessibilityHint="Drag to reorder"
+          accessibilityLabel={`Reorder ${item.episode.title}`}
+          accessibilityRole="adjustable"
+          accessibilityState={{ disabled: reorderInteractionDisabled }}
+          delayLongPress={120}
+          disabled={reorderInteractionDisabled}
+          onAccessibilityAction={handleAccessibilityAction}
+          style={[
+            styles.dragHandle,
+            !hasReorderTarget ? styles.controlDisabled : null,
+          ]}
+        >
+          <GripVertical size={18} color={ICON_MUTED} />
+        </Pressable>
+      </Sortable.Handle>
+
+      <Pressable
+        android_ripple={{ color: rgbaToken(colorTokens.surface.cardRgb, 0.6) }}
+        accessibilityLabel={`Play episode ${item.episode.title}`}
+        accessibilityRole="button"
+        onPress={() => void onPlay(item, 0)}
+        style={styles.episodeMain}
+      >
+        <View style={styles.artworkShell}>
+          <PodcastArtworkImage
+            fallbackIconSize={17}
+            style={styles.artwork}
+            uris={artworkUris}
+          />
+          <View style={styles.playBadge}>
+            {isCurrentAndPlaying ? (
+              <ActivityIndicator color={colorTokens.text.inverse} size={10} />
+            ) : (
+              <Play size={10} color={colorTokens.text.inverse} />
+            )}
+          </View>
+        </View>
+        <View style={styles.episodeCopy}>
+          <Text
+            className={
+              isCurrent
+                ? "text-action-primary-bg text-sm"
+                : "text-text-primary text-sm"
+            }
+            numberOfLines={2}
+          >
+            {item.episode.title}
+          </Text>
+          <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
+            {item.feed.title}
+          </Text>
+        </View>
+      </Pressable>
+
+      <Pressable
+        accessibilityLabel={`Remove ${item.episode.title}`}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: isReordering }}
+        disabled={isReordering}
+        hitSlop={3}
+        onPress={() => void onRemove(item.episode.id)}
+        style={styles.removeButton}
+      >
+        <X size={17} color={ICON_MUTED} />
+      </Pressable>
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+  },
+  listContent: {
+    paddingBottom: 120,
+    paddingHorizontal: 16,
+    paddingTop: 16,
+  },
+  titleEditor: {
+    alignItems: "center",
+    flex: 1,
+    flexDirection: "row",
+    gap: 2,
+    minWidth: 0,
+  },
+  titleInput: {
+    backgroundColor: colorTokens.surface.canvas,
+    borderColor: colorTokens.border.default,
+    borderRadius: 7,
+    borderWidth: 1,
+    color: colorTokens.text.primary,
+    flex: 1,
+    fontSize: 15,
+    fontWeight: "700",
+    height: 38,
+    minWidth: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+  },
+  headerAction: {
+    alignItems: "center",
+    height: 40,
+    justifyContent: "center",
+    width: 36,
+  },
+  boundary: {
+    backgroundColor: colorTokens.border.default,
+    height: StyleSheet.hairlineWidth,
+  },
+  episodeRow: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.4),
+    borderBottomColor: colorTokens.border.subtle,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    minHeight: 70,
+    paddingHorizontal: 6,
+    paddingVertical: 9,
+  },
+  episodeRowCurrent: {
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+  },
+  episodeMain: {
+    alignItems: "center",
+    flex: 1,
+    flexDirection: "row",
+    gap: 9,
+    minWidth: 0,
+    paddingRight: 5,
+  },
+  artworkShell: {
+    backgroundColor: colorTokens.surface.raised,
+    borderRadius: 8,
+    height: 48,
+    overflow: "hidden",
+    position: "relative",
+    width: 48,
+  },
+  artwork: {
+    height: 48,
+    width: 48,
+  },
+  playBadge: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.58),
+    borderRadius: 999,
+    bottom: 4,
+    height: 20,
+    justifyContent: "center",
+    position: "absolute",
+    right: 4,
+    width: 20,
+  },
+  episodeCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  dragHandle: {
+    alignItems: "center",
+    height: 44,
+    justifyContent: "center",
+    marginRight: 4,
+    width: 38,
+  },
+  controlDisabled: {
+    opacity: 0.2,
+  },
+  removeButton: {
+    alignItems: "center",
+    height: 38,
+    justifyContent: "center",
+    width: 34,
+  },
+});

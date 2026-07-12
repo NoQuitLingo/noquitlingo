@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Keyboard,
   Modal,
   Pressable,
   SectionList,
@@ -59,6 +60,7 @@ import { confirmPodcastDownloadDeletion } from "../downloadDeletion";
 import { DOWNLOAD_COVER_OVERLAY_COLOR } from "../downloadsCoverOverlay";
 import { withFeedImageFallback } from "../episodeMetadata";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
+import { PodcastNewPlaylistButton } from "../PodcastNewPlaylistButton";
 import { PodcastPlaylistList } from "../PodcastPlaylistList";
 import { getPodcastSubscriptionErrorMessage } from "../podcastSubscriptionFeedback";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
@@ -84,7 +86,6 @@ import {
   X,
   XCircle,
   Pause,
-  Plus,
 } from "lucide-react-native";
 import { IconButton, SearchInput, SurfaceCard } from "../../../components/ui";
 import {
@@ -362,7 +363,6 @@ export function PodcastHomeScreen() {
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [playlistName, setPlaylistName] = useState("");
-  const [deleteTarget, setDeleteTarget] = useState<PodcastPlaylist | null>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [recentlyPlayed, setRecentlyPlayed] = useState<RecentlyPlayedItem[]>([]);
@@ -910,12 +910,20 @@ export function PodcastHomeScreen() {
     router.push(`/podcast/playlist/${playlist.id}`);
   };
 
-  const handleDeletePlaylist = async () => {
-    if (!deleteTarget) return;
-    await deletePlaylist(deleteTarget.id);
-    setDeleteTarget(null);
-    await loadPlaylists();
-  };
+  const handleDeletePlaylist = useCallback(async (playlist: PodcastPlaylist) => {
+    try {
+      await deletePlaylist(playlist.id);
+      setPlaylists((current) =>
+        current.filter((item) => item.id !== playlist.id),
+      );
+    } catch (error) {
+      Alert.alert(
+        "Delete failed",
+        error instanceof Error ? error.message : "Could not delete this playlist.",
+      );
+      throw error;
+    }
+  }, []);
 
   const handleExportOpml = async () => {
     setExporting(true);
@@ -1819,23 +1827,17 @@ export function PodcastHomeScreen() {
         </View>
       ) : activeTab === "playlists" ? (
         <View className="flex-1 px-4 pt-4">
-          <View className="mb-3 flex-row items-center justify-between">
+          <Pressable
+            className="mb-3 flex-row items-center justify-between"
+            onPress={Keyboard.dismiss}
+          >
             <Text className="text-text-muted text-xs">{playlists.length} playlists</Text>
-            <TouchableOpacity
-              onPress={() => setCreateOpen(true)}
-              className="rounded-lg border px-3 py-1.5"
-              style={statusToViewStyle("primary")}
-            >
-              <View className="flex-row items-center">
-                <Plus size={13} color={colorTokens.text.primary} />
-                <Text className="ml-1 text-action-primary-bg text-[11px] font-bold">New</Text>
-              </View>
-            </TouchableOpacity>
-          </View>
+            <PodcastNewPlaylistButton onPress={() => setCreateOpen(true)} />
+          </Pressable>
 
           <PodcastPlaylistList
             playlists={playlists}
-            onDeletePlaylist={setDeleteTarget}
+            onDeletePlaylist={handleDeletePlaylist}
           />
         </View>
       ) : null}
@@ -1949,35 +1951,6 @@ export function PodcastHomeScreen() {
         </View>
       </Modal>
 
-      <Modal visible={!!deleteTarget} transparent animationType="fade">
-        <View className="flex-1 items-center justify-center px-6" style={styles.modalScrim}>
-          <View
-            className="w-full rounded-2xl border border-border-default bg-surface-card p-4"
-            style={styles.neutralBorder}
-          >
-            <Text className="mb-2 text-text-primary font-bold">Delete Playlist</Text>
-            <Text className="text-text-secondary text-sm">
-              Delete "{deleteTarget?.name}"?
-            </Text>
-            <View className="mt-4 flex-row gap-2">
-              <TouchableOpacity
-                onPress={() => setDeleteTarget(null)}
-                className="flex-1 items-center rounded-lg border border-border-default bg-surface-canvas py-2"
-                style={styles.baseBorder}
-              >
-                <Text className="text-text-secondary text-xs font-bold uppercase">Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={handleDeletePlaylist}
-                className="flex-1 items-center rounded-lg border py-2"
-                style={statusToViewStyle("danger")}
-              >
-                <Text className="text-action-destructive-bg text-xs font-bold uppercase">Delete</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 }

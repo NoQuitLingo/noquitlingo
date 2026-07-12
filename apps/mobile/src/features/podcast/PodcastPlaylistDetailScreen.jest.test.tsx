@@ -1,10 +1,22 @@
 import React from "react";
-import { render, waitFor } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 
 import PodcastPlaylistDetailScreen from "../../../app/podcast/playlist/[playlistId]";
 import { podcastApi } from "@lumoralingo/api";
 import { audioService } from "../../services/AudioService";
-import { getPlaylistById } from "../../utils/podcastPlaylists";
+import {
+  getPlaylistById,
+  pruneMissingEpisodesFromPlaylist,
+  removeEpisodeFromPlaylist,
+  renamePlaylist,
+  reorderEpisodeInPlaylist,
+} from "../../utils/podcastPlaylists";
 
 const mockPush = jest.fn();
 const mockBack = jest.fn();
@@ -23,15 +35,16 @@ jest.mock("expo-router", () => ({
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
   return {
-    ArrowDown: Icon,
-    ArrowUp: Icon,
     Check: Icon,
     ChevronLeft: Icon,
+    GripVertical: Icon,
     Pencil: Icon,
     Play: Icon,
-    Trash2: Icon,
+    X: Icon,
   };
 });
+
+jest.mock("react-native-sortables");
 
 jest.mock("@lumoralingo/api", () => ({
   podcastApi: {
@@ -46,15 +59,20 @@ jest.mock("../../utils/podcastPlaylists", () => ({
     isDefault: false,
     items: [{ episodeId: 42 }, { episodeId: 43 }],
   })),
-  moveEpisodeInPlaylist: jest.fn(),
+  pruneMissingEpisodesFromPlaylist: jest.fn(),
   removeEpisodeFromPlaylist: jest.fn(),
   renamePlaylist: jest.fn(),
+  reorderEpisodeInPlaylist: jest.fn(),
 }));
 
 jest.mock("../../services/AudioService", () => ({
   audioService: {
     playEpisode: jest.fn(),
   },
+}));
+
+jest.mock("./PodcastArtworkImage", () => ({
+  PodcastArtworkImage: () => null,
 }));
 
 const currentEpisode = {
@@ -71,6 +89,13 @@ const resumeEpisode = {
   duration_seconds: 60,
 };
 
+const playlist = {
+  id: "pl_learning",
+  name: "Learning Mix",
+  isDefault: false,
+  items: [{ episodeId: 42 }, { episodeId: 43 }],
+};
+
 describe("PodcastPlaylistDetailScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -82,6 +107,10 @@ describe("PodcastPlaylistDetailScreen", () => {
       { episode: currentEpisode, feed: { id: 7, title: "Feed" } },
       { episode: resumeEpisode, feed: { id: 7, title: "Feed" } },
     ] as never);
+    jest.mocked(pruneMissingEpisodesFromPlaylist).mockResolvedValue({
+      playlist,
+      removedCount: 0,
+    } as never);
   });
 
   it("does not auto-start from a playlist continue link", async () => {
@@ -95,12 +124,154 @@ describe("PodcastPlaylistDetailScreen", () => {
   });
 
   it("shows a loading state before the playlist request resolves", () => {
-    jest.mocked(getPlaylistById).mockReturnValueOnce(new Promise(() => {}) as never);
+    jest
+      .mocked(getPlaylistById)
+      .mockReturnValueOnce(new Promise(() => {}) as never);
 
     const view = render(<PodcastPlaylistDetailScreen />);
 
     expect(view.queryByText("Playlist not found")).toBeNull();
     expect(view.queryByText("This playlist is empty.")).toBeNull();
     expect(view.getByText("Loading playlist...")).toBeTruthy();
+  });
+
+  it("renames the playlist from the detail title", async () => {
+    jest.mocked(renamePlaylist).mockResolvedValue({
+      ...playlist,
+      name: "Focused Learning",
+    } as never);
+
+    render(<PodcastPlaylistDetailScreen />);
+    await screen.findByText("Learning Mix");
+
+    fireEvent.press(screen.getByLabelText("Rename playlist Learning Mix"));
+    fireEvent.changeText(
+      screen.getByLabelText("Playlist name for Learning Mix"),
+      "Focused Learning",
+    );
+    fireEvent.press(
+      screen.getByLabelText("Confirm rename playlist Learning Mix"),
+    );
+
+    await screen.findByText("Focused Learning");
+    expect(renamePlaylist).toHaveBeenCalledWith(
+      "pl_learning",
+      "Focused Learning",
+    );
+  });
+
+  it("reorders dragged rows in place without reloading playlist data", async () => {
+    jest.mocked(reorderEpisodeInPlaylist).mockResolvedValue({
+      ...playlist,
+      items: [{ episodeId: 43 }, { episodeId: 42 }],
+    } as never);
+
+    render(<PodcastPlaylistDetailScreen />);
+    await screen.findByText("Current episode");
+
+    fireEvent(screen.getByTestId("sortable-grid"), "dragEnd", {
+      data: [
+        { episode: resumeEpisode, feed: { id: 7, title: "Feed" } },
+        { episode: currentEpisode, feed: { id: 7, title: "Feed" } },
+      ],
+      fromIndex: 0,
+      toIndex: 1,
+    });
+
+    await waitFor(() => {
+      expect(
+        screen
+          .getAllByText(/^(Current|Resume) episode$/)
+          .map((element) => element.props.children),
+      ).toEqual(["Resume episode", "Current episode"]);
+    });
+    expect(reorderEpisodeInPlaylist).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "pl_learning" }),
+      42,
+      0,
+      1,
+    );
+    expect(getPlaylistById).toHaveBeenCalledTimes(1);
+    expect(podcastApi.getEpisodesBatch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText("Move up Current episode")).toBeNull();
+    expect(screen.queryByLabelText("Move down Current episode")).toBeNull();
+  });
+
+  it("keeps the drag handle visually stable while reorder persistence is pending", async () => {
+    let resolveReorder: (value: typeof playlist) => void = () => undefined;
+    jest.mocked(reorderEpisodeInPlaylist).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveReorder = resolve;
+      }) as never,
+    );
+
+    render(<PodcastPlaylistDetailScreen />);
+    await screen.findByText("Current episode");
+    const handleBeforeDrop = screen.getByLabelText("Reorder Current episode");
+    const opacityBeforeDrop = StyleSheet.flatten(
+      handleBeforeDrop.props.style,
+    ).opacity;
+
+    fireEvent(screen.getByTestId("sortable-grid"), "dragEnd", {
+      data: [
+        { episode: resumeEpisode, feed: { id: 7, title: "Feed" } },
+        { episode: currentEpisode, feed: { id: 7, title: "Feed" } },
+      ],
+      fromIndex: 0,
+      toIndex: 1,
+    });
+
+    await waitFor(() => {
+      expect(reorderEpisodeInPlaylist).toHaveBeenCalledTimes(1);
+      expect(
+        screen.getByLabelText("Reorder Current episode").props
+          .accessibilityState.disabled,
+      ).toBe(true);
+    });
+    expect(
+      StyleSheet.flatten(
+        screen.getByLabelText("Reorder Current episode").props.style,
+      ).opacity,
+    ).toBe(opacityBeforeDrop);
+
+    resolveReorder({
+      ...playlist,
+      items: [{ episodeId: 43 }, { episodeId: 42 }],
+    });
+    await waitFor(() => {
+      expect(
+        screen.getByLabelText("Reorder Current episode").props
+          .accessibilityState.disabled,
+      ).toBe(false);
+    });
+  });
+
+  it("provides reorder handles and removes with an X action", async () => {
+    jest.mocked(removeEpisodeFromPlaylist).mockResolvedValue({
+      ...playlist,
+      items: [{ episodeId: 43 }],
+    } as never);
+
+    render(<PodcastPlaylistDetailScreen />);
+    await screen.findByText("Current episode");
+
+    const playAction = screen.getByLabelText("Play episode Current episode");
+    expect(typeof playAction.props.style).not.toBe("function");
+    expect(StyleSheet.flatten(playAction.props.style)).toMatchObject({
+      flex: 1,
+      flexDirection: "row",
+    });
+
+    expect(screen.getByLabelText("Reorder Current episode")).toBeTruthy();
+    expect(screen.getByLabelText("Reorder Resume episode")).toBeTruthy();
+    expect(screen.queryByText("1")).toBeNull();
+    expect(screen.queryByText("2")).toBeNull();
+
+    fireEvent.press(screen.getByLabelText("Remove Current episode"));
+    await waitFor(() => {
+      expect(screen.queryByText("Current episode")).toBeNull();
+    });
+    expect(removeEpisodeFromPlaylist).toHaveBeenCalledWith("pl_learning", 42);
+    expect(podcastApi.getEpisodesBatch).toHaveBeenCalledTimes(1);
   });
 });
