@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ListMusic, Loader2, Play, Plus, Trash2 } from "lucide-react";
+import { ListMusic, Plus } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
+import PodcastPlaylistRailRow from "../../components/podcast/PodcastPlaylistRailRow";
 import * as podcastApi from "../../api/podcast";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { usePodcast } from "../../context/PodcastContext";
@@ -9,10 +10,15 @@ import {
   createPlaylist,
   deletePlaylist,
   getPlaylists,
+  renamePlaylist,
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { getLocalPodcastEpisodesBatch } from "../../utils/podcastLocalAdapter";
+import {
+  buildPodcastPlaylistCoverMap,
+  getPodcastPlaylistCoverEpisodeIds,
+} from "../../utils/podcastPlaylistCovers";
 import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
 import { getErrorMessage } from "./podcastFeedFormat";
 
@@ -48,11 +54,12 @@ export default function PodcastPlaylistsView() {
   const { playEpisode } = usePodcast();
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [loading, setLoading] = useState(true);
+  const [playlistCoverUrls, setPlaylistCoverUrls] = useState<
+    Record<string, string[]>
+  >({});
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
-  const [deleteTarget, setDeleteTarget] = useState<PodcastPlaylist | null>(
-    null,
-  );
+  const [deletingPlaylistId, setDeletingPlaylistId] = useState<string | null>(null);
   const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(null);
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
@@ -74,6 +81,35 @@ export default function PodcastPlaylistsView() {
     void loadPlaylists();
   }, [loadPlaylists]);
 
+  useEffect(() => {
+    let cancelled = false;
+    const episodeIds = getPodcastPlaylistCoverEpisodeIds(playlists);
+    setPlaylistCoverUrls({});
+    if (episodeIds.length === 0) return;
+
+    async function loadPlaylistCovers() {
+      try {
+        const data = localOnlyMode
+          ? ((await getLocalPodcastEpisodesBatch(
+              episodeIds,
+            )) as EpisodeBatchItem[])
+          : ((await podcastApi.getEpisodesBatch(
+              episodeIds,
+            )) as EpisodeBatchItem[]);
+        if (!cancelled) {
+          setPlaylistCoverUrls(buildPodcastPlaylistCoverMap(playlists, data));
+        }
+      } catch {
+        if (!cancelled) setPlaylistCoverUrls({});
+      }
+    }
+
+    void loadPlaylistCovers();
+    return () => {
+      cancelled = true;
+    };
+  }, [localOnlyMode, playlists]);
+
   async function handleCreate() {
     const name = newPlaylistName.trim();
     if (!name) return;
@@ -89,12 +125,39 @@ export default function PodcastPlaylistsView() {
     }
   }
 
-  async function handleDeleteConfirmed() {
-    if (!deleteTarget) return;
-    await deletePlaylist(deleteTarget.id);
-    await loadPlaylists();
-    setDeleteTarget(null);
-    addToast("Playlist deleted", "info");
+  async function handleDeleteConfirmed(playlist: PodcastPlaylist) {
+    if (deletingPlaylistId) return;
+
+    try {
+      setDeletingPlaylistId(playlist.id);
+      await deletePlaylist(playlist.id);
+      setPlaylists((current) =>
+        current.filter((item) => item.id !== playlist.id),
+      );
+      addToast("Playlist deleted", "info");
+    } catch (error: unknown) {
+      addToast("Failed to delete playlist: " + getErrorMessage(error), "error");
+    } finally {
+      setDeletingPlaylistId(null);
+    }
+  }
+
+  async function handleRenamePlaylist(
+    playlist: PodcastPlaylist,
+    name: string,
+  ) {
+    try {
+      const renamedPlaylist = await renamePlaylist(playlist.id, name);
+      setPlaylists((current) =>
+        current.map((item) =>
+          item.id === renamedPlaylist.id ? renamedPlaylist : item,
+        ),
+      );
+      addToast("Playlist renamed", "success");
+    } catch (error: unknown) {
+      addToast("Rename failed: " + getErrorMessage(error), "error");
+      throw error;
+    }
   }
 
   async function handlePlayFromTop(playlist: PodcastPlaylist) {
@@ -143,9 +206,9 @@ export default function PodcastPlaylistsView() {
         <p className="text-sm text-text-muted">{playlists.length} playlists</p>
         <button
           onClick={() => setIsCreateOpen(true)}
-          className="inline-flex items-center gap-2 rounded-lg bg-action-primary-bg px-4 py-2 font-semibold text-text-inverse"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-action-primary-bg px-3 py-1.5 text-sm font-semibold text-text-inverse"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="h-3.5 w-3.5" />
           New Playlist
         </button>
       </div>
@@ -161,47 +224,22 @@ export default function PodcastPlaylistsView() {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y divide-border-subtle border-y border-border-default">
           {playlists.map((playlist) => (
-            <div
+            <PodcastPlaylistRailRow
               key={playlist.id}
-              className="flex items-center gap-4 rounded-xl border border-border-default bg-surface-card p-4"
-            >
-              <button
-                onClick={() => navigate(`/podcast/playlist/${playlist.id}`)}
-                className="flex-1 min-w-0 text-left"
-              >
-                <p className="truncate font-medium text-text-primary">
-                  {playlist.name}
-                </p>
-                <p className="mt-1 text-xs text-text-muted">
-                  {playlist.items.length} episodes
-                </p>
-              </button>
-
-              {playlist.items.length > 0 && (
-                <button
-                  onClick={() => void handlePlayFromTop(playlist)}
-                  disabled={playingPlaylistId !== null}
-                  className="rounded-lg p-2 text-action-primary-bg hover:bg-action-primary-bg/10 disabled:opacity-50"
-                  title="Play from top"
-                >
-                  {playingPlaylistId === playlist.id ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Play className="w-4 h-4" />
-                  )}
-                </button>
-              )}
-
-              <button
-                onClick={() => setDeleteTarget(playlist)}
-                className="p-2 rounded-lg text-status-error-fg hover:bg-status-error-fg/10"
-                title="Delete playlist"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
+              playlist={playlist}
+              coverImageUrls={playlistCoverUrls[playlist.id]}
+              isPlaying={playingPlaylistId === playlist.id}
+              isPlaybackDisabled={playingPlaylistId !== null}
+              isDeleting={deletingPlaylistId === playlist.id}
+              onOpenPlaylist={(item) =>
+                navigate(`/podcast/playlist/${item.id}`)
+              }
+              onPlayFromTop={(item) => void handlePlayFromTop(item)}
+              onRenamePlaylist={handleRenamePlaylist}
+              onDeletePlaylist={(item) => void handleDeleteConfirmed(item)}
+            />
           ))}
         </div>
       )}
@@ -239,31 +277,6 @@ export default function PodcastPlaylistsView() {
             }
           }}
         />
-      </Dialog>
-
-      <Dialog
-        isOpen={deleteTarget !== null}
-        onClose={() => setDeleteTarget(null)}
-        title="Delete Playlist"
-        footer={
-          <>
-            <DialogButton variant="ghost" onClick={() => setDeleteTarget(null)}>
-              Cancel
-            </DialogButton>
-            <DialogButton
-              variant="danger"
-              onClick={() => void handleDeleteConfirmed()}
-            >
-              Delete
-            </DialogButton>
-          </>
-        }
-      >
-        <p>
-          Delete playlist{" "}
-          <span className="text-text-primary">{deleteTarget?.name}</span>? This
-          does not affect downloaded audio.
-        </p>
       </Dialog>
     </PodcastLayout>
   );

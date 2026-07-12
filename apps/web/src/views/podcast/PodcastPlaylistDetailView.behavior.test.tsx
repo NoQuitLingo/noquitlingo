@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { render, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,7 +12,6 @@ const mocks = vi.hoisted(() => ({
   playEpisode: vi.fn(),
   pruneMissingEpisodesFromPlaylist: vi.fn(),
   removeEpisodeFromPlaylist: vi.fn(),
-  renamePlaylist: vi.fn(),
 }));
 
 vi.mock("../../components/podcast/PodcastLayout", () => ({
@@ -49,7 +49,6 @@ vi.mock("../../utils/podcastPlaylists", () => ({
   moveEpisodeInPlaylist: mocks.moveEpisodeInPlaylist,
   pruneMissingEpisodesFromPlaylist: mocks.pruneMissingEpisodesFromPlaylist,
   removeEpisodeFromPlaylist: mocks.removeEpisodeFromPlaylist,
-  renamePlaylist: mocks.renamePlaylist,
 }));
 
 vi.mock("../../utils/coverResource", () => ({
@@ -74,7 +73,7 @@ const resumeEpisode = {
 
 describe("PodcastPlaylistDetailView", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mocks.getPlaylistById.mockResolvedValue({
       id: "pl_learning",
       name: "Learning Mix",
@@ -114,5 +113,83 @@ describe("PodcastPlaylistDetailView", () => {
       expect(mocks.getEpisodesBatch).toHaveBeenCalledWith([42, 43]);
     });
     expect(mocks.playEpisode).not.toHaveBeenCalled();
+  });
+
+  it("reorders items without replacing the list with a loading state", async () => {
+    const reorderedPlaylist = {
+      id: "pl_learning",
+      name: "Learning Mix",
+      isDefault: false,
+      items: [{ episodeId: 43 }, { episodeId: 42 }],
+    };
+    mocks.getPlaylistById
+      .mockResolvedValueOnce({
+        id: "pl_learning",
+        name: "Learning Mix",
+        isDefault: false,
+        items: [{ episodeId: 42 }, { episodeId: 43 }],
+      })
+      .mockResolvedValueOnce(reorderedPlaylist);
+    mocks.moveEpisodeInPlaylist.mockResolvedValue(reorderedPlaylist);
+    mocks.getEpisodesBatch
+      .mockResolvedValueOnce([
+        { episode: currentEpisode, feed: { id: 7, title: "Feed" } },
+        { episode: resumeEpisode, feed: { id: 7, title: "Feed" } },
+      ])
+      .mockReturnValueOnce(new Promise(() => {}));
+
+    render(
+      <MemoryRouter initialEntries={["/podcast/playlist/pl_learning"]}>
+        <Routes>
+          <Route
+            path="/podcast/playlist/:playlistId"
+            element={<PodcastPlaylistDetailView />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Current episode");
+    const user = userEvent.setup();
+    await user.click(screen.getAllByTitle("Move down")[0]);
+
+    await waitFor(() => {
+      expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
+      expect(
+        screen
+          .getAllByText(/^(Current|Resume) episode$/)
+          .map((element) => element.textContent),
+      ).toEqual(["Resume episode", "Current episode"]);
+    });
+    expect(mocks.getPlaylistById).toHaveBeenCalledTimes(1);
+    expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses muted rail rows and X icons for remove actions", async () => {
+    render(
+      <MemoryRouter initialEntries={["/podcast/playlist/pl_learning"]}>
+        <Routes>
+          <Route
+            path="/podcast/playlist/:playlistId"
+            element={<PodcastPlaylistDetailView />}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Current episode");
+    expect(
+      screen.queryByRole("button", { name: "Rename" }),
+    ).not.toBeInTheDocument();
+    const firstRow = document.querySelector('[data-episode-id="42"]');
+    expect(firstRow).toHaveClass(
+      "bg-surface-canvas/40",
+      "hover:bg-surface-raised/60",
+    );
+    expect(firstRow).not.toHaveClass("bg-surface-card");
+
+    const removeButton = screen.getAllByTitle("Remove")[0];
+    expect(removeButton).toHaveClass("text-text-muted");
+    expect(removeButton.querySelector("svg")).toHaveClass("lucide-x");
   });
 });

@@ -1,16 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowDown,
   ArrowUp,
-  Pencil,
-  Trash2,
+  X,
 } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import * as podcastApi from "../../api/podcast";
-import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
+import { useToast } from "../../components/ui";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { usePodcast } from "../../context/PodcastContext";
 import {
@@ -18,7 +17,6 @@ import {
   moveEpisodeInPlaylist,
   pruneMissingEpisodesFromPlaylist,
   removeEpisodeFromPlaylist,
-  renamePlaylist,
   type PodcastPlaylist,
 } from "../../utils/podcastPlaylists";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
@@ -52,6 +50,30 @@ interface EpisodeBatchItem {
   };
 }
 
+function getEpisodeMembershipKey(episodeIds: number[]): string {
+  return [...episodeIds].sort((a, b) => a - b).join(",");
+}
+
+function getEpisodeDataKey(
+  localOnlyMode: boolean,
+  episodeIds: number[],
+): string {
+  return `${localOnlyMode ? "local" : "remote"}:${getEpisodeMembershipKey(episodeIds)}`;
+}
+
+function sortEpisodeBatchItems(
+  items: EpisodeBatchItem[],
+  episodeIds: number[],
+): EpisodeBatchItem[] {
+  const indexMap = new Map<number, number>();
+  episodeIds.forEach((id, index) => indexMap.set(id, index));
+  return [...items].sort(
+    (a, b) =>
+      (indexMap.get(a.episode.id) ?? Number.MAX_SAFE_INTEGER) -
+      (indexMap.get(b.episode.id) ?? Number.MAX_SAFE_INTEGER),
+  );
+}
+
 export default function PodcastPlaylistDetailView() {
   const { playlistId = "" } = useParams();
   const navigate = useNavigate();
@@ -61,8 +83,7 @@ export default function PodcastPlaylistDetailView() {
   const [playlistLoaded, setPlaylistLoaded] = useState(false);
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isRenameOpen, setIsRenameOpen] = useState(false);
-  const [renameValue, setRenameValue] = useState("");
+  const loadedEpisodeDataKeyRef = useRef<string | null>(null);
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
     isDesktopRuntime() &&
@@ -73,6 +94,7 @@ export default function PodcastPlaylistDetailView() {
     [playlist],
   );
   const episodeIdsKey = useMemo(() => episodeIds.join(","), [episodeIds]);
+  const episodeDataKey = getEpisodeDataKey(localOnlyMode, episodeIds);
   const playbackQueue = useMemo(
     () => items.map((item) => ({ episode: item.episode, feed: item.feed })),
     [items],
@@ -97,8 +119,14 @@ export default function PodcastPlaylistDetailView() {
   useEffect(() => {
     async function loadItems() {
       if (!playlist || episodeIds.length === 0) {
+        loadedEpisodeDataKeyRef.current = episodeDataKey;
         setItems([]);
         setLoading(false);
+        return;
+      }
+
+      if (loadedEpisodeDataKeyRef.current === episodeDataKey) {
+        setItems((current) => sortEpisodeBatchItems(current, episodeIds));
         return;
       }
 
@@ -110,12 +138,16 @@ export default function PodcastPlaylistDetailView() {
               episodeIds,
             )) as EpisodeBatchItem[]);
 
+        let orderedEpisodeIds = episodeIds;
         if (!localOnlyMode) {
           const existingIds = data.map((item) => item.episode.id);
           const { playlist: prunedPlaylist, removedCount } =
             await pruneMissingEpisodesFromPlaylist(playlist.id, existingIds);
 
           if (removedCount > 0) {
+            orderedEpisodeIds = prunedPlaylist.items.map(
+              (item) => item.episodeId,
+            );
             setPlaylist(prunedPlaylist);
             addToast(
               `${removedCount} unavailable episode${removedCount > 1 ? "s" : ""} removed from playlist`,
@@ -124,14 +156,11 @@ export default function PodcastPlaylistDetailView() {
           }
         }
 
-        const indexMap = new Map<number, number>();
-        episodeIds.forEach((id, index) => indexMap.set(id, index));
-        const sorted = [...data].sort(
-          (a, b) =>
-            (indexMap.get(a.episode.id) ?? Number.MAX_SAFE_INTEGER) -
-            (indexMap.get(b.episode.id) ?? Number.MAX_SAFE_INTEGER),
+        loadedEpisodeDataKeyRef.current = getEpisodeDataKey(
+          localOnlyMode,
+          orderedEpisodeIds,
         );
-        setItems(sorted);
+        setItems(sortEpisodeBatchItems(data, orderedEpisodeIds));
       } catch (error: unknown) {
         addToast(
           "Failed to load playlist episodes: " + getErrorMessage(error),
@@ -143,36 +172,44 @@ export default function PodcastPlaylistDetailView() {
     }
 
     void loadItems();
-  }, [playlist, episodeIdsKey, episodeIds, addToast, localOnlyMode]);
-
-  async function refreshPlaylist() {
-    setPlaylist(await getPlaylistById(playlistId));
-  }
-
-  async function handleRename() {
-    if (!playlist || !renameValue.trim()) return;
-    try {
-      await renamePlaylist(playlist.id, renameValue.trim());
-      await refreshPlaylist();
-      setIsRenameOpen(false);
-      addToast("Playlist renamed", "success");
-    } catch (error: unknown) {
-      addToast("Rename failed: " + getErrorMessage(error), "error");
-    }
-  }
+  }, [
+    playlist,
+    episodeIdsKey,
+    episodeIds,
+    episodeDataKey,
+    addToast,
+    localOnlyMode,
+  ]);
 
   async function handleRemoveEpisode(episodeId: number) {
     if (!playlist) return;
-    await removeEpisodeFromPlaylist(playlist.id, episodeId);
-    await refreshPlaylist();
+    const updatedPlaylist = await removeEpisodeFromPlaylist(
+      playlist.id,
+      episodeId,
+    );
+    loadedEpisodeDataKeyRef.current = getEpisodeDataKey(
+      localOnlyMode,
+      updatedPlaylist.items.map((item) => item.episodeId),
+    );
+    setPlaylist(updatedPlaylist);
     setItems((prev) => prev.filter((item) => item.episode.id !== episodeId));
     addToast("Episode removed", "info");
   }
 
   async function handleMove(episodeId: number, direction: "up" | "down") {
     if (!playlist) return;
-    await moveEpisodeInPlaylist(playlist.id, episodeId, direction);
-    await refreshPlaylist();
+    const updatedPlaylist = await moveEpisodeInPlaylist(
+      playlist.id,
+      episodeId,
+      direction,
+    );
+    const updatedEpisodeIds = updatedPlaylist.items.map(
+      (item) => item.episodeId,
+    );
+    setPlaylist(updatedPlaylist);
+    setItems((current) =>
+      sortEpisodeBatchItems(current, updatedEpisodeIds),
+    );
   }
 
   const handlePlayFromItem = useCallback(async (
@@ -214,7 +251,7 @@ export default function PodcastPlaylistDetailView() {
 
   return (
     <PodcastLayout title={playlist.name}>
-      <div className="flex items-center justify-between mb-6">
+      <div className="mb-6">
         <button
           onClick={() => navigate("/podcast/playlists")}
           className="inline-flex items-center gap-2 text-text-muted hover:text-text-primary"
@@ -222,21 +259,6 @@ export default function PodcastPlaylistDetailView() {
           <ArrowLeft className="w-4 h-4" />
           Back
         </button>
-
-        <div className="flex items-center gap-2">
-          {!playlist.isDefault && (
-            <button
-              onClick={() => {
-                setRenameValue(playlist.name);
-                setIsRenameOpen(true);
-              }}
-              className="inline-flex items-center gap-2 rounded-lg border border-border-default px-3 py-2 text-text-muted hover:text-text-primary"
-            >
-              <Pencil className="w-4 h-4" />
-              Rename
-            </button>
-          )}
-        </div>
       </div>
 
       {loading ? (
@@ -246,7 +268,7 @@ export default function PodcastPlaylistDetailView() {
           This playlist is empty.
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y divide-border-subtle border-y border-border-default">
           {items.map((item, index) => {
             const isCurrent = currentEpisode?.id === item.episode.id;
             const isCurrentAndPlaying = isCurrent && isPlaying;
@@ -254,23 +276,24 @@ export default function PodcastPlaylistDetailView() {
               resolveListCoverImageUrl(item.episode) ||
               resolveListCoverImageUrl(item.feed);
 
-              return (
-                <div
-                  key={item.episode.id}
-                  aria-current={isCurrent ? "true" : undefined}
-                  className={`flex items-center gap-3 rounded-xl border p-3 transition-colors ${
-                    isCurrent
-                      ? "border-action-primary-bg/40 bg-action-primary-bg/10 shadow-sm"
-                      : "border-border-default bg-surface-card"
+            return (
+              <div
+                key={item.episode.id}
+                data-episode-id={item.episode.id}
+                aria-current={isCurrent ? "true" : undefined}
+                className={`group/item flex items-center gap-3 px-2 py-2.5 transition-colors ${
+                  isCurrent
+                    ? "bg-action-primary-bg/10"
+                    : "bg-surface-canvas/40 hover:bg-surface-raised/60"
+                }`}
+              >
+                <span
+                  className={`w-6 text-center text-xs ${
+                    isCurrent ? "text-action-primary-bg" : "text-text-muted"
                   }`}
                 >
-                  <span
-                    className={`w-6 text-center text-xs ${
-                      isCurrent ? "text-action-primary-bg" : "text-text-muted"
-                    }`}
-                  >
-                    {index + 1}
-                  </span>
+                  {index + 1}
+                </span>
                 <PodcastCoverPlayButton
                   imageUrl={coverImageUrl}
                   isCurrent={isCurrent}
@@ -296,7 +319,8 @@ export default function PodcastPlaylistDetailView() {
 
                 <button
                   onClick={() => void handleMove(item.episode.id, "up")}
-                  className="rounded-lg p-2 text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                  disabled={index === 0}
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary disabled:pointer-events-none disabled:opacity-20"
                   title="Move up"
                 >
                   <ArrowUp className="w-4 h-4" />
@@ -304,7 +328,8 @@ export default function PodcastPlaylistDetailView() {
 
                 <button
                   onClick={() => void handleMove(item.episode.id, "down")}
-                  className="rounded-lg p-2 text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                  disabled={index === items.length - 1}
+                  className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary disabled:pointer-events-none disabled:opacity-20"
                   title="Move down"
                 >
                   <ArrowDown className="w-4 h-4" />
@@ -312,10 +337,10 @@ export default function PodcastPlaylistDetailView() {
 
                 <button
                   onClick={() => void handleRemoveEpisode(item.episode.id)}
-                  className="p-2 rounded-lg text-status-error-fg hover:bg-status-error-fg/10"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center bg-transparent text-text-muted transition-colors hover:text-status-error-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50"
                   title="Remove"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  <X className="h-4 w-4" />
                 </button>
               </div>
             );
@@ -323,40 +348,6 @@ export default function PodcastPlaylistDetailView() {
         </div>
       )}
 
-      <Dialog
-        isOpen={isRenameOpen}
-        onClose={() => setIsRenameOpen(false)}
-        title="Rename Playlist"
-        footer={
-          <>
-            <DialogButton
-              variant="ghost"
-              onClick={() => setIsRenameOpen(false)}
-            >
-              Cancel
-            </DialogButton>
-            <DialogButton
-              variant="primary"
-              onClick={() => void handleRename()}
-              disabled={!renameValue.trim()}
-            >
-              Save
-            </DialogButton>
-          </>
-        }
-      >
-        <Input
-          placeholder="Playlist name"
-          value={renameValue}
-          onChange={(e) => setRenameValue(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              void handleRename();
-            }
-          }}
-        />
-      </Dialog>
     </PodcastLayout>
   );
 }
