@@ -9,7 +9,13 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readlinkSync,
+  writeFileSync,
+} from "node:fs";
 import {
   appendFile as appendFileAsync,
   mkdir as mkdirAsync,
@@ -76,6 +82,11 @@ import {
   registerLocalMediaProtocolScheme,
 } from "./localMediaProtocol";
 
+// Enforce sandboxing for every renderer, including future BrowserWindows that
+// might otherwise omit webPreferences.sandbox. A process-level --no-sandbox
+// switch still overrides Chromium's OS sandbox and remains testing-only.
+app.enableSandbox();
+
 const DEV_URL = "http://127.0.0.1:5173";
 const PROD_URL = "http://127.0.0.1:8000";
 
@@ -85,6 +96,18 @@ let isQuitting = false;
 let logWriteChain: Promise<void> = Promise.resolve();
 let logWriteCount = 0;
 let desktopProfileStore: DesktopProfileStore | null = null;
+
+const LINUX_SANDBOX_RUNTIME_REPORT_FILE =
+  "linux-sandbox-runtime-report.json";
+const LINUX_SANDBOX_NAMESPACE_NAMES = [
+  "user",
+  "pid",
+  "mnt",
+  "net",
+  "ipc",
+  "uts",
+  "cgroup",
+] as const;
 
 const LOG_ROTATION_MAX_BYTES = 5 * 1024 * 1024;
 const LOG_ROTATION_CHECK_INTERVAL = 200;
@@ -648,6 +671,94 @@ function scheduleSmokeExitIfNeeded(): void {
   }, delay);
 }
 
+function readLinuxProcText(pid: number, name: string): string | null {
+  try {
+    return readFileSync(`/proc/${pid}/${name}`, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+function collectLinuxProcSnapshot(pid: number) {
+  const statusText = readLinuxProcText(pid, "status") || "";
+  const status: Record<string, string> = {};
+  const selectedStatusFields = new Set([
+    "Uid",
+    "Gid",
+    "CapEff",
+    "NoNewPrivs",
+    "Seccomp",
+    "Seccomp_filters",
+    "NSpid",
+  ]);
+  for (const line of statusText.split("\n")) {
+    const separator = line.indexOf(":");
+    if (separator <= 0) continue;
+    const key = line.slice(0, separator);
+    if (selectedStatusFields.has(key)) {
+      status[key] = line.slice(separator + 1).trim();
+    }
+  }
+
+  const namespaces: Record<string, string | null> = {};
+  for (const name of LINUX_SANDBOX_NAMESPACE_NAMES) {
+    try {
+      namespaces[name] = readlinkSync(`/proc/${pid}/ns/${name}`);
+    } catch {
+      namespaces[name] = null;
+    }
+  }
+
+  const rawCommandLine = readLinuxProcText(pid, "cmdline") || "";
+  return {
+    pid,
+    cmdline: rawCommandLine.split("\0").filter(Boolean),
+    status,
+    namespaces,
+    uidMap: readLinuxProcText(pid, "uid_map")?.trim() || null,
+    gidMap: readLinuxProcText(pid, "gid_map")?.trim() || null,
+    setgroups: readLinuxProcText(pid, "setgroups")?.trim() || null,
+  };
+}
+
+function attachLinuxSandboxRuntimeReport(win: BrowserWindow): void {
+  if (
+    process.platform !== "linux" ||
+    !parseBool(process.env.LUMORALINGO_DESKTOP_LINUX_SANDBOX_TEST)
+  ) {
+    return;
+  }
+
+  win.webContents.once("did-finish-load", () => {
+    try {
+      const rendererPid = win.webContents.getOSProcessId();
+      if (!Number.isInteger(rendererPid) || rendererPid <= 0) {
+        throw new Error(`Invalid renderer PID: ${rendererPid}`);
+      }
+      const reportPath = join(
+        app.getPath("userData"),
+        LINUX_SANDBOX_RUNTIME_REPORT_FILE,
+      );
+      mkdirSync(dirname(reportPath), { recursive: true });
+      const report = {
+        schemaVersion: 1,
+        platform: process.platform,
+        capturedAt: new Date().toISOString(),
+        main: collectLinuxProcSnapshot(process.pid),
+        renderer: collectLinuxProcSnapshot(rendererPid),
+      };
+      writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, {
+        encoding: "utf8",
+        mode: 0o600,
+      });
+      logDesktop(`Linux sandbox runtime report written: ${reportPath}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      logDesktop(`Linux sandbox runtime report failed: ${message}`);
+    }
+  });
+}
+
 async function applyManagedBackendSettingsChange(
   previousSettings: Record<string, unknown> | null,
   nextSettings: Record<string, unknown>,
@@ -1045,6 +1156,7 @@ function createMainWindow() {
   applyDesktopRendererPolish(win, logDesktop);
   applyPermissionSecurity(win);
   attachWindowCrashHandlers(win);
+  attachLinuxSandboxRuntimeReport(win);
 
   mainWindow = win;
   win.on("closed", () => {

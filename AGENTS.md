@@ -135,6 +135,7 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 - Keep origin/frame checks and approved absolute-root file IPC boundaries strict.
 - Frameless titlebar layouts must subtract `var(--lumoralingo-titlebar-height, 0px)` from route `100vh`/`100dvh` formulas and pin `#root` to the usable rectangle. See `docs/playbooks/desktop-runtime-release.md`.
 - Desktop local-dev web entry must not force `upgrade-insecure-requests` when backend override targets `http://` IP origins.
+- Linux desktop sandbox diagnosis and `.deb` release follow the pinned electron-builder defaults and `docs/playbooks/desktop-linux-sandbox-release.md`.
 
 ### Mobile
 
@@ -196,6 +197,7 @@ Load these on demand before touching the matching area:
 | Deployment operations | `docs/playbooks/deployment-script-operations.md` |
 | Desktop E2E automation | `docs/playbooks/desktop-e2e-automation.md` |
 | Desktop runtime and release | `docs/playbooks/desktop-runtime-release.md` |
+| Desktop Linux sandbox and `.deb` release | `docs/playbooks/desktop-linux-sandbox-release.md` |
 | Design tokens single source | `docs/playbooks/design-tokens-best-practices.md` |
 | Dictionary maintenance | `docs/playbooks/dictionary-maintenance.md` |
 | Dictionary runtime | `docs/playbooks/dictionary-runtime.md` |

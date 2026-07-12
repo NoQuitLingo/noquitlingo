@@ -18,8 +18,12 @@ const buildTargets = [
     name: "lumoralingo-backend",
     entryScript: join(repoRoot, "scripts", "desktop_sidecar_backend.py"),
     extraArgs: [
-      "--collect-data",
-      "app",
+      "--paths",
+      repoRoot,
+      "--hidden-import",
+      "passlib.handlers.bcrypt",
+      "--add-data",
+      `${join(repoRoot, "app", "prompts.yaml")}${isWin ? ";" : ":"}app`,
       "--add-data",
       `${webDistDir}${isWin ? ";" : ":"}apps/web/dist`,
     ],
@@ -30,8 +34,6 @@ const buildTargets = [
     extraArgs: [
       "--paths",
       join(repoRoot, "apps", "services", "dictionary-service"),
-      "--collect-data",
-      "packages",
     ],
   },
 ];

@@ -2,7 +2,7 @@ appId: com.lumoralingo.desktop
 productName: LumoraLingo
 artifactName: lumoralingo-desktop-${version}-${os}-${arch}.${ext}
 copyright: Copyright (c) LumoraLingo Team
-electronVersion: 39.7.0
+electronVersion: 43.1.0
 npmRebuild: false
 buildDependenciesFromSource: false
 compression: normal
@@ -34,8 +34,14 @@ mac:
   target:
     - dmg
 linux:
+  executableName: lumoralingo
+  icon: assets/icons/app-icon.png
+  category: Education
+  packageCategory: education
+  synopsis: AI-powered English learning desktop application
+  syncDesktopName: true
   target:
-    - AppImage
+    - deb
 nsis:
   installerIcon: assets/icons/app-icon.ico
   uninstallerIcon: assets/icons/app-icon.ico

@@ -29,6 +29,7 @@
 - [Mobile architecture](playbooks/mobile-architecture.md)
 - [Podcast runtime](playbooks/podcast-system-runtime.md)
 - [Desktop runtime and release](playbooks/desktop-runtime-release.md)
+- [Desktop Linux sandbox and `.deb` release](playbooks/desktop-linux-sandbox-release.md)
 - [Design tokens](playbooks/design-tokens-best-practices.md)
 - [Content source library](playbooks/content-source-subscriptions-v1.md)
 

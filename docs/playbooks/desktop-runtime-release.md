@@ -16,6 +16,21 @@ pnpm test:desktop:e2e
 pnpm dist:desktop:win
 ```
 
+Linux-specific commands:
+
+```bash
+pnpm --filter @lumoralingo/desktop sandbox:doctor
+pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor
+pnpm --filter @lumoralingo/desktop dist:linux
+pnpm --filter @lumoralingo/desktop verify:linux-package
+pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime
+```
+
+Linux sandbox diagnosis, official electron-builder `.deb` behavior, artifact
+verification, and Ubuntu qualification are canonical in
+`docs/playbooks/desktop-linux-sandbox-release.md`. Keep this playbook focused on
+cross-platform desktop runtime contracts.
+
 ## Runtime Modes & Sidecar Build
 
 - Desktop backend modes: `LUMORALINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
@@ -26,11 +41,28 @@ pnpm dist:desktop:win
 
 ## CI / Release / Verification
 
-- Build workflow: `.github/workflows/desktop-build.yml` (Windows smoke+package on push; macOS/Linux via manual dispatch).
-- Release workflow: `.github/workflows/desktop-release.yml` signs Windows installers on `desktop-v*` tags using `LUMORALINGO_WIN_CERT_BASE64` + `LUMORALINGO_WIN_CERT_PASSWORD` and publishes `latest*.yml` updater metadata.
+- Build workflow: `.github/workflows/desktop-build.yml` (Windows package plus
+  manually dispatched macOS and Linux jobs). Linux uses the fixed
+  `ubuntu-22.04` build baseline; do not replace it with `ubuntu-latest` while
+  sidecars remain native, glibc-sensitive PyInstaller executables.
+- Release workflow: `.github/workflows/desktop-release.yml` signs Windows
+  installers on `desktop-v*` tags using `LUMORALINGO_WIN_CERT_BASE64` +
+  `LUMORALINGO_WIN_CERT_PASSWORD`. The Linux job publishes only after `.deb`
+  static checks, sidecar readiness, checksum verification, and required
+  renderer sandbox runtime evidence pass.
+- Linux CI requires repository variable
+  `LUMORALINGO_DESKTOP_LINUX_MAINTAINER=Name <email@example.com>` and fails
+  clearly when it is absent. Never commit a private developer email as a
+  fallback.
+- Detailed Linux gates and qualification evidence:
+  `docs/playbooks/desktop-linux-sandbox-release.md`.
 - Verification commands:
   - `pnpm test:desktop:smoke`
   - `pnpm test:desktop:e2e`
+  - `pnpm --filter @lumoralingo/desktop test:sandbox-tools`
+  - `pnpm --filter @lumoralingo/desktop test:linux-package`
+  - `pnpm --filter @lumoralingo/desktop verify:linux-package`
+  - `pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required` (release CI only)
 
 ## Diagnostics, Logs, and Recovery
 
@@ -69,6 +101,12 @@ pnpm dist:desktop:win
 - Optional external-link allowlist via `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`.
 - Privileged IPC validates sender origin + main frame.
 - File-system IPC only accepts absolute paths under approved roots (`downloads/documents/desktop/temp/userData`).
+- `app.enableSandbox()` runs before `app.whenReady()`, and each desktop window
+  retains `contextIsolation: true`, `nodeIntegration: false`, and `sandbox: true`.
+- Linux stable output, dev sandbox diagnosis, official builder template policy,
+  and runtime evidence follow
+  `docs/playbooks/desktop-linux-sandbox-release.md`. Packaged launch surfaces
+  must never contain `--no-sandbox`.
 
 ## Web/Desktop Integration
 
@@ -82,6 +120,8 @@ pnpm dist:desktop:win
 
 - NSIS creates desktop/start-menu shortcuts and can auto-run app after install.
 - Window/tray icons come from `apps/desktop/assets/icons` and are packaged to runtime `resources/icons`.
+- Linux packaging and release qualification are defined in
+  `docs/playbooks/desktop-linux-sandbox-release.md`.
 
 ## Windows UI Pitfalls
 

@@ -14,6 +14,46 @@ This command starts:
 - web (`@lumoralingo/web`) on fixed `http://127.0.0.1:5173` (strict port)
 - desktop shell (`@lumoralingo/desktop`)
 
+### Linux Chromium sandbox
+
+Maintainer runbook: `docs/playbooks/desktop-linux-sandbox-release.md`.
+
+Linux hosts must provide Chromium with either usable unprivileged user
+namespaces, a matching AppArmor `userns` grant, or a correctly installed SUID
+helper. Diagnose the host before changing permissions:
+
+```bash
+pnpm --filter @lumoralingo/desktop sandbox:doctor
+pnpm --filter @lumoralingo/desktop sandbox:doctor -- --json
+```
+
+On Ubuntu 24.04+ hosts where AppArmor restricts unprivileged user namespaces,
+install a path-specific development profile and rerun the normal `dev` command:
+
+```bash
+pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor
+pnpm --filter @lumoralingo/desktop dev
+```
+
+The generated profile is tied to the current UID, workspace hash, and exact
+Electron binary path. Re-run setup after moving the repository or replacing the
+Electron binary. Remove it explicitly when it is no longer needed:
+
+```bash
+pnpm --filter @lumoralingo/desktop sandbox:remove:apparmor
+```
+
+Do not run `sudo pnpm install`, globally disable AppArmor's user-namespace
+restriction, or turn the dependency-tree helper into a permanent `4755` file.
+For short-lived diagnosis only, Linux has an explicit unsafe entry point:
+
+```bash
+pnpm --filter @lumoralingo/desktop dev:unsafe-linux
+```
+
+That command disables Chromium's OS sandbox and must never be used for a
+packaged build, release artifact, or normal development workflow.
+
 ## Environment Variables
 
 - `LUMORALINGO_DESKTOP_WEB_URL`: override URL loaded by desktop app
@@ -22,7 +62,7 @@ This command starts:
 - `LUMORALINGO_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for `LUMORALINGO_DESKTOP_BACKEND_MODE=managed`
 - `LUMORALINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000`)
 - `LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
-- `LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/api/performance`)
+- `LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/readyz`)
 - `LUMORALINGO_DESKTOP_AUTO_UPDATE=true`: enable packaged app auto-update checks
 - `LUMORALINGO_DESKTOP_AUTO_UPDATE_FEED_URL`: optional generic update feed URL
 - `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
@@ -153,6 +193,8 @@ The Podcast Downloads scenario runs with `pnpm --filter @lumoralingo/desktop dia
 
 ## Package Installer
 
+### Windows
+
 ```bash
 pnpm dist:desktop:win
 ```
@@ -173,6 +215,67 @@ Signed Windows build (requires code-signing certificate env vars):
 pnpm dist:desktop:win:signed
 ```
 
+### Linux (`.deb` stable channel)
+
+Maintainer build, verification, and clean-VM qualification runbook:
+`docs/playbooks/desktop-linux-sandbox-release.md`.
+
+Linux stable releases are Debian packages. AppImage is intentionally not a
+stable target because its launcher/security model cannot provide the same
+install-time AppArmor integration.
+
+Set a real maintainer identity in the process environment; do not commit a
+developer's private email address:
+
+```bash
+export LUMORALINGO_DESKTOP_LINUX_MAINTAINER='LumoraLingo Team <maintainer@example.com>'
+export LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=/absolute/path/to/electron-cache  # optional
+pnpm --filter @lumoralingo/desktop dist:linux
+```
+
+`dist:linux` builds both PyInstaller sidecars, creates only a `.deb`, then fails
+the build unless all of the following pass:
+
+- Debian metadata, executable paths, archive ownership, and executable modes
+- the archived `chrome-sandbox` starts root-owned at `0755`
+- electron-builder's official `postinst` contains its conditional userns/SUID fallback
+- electron-builder's official exact-path AppArmor profile contains the `userns` grant
+- electron-builder's official `postrm` unloads/removes the installed profile
+- no package launch surface contains `--no-sandbox`
+- both packaged sidecars start and answer `/readyz`; backend SQLite connectivity is confirmed
+- an adjacent `*.deb.sha256` file is generated
+
+The recommended end-user installation command is:
+
+```bash
+sudo apt install ./lumoralingo-desktop-*-linux-amd64.deb
+```
+
+`apt install ./...` resolves dependencies. `sudo dpkg -i ...` also executes the
+package's `postinst`, but can leave dependencies unresolved and is therefore not
+the recommended user instruction.
+
+The package delegates Linux sandbox installation to the pinned
+`electron-builder 26.15.6` templates. The archive ships
+`/opt/LumoraLingo/chrome-sandbox` root-owned at `0755`; during installation the
+official `postinst` probes user namespaces, keeps `0755` when they work, and may
+set root-owned `4755` as Chromium's official SUID sandbox fallback when they do
+not. On AppArmor ABI 4 hosts (including Ubuntu 24.04+), the same official
+template installs `/etc/apparmor.d/lumoralingo`, granting `userns` to the exact
+`/opt/LumoraLingo/lumoralingo` path. Removing the package uses builder's
+official `postrm` to unload and remove that profile.
+
+Manual artifact verification is available independently of the build wrapper:
+
+```bash
+pnpm --filter @lumoralingo/desktop verify:linux-package
+pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime
+```
+
+The second command runs a `--no-sandbox` negative control. Its positive control
+may be skipped on a known-blocked developer host; release CI uses the separate
+`test:linux-sandbox-runtime:required` gate and never permits that skip.
+
 ## Signing and Release CI
 
 - Workflow: `.github/workflows/desktop-release.yml`
@@ -180,11 +283,28 @@ pnpm dist:desktop:win:signed
   - `LUMORALINGO_WIN_CERT_BASE64`: base64-encoded `.pfx` certificate
   - `LUMORALINGO_WIN_CERT_PASSWORD`: certificate password
 - Tag-based release trigger: `desktop-v*` (for example `desktop-v0.2.0`)
+- Required Linux repository variable:
+  - `LUMORALINGO_DESKTOP_LINUX_MAINTAINER`: `Name <email@example.com>`
+- Linux release artifacts: verified `.deb`, `*.deb.sha256`, and `latest-linux.yml`
+- Linux builds run on the fixed `ubuntu-22.04` baseline to avoid accidentally
+  raising the sidecars' glibc requirement through a floating runner image.
 
 Build workflow `.github/workflows/desktop-build.yml`:
 
 - push: Windows typecheck/build/smoke/package
-- workflow_dispatch: additional macOS/Linux packaging artifacts
+- workflow_dispatch: additional macOS and verified Linux `.deb` artifacts
+
+Before claiming Ubuntu 22.04, 24.04, or 26.04 support, install the exact same
+checksum-identified `.deb` in clean VMs for all three releases and verify
+install, first launch, renderer sandbox evidence, upgrade, and uninstall. The CI
+baseline validates the final artifact on 22.04 but does not replace the 24.04/
+26.04 AppArmor/SUID fallback installation matrix.
+
+The current package metadata is `UNLICENSED`, which is truthful but is not a
+license grant or EULA. Selecting and reviewing the public distribution license
+is a formal-release blocker. Linux packages are currently accompanied by a
+SHA-256 checksum but are not repository-signed; add an appropriate signing and
+key-distribution policy before representing them as signed/trusted packages.
 
 ## Bundled Backend in Packaged App
 

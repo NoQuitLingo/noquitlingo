@@ -212,7 +212,12 @@ pnpm build:desktop
 pnpm test:desktop:smoke
 pnpm test:desktop:e2e
 pnpm dist:desktop:win
+pnpm --filter @lumoralingo/desktop sandbox:doctor
 ```
+
+The stable Linux desktop artifact is a verified `.deb`; build/install and
+AppArmor guidance lives in `apps/desktop/README.md` and
+`docs/playbooks/desktop-runtime-release.md`.
 
 When backend OpenAPI models change, run `pnpm gen:types` to regenerate frontend API types.
 

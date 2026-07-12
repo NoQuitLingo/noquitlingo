@@ -36,7 +36,7 @@ def main() -> None:
     )
 
     uvicorn.run(
-        "dictionary_service.main:app",
+        _dictionary_app,
         host=host,
         port=port,
         reload=False,

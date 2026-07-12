@@ -87,3 +87,7 @@ apps/mobile/build-*.apk
 # Generated API intermediates and local-only experiments
 /apps/web/openapi.json
 /experiments/local/
+
+# Generated native desktop sidecars (built per platform/architecture).
+/apps/desktop/resources/backend/lumoralingo-backend
+/apps/desktop/resources/backend/lumoralingo-dictionary-service

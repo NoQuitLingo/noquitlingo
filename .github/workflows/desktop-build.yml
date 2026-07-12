@@ -58,19 +58,9 @@ jobs:
             apps/desktop/release/latest*.yml
           retention-days: 1
 
-  desktop-cross-platform:
+  desktop-macos:
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: macos-latest
-            dist_cmd: pnpm --filter @lumoralingo/desktop dist:mac
-            artifact_name: lumoralingo-desktop-mac
-          - os: ubuntu-latest
-            dist_cmd: pnpm --filter @lumoralingo/desktop dist:linux
-            artifact_name: lumoralingo-desktop-linux
+    runs-on: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -105,16 +95,84 @@ jobs:
         run: pnpm --filter @lumoralingo/desktop build
 
       - name: Package desktop installer
-        run: ${{ matrix.dist_cmd }}
+        run: pnpm --filter @lumoralingo/desktop dist:mac
 
       - name: Upload desktop artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
+          name: lumoralingo-desktop-mac
           path: |
             apps/desktop/release/*.dmg
             apps/desktop/release/*.zip
-            apps/desktop/release/*.AppImage
             apps/desktop/release/*.blockmap
             apps/desktop/release/latest*.yml
+          retention-days: 1
+
+  desktop-linux:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-22.04
+    env:
+      LUMORALINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
+      LUMORALINGO_ELECTRON_DOWNLOAD_CACHE: ${{ runner.temp }}/electron-cache
+      ELECTRON_BUILDER_CACHE: ${{ runner.temp }}/electron-builder-cache
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check Linux package metadata
+        shell: bash
+        run: |
+          if [[ -z "${LUMORALINGO_DESKTOP_LINUX_MAINTAINER}" ]]; then
+            echo "::error::Configure repository variable LUMORALINGO_DESKTOP_LINUX_MAINTAINER as 'Name <email@example.com>'."
+            exit 1
+          fi
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v8.2.0
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint and typecheck desktop
+        run: |
+          pnpm --filter @lumoralingo/desktop lint
+          pnpm --filter @lumoralingo/desktop typecheck
+
+      - name: Test Linux package and sandbox tooling
+        run: |
+          pnpm --filter @lumoralingo/desktop test:sandbox-tools
+          pnpm --filter @lumoralingo/desktop test:linux-package
+
+      - name: Build and verify Linux .deb
+        run: pnpm --filter @lumoralingo/desktop dist:linux
+
+      - name: Verify published checksum
+        working-directory: apps/desktop/release
+        run: sha256sum --check *.deb.sha256
+
+      - name: Verify packaged Chromium sandbox runtime
+        run: xvfb-run -a pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required
+
+      - name: Upload verified Linux artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: lumoralingo-desktop-linux-deb
+          path: |
+            apps/desktop/release/*.deb
+            apps/desktop/release/*.deb.sha256
+            apps/desktop/release/latest-linux.yml
           retention-days: 1
