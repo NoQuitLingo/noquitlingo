@@ -6,6 +6,19 @@ from typing import Any, Literal
 from pydantic import BaseModel, Field
 
 
+DEFAULT_LEARNING_LANGUAGE = "en"
+SUPPORTED_LEARNING_LANGUAGES = frozenset({DEFAULT_LEARNING_LANGUAGE})
+
+
+def normalize_learning_language(value: Any) -> str:
+    if not isinstance(value, str):
+        raise ValueError("Invalid value for learningLanguage")
+    normalized = value.strip().lower()
+    if normalized not in SUPPORTED_LEARNING_LANGUAGES:
+        raise ValueError("Invalid value for learningLanguage")
+    return normalized
+
+
 PreferenceKey = Literal[
     "theme",
     "ttsRate",
@@ -24,6 +37,7 @@ PreferenceKey = Literal[
     "unclearMarkAutoReplayCount",
     "realtimeCaptionProvider",
     "enabledDictionarySourceIds",
+    "learningLanguage",
 ]
 
 SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
@@ -44,6 +58,7 @@ SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "unclearMarkAutoReplayCount": 2,
     "realtimeCaptionProvider": "",
     "enabledDictionarySourceIds": [],
+    "learningLanguage": DEFAULT_LEARNING_LANGUAGE,
 }
 
 LOCAL_ONLY_PREFERENCE_KEYS = {
@@ -115,6 +130,8 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
             if value not in {"basic", "core", "full"}:
                 raise ValueError(f"Invalid value for {key}")
             normalized[key] = value
+        elif key == "learningLanguage":
+            normalized[key] = normalize_learning_language(value)
         elif key in {"voiceId", "realtimeCaptionProvider"}:
             if not isinstance(value, str):
                 raise ValueError(f"Invalid value for {key}")

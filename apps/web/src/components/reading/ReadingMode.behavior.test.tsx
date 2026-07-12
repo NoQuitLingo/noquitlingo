@@ -48,6 +48,7 @@ interface MockReaderViewProps {
     metadata?: { toc?: unknown[] };
     studyWordSet?: Set<string>;
     studyPhraseSet?: Set<string>;
+    highlightSet?: Set<string>;
   };
   onBackToLibrary: () => void;
   onNavigateToSource?: (sourceId: string) => void;
@@ -84,6 +85,10 @@ const readingTrackerMocks = vi.hoisted(() => ({
 const sharedMocks = vi.hoisted(() => ({
   useWordExplainer: vi.fn(),
   handleWordClick: vi.fn(),
+}));
+
+const globalStateMocks = vi.hoisted(() => ({
+  activeWordbookWords: [] as string[],
 }));
 
 const apiPostMock = vi.hoisted(() => vi.fn());
@@ -135,6 +140,11 @@ vi.mock("./ReaderView", async () => {
           </div>
           <div data-testid="study-phrases">
             {Array.from(article.studyPhraseSet || [])
+              .sort()
+              .join(", ")}
+          </div>
+          <div data-testid="wordbook-highlights">
+            {Array.from(article.highlightSet || [])
               .sort()
               .join(", ")}
           </div>
@@ -229,7 +239,7 @@ vi.mock("../../context/GlobalContext", () => ({
   useGlobalState: () => ({
     state: {
       settings: {
-        activeWordbookWords: [],
+        activeWordbookWords: globalStateMocks.activeWordbookWords,
         autoAddLookupToReview: false,
         autoPronounce: false,
         collocationDisplayLevel: "core",
@@ -273,6 +283,7 @@ describe("ReadingMode behavior", () => {
   });
 
   beforeEach(() => {
+    globalStateMocks.activeWordbookWords = [];
     HTMLElement.prototype.scrollTo = vi.fn();
     window.scrollTo = vi.fn();
     class MockIntersectionObserver {
@@ -439,6 +450,37 @@ describe("ReadingMode behavior", () => {
         expect.objectContaining({ logLookups: true }),
       );
     });
+  });
+
+  it("keeps imported Shared Wordbook words highlighted in normal reading", async () => {
+    globalStateMocks.activeWordbookWords = ["opaque"];
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [
+        { type: "paragraph", sentences: ["The rule was opaque."] },
+      ],
+      sentences: [],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByTestId("wordbook-highlights")).toHaveTextContent(
+      "opaque",
+    );
   });
 
   it("invalidates unfamiliar items when shared lookup logging succeeds in normal reading mode", async () => {

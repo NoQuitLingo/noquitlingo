@@ -15,7 +15,8 @@ export type SyncedPreferenceKey =
   | "audiobookSubtitleOffsetSeconds"
   | "unclearMarkAutoReplayCount"
   | "realtimeCaptionProvider"
-  | "enabledDictionarySourceIds";
+  | "enabledDictionarySourceIds"
+  | "learningLanguage";
 
 export type SyncedPreferencePatch = Partial<Record<SyncedPreferenceKey, unknown>>;
 
@@ -37,6 +38,7 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> = 
   unclearMarkAutoReplayCount: 2,
   realtimeCaptionProvider: "",
   enabledDictionarySourceIds: [],
+  learningLanguage: "en",
 };
 
 export const SYNCED_PREFERENCE_KEYS = Object.keys(
@@ -99,6 +101,11 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
     }
     if (key === "enabledDictionarySourceIds") {
       result[key] = normalizeStringList(value);
+    } else if (key === "learningLanguage") {
+      if (typeof value !== "string" || value.trim().toLowerCase() !== "en") {
+        throw new Error("Invalid learningLanguage");
+      }
+      result[key] = "en";
     } else if (key === "collocationDisplayLevel") {
       if (!["basic", "core", "full"].includes(String(value))) {
         throw new Error("Invalid collocationDisplayLevel");

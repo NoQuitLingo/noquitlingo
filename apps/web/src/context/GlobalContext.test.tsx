@@ -118,6 +118,31 @@ describe("GlobalContext synced preferences", () => {
     );
   });
 
+  it("repairs unsupported locally persisted learning languages", () => {
+    localStorage.setItem(
+      "user_settings",
+      JSON.stringify({ learningLanguage: "pt-br" }),
+    );
+
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+
+    expect(result.current.state.settings.learningLanguage).toBe("en");
+  });
+
+  it("keeps local learning-language updates on the current language", async () => {
+    const { result } = renderHook(() => useGlobalState(), { wrapper });
+
+    await act(async () => {
+      result.current.actions.updateSetting("learningLanguage", "pt-br");
+    });
+
+    expect(result.current.state.settings.learningLanguage).toBe("en");
+    expect(contextMocks.syncedActions.updatePreference).toHaveBeenCalledWith(
+      "learningLanguage",
+      "en",
+    );
+  });
+
   it("saves only desktop runtime settings to desktop snapshot", async () => {
     vi.useFakeTimers();
     contextMocks.isDesktopRuntime.mockReturnValue(true);

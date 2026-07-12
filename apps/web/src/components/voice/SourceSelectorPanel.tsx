@@ -22,7 +22,6 @@ type SourceSelectorPanelProps = {
 };
 
 export function SourceSelectorPanel({
-  bookRange,
   books,
   isEpubMode,
   isRssMode,
@@ -33,10 +32,6 @@ export function SourceSelectorPanel({
   onRssUrlChange,
   onSelectedBookChange,
 }: SourceSelectorPanelProps) {
-  if (books.length === 0) {
-    return null;
-  }
-
   return (
     <div className="mb-6 w-full max-w-xs space-y-4">
       <div>
@@ -147,60 +142,29 @@ export function SourceSelectorPanel({
           </div>
         ) : null}
 
-        <label className="block text-xs uppercase text-text-muted mb-2 text-center mt-4">
-          {isRssMode ? "Identify Vocabulary From" : "Vocabulary Source"}
-        </label>
-        <select
-          value={selectedBook}
-          onChange={(event) => {
-            onSelectedBookChange(event.target.value);
-            onBookRangeChange({ start: null, end: null });
-          }}
-          className="w-full bg-surface-card border-border text-text-secondary p-3 rounded-lg text-sm focus:ring-2 focus:ring-status-success-fg/50 outline-none transition-all cursor-pointer appearance-none text-center font-mono"
-        >
-          <option value="">🔀 Random Mix</option>
-          {books.map((book) => (
-            <option key={book.code} value={book.code}>
-              📖 {book.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {selectedBook === "coca20000" ? (
-        <div className="animate-in fade-in slide-in-from-top-2">
-          <label className="block text-xs uppercase text-text-muted mb-2 text-center">
-            Frequency Range
-          </label>
-          <select
-            value={
-              bookRange.start !== null
-                ? `${bookRange.start}-${bookRange.end}`
-                : ""
-            }
-            onChange={(event) => {
-              const value = event.target.value;
-              if (value) {
-                const [start, end] = value.split("-").map(Number);
-                onBookRangeChange({ start, end });
-              } else {
+        {books.length > 0 ? (
+          <>
+            <label className="block text-xs uppercase text-text-muted mb-2 text-center mt-4">
+              {isRssMode ? "Identify Vocabulary From" : "Vocabulary Source"}
+            </label>
+            <select
+              value={selectedBook}
+              onChange={(event) => {
+                onSelectedBookChange(event.target.value);
                 onBookRangeChange({ start: null, end: null });
-              }
-            }}
-            className="w-full bg-surface-card border-border text-text-secondary p-3 rounded-lg text-sm focus:ring-2 focus:ring-action-info-bg/50 outline-none transition-all cursor-pointer appearance-none text-center font-mono"
-          >
-            <option value="">All Levels (1-20000)</option>
-            <option value="1-1000">Top 1000 (Beginner)</option>
-            <option value="1001-2000">1001-2000 (Elementary)</option>
-            <option value="2001-3000">2001-3000 (Intermediate)</option>
-            <option value="3001-4000">3001-4000 (Intermediate+)</option>
-            <option value="4001-5000">4001-5000 (Upper Intermediate)</option>
-            <option value="5001-10000">5001-10000 (Advanced)</option>
-            <option value="10001-15000">10001-15000 (Proficient)</option>
-            <option value="15001-20000">15001-20000 (Expert)</option>
-          </select>
-        </div>
-      ) : null}
+              }}
+              className="w-full bg-surface-card border-border text-text-secondary p-3 rounded-lg text-sm focus:ring-2 focus:ring-status-success-fg/50 outline-none transition-all cursor-pointer appearance-none text-center font-mono"
+            >
+              <option value="">Random Mix</option>
+              {books.map((book) => (
+                <option key={book.code} value={book.code}>
+                  {book.name}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : null}
+      </div>
     </div>
   );
 }

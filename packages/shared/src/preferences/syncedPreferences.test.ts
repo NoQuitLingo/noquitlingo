@@ -49,4 +49,13 @@ describe("synced preference primitives", () => {
       normalizeSyncedPreferencePatch({ collocationDisplayLevel: "expert" }),
     ).toThrow();
   });
+
+  it("normalizes the single current learning language", () => {
+    expect(
+      normalizeSyncedPreferencePatch({ learningLanguage: " EN " }),
+    ).toEqual({ learningLanguage: "en" });
+    expect(() =>
+      normalizeSyncedPreferencePatch({ learningLanguage: "pt-br" }),
+    ).toThrow("Invalid learningLanguage");
+  });
 });

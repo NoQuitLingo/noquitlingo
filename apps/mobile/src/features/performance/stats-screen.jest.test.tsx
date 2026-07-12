@@ -106,6 +106,7 @@ jest.mock("../../../src/utils/analyticsTracker", () => ({
 import StatsScreen from "../../../app/(tabs)/stats";
 
 beforeEach(() => {
+  (globalThis as { __DEV__?: boolean }).__DEV__ = true;
   jest.clearAllMocks();
   mockFocusEffects.length = 0;
   mockUsePerformanceStats.mockReturnValue({
@@ -347,6 +348,18 @@ describe("StatsScreen", () => {
       mimeType: "text/csv",
       dialogTitle: "Export Learning Trends",
     });
+  });
+
+  it("hides development diagnostics outside development builds", () => {
+    (globalThis as { __DEV__?: boolean }).__DEV__ = false;
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+
+    render(<StatsScreen />);
+
+    expect(screen.queryByText("Algo")).toBeNull();
+    expect(screen.queryByText("Curve")).toBeNull();
+    expect(screen.queryByText("Events")).toBeNull();
+    expect(screen.queryByText("Voice")).toBeNull();
   });
 
   it("refreshes stats and study details when returning to the Stats tab", async () => {

@@ -77,7 +77,11 @@ function getGeminiVoiceName(voiceId: string) {
   return "Puck";
 }
 
-export default function VoiceLabScreen() {
+/**
+ * @deprecated Legacy mobile Voice Mode retained for direct-route compatibility.
+ * Do not add new product features here; Voice Lab remains a separate debug tool.
+ */
+export default function VoiceScreen() {
   const [status, setStatus] = useState<VoiceStatus>("disconnected");
   const [transcripts, setTranscripts] = useState<TranscriptItem[]>([]);
   const [practiceMode, setPracticeMode] =

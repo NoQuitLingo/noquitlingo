@@ -44,6 +44,7 @@ export interface GlobalSettings {
   realtimeCaptionWsUrl: string;
   transcriptionRemoteUrl: string;
   enabledDictionarySourceIds: string[];
+  learningLanguage: string;
   desktopContentDownloadDir?: string;
 }
 
@@ -82,6 +83,7 @@ export const DEFAULT_SETTINGS = {
   realtimeCaptionWsUrl: "",
   transcriptionRemoteUrl: "",
   enabledDictionarySourceIds: [] as string[],
+  learningLanguage: "en",
   desktopContentDownloadDir: "",
 };
 
@@ -131,9 +133,10 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
         ? (JSON.parse(saved) as Partial<GlobalSettings>)
         : null;
       const normalized = parsed
-        ? {
-            ...parsed,
-            activeWordbookWords: Array.isArray(parsed.activeWordbookWords)
+          ? {
+              ...parsed,
+              learningLanguage: DEFAULT_SETTINGS.learningLanguage,
+              activeWordbookWords: Array.isArray(parsed.activeWordbookWords)
               ? parsed.activeWordbookWords
               : Array.isArray(
                     (
@@ -315,12 +318,13 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
     key: K,
     value: GlobalSettings[K],
   ) => {
+    const normalizedValue = (key === "learningLanguage" ? "en" : value) as GlobalSettings[K];
     setSettings((prev) => ({
       ...prev,
-      [key]: value,
+      [key]: normalizedValue,
     }));
     if (syncedPreferenceKeySet.has(String(key))) {
-      void syncedPreferences.actions.updatePreference(key as never, value);
+      void syncedPreferences.actions.updatePreference(key as never, normalizedValue);
     }
   };
 

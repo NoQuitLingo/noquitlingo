@@ -3,6 +3,10 @@ import { ChevronLeft, Mic } from "lucide-react";
 import VoicePracticeInterface from "../components/voice/VoicePracticeInterface";
 import { navigateBackOr } from "../utils/navigation";
 
+/**
+ * @deprecated Legacy Web voice-practice flow. Kept temporarily for direct-route
+ * compatibility; do not add new navigation entries or features here.
+ */
 const VoiceMode = () => {
   const navigate = useNavigate();
 

@@ -194,6 +194,7 @@ function RootContent() {
         <Stack.Screen name="podcast" />
         <Stack.Screen name="audiobook" />
         <Stack.Screen name="performance" />
+        {/* Deprecated Voice Mode route retained for direct-link compatibility. */}
         <Stack.Screen name="voice" />
         <Stack.Screen name="voice-lab" />
         <Stack.Screen name="sources" />

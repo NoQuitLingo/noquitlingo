@@ -1,3 +1,5 @@
+"""Deprecated API for the legacy Web /voice practice flow."""
+
 import logging
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional
@@ -27,7 +29,7 @@ class WordProficiencyResponse(BaseModel):
     status: str
 
 
-@router.post("/interact", response_model=VoicePracticeResponse)
+@router.post("/interact", response_model=VoicePracticeResponse, deprecated=True)
 async def interact(
     request: VoicePracticeRequest, user_id: str = Depends(get_current_user_id)
 ):
@@ -47,7 +49,7 @@ async def interact(
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 
-@router.get("/next-content", response_model=FeedContent)
+@router.get("/next-content", response_model=FeedContent, deprecated=True)
 async def get_next_content(
     word: Optional[str] = None,
     book: Optional[str] = None,
@@ -100,7 +102,11 @@ async def get_next_content(
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 
-@router.get("/difficult-words", response_model=List[WordProficiencyResponse])
+@router.get(
+    "/difficult-words",
+    response_model=List[WordProficiencyResponse],
+    deprecated=True,
+)
 async def get_difficult_words(
     limit: int = 20, user_id: str = Depends(get_current_user_id)
 ):
@@ -130,7 +136,7 @@ async def get_difficult_words(
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 
-@router.get("/word-examples")
+@router.get("/word-examples", deprecated=True)
 async def get_word_examples(word: str, user_id: str = Depends(get_current_user_id)):
     """
     Get ALL examples for a word, grouped by sense.
@@ -156,7 +162,7 @@ async def get_word_examples(word: str, user_id: str = Depends(get_current_user_i
         raise HTTPException(status_code=500, detail="Internal Server Error")
 
 
-@router.post("/context", response_model=ContextResponse)
+@router.post("/context", response_model=ContextResponse, deprecated=True)
 async def generate_context(
     request: ContextRequest, user_id: str = Depends(get_current_user_id)
 ):

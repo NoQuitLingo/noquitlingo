@@ -1,6 +1,10 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { vocabularyApi } from "@lumoralingo/api";
+import {
+  DEFAULT_LEARNING_LANGUAGE,
+  getVocabularyHighlightOptions,
+} from "../language/learningLanguage";
 
 export interface HighlightOption {
   label: string;
@@ -9,12 +13,7 @@ export interface HighlightOption {
 }
 
 export const HIGHLIGHT_OPTIONS: HighlightOption[] = [
-  { label: "COCA Top 5000", value: "coca20000", range: [1, 5000] },
-  { label: "COCA 5k-10k", value: "coca20000", range: [5001, 10000] },
-  { label: "COCA 10k-15k", value: "coca20000", range: [10001, 15000] },
-  { label: "COCA 15k-20k", value: "coca20000", range: [15001, 20000] },
-  { label: "CET-4", value: "cet4" },
-  { label: "CET-6", value: "cet6" },
+  ...getVocabularyHighlightOptions(DEFAULT_LEARNING_LANGUAGE),
 ];
 
 export interface UseVocabularyHighlightOptions {
@@ -26,6 +25,8 @@ export interface UseVocabularyHighlightOptions {
 
   /** 已知词汇（排除） */
   knownWords?: Set<string>;
+  /** Current single target language. Defaults to English for compatibility. */
+  learningLanguage?: string;
 }
 
 export interface UseVocabularyHighlightReturn {
@@ -36,27 +37,34 @@ export interface UseVocabularyHighlightReturn {
   isLoading: boolean;
 
   /** 当前选项 */
-  currentOption: HighlightOption;
+  currentOption: HighlightOption | null;
 }
 
 export function useVocabularyHighlight(
   options: UseVocabularyHighlightOptions,
 ): UseVocabularyHighlightReturn {
-  const { optionIndex, enabled = true, knownWords = new Set() } = options;
+  const {
+    optionIndex,
+    enabled = true,
+    knownWords = new Set(),
+    learningLanguage = DEFAULT_LEARNING_LANGUAGE,
+  } = options;
 
-  const currentOption = HIGHLIGHT_OPTIONS[optionIndex] || HIGHLIGHT_OPTIONS[0];
+  const languageOptions = getVocabularyHighlightOptions(learningLanguage);
+  const currentOption = languageOptions[optionIndex] || languageOptions[0] || null;
 
   // 获取词汇表
   const { data: vocabulary, isLoading } = useQuery({
-    queryKey: ["vocabulary", currentOption.value, currentOption.range],
+    queryKey: ["vocabulary", currentOption?.value, currentOption?.range],
     queryFn: async () => {
+      if (!currentOption) return new Set<string>();
       const result = await vocabularyApi.getVocabularyList(
         currentOption.value,
         currentOption.range,
       );
       return new Set(result.words.map((w: string) => w.toLowerCase()));
     },
-    enabled,
+    enabled: enabled && currentOption !== null,
     staleTime: 1000 * 60 * 60, // 1 hour
   });
 

@@ -40,6 +40,7 @@ async def test_preferences_defaults(db_only_client, monkeypatch):
     assert data["revision"] == 0
     assert data["preferences"]["autoPronounce"] is True
     assert data["preferences"]["collocationDisplayLevel"] == "core"
+    assert data["preferences"]["learningLanguage"] == "en"
     assert "backendBaseUrl" not in data["preferences"]
 
 
@@ -51,7 +52,11 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
         "/api/settings/preferences",
         json={
             "base_revision": 0,
-            "changes": {"podcastSpeed": 1.25, "collocationDisplayLevel": "full"},
+            "changes": {
+                "podcastSpeed": 1.25,
+                "collocationDisplayLevel": "full",
+                "learningLanguage": " EN ",
+            },
         },
         headers=headers,
     )
@@ -61,6 +66,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     assert data["revision"] == 1
     assert data["preferences"]["podcastSpeed"] == 1.25
     assert data["preferences"]["collocationDisplayLevel"] == "full"
+    assert data["preferences"]["learningLanguage"] == "en"
     assert data["field_updated_at"]["podcastSpeed"]
 
 
@@ -91,6 +97,21 @@ async def test_preferences_reject_invalid_value(db_only_client, monkeypatch):
     response = await db_only_client.patch(
         "/api/settings/preferences",
         json={"changes": {"collocationDisplayLevel": "expert"}},
+        headers=headers,
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_preferences_reject_unsupported_learning_language(
+    db_only_client, monkeypatch
+):
+    headers = await _auth_headers(db_only_client, monkeypatch)
+
+    response = await db_only_client.patch(
+        "/api/settings/preferences",
+        json={"changes": {"learningLanguage": "pt-br"}},
         headers=headers,
     )
 

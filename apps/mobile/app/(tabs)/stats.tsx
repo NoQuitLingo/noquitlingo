@@ -275,7 +275,8 @@ export default function StatsScreen() {
             </TouchableOpacity>
           </View>
 
-          <View className="mt-3 flex-row gap-3">
+          {(globalThis as { __DEV__?: boolean }).__DEV__ ? (
+            <View className="mt-3 flex-row gap-3">
             <TouchableOpacity onPress={() => router.push("/performance/debug")}>
               <Text className="text-[10px] uppercase tracking-widest text-text-muted">
                 Algo
@@ -300,7 +301,8 @@ export default function StatsScreen() {
                 Voice
               </Text>
             </TouchableOpacity>
-          </View>
+            </View>
+          ) : null}
         </View>
 
         <View testID="stats-kpi-strip" className="flex-row flex-wrap gap-2 mb-6">

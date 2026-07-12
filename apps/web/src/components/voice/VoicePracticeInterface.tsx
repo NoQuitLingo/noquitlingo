@@ -107,6 +107,10 @@ function createSessionId() {
   return `session-${Date.now()}`;
 }
 
+/**
+ * @deprecated Implementation of the legacy Web /voice flow. New voice work
+ * belongs in the current realtime voice experience, not this interface.
+ */
 const VoicePracticeInterface = () => {
   const [sessionId, setSessionId] = useState(createSessionId);
   const [currentText, setCurrentText] = useState(
@@ -140,7 +144,7 @@ const VoicePracticeInterface = () => {
   const [currentExampleIndex, setCurrentExampleIndex] = useState(0);
 
   // Book selection
-  const [books, setBooks] = useState<BookOption[]>([]);
+  const [books] = useState<BookOption[]>([]);
   const [selectedBook, setSelectedBook] = useState("");
   const [bookRange, setBookRange] = useState<BookRange>({
     start: null,
@@ -173,7 +177,7 @@ const VoicePracticeInterface = () => {
     },
   );
 
-  // Load voices and books on mount
+  // Initialize the session tracker on mount. Legacy built-in word lists are disabled.
   useEffect(() => {
     // Initialize tracker with API adapter to support token refresh
     const trackerApi = {
@@ -181,21 +185,6 @@ const VoicePracticeInterface = () => {
       put: apiPut,
     };
     trackerRef.current = new VoiceSessionTracker(trackerApi);
-
-    const fetchBooks = async () => {
-      try {
-        const data = await apiGet("/api/books/");
-        setBooks(data);
-        // Default to first book if available (e.g. CET4), or keep empty for mixed
-        // If we want "Random Mix" as default, leave it empty.
-        // If we want to nudge user to a book, select first.
-        // Let's leave it empty (Random Mix) by default, or better: select nothing
-      } catch (e) {
-        console.error("Failed to fetch books", e);
-      }
-    };
-
-    fetchBooks();
 
     return () => {
       // End session on unmount

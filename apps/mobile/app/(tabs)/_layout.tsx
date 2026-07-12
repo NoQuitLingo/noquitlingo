@@ -75,6 +75,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="dictionary" options={{ href: null }} />
       <Tabs.Screen name="podcast" options={{ href: null }} />
       <Tabs.Screen name="audiobook" options={{ href: null }} />
+      {/* Deprecated Voice Mode remains hidden while its route is retained. */}
       <Tabs.Screen name="voice" options={{ href: null }} />
     </Tabs>
   );
