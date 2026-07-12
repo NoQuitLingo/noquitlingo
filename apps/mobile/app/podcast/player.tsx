@@ -7,6 +7,7 @@ import {
   Alert,
   StyleSheet,
   ScrollView,
+  useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -94,6 +95,7 @@ import { resolvePodcastPlayerRouteSyncAction } from "../../src/features/podcast/
 import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
 import { PodcastTranscriptActionButton } from "../../src/features/podcast/PodcastTranscriptActionButton";
+import { getPodcastPlayerArtworkSize } from "../../src/features/podcast/playerLayout";
 import {
   createInitialMobileLiveCaptionState,
   getMobileLiveCaptionDisplay,
@@ -158,11 +160,21 @@ const formatCaptionLookaheadLabel = (seconds: number) => {
 };
 
 function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
+  const { width: viewportWidth, height: viewportHeight } =
+    useWindowDimensions();
+  const artworkSize = getPodcastPlayerArtworkSize({
+    width: viewportWidth,
+    height: viewportHeight,
+  });
+
   return (
     <>
       <View
-        className="w-64 h-64 rounded-2xl bg-surface-card border border-border-default shadow-xl mb-8 overflow-hidden"
-        style={STYLE_BORDER_DEFAULT}
+        className="rounded-2xl bg-surface-card border border-border-default shadow-xl mb-8 overflow-hidden"
+        style={[
+          STYLE_BORDER_DEFAULT,
+          { width: artworkSize, height: artworkSize },
+        ]}
       >
         {episode.image_url ? (
           <Image
