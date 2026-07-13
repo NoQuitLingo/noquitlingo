@@ -113,12 +113,6 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
             )
 
             if self._is_fun_asr_nano:
-                # Fun-ASR-Nano requires VAD model for long audio and remote_code
-                # Reference: https://github.com/FunAudioLLM/Fun-ASR
-                # The model.py needs to be downloaded from the Fun-ASR repo
-                # We'll download it to a local cache if not present
-                model_py_path = self._ensure_fun_asr_model_code()
-
                 # Note: We load WITHOUT VAD model to avoid FunASR's inference_with_vad bug
                 # (KeyError when timestamp format doesn't match expected list format)
                 # Instead, we'll handle long audio by chunking manually
@@ -126,8 +120,6 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
                     model=model_name,
                     device=self.device,
                     disable_update=True,  # Skip version check for faster startup
-                    trust_remote_code=True,
-                    remote_code=model_py_path,
                 )
             else:
                 # Original SenseVoice model
@@ -153,78 +145,6 @@ class SenseVoiceEngine(BaseTranscriptionEngine):
                 engine=self.name,
                 cause=e,
             )
-
-    def _ensure_fun_asr_model_code(self) -> str:
-        """
-        Ensure the Fun-ASR model code files are available locally.
-        Downloads from GitHub if not present.
-
-        Fun-ASR model.py has dependencies on:
-        - ctc.py (CTC class)
-        - tools/utils.py (forced_align function)
-
-        We need to download all these files and set up the proper directory structure.
-
-        Returns:
-            Path to the model.py file (relative path for FunASR compatibility)
-        """
-        import sys
-        import httpx
-
-        # Create directory structure for Fun-ASR code
-        # Use project root for Windows compatibility with FunASR's path handling
-        project_root = Path(__file__).parent.parent.parent.parent
-        fun_asr_dir = project_root / "fun_asr_code"
-        tools_dir = fun_asr_dir / "tools"
-
-        fun_asr_dir.mkdir(parents=True, exist_ok=True)
-        tools_dir.mkdir(parents=True, exist_ok=True)
-
-        # Files to download from Fun-ASR repository
-        files_to_download = [
-            ("model.py", fun_asr_dir / "model.py"),
-            ("ctc.py", fun_asr_dir / "ctc.py"),
-            ("tools/utils.py", tools_dir / "utils.py"),
-        ]
-
-        base_url = "https://raw.githubusercontent.com/FunAudioLLM/Fun-ASR/main"
-
-        proxies = settings.PROXY_URL if settings.PROXY_URL else None
-
-        for remote_path, local_path in files_to_download:
-            if not local_path.exists():
-                url = f"{base_url}/{remote_path}"
-                logger.info(f"Downloading Fun-ASR {remote_path}...")
-                try:
-                    # Use proxy= for single proxy URL string in httpx
-                    with httpx.Client(
-                        proxy=proxies, timeout=30.0, follow_redirects=True
-                    ) as client:
-                        response = client.get(url)
-                        response.raise_for_status()
-                        local_path.write_bytes(response.content)
-                    logger.info(f"Downloaded {remote_path} to {local_path}")
-                except Exception as e:
-                    raise TranscriptionError(
-                        f"Failed to download Fun-ASR {remote_path}: {e}",
-                        engine=self.name,
-                        cause=e,
-                    )
-
-        # Create __init__.py for tools package if not exists
-        tools_init = tools_dir / "__init__.py"
-        if not tools_init.exists():
-            tools_init.write_text("# Fun-ASR tools package\n")
-
-        # Add fun_asr_code directory to Python path so imports work
-        fun_asr_dir_str = str(fun_asr_dir)
-        if fun_asr_dir_str not in sys.path:
-            sys.path.insert(0, fun_asr_dir_str)
-            logger.info(f"Added {fun_asr_dir_str} to Python path")
-
-        # Return relative path from fun_asr_code directory
-        # FunASR will add this directory to sys.path and import "model"
-        return "./fun_asr_code/model.py"
 
     def is_available(self) -> bool:
         """Check if SenseVoice is available."""
