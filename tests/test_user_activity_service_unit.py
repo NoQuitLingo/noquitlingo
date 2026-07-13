@@ -191,7 +191,7 @@ async def test_ingest_events_preserves_podcast_intensive_control_fields():
         content_id="42",
         session_id="9001",
         position_seconds=118.5,
-        dedupe_key="example-test-token-84eec865b2f9",
+        dedupe_key="example-test-token-84eec865b2f9",  # gitleaks:allow -- synthetic event ID
         attributes={
             "input_method": "keyboard",
             "key": "ArrowLeft",

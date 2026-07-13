@@ -16,6 +16,7 @@ import base64
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -29,10 +30,7 @@ from websockets.asyncio.client import connect as connect_websocket
 from app.api.routers.content_interfaces import realtime_captions as captions
 
 
-DEFAULT_AUDIO = Path(
-    r"C:\content\nce-content-download-test\podcasts\22879_AEE Is This English Vocabulary Telling.mp3"
-)
-DEFAULT_OUTPUT = Path(r"C:\Users\Example\AppData\Local\Temp\opencode")
+DEFAULT_OUTPUT = Path(tempfile.gettempdir()) / "lumoralingo"
 DEFAULT_BACKEND_WS_URL = (
     "ws://127.0.0.1:8000/api/realtime-captions/ws?provider=xfyun_rtasr"
 )
@@ -306,7 +304,7 @@ async def diagnose_backend_route(
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--audio", type=Path, default=DEFAULT_AUDIO)
+    parser.add_argument("--audio", type=Path, required=True)
     parser.add_argument("--start", type=float, default=300.0)
     parser.add_argument("--duration", type=float, default=20.0)
     parser.add_argument("--receive-timeout", type=float, default=15.0)

@@ -16,8 +16,15 @@ pytestmark = pytest.mark.skipif(
 FIXTURES_DIR = Path(__file__).parent / "fixtures"
 
 
-def _load_fixture(word: str) -> str:
-    return (FIXTURES_DIR / f"ldoce_{word}.html").read_text(encoding="utf-8")
+def _load_large_synthetic_fixture(word: str) -> str:
+    fixture = (FIXTURES_DIR / f"ldoce_{word}.html").read_text(encoding="utf-8")
+    filler = "".join(
+        f'<div class="synthetic-noise" data-index="{index}">'
+        "Original parser performance padding with no dictionary content."
+        "</div>"
+        for index in range(2_000)
+    )
+    return f"{fixture}{filler}"
 
 
 @pytest.mark.parametrize(
@@ -25,7 +32,7 @@ def _load_fixture(word: str) -> str:
     (("run", 1200.0), ("work", 1200.0)),
 )
 def test_ldoce_large_entry_cold_parse_stays_under_threshold(word: str, threshold_ms: float):
-    html = _load_fixture(word)
+    html = _load_large_synthetic_fixture(word)
 
     # Use a unique probe word so parser cache hits do not hide cold-path cost.
     probe_word = f"{word}-perf-threshold"

@@ -66,6 +66,31 @@ describe("pre-commit gate planner", () => {
     ]);
   });
 
+  it("does not pass deleted Python files to ruff", () => {
+    assert.deepEqual(
+      planPreCommitCommands(
+        ["app/services/foo.py", "scripts/removed.py"],
+        { deletedFiles: ["scripts/removed.py"] },
+      ),
+      [
+        {
+          id: "python:ruff",
+          command: ["uv", "run", "ruff", "check", "app/services/foo.py"],
+          scopes: ["python"],
+        },
+      ],
+    );
+  });
+
+  it("does not plan ruff when every staged Python file is deleted", () => {
+    assert.deepEqual(
+      planPreCommitCommands(["scripts/removed.py"], {
+        deletedFiles: ["scripts/removed.py"],
+      }),
+      [],
+    );
+  });
+
   it("plans backend route security checks for router and auth changes", () => {
     assert.deepEqual(
       ids(planPreCommitCommands(["app/api/routers/admin.py"])),

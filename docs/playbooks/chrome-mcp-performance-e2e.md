@@ -18,7 +18,7 @@
 - Use `chrome-devtools_performance_start_trace` with:
   - `reload: true`
   - `autoStop: true`
-  - `filePath`: a file under `C:\Users\Example\AppData\Local\Temp\opencode`
+  - `filePath`: a file under `$env:TEMP\lumoralingo`
 - Record the saved trace path.
 
 ## 4. Read Trace Insights

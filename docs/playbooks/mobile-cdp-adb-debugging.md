@@ -126,7 +126,7 @@ Use this explicit route step when the dev client opens a loading screen, launche
 ## 3. Capture RN DevTools CDP Data
 
 ```powershell
-pnpm --filter @lumoralingo/mobile debug:mobile:cdp -- --out "C:\Users\Example\AppData\Local\Temp\opencode\rn-cdp-report.json" --duration-ms 15000 --reload --network-bodies --body-limit 65536
+pnpm --filter @lumoralingo/mobile debug:mobile:cdp -- --out "$env:TEMP\lumoralingo\rn-cdp-report.json" --duration-ms 15000 --reload --network-bodies --body-limit 65536
 ```
 
 The command above is the known Windows/PowerShell shape. On Linux with pnpm v11, verify argument forwarding before assuming the extra `--` is stripped; if the script receives `--` as a literal option, run the script directly instead:

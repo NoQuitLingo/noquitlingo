@@ -13,7 +13,7 @@ export interface SwipeAction {
   show?: boolean;
 }
 
-export const SWIPE_HINT_KEY = "example-test-token-c6ef0c78d772";
+export const SWIPE_HINT_KEY = "example-test-token-c6ef0c78d772"; // gitleaks:allow -- local-storage key
 
 export function shouldShowSwipeHint(): boolean {
   if (typeof window === "undefined") return false;

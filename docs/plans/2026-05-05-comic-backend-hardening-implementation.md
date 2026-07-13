@@ -21,7 +21,7 @@ Implement:
 - Optional page dimensions and byte sizes.
 - Provider/router metadata enrichment from the manifest.
 - Tests for cache, metadata, cover, dimensions, bundle/catalog, and asset safety.
-- Manual API verification with local samples in `C:\content\nce-content-download-local\comics`.
+- Manual API verification with local samples in `C:\workspace\lumoralingo\content\comics`.
 
 Do not implement:
 
@@ -1055,7 +1055,7 @@ Skip this commit if generated files did not change.
 Run in a development shell:
 
 ```powershell
-$env:CONTENT_DOWNLOAD_DIR = "C:\content\nce-content-download-local"
+$env:CONTENT_DOWNLOAD_DIR = "C:\workspace\lumoralingo\content"
 pnpm turbo dev --filter=@lumoralingo/backend
 ```
 

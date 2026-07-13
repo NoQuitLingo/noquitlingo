@@ -13,7 +13,7 @@ from app.services.content.ocr.content_ocr_service import ContentOcrUnavailable
 from app.services.content.ocr.paddle_vl_normalizer import normalize_paddle_vl_payload
 
 API_JOB_URL = "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
-API_MODEL = "example-test-token-e5f33c38aade"
+API_MODEL = "example-test-token-e5f33c38aade"  # gitleaks:allow -- public model identifier
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 180.0
 DEFAULT_JOB_TIMEOUT_SECONDS = 3600.0
 DEFAULT_POLL_INTERVAL_SECONDS = 5.0

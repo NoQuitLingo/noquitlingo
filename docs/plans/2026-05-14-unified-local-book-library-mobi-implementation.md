@@ -844,8 +844,8 @@ Expected: PASS, or document unrelated pre-existing failures with exact failing t
 Prerequisites:
 
 - Calibre `ebook-convert` installed and visible on PATH, or `EBOOK_CONVERT_BINARY` configured.
-- Desktop content directory set to `C:\content\nce-content-download-local`.
-- MOBI-only Calibre folder exists at `C:\content\nce-content-download-local\mobi\Don Norman\The Design of Everyday Things_ Revis (84)`.
+- Desktop content directory set to `C:\workspace\lumoralingo\content`.
+- MOBI-only Calibre folder exists at `C:\workspace\lumoralingo\content\mobi\Sample Author\Sample Book`.
 
 Manual checks:
 

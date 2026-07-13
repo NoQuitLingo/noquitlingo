@@ -284,8 +284,8 @@ Expected API behavior after hardening:
 Manual large-sample verification should use:
 
 ```text
-C:\content\nce-content-download-local\comics\15分钟 00-36 END.cbz
-C:\content\nce-content-download-local\comics\bobby_make_believe.zip
+C:\workspace\lumoralingo\content\comics\sample-comic.cbz
+C:\workspace\lumoralingo\content\comics\sample-comic.zip
 ```
 
 ## Testing Strategy

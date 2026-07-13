@@ -6,7 +6,7 @@
 
 **Architecture:** Treat backend acceptance as a gate between provider hardening and client work. The gate combines focused automated tests, EPUB/content regressions, API-level manual checks against real local samples, and a short evidence record that future client work can rely on.
 
-**Tech Stack:** FastAPI, pytest, PowerShell, `pnpm turbo gen:types`, existing content catalog/bundle/asset/progress APIs, local comic samples under `C:\content\nce-content-download-local\comics`.
+**Tech Stack:** FastAPI, pytest, PowerShell, `pnpm turbo gen:types`, existing content catalog/bundle/asset/progress APIs, local comic samples under `C:\workspace\lumoralingo\content\comics`.
 
 ---
 
@@ -189,7 +189,7 @@ Expected: diffs are limited to expected comic/progress schema changes. No unrela
 
 **Files:**
 
-- Real samples only: `C:\content\nce-content-download-local\comics`
+- Real samples only: `C:\workspace\lumoralingo\content\comics`
 - Do not modify or commit sample archives
 
 **Step 1: Start backend with local comic sample directory**
@@ -197,7 +197,7 @@ Expected: diffs are limited to expected comic/progress schema changes. No unrela
 Run in a terminal:
 
 ```powershell
-$env:LOCAL_COMIC_LIBRARY_DIR = "C:\content\nce-content-download-local\comics"
+$env:LOCAL_COMIC_LIBRARY_DIR = "C:\workspace\lumoralingo\content\comics"
 pnpm turbo dev --filter=@lumoralingo/backend
 ```
 

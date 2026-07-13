@@ -18,7 +18,7 @@ Use this playbook to verify Android podcast playback through the custom `LumoraM
 ```powershell
 # Start CDP capture FIRST, then tap play
 pnpm --filter @lumoralingo/mobile debug:mobile:cdp `
-  -- --out "C:\Users\Example\AppData\Local\Temp\opencode\rn-cdp-current-list.json" `
+  -- --out "$env:TEMP\lumoralingo\rn-cdp-current-list.json" `
   --duration-ms 30000 --network-bodies --body-limit 32768
 
 # (Start CDP capture in a separate terminal, then tap play in the app)

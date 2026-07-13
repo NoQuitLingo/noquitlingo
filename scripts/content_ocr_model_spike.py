@@ -27,7 +27,7 @@ ARCHIVE_EXTENSIONS = {".cbz", ".zip", ".epub"}
 UNSUPPORTED_ARCHIVE_EXTENSIONS = {".cbr", ".rar"}
 SANITIZED_RAW_SKIP_KEYS = {"img", "input_img", "output_img"}
 API_JOB_URL = "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
-API_MODEL = "example-test-token-e5f33c38aade"
+API_MODEL = "example-test-token-e5f33c38aade"  # gitleaks:allow -- public model identifier
 
 
 def sanitize_artifact_string(value: str) -> str:

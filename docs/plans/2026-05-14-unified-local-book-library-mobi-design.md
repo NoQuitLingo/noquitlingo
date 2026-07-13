@@ -9,7 +9,7 @@ Desktop currently maps one configured content directory into format-specific roo
 - `LOCAL_COMIC_LIBRARY_DIR=<configured root>/comics`
 - `LOCAL_AUDIOBOOK_LIBRARY_DIR=<configured root>/audiobooks`
 
-This makes local import inconvenient for users because a copied Calibre book folder can land outside the only scanned EPUB root. The concrete failing case is a Calibre book folder copied to `C:\content\nce-content-download-local\mobi\Don Norman\The Design of Everyday Things_ Revis (84)`. That folder contains a MOBI file and `metadata.opf`, but no EPUB, so it is invisible to the current Reading source scanner.
+This makes local import inconvenient for users because a copied Calibre book folder can land outside the only scanned EPUB root. The concrete failing case is a Calibre book folder copied to `C:\workspace\lumoralingo\content\mobi\Sample Author\Sample Book`. That folder contains a MOBI file and `metadata.opf`, but no EPUB, so it is invisible to the current Reading source scanner.
 
 Calibre uses a book-centered library layout: author folders contain book folders, and each book folder contains one or more formats, `metadata.opf`, and often `cover.jpg`. LumoraLingo should recognize that shape instead of requiring users to manually sort files into format-specific folders.
 

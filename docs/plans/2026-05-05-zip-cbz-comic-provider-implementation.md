@@ -21,7 +21,7 @@ Implement now:
 - `/api/content/catalog/comic`, `/api/content/units/comic/{item_id}`, `/api/content/bundle?source_id=comic:{item_id}:0`, and `/api/content/asset` support.
 - Page progress support for `source_type=comic` and `anchor.kind=page`.
 - Unit tests with generated synthetic archives.
-- Manual verification instructions for `C:\content\nce-content-download-local\comics`.
+- Manual verification instructions for `C:\workspace\lumoralingo\content\comics`.
 
 Defer:
 
@@ -38,7 +38,7 @@ Defer:
 - Do not let `/api/content/asset` accept absolute filesystem paths or traversal paths.
 - Keep page indexes 0-based and dense.
 - Automated tests must generate tiny synthetic archives; do not commit real copyrighted samples.
-- The real local samples under `C:\content\nce-content-download-local` are only for manual verification.
+- The real local samples under `C:\workspace\lumoralingo\content` are only for manual verification.
 
 ## Task 1: Add Comic Source Schema And Settings
 
@@ -1414,14 +1414,14 @@ git commit -m "fix: stabilize comic provider foundation"
 
 The user-provided local samples are under:
 
-`C:\content\nce-content-download-local\comics`
+`C:\workspace\lumoralingo\content\comics`
 
 Use them only for local manual verification. Do not commit them.
 
 Set the content root before starting the backend:
 
 ```powershell
-$env:CONTENT_DOWNLOAD_DIR = "C:\content\nce-content-download-local"
+$env:CONTENT_DOWNLOAD_DIR = "C:\workspace\lumoralingo\content"
 pnpm turbo dev --filter=@lumoralingo/backend
 ```
 

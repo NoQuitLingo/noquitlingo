@@ -199,10 +199,13 @@ function command(id, command, scopes) {
   return { id, command, scopes };
 }
 
-export function planPreCommitCommands(files) {
+export function planPreCommitCommands(files, { deletedFiles = [] } = {}) {
   const stagedFiles = normalizeFiles(files);
+  const deletedFileSet = new Set(normalizeFiles(deletedFiles));
   const commands = [];
-  const stagedPythonFiles = stagedFiles.filter(isPythonFile);
+  const stagedPythonFiles = stagedFiles.filter(
+    (file) => isPythonFile(file) && !deletedFileSet.has(file),
+  );
   const hasPythonConfig = stagedFiles.some((file) => PYTHON_CONFIG_FILES.has(file));
   const hasWebScope = stagedFiles.some(isWebScopeFile);
   const add = (nextCommand) => {
@@ -555,7 +558,11 @@ export function runPreCommitGate({ cwd = process.cwd() } = {}) {
     ["diff", "--cached", "--name-only", "--diff-filter=ACDMRT"],
     repoRoot,
   );
-  const plannedCommands = planPreCommitCommands(stagedFiles);
+  const deletedFiles = getChangedFiles(
+    ["diff", "--cached", "--name-only", "--diff-filter=D"],
+    repoRoot,
+  );
+  const plannedCommands = planPreCommitCommands(stagedFiles, { deletedFiles });
 
   if (plannedCommands.length === 0) {
     console.log("pre-commit: no staged files require local gates; skipping.");

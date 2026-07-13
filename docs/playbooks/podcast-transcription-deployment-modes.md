@@ -117,7 +117,7 @@ TRANSCRIPTION_REMOTE_URL=https://worker.example.com/api/transcribe
 TRANSCRIPTION_STAGING_PUBLIC_BASE_URL=http://203.0.113.10
 ```
 
-The HTTP IP was used because the local worker could fetch `http://203.0.113.10/api/podcast/transcription-artifacts/...`, while `https://staging.example.com/...` failed during TLS handshake from the worker machine.
+The documentation-only IP illustrates a case where the local worker could fetch `http://203.0.113.10/api/podcast/transcription-artifacts/...`, while `https://staging.example.com/...` failed during TLS handshake from the worker machine.
 
 ## Mode C: Main Backend and Worker Are Separate Self-Hosted Services
 

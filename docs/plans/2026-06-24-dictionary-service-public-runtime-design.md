@@ -55,14 +55,14 @@ The public service should only deploy dictionaries that are safe to publish.
 
 Initial free sources:
 
-- `C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db`
-- `C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl`
+- `C:\workspace\lumoralingo\dictionary-sources\Free Dictionaries\ecdict-sqlite-28\stardict.db`
+- `C:\workspace\lumoralingo\dictionary-sources\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl`
 
 Observed local sizes:
 
 - ECDICT Stardict SQLite: about 851 MB.
 - Wiktextract JSONL: about 23.6 GB.
-- Local MDX/MDD dictionaries under `C:\content\eudict词库` include Collins, LDOCE 5/6, Oxford, Merriam-Webster, TLD, and several Chinese/English variants. Several MDD resource files are hundreds of MB to more than 1 GB, so local imports need progress reporting and should allow `--skip-resources` smoke runs.
+- Local MDX/MDD dictionaries under `C:\workspace\lumoralingo\dictionary-sources` include several private test sources. Several MDD resource files are hundreds of MB to more than 1 GB, so local imports need progress reporting and should allow `--skip-resources` smoke runs.
 
 The public service should not read these source files directly at query time. It should deploy compiled, read-only artifacts.
 
@@ -71,7 +71,7 @@ The public service should not read these source files directly at query time. It
 The local service should let users configure dictionary roots such as:
 
 ```text
-C:\content\eudict
+C:\workspace\lumoralingo\dictionary-sources
 ~/Dictionaries
 /data/dictionaries
 ```
@@ -436,13 +436,13 @@ Phase 2 implementation status:
 - Wiktextract compiler filters English records, groups multiple POS records by headword, materializes senses, glosses, examples, forms, pronunciations, audio refs, configured translation languages, tags/topics, related terms, per-entry coverage JSON, import errors, and source manifest metadata.
 - `wiktextract.v2` adds a compact sense-first payload policy for public artifacts: definitions/examples remain nested on senses, duplicate top-level definitions/examples are omitted, sense-level related terms are not copied to top-level `related_terms`, record-level related terms that already appear on a sense are omitted from the top level, and raw Wiktextract categories are counted in coverage/metadata instead of materialized as public tags.
 - Added `scripts/compile_wiktextract_artifact.py`.
-- Verified a real-source representative subset from `C:\content\eudict词库\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl` into `tmp/wiktextract-artifacts`.
+- Verified a real-source representative subset from `C:\workspace\lumoralingo\dictionary-sources\Free Dictionaries\raw-wiktextract-data.jsonl\raw-wiktextract-data.jsonl` into `tmp/wiktextract-artifacts`.
 - Sample Wiktextract compile report: 8 entries from 321,328 scanned records, 0 import errors, 26.9 seconds, about 11,946 records/second.
 - Sample Wiktextract validation report: `tmp/wiktextract-artifact-validation.json`; all sampled coverage metrics pass after comparing normalized/deduplicated materialized values and explicitly reporting unselected translation counts. The validation command now supports `--fail-on-coverage` so failed coverage can break local/CI gates instead of only writing a report.
 - Sample Wiktextract benchmark report after compact payload serialization: `tmp/wiktextract-artifact-benchmark.json`; p50 0.05 ms, p95 9.99 ms, p99/max 31.94 ms, max payload 169,108 bytes, sample artifact size about 566 KB.
 - ECDICT 50,000-row compact throughput estimate: 50,000 entries, 0 import errors, 8.4 seconds, about 5,941 rows/second.
 - ECDICT 50,000-row artifact size improved from 86,007,808 bytes to 68,247,552 bytes after pruning empty default containers from materialized entry JSON. Average payload size improved from about 508 bytes to about 238 bytes, and max payload improved from 5,436 bytes to 3,156 bytes.
-- Verified a real-source representative subset from `C:\content\eudict词库\Free Dictionaries\ecdict-sqlite-28\stardict.db` into `tmp/ecdict-artifacts`.
+- Verified a real-source representative subset from `C:\workspace\lumoralingo\dictionary-sources\Free Dictionaries\ecdict-sqlite-28\stardict.db` into `tmp/ecdict-artifacts`.
 - Added `scripts/build_public_dictionary_artifacts.py` to orchestrate public free artifact compilation, curated `registry.json` generation, validation, benchmark, and deployment-safety checks for `free_ecdict` and `free_wiktextract_en`.
 - The public build checks enforce `kind=free`, `entry` capability, no public `html` capability, redistributable license metadata, no raw-source suffixes, and no unexpected files in selected public source directories.
 - The public build writes a deployment manifest with the public service contract, selected sources, report paths, per-source checks, and every deployable file's size and SHA-256 hash so release review can verify that only structured free artifacts are published.
@@ -550,7 +550,7 @@ Phase 4 implementation status:
 - Local import jobs support best-effort cancellation and retry. Queued jobs are cancelled immediately; running jobs stop at the next compiler progress checkpoint; retry creates a new job with `retry_of_job_id` pointing at the original terminal job.
 - Validation and benchmark scripts now support HTML-only artifacts and report `lookup_capability`.
 - HTML-only coverage metadata now includes source/extracted HTML length, normalized text length, text hashes, `retained_text_ratio`, threshold, and suspicious-empty detection. `--fail-on-completeness` fails local/custom HTML hits that lack this metadata or fall below the retained-text threshold.
-- Verified local discovery against `C:\content\eudict词库` plus `resources\dictionaries`: 18 MDX sources, 3 with multiple MDD files, about 14.43 GB total planned MDX/MDD/sidecar size, 0 duplicate source IDs.
+- Verified local discovery against a private dictionary source directory plus `resources\dictionaries`: 18 MDX sources, 3 with multiple MDD files, about 14.43 GB total planned MDX/MDD/sidecar size, 0 duplicate source IDs.
 - Verified a real Collins MDX sample from `resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.mdx`: 2 HTML entries, 0 resources with `--skip-resources`, 0 import errors, 4.1 seconds.
 - Verified plan-driven compile for source `local_collinscobuildoverhaul_v_2_30_797ca383`: 2 HTML entries, 0 resources with `--skip-resources`, 0 import errors, 4.3 seconds.
 - Verified batch plan compile for the same source with `--resource-policy skip --write-registry`: 1 selected source, 2 HTML entries, 0 resources, 0 import errors, and a working registry manifest entry. The skipped planned resources included an 834,391,632-byte MDD plus 212,526 bytes of sidecars.
