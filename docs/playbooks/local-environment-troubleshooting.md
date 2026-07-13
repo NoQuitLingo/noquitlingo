@@ -10,6 +10,76 @@ Keep new entries concise and structured:
 - Fix: copyable commands where possible.
 - Verification: commands or observations that prove the fix is active.
 
+## Linux Argent Android emulator exits before ADB registration
+
+### Symptom
+
+Argent discovers an existing Android AVD, but `boot-device` fails almost immediately, before the emulator appears in `adb devices`:
+
+```text
+[Tool:boot-device] emulator binary terminated by signal SIGABRT before the device booted
+```
+
+Recreating the AVD may reproduce the same failure. `emulator -accel-check` may independently report:
+
+```text
+/dev/kvm is not found
+```
+
+### Scope
+
+Use this entry when the failure happens before ADB registration and the host is headless or the verbose emulator log mentions a Qt, display, platform-plugin, or crash-dialog problem. A `SIGABRT` by itself is not enough to prove this cause. If those signs are absent, run the emulator with `-verbose` and diagnose the exact error first.
+
+This is not an app, Metro, or dev-client diagnosis. General Argent device setup and interaction procedures remain in the installed Argent skills.
+
+Changing the Argent MCP environment does not modify the AVD. Keep the existing AVD unless there is separate evidence that its image or data is corrupt.
+
+### Root Cause
+
+An immediate `SIGABRT` is a symptom, not one unique diagnosis. It can also come from snapshot corruption, a hypervisor crash, or host memory pressure.
+
+In a headless or incompatible Linux display session, an Argent MCP process started without `ARGENT_EMULATOR_NO_WINDOW=1` can hit the emulator's Qt/display startup path and abort before ADB registration. Use this fix when the host session or verbose emulator log points to that display path.
+
+Missing `/dev/kvm` is a separate performance condition. The emulator can fall back to TCG software emulation, but cold boot becomes much slower. In the verified local scenario, a successful headless cold boot took about 140 seconds without KVM.
+
+### Fix
+
+In the local, Git-ignored `.codex/config.toml`, add the environment value to the existing `[mcp_servers.argent]` table:
+
+```toml
+env = { ARGENT_EMULATOR_NO_WINDOW = "1" }
+```
+
+Keep the existing `command`, `args`, and any other environment values. If an `env` value already exists, merge this key into it. Do not add a second `[mcp_servers.argent]` table. Place the `env` line before any `[mcp_servers.argent.tools.*]` tables.
+
+Restart Codex after changing the MCP environment. MCP environment variables are captured when the MCP process starts, so an already-running Argent MCP process will continue launching the emulator with its old environment.
+
+Do not delete or recreate a healthy AVD just to apply this change. After Codex restarts, Argent should discover and boot the same AVD.
+
+For performance, run:
+
+```bash
+emulator -accel-check
+```
+
+If `/dev/kvm` is missing, enable host virtualization and KVM separately. Until then, allow a longer cold-boot budget and distinguish a slow active boot from the immediate `SIGABRT` failure above.
+
+### Verification
+
+After restarting Codex:
+
+1. Confirm Argent `list-devices` still lists the existing AVD.
+2. Run Argent `boot-device` for that AVD and verify it returns `booted: true`.
+3. Confirm the device state is `device` rather than treating a slow TCG cold boot as a hang.
+
+If the emulator still exits immediately, do not assume that the environment was ignored or that the AVD is bad. Read the exact emulator error first:
+
+```bash
+emulator -avd <AVD_NAME> -verbose
+```
+
+A Qt, display, platform-plugin, or crash-dialog error supports the headless fix above. Snapshot, hypervisor, out-of-memory, or disk errors need their own fix. If `.codex/config.toml` was just changed, confirm that the `env` line is inside the existing `[mcp_servers.argent]` table and restart Codex once.
+
 ## Linux Watchman inotify limit exhausted during local EAS Gradle builds
 
 ### Symptom

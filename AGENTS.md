@@ -168,7 +168,7 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 - Production Docker images use Debian `p7zip-full` for Visual Reading CBR/RAR support; keep final-image probes checking both `Rar` and `Rar5` support.
 - Web fullscreen pages using `AppTopNav` should use `h-safe-viewport + flex` outside and an internal `flex-1 min-h-0 overflow-y-auto overscroll-y-contain` scroll region. See `docs/playbooks/mobile-viewport-pitfalls.md`.
 - On mobile browsers, `min-h-screen` can override `h-dvh`; fullscreen learning pages often need internal scroll isolation or a fixed root container.
-- If Android emulator/dev-client launch gets stuck or stops emitting expected logs, close the app, fully close the emulator, then restart both before assuming code changed.
+- If an Android emulator/dev client wedges after it was running, close both and restart before assuming code changed. On Linux, an immediate Argent `boot-device` `SIGABRT` before ADB registration means the emulator failed during host-side startup. Do not recreate the AVD at once; follow `docs/playbooks/local-environment-troubleshooting.md` to check the display setup, KVM, snapshot health, host memory, and verbose emulator logs.
 - Avoid `adb exec-out screencap -p > ...` in automated agent flows unless the user explicitly asks for screenshots; prefer logcat/text verification.
 - If podcast download badge and list disagree, first verify offline scope source: active account backend origin and active-account token.
 - Collocation prompt/schema changes that need full re-detection should run `uv run python scripts/clear_collocation_cache.py --yes` and restart backend to clear in-memory cache.
