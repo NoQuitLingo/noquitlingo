@@ -11,6 +11,8 @@ def build_sentence_progress_locator(
     source_id: str,
     sentence_index: int,
     total_sentences: int | None = None,
+    *,
+    locator_context: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     locator: dict[str, Any] = {
         "kind": "sentence",
@@ -19,6 +21,14 @@ def build_sentence_progress_locator(
     }
     if total_sentences is not None:
         locator["total_sentences"] = int(total_sentences)
+    if locator_context:
+        locator.update(
+            {
+                str(key): value
+                for key, value in locator_context.items()
+                if value is not None
+            }
+        )
     return locator
 
 

@@ -1,4 +1,6 @@
 from app.services.core.source_id import (
+    EPUB_UNIT_MODEL_VERSION,
+    build_epub_source_id,
     get_source_type,
     parse_epub_source_id,
     parse_podcast_episode_source_id,
@@ -55,6 +57,30 @@ def test_parse_source_id_normalizes_epub_v2_item_marker():
     assert parsed.source_type == "epub"
     assert parsed.item_id == "stable-book"
     assert parsed.unit_index == 4
+    assert parsed.unit_model_version == 2
+
+
+def test_parse_source_id_normalizes_epub_v3_item_marker():
+    parsed = parse_source_id("epub:stable-book@u3:7")
+
+    assert parsed is not None
+    assert parsed.source_type == "epub"
+    assert parsed.item_id == "stable-book"
+    assert parsed.unit_index == 7
+    assert parsed.unit_model_version == 3
+
+
+def test_build_epub_source_id_uses_v3_and_can_address_legacy_versions():
+    assert EPUB_UNIT_MODEL_VERSION == 3
+    assert build_epub_source_id("stable-book", 4) == "epub:stable-book@u3:4"
+    assert (
+        build_epub_source_id("stable-book", 4, unit_model_version=2)
+        == "epub:stable-book@u2:4"
+    )
+    assert (
+        build_epub_source_id("stable-book", 4, unit_model_version=1)
+        == "epub:stable-book:4"
+    )
 
 
 def test_parse_source_id_invalid_cases_return_none():

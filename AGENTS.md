@@ -186,6 +186,7 @@ Load these on demand before touching the matching area:
 | Backend testing | `docs/playbooks/backend-testing.md` |
 | Chrome MCP performance/E2E | `docs/playbooks/chrome-mcp-performance-e2e.md` |
 | Comic content protocol | `docs/playbooks/comic-content-protocol.md` |
+| Content import A/B benchmarking | `docs/playbooks/content-import-benchmarking.md` |
 | Content OCR runtime | `docs/playbooks/content-ocr-runtime.md` |
 | Context-aware image generation | `docs/playbooks/context-aware-image-generation.md` |
 | Content protocol, EPUB, source IDs | `docs/playbooks/content-protocol-epub.md` |

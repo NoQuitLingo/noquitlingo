@@ -34,6 +34,20 @@ def test_dockerfile_has_optional_content_ocr_cpu_build_arg() -> None:
     assert "--extra content-ocr-local-cpu" in dockerfile
 
 
+def test_runtime_image_excludes_offline_dictionary_import_toolchain() -> None:
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+    deploy_script = Path("deploy/scripts/deploy.sh").read_text(encoding="utf-8")
+
+    for forbidden in (
+        "INSTALL_DICTIONARY_TOOLCHAIN",
+        "--extra dictionary-build",
+        "python-lzo",
+        "readmdict",
+    ):
+        assert forbidden not in dockerfile
+    assert "--with-dict" not in deploy_script
+
+
 def test_compose_passes_content_ocr_runtime_environment() -> None:
     compose = Path("deploy/docker-compose.yml").read_text(encoding="utf-8")
 
@@ -54,7 +68,7 @@ def test_compose_mounts_dictionary_artifacts_for_dictionary_service() -> None:
 def test_compose_has_content_ocr_cpu_override() -> None:
     compose = Path("deploy/docker-compose.ocr-cpu.yml").read_text(encoding="utf-8")
 
-    assert "INSTALL_CONTENT_OCR_LOCAL_CPU: \"true\"" in compose
+    assert 'INSTALL_CONTENT_OCR_LOCAL_CPU: "true"' in compose
     assert "CONTENT_OCR_PROVIDER: local" in compose
 
 

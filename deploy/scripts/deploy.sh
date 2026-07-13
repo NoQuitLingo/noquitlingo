@@ -26,7 +26,6 @@ redact_proxy() {
 MODE="quick"
 SEED_DATA=false
 PRUNE_DANGLING=true
-WITH_DICTIONARY_TOOLCHAIN=false
 WITH_CONTENT_OCR_LOCAL_CPU=false
 BUILD_ON_SERVER="false"
 APP_IMAGE="deploy-app"
@@ -61,7 +60,6 @@ help() {
     echo "Options:"
     echo "  --quick     (Default) Incremental update using cache. Fast."
     echo "  --full      Clean install. Removes cache, prune resources, reseeds data. Slow."
-    echo "  --with-dict Build app image with dictionary toolchain (readmdict/python-lzo)."
     echo "  --with-ocr-cpu Build app image with local CPU OCR dependencies (PaddleOCR/PaddlePaddle)."
     echo "  --build     Build app image on server before up (default: off)."
     echo "  --no-build  Skip server build and use preloaded image (default)."
@@ -99,7 +97,6 @@ while [[ "$#" -gt 0 ]]; do
     case $1 in
         --full) MODE="full"; SEED_DATA=true ;;
         --quick) MODE="quick" ;;
-        --with-dict) WITH_DICTIONARY_TOOLCHAIN=true ;;
         --with-ocr-cpu) CLI_WITH_CONTENT_OCR_LOCAL_CPU=true ;;
         --build) CLI_BUILD_ON_SERVER="true" ;;
         --no-build) CLI_BUILD_ON_SERVER="false" ;;
@@ -386,14 +383,6 @@ if [ "$BUILD_ON_SERVER" = "true" ]; then
         BUILD_ARGS="--no-cache"
     fi
 
-    DICT_BUILD_ARG_VALUE="false"
-    if [ "$WITH_DICTIONARY_TOOLCHAIN" = true ]; then
-        DICT_BUILD_ARG_VALUE="true"
-        echo -e "${YELLOW}Dictionary toolchain enabled for this build (--with-dict).${NC}"
-    else
-        echo -e "${YELLOW}Dictionary toolchain disabled (runtime-only image).${NC}"
-    fi
-
     OCR_CPU_BUILD_ARG_VALUE="false"
     if [ "$WITH_CONTENT_OCR_LOCAL_CPU" = true ]; then
         OCR_CPU_BUILD_ARG_VALUE="true"
@@ -444,7 +433,6 @@ if [ "$BUILD_ON_SERVER" = "true" ]; then
     if [[ -n "$BUILD_ARGS" ]]; then
         build_cmd+=("$BUILD_ARGS")
     fi
-    build_cmd+=(--build-arg "INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE")
     build_cmd+=(--build-arg "INSTALL_CONTENT_OCR_LOCAL_CPU=$OCR_CPU_BUILD_ARG_VALUE")
     build_cmd+=(--build-arg "APT_MIRROR=$APT_MIRROR")
     build_cmd+=(--build-arg "APT_FORCE_IPV4=$APT_FORCE_IPV4")
@@ -470,7 +458,6 @@ if [ "$BUILD_ON_SERVER" = "true" ]; then
     fi
 
     echo -e "${YELLOW}Build options summary:${NC}"
-    echo "  - INSTALL_DICTIONARY_TOOLCHAIN=$DICT_BUILD_ARG_VALUE"
     echo "  - INSTALL_CONTENT_OCR_LOCAL_CPU=$OCR_CPU_BUILD_ARG_VALUE"
     echo "  - APT_MIRROR=$APT_MIRROR"
     echo "  - APT_FORCE_IPV4=$APT_FORCE_IPV4"
@@ -488,9 +475,6 @@ if [ "$BUILD_ON_SERVER" = "true" ]; then
     compose up -d --remove-orphans
 else
     echo -e "${YELLOW}Build strategy: use preloaded image (no server build)${NC}"
-    if [ "$WITH_DICTIONARY_TOOLCHAIN" = true ]; then
-        echo -e "${YELLOW}Ignoring --with-dict because build is disabled.${NC}"
-    fi
     if [ "$WITH_CONTENT_OCR_LOCAL_CPU" = true ]; then
         echo -e "${YELLOW}Ignoring --with-ocr-cpu because build is disabled.${NC}"
     fi

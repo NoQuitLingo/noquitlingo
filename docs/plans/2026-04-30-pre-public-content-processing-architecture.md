@@ -6,7 +6,7 @@
 
 **Architecture:** Keep backend-owned parsing, manifests, resources, access control, and learning anchors. Keep Web/Mobile readers responsible for rendering and interaction. Evolve the current sentence-centric EPUB pipeline into a normalized content model that still supports prose learning while making room for page/image/OCR content.
 
-**Tech Stack:** FastAPI, Pydantic, SQLAlchemy, ebooklib/BeautifulSoup today, React/Vite, React Native/Expo, shared TypeScript API/hooks, existing content subscription/download infrastructure.
+**Tech Stack:** FastAPI, Pydantic, SQLAlchemy, stdlib ZIP/OPF/spine parsing plus BeautifulSoup, React/Vite, React Native/Expo, shared TypeScript API/hooks, existing content subscription/download infrastructure.
 
 ---
 
@@ -220,9 +220,9 @@ This access model should be preserved.
 
 This makes it hard to change EPUB parsing without also risking catalog, bundle, image, and progress behavior.
 
-### 2. EPUB Parsing Is Not Spine-First
+### 2. The Original EPUB Parsing Was Not Spine-First
 
-`_extract_articles()` iterates `book.get_items()` and filters document-like items. This is weaker than using EPUB package/spine order.
+Before this design was implemented, `_extract_articles()` iterated the reader library's item list and filtered document-like items. That was weaker than using EPUB package/spine order.
 
 Risks:
 
@@ -1004,15 +1004,15 @@ This plan is intentionally split into phases. Each phase should preserve current
 2. Parse `META-INF/container.xml` and OPF location explicitly.
 3. Extract manifest resources keyed by id and href.
 4. Extract spine order from OPF.
-5. Preserve fallback for malformed EPUBs where spine cannot be read.
+5. Reject malformed EPUBs whose package metadata or spine cannot be read safely.
 6. Keep `EpubProvider.get_articles()`, `fetch()`, and `get_image()` signatures stable.
-7. Make article extraction prefer spine documents instead of `book.get_items()` item order.
+7. Make article extraction follow declared manifest resources in spine order.
 
 **Tests to add or update:**
 
 - spine order differs from raw item order
 - nav/toc document is not treated as normal chapter unless in spine
-- malformed EPUB fallback preserves previous behavior where reasonable
+- malformed EPUBs fail closed instead of exposing undeclared ZIP entries
 - existing provider helper tests still pass
 
 **Verification command:**

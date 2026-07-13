@@ -1037,20 +1037,23 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_get_article_content_core_cache_key_preserves_v2_source_id(monkeypatch):
+async def test_get_article_content_resolves_v2_alias_before_core_cache(monkeypatch):
     bundle = ContentBundle(
-        id="epub:stable-book@u2:2",
+        id="epub:stable-book@u3:9",
         source_type="epub",
         title="Logical Chapter",
         full_text="alpha beta gamma",
-        metadata={"unit_model_version": 2},
+        metadata={"unit_model_version": 3},
         blocks=[ContentBlock(type="paragraph", text="P1", sentences=["S1"])],
     )
 
     async def _fake_get_content(_source_type, filename, chapter_index):
         assert filename == "resolved.epub"
-        assert chapter_index == 2
+        assert chapter_index == 9
         return bundle
+
+    async def _resolve_progress(_db, **_kwargs):
+        return SimpleNamespace(canonical_source_id="epub:stable-book@u3:9")
 
     async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
         assert item_reference == "stable-book"
@@ -1080,6 +1083,11 @@ async def test_get_article_content_core_cache_key_preserves_v2_source_id(monkeyp
 
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
     monkeypatch.setattr(
+        router.content_progress_service,
+        "resolve_content_unit_progress_metadata",
+        _resolve_progress,
+    )
+    monkeypatch.setattr(
         router.source_subscription_service,
         "resolve_user_accessible_epub_filename",
         _resolve,
@@ -1103,9 +1111,10 @@ async def test_get_article_content_core_cache_key_preserves_v2_source_id(monkeyp
         db=_FakeDB([]),
     )
 
-    assert out["id"] == "epub:stable-book@u2:2"
+    assert out["id"] == "epub:stable-book@u3:9"
     core_keys = [key for key in cache_get_keys if "bundle_core" in key]
-    assert any("epub:stable-book@u2:2" in key for key in core_keys)
+    assert any("epub:stable-book@u3:9" in key for key in core_keys)
+    assert not any("epub:stable-book@u2:2" in key for key in core_keys)
     assert not any("epub:resolved.epub:2" in key for key in core_keys)
 
 
@@ -1137,6 +1146,9 @@ async def test_get_article_content_coalesces_concurrent_core_cache_misses(monkey
         assert item_reference == "stable-book"
         return "resolved.epub"
 
+    async def _resolve_progress(_db, **_kwargs):
+        return SimpleNamespace(canonical_source_id="epub:stable-book@u2:2")
+
     class _Cache:
         def __init__(self):
             self.store = {}
@@ -1160,6 +1172,11 @@ async def test_get_article_content_coalesces_concurrent_core_cache_misses(monkey
         return {}
 
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
+    monkeypatch.setattr(
+        router.content_progress_service,
+        "resolve_content_unit_progress_metadata",
+        _resolve_progress,
+    )
     monkeypatch.setattr(
         router.source_subscription_service,
         "resolve_user_accessible_epub_filename",
@@ -1360,7 +1377,7 @@ async def test_get_article_content_error_mapping(monkeypatch):
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: None)
     with pytest.raises(HTTPException) as exc:
         await router.get_article_content("bad", user_id="u1", db=cast(Any, object()))
-    assert exc.value.status_code == 500
+    assert exc.value.status_code == 400
     assert "Invalid source_id format" in str(exc.value.detail)
 
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 1))

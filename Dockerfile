@@ -41,9 +41,6 @@ FROM python:3.11-slim-bookworm AS python-deps
 
 WORKDIR /app
 
-# Optional dictionary toolchain toggle.
-# Keep disabled for normal runtime images to avoid shipping python-lzo toolchain.
-ARG INSTALL_DICTIONARY_TOOLCHAIN=false
 # Optional OCR CPU runtime toggle. Keep disabled for the standard image because
 # PaddleOCR/PaddlePaddle are large and only needed for CONTENT_OCR_PROVIDER=local.
 ARG INSTALL_CONTENT_OCR_LOCAL_CPU=false
@@ -82,7 +79,6 @@ RUN set -eux; \
     if [ "$APT_FORCE_IPV4" = "true" ]; then apt_args="$apt_args -o Acquire::ForceIPv4=true"; fi; \
     apt-get $apt_args update; \
     pkgs="build-essential libpq-dev curl"; \
-    if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then pkgs="$pkgs liblzo2-dev"; fi; \
     apt-get $apt_args install -y --no-install-recommends $pkgs; \
     rm -rf /var/lib/apt/lists/* /usr/share/doc /usr/share/man
 
@@ -103,7 +99,7 @@ RUN set -eux; \
     fi
 
 # Install Python dependencies with caching.
-# Runtime image does not include dictionary extra by default.
+# Raw MDX/MDD import is an offline build step and is never installed here.
 RUN --mount=type=cache,target=/root/.cache/uv \
     set -eux; \
     export UV_HTTP_TIMEOUT="$UV_HTTP_TIMEOUT"; \
@@ -111,7 +107,6 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     if [ -n "$UV_INDEX_URL" ]; then export UV_INDEX_URL="$UV_INDEX_URL"; fi; \
     if [ -n "$UV_EXTRA_INDEX_URL" ]; then export UV_EXTRA_INDEX_URL="$UV_EXTRA_INDEX_URL"; fi; \
     sync_args="--frozen --no-dev --no-install-project"; \
-    if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then sync_args="$sync_args --extra dictionary"; fi; \
     if [ "$INSTALL_CONTENT_OCR_LOCAL_CPU" = "true" ]; then sync_args="$sync_args --extra content-ocr-local-cpu"; fi; \
     attempt=1; \
     while [ "$attempt" -le "$UV_SYNC_RETRIES" ]; do \
@@ -133,9 +128,6 @@ FROM python:3.11-slim-bookworm
 
 WORKDIR /app
 
-# Optional dictionary toolchain toggle.
-# Keep disabled for normal runtime images to avoid shipping python-lzo toolchain.
-ARG INSTALL_DICTIONARY_TOOLCHAIN=false
 # Calibre provides ebook-convert for local MOBI/AZW/AZW3 materialization.
 # Enabled by default, but avoid the full GUI/WebEngine dependency chain.
 ARG INSTALL_EBOOK_CONVERT=true
@@ -178,7 +170,6 @@ RUN set -eux; \
     if [ "$APT_FORCE_IPV4" = "true" ]; then apt_args="$apt_args -o Acquire::ForceIPv4=true"; fi; \
     apt-get $apt_args update; \
     pkgs="curl ca-certificates"; \
-    if [ "$INSTALL_DICTIONARY_TOOLCHAIN" = "true" ]; then pkgs="$pkgs liblzo2-2"; fi; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs p7zip-full xz-utils"; fi; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
       pkgs="$pkgs fonts-liberation2 libegl1 libjpeg-turbo-progs libjxr-tools libopengl0 optipng poppler-utils xdg-utils xz-utils"; \

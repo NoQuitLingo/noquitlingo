@@ -12,7 +12,10 @@ from app.api.security.auth_deps import get_current_user_id_with_access_or_refres
 from app.core.db import get_db
 from app.models.content.content_schemas import SourceType
 from app.services.content.subscription import source_subscription_service
-from app.services.content.core import content_bundle_overlay_service
+from app.services.content.core import (
+    content_bundle_overlay_service,
+    content_progress_service,
+)
 from app.services.content.core.content_service import content_service
 from app.services.content.index import content_index_query_service
 from app.services.content.reading.local_book_cover_service import (
@@ -40,7 +43,11 @@ from app.services.core.log_collector import (
     log_collector,
 )
 from app.services.core.cache_service import cache_service
-from app.services.core.source_id import parse_epub_source_id, parse_source_id
+from app.services.core.source_id import (
+    EPUB_UNIT_MODEL_VERSION,
+    parse_epub_source_id,
+    parse_source_id,
+)
 
 router = APIRouter()
 
@@ -631,6 +638,22 @@ async def get_article_content(
 ):
     """Get full article content by source_id."""
     try:
+        requested = parse_source_id(source_id)
+        if (
+            requested is not None
+            and requested.source_type == SourceType.EPUB.value
+            and "@u" in source_id
+            and int(requested.unit_model_version or 1) < EPUB_UNIT_MODEL_VERSION
+        ):
+            progress_metadata = (
+                await content_progress_service.resolve_content_unit_progress_metadata(
+                    db,
+                    user_id=user_id,
+                    source_type=SourceType.EPUB.value,
+                    source_id=source_id,
+                )
+            )
+            source_id = progress_metadata.canonical_source_id
         parsed = parse_epub_source_id(source_id)
         if not parsed:
             raise HTTPException(
@@ -757,6 +780,8 @@ async def get_article_content(
 
         return result
 
+    except HTTPException:
+        raise
     except (IndexError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except FileNotFoundError as exc:

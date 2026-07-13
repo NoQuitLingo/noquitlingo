@@ -11,3 +11,43 @@ def test_pillow_is_declared_as_runtime_dependency():
 
     assert any(dep.startswith("Pillow") for dep in dependencies)
     assert not any(dep.startswith("Pillow") for dep in dev_dependencies)
+
+
+def test_epub_reader_uses_no_ebooklib_runtime_dependency():
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+
+    assert not any(
+        dependency.lower().startswith("ebooklib")
+        for dependency in data["project"]["dependencies"]
+    )
+
+
+def test_mdict_import_dependencies_are_offline_only():
+    repo_root = Path(__file__).resolve().parents[1]
+    root_data = tomllib.loads(
+        (repo_root / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    package_data = tomllib.loads(
+        (repo_root / "packages/python/lumoralingo_dictionary/pyproject.toml").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    assert root_data["project"]["optional-dependencies"]["dictionary-build"] == [
+        "lumoralingo-dictionary[mdict-import]"
+    ]
+    assert package_data["project"]["optional-dependencies"]["mdict-import"] == [
+        "lzokay>=2.1.0,<3",
+        "mdict-py==0.1a4",
+    ]
+    for dependencies in (
+        root_data["project"]["dependencies"],
+        package_data["project"]["dependencies"],
+    ):
+        assert not any(
+            dependency.lower().startswith(
+                ("mdict-py", "lzokay", "python-lzo", "readmdict")
+            )
+            for dependency in dependencies
+        )

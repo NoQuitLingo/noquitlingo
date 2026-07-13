@@ -79,6 +79,23 @@ async def test_dictionary_resource_service_loads_sqlite_sources_and_reads_resour
 
 
 @pytest.mark.asyncio
+async def test_dictionary_resource_service_ignores_raw_mdict_inputs_at_runtime(
+    tmp_path, caplog
+):
+    from app.services.dictionary.resource_service import DictionaryResourceService
+
+    (tmp_path / "source.mdx").write_bytes(b"offline build input")
+    (tmp_path / "source.mdd").write_bytes(b"offline build resources")
+    service = DictionaryResourceService(base_dir=str(tmp_path))
+
+    await service.load()
+
+    assert service.loaded is True
+    assert service.databases == []
+    assert "Ignoring 2 raw MDX/MDD files at runtime" in caplog.text
+
+
+@pytest.mark.asyncio
 async def test_dictionary_resource_service_shutdown_resets_state():
     from app.services.dictionary.resource_service import DictionaryResourceService
 

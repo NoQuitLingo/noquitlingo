@@ -13,10 +13,19 @@ from app.models.content.content_schemas import (
     ContentProgressRequest,
     SourceType,
 )
-from app.models.orm import ContentSource, SourceItem, SourceItemUnit
+from app.models.orm import (
+    ContentProgress,
+    ContentProgressCursor,
+    ContentSource,
+    SourceItem,
+    SourceItemUnit,
+)
 from app.services.content.core import content_catalog_service
 from app.services.content.core import content_progress_service as service
 from app.services.content.core.content_progress_service import validate_anchor_for_unit
+from app.services.content.reading.epub_unit_migration import (
+    build_epub_unit_alias_payload,
+)
 
 
 class _EmptyExecuteResult:
@@ -315,6 +324,195 @@ async def test_resolve_epub_unit_metadata_reads_index_without_provider_scan(
 
 
 @pytest.mark.asyncio
+async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session):
+    old_unit = {
+        "source_id": "epub:stable-book-id@u2:4",
+        "source_type": "epub",
+        "unit_index": 4,
+        "title": "Legacy Chapter",
+        "progress_unit": "sentence",
+        "progress_total": 100,
+        "detail_json": {
+            "document_path": "Text/a.xhtml",
+            "href": "Text/a.xhtml",
+            "physical_sentence_start": 0,
+            "physical_sentence_end": 100,
+        },
+    }
+    new_units = [
+        {
+            **old_unit,
+            "source_id": "epub:stable-book-id@u3:8",
+            "unit_index": 8,
+            "title": "First Half",
+            "progress_total": 40,
+            "detail_json": {
+                **old_unit["detail_json"],
+                "physical_sentence_end": 40,
+            },
+        },
+        {
+            **old_unit,
+            "source_id": "epub:stable-book-id@u3:9",
+            "unit_index": 9,
+            "title": "Second Half",
+            "progress_total": 60,
+            "detail_json": {
+                **old_unit["detail_json"],
+                "physical_sentence_start": 40,
+            },
+        },
+    ]
+    aliases = build_epub_unit_alias_payload([old_unit], new_units)
+    item, unit = await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="book.epub",
+        item_title="Indexed Book",
+        unit_source_id="epub:stable-book-id@u3:9",
+        unit_source_type="epub",
+        unit_index=9,
+        unit_title="Second Half",
+        progress_unit="sentence",
+        progress_total=60,
+        item_detail={
+            "indexed_epub_book_id": "stable-book-id",
+            "epub_unit_aliases": aliases,
+        },
+    )
+    unit.detail_json = new_units[1]["detail_json"]
+    await db_session.commit()
+
+    metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:stable-book-id@u2:4",
+        anchor_index=70,
+    )
+
+    assert metadata.canonical_source_id == "epub:stable-book-id@u3:9"
+    assert metadata.canonical_anchor_index == 30
+    assert metadata.locator_context == {
+        "document_path": "Text/a.xhtml",
+        "href": "Text/a.xhtml",
+        "physical_sentence_start": 40,
+    }
+
+
+@pytest.mark.asyncio
+async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v3_unit(
+    db_session, monkeypatch
+):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="book.epub",
+        item_title="Indexed Book",
+        unit_source_id="epub:stable-book-id@u3:4",
+        unit_source_type="epub",
+        unit_index=4,
+        unit_title="Different Chapter",
+        progress_unit="sentence",
+        progress_total=12,
+        item_detail={"indexed_epub_book_id": "stable-book-id"},
+    )
+    await db_session.commit()
+
+    async def _fake_trigger(_scope: str):
+        return None
+
+    monkeypatch.setattr(service, "_trigger_content_index_refresh", _fake_trigger)
+    with pytest.raises(HTTPException) as exc:
+        await service.resolve_content_unit_progress_metadata(
+            db_session,
+            user_id="user-1",
+            source_type="epub",
+            source_id="epub:stable-book-id@u2:4",
+            anchor_index=5,
+        )
+
+    assert exc.value.status_code == 404
+    assert "not ready" in str(exc.value.detail).lower()
+
+
+@pytest.mark.asyncio
+async def test_save_legacy_epub_progress_writes_migrated_v3_anchor_and_locator(
+    db_session, monkeypatch
+):
+    old_unit = {
+        "source_id": "epub:stable-book-id@u2:4",
+        "source_type": "epub",
+        "unit_index": 4,
+        "title": "Legacy Chapter",
+        "progress_unit": "sentence",
+        "progress_total": 100,
+        "detail_json": {
+            "document_path": "Text/a.xhtml",
+            "href": "Text/a.xhtml",
+            "physical_sentence_start": 0,
+            "physical_sentence_end": 100,
+        },
+    }
+    new_unit = {
+        **old_unit,
+        "source_id": "epub:stable-book-id@u3:9",
+        "unit_index": 9,
+        "title": "Second Half",
+        "progress_total": 60,
+        "detail_json": {
+            **old_unit["detail_json"],
+            "physical_sentence_start": 40,
+        },
+    }
+    aliases = build_epub_unit_alias_payload([old_unit], [new_unit])
+    _, unit = await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="book.epub",
+        item_title="Indexed Book",
+        unit_source_id="epub:stable-book-id@u3:9",
+        unit_source_type="epub",
+        unit_index=9,
+        unit_title="Second Half",
+        progress_unit="sentence",
+        progress_total=60,
+        item_detail={
+            "indexed_epub_book_id": "stable-book-id",
+            "epub_unit_aliases": aliases,
+        },
+    )
+    unit.detail_json = new_unit["detail_json"]
+    await db_session.commit()
+
+    class _CacheService:
+        async def bump_version(self, *_args, **_kwargs):
+            return 1
+
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+    await service.save_content_progress(
+        db_session,
+        user_id="user-1",
+        source_type="epub",
+        source_id="epub:stable-book-id@u2:4",
+        anchor=ContentAnchor(kind="sentence", index=70),
+    )
+
+    progress = await db_session.scalar(select(ContentProgress))
+    cursor = await db_session.scalar(select(ContentProgressCursor))
+    assert progress is not None
+    assert progress.source_id == "epub:stable-book-id@u3:9"
+    assert progress.anchor_index == 30
+    assert cursor is not None
+    assert cursor.content_id == "epub:stable-book-id@u3:9"
+    assert cursor.locator["sentence_index"] == 30
+    assert cursor.locator["physical_sentence_index"] == 70
+
+
+@pytest.mark.asyncio
 async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_reading(
     db_session, monkeypatch
 ):
@@ -383,10 +581,10 @@ async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_read
         db_session,
         user_id="u_huge",
         source_type="epub",
-        source_id="epub:huge-book:0",
+        source_id="epub:huge-book@u3:0",
     )
 
-    assert metadata.canonical_source_id == "epub:huge-book:0"
+    assert metadata.canonical_source_id == "epub:huge-book@u3:0"
     assert metadata.progress_unit == "sentence"
     assert metadata.total == 3
     assert metadata.title == "Huge Chapter"

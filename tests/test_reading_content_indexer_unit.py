@@ -4,6 +4,8 @@ from sqlalchemy import func, select
 
 from app.models.orm import (
     ContentIndexState,
+    ContentProgress,
+    ContentProgressCursor,
     ContentSource,
     DownloadRecord,
     SourceItem,
@@ -132,7 +134,138 @@ async def test_index_reading_content_creates_units_for_completed_remote_download
     assert unit.source_id == "epub:stable-book:0"
     assert item.detail_json["index_status"] == "indexed"
     assert item.detail_json["indexed_epub_book_id"] == "stable-remote-book.epub"
-    assert item.detail_json["epub_unit_model_version"] == 2
+    assert item.detail_json["epub_unit_model_version"] == 3
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
+    db_session, monkeypatch
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(
+        ContentIndexState(scope="reading", generation=1, status="running")
+    )
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-remote-book.epub@u2:4",
+            source_type="epub",
+            unit_index=4,
+            title="Legacy Chapter",
+            progress_unit="sentence",
+            progress_total=100,
+            detail_json={
+                "document_path": "Text/a.xhtml",
+                "href": "Text/a.xhtml",
+                "physical_sentence_start": 0,
+                "physical_sentence_end": 100,
+            },
+            status="active",
+            indexed_generation=0,
+        )
+    )
+    db_session.add(
+        ContentProgress(
+            user_id="u1",
+            source_type="epub",
+            source_id="epub:stable-remote-book.epub@u2:4",
+            anchor_kind="sentence",
+            anchor_index=70,
+            word_counted_total=0,
+            is_completed=False,
+        )
+    )
+    db_session.add(
+        ContentProgressCursor(
+            user_id="u1",
+            source_type="epub",
+            content_id="epub:stable-remote-book.epub@u2:4",
+            track_index=0,
+            position_seconds=71,
+            duration_seconds=100,
+            is_finished=False,
+            locator={"kind": "sentence", "sentence_index": 70},
+        )
+    )
+    await db_session.flush()
+    calls = []
+    _patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": "epub:stable-remote-book.epub@u3:8",
+                    "source_type": "epub",
+                    "unit_index": 8,
+                    "title": "First Half",
+                    "progress_unit": "sentence",
+                    "progress_total": 40,
+                    "detail_json": {
+                        "document_path": "Text/a.xhtml",
+                        "href": "Text/a.xhtml",
+                        "physical_sentence_start": 0,
+                        "physical_sentence_end": 40,
+                    },
+                },
+                {
+                    "source_id": "epub:stable-remote-book.epub@u3:9",
+                    "source_type": "epub",
+                    "unit_index": 9,
+                    "title": "Second Half",
+                    "progress_unit": "sentence",
+                    "progress_total": 60,
+                    "detail_json": {
+                        "document_path": "Text/a.xhtml",
+                        "href": "Text/a.xhtml",
+                        "physical_sentence_start": 40,
+                        "physical_sentence_end": 100,
+                    },
+                },
+            ]
+        },
+    )
+
+    await index_reading_content(db_session, generation=1)
+
+    progress = await db_session.scalar(select(ContentProgress))
+    cursor = await db_session.scalar(select(ContentProgressCursor))
+    legacy_unit = await db_session.scalar(
+        select(SourceItemUnit).where(SourceItemUnit.unit_index == 4)
+    )
+    aliases = item.detail_json["epub_unit_aliases"]
+    assert progress is not None
+    assert progress.source_id == "epub:stable-remote-book.epub@u3:9"
+    assert progress.anchor_index == 30
+    assert cursor is not None
+    assert cursor.content_id == "epub:stable-remote-book.epub@u3:9"
+    assert cursor.locator["physical_sentence_index"] == 70
+    assert legacy_unit is not None
+    assert legacy_unit.status == "inactive"
+    assert aliases["target_unit_model_version"] == 3
+    assert (
+        aliases["aliases"]["epub:stable-remote-book.epub@u2:4"]
+        ["default_source_id"]
+        == "epub:stable-remote-book.epub@u3:9"
+    )
+    assert item.detail_json["epub_progress_migration"] == {
+        "migrated_progress": 1,
+        "merged_progress": 0,
+        "unmapped_progress": 0,
+        "migrated_cursors": 1,
+        "merged_cursors": 0,
+        "unmapped_cursors": 0,
+    }
 
 
 @pytest.mark.asyncio
@@ -371,7 +504,11 @@ def test_reading_index_fingerprint_includes_epub_unit_model_version(monkeypatch)
     )
 
     first = reading_content_indexer._fingerprint(item, "book.epub")
-    monkeypatch.setattr(reading_content_indexer, "EPUB_UNIT_MODEL_VERSION", 3)
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "EPUB_UNIT_MODEL_VERSION",
+        reading_content_indexer.EPUB_UNIT_MODEL_VERSION + 1,
+    )
     second = reading_content_indexer._fingerprint(item, "book.epub")
 
     assert first != second

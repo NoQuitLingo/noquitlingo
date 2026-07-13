@@ -16,7 +16,7 @@ families used at compile time, not hard-coded runtime owners.
 ## Source Of Truth
 
 - Runtime dictionary lookup is artifact-first. Compiled dictionary artifacts live under `DICTIONARY_ARTIFACTS_DIR` and are loaded through source manifests plus read-only SQLite artifacts.
-- Raw MDX/MDD files and legacy SQLite HTML DBs under `resources/dictionaries/` are compile-time inputs only. Do not add new request-time dictionary file scanning.
+- Raw MDX/MDD files and legacy SQLite HTML DBs under `resources/dictionaries/` are compile-time inputs only. Install `dictionary-build` only in a dedicated build environment; runtime startup ignores raw MDX/MDD files and never scans or parses them for requests, and local-import jobs return `503` when that build extra is absent.
 - Legacy Collins/LDOCE SQLite HTML DBs should be compiled into structured artifact DBs with `scripts/compile_legacy_sqlite_structured_artifact.py`; use `scripts/compile_legacy_sqlite_html_artifact.py` only for generic local HTML preservation when no source-specific parser exists.
 - Shared dictionary contracts, schemas, and parsers live under `packages/python/lumoralingo_dictionary/`.
 - The shared package is installed as `lumoralingo-dictionary` and imported in code as `lumoralingo_dictionary`.
@@ -66,7 +66,7 @@ families used at compile time, not hard-coded runtime owners.
 
 - Dictionary HTML rewriting uses absolute proxy paths like `/dict-assets/{subdir}/...` for CSS and JS.
 - Binary assets such as images and audio are served via `/dict-assets/{path}`.
-- If a file is missing on disk, asset resolution falls back to MDD cache.
+- Asset resolution reads compiled SQLite artifact resources only; it never falls back to a raw MDD cache.
 - Do not use a frontend `<base>` tag for dictionary content.
 
 ## Runtime Modes

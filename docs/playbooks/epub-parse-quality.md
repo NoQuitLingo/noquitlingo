@@ -75,6 +75,10 @@ Check these fields for the target book:
 - Image-page books can have `max_sent=0` when they produce many page units and titles/page ordering are coherent.
 - Spine-fallback books can be acceptable when unit count, title sequence, and sentence counts match the book's real structure.
 
+## Candidate Selection Guardrail
+
+Candidate score alone is not sufficient when a heading fallback extracts only a small index, appendix, or contents page. If a reliable TOC-fragment candidate has strong fragment matching, at least three useful units, and dominant sentence coverage while the nominal winner covers less than half of the available text, prefer the TOC candidate. Keep a real fixture where the complete TOC beats a higher-scoring low-coverage heading fallback, and re-run the corpus A/B before changing these thresholds.
+
 ## Regression Gate
 
 After parser changes, run the focused parser and content API tests:

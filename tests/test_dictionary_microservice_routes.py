@@ -281,6 +281,7 @@ def test_dictionary_microservice_local_import_capabilities_available(
 
     monkeypatch.setattr(import_module.settings, "DICTIONARY_SERVICE_PROFILE", "default")
     monkeypatch.setattr(import_module.settings, "DICTIONARY_LOCAL_IMPORT_ENABLED", True)
+    monkeypatch.setattr(import_module, "_mdict_build_toolchain_available", lambda: True)
     monkeypatch.setattr(
         import_module.settings,
         "DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS",
@@ -311,6 +312,72 @@ def test_dictionary_microservice_local_import_capabilities_available(
     assert payload["allowed_roots"] == [str(root)]
 
 
+def test_dictionary_microservice_reports_missing_offline_build_toolchain(
+    dictionary_microservice_client,
+    tmp_path,
+    monkeypatch,
+):
+    from dictionary_service.services import local_import_service as import_module
+
+    root = tmp_path / "roots"
+    root.mkdir()
+    monkeypatch.setattr(import_module.settings, "DICTIONARY_SERVICE_PROFILE", "default")
+    monkeypatch.setattr(import_module.settings, "DICTIONARY_LOCAL_IMPORT_ENABLED", True)
+    monkeypatch.setattr(
+        import_module.settings, "DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS", str(root)
+    )
+    monkeypatch.setattr(
+        import_module.settings,
+        "DICTIONARY_LOCAL_IMPORT_OUTPUT_ROOT",
+        tmp_path / "artifacts",
+    )
+    monkeypatch.setattr(
+        import_module.settings,
+        "DICTIONARY_LOCAL_IMPORT_WORK_DIR",
+        tmp_path / "jobs",
+    )
+    monkeypatch.setattr(
+        import_module, "_mdict_build_toolchain_available", lambda: False
+    )
+
+    response = dictionary_microservice_client.get(
+        "/api/dictionary/local-imports/capabilities"
+    )
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["available"] is False
+    assert payload["reason_code"] == "build_toolchain_unavailable"
+    assert payload["can_build_runtime_artifacts"] is False
+
+
+def test_dictionary_microservice_rejects_import_job_without_build_toolchain(
+    dictionary_microservice_client,
+    tmp_path,
+    monkeypatch,
+):
+    from dictionary_service.services import local_import_service as import_module
+
+    root = tmp_path / "roots"
+    root.mkdir()
+    monkeypatch.setattr(import_module.settings, "DICTIONARY_LOCAL_IMPORT_ENABLED", True)
+    monkeypatch.setattr(
+        import_module.settings, "DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS", str(root)
+    )
+    monkeypatch.setattr(
+        import_module, "_mdict_build_toolchain_available", lambda: False
+    )
+
+    response = dictionary_microservice_client.post(
+        "/api/dictionary/local-imports/jobs", json={}
+    )
+
+    assert response.status_code == 503
+    assert (
+        "offline MDX/MDD build toolchain is not installed" in response.json()["detail"]
+    )
+
+
 def test_dictionary_microservice_local_import_capabilities_public_free(
     dictionary_microservice_client,
     tmp_path,
@@ -327,6 +394,7 @@ def test_dictionary_microservice_local_import_capabilities_public_free(
         "public-free",
     )
     monkeypatch.setattr(import_module.settings, "DICTIONARY_LOCAL_IMPORT_ENABLED", True)
+    monkeypatch.setattr(import_module, "_mdict_build_toolchain_available", lambda: True)
     monkeypatch.setattr(
         import_module.settings,
         "DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS",
@@ -425,6 +493,7 @@ def test_dictionary_microservice_local_import_job_lifecycle(
     import_module.local_dictionary_import_service._loaded_work_dirs.clear()
 
     monkeypatch.setattr(import_module.settings, "DICTIONARY_LOCAL_IMPORT_ENABLED", True)
+    monkeypatch.setattr(import_module, "_mdict_build_toolchain_available", lambda: True)
     monkeypatch.setattr(
         import_module.settings,
         "DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS",
@@ -590,6 +659,7 @@ def test_dictionary_microservice_local_import_job_can_be_cancelled(
     progress_seen = threading.Event()
 
     monkeypatch.setattr(import_module.settings, "DICTIONARY_LOCAL_IMPORT_ENABLED", True)
+    monkeypatch.setattr(import_module, "_mdict_build_toolchain_available", lambda: True)
     monkeypatch.setattr(
         import_module.settings,
         "DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS",
@@ -722,6 +792,7 @@ def test_dictionary_microservice_local_import_job_retry_starts_new_job(
     )
 
     monkeypatch.setattr(import_module.settings, "DICTIONARY_LOCAL_IMPORT_ENABLED", True)
+    monkeypatch.setattr(import_module, "_mdict_build_toolchain_available", lambda: True)
     monkeypatch.setattr(
         import_module.settings,
         "DICTIONARY_LOCAL_IMPORT_ALLOWED_ROOTS",

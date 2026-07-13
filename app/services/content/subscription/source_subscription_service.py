@@ -46,6 +46,7 @@ from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content.subscription import source_subscription_downloads as download_ops
 from app.services.content import source_item_refresh as refresh_ops
 from app.services.core.cache_service import cache_service
+from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
 
 
 PODCAST_SOURCE_PREFIX = "podcast:rss:"
@@ -55,7 +56,6 @@ BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 BUILTIN_VISUAL_READING_SOURCE_ID = "builtin:visual-reading:local"
 BUILTIN_AUDIOBOOK_SOURCE_ID = "builtin:audiobook:local"
 _DATE_TOKEN_PATTERN = re.compile(r"(20\d{2})[-./](\d{1,2})[-./](\d{1,2})")
-EPUB_UNIT_MODEL_VERSION = 2
 READING_INDEX_BLOCKING_STATUSES = {
     "discovered",
     "queued",

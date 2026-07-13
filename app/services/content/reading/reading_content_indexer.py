@@ -15,16 +15,23 @@ from app.services.content.index.content_index_repository import (
     upsert_source_item_unit,
 )
 from app.services.content.reading.epub_index_builder import build_epub_unit_index_entries
+from app.services.content.reading.epub_unit_migration import (
+    EPUB_UNIT_ALIAS_DETAIL_KEY,
+    build_epub_unit_alias_payload,
+    merge_epub_unit_alias_payload,
+    migrate_epub_progress_records,
+    snapshot_epub_unit,
+)
 from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
 from app.services.content.subscription.source_subscription_service import materialize_local_book_epub
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content_providers.pdf.provider import PdfProvider
+from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION, parse_source_id
 
 
 logger = logging.getLogger(__name__)
 
 BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
-EPUB_UNIT_MODEL_VERSION = 2
 EPUB_WORD_COUNT_MODEL_VERSION = 1
 PDF_UNIT_MODEL_VERSION = 1
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
@@ -630,6 +637,29 @@ async def index_reading_content(
             continue
 
         parse_quality_status, parse_report = _extract_epub_parse_detail(entries)
+        alias_payload: dict[str, Any] | None = None
+        if not is_pdf:
+            old_unit_rows = list(
+                (
+                    await db.scalars(
+                        select(SourceItemUnit)
+                        .where(SourceItemUnit.source_item_id == item.id)
+                        .where(SourceItemUnit.source_type == "epub")
+                        .where(SourceItemUnit.status == "active")
+                    )
+                ).all()
+            )
+            old_units = [snapshot_epub_unit(unit) for unit in old_unit_rows]
+            has_legacy_units = any(
+                (parsed := parse_source_id(str(unit.get("source_id") or "")))
+                is not None
+                and parsed.source_type == "epub"
+                and int(parsed.unit_model_version or 1) < EPUB_UNIT_MODEL_VERSION
+                for unit in old_units
+            )
+            if has_legacy_units:
+                alias_payload = build_epub_unit_alias_payload(old_units, entries)
+
         for entry in entries:
             await upsert_source_item_unit(
                 db,
@@ -645,6 +675,19 @@ async def index_reading_content(
             source_item_ids=[item.id],
             generation=generation,
         )
+        if alias_payload is not None:
+            detail = _detail_dict(item)
+            merged_aliases = merge_epub_unit_alias_payload(
+                detail.get(EPUB_UNIT_ALIAS_DETAIL_KEY),
+                alias_payload,
+            )
+            migration_stats = await migrate_epub_progress_records(
+                db,
+                merged_aliases,
+            )
+            detail[EPUB_UNIT_ALIAS_DETAIL_KEY] = merged_aliases
+            detail["epub_progress_migration"] = migration_stats.as_dict()
+            item.detail_json = detail
         _set_index_detail(
             item,
             status="indexed",

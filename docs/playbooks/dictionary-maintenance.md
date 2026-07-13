@@ -427,6 +427,11 @@ Collins/LDOCE runtime path and not a production runtime artifact.
 
 ### Local MDX/MDD HTML Compiler
 
+Raw MDict parsing is an offline build concern. The `dictionary-build` extra
+installs the MIT-licensed `mdict-py` reader plus the MIT-licensed `lzokay`
+decompressor; do not install this extra in backend or dictionary-service
+runtime images. Runtime processes consume only the compiled artifact output.
+
 Discover local MDX/MDD sources and generate a dry-run import plan before compiling large dictionaries:
 
 ```bash
@@ -450,19 +455,19 @@ MDD files.
 Compile a local MDX/MDD dictionary into an HTML-capable local artifact:
 
 ```bash
-uv run --extra dictionary python scripts/compile_mdx_html_artifact.py --mdx "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.mdx" --output-root tmp/mdx-html-artifacts --source-id local_collins_html --display-name "Local Collins HTML"
+uv run --extra dictionary-build python scripts/compile_mdx_html_artifact.py --mdx "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.mdx" --output-root tmp/mdx-html-artifacts --source-id local_collins_html --display-name "Local Collins HTML"
 ```
 
 Compile one source from a generated import plan:
 
 ```bash
-uv run --extra dictionary python scripts/compile_mdx_html_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-html-plan-artifacts --word run --word work --skip-resources --report-json tmp/mdx-html-plan-compile-sample.json
+uv run --extra dictionary-build python scripts/compile_mdx_html_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-html-plan-artifacts --word run --word work --skip-resources --report-json tmp/mdx-html-plan-compile-sample.json
 ```
 
 Batch compile selected sources from a generated import plan and write a curated `registry.json`:
 
 ```bash
-uv run --extra dictionary python scripts/compile_dictionary_import_plan.py --plan-json tmp/dictionary-import-plan.json --source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-html-batch-artifacts --word run --word work --resource-policy skip --write-registry --report-json tmp/mdx-html-batch-compile-report.json
+uv run --extra dictionary-build python scripts/compile_dictionary_import_plan.py --plan-json tmp/dictionary-import-plan.json --source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-html-batch-artifacts --word run --word work --resource-policy skip --write-registry --report-json tmp/mdx-html-batch-compile-report.json
 ```
 
 Resource policies:
@@ -506,7 +511,7 @@ for public/free deployments.
 For smoke validation without importing a full dictionary or large MDD resources:
 
 ```bash
-uv run --extra dictionary python scripts/compile_mdx_html_artifact.py --mdx "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.mdx" --output-root tmp/mdx-html-artifacts --source-id local_collins_html --display-name "Local Collins HTML" --word run --word work --skip-resources --report-json tmp/mdx-html-compile-sample.json
+uv run --extra dictionary-build python scripts/compile_mdx_html_artifact.py --mdx "resources\dictionaries\Collins V2.30\CollinsCOBUILDOverhaul V 2-30.mdx" --output-root tmp/mdx-html-artifacts --source-id local_collins_html --display-name "Local Collins HTML" --word run --word work --skip-resources --report-json tmp/mdx-html-compile-sample.json
 uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/mdx-html-artifacts --source local_collins_html --word run --word work --word nonexistentwordzz --output-json tmp/mdx-html-artifact-validation.json --fail-on-coverage
 uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/mdx-html-artifacts --source local_collins_html --word run --word work --word nonexistentwordzz --output-json tmp/mdx-html-artifact-benchmark.json --repeat 3 --concurrency 3
 ```
@@ -528,7 +533,7 @@ CollinsCOBUILDOverhaul to the Collins parser, LDOCE6 to the LDOCE parser, and
 other MDX sources to the selector-based generic parser.
 
 ```bash
-uv run --extra dictionary python scripts/compile_mdx_structured_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-structured-artifacts --word run --word work --skip-resources --report-json tmp/mdx-structured-compile-sample.json
+uv run --extra dictionary-build python scripts/compile_mdx_structured_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-structured-artifacts --word run --word work --skip-resources --report-json tmp/mdx-structured-compile-sample.json
 uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/mdx-structured-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word run --word work --word nonexistentwordzz --output-json tmp/mdx-structured-validation.json --fail-on-coverage
 uv run python scripts/benchmark_dictionary_source_parity.py --artifact-dir tmp/mdx-structured-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --html-from-artifact --sample-size 5 --seed 20260626 --fail-on-parity --output-json tmp/mdx-structured-html-parity.json
 ```
@@ -537,7 +542,7 @@ For parser coverage reviews, prefer the maintained parser coverage profile
 instead of narrow hand-written word lists:
 
 ```bash
-uv run --extra dictionary python scripts/compile_mdx_structured_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-structured-parser-coverage-artifacts --word-profile parser-coverage --skip-resources --report-json tmp/mdx-structured-parser-coverage-compile.json
+uv run --extra dictionary-build python scripts/compile_mdx_structured_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-structured-parser-coverage-artifacts --word-profile parser-coverage --skip-resources --report-json tmp/mdx-structured-parser-coverage-compile.json
 uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/mdx-structured-parser-coverage-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-coverage --output-json tmp/mdx-structured-parser-coverage-validation.json --fail-on-coverage --fail-on-completeness
 uv run python scripts/benchmark_dictionary_source_parity.py --artifact-dir tmp/mdx-structured-parser-coverage-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-coverage --html-from-artifact --fail-on-parity --output-json tmp/mdx-structured-parser-coverage-html-parity.json
 uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/mdx-structured-parser-coverage-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-coverage --output-json tmp/mdx-structured-parser-coverage-benchmark.json --fail-on-corpus-diversity
@@ -559,7 +564,7 @@ phrase verbs, hyphenated/apostrophe terms, inflected forms, homographs,
 case-sensitive terms, and intentional misses:
 
 ```bash
-uv run --extra dictionary python scripts/compile_mdx_structured_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-structured-parser-stress-500-artifacts --word-profile parser-stress-500 --skip-resources --report-json tmp/mdx-structured-parser-stress-500-compile.json
+uv run --extra dictionary-build python scripts/compile_mdx_structured_artifact.py --plan-json tmp/dictionary-import-plan.json --plan-source-id local_collinscobuildoverhaul_v_2_30_797ca383 --output-root tmp/mdx-structured-parser-stress-500-artifacts --word-profile parser-stress-500 --skip-resources --report-json tmp/mdx-structured-parser-stress-500-compile.json
 uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/mdx-structured-parser-stress-500-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-stress-500 --output-json tmp/mdx-structured-parser-stress-500-validation.json --fail-on-coverage --fail-on-completeness
 uv run python scripts/benchmark_dictionary_source_parity.py --artifact-dir tmp/mdx-structured-parser-stress-500-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-stress-500 --html-from-artifact --fail-on-parity --output-json tmp/mdx-structured-parser-stress-500-html-parity.json
 uv run python scripts/benchmark_dictionary_artifacts.py --artifact-dir tmp/mdx-structured-parser-stress-500-artifacts --source local_collinscobuildoverhaul_v_2_30_797ca383 --word-profile parser-stress-500 --output-json tmp/mdx-structured-parser-stress-500-benchmark.json --fail-on-corpus-diversity

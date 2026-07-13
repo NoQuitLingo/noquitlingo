@@ -15,6 +15,12 @@ dependencies = [
     "pydantic>=2",
 ]
 
+[project.optional-dependencies]
+mdict-import = [
+    "lzokay>=2.1.0,<3",
+    "mdict-py==0.1a4",
+]
+
 [tool.setuptools.package-dir]
 "" = "src"
 

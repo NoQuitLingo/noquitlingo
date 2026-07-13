@@ -12,6 +12,10 @@ from app.models.orm import (
     ReviewItem,
     SentenceLearningRecord,
 )
+from app.services.core.source_id import (
+    EPUB_UNIT_MODEL_VERSION,
+    build_epub_source_id as build_versioned_epub_source_id,
+)
 
 
 EPUB_UNIT_METADATA_FIELDS = (
@@ -152,9 +156,13 @@ def build_article_preview(provider, article: dict, full_text: str) -> str:
 
 
 def build_epub_source_id(source_item_id: str, article_index: int, article: dict) -> str:
-    if int(article.get("unit_model_version") or 1) >= 2:
-        return f"epub:{source_item_id}@u2:{article_index}"
-    return f"epub:{source_item_id}:{article_index}"
+    return build_versioned_epub_source_id(
+        source_item_id,
+        article_index,
+        unit_model_version=int(
+            article.get("unit_model_version") or EPUB_UNIT_MODEL_VERSION
+        ),
+    )
 
 
 def _build_valid_epub_articles(provider, filename: str) -> list[dict]:

@@ -1,15 +1,12 @@
 import re
-import ebooklib
 import hashlib
 import posixpath
 from pathlib import Path
 from typing import Optional, List, Dict, Any, Tuple
 from bs4 import BeautifulSoup
 from cachetools import TTLCache
-from ebooklib import epub
 from fastapi.concurrency import run_in_threadpool
 import mimetypes
-from zipfile import ZipFile
 from urllib.parse import unquote
 
 from app.models.content.content_schemas import (
@@ -26,10 +23,18 @@ from app.services.content_providers.epub.asset_service import (
     resolve_document_href,
 )
 from app.services.content_providers.epub.package_reader import read_epub_package
-from app.services.content_providers.epub.types import EpubPackage, EpubTocItem
+from app.services.content_providers.epub.types import (
+    EpubManifestResource,
+    EpubPackage,
+    EpubTocItem,
+)
 from app.services.content.core.content_catalog_service import (
     build_article_capabilities,
     get_article_progress_unit,
+)
+from app.services.core.source_id import (
+    EPUB_UNIT_MODEL_VERSION,
+    build_epub_source_id,
 )
 import logging
 
@@ -113,38 +118,19 @@ def _compute_book_cover_path(filepath: Path) -> Optional[str]:
 
     cover_path: Optional[str] = None
     try:
-        book = epub.read_epub(str(filepath))
-
-        # EPUB3 preferred: image item with cover-image property
-        for item in book.get_items_of_type(ebooklib.ITEM_IMAGE):
-            item_properties = getattr(item, "properties", []) or []
-            if "cover-image" in item_properties:
-                cover_path = item.get_name()
-                break
-
-        # EPUB2 fallback: metadata meta[name=cover] -> image id
-        if not cover_path:
-            meta_entries = []
-            for ns in ("OPF", "http://www.idpf.org/2007/opf"):
-                meta_entries.extend(book.get_metadata(ns, "meta"))
-
-            cover_id: Optional[str] = None
-            for _, attrs in meta_entries:
-                if attrs.get("name") == "cover" and attrs.get("content"):
-                    cover_id = attrs.get("content")
-                    break
-
-            if cover_id:
-                cover_item = book.get_item_with_id(cover_id)
-                if cover_item is not None:
-                    cover_path = cover_item.get_name()
+        package = read_epub_package(filepath)
+        cover_resource = package.manifest.get(package.cover_resource_id or "")
+        if cover_resource and _is_manifest_image(cover_resource):
+            cover_path = cover_resource.normalized_path
 
         # Heuristic fallback
         if not cover_path:
-            for item in book.get_items_of_type(ebooklib.ITEM_IMAGE):
-                name = (item.get_name() or "").lower()
+            for resource in package.manifest.values():
+                if not _is_manifest_image(resource):
+                    continue
+                name = resource.normalized_path.lower()
                 if any(token in name for token in ("cover", "front", "folder")):
-                    cover_path = item.get_name()
+                    cover_path = resource.normalized_path
                     break
     except Exception:
         cover_path = None
@@ -153,63 +139,11 @@ def _compute_book_cover_path(filepath: Path) -> Optional[str]:
     return cover_path
 
 
-class _PackageOnlyEpubItem:
-    def __init__(
-        self,
-        *,
-        item_id: str,
-        name: str,
-        media_type: Optional[str],
-        content: bytes,
-    ) -> None:
-        self.id = item_id
-        self._name = name
-        self._media_type = media_type
-        self._content = content
-
-    def get_id(self) -> str:
-        return self.id
-
-    def get_name(self) -> str:
-        return self._name
-
-    def get_content(self) -> bytes:
-        return self._content
-
-    def get_type(self) -> int:
-        media_type = (self._media_type or "").lower().split(";", 1)[0].strip()
-        if media_type in {"application/xhtml+xml", "text/html", "application/html"}:
-            return ebooklib.ITEM_DOCUMENT
-        if media_type.startswith("image/"):
-            return ebooklib.ITEM_IMAGE
-        return ebooklib.ITEM_UNKNOWN
-
-
-class _PackageOnlyEpubBook:
-    def __init__(self, items: list[_PackageOnlyEpubItem]) -> None:
-        self._items = items
-
-    def get_items(self) -> list[_PackageOnlyEpubItem]:
-        return list(self._items)
-
-
-def _build_package_only_book(package: EpubPackage) -> _PackageOnlyEpubBook:
-    items: list[_PackageOnlyEpubItem] = []
-    with ZipFile(package.epub_path) as zf:
-        for resource in package.manifest.values():
-            try:
-                content = zf.read(resource.normalized_path)
-            except KeyError:
-                continue
-            items.append(
-                _PackageOnlyEpubItem(
-                    item_id=resource.item_id,
-                    name=resource.normalized_path,
-                    media_type=resource.media_type,
-                    content=content,
-                )
-            )
-    return _PackageOnlyEpubBook(items)
+def _is_manifest_image(resource: EpubManifestResource) -> bool:
+    media_type = (resource.media_type or "").lower().split(";", 1)[0].strip()
+    return media_type.startswith("image/") or bool(
+        (mimetypes.guess_type(resource.normalized_path)[0] or "").startswith("image/")
+    )
 
 
 class EpubProvider(BaseContentProvider):
@@ -243,12 +177,9 @@ class EpubProvider(BaseContentProvider):
     def __init__(self):
         self.EPUB_DIR = content_paths.downloaded_reading
         self.LOCAL_CACHE_EPUB_DIR = content_paths.converted_epub_cache
-        self._current_book: Optional[epub.EpubBook] = None
         self._current_package: Optional[EpubPackage] = None
-        self._current_epub_path: Optional[Path] = None
         self._current_filename: Optional[str] = None
         self._cached_articles: List[Dict] = []
-        self._cached_images: Dict[str, bytes] = {}  # {image_path: bytes}
         self._current_parse_report: Dict[str, Any] = {}
 
     def _iter_epub_roots(self) -> List[tuple[Path, str]]:
@@ -516,9 +447,13 @@ class EpubProvider(BaseContentProvider):
             if 0 <= chapter_index < len(self._cached_articles)
             else {}
         )
-        if int(article.get("unit_model_version") or 1) >= 2:
-            return f"epub:{book_id}@u2:{chapter_index}"
-        return f"epub:{book_id}:{chapter_index}"
+        return build_epub_source_id(
+            book_id,
+            chapter_index,
+            unit_model_version=int(
+                article.get("unit_model_version") or EPUB_UNIT_MODEL_VERSION
+            ),
+        )
 
     def get_block_sentence_count(self, article: Dict[str, Any]) -> int:
         """
@@ -557,7 +492,7 @@ class EpubProvider(BaseContentProvider):
             return False
 
         # Check if already loaded in this instance
-        if self._current_filename == filename and self._current_book:
+        if self._current_filename == filename and self._current_package is not None:
             return True
 
         scoped = self._resolve_scoped_filepath(filename)
@@ -567,57 +502,28 @@ class EpubProvider(BaseContentProvider):
 
         # Try module-level cache first
         cached = _get_cached_epub(filename, base_dir)
-        if cached:
+        if cached and cached.get("package") is not None:
             self._current_filename = filename
             self._cached_articles = cached["articles"]
-            self._cached_images = cached["images"]
-            self._current_package = cached.get("package")
+            self._current_package = cached["package"]
             self._current_parse_report = dict(cached.get("parse_report") or {})
-            cached_epub_path = cached.get("epub_path")
-            self._current_epub_path = (
-                Path(cached_epub_path) if cached_epub_path else None
-            )
-            # Note: _current_book is not cached (large object, rarely needed after parsing)
             return True
 
         # Cache miss - parse EPUB
         try:
-            try:
-                package = read_epub_package(filepath)
-            except Exception:
-                logger.exception("Error reading EPUB package metadata %s", filename)
-                package = None
-
-            try:
-                book = epub.read_epub(str(filepath))
-            except Exception:
-                if package is None:
-                    raise
-                logger.warning(
-                    "ebooklib rejected EPUB %s; falling back to package spine parser",
-                    filename,
-                )
-                book = _build_package_only_book(package)
-            self._current_book = book
+            package = read_epub_package(filepath)
             self._current_package = package
-            self._current_epub_path = filepath
             self._current_filename = filename
 
-            self._cached_images = (
-                {} if package is not None else self._extract_images(book)
-            )
-
-            # Extract articles with image position tracking
-            self._cached_articles = self._extract_articles(book, package)
+            # Read only linear spine documents declared by the OPF package.
+            self._cached_articles = self._extract_articles(package)
 
             # Store in module-level cache
             _set_cached_epub(
                 filename,
                 {
                     "articles": self._cached_articles,
-                    "images": self._cached_images,
                     "package": self._current_package,
-                    "epub_path": str(filepath),
                     "parse_report": self._current_parse_report,
                 },
                 filepath.stat().st_mtime,
@@ -627,15 +533,6 @@ class EpubProvider(BaseContentProvider):
         except Exception:
             logger.exception("Error loading EPUB %s", filename)
             return False
-
-    def _extract_images(self, book: epub.EpubBook) -> Dict[str, bytes]:
-        """Extract all images from the EPUB and cache them."""
-        images = {}
-        for item in book.get_items():
-            if item.get_type() in {ebooklib.ITEM_IMAGE, ebooklib.ITEM_COVER}:
-                # Store with the item's file name as key
-                images[item.get_name()] = item.get_content()
-        return images
 
     def get_image(
         self, filename_or_id: str, image_path: str
@@ -659,9 +556,7 @@ class EpubProvider(BaseContentProvider):
             return None
 
         if self._current_package:
-            epub_path = self._current_package.epub_path or (
-                str(self._current_epub_path) if self._current_epub_path else None
-            )
+            epub_path = self._current_package.epub_path
             manifest_paths = [normalized_path]
             if self._current_package.opf_dir:
                 manifest_paths.append(
@@ -732,22 +627,6 @@ class EpubProvider(BaseContentProvider):
                         return (data, content_type)
                 elif len(matches) > 1:
                     return None
-
-        # Legacy fallback for tests or cache entries created before manifest-backed reads.
-        if normalized_path in self._cached_images:
-            content_type = mimetypes.guess_type(normalized_path)[0] or "image/jpeg"
-            return (self._cached_images[normalized_path], content_type)
-
-        target_basename = posixpath.basename(normalized_path)
-        cached_matches = [
-            (cached_path, data)
-            for cached_path, data in self._cached_images.items()
-            if posixpath.basename(cached_path) == target_basename
-        ]
-        if len(cached_matches) == 1:
-            cached_path, data = cached_matches[0]
-            content_type = mimetypes.guess_type(cached_path)[0] or "image/jpeg"
-            return (data, content_type)
 
         return None
 
@@ -1179,141 +1058,136 @@ class EpubProvider(BaseContentProvider):
                 generated_names.add(stem)
         return lower_title in {name.lower() for name in generated_names if name}
 
-    def _extract_articles(
-        self, book: epub.EpubBook, package: Optional[EpubPackage] = None
-    ) -> List[Dict]:
+    def _extract_articles(self, package: EpubPackage) -> List[Dict]:
         """Extract all articles/chapters from the book with image positions."""
         articles = []
         fixed_layout = self._is_fixed_layout_package(package)
         toc_document_titles = self._build_toc_document_title_map(package)
-        for item, document_path, spine_index in self._iter_article_items(book, package):
-            if item.get_type() == ebooklib.ITEM_DOCUMENT or (
-                item.get_type() == ebooklib.ITEM_UNKNOWN
-                and item.get_name().lower().endswith((".html", ".xhtml", ".htm"))
-            ):
-                try:
-                    content = item.get_content().decode("utf-8")
-                    soup = BeautifulSoup(content, "xml")
+        for resource, document_path, spine_index in self._iter_article_resources(
+            package
+        ):
+            try:
+                content = read_resource_bytes(
+                    package.epub_path, resource.normalized_path
+                )
+                soup = BeautifulSoup(content, "xml")
 
-                    # Get title
-                    title_elem = soup.find(["h1", "h2", "h3", "title"])
-                    raw_title = title_elem.get_text(strip=True) if title_elem else None
-                    item_name = (item.get_name() or document_path or "").replace(
-                        "\\", "/"
-                    )
-                    title = self._select_article_title(
-                        raw_title,
-                        item_name,
-                        document_path,
-                        toc_document_titles,
-                    )
-                    body_fallback_title = self._extract_body_fallback_title(soup)
+                # Get title
+                title_elem = soup.find(["h1", "h2", "h3", "title"])
+                raw_title = title_elem.get_text(strip=True) if title_elem else None
+                item_name = resource.normalized_path.replace("\\", "/")
+                title = self._select_article_title(
+                    raw_title,
+                    item_name,
+                    document_path,
+                    toc_document_titles,
+                )
+                body_fallback_title = self._extract_body_fallback_title(soup)
 
-                    # Determine if it's a TOC page (before cleanup)
-                    is_toc = bool(
-                        soup.find(class_="calibre_feed_list")
-                    ) or self._is_generated_toc_like_document(
-                        soup,
-                        title=title,
-                        body_fallback_title=body_fallback_title,
-                    )
+                # Determine if it's a TOC page (before cleanup)
+                is_toc = bool(
+                    soup.find(class_="calibre_feed_list")
+                ) or self._is_generated_toc_like_document(
+                    soup,
+                    title=title,
+                    body_fallback_title=body_fallback_title,
+                )
 
-                    # Cleanup scripts/styles
-                    for script in soup(["script", "style"]):
-                        script.decompose()
+                # Cleanup scripts/styles
+                for script in soup(["script", "style"]):
+                    script.decompose()
 
-                    # Cleanup Calibre generated navigation
-                    for nav in soup.find_all(
-                        class_=["calibre_navbar", "calibre_nav", "calibre_feed_list"]
-                    ):
-                        nav.decompose()
+                # Cleanup Calibre generated navigation
+                for nav in soup.find_all(
+                    class_=["calibre_navbar", "calibre_nav", "calibre_feed_list"]
+                ):
+                    nav.decompose()
 
-                    # Extract images with their context (before removing them for text extraction)
-                    images = []
-                    document_base_path = posixpath.dirname(document_path)
-                    for img in soup.find_all(["img", "image"]):
-                        src = img.get("src") or img.get("xlink:href") or img.get("href")
-                        if src:
-                            try:
-                                resolved_src = resolve_document_href(
-                                    document_base_path, src
-                                )
-                            except ValueError:
-                                continue
-
-                            images.append(
-                                {
-                                    "path": resolved_src,
-                                    "alt": img.get("alt", ""),
-                                    "caption": self._find_caption(img),
-                                }
+                # Extract images with their context (before removing them for text extraction)
+                images = []
+                document_base_path = posixpath.dirname(document_path)
+                for img in soup.find_all(["img", "image"]):
+                    src = img.get("src") or img.get("xlink:href") or img.get("href")
+                    if src:
+                        try:
+                            resolved_src = resolve_document_href(
+                                document_base_path, src
                             )
+                        except ValueError:
+                            continue
 
-                    # Precompute block-based sentence count for consistency with article content
-                    blocks = self._extract_structured_blocks(
-                        soup, document_base_path=document_base_path
-                    )
-                    image_count = sum(
-                        1 for block in blocks if block.type.value == "image"
-                    )
-                    preview_sentence = next(
-                        (
-                            block.sentences[0]
-                            for block in blocks
-                            if block.type.value == "paragraph" and block.sentences
-                        ),
-                        None,
-                    )
+                        images.append(
+                            {
+                                "path": resolved_src,
+                                "alt": img.get("alt", ""),
+                                "caption": self._find_caption(img),
+                            }
+                        )
 
-                    # Get text content
-                    text = soup.get_text(separator=" ", strip=True)
-                    title = self._select_generated_article_fallback_title(
-                        title,
-                        item_name,
-                        document_path,
-                        body_fallback_title=body_fallback_title,
-                        image_count=image_count,
-                        full_text=text,
-                    )
-
-                    block_sentence_count = sum(
-                        len(block.sentences)
+                # Precompute block-based sentence count for consistency with article content
+                blocks = self._extract_structured_blocks(
+                    soup, document_base_path=document_base_path
+                )
+                image_count = sum(1 for block in blocks if block.type.value == "image")
+                preview_sentence = next(
+                    (
+                        block.sentences[0]
                         for block in blocks
                         if block.type.value == "paragraph" and block.sentences
-                    )
-                    content_profile = self._classify_content_profile(
-                        sentence_count=block_sentence_count,
-                        image_count=image_count,
-                        fixed_layout=fixed_layout,
-                    )
+                    ),
+                    None,
+                )
 
-                    # Skip short/empty prose while preserving non-sentence units.
-                    if len(text) < 100 and content_profile not in {
-                        "image_pages",
-                        "fixed_layout",
-                    }:
-                        continue
+                # Get text content
+                content_root = soup.find("body") or soup
+                text = content_root.get_text(separator=" ", strip=True)
+                title = self._select_generated_article_fallback_title(
+                    title,
+                    item_name,
+                    document_path,
+                    body_fallback_title=body_fallback_title,
+                    image_count=image_count,
+                    full_text=text,
+                )
 
-                    articles.append(
-                        {
-                            "title": title,
-                            "full_text": text,
-                            "source_id": item.get_name(),
-                            "raw_images": images,
-                            "raw_html": str(soup),  # Store for structured parsing
-                            "is_toc": is_toc,
-                            "block_sentence_count": block_sentence_count,  # Cached for performance
-                            "preview_sentence": preview_sentence,
-                            "document_path": document_path,
-                            "document_base_path": posixpath.dirname(document_path),
-                            "spine_index": spine_index,
-                            "physical_article_index": len(articles),
-                            "content_profile": content_profile,
-                            "progress_unit": get_article_progress_unit(content_profile),
-                        }
-                    )
-                except Exception:
+                block_sentence_count = sum(
+                    len(block.sentences)
+                    for block in blocks
+                    if block.type.value == "paragraph" and block.sentences
+                )
+                content_profile = self._classify_content_profile(
+                    sentence_count=block_sentence_count,
+                    image_count=image_count,
+                    fixed_layout=fixed_layout,
+                )
+
+                # Skip short/empty prose while preserving non-sentence units.
+                if len(text) < 100 and content_profile not in {
+                    "image_pages",
+                    "fixed_layout",
+                }:
                     continue
+
+                articles.append(
+                    {
+                        "title": title,
+                        "full_text": text,
+                        "source_id": document_path,
+                        "raw_images": images,
+                        "raw_html": str(soup),  # Store for structured parsing
+                        "is_toc": is_toc,
+                        "block_sentence_count": block_sentence_count,  # Cached for performance
+                        "preview_sentence": preview_sentence,
+                        "document_path": document_path,
+                        "document_base_path": posixpath.dirname(document_path),
+                        "spine_index": spine_index,
+                        "physical_article_index": len(articles),
+                        "content_profile": content_profile,
+                        "progress_unit": get_article_progress_unit(content_profile),
+                    }
+                )
+            except Exception:
+                continue
         return self._build_logical_articles(articles, package)
 
     def _build_logical_articles(
@@ -1342,7 +1216,7 @@ class EpubProvider(BaseContentProvider):
             self._current_parse_report = report
             return []
 
-        selected = max(candidates, key=self._candidate_sort_key)
+        selected = self._select_logical_candidate(candidates)
         report = self._build_parse_report(selected, package)
         self._current_parse_report = report
         if report.get("quality_status") == "failed":
@@ -1361,8 +1235,7 @@ class EpubProvider(BaseContentProvider):
             ):
                 article["content_profile"] = "mixed"
                 article["progress_unit"] = get_article_progress_unit("mixed")
-            if self._article_requires_v2_identity(article, report):
-                article["unit_model_version"] = 2
+            article["unit_model_version"] = EPUB_UNIT_MODEL_VERSION
         return logical_articles
 
     def _candidate_sort_key(self, candidate: Dict[str, Any]) -> tuple[float, int]:
@@ -1377,23 +1250,70 @@ class EpubProvider(BaseContentProvider):
             strategy_priority.get(str(candidate.get("strategy") or ""), 0),
         )
 
-    def _article_requires_v2_identity(
-        self, article: Dict[str, Any], report: Dict[str, Any]
+    def _select_logical_candidate(
+        self, candidates: List[Dict[str, Any]]
+    ) -> Dict[str, Any]:
+        selected = max(candidates, key=self._candidate_sort_key)
+        if selected.get("strategy") != "heading_fallback":
+            return selected
+
+        toc_candidates = [
+            candidate
+            for candidate in candidates
+            if candidate.get("strategy") == "toc_fragment"
+        ]
+        if not toc_candidates:
+            return selected
+        toc_candidate = max(toc_candidates, key=self._candidate_sort_key)
+        if self._toc_candidate_has_dominant_coverage(
+            toc_candidate=toc_candidate,
+            selected_candidate=selected,
+            candidates=candidates,
+        ):
+            return toc_candidate
+        return selected
+
+    def _toc_candidate_has_dominant_coverage(
+        self,
+        *,
+        toc_candidate: Dict[str, Any],
+        selected_candidate: Dict[str, Any],
+        candidates: List[Dict[str, Any]],
     ) -> bool:
-        if int(article.get("unit_model_version") or 1) >= 2:
-            return True
-        warnings = set(report.get("warnings") or [])
+        toc_metrics = dict(toc_candidate.get("metrics") or {})
+        selected_metrics = dict(selected_candidate.get("metrics") or {})
+        toc_warnings = set(toc_candidate.get("warnings") or [])
+        if toc_warnings.intersection(
+            {"low_fragment_match_rate", "weak_toc", "collapsed_units"}
+        ):
+            return False
+        if float(toc_metrics.get("fragment_match_rate") or 0) < 0.65:
+            return False
+        if int(toc_metrics.get("useful_unit_count") or 0) < 3:
+            return False
+
+        toc_sentences = int(toc_metrics.get("total_sentence_count") or 0)
+        selected_sentences = int(
+            selected_metrics.get("total_sentence_count") or 0
+        )
+        max_sentences = max(
+            (
+                int(
+                    dict(candidate.get("metrics") or {}).get(
+                        "total_sentence_count"
+                    )
+                    or 0
+                )
+                for candidate in candidates
+            ),
+            default=0,
+        )
+        if max_sentences <= 0:
+            return False
         return bool(
-            article.get("split_strategy") != "spine"
-            or warnings.intersection(
-                {
-                    "generated_units",
-                    "filename_titles",
-                    "heading_fallback_used",
-                    "low_fragment_match_rate",
-                    "collapsed_units",
-                }
-            )
+            toc_sentences / max_sentences >= 0.70
+            and selected_sentences / max_sentences < 0.50
+            and toc_sentences >= selected_sentences * 1.5
         )
 
     def _build_toc_fragment_candidate(
@@ -1442,19 +1362,16 @@ class EpubProvider(BaseContentProvider):
     def _build_spine_fallback_candidate(
         self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
     ) -> Optional[Dict[str, Any]]:
-        dropped_toc_pages = any(article.get("is_toc") for article in articles)
         units: List[Dict[str, Any]] = []
         for article in articles:
             if article.get("is_toc"):
                 continue
-            units.append(self._build_spine_unit(article, dropped_toc_pages))
+            units.append(self._build_spine_unit(article))
         if not units:
             return None
         return self._make_candidate("spine_fallback", units, package)
 
-    def _build_spine_unit(
-        self, article: Dict[str, Any], dropped_toc_pages: bool
-    ) -> Dict[str, Any]:
+    def _build_spine_unit(self, article: Dict[str, Any]) -> Dict[str, Any]:
         retained = dict(article)
         sentence_count = self.get_block_sentence_count(retained)
         title = str(retained.get("title") or "")
@@ -1464,7 +1381,7 @@ class EpubProvider(BaseContentProvider):
             {
                 "href": retained.get("document_path"),
                 "split_strategy": "spine",
-                "unit_model_version": 2 if dropped_toc_pages else 1,
+                "unit_model_version": EPUB_UNIT_MODEL_VERSION,
                 "physical_sentence_start": 0,
                 "physical_sentence_end": sentence_count,
                 "physical_sentence_count": sentence_count,
@@ -1551,6 +1468,7 @@ class EpubProvider(BaseContentProvider):
         return {
             "unit_count": len(units),
             "useful_unit_count": useful_unit_count,
+            "total_sentence_count": sum(sentence_counts),
             "max_sentence_count": max(sentence_counts, default=0),
             "filename_title_count": filename_title_count,
             "generated_unit_count": generated_unit_count,
@@ -1853,7 +1771,7 @@ class EpubProvider(BaseContentProvider):
                     if boundary_index + 1 < len(boundaries)
                     else None,
                     "split_strategy": "heading_fallback",
-                    "unit_model_version": 2,
+                    "unit_model_version": EPUB_UNIT_MODEL_VERSION,
                     "physical_sentence_start": sentence_start,
                     "physical_sentence_end": sentence_start + sentence_count,
                     "physical_sentence_count": physical_sentence_count,
@@ -2007,7 +1925,7 @@ class EpubProvider(BaseContentProvider):
                     "start_fragment": fragment,
                     "end_fragment": end_fragment,
                     "split_strategy": "toc_fragment",
-                    "unit_model_version": 2,
+                    "unit_model_version": EPUB_UNIT_MODEL_VERSION,
                     "physical_sentence_start": sentence_start,
                     "physical_sentence_end": sentence_start + sentence_count,
                     "physical_sentence_count": physical_sentence_count,
@@ -2019,56 +1937,30 @@ class EpubProvider(BaseContentProvider):
 
         return split_articles if len(split_articles) >= 2 else []
 
-    def _iter_article_items(
-        self, book: epub.EpubBook, package: Optional[EpubPackage]
-    ) -> List[Tuple[Any, str, Optional[int]]]:
-        items = list(book.get_items())
-        if package:
-            items_by_path: Dict[str, Any] = {}
-            items_by_id: Dict[str, Any] = {}
-            for item in items:
-                name = (item.get_name() or "").replace("\\", "/")
-                if not name:
-                    continue
-                items_by_path[name] = item
-                if package.opf_dir:
-                    items_by_path[
-                        posixpath.normpath(posixpath.join(package.opf_dir, name))
-                    ] = item
-                item_id = (
-                    getattr(item, "id", None) or getattr(item, "get_id", lambda: None)()
-                )
-                if item_id:
-                    items_by_id[item_id] = item
-
-            spine_items: List[Tuple[Any, str, Optional[int]]] = []
-            seen_names = set()
-            for index, spine_item in enumerate(package.spine):
-                if not spine_item.linear:
-                    continue
-                if not self._is_html_media_type(
-                    spine_item.media_type, spine_item.normalized_path
-                ):
-                    continue
-                item = items_by_path.get(spine_item.normalized_path) or items_by_id.get(
-                    spine_item.item_id
-                )
-                if item is None:
-                    continue
-                item_name = (item.get_name() or spine_item.normalized_path).replace(
-                    "\\", "/"
-                )
-                if item_name in seen_names:
-                    continue
-                seen_names.add(item_name)
-                spine_items.append((item, item_name, index))
-            if spine_items:
-                return spine_items
-
-        return [
-            (item, (item.get_name() or "").replace("\\", "/"), index)
-            for index, item in enumerate(items)
-        ]
+    def _iter_article_resources(
+        self, package: EpubPackage
+    ) -> List[Tuple[EpubManifestResource, str, Optional[int]]]:
+        spine_resources: List[Tuple[EpubManifestResource, str, Optional[int]]] = []
+        seen_paths: set[str] = set()
+        for index, spine_item in enumerate(package.spine):
+            if not spine_item.linear:
+                continue
+            if not self._is_html_media_type(
+                spine_item.media_type, spine_item.normalized_path
+            ):
+                continue
+            resource = package.manifest.get(
+                spine_item.item_id
+            ) or package.resources_by_path.get(spine_item.normalized_path)
+            if resource is None or resource.normalized_path in seen_paths:
+                continue
+            seen_paths.add(resource.normalized_path)
+            document_path = resource.normalized_path
+            opf_prefix = f"{package.opf_dir}/" if package.opf_dir else ""
+            if opf_prefix and document_path.startswith(opf_prefix):
+                document_path = document_path[len(opf_prefix) :]
+            spine_resources.append((resource, document_path, index))
+        return spine_resources
 
     def _is_html_media_type(self, media_type: Optional[str], path: str) -> bool:
         if media_type:

@@ -4,9 +4,14 @@ from pathlib import PurePosixPath
 from xml.etree import ElementTree
 from zipfile import ZipFile
 
-from ebooklib import epub
+from app.services.content_providers.epub.package_reader import read_epub_package
 
-from tests.helpers.epub_fixtures import EpubDocument, EpubFixtureSpec, EpubResource, write_epub_fixture
+from tests.helpers.epub_fixtures import (
+    EpubDocument,
+    EpubFixtureSpec,
+    EpubResource,
+    write_epub_fixture,
+)
 
 
 def test_epub_fixture_escapes_opf_and_normalizes_paths(tmp_path):
@@ -68,12 +73,18 @@ def test_epub_fixture_escapes_opf_and_normalizes_paths(tmp_path):
     assert 'idref="chapter&amp;1"' in opf
     assert 'content="cover&amp;1"' in opf
     assert 'properties="nav"' in opf
-    assert 'profile=&quot;nav&amp;toc&quot;' in opf
+    assert "profile=&quot;nav&amp;toc&quot;" in opf
 
     root = ElementTree.fromstring(opf)
-    ns = {"opf": "http://www.idpf.org/2007/opf", "dc": "http://purl.org/dc/elements/1.1/"}
+    ns = {
+        "opf": "http://www.idpf.org/2007/opf",
+        "dc": "http://purl.org/dc/elements/1.1/",
+    }
     identifier = root.find("opf:metadata/dc:identifier[@id='bookid']", ns)
     assert identifier is not None
     assert identifier.text == "Fixture & <Book>"
 
-    assert epub.read_epub(str(epub_path)) is not None
+    package = read_epub_package(epub_path)
+    assert package.title == "Fixture & <Book>"
+    assert [item.item_id for item in package.spine] == ["chapter&1"]
+    assert package.cover_resource_id == "cover&1"

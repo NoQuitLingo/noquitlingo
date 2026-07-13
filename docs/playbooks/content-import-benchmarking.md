@@ -1,0 +1,172 @@
+---
+name: Content Import Benchmarking
+description: Reusable local real-corpus A/B workflow for EPUB and MDict import changes.
+---
+
+# Content Import Benchmarking
+
+Use this playbook when an EPUB parser, EPUB unit model, MDict reader, or related
+dependency change needs validation against real local content. The supported
+interface is `scripts/benchmarks/run_ab.py`. Its EPUB and MDict adapters retain
+their own domain comparisons while sharing input hashing, revision identity,
+timeouts, alternating execution order, statistics, run indexing, and reuse
+rules.
+
+## Public And Local Boundary
+
+The repository contains only reusable scripts, synthetic tests, and this
+procedure. Real inputs and all machine-specific state belong under the ignored
+`.local/benchmarks/` directory:
+
+```text
+.local/benchmarks/
+  config.toml
+  index.json
+  runs/
+    epub/<run-id>/
+    mdict/<run-id>/
+```
+
+Never commit real EPUB, MDX, or MDD files; extracted text; absolute paths;
+usernames; account data; tokens; private hosts; local-only commit ids; or raw
+run reports. Public scripts must use `pathlib`, command-line arguments, and
+local configuration rather than assuming an operating system, drive letter,
+directory layout, fixed Git revision, or particular book/dictionary filename.
+
+## Find Existing Results Before Running
+
+Start by listing the local archive:
+
+```powershell
+uv run python scripts/benchmarks/run_ab.py list
+```
+
+The exact archive location is known from this playbook, so do not rely on
+ordinary repository search to discover ignored files. If manual inspection is
+needed, address `.local/benchmarks/` directly or use a search command that
+includes ignored files.
+
+For historical review, use the completed run referenced by `index.json`. For a
+claim about the current code, reuse a result only when the suite, input SHA-256
+manifest, baseline and candidate code state, harness version, dependency lock,
+environment fingerprint, timeout, sample selection, and repetition settings
+match. Otherwise create a new run. A dirty candidate is identified by both its
+HEAD commit and working-tree patch hash; recording only HEAD is insufficient.
+
+The runner applies these matching rules automatically. Without `--force`, an
+exact completed match is returned instead of executing the parsers again.
+
+## Required Local Information
+
+An EPUB run requires the real application `content_root`. An MDict run requires
+the real dictionary root containing MDX and/or MDD files. Both runs require a
+baseline Git ref; the candidate defaults to the current working tree.
+
+The runner first checks explicit command-line values and then the ignored local
+configuration:
+
+```toml
+[inputs]
+content_root = "<CONTENT_ROOT>"
+dictionary_root = "<DICTIONARY_ROOT>"
+
+[baselines]
+epub = "<EPUB_BASELINE_REF>"
+mdict = "<MDICT_BASELINE_REF>"
+
+[candidates]
+epub = "current"
+mdict = "current"
+```
+
+Place real values only in `.local/benchmarks/config.toml`; the placeholders
+above are documentation, not defaults.
+
+If required information is absent, inaccessible, or does not contain the
+expected files, stop and ask the user. Use a direct request such as:
+
+- “To run the real MDict A/B, I need the local absolute path of the dictionary
+  root containing MDX/MDD files.”
+- “To run the real EPUB A/B, I need the local absolute path of the application's
+  `content_root`.”
+- “I still need the baseline commit/ref. Please provide it, or confirm which
+  locally archived baseline should be used.”
+- “Does this verification also require a real-account/database/API E2E run? If
+  so, please confirm the environment and test account.”
+
+Do not guess paths, scan a user's home directory, or silently substitute
+synthetic fixtures while describing the result as real-corpus validation. Real
+account E2E validation is a separate layer and is not implied by a corpus A/B.
+
+## Running The Suites
+
+Use placeholders in shared documentation and replace them only at execution
+time or through the ignored local configuration.
+
+```powershell
+uv run python scripts/benchmarks/run_ab.py epub --baseline-ref <BASELINE_REF> --content-root <CONTENT_ROOT>
+uv run python scripts/benchmarks/run_ab.py mdict --baseline-ref <BASELINE_REF> --dictionary-root <DICTIONARY_ROOT>
+```
+
+Useful EPUB options:
+
+- `--performance-rounds 0` skips the focused performance phase.
+- `--performance-samples <COUNT>` selects deterministic unchanged books across
+  the observed latency range.
+- `--performance-file <LOGICAL_EPUB_NAME>` may be repeated when a reviewed case
+  must be measured. Never encode that local filename in the script.
+- `--suite-timeout-seconds <SECONDS>` bounds each full revision run and the
+  performance subprocess.
+
+Useful MDict options:
+
+- `--file-timeout-seconds <SECONDS>` bounds each MDX/MDD worker.
+- `--reference-readmdict` adds an independently licensed local reference run
+  when that optional tool is available. Without it, candidate content is
+  compared directly with the project baseline.
+
+Use `--candidate-ref <REF>` to compare two committed revisions. Use `--force`
+only when a matching result exists but a fresh measurement is intentionally
+required.
+
+## What A Run Records
+
+Each run stores a sanitized input manifest, code identities, environment and
+dependency fingerprints, options, raw domain results, comparison reports, and
+logs. Input manifests contain logical relative names, sizes, timestamps, and
+SHA-256 values; they do not contain the input root. Reports may contain logical
+filenames and therefore remain local even though they exclude absolute paths.
+
+Correctness comes before speed:
+
+- MDict compares completion/error status, record counts, ordered content
+  hashes, and optional reference parity before reporting speedups.
+- EPUB compares input hashes, parse errors, body and article hashes, TOC and
+  locator structure, assets, source-id collisions, and migration coverage
+  before running interleaved performance samples.
+- Performance samples warm both implementations, clear parser caches, alternate
+  execution order, repeat runs, and report medians. Treat results from another
+  machine or dependency environment as historical evidence, not a current
+  performance gate.
+
+## Preserving A Local-Only Baseline
+
+If a baseline commit is no longer reachable from a branch or tag, protect it
+from Git garbage collection with a local custom ref before relying on it:
+
+```powershell
+git update-ref refs/local/benchmarks/<BASELINE_NAME> <COMMIT>
+```
+
+Record the custom ref in `.local/benchmarks/config.toml`. A normal branch push
+does not publish this namespace, but an explicit refspec or `git push --mirror`
+can; never mirror local benchmark refs to a public remote.
+
+## Before Committing Benchmark Tool Changes
+
+Run focused tests and lint, then inspect the tracked diff for local data. At a
+minimum, reject drive-letter paths, user-home paths, real corpus names, private
+addresses, credentials, and fixed local-only revisions. It is acceptable for
+the ignored local configuration and run archive to contain the information
+needed to reproduce a run; it is not acceptable for tracked files to contain
+it.

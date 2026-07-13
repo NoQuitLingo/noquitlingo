@@ -27,6 +27,19 @@ describe("resolveReadingBootstrapTarget", () => {
     });
   });
 
+  it("removes the current and future unit model suffixes", () => {
+    expect(
+      resolveReadingBootstrapTarget(
+        "?source_id=epub%3A50e4830c9f80152e%40u3%3A3",
+      ).preferredBookId,
+    ).toBe("50e4830c9f80152e");
+    expect(
+      resolveReadingBootstrapTarget(
+        "?source_id=epub%3A50e4830c9f80152e%40u12%3A3",
+      ).preferredBookId,
+    ).toBe("50e4830c9f80152e");
+  });
+
   it("ignores plain text source ids", () => {
     expect(
       resolveReadingBootstrapTarget(

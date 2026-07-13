@@ -1,23 +1,11 @@
+import { parseEpubItemIdFromSourceId } from "../../utils/epubSourceId";
+
 interface ReadingBootstrapTarget {
   sourceId: string | null;
   preferredBookId: string | null;
   reviewMode: "content_review" | null;
   reviewItemId: string | null;
 }
-
-const parseReadingItemIdFromSourceId = (sourceId: string): string | null => {
-  const trimmed = sourceId.trim();
-  if (!trimmed.startsWith("epub:")) {
-    return null;
-  }
-  const segments = trimmed.split(":");
-  if (segments.length < 3) return null;
-  const itemId = segments[1]?.trim();
-  if (!itemId) return null;
-  return trimmed.startsWith("epub:") && itemId.endsWith("@u2")
-    ? itemId.slice(0, -"@u2".length)
-    : itemId;
-};
 
 export const resolveReadingBootstrapTarget = (
   search: string,
@@ -29,7 +17,7 @@ export const resolveReadingBootstrapTarget = (
   const reviewItemId = params.get("review_item_id")?.trim() || null;
 
   if (sourceId) {
-    const preferredBookId = parseReadingItemIdFromSourceId(sourceId);
+    const preferredBookId = parseEpubItemIdFromSourceId(sourceId);
     if (!preferredBookId) {
       return {
         sourceId: null,

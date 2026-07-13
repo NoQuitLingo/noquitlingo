@@ -47,6 +47,15 @@ Callers should not access private EPUB internals outside the provider:
 - New Reading and Sentence Study progress writes should include typed `content_progress_cursors.locator` data while preserving legacy sentence progress fields.
 - OCR may be advertised additively under `metadata.capabilities.ocr` for image-backed profiles only; it must not replace EPUB prose extraction, content assets, or progress locator semantics.
 
+### EPUB Unit Identity And Migration
+
+- The current logical-unit identity is v3 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u3:{unit_index}`. Unversioned ids are v1; explicit `@u2` ids are legacy.
+- Never resolve a legacy id to a current unit by ordinal alone. Logical parser changes can split, merge, insert, or reorder units while leaving the same numeric index attached to different text.
+- Before overwriting legacy indexed units, snapshot their document path, fragments, physical sentence interval, title, and progress total. Build aliases primarily from overlapping physical sentence intervals within the same normalized document, then use only unique stable locators as fallback.
+- Persist aliases in the source item's `epub_unit_aliases` detail, migrate `content_progress` and `content_progress_cursors` to canonical v3 ids in the same index transaction, and retain unresolved ids in the migration report. Ambiguous units must remain unmapped instead of being guessed by ordinal.
+- Sentence cursor locators should carry the canonical source id plus available `document_path`, fragment fields, and `physical_sentence_index`, so later unit-model migrations can recover the same reading position.
+- Increment the unit-model version whenever a parser or candidate-selection change can alter logical boundaries. A normal reindex that preserves the model must not discard the stored legacy aliases.
+
 ### EPUB OCR Reservation
 
 EPUB OCR is protocol-reserved but not implemented in Content OCR v1.

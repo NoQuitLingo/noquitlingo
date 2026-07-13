@@ -54,9 +54,9 @@ def test_build_epub_unit_index_entries_skips_toc_and_preserves_source_ids():
         "Fixed Layout",
     ]
     assert [entry["source_id"] for entry in entries] == [
-        "epub:stable-book:1",
-        "epub:stable-book:2",
-        "epub:stable-book:3",
+        "epub:stable-book@u3:1",
+        "epub:stable-book@u3:2",
+        "epub:stable-book@u3:3",
     ]
 
 

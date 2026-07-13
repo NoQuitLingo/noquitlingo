@@ -64,7 +64,7 @@ LumoraLingo is a context-first English learning platform with a local-first appr
 
 Optional but recommended:
 
-- Local MDX or MDD dictionary support via `uv sync --extra dictionary`
+- Offline MDX/MDD artifact compilation via `uv sync --extra dictionary-build`
 - Local CPU Content OCR via `uv sync --extra content-ocr-local-cpu`
 - Local dictionary assets under `resources/dictionaries/`
 - Calibre `ebook-convert` on the backend runtime `PATH` when running outside the default Docker image and local `MOBI`, `AZW`, or `AZW3` books should open in Reading/Sentence Study
@@ -73,8 +73,9 @@ Optional but recommended:
 
 ```bash
 pnpm install
-uv sync --extra dictionary
-# If you do not need local MDX/MDD dictionary parsing, plain `uv sync` is enough.
+uv sync
+# For an offline MDX/MDD artifact build only:
+# uv sync --extra dictionary-build
 
 # Copy .env.example to .env and update the values you need.
 

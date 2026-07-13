@@ -3,7 +3,7 @@
 Convert MDX/MDD dictionary files to SQLite database for low-memory usage.
 
 Usage:
-    uv run python scripts/convert_mdx_to_sqlite.py
+    uv run --extra dictionary-build python scripts/convert_mdx_to_sqlite.py
 
 This script will:
 1. Scan resources/dictionaries/ for .mdx files
@@ -15,11 +15,7 @@ import sqlite3
 import time
 from pathlib import Path
 
-try:
-    from readmdict import MDX, MDD
-except ImportError:
-    print("Error: readmdict not installed. Run: uv sync --extra dictionary")
-    exit(1)
+from lumoralingo_dictionary.importers.mdict import iter_mdd_items, iter_mdx_items
 
 DICT_BASE_DIR = Path("resources/dictionaries")
 
@@ -52,13 +48,12 @@ def create_database(db_path: Path) -> sqlite3.Connection:
 def convert_mdx(mdx_path: Path, conn: sqlite3.Connection) -> int:
     """Convert MDX file to SQLite entries table."""
     print(f"  Loading MDX: {mdx_path.name}...")
-    mdx = MDX(str(mdx_path))
 
     # Use dict to deduplicate (last wins, like legacy behavior)
     entries = {}
     count = 0
 
-    for key, value in mdx.items():
+    for key, value in iter_mdx_items(mdx_path):
         try:
             word = key.decode("utf-8").strip()
             entries[word] = (word, word.lower(), value)  # Overwrites duplicates
@@ -89,12 +84,11 @@ def convert_mdx(mdx_path: Path, conn: sqlite3.Connection) -> int:
 def convert_mdd(mdd_path: Path, conn: sqlite3.Connection) -> int:
     """Convert MDD file to SQLite resources table."""
     print(f"  Loading MDD: {mdd_path.name}...")
-    mdd = MDD(str(mdd_path))
 
     batch = []
     count = 0
 
-    for key, value in mdd.items():
+    for key, value in iter_mdd_items(mdd_path):
         batch.append((key, value))
         count += 1
 
