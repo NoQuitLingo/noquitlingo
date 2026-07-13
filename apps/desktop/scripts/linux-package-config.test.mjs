@@ -50,7 +50,7 @@ const releaseWorkflow = readFileSync(
 );
 assert.equal(packageJson.devDependencies.electron, "43.1.0");
 assert.equal(packageJson.devDependencies["electron-builder"], "26.15.6");
-assert.equal(packageJson.license, "UNLICENSED");
+assert.equal(packageJson.license, "AGPL-3.0-only");
 assert.equal(packageJson.desktopName, "lumoralingo");
 assert.equal(packageJson.homepage, "https://github.com/AHGGG/lumoralingo");
 assert.match(builderConfig, /^electronVersion: 43\.1\.0$/m);

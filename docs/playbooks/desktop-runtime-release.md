@@ -19,6 +19,7 @@ pnpm dist:desktop:win
 Linux-specific commands:
 
 ```bash
+pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
 pnpm --filter @lumoralingo/desktop sandbox:doctor
 pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor
 pnpm --filter @lumoralingo/desktop dist:linux
@@ -66,6 +67,14 @@ cross-platform desktop runtime contracts.
 
 ## Diagnostics, Logs, and Recovery
 
+- Desktop development and preview run `desktop:dev:preflight` before Vite. It
+  repairs a missing Electron 42+ runtime and stops early with secure Linux host
+  setup guidance when no Chromium sandbox path exists. It must never invoke
+  `sudo` or select `--no-sandbox` automatically.
+- `apparmor-profile-unverified` means a matching exact-path development profile
+  exists but the current user cannot read the kernel profile set. Normal launch
+  is allowed and provides the runtime proof; use the printed privileged
+  `apparmor_status` command if Electron still fails.
 - On backend/web boot failure, Electron opens a local diagnostics page with retry + open-log-folder actions.
 - In packaged desktop runtime, Electron starts dictionary sidecar before backend sidecar and injects `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_MANAGED=false`, and `DICTIONARY_SERVICE_BASE_URL=http://127.0.0.1:8011` into the backend sidecar environment.
 - Packaged desktop should inject or preserve an explicit `CONTENT_OCR_PROVIDER=disabled` for the standard sidecar to avoid routing users to a missing PaddleOCR runtime.

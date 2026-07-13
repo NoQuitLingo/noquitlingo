@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -14,6 +14,7 @@ import {
   parseOsRelease,
   escapeAppArmorQuoted,
 } from "./linux-sandbox-lib.mjs";
+import { evaluateDesktopDevPreflight } from "./desktop-dev-preflight-lib.mjs";
 import { verifyLinuxSandboxRuntimeReport } from "./linux-sandbox-runtime-lib.mjs";
 
 const parsedRelease = parseOsRelease(`NAME="Ubuntu"
@@ -132,6 +133,30 @@ assert.match(profile, /electron\\"quoted/);
 assert.match(profileName, /^lumoralingo-electron-dev-1000-[a-f0-9]{12}$/);
 assert.throws(() => escapeAppArmorQuoted("unsafe\nprofile"), /must not contain/);
 
+const desktopPackage = JSON.parse(
+  readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8"),
+);
+for (const scriptName of ["dev", "dev:full", "preview"]) {
+  assert.match(
+    desktopPackage.scripts[scriptName],
+    /desktop:dev:preflight/,
+    `${scriptName} must run the secure desktop preflight`,
+  );
+  assert.doesNotMatch(
+    desktopPackage.scripts[scriptName],
+    /--no-?sandbox|--noSandbox/,
+    `${scriptName} must not disable Chromium's sandbox`,
+  );
+}
+assert.match(
+  desktopPackage.scripts["dev:unsafe-linux"],
+  /desktop:runtime:ensure/,
+);
+assert.match(
+  desktopPackage.scripts["sandbox:setup:apparmor"],
+  /desktop:runtime:ensure/,
+);
+
 assert.equal(
   evaluateSandboxReadiness({ platform: "darwin" }).state,
   "not-applicable",
@@ -156,6 +181,54 @@ assert.equal(
   }).state,
   "ready-apparmor-userns",
 );
+const unverifiedAppArmorReport = {
+  platform: "linux",
+  electron: { exists: true },
+  userNamespace: { available: false },
+  kernel: { appArmorRestrictUnprivilegedUserns: "1" },
+  appArmor: {
+    enabled: true,
+    matchingProfiles: [
+      {
+        profileName: "lumoralingo-electron-dev-test",
+        loaded: null,
+      },
+    ],
+  },
+  chromeSandbox: { exists: false },
+  chromeDevelSandbox: null,
+};
+unverifiedAppArmorReport.readiness = evaluateSandboxReadiness(
+  unverifiedAppArmorReport,
+);
+assert.equal(
+  unverifiedAppArmorReport.readiness.state,
+  "apparmor-profile-unverified",
+);
+assert.equal(unverifiedAppArmorReport.readiness.ready, false);
+assert.equal(unverifiedAppArmorReport.readiness.launchAllowed, true);
+const unverifiedPreflight = evaluateDesktopDevPreflight(
+  unverifiedAppArmorReport,
+);
+assert.equal(unverifiedPreflight.allowLaunch, true);
+assert.equal(unverifiedPreflight.level, "warning");
+assert.match(unverifiedPreflight.messages.join("\n"), /Continuing/);
+
+const blockedAppArmorReport = {
+  platform: "linux",
+  kernel: { appArmorRestrictUnprivilegedUserns: "1" },
+  appArmor: { enabled: true, matchingProfiles: [] },
+  readiness: {
+    state: "blocked",
+    ready: false,
+    launchAllowed: false,
+    reason: "No secure sandbox path is available.",
+  },
+};
+const blockedPreflight = evaluateDesktopDevPreflight(blockedAppArmorReport);
+assert.equal(blockedPreflight.allowLaunch, false);
+assert.match(blockedPreflight.messages.join("\n"), /sandbox:setup:apparmor/);
+assert.doesNotMatch(blockedPreflight.messages.join("\n"), /--no-sandbox/);
 assert.equal(
   evaluateSandboxReadiness({
     platform: "linux",
@@ -164,8 +237,8 @@ assert.equal(
     appArmor: { matchingProfiles: [] },
     chromeSandbox: { exists: false },
     chromeDevelSandbox: null,
-  }).state,
-  "blocked",
+  }).launchAllowed,
+  false,
 );
 
 const appArmorPrint = spawnSync(

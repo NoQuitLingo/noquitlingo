@@ -195,7 +195,7 @@ export function verifyExtractedLinuxPackage({
   assert.match(architecture, /^(amd64|arm64)$/);
   assert.match(maintainer, /^.+\s<[^<>\s]+@[^<>\s]+>$/);
   assert.equal(homepage, "https://github.com/AHGGG/lumoralingo");
-  assert.doesNotMatch(license, /^unknown$/i);
+  assert.equal(license, "AGPL-3.0-only");
   assert.equal(requireControlField(fields, "Section"), "education");
   requireControlField(fields, "Depends");
   requireControlField(fields, "Description");

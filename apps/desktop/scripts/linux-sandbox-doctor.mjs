@@ -81,7 +81,22 @@ function printHumanReport(report) {
   console.log(`Result: ${report.readiness.state}`);
   console.log(`Reason: ${report.readiness.reason}`);
 
-  if (!report.readiness.ready) {
+  if (report.readiness.state === "apparmor-profile-unverified") {
+    const profile = report.appArmor.matchingProfiles.find(
+      (candidate) => candidate.loaded == null,
+    );
+    console.log(
+      "The matching profile is installed, but unprivileged AppArmor status access is unavailable.",
+    );
+    if (profile) {
+      console.log(
+        `Privileged verification: sudo apparmor_status | grep -F '${profile.profileName}'`,
+      );
+    }
+    console.log(
+      "The normal desktop launch may continue; a successful sandboxed Electron launch is runtime evidence.",
+    );
+  } else if (!report.readiness.launchAllowed) {
     if (
       report.appArmor.enabled &&
       report.kernel.appArmorRestrictUnprivilegedUserns === "1"
@@ -122,7 +137,7 @@ try {
   } else {
     printHumanReport(report);
   }
-  process.exitCode = report.readiness.ready ? 0 : 1;
+  process.exitCode = report.readiness.launchAllowed ? 0 : 1;
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

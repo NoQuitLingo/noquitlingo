@@ -8,6 +8,12 @@ Electron desktop shell for the existing web app.
 pnpm dev:desktop
 ```
 
+Desktop launch commands first run an idempotent preflight. It downloads and
+validates Electron's platform runtime when Electron 42+ has not populated
+`node_modules/electron/dist`/`path.txt`, then checks for a secure Chromium
+sandbox path on Linux before Vite starts. The preflight never invokes `sudo` or
+disables the sandbox automatically.
+
 This command starts:
 
 - backend (`@lumoralingo/backend`) on `http://127.0.0.1:8000`
@@ -24,7 +30,7 @@ helper. Diagnose the host before changing permissions:
 
 ```bash
 pnpm --filter @lumoralingo/desktop sandbox:doctor
-pnpm --filter @lumoralingo/desktop sandbox:doctor -- --json
+pnpm --filter @lumoralingo/desktop sandbox:doctor --json
 ```
 
 On Ubuntu 24.04+ hosts where AppArmor restricts unprivileged user namespaces,
@@ -34,6 +40,12 @@ install a path-specific development profile and rerun the normal `dev` command:
 pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor
 pnpm --filter @lumoralingo/desktop dev
 ```
+
+Some Ubuntu hosts prevent unprivileged processes from reading the kernel's
+loaded AppArmor profile set. In that case the doctor reports
+`apparmor-profile-unverified` and exits successfully when an exact-path profile
+is installed. The normal sandboxed Electron launch supplies the runtime proof;
+the doctor also prints a privileged `apparmor_status` verification command.
 
 The generated profile is tied to the current UID, workspace hash, and exact
 Electron binary path. Re-run setup after moving the repository or replacing the
@@ -53,6 +65,12 @@ pnpm --filter @lumoralingo/desktop dev:unsafe-linux
 
 That command disables Chromium's OS sandbox and must never be used for a
 packaged build, release artifact, or normal development workflow.
+
+To validate or repair only the Electron runtime without starting the app:
+
+```bash
+pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
+```
 
 ## Environment Variables
 

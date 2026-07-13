@@ -68,6 +68,7 @@ function run(command, args, options = {}) {
     encoding: "utf8",
     stdio: options.inherit ? "inherit" : "pipe",
     timeout: options.timeout ?? 15_000,
+    maxBuffer: options.maxBuffer ?? 8 * 1024 * 1024,
   });
   if (result.error || result.status !== 0) {
     const detail =
@@ -76,6 +77,16 @@ function run(command, args, options = {}) {
     throw new Error(`${command} ${args.join(" ")} failed: ${detail}`);
   }
   return result;
+}
+
+function verifyLoadedProfile(profileName) {
+  const result = run("sudo", ["apparmor_status"], { timeout: 120_000 });
+  const output = `${result.stdout || ""}\n${result.stderr || ""}`;
+  if (!output.includes(profileName)) {
+    throw new Error(
+      `AppArmor accepted the profile, but ${profileName} was not found in the kernel profile set.`,
+    );
+  }
 }
 
 async function confirm(question, assumeYes) {
@@ -180,9 +191,13 @@ async function setup(options) {
       ],
       { inherit: true, timeout: 120_000 },
     );
-    console.log("AppArmor profile installed and loaded.");
+    verifyLoadedProfile(plan.profileName);
+    console.log("AppArmor profile installed; kernel load verified.");
     console.log(
-      "Re-run `pnpm --filter @lumoralingo/desktop sandbox:doctor` to inspect the result.",
+      "Run `pnpm --filter @lumoralingo/desktop dev` to start the sandboxed app.",
+    );
+    console.log(
+      "The unprivileged doctor may report the load state as unverified when Ubuntu hides the kernel profile set.",
     );
   } finally {
     rmSync(temporaryRoot, { recursive: true, force: true });

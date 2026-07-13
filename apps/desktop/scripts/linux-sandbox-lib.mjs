@@ -300,20 +300,25 @@ export function evaluateSandboxReadiness(report) {
     return {
       state: "not-applicable",
       ready: true,
-      reason: "Linux Chromium sandbox checks are not required on this platform.",
+      launchAllowed: true,
+      reason:
+        "Linux Chromium sandbox checks are not required on this platform.",
     };
   }
   if (!report.electron?.exists) {
     return {
       state: "blocked",
       ready: false,
-      reason: "Electron binary is missing; install dependencies before running doctor.",
+      launchAllowed: false,
+      reason:
+        "Electron binary is missing; install dependencies before running doctor.",
     };
   }
   if (report.userNamespace?.available) {
     return {
       state: "ready-userns",
       ready: true,
+      launchAllowed: true,
       reason: "The current user can create a user namespace.",
     };
   }
@@ -321,6 +326,7 @@ export function evaluateSandboxReadiness(report) {
     return {
       state: "ready-apparmor-userns",
       ready: true,
+      launchAllowed: true,
       reason: "A loaded AppArmor profile grants userns to the Electron binary.",
     };
   }
@@ -328,6 +334,7 @@ export function evaluateSandboxReadiness(report) {
     return {
       state: "ready-suid",
       ready: true,
+      launchAllowed: true,
       reason: "The bundled chrome-sandbox is a usable root-owned SUID helper.",
     };
   }
@@ -335,12 +342,25 @@ export function evaluateSandboxReadiness(report) {
     return {
       state: "ready-devel-suid",
       ready: true,
+      launchAllowed: true,
       reason: "CHROME_DEVEL_SANDBOX points to a usable root-owned SUID helper.",
+    };
+  }
+  if (
+    report.appArmor?.matchingProfiles?.some((profile) => profile.loaded == null)
+  ) {
+    return {
+      state: "apparmor-profile-unverified",
+      ready: false,
+      launchAllowed: true,
+      reason:
+        "A matching AppArmor userns profile is installed, but the current user cannot inspect the kernel's loaded profile set.",
     };
   }
   return {
     state: "blocked",
     ready: false,
+    launchAllowed: false,
     reason:
       "No usable user-namespace, AppArmor allowlist, or root-owned SUID sandbox path was detected.",
   };

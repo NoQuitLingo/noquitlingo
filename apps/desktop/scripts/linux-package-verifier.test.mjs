@@ -28,7 +28,7 @@ function writeFixtureFile(root, relativePath, content, mode = 0o644) {
 function createPackageTree(root) {
   const control = `Package: lumoralingo
 Version: 0.1.0
-License: UNLICENSED
+License: AGPL-3.0-only
 Vendor: LumoraLingo Team <maintainer@example.com>
 Architecture: amd64
 Maintainer: LumoraLingo Team <maintainer@example.com>
