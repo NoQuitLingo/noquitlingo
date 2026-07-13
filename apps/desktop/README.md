@@ -300,10 +300,11 @@ install, first launch, renderer sandbox evidence, upgrade, and uninstall. The CI
 baseline validates the final artifact on 22.04 but does not replace the 24.04/
 26.04 AppArmor/SUID fallback installation matrix.
 
-The current package metadata is `UNLICENSED`, which is truthful but is not a
-license grant or EULA. Selecting and reviewing the public distribution license
-is a formal-release blocker. Linux packages are currently accompanied by a
-SHA-256 checksum but are not repository-signed; add an appropriate signing and
+The desktop package and the repository's original source code are licensed
+under the GNU Affero General Public License v3.0 only (`AGPL-3.0-only`); see the
+root `LICENSE` file. A separate commercial license may be available from the
+copyright holder. Linux packages are currently accompanied by a SHA-256
+checksum but are not repository-signed; add an appropriate signing and
 key-distribution policy before representing them as signed/trusted packages.
 
 ## Bundled Backend in Packaged App

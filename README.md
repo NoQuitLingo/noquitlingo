@@ -249,6 +249,17 @@ The default Docker runtime image includes Calibre `ebook-convert` for out-of-the
 - `docs/guides/`
 - `docs/plans/`
 
+## License
+
+Unless otherwise noted, LumoraLingo's original source code is licensed under
+the GNU Affero General Public License v3.0 only (`AGPL-3.0-only`). See
+[`LICENSE`](LICENSE).
+
+A separate commercial license may be available from the copyright holder.
+Third-party dependencies, models, data, fonts, and other bundled resources
+remain subject to their own licenses and are not relicensed by this
+repository's AGPL license.
+
 ## Notes
 
 - The repository is a monorepo managed with pnpm workspaces and Turborepo.
