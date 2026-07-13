@@ -51,8 +51,6 @@ package-lock.json
 **/package-lock.json
 apps/**/pnpm-lock.yaml
 
-docs/voice/deepgram/examples
-
 docs/**/*_ignore.md
 test.db-shm
 test.db-wal

@@ -30,7 +30,7 @@ As of 2025-12-19, all voice provider integrations use **raw `httpx` API calls** 
 
 ## Deepgram
 
-文件: `app/services/voice_lab.py` + `app/api/routers/deepgram/`
+文件: `app/api/routers/voice_interfaces/deepgram/` + `app/services/ai_tools/agent_functions.py`
 
 | 功能 | 端点 | 备注 |
 |------|------|------|
