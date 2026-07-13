@@ -103,7 +103,7 @@ async def ensure_shelf_cover_resource(item: Any) -> tuple[CoverResource | None, 
         return cover, False
 
     next_detail = dict(detail)
-    next_detail["original_cover_url"] = cover_url
+    next_detail.pop("original_cover_url", None)
     next_detail["cover"] = cover_metadata
     item.detail_json = next_detail
     item.cover_url = None

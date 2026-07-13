@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from xml.etree import ElementTree as ET
 
 import pytest
+from sqlalchemy import select
 
 from app.models.content.podcast_orm import PodcastFeed
 from app.services.content.podcast.podcast_service import PodcastService
@@ -62,6 +63,9 @@ async def test_opml_import_export_persists_local_subscription_metadata(db_sessio
         user_id="local-profile-1",
         opml_content=_opml(rss_url, rss_url),
     )
+    persisted_feed = await db_session.scalar(
+        select(PodcastFeed).where(PodcastFeed.rss_url == rss_url)
+    )
 
     assert imported == {
         "total": 2,
@@ -70,6 +74,8 @@ async def test_opml_import_export_persists_local_subscription_metadata(db_sessio
         "errors": [],
     }
     assert parsed_urls == [rss_url]
+    assert persisted_feed is not None
+    assert persisted_feed.episode_count == 1
 
     exported = await service.export_opml(db_session, user_id="local-profile-1")
     root = ET.fromstring(exported)
@@ -93,6 +99,7 @@ async def test_opml_import_can_subscribe_existing_local_feed_without_network(db_
             image_url=None,
             website_url=None,
             category=None,
+            episode_count=7,
         )
     )
     await db_session.flush()
@@ -111,8 +118,14 @@ async def test_opml_import_can_subscribe_existing_local_feed_without_network(db_
         db_session,
         user_id="local-profile-1",
     )
+    persisted_count = await service.get_feed_episode_count(
+        db_session,
+        feed_id=subscriptions[0]["id"],
+    )
 
     assert imported["imported"] == 1
     assert imported["skipped"] == 0
     assert imported["errors"] == []
     assert [item["rss_url"] for item in subscriptions] == [rss_url]
+    assert [item["episode_count"] for item in subscriptions] == [7]
+    assert persisted_count == 7

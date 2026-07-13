@@ -1,4 +1,5 @@
 import random
+from dataclasses import dataclass
 from datetime import datetime
 from types import SimpleNamespace
 from typing import Any
@@ -9,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import AsyncSessionLocal
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
+    CoverResource,
     LibraryFolderMetadata,
     LocalSourceLibraryCollection,
     LocalSourceLibraryItem,
@@ -22,6 +24,9 @@ from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     build_shelf_cover_resource,
     ensure_shelf_cover_resource,
+)
+from app.services.content.reading.remote_reading_cover_cache_service import (
+    is_remote_reading_data_image_uri,
 )
 from app.services.content.subscription import library_collection_service
 from app.services.content.subscription import source_subscription_service
@@ -43,6 +48,27 @@ LOCAL_SOURCE_IDS = (
     "builtin:visual-reading:local",
     "builtin:audiobook:local",
 )
+
+
+@dataclass(slots=True)
+class _SummarySourceItemView:
+    id: int
+    source_db_id: int
+    item_id: str
+    capabilities_json: dict[str, Any]
+    detail_json: dict[str, Any]
+
+
+@dataclass(slots=True)
+class _PreviewSourceItem:
+    id: int
+    source_db_id: int
+    item_id: str
+    title: str
+    cover_url: str | None
+    summary: str | None
+    item_type: str
+    detail_json: dict[str, Any]
 
 
 def _empty_collections() -> dict[str, SourceCollectionSummary]:
@@ -129,7 +155,8 @@ async def _summary_source_item_rows(
             SourceItem.source_db_id,
             SourceItem.item_id,
             SourceItem.capabilities_json,
-            SourceItem.detail_json,
+            SourceItem.detail_json["index_status"].as_string().label("index_status"),
+            SourceItem.detail_json["source_format"].as_string().label("source_format"),
         )
         .where(SourceItem.source_db_id.in_(source_db_ids))
         .where(SourceItem.status == "active")
@@ -138,14 +165,99 @@ async def _summary_source_item_rows(
     return result.all()
 
 
-async def _source_items_by_id(
+async def _preview_source_items_by_id(
     db: AsyncSession,
     item_ids: list[int],
-) -> dict[int, SourceItem]:
+) -> dict[int, _PreviewSourceItem]:
     if not item_ids:
         return {}
-    result = await db.execute(select(SourceItem).where(SourceItem.id.in_(item_ids)))
-    return {item.id: item for item in result.scalars().all()}
+    result = await db.execute(
+        select(
+            SourceItem.id,
+            SourceItem.source_db_id,
+            SourceItem.item_id,
+            SourceItem.title,
+            SourceItem.cover_url,
+            SourceItem.summary,
+            SourceItem.item_type,
+            SourceItem.detail_json["cover"].label("cover"),
+            SourceItem.detail_json["local_book_id"]
+            .as_string()
+            .label("local_book_id"),
+            SourceItem.detail_json["source_format"]
+            .as_string()
+            .label("source_format"),
+            SourceItem.detail_json["page_count"].as_integer().label("page_count"),
+            SourceItem.detail_json["format"].as_string().label("format"),
+            SourceItem.detail_json["index_status"]
+            .as_string()
+            .label("index_status"),
+            SourceItem.detail_json["metadata"]["problem_label"]
+            .as_string()
+            .label("problem_label"),
+            SourceItem.detail_json["metadata"]["problem_detail"]
+            .as_string()
+            .label("problem_detail"),
+            SourceItem.detail_json["metadata"]["error"]
+            .as_string()
+            .label("metadata_error"),
+        ).where(SourceItem.id.in_(item_ids))
+    )
+    items: dict[int, _PreviewSourceItem] = {}
+    for row in result.all():
+        detail = {
+            key: value
+            for key, value in {
+                "cover": row.cover,
+                "local_book_id": row.local_book_id,
+                "source_format": row.source_format,
+                "page_count": row.page_count,
+                "format": row.format,
+                "index_status": row.index_status,
+            }.items()
+            if value is not None
+        }
+        metadata = {
+            key: value
+            for key, value in {
+                "problem_label": row.problem_label,
+                "problem_detail": row.problem_detail,
+                "error": row.metadata_error,
+            }.items()
+            if value is not None
+        }
+        if metadata:
+            detail["metadata"] = metadata
+        items[row.id] = _PreviewSourceItem(
+            id=row.id,
+            source_db_id=row.source_db_id,
+            item_id=row.item_id,
+            title=row.title,
+            cover_url=row.cover_url,
+            summary=row.summary,
+            item_type=row.item_type,
+            detail_json=detail,
+        )
+    return items
+
+
+async def _ensure_preview_cover_resource(
+    db: AsyncSession,
+    item: _PreviewSourceItem,
+) -> tuple[_PreviewSourceItem | SourceItem, CoverResource | None, bool]:
+    cover = build_shelf_cover_resource(item, include_cover=True)
+    if cover and _safe_title(cover.thumbnail_url, ""):
+        return item, cover, False
+    if not is_remote_reading_data_image_uri(getattr(item, "cover_url", None)):
+        return item, cover, False
+
+    persisted_item = await db.scalar(
+        select(SourceItem).where(SourceItem.id == item.id).limit(1)
+    )
+    if persisted_item is None:
+        return item, cover, False
+    repaired_cover, repaired = await ensure_shelf_cover_resource(persisted_item)
+    return persisted_item, repaired_cover, repaired
 
 
 async def _source_item_folder_counts_by_source_db_id(
@@ -657,7 +769,14 @@ async def _build_content_source_summary(
     cover_repaired = False
 
     for row in await _summary_source_item_rows(db, source_db_ids):
-        item_id_db, source_db_id, item_id, capabilities_json, detail_json = row
+        (
+            item_id_db,
+            source_db_id,
+            item_id,
+            capabilities_json,
+            index_status,
+            source_format_raw,
+        ) = row
         source = source_by_id.get(source_db_id)
         if source is None:
             continue
@@ -665,12 +784,15 @@ async def _build_content_source_summary(
         is_builtin_local = source_subscription_service._is_builtin_local_source(source)
         if not is_builtin_local:
             continue
-        item_view = SimpleNamespace(
+        item_view = _SummarySourceItemView(
             id=item_id_db,
             source_db_id=source_db_id,
             item_id=item_id,
             capabilities_json=capabilities_json,
-            detail_json=detail_json,
+            detail_json={
+                "index_status": index_status,
+                "source_format": source_format_raw,
+            },
         )
 
         if source_type == "reading":
@@ -679,7 +801,7 @@ async def _build_content_source_summary(
             if not _can_open_reading_item(item_view):
                 continue
 
-            detail = detail_json if isinstance(detail_json, dict) else {}
+            detail = item_view.detail_json
             if _is_failed_source_item_detail(detail):
                 continue
             source_format = _safe_title(detail.get("source_format"), "").lower()
@@ -725,7 +847,7 @@ async def _build_content_source_summary(
         for collection_id in COLLECTION_IDS
         for item_id in preview_item_ids[collection_id]
     ]
-    preview_items = await _source_items_by_id(db, selected_item_ids)
+    preview_items = await _preview_source_items_by_id(db, selected_item_ids)
     for collection_id in COLLECTION_IDS:
         if collection_id not in target_collections:
             continue
@@ -742,7 +864,7 @@ async def _build_content_source_summary(
                 is_pdf = source_format == "pdf"
                 is_plain_text = source_format == "plain_text"
                 page_count = detail.get("page_count")
-                cover, repaired = await ensure_shelf_cover_resource(item)
+                item, cover, repaired = await _ensure_preview_cover_resource(db, item)
                 cover_repaired = cover_repaired or repaired
                 collections[collection_id].previews.append(
                     SourceCollectionPreviewItem(

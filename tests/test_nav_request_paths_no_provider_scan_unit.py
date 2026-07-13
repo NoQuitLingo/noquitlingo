@@ -17,6 +17,31 @@ from app.services.content_providers import audiobook_provider, epub_provider
 from app.services.content_providers.comic import provider as comic_provider
 
 
+class _CapturedResult:
+    def scalars(self):
+        return self
+
+    def all(self):
+        return []
+
+
+class _StatementCaptureDb:
+    def __init__(self):
+        self.statements = []
+
+    async def execute(self, statement):
+        self.statements.append(statement)
+        return _CapturedResult()
+
+
+def _selects_full_detail_json(statement) -> bool:
+    detail_json_column = SourceItem.__table__.c.detail_json
+    return any(
+        selected.compare(detail_json_column)
+        for selected in statement.selected_columns
+    )
+
+
 def _provider_boom(*_args, **_kwargs):
     raise AssertionError("provider scan must not run in nav request path")
 
@@ -187,6 +212,18 @@ async def test_source_summary_request_path_does_not_scan_providers(
     assert response.collections["reading"].count == 1
     assert response.collections["visual-reading"].count == 1
     assert response.collections["audiobook"].count == 1
+
+
+@pytest.mark.asyncio
+async def test_source_summary_queries_do_not_select_full_detail_json():
+    count_db = _StatementCaptureDb()
+    await source_summary_service._summary_source_item_rows(count_db, [1])
+
+    preview_db = _StatementCaptureDb()
+    await source_summary_service._preview_source_items_by_id(preview_db, [1])
+
+    assert not _selects_full_detail_json(count_db.statements[0])
+    assert not _selects_full_detail_json(preview_db.statements[0])
 
 
 @pytest.mark.asyncio

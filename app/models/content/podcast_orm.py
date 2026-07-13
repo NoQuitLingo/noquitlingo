@@ -54,6 +54,9 @@ class PodcastFeed(Base):
     itunes_id: Mapped[Optional[int]] = mapped_column(
         Integer, unique=True, nullable=True
     )
+    episode_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
 
     # Cache control
 

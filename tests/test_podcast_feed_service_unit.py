@@ -242,6 +242,7 @@ async def test_refresh_feed_upserts_episodes_without_duplication(monkeypatch):
     assert existing_episode.duration_seconds == 111
     assert existing_episode.file_size == 321
     assert len(db.added) == 1
+    assert feed.episode_count == 2
     assert db.commits == 1
 
 
@@ -271,6 +272,7 @@ async def test_refresh_feed_updates_existing_feed_image_url(monkeypatch):
 
     assert new_count == 0
     assert feed.image_url == "https://cdn.example.com/current.jpg"
+    assert feed.episode_count == 0
     assert db.commits == 1
 
 

@@ -1404,3 +1404,4 @@ async def test_content_source_summary_backfills_inline_cover_thumbnail_metadata(
     assert "data:image" not in response.model_dump_json()
     assert item.cover_url is None
     assert item.detail_json["cover"]["thumbnail_mime"] == "image/webp"
+    assert "original_cover_url" not in item.detail_json

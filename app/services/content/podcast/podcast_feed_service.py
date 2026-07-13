@@ -527,6 +527,7 @@ class PodcastFeedService:
                 db.add(episode)
                 new_count += 1
 
+        feed.episode_count = len(existing_episodes) + new_count
         feed.last_fetched_at = utc_now()
         await db.commit()
         return new_count

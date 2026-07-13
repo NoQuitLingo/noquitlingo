@@ -15,7 +15,7 @@ from xml.etree import ElementTree as ET
 
 import httpx
 
-from sqlalchemy import select, func, and_
+from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -188,6 +188,7 @@ class PodcastService:
                 image_url=feed_data["image_url"],
                 website_url=feed_data["website_url"],
                 category=feed_data["category"],
+                episode_count=len(episodes_data),
                 last_fetched_at=utc_now(),
             )
             db.add(feed)
@@ -275,27 +276,23 @@ class PodcastService:
         self, db: AsyncSession, user_id: str
     ) -> List[Dict[str, Any]]:
         """
-        Get all feeds that user is subscribed to, with episode counts.
-        Optimized to use a single query instead of N+1.
+        Get all feeds that user is subscribed to, with persisted episode counts.
         """
         stmt = (
-            select(PodcastFeed, func.count(PodcastEpisode.id).label("episode_count"))
+            select(PodcastFeed)
             .join(
                 PodcastFeedSubscription,
                 PodcastFeedSubscription.feed_id == PodcastFeed.id,
             )
-            .outerjoin(PodcastEpisode, PodcastEpisode.feed_id == PodcastFeed.id)
             .where(PodcastFeedSubscription.user_id == user_id)
-            .group_by(PodcastFeed.id)
             .order_by(PodcastFeed.title)
         )
 
         result = await db.execute(stmt)
-        rows = result.all()
+        feeds = result.scalars().all()
 
         subscriptions = []
-        for feed, count in rows:
-            # Create a dict merging feed data with episode count
+        for feed in feeds:
             feed_dict = {
                 "id": feed.id,
                 "title": feed.title,
@@ -304,17 +301,15 @@ class PodcastService:
                 "image_url": feed.image_url,
                 "artwork": _build_feed_artwork_dict(feed.id, feed.image_url),
                 "rss_url": feed.rss_url,
-                "episode_count": count,
+                "episode_count": int(feed.episode_count or 0),
             }
             subscriptions.append(feed_dict)
 
         return subscriptions
 
     async def get_feed_episode_count(self, db: AsyncSession, feed_id: int) -> int:
-        """Get total episode count for a feed."""
-        stmt = select(func.count(PodcastEpisode.id)).where(
-            PodcastEpisode.feed_id == feed_id
-        )
+        """Get the persisted total episode count for a feed."""
+        stmt = select(PodcastFeed.episode_count).where(PodcastFeed.id == feed_id)
         result = await db.execute(stmt)
         return int(result.scalar_one() or 0)
 
