@@ -16,6 +16,7 @@ from app.models.learning.wordbook_schemas import (
     WordbookSetActiveResponse,
     WordbookSummary,
 )
+from app.services.core.cache_invalidation import invalidate_highlight_state
 from app.services.learning.wordbook_parser import WordbookParseError, parse_wordbook_upload
 from app.services.learning.wordbook_settings_service import (
     WordbookCounts,
@@ -114,6 +115,7 @@ async def import_wordbook_file(
                 "message": "Wordbook storage is busy. Please retry.",
             },
         ) from exc
+    await invalidate_highlight_state(user_id)
     return WordbookImportResponse(
         item=_to_summary(result.book, result.counts),
         created=result.created,
@@ -146,6 +148,7 @@ async def set_wordbook_active(
             status_code=503,
             detail={"code": "wordbook_database_busy", "message": "Wordbook storage is busy. Please retry."},
         ) from exc
+    await invalidate_highlight_state(user_id)
     return WordbookSetActiveResponse(item=_to_summary(book, counts))
 
 
@@ -170,6 +173,7 @@ async def delete_wordbook(
             status_code=503,
             detail={"code": "wordbook_database_busy", "message": "Wordbook storage is busy. Please retry."},
         ) from exc
+    await invalidate_highlight_state(user_id)
     return {"status": "ok", "book_id": book_id}
 
 

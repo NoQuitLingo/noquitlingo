@@ -14,3 +14,4 @@ export * from "./content-review";
 export * from "./study-basket";
 export * from "./contentProgress";
 export * from "./contentOcr";
+export * from "./highlight-state";

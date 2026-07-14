@@ -22,6 +22,7 @@ async def test_invalidate_learning_mutation_bumps_vocab_review_content(monkeypat
         ("vocab", "u1"),
         ("review", "u1"),
         ("content", "u1"),
+        ("highlight", "u1"),
     ]
 
 
@@ -43,6 +44,7 @@ async def test_invalidate_vocab_only_does_not_bump_review(monkeypatch):
     assert calls == [
         ("vocab", "u1"),
         ("content", "u1"),
+        ("highlight", "u1"),
     ]
 
 
@@ -64,4 +66,5 @@ async def test_invalidate_review_mutation_bumps_vocab_and_review(monkeypatch):
     assert calls == [
         ("vocab", "u1"),
         ("review", "u1"),
+        ("highlight", "u1"),
     ]

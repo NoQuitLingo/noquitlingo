@@ -5,17 +5,25 @@ async def invalidate_vocab_review_content(user_id: str) -> None:
     await cache_service.bump_version("vocab", user_id)
     await cache_service.bump_version("review", user_id)
     await cache_service.bump_version("content", user_id)
+    await cache_service.bump_version("highlight", user_id)
 
 
 async def invalidate_vocab_and_review(user_id: str) -> None:
     await cache_service.bump_version("vocab", user_id)
     await cache_service.bump_version("review", user_id)
+    await cache_service.bump_version("highlight", user_id)
 
 
 async def invalidate_vocab_and_content(user_id: str) -> None:
     await cache_service.bump_version("vocab", user_id)
     await cache_service.bump_version("content", user_id)
+    await cache_service.bump_version("highlight", user_id)
 
 
 async def invalidate_lookup_log_write(user_id: str) -> None:
     await cache_service.bump_version("content", user_id)
+    await cache_service.bump_version("highlight", user_id)
+
+
+async def invalidate_highlight_state(user_id: str) -> None:
+    await cache_service.bump_version("highlight", user_id)

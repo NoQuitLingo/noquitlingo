@@ -2836,6 +2836,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/learning/highlight-state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Highlight State */
+        get: operations["get_highlight_state_api_learning_highlight_state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sentence-study/last-session": {
         parameters: {
             query?: never;
@@ -6276,6 +6293,31 @@ export interface components {
             db_connected: boolean;
             /** Summary */
             summary: string;
+        };
+        /** HighlightEntries */
+        HighlightEntries: {
+            /** Words */
+            words?: string[];
+            /** Phrases */
+            phrases?: string[];
+        };
+        /** HighlightStateResponse */
+        HighlightStateResponse: {
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
+            /** Revision */
+            revision: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            wordbook: components["schemas"]["HighlightEntries"];
+            unfamiliar: components["schemas"]["HighlightEntries"];
+            mastered: components["schemas"]["HighlightEntries"];
         };
         /** ItunesSearchResult */
         ItunesSearchResult: {
@@ -14710,6 +14752,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PracticeSettingsRead"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_highlight_state_api_learning_highlight_state_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-none-match"?: string | null;
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HighlightStateResponse"];
                 };
             };
             /** @description Validation Error */
