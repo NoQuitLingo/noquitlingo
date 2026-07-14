@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 
-EPUB_UNIT_MODEL_VERSION = 3
+EPUB_UNIT_MODEL_VERSION = 4
 _EPUB_UNIT_MARKER_RE = re.compile(r"^(?P<item_id>.+)@u(?P<version>[1-9]\d*)$")
 
 
@@ -15,9 +15,7 @@ class ParsedSourceId:
     unit_model_version: int | None = None
 
 
-def _normalize_item_id(
-    source_type: str, item_id: str
-) -> tuple[str, int | None]:
+def _normalize_item_id(source_type: str, item_id: str) -> tuple[str, int | None]:
     if source_type != "epub":
         return item_id, None
     match = _EPUB_UNIT_MARKER_RE.fullmatch(item_id)
@@ -82,6 +80,7 @@ def parse_strict_source_id(source_id: str) -> Optional[ParsedSourceId]:
         )
     except (TypeError, ValueError):
         return None
+
 
 def get_source_type(
     source_id: Optional[str],

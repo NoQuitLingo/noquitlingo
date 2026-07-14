@@ -69,13 +69,74 @@ def test_aliases_map_split_and_reordered_units_by_physical_sentence():
 
 
 def test_aliases_never_fall_back_to_same_ordinal_for_different_content():
-    old = [_unit("epub:book@u2:0", 0, document_path="Text/a.xhtml", start=0, end=20, title="A")]
-    new = [_unit("epub:book@u3:0", 0, document_path="Text/b.xhtml", start=0, end=20, title="B")]
+    old = [
+        _unit(
+            "epub:book@u2:0",
+            0,
+            document_path="Text/a.xhtml",
+            start=0,
+            end=20,
+            title="A",
+        )
+    ]
+    new = [
+        _unit(
+            "epub:book@u3:0",
+            0,
+            document_path="Text/b.xhtml",
+            start=0,
+            end=20,
+            title="B",
+        )
+    ]
 
     payload = build_epub_unit_alias_payload(old, new)
 
     assert resolve_epub_unit_alias(payload, "epub:book@u2:0", 5) is None
     assert payload["unmapped_source_ids"] == ["epub:book@u2:0"]
+
+
+def test_aliases_map_each_old_spine_document_into_a_merged_unit():
+    old = [
+        _unit("epub:book@u3:4", 4, document_path="Text/part_000.xhtml", start=0, end=3),
+        _unit("epub:book@u3:5", 5, document_path="Text/part_001.xhtml", start=0, end=4),
+    ]
+    merged = _unit(
+        "epub:book@u4:2",
+        2,
+        document_path="Text/part_000.xhtml",
+        start=0,
+        end=7,
+    )
+    merged["detail_json"]["document_spans"] = [
+        {
+            "document_path": "Text/part_000.xhtml",
+            "physical_start": 0,
+            "physical_end": 3,
+            "logical_start": 0,
+            "logical_end": 3,
+        },
+        {
+            "document_path": "Text/part_001.xhtml",
+            "physical_start": 0,
+            "physical_end": 4,
+            "logical_start": 3,
+            "logical_end": 7,
+        },
+    ]
+
+    payload = build_epub_unit_alias_payload(old, [merged])
+
+    first = resolve_epub_unit_alias(payload, "epub:book@u3:4", 2)
+    second = resolve_epub_unit_alias(payload, "epub:book@u3:5", 2)
+    assert first is not None
+    assert first.source_id == "epub:book@u4:2"
+    assert first.anchor_index == 2
+    assert second is not None
+    assert second.source_id == "epub:book@u4:2"
+    assert second.anchor_index == 5
+    assert second.physical_sentence_index == 2
+    assert second.locator_context["document_path"] == "Text/part_001.xhtml"
 
 
 @pytest.mark.asyncio
@@ -149,6 +210,57 @@ async def test_progress_and_cursor_migrate_through_split_unit(db_session):
         "href": "Text/a.xhtml",
         "physical_sentence_index": 70,
     }
+
+
+@pytest.mark.asyncio
+async def test_progress_migration_merges_multiple_old_units_into_one_target(db_session):
+    old = [
+        _unit("epub:book@u3:4", 4, document_path="Text/a.xhtml", start=0, end=3),
+        _unit("epub:book@u3:5", 5, document_path="Text/b.xhtml", start=0, end=4),
+    ]
+    new = _unit("epub:book@u4:2", 2, document_path="Text/a.xhtml", start=0, end=7)
+    new["detail_json"]["document_spans"] = [
+        {
+            "document_path": "Text/a.xhtml",
+            "physical_start": 0,
+            "physical_end": 3,
+            "logical_start": 0,
+            "logical_end": 3,
+        },
+        {
+            "document_path": "Text/b.xhtml",
+            "physical_start": 0,
+            "physical_end": 4,
+            "logical_start": 3,
+            "logical_end": 7,
+        },
+    ]
+    aliases = build_epub_unit_alias_payload(old, [new])
+    now = datetime(2026, 7, 13, tzinfo=UTC)
+    for source_id, anchor in [(old[0]["source_id"], 2), (old[1]["source_id"], 3)]:
+        db_session.add(
+            ContentProgress(
+                user_id="u1",
+                source_type="epub",
+                source_id=source_id,
+                anchor_kind="sentence",
+                anchor_index=anchor,
+                word_counted_total=0,
+                is_completed=False,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+    await db_session.flush()
+
+    stats = await migrate_epub_progress_records(db_session, aliases)
+    await db_session.flush()
+    rows = list((await db_session.scalars(select(ContentProgress))).all())
+
+    assert len(rows) == 1
+    assert rows[0].source_id == "epub:book@u4:2"
+    assert rows[0].anchor_index == 6
+    assert stats.merged_progress == 1
 
 
 @pytest.mark.asyncio

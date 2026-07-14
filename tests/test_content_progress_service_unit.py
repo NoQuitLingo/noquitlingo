@@ -89,7 +89,9 @@ class _FakeUpsertDb:
         raise AssertionError("content progress writes must use conflict-safe upserts")
 
     async def flush(self):
-        raise AssertionError("content progress writes must not rely on read-then-insert")
+        raise AssertionError(
+            "content progress writes must not rely on read-then-insert"
+        )
 
     async def commit(self):
         self.commit_calls += 1
@@ -342,7 +344,7 @@ async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session)
     new_units = [
         {
             **old_unit,
-            "source_id": "epub:stable-book-id@u3:8",
+            "source_id": "epub:stable-book-id@u4:8",
             "unit_index": 8,
             "title": "First Half",
             "progress_total": 40,
@@ -353,7 +355,7 @@ async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session)
         },
         {
             **old_unit,
-            "source_id": "epub:stable-book-id@u3:9",
+            "source_id": "epub:stable-book-id@u4:9",
             "unit_index": 9,
             "title": "Second Half",
             "progress_total": 60,
@@ -370,7 +372,7 @@ async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session)
         content_source_type="reading",
         item_id="book.epub",
         item_title="Indexed Book",
-        unit_source_id="epub:stable-book-id@u3:9",
+        unit_source_id="epub:stable-book-id@u4:9",
         unit_source_type="epub",
         unit_index=9,
         unit_title="Second Half",
@@ -392,7 +394,7 @@ async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session)
         anchor_index=70,
     )
 
-    assert metadata.canonical_source_id == "epub:stable-book-id@u3:9"
+    assert metadata.canonical_source_id == "epub:stable-book-id@u4:9"
     assert metadata.canonical_anchor_index == 30
     assert metadata.locator_context == {
         "document_path": "Text/a.xhtml",
@@ -402,7 +404,7 @@ async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session)
 
 
 @pytest.mark.asyncio
-async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v3_unit(
+async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v4_unit(
     db_session, monkeypatch
 ):
     await _seed_indexed_unit(
@@ -411,7 +413,7 @@ async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v3_unit
         content_source_type="reading",
         item_id="book.epub",
         item_title="Indexed Book",
-        unit_source_id="epub:stable-book-id@u3:4",
+        unit_source_id="epub:stable-book-id@u4:4",
         unit_source_type="epub",
         unit_index=4,
         unit_title="Different Chapter",
@@ -439,7 +441,7 @@ async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v3_unit
 
 
 @pytest.mark.asyncio
-async def test_save_legacy_epub_progress_writes_migrated_v3_anchor_and_locator(
+async def test_save_legacy_epub_progress_writes_migrated_v4_anchor_and_locator(
     db_session, monkeypatch
 ):
     old_unit = {
@@ -458,7 +460,7 @@ async def test_save_legacy_epub_progress_writes_migrated_v3_anchor_and_locator(
     }
     new_unit = {
         **old_unit,
-        "source_id": "epub:stable-book-id@u3:9",
+        "source_id": "epub:stable-book-id@u4:9",
         "unit_index": 9,
         "title": "Second Half",
         "progress_total": 60,
@@ -474,7 +476,7 @@ async def test_save_legacy_epub_progress_writes_migrated_v3_anchor_and_locator(
         content_source_type="reading",
         item_id="book.epub",
         item_title="Indexed Book",
-        unit_source_id="epub:stable-book-id@u3:9",
+        unit_source_id="epub:stable-book-id@u4:9",
         unit_source_type="epub",
         unit_index=9,
         unit_title="Second Half",
@@ -504,10 +506,10 @@ async def test_save_legacy_epub_progress_writes_migrated_v3_anchor_and_locator(
     progress = await db_session.scalar(select(ContentProgress))
     cursor = await db_session.scalar(select(ContentProgressCursor))
     assert progress is not None
-    assert progress.source_id == "epub:stable-book-id@u3:9"
+    assert progress.source_id == "epub:stable-book-id@u4:9"
     assert progress.anchor_index == 30
     assert cursor is not None
-    assert cursor.content_id == "epub:stable-book-id@u3:9"
+    assert cursor.content_id == "epub:stable-book-id@u4:9"
     assert cursor.locator["sentence_index"] == 30
     assert cursor.locator["physical_sentence_index"] == 70
 
@@ -574,17 +576,19 @@ async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_read
         "resolve_user_accessible_epub_filename",
         _resolve_user_accessible_epub_filename,
     )
-    monkeypatch.setattr(service, "_trigger_content_index_refresh", _trigger_content_index_refresh)
+    monkeypatch.setattr(
+        service, "_trigger_content_index_refresh", _trigger_content_index_refresh
+    )
     monkeypatch.setattr(epub_provider_module, "EpubProvider", _Provider)
 
     metadata = await service.resolve_content_unit_progress_metadata(
         db_session,
         user_id="u_huge",
         source_type="epub",
-        source_id="epub:huge-book@u3:0",
+        source_id="epub:huge-book@u4:0",
     )
 
-    assert metadata.canonical_source_id == "epub:huge-book@u3:0"
+    assert metadata.canonical_source_id == "epub:huge-book@u4:0"
     assert metadata.progress_unit == "sentence"
     assert metadata.total == 3
     assert metadata.title == "Huge Chapter"
@@ -1058,7 +1062,10 @@ async def test_record_content_activity_uses_canonical_source_id(monkeypatch):
     assert db.commit_calls == 1
     assert activity.source_id == "epub:stable-book:2"
     sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
-    assert "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date" in sql
+    assert (
+        "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date"
+        in sql
+    )
 
 
 @pytest.mark.asyncio
@@ -1129,7 +1136,9 @@ async def test_save_epub_content_progress_syncs_cursor_for_continue_cards(monkey
             return 1
 
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
-    monkeypatch.setattr(service, "upsert_progress_cursor", _upsert_progress_cursor, raising=False)
+    monkeypatch.setattr(
+        service, "upsert_progress_cursor", _upsert_progress_cursor, raising=False
+    )
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
 
     await service.save_content_progress(
@@ -1448,7 +1457,10 @@ async def test_record_content_activity_uses_conflict_safe_increment(monkeypatch)
     )
 
     sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
-    assert "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date" in sql
+    assert (
+        "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date"
+        in sql
+    )
     assert "active_seconds = (content_activity_daily.active_seconds +" in sql
     assert db.commit_calls == 1
 

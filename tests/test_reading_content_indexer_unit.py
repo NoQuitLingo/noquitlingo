@@ -134,7 +134,7 @@ async def test_index_reading_content_creates_units_for_completed_remote_download
     assert unit.source_id == "epub:stable-book:0"
     assert item.detail_json["index_status"] == "indexed"
     assert item.detail_json["indexed_epub_book_id"] == "stable-remote-book.epub"
-    assert item.detail_json["epub_unit_model_version"] == 3
+    assert item.detail_json["epub_unit_model_version"] == 4
 
 
 @pytest.mark.asyncio
@@ -152,9 +152,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
             status="completed",
         )
     )
-    db_session.add(
-        ContentIndexState(scope="reading", generation=1, status="running")
-    )
+    db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -205,7 +203,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
         {
             "remote-book.epub": [
                 {
-                    "source_id": "epub:stable-remote-book.epub@u3:8",
+                    "source_id": "epub:stable-remote-book.epub@u4:8",
                     "source_type": "epub",
                     "unit_index": 8,
                     "title": "First Half",
@@ -219,7 +217,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
                     },
                 },
                 {
-                    "source_id": "epub:stable-remote-book.epub@u3:9",
+                    "source_id": "epub:stable-remote-book.epub@u4:9",
                     "source_type": "epub",
                     "unit_index": 9,
                     "title": "Second Half",
@@ -245,18 +243,17 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
     )
     aliases = item.detail_json["epub_unit_aliases"]
     assert progress is not None
-    assert progress.source_id == "epub:stable-remote-book.epub@u3:9"
+    assert progress.source_id == "epub:stable-remote-book.epub@u4:9"
     assert progress.anchor_index == 30
     assert cursor is not None
-    assert cursor.content_id == "epub:stable-remote-book.epub@u3:9"
+    assert cursor.content_id == "epub:stable-remote-book.epub@u4:9"
     assert cursor.locator["physical_sentence_index"] == 70
     assert legacy_unit is not None
     assert legacy_unit.status == "inactive"
-    assert aliases["target_unit_model_version"] == 3
+    assert aliases["target_unit_model_version"] == 4
     assert (
-        aliases["aliases"]["epub:stable-remote-book.epub@u2:4"]
-        ["default_source_id"]
-        == "epub:stable-remote-book.epub@u3:9"
+        aliases["aliases"]["epub:stable-remote-book.epub@u2:4"]["default_source_id"]
+        == "epub:stable-remote-book.epub@u4:9"
     )
     assert item.detail_json["epub_progress_migration"] == {
         "migrated_progress": 1,
@@ -1508,7 +1505,9 @@ async def test_index_reading_content_does_not_mark_word_count_version_on_failed_
     def raise_builder(_filename):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(reading_content_indexer, "_build_entries_for_filename", raise_builder)
+    monkeypatch.setattr(
+        reading_content_indexer, "_build_entries_for_filename", raise_builder
+    )
 
     stats = await index_reading_content(db_session, generation=7)
 

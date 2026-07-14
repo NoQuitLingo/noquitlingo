@@ -1196,6 +1196,7 @@ class EpubProvider(BaseContentProvider):
         candidates = [
             candidate
             for candidate in (
+                self._build_toc_spine_candidate(articles, package),
                 self._build_toc_fragment_candidate(articles, package),
                 self._build_heading_fallback_candidate(articles, package),
                 self._build_spine_fallback_candidate(articles, package),
@@ -1238,8 +1239,155 @@ class EpubProvider(BaseContentProvider):
             article["unit_model_version"] = EPUB_UNIT_MODEL_VERSION
         return logical_articles
 
+    def _build_toc_spine_candidate(
+        self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
+    ) -> Optional[Dict[str, Any]]:
+        """Merge Calibre continuation files into official TOC-sized units."""
+        if package is None or not package.toc:
+            return None
+
+        anchors: list[tuple[int, EpubTocItem, Optional[str]]] = []
+        for item in self._iter_toc_items(list(package.toc)):
+            path, fragment = self._split_toc_href(item.href)
+            if not path:
+                continue
+            article_index = next(
+                (
+                    index
+                    for index, article in enumerate(articles)
+                    if self._same_epub_path(
+                        path, str(article.get("document_path") or ""), package
+                    )
+                ),
+                None,
+            )
+            if article_index is None:
+                continue
+            same_document = [anchor for anchor in anchors if anchor[0] == article_index]
+            if same_document:
+                if any(
+                    existing_fragment != fragment
+                    for _, _, existing_fragment in same_document
+                ):
+                    return None
+                continue
+            anchors.append((article_index, item, fragment))
+
+        anchors.sort(key=lambda value: value[0])
+        if len(anchors) < 2:
+            return None
+
+        units: list[Dict[str, Any]] = []
+        for position, (start_index, toc_item, fragment) in enumerate(anchors):
+            end_index = (
+                anchors[position + 1][0]
+                if position + 1 < len(anchors)
+                else len(articles)
+            )
+            source_articles = articles[start_index:end_index]
+            if source_articles:
+                units.append(
+                    self._merge_article_units(source_articles, toc_item, fragment)
+                )
+        if len(units) < 2:
+            return None
+        return self._make_candidate("toc_spine_range", units, package)
+
+    def _article_blocks(self, article: Dict[str, Any]) -> List[ContentBlock]:
+        if article.get("blocks"):
+            return [block.model_copy(deep=True) for block in article["blocks"]]
+        raw_html = str(article.get("raw_html") or "")
+        if not raw_html:
+            return []
+        return self._extract_structured_blocks(
+            BeautifulSoup(raw_html, "lxml-xml"),
+            document_base_path=str(article.get("document_base_path") or ""),
+        )
+
+    def _merge_article_units(
+        self,
+        source_articles: List[Dict[str, Any]],
+        toc_item: EpubTocItem,
+        fragment: Optional[str],
+    ) -> Dict[str, Any]:
+        blocks: list[ContentBlock] = []
+        document_spans: list[dict[str, Any]] = []
+        sentence_offset = 0
+        for article in source_articles:
+            article_blocks = self._article_blocks(article)
+            blocks.extend(article_blocks)
+            sentence_count = sum(
+                len(block.sentences or [])
+                for block in article_blocks
+                if block.type == BlockType.PARAGRAPH
+            )
+            document_spans.append(
+                {
+                    "document_path": article.get("document_path"),
+                    "physical_start": int(article.get("physical_sentence_start") or 0),
+                    "physical_end": int(
+                        article.get("physical_sentence_end") or sentence_count
+                    ),
+                    "logical_start": sentence_offset,
+                    "logical_end": sentence_offset + sentence_count,
+                }
+            )
+            sentence_offset += sentence_count
+
+        first = source_articles[0]
+        document_path = str(first.get("document_path") or "")
+        raw_images = [
+            {"path": block.image_path, "alt": block.alt or "", "caption": block.caption}
+            for block in blocks
+            if block.type == BlockType.IMAGE and block.image_path
+        ]
+        content_profile = self._classify_content_profile(
+            sentence_count=sentence_offset,
+            image_count=len(raw_images),
+            fixed_layout=any(
+                article.get("content_profile") == "fixed_layout"
+                for article in source_articles
+            ),
+        )
+        return {
+            **first,
+            "title": toc_item.title,
+            "full_text": " ".join(
+                str(block.text or "").strip()
+                for block in blocks
+                if str(block.text or "").strip()
+            ),
+            "raw_html": "",
+            "blocks": blocks,
+            "raw_images": raw_images,
+            "is_toc": False,
+            "block_sentence_count": sentence_offset,
+            "preview_sentence": next(
+                (
+                    block.sentences[0]
+                    for block in blocks
+                    if block.type == BlockType.PARAGRAPH and block.sentences
+                ),
+                None,
+            ),
+            "content_profile": content_profile,
+            "progress_unit": get_article_progress_unit(content_profile),
+            "href": f"{document_path}#{fragment}" if fragment else document_path,
+            "toc_href": toc_item.href,
+            "start_fragment": fragment,
+            "end_fragment": None,
+            "split_strategy": "toc_spine_range",
+            "document_spans": document_spans,
+            "physical_sentence_start": 0,
+            "physical_sentence_end": sentence_offset,
+            "physical_sentence_count": sentence_offset,
+            "logical_sentence_start": 0,
+            "logical_sentence_end": sentence_offset,
+        }
+
     def _candidate_sort_key(self, candidate: Dict[str, Any]) -> tuple[float, int]:
         strategy_priority = {
+            "toc_spine_range": 4,
             "toc_fragment": 3,
             "heading_fallback": 2,
             "spine_fallback": 1,
@@ -1293,15 +1441,11 @@ class EpubProvider(BaseContentProvider):
             return False
 
         toc_sentences = int(toc_metrics.get("total_sentence_count") or 0)
-        selected_sentences = int(
-            selected_metrics.get("total_sentence_count") or 0
-        )
+        selected_sentences = int(selected_metrics.get("total_sentence_count") or 0)
         max_sentences = max(
             (
                 int(
-                    dict(candidate.get("metrics") or {}).get(
-                        "total_sentence_count"
-                    )
+                    dict(candidate.get("metrics") or {}).get("total_sentence_count")
                     or 0
                 )
                 for candidate in candidates
@@ -1574,7 +1718,9 @@ class EpubProvider(BaseContentProvider):
         elif useful_count == 1:
             score += 5
         score += min(useful_count, 20)
-        if strategy == "toc_fragment":
+        if strategy == "toc_spine_range":
+            score += 20
+        elif strategy == "toc_fragment":
             score += 20 * float(metrics.get("fragment_match_rate") or 0)
         elif strategy == "heading_fallback":
             score += 8 if useful_count >= 2 else 0
@@ -2057,10 +2203,23 @@ class EpubProvider(BaseContentProvider):
         name = getattr(element, "name", None)
         if name == "p":
             return True
-        if name != "div":
+        if name not in {"div", "li"}:
             return False
         nested_blocks = element.find_all(
-            ["h1", "h2", "h3", "h4", "p", "div", "img", "image", "figure"],
+            [
+                "h1",
+                "h2",
+                "h3",
+                "h4",
+                "p",
+                "div",
+                "img",
+                "image",
+                "figure",
+                "ul",
+                "ol",
+                "li",
+            ],
             recursive=False,
         )
         return not nested_blocks
@@ -2086,6 +2245,7 @@ class EpubProvider(BaseContentProvider):
             "img",
             "image",
             "figure",
+            "li",
         }
 
         for element in body.descendants:
@@ -2147,7 +2307,9 @@ class EpubProvider(BaseContentProvider):
                     if sentences:
                         # Check if this looks like a subtitle (short, no period, before main content)
                         if (
-                            len(blocks) < 3
+                            element.name != "li"
+                            and element.find_parent("li") is None
+                            and len(blocks) < 3
                             and len(text) < 100
                             and not text.endswith(".")
                         ):

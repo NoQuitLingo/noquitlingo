@@ -14,7 +14,9 @@ from app.models.content.content_schemas import (
     ContentSentence,
 )
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
-from app.services.content_providers.comic.library_repository import ComicLibraryRepository
+from app.services.content_providers.comic.library_repository import (
+    ComicLibraryRepository,
+)
 from app.services.content_providers import epub_provider as epub_provider_module
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content.reading import remote_reading_cover_cache_service
@@ -390,9 +392,7 @@ async def test_article_content_overlays_do_not_mutate_cached_core(monkeypatch):
     )
 
     assert result["study_highlights"] == ["overlayword"]
-    assert result["unclear_sentences"] == [
-        {"sentence_index": 0, "reason": "unclear"}
-    ]
+    assert result["unclear_sentences"] == [{"sentence_index": 0, "reason": "unclear"}]
     assert result["metadata"]["resume_anchor"] == {"kind": "sentence", "index": 0}
     assert core_payload["study_highlights"] == []
     assert "unclear_sentences" not in core_payload
@@ -449,7 +449,9 @@ async def test_get_content_bundle_rejects_unindexed_comic_without_provider_scan(
 
     class _Provider:
         def resolve_item_reference(self, item_reference):
-            raise AssertionError("unindexed comic bundle must not scan provider catalog")
+            raise AssertionError(
+                "unindexed comic bundle must not scan provider catalog"
+            )
 
     monkeypatch.setattr(router, "ComicProvider", _Provider)
     monkeypatch.setattr(router.content_service, "get_content", _fake_get_content)
@@ -672,7 +674,9 @@ async def test_get_content_asset_supports_indexed_pdf_page(db_session, monkeypat
 
 
 @pytest.mark.asyncio
-async def test_get_content_asset_supports_indexed_pdf_document(db_session, monkeypatch, tmp_path):
+async def test_get_content_asset_supports_indexed_pdf_document(
+    db_session, monkeypatch, tmp_path
+):
     await _seed_indexed_pdf_source_item(db_session)
     pdf_path = tmp_path / "sample.pdf"
     pdf_bytes = b"%PDF-1.7\n0123456789\n%%EOF\n"
@@ -797,7 +801,9 @@ async def test_get_content_asset_rejects_pdf_non_page_asset(db_session, monkeypa
 
     class _Provider:
         def get_page_image(self, *_args, **_kwargs):
-            raise AssertionError("invalid PDF asset path must be rejected before render")
+            raise AssertionError(
+                "invalid PDF asset path must be rejected before render"
+            )
 
     monkeypatch.setattr(router, "PdfProvider", _Provider)
 
@@ -1039,7 +1045,7 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
 @pytest.mark.asyncio
 async def test_get_article_content_resolves_v2_alias_before_core_cache(monkeypatch):
     bundle = ContentBundle(
-        id="epub:stable-book@u3:9",
+        id="epub:stable-book@u4:9",
         source_type="epub",
         title="Logical Chapter",
         full_text="alpha beta gamma",
@@ -1053,7 +1059,7 @@ async def test_get_article_content_resolves_v2_alias_before_core_cache(monkeypat
         return bundle
 
     async def _resolve_progress(_db, **_kwargs):
-        return SimpleNamespace(canonical_source_id="epub:stable-book@u3:9")
+        return SimpleNamespace(canonical_source_id="epub:stable-book@u4:9")
 
     async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
         assert item_reference == "stable-book"
@@ -1111,9 +1117,9 @@ async def test_get_article_content_resolves_v2_alias_before_core_cache(monkeypat
         db=_FakeDB([]),
     )
 
-    assert out["id"] == "epub:stable-book@u3:9"
+    assert out["id"] == "epub:stable-book@u4:9"
     core_keys = [key for key in cache_get_keys if "bundle_core" in key]
-    assert any("epub:stable-book@u3:9" in key for key in core_keys)
+    assert any("epub:stable-book@u4:9" in key for key in core_keys)
     assert not any("epub:stable-book@u2:2" in key for key in core_keys)
     assert not any("epub:resolved.epub:2" in key for key in core_keys)
 
@@ -1460,7 +1466,10 @@ async def test_get_content_asset_serves_local_book_cover(monkeypatch):
     monkeypatch.setattr(
         router,
         "get_local_book_cover_asset",
-        lambda item_id, asset_path, *, cover_metadata=None: (b"cover-bytes", "image/jpeg"),
+        lambda item_id, asset_path, *, cover_metadata=None: (
+            b"cover-bytes",
+            "image/jpeg",
+        ),
         raising=False,
     )
 
@@ -1525,7 +1534,9 @@ async def test_get_content_asset_serves_indexed_comic_cover_thumb_without_provid
 
     class _Provider:
         def __init__(self):
-            raise AssertionError("ComicProvider must not be used for indexed cover-thumb")
+            raise AssertionError(
+                "ComicProvider must not be used for indexed cover-thumb"
+            )
 
     monkeypatch.setattr(
         router,
@@ -1541,9 +1552,7 @@ async def test_get_content_asset_serves_indexed_comic_cover_thumb_without_provid
 
     assert response.body == b"indexed-thumb"
     assert response.media_type == "image/webp"
-    assert response.headers["cache-control"] == (
-        "private, max-age=31536000, immutable"
-    )
+    assert response.headers["cache-control"] == ("private, max-age=31536000, immutable")
 
 
 @pytest.mark.asyncio
@@ -1715,11 +1724,15 @@ async def test_get_content_cover_asset_serves_authorized_remote_reading_thumbnai
 
     output = BytesIO()
     Image.new("RGB", (320, 480), "green").save(output, format="JPEG")
-    data_uri = f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
-    metadata = remote_reading_cover_cache_service.generate_remote_reading_cover_metadata(
-        item_db_id=item.id,
-        cover_url=data_uri,
-        existing_metadata=None,
+    data_uri = (
+        f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
+    )
+    metadata = (
+        remote_reading_cover_cache_service.generate_remote_reading_cover_metadata(
+            item_db_id=item.id,
+            cover_url=data_uri,
+            existing_metadata=None,
+        )
     )
     assert metadata is not None
     item.detail_json = {"cover": metadata}
@@ -1734,9 +1747,7 @@ async def test_get_content_cover_asset_serves_authorized_remote_reading_thumbnai
     )
 
     assert response.headers["content-type"] == "image/webp"
-    assert response.headers["cache-control"] == (
-        "private, max-age=31536000, immutable"
-    )
+    assert response.headers["cache-control"] == ("private, max-age=31536000, immutable")
 
 
 @pytest.mark.asyncio
@@ -1787,11 +1798,15 @@ async def test_get_content_cover_asset_allows_completed_download_after_subscript
 
     output = BytesIO()
     Image.new("RGB", (320, 480), "blue").save(output, format="JPEG")
-    data_uri = f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
-    metadata = remote_reading_cover_cache_service.generate_remote_reading_cover_metadata(
-        item_db_id=item.id,
-        cover_url=data_uri,
-        existing_metadata=None,
+    data_uri = (
+        f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
+    )
+    metadata = (
+        remote_reading_cover_cache_service.generate_remote_reading_cover_metadata(
+            item_db_id=item.id,
+            cover_url=data_uri,
+            existing_metadata=None,
+        )
     )
     assert metadata is not None
     item.detail_json = {"cover": metadata}
@@ -1856,11 +1871,15 @@ async def test_get_content_cover_asset_repairs_missing_remote_thumbnail_cache(
 
     output = BytesIO()
     Image.new("RGB", (320, 480), "purple").save(output, format="JPEG")
-    data_uri = f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
-    metadata = remote_reading_cover_cache_service.generate_remote_reading_cover_metadata(
-        item_db_id=item.id,
-        cover_url=data_uri,
-        existing_metadata=None,
+    data_uri = (
+        f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
+    )
+    metadata = (
+        remote_reading_cover_cache_service.generate_remote_reading_cover_metadata(
+            item_db_id=item.id,
+            cover_url=data_uri,
+            existing_metadata=None,
+        )
     )
     assert metadata is not None
     cached_path = (

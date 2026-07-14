@@ -74,9 +74,7 @@ def snapshot_epub_unit(unit: Any) -> dict[str, Any]:
         "source_type": str(getattr(unit, "source_type", "epub") or "epub"),
         "unit_index": int(getattr(unit, "unit_index", 0) or 0),
         "title": str(getattr(unit, "title", "") or ""),
-        "progress_unit": str(
-            getattr(unit, "progress_unit", "sentence") or "sentence"
-        ),
+        "progress_unit": str(getattr(unit, "progress_unit", "sentence") or "sentence"),
         "progress_total": int(getattr(unit, "progress_total", 0) or 0),
         "detail_json": dict(getattr(unit, "detail_json", {}) or {}),
     }
@@ -135,13 +133,48 @@ def _locator_context(unit: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
+def _document_spans(unit: Mapping[str, Any]) -> list[dict[str, Any]]:
+    spans = _detail(unit).get("document_spans")
+    if not isinstance(spans, list):
+        return []
+    result: list[dict[str, Any]] = []
+    for span in spans:
+        if not isinstance(span, Mapping):
+            continue
+        path = _normalized_path(span.get("document_path"))
+        if not path:
+            continue
+        try:
+            physical_start = int(span.get("physical_start", 0))
+            physical_end = int(span["physical_end"])
+            logical_start = int(span.get("logical_start", 0))
+            logical_end = int(span["logical_end"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if physical_end <= physical_start or logical_end <= logical_start:
+            continue
+        result.append(
+            {
+                "document_path": path,
+                "raw_document_path": str(span.get("document_path") or ""),
+                "physical_start": physical_start,
+                "physical_end": physical_end,
+                "logical_start": logical_start,
+                "logical_end": logical_end,
+            }
+        )
+    return result
+
+
 def _direct_match(
     old: Mapping[str, Any],
     new_units: Sequence[Mapping[str, Any]],
 ) -> Mapping[str, Any] | None:
     old_detail = _detail(old)
     old_path = _document_path(old)
-    same_document = [unit for unit in new_units if old_path and _document_path(unit) == old_path]
+    same_document = [
+        unit for unit in new_units if old_path and _document_path(unit) == old_path
+    ]
 
     old_start_fragment = str(old_detail.get("start_fragment") or "")
     old_end_fragment = str(old_detail.get("end_fragment") or "")
@@ -242,9 +275,16 @@ def build_epub_unit_alias_payload(
     mapped_sentence_anchors = 0
     total_sentence_anchors = 0
 
-    new_by_document: dict[str, list[dict[str, Any]]] = {}
+    new_by_document: dict[str, list[tuple[dict[str, Any], dict[str, Any] | None]]] = {}
     for unit in new_snapshots:
-        new_by_document.setdefault(_document_path(unit), []).append(unit)
+        spans = _document_spans(unit)
+        if spans:
+            for span in spans:
+                new_by_document.setdefault(span["document_path"], []).append(
+                    (unit, span)
+                )
+        else:
+            new_by_document.setdefault(_document_path(unit), []).append((unit, None))
 
     for old in old_snapshots:
         old_source_id = str(old.get("source_id") or "")
@@ -259,27 +299,39 @@ def build_epub_unit_alias_payload(
         old_path = _document_path(old)
         if old_bounds and old_path:
             old_physical_start, old_physical_end = old_bounds
-            for target in new_by_document.get(old_path, []):
+            targets = new_by_document.get(old_path, [])
+            for target, span in targets:
                 if str(target.get("progress_unit") or "") != "sentence":
                     continue
                 target_bounds = _sentence_bounds(target)
                 if target_bounds is None:
                     continue
+                if span is not None:
+                    target_bounds = (span["physical_start"], span["physical_end"])
                 overlap_start = max(old_physical_start, target_bounds[0])
                 overlap_end = min(old_physical_end, target_bounds[1])
                 old_local_start = max(0, overlap_start - old_physical_start)
                 old_local_end = min(old_total, overlap_end - old_physical_start)
                 if old_local_end <= old_local_start:
                     continue
-                segments.append(
-                    _segment(
-                        old_start=old_local_start,
-                        old_end=old_local_end,
-                        target=target,
-                        new_start=overlap_start - target_bounds[0],
-                        reason="physical_sentence_range",
-                    )
+                segment = _segment(
+                    old_start=old_local_start,
+                    old_end=old_local_end,
+                    target=target,
+                    new_start=(
+                        span["logical_start"] + overlap_start - target_bounds[0]
+                        if span is not None
+                        else overlap_start - target_bounds[0]
+                    ),
+                    reason="physical_sentence_range",
                 )
+                if span is not None:
+                    segment["document_path"] = span["raw_document_path"]
+                    segment["href"] = span["raw_document_path"]
+                    segment["physical_sentence_start"] = (
+                        span["physical_start"] - span["logical_start"]
+                    )
+                segments.append(segment)
 
         if not segments:
             target = _direct_match(old, new_snapshots)
@@ -298,10 +350,11 @@ def build_epub_unit_alias_payload(
             unmapped.append(old_source_id)
             continue
 
-        segments.sort(key=lambda value: (value["old_start"], value["old_end"], value["source_id"]))
+        segments.sort(
+            key=lambda value: (value["old_start"], value["old_end"], value["source_id"])
+        )
         mapped_anchor_count = _merged_interval_size(
-            (int(segment["old_start"]), int(segment["old_end"]))
-            for segment in segments
+            (int(segment["old_start"]), int(segment["old_end"])) for segment in segments
         )
         if is_sentence:
             mapped_sentence_anchors += min(mapped_anchor_count, old_total)
@@ -405,9 +458,7 @@ def resolve_epub_unit_alias(
         containing = [
             segment
             for segment in segments
-            if int(segment["old_start"])
-            <= requested_anchor
-            < int(segment["old_end"])
+            if int(segment["old_start"]) <= requested_anchor < int(segment["old_end"])
         ]
         if containing:
             selected = containing[0]
@@ -500,6 +551,29 @@ async def migrate_epub_progress_records(
             )
         ).all()
     )
+    target_progress_ids = {
+        str(segment.get("source_id") or "")
+        for alias in aliases.values()
+        if isinstance(alias, Mapping)
+        for segment in alias.get("segments") or []
+        if isinstance(segment, Mapping) and segment.get("source_id")
+    }
+    canonical_progress_rows = list(
+        (
+            await db.scalars(
+                select(ContentProgress).where(
+                    ContentProgress.source_type == "epub",
+                    ContentProgress.source_id.in_(target_progress_ids),
+                )
+            )
+        ).all()
+        if target_progress_ids
+        else []
+    )
+    progress_by_key = {
+        (row.user_id, row.source_type, row.source_id): row
+        for row in canonical_progress_rows
+    }
     for row in progress_rows:
         resolved = resolve_epub_unit_alias(
             alias_payload,
@@ -509,16 +583,15 @@ async def migrate_epub_progress_records(
         if resolved is None:
             unmapped_progress += 1
             continue
-        if row.source_id == resolved.source_id and row.anchor_index == resolved.anchor_index:
+        if (
+            row.source_id == resolved.source_id
+            and row.anchor_index == resolved.anchor_index
+        ):
             continue
-        existing = await db.scalar(
-            select(ContentProgress).where(
-                ContentProgress.user_id == row.user_id,
-                ContentProgress.source_type == "epub",
-                ContentProgress.source_id == resolved.source_id,
-                ContentProgress.id != row.id,
-            )
-        )
+        progress_key = (row.user_id, row.source_type, resolved.source_id)
+        existing = progress_by_key.get(progress_key)
+        if existing is row:
+            existing = None
         counted_anchor = None
         if row.word_counted_anchor_index is not None:
             counted = resolve_epub_unit_alias(
@@ -535,6 +608,7 @@ async def migrate_epub_progress_records(
             row.word_counted_anchor_index = counted_anchor
             if counted_anchor is None:
                 row.word_counted_total = 0
+            progress_by_key[progress_key] = row
             migrated_progress += 1
             continue
 
@@ -570,6 +644,23 @@ async def migrate_epub_progress_records(
             )
         ).all()
     )
+    target_cursor_ids = target_progress_ids
+    canonical_cursor_rows = list(
+        (
+            await db.scalars(
+                select(ContentProgressCursor).where(
+                    ContentProgressCursor.source_type == "epub",
+                    ContentProgressCursor.content_id.in_(target_cursor_ids),
+                )
+            )
+        ).all()
+        if target_cursor_ids
+        else []
+    )
+    cursor_by_key = {
+        (row.user_id, row.source_type, row.content_id): row
+        for row in canonical_cursor_rows
+    }
     for row in cursor_rows:
         locator = dict(row.locator or {})
         raw_anchor = locator.get("sentence_index")
@@ -589,14 +680,10 @@ async def migrate_epub_progress_records(
             resolved.total,
             locator_context=resolved.locator_context,
         )
-        existing = await db.scalar(
-            select(ContentProgressCursor).where(
-                ContentProgressCursor.user_id == row.user_id,
-                ContentProgressCursor.source_type == "epub",
-                ContentProgressCursor.content_id == resolved.source_id,
-                ContentProgressCursor.id != row.id,
-            )
-        )
+        cursor_key = (row.user_id, row.source_type, resolved.source_id)
+        existing = cursor_by_key.get(cursor_key)
+        if existing is row:
+            existing = None
         if existing is None:
             row.content_id = resolved.source_id
             row.track_index = 0
@@ -604,6 +691,7 @@ async def migrate_epub_progress_records(
             row.duration_seconds = float(resolved.total)
             row.is_finished = bool(resolved.anchor_index + 1 >= resolved.total)
             row.locator = canonical_locator
+            cursor_by_key[cursor_key] = row
             migrated_cursors += 1
             continue
 

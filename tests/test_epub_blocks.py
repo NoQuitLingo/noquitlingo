@@ -123,6 +123,41 @@ async def test_blocks_preserve_dom_order():
             assert image_idx < para_indices[0], "Image should appear before paragraphs"
 
 
+def test_blocks_extract_plain_list_items_without_duplicating_nested_paragraphs():
+    from bs4 import BeautifulSoup
+
+    provider = EpubProvider()
+    soup = BeautifulSoup(
+        """
+        <body>
+          <h2>MACROECONOMICS</h2>
+          <p>Macroeconomists analyze the systems nations create for allocating goods and services. Their questions are varied and matter to individuals and policymakers alike:</p>
+          <ul>
+            <li>How do you measure the economy?</li>
+            <li><p>Why does unemployment exist?</p></li>
+          </ul>
+        </body>
+        """,
+        "html.parser",
+    )
+
+    blocks = provider._extract_structured_blocks(soup)
+    list_items = {
+        block.text: block.type.value
+        for block in blocks
+        if block.text
+        in {
+            "How do you measure the economy?",
+            "Why does unemployment exist?",
+        }
+    }
+
+    assert list_items == {
+        "How do you measure the economy?": "paragraph",
+        "Why does unemployment exist?": "paragraph",
+    }
+
+
 @pytest.mark.asyncio
 async def test_fetch_resolves_relative_image_block_paths_against_xhtml_path(tmp_path):
     module._epub_cache.clear()

@@ -401,16 +401,102 @@ def test_epub_provider_splits_calibre_ncx_fragments_and_skips_generated_toc_page
     assert toc_by_title["3. Metaphorical Entailments"]["chapter_index"] == 2
     stable_id = provider.get_book_id("calibre-fragments.epub")
     assert (
-        toc_by_title["1. Concepts We Live By"]["source_id"] == f"epub:{stable_id}@u3:0"
+        toc_by_title["1. Concepts We Live By"]["source_id"] == f"epub:{stable_id}@u4:0"
     )
     assert (
         toc_by_title["2. Metaphor Systematicity"]["source_id"]
-        == f"epub:{stable_id}@u3:1"
+        == f"epub:{stable_id}@u4:1"
     )
     assert (
         toc_by_title["3. Metaphorical Entailments"]["source_id"]
-        == f"epub:{stable_id}@u3:2"
+        == f"epub:{stable_id}@u4:2"
     )
+
+
+def test_epub_provider_merges_calibre_spine_splits_between_official_toc_entries(
+    tmp_path,
+):
+    module._epub_cache.clear()
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    questions = [
+        "How do you measure the economy?",
+        "Why does unemployment exist?",
+        "How do changes in the amount of money affect the entire economy?",
+        "What impact does government spending or tax policy have on the economy?",
+        "How can you make the economy grow?",
+    ]
+    question_list = (
+        "<ul>" + "".join(f"<li>{question}</li>" for question in questions) + "</ul>"
+    )
+    prose = (
+        "Economists study how people respond to scarcity. "
+        "Their choices shape markets and public policy. "
+        "The examples make those trade-offs concrete."
+    )
+    _write_epub_with_ncx(
+        tmp_path / "calibre-spine-splits.epub",
+        title="Economics 101",
+        documents=[
+            (
+                "what-0",
+                "text/part0004_split_000.html",
+                "Economics 101",
+                f'<h1 id="what">WHAT IS ECONOMICS?</h1><p>{prose}</p>',
+            ),
+            (
+                "what-1",
+                "text/part0004_split_001.html",
+                "Economics 101",
+                f"<h2>MACROECONOMICS</h2><p>{prose}</p>{question_list}",
+            ),
+            (
+                "what-2",
+                "text/part0004_split_002.html",
+                "Economics 101",
+                f"<h2>SCARCITY</h2><p>{prose}</p>",
+            ),
+            (
+                "tradeoffs",
+                "text/part0005_split_000.html",
+                "Economics 101",
+                f'<h1 id="tradeoffs">TRADE-OFFS</h1><p>{prose}</p>',
+            ),
+        ],
+        spine_ids=["what-0", "what-1", "what-2", "tradeoffs"],
+        toc_entries=[
+            (
+                "what",
+                "What is Economics?",
+                "text/part0004_split_000.html#what",
+            ),
+            (
+                "tradeoffs",
+                "Trade-Offs and Opportunity Cost",
+                "text/part0005_split_000.html#tradeoffs",
+            ),
+        ],
+    )
+
+    articles = provider.get_articles("calibre-spine-splits.epub")
+
+    assert [article["title"] for article in articles] == [
+        "What is Economics?",
+        "Trade-Offs and Opportunity Cost",
+    ]
+    what_text = " ".join(
+        str(block.text or "") for block in articles[0].get("blocks") or []
+    )
+    assert all(question in what_text for question in questions)
+    toc = provider.get_toc("calibre-spine-splits.epub")
+    assert [item["chapter_index"] for item in toc] == [0, 1]
+    assert articles[0]["split_strategy"] == "toc_spine_range"
+    assert [span["document_path"] for span in articles[0]["document_spans"]] == [
+        "text/part0004_split_000.html",
+        "text/part0004_split_001.html",
+        "text/part0004_split_002.html",
+    ]
 
 
 def test_fragment_on_skipped_short_element_maps_to_next_readable_block(tmp_path):
@@ -696,7 +782,9 @@ def test_high_coverage_toc_beats_low_coverage_heading_fallback(tmp_path):
 
     assert report["strategy"] == "toc_fragment"
     assert len(articles) == 20
-    assert sum(provider.get_block_sentence_count(article) for article in articles) == 200
+    assert (
+        sum(provider.get_block_sentence_count(article) for article in articles) == 200
+    )
     assert all(article["fallback_strategy"] == "toc_fragment" for article in articles)
 
 
@@ -848,7 +936,7 @@ def test_unreliable_spine_fallback_marks_parse_quality_degraded(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_epub_provider_fetch_uses_v3_source_ids_for_split_units(tmp_path):
+async def test_epub_provider_fetch_uses_v4_source_ids_for_split_units(tmp_path):
     module._epub_cache.clear()
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
@@ -858,8 +946,8 @@ async def test_epub_provider_fetch_uses_v3_source_ids_for_split_units(tmp_path):
     bundle = await provider.fetch("calibre-fragments.epub", chapter_index=1)
     stable_id = provider.get_book_id("calibre-fragments.epub")
 
-    assert bundle.id == f"epub:{stable_id}@u3:1"
-    assert bundle.metadata["unit_model_version"] == 3
+    assert bundle.id == f"epub:{stable_id}@u4:1"
+    assert bundle.metadata["unit_model_version"] == 4
     assert bundle.metadata["document_path"].endswith("index_split_000.html")
     assert bundle.metadata["start_fragment"] == "filepos200"
     assert bundle.metadata["end_fragment"] == "filepos300"
@@ -867,7 +955,7 @@ async def test_epub_provider_fetch_uses_v3_source_ids_for_split_units(tmp_path):
     assert bundle.metadata["physical_sentence_end"] == 6
 
 
-def test_non_split_epub_with_generated_toc_pages_uses_v3_source_ids(tmp_path):
+def test_non_split_epub_with_generated_toc_pages_uses_v4_source_ids(tmp_path):
     module._epub_cache.clear()
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
@@ -906,10 +994,10 @@ def test_non_split_epub_with_generated_toc_pages_uses_v3_source_ids(tmp_path):
     stable_id = provider.get_book_id("generated-toc-between-chapters.epub")
 
     assert [article["title"] for article in articles] == ["Chapter One", "Chapter Two"]
-    assert [article.get("unit_model_version") for article in articles] == [3, 3]
+    assert [article.get("unit_model_version") for article in articles] == [4, 4]
     assert [entry["source_id"] for entry in entries] == [
-        f"epub:{stable_id}@u3:0",
-        f"epub:{stable_id}@u3:1",
+        f"epub:{stable_id}@u4:0",
+        f"epub:{stable_id}@u4:1",
     ]
 
 
@@ -1436,7 +1524,7 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
         "id": "toc-a",
         "title": "A",
         "href": "OEBPS/Text/a.xhtml#start",
-        "source_id": f"epub:{book_id}@u3:0",
+        "source_id": f"epub:{book_id}@u4:0",
         "chapter_index": 0,
         "fragment": "start",
         "children": [
@@ -1444,7 +1532,7 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
                 "id": "toc-a-section",
                 "title": "Section",
                 "href": "OEBPS/Text/a.xhtml#section",
-                "source_id": f"epub:{book_id}@u3:0",
+                "source_id": f"epub:{book_id}@u4:0",
                 "chapter_index": 0,
                 "fragment": "section",
                 "children": [],
@@ -1453,14 +1541,14 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
                 "id": "toc-a-inherited",
                 "title": "Inherited Section",
                 "href": "OEBPS/Text/nav.xhtml#inherited",
-                "source_id": f"epub:{book_id}@u3:0",
+                "source_id": f"epub:{book_id}@u4:0",
                 "chapter_index": 0,
                 "fragment": "inherited",
                 "children": [],
             },
         ],
     }
-    assert toc[1]["source_id"] == f"epub:{book_id}@u3:1"
+    assert toc[1]["source_id"] == f"epub:{book_id}@u4:1"
     assert "source_id" not in toc[2]
     assert toc[2]["children"] == []
 
@@ -1493,7 +1581,7 @@ def test_get_toc_falls_back_to_article_titles(tmp_path):
             "id": "chapter-0",
             "title": "A",
             "href": "Text/a.xhtml",
-            "source_id": f"epub:{book_id}@u3:0",
+            "source_id": f"epub:{book_id}@u4:0",
             "chapter_index": 0,
             "children": [],
         },
@@ -1501,7 +1589,7 @@ def test_get_toc_falls_back_to_article_titles(tmp_path):
             "id": "chapter-1",
             "title": "B",
             "href": "Text/b.xhtml",
-            "source_id": f"epub:{book_id}@u3:1",
+            "source_id": f"epub:{book_id}@u4:1",
             "chapter_index": 1,
             "children": [],
         },
@@ -1575,7 +1663,7 @@ async def test_fetch_builds_content_bundle(monkeypatch):
 
     bundle = await provider.fetch(filename="x.epub", chapter_index=0)
 
-    assert bundle.id == "epub:bookid@u3:0"
+    assert bundle.id == "epub:bookid@u4:0"
     assert bundle.title == "Chapter 1"
     assert bundle.source_type.value == "epub"
     assert getattr(bundle.blocks[0], "source_fragment", None) == "intro"
@@ -1585,7 +1673,7 @@ async def test_fetch_builds_content_bundle(monkeypatch):
             "id": "chapter-0",
             "title": "Chapter 1",
             "href": None,
-            "source_id": "epub:bookid@u3:0",
+            "source_id": "epub:bookid@u4:0",
             "chapter_index": 0,
             "children": [],
         }

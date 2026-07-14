@@ -37,6 +37,7 @@ EPUB_UNIT_METADATA_FIELDS = (
     "source_file_title",
     "epub_parse_quality_status",
     "epub_parse_report",
+    "document_spans",
 )
 
 _WORD_RE = re.compile(r"[A-Za-z]+(?:['-][A-Za-z]+)?")

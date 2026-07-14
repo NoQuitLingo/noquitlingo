@@ -1,5 +1,7 @@
 from app.services.content.core.content_catalog_service import build_article_capabilities
-from app.services.content.reading.epub_index_builder import build_epub_unit_index_entries
+from app.services.content.reading.epub_index_builder import (
+    build_epub_unit_index_entries,
+)
 
 
 class FakeEpubProvider:
@@ -54,9 +56,9 @@ def test_build_epub_unit_index_entries_skips_toc_and_preserves_source_ids():
         "Fixed Layout",
     ]
     assert [entry["source_id"] for entry in entries] == [
-        "epub:stable-book@u3:1",
-        "epub:stable-book@u3:2",
-        "epub:stable-book@u3:3",
+        "epub:stable-book@u4:1",
+        "epub:stable-book@u4:2",
+        "epub:stable-book@u4:3",
     ]
 
 

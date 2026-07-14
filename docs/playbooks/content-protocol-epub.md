@@ -49,10 +49,11 @@ Callers should not access private EPUB internals outside the provider:
 
 ### EPUB Unit Identity And Migration
 
-- The current logical-unit identity is v3 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u3:{unit_index}`. Unversioned ids are v1; explicit `@u2` ids are legacy.
+- The current logical-unit identity is v4 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u4:{unit_index}`. Unversioned ids are v1; explicit `@u2` and `@u3` ids are legacy.
+- When Calibre or another converter splits one official TOC chapter across consecutive spine documents, expose one logical unit for the full TOC range. Preserve each source document's physical and merged logical sentence span in `document_spans` so legacy progress can migrate into the merged unit.
 - Never resolve a legacy id to a current unit by ordinal alone. Logical parser changes can split, merge, insert, or reorder units while leaving the same numeric index attached to different text.
 - Before overwriting legacy indexed units, snapshot their document path, fragments, physical sentence interval, title, and progress total. Build aliases primarily from overlapping physical sentence intervals within the same normalized document, then use only unique stable locators as fallback.
-- Persist aliases in the source item's `epub_unit_aliases` detail, migrate `content_progress` and `content_progress_cursors` to canonical v3 ids in the same index transaction, and retain unresolved ids in the migration report. Ambiguous units must remain unmapped instead of being guessed by ordinal.
+- Persist aliases in the source item's `epub_unit_aliases` detail, migrate `content_progress` and `content_progress_cursors` to canonical v4 ids in the same index transaction, and retain unresolved ids in the migration report. Ambiguous units must remain unmapped instead of being guessed by ordinal.
 - Sentence cursor locators should carry the canonical source id plus available `document_path`, fragment fields, and `physical_sentence_index`, so later unit-model migrations can recover the same reading position.
 - Increment the unit-model version whenever a parser or candidate-selection change can alter logical boundaries. A normal reindex that preserves the model must not discard the stored legacy aliases.
 
