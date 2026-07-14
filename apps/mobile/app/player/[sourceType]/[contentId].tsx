@@ -25,23 +25,21 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
-import { apiGet, proficiencyApi, reviewApi } from "@lumoralingo/api";
+import { proficiencyApi, reviewApi } from "@lumoralingo/api";
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
 import {
   type CollocationDisplayLevel,
   type CollocationStore,
   filterCollocationsByLevel,
+  buildEffectiveHighlightSets,
   mergeLookupItemsIntoStudyHighlights,
   useCollocationLoader,
+  WordbookMatcher,
 } from "@lumoralingo/shared";
 import {
   trackEvent,
   trackScreenView,
 } from "../../../src/utils/analyticsTracker";
-import {
-  extractCustomWordbookHighlights,
-  toCustomWordbookSet,
-} from "../../../src/utils/customWordbook";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -111,13 +109,11 @@ import {
 } from "../../../src/features/player/mobileUnifiedPlayerLayout";
 import { buildNativeSentenceTokenSpans } from "../../../src/features/reading/native/renderSentenceTokens";
 import { getNativeSentenceTokenStyle } from "../../../src/features/reading/native/NativeSentence";
-
-interface UnfamiliarItemsResponse {
-  items?: Array<{
-    text?: string | null;
-    item_type?: string | null;
-  }>;
-}
+import {
+  getHighlightStateSnapshot,
+  refreshActiveWordbookSnapshot,
+  subscribeHighlightState,
+} from "../../../src/lib/activeWordbookSnapshot";
 
 const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
@@ -133,6 +129,7 @@ function InteractiveSegmentText({
   activeWordbookPhraseSet,
   globalStudyWordSet,
   globalStudyPhraseSet,
+  knownWords,
   setSelectedSegmentId,
   setGlobalStudyWordSet,
   setGlobalStudyPhraseSet,
@@ -148,6 +145,7 @@ function InteractiveSegmentText({
   activeWordbookPhraseSet: Set<string>;
   globalStudyWordSet: Set<string>;
   globalStudyPhraseSet: Set<string>;
+  knownWords: Set<string>;
   setSelectedSegmentId: (id: string) => void;
   setGlobalStudyWordSet: Dispatch<SetStateAction<Set<string>>>;
   setGlobalStudyPhraseSet: Dispatch<SetStateAction<Set<string>>>;
@@ -181,6 +179,7 @@ function InteractiveSegmentText({
     studyWordSet: globalStudyWordSet,
     studyPhraseSet: globalStudyPhraseSet,
     wordbookPhraseSet: activeWordbookPhraseSet,
+    knownWords,
     collocations: collocations as any,
     showHighlights: true,
     preserveWordBoundaries: false,
@@ -335,20 +334,24 @@ export default function UnifiedPlayerRoute() {
   const setCollocationDisplayLevel = useSettingsStore(
     (state) => state.setCollocationDisplayLevel,
   );
-  const activeWordbookWords = useSettingsStore(
-    (state) => state.activeWordbookWords,
+  const highlightSnapshot = useSyncExternalStore(
+    subscribeHighlightState,
+    getHighlightStateSnapshot,
+    getHighlightStateSnapshot,
   );
-  const activeWordbookPhrases = useSettingsStore(
-    (state) => state.activeWordbookPhrases,
+  const effectiveHighlightSets = useMemo(
+    () => buildEffectiveHighlightSets(highlightSnapshot),
+    [highlightSnapshot],
   );
-  const activeWordbookPhraseSet = useMemo(
-    () => new Set(activeWordbookPhrases),
-    [activeWordbookPhrases],
-  );
+  const activeWordbookSet = effectiveHighlightSets.wordbookWordSet;
+  const activeWordbookPhraseSet = effectiveHighlightSets.wordbookPhraseSet;
   const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
     new Set(),
   );
   const [globalStudyPhraseSet, setGlobalStudyPhraseSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
   );
 
@@ -425,10 +428,22 @@ export default function UnifiedPlayerRoute() {
     () =>
       mergeLookupItemsIntoStudyHighlights(
         lookupItems,
-        globalStudyWordSet,
-        globalStudyPhraseSet,
+        new Set([
+          ...effectiveHighlightSets.studyWordSet,
+          ...globalStudyWordSet,
+        ]),
+        new Set([
+          ...effectiveHighlightSets.studyPhraseSet,
+          ...globalStudyPhraseSet,
+        ]),
       ),
-    [lookupItems, globalStudyWordSet, globalStudyPhraseSet],
+    [
+      effectiveHighlightSets.studyPhraseSet,
+      effectiveHighlightSets.studyWordSet,
+      globalStudyPhraseSet,
+      globalStudyWordSet,
+      lookupItems,
+    ],
   );
 
   const setSubtitleOffsetSeconds = (value: number) => {
@@ -472,6 +487,7 @@ export default function UnifiedPlayerRoute() {
 
   useEffect(() => {
     setLookupItems([]);
+    setSessionKnownWords(new Set());
     setShowSessionTools(false);
     setShowStudyBasketDrawer(false);
     setFocusListeningActive(normalizedSourceType === "podcast");
@@ -504,52 +520,6 @@ export default function UnifiedPlayerRoute() {
     stickyTranscriptActiveSegmentIndexRef.current = null;
     stickyTranscriptContentKeyRef.current = null;
   }, [contentId, normalizedSourceType, setLookupItems]);
-
-  useEffect(() => {
-    if (!normalizedSourceType || !contentId) return;
-
-    let cancelled = false;
-    const params = new URLSearchParams({
-      item_type: "all",
-      sort: "recent",
-      limit: "500",
-      offset: "0",
-    });
-
-    void apiGet(`/api/vocabulary/unfamiliar-items?${params.toString()}`)
-      .then((response) => {
-        if (cancelled) return;
-        const payload = response as UnfamiliarItemsResponse;
-        const nextWords = new Set<string>();
-        const nextPhrases = new Set<string>();
-
-        (payload.items || []).forEach((item) => {
-          const normalized = (item.text || "").toLowerCase().trim();
-          if (!normalized) return;
-          if (item.item_type === "phrase" || normalized.includes(" ")) {
-            nextPhrases.add(normalized);
-            return;
-          }
-          nextWords.add(normalized);
-        });
-
-        setGlobalStudyWordSet(nextWords);
-        setGlobalStudyPhraseSet(nextPhrases);
-      })
-      .catch((fetchError) => {
-        if (cancelled) return;
-        console.warn(
-          "[UnifiedPlayer] Failed to load global subtitle highlights:",
-          fetchError,
-        );
-        setGlobalStudyWordSet(new Set());
-        setGlobalStudyPhraseSet(new Set());
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [contentId, normalizedSourceType]);
 
   useEffect(() => {
     if (normalizedSourceType !== "podcast") return;
@@ -979,25 +949,22 @@ export default function UnifiedPlayerRoute() {
     showFocusListeningPanel,
   ]);
 
-  const activeWordbookSet = useMemo(
-    () => toCustomWordbookSet(activeWordbookWords),
-    [activeWordbookWords],
+  const activeWordbookMatcher = useMemo(
+    () =>
+      new WordbookMatcher({
+        words: [...activeWordbookSet],
+        phrases: [...activeWordbookPhraseSet],
+      }),
+    [activeWordbookPhraseSet, activeWordbookSet],
   );
-
-  const activeWordbookHighlightsBySegmentId = useMemo(() => {
-    if (showFocusListeningPanel || activeWordbookSet.size === 0) {
-      return {} as Record<string, Set<string>>;
-    }
-
-    const next: Record<string, Set<string>> = {};
-    adjustedSegments.forEach((segment) => {
-      next[segment.id] = extractCustomWordbookHighlights(
-        segment.text,
-        activeWordbookSet,
-      );
-    });
-    return next;
-  }, [activeWordbookSet, adjustedSegments, showFocusListeningPanel]);
+  const getVisibleWordbookHighlights = useCallback(
+    (text: string) => {
+      const matches = activeWordbookMatcher.match(text).words;
+      sessionKnownWords.forEach((word) => matches.delete(word));
+      return matches;
+    },
+    [activeWordbookMatcher, sessionKnownWords],
+  );
 
   const trackLookupItem = useCallback(
     (lookupText: string, segment: SegmentItem) => {
@@ -1056,8 +1023,7 @@ export default function UnifiedPlayerRoute() {
           <Text className="text-text-secondary text-base leading-6">
             {renderHighlightedText(
               segment.text,
-              activeWordbookHighlightsBySegmentId[segment.id] ||
-                EMPTY_WORD_HIGHLIGHTS,
+              getVisibleWordbookHighlights(segment.text),
             )}
           </Text>
         );
@@ -1074,6 +1040,7 @@ export default function UnifiedPlayerRoute() {
           activeWordbookPhraseSet={activeWordbookPhraseSet}
           globalStudyWordSet={mergedStudyHighlights.wordSet}
           globalStudyPhraseSet={mergedStudyHighlights.phraseSet}
+          knownWords={sessionKnownWords}
           setSelectedSegmentId={setSelectedSegmentId}
           setGlobalStudyWordSet={setGlobalStudyWordSet}
           setGlobalStudyPhraseSet={setGlobalStudyPhraseSet}
@@ -1083,13 +1050,14 @@ export default function UnifiedPlayerRoute() {
       );
     },
     [
-      activeWordbookHighlightsBySegmentId,
       activeWordbookSet,
       activeWordbookPhraseSet,
       collocationStore,
       collocationDisplayLevel,
       handleWordClick,
+      getVisibleWordbookHighlights,
       mergedStudyHighlights,
+      sessionKnownWords,
       trackLookupItem,
     ],
   );
@@ -1523,6 +1491,7 @@ export default function UnifiedPlayerRoute() {
       const normalized = word.toLowerCase().trim();
       try {
         await proficiencyApi.updateWordStatus(normalized, "mastered");
+        setSessionKnownWords((prev) => new Set(prev).add(normalized));
         setGlobalStudyWordSet((prev) => {
           if (!prev.has(normalized)) return prev;
           const next = new Set(prev);
@@ -1535,6 +1504,7 @@ export default function UnifiedPlayerRoute() {
           next.delete(normalized);
           return next;
         });
+        void refreshActiveWordbookSnapshot().catch(() => undefined);
         closeInspector();
       } catch {
         Alert.alert("Error", "Failed to mark word as known");
@@ -1547,6 +1517,12 @@ export default function UnifiedPlayerRoute() {
     async (word: string) => {
       try {
         await proficiencyApi.updateWordStatus(word.toLowerCase(), "learning");
+        setSessionKnownWords((prev) => {
+          const next = new Set(prev);
+          next.delete(word.toLowerCase().trim());
+          return next;
+        });
+        void refreshActiveWordbookSnapshot().catch(() => undefined);
         closeInspector();
       } catch {
         Alert.alert("Error", "Failed to add word to review");
@@ -1658,10 +1634,7 @@ export default function UnifiedPlayerRoute() {
           },
         )}
         isBookmarked={bookmarkedSegmentIds.has(segment.id)}
-        wordbookHighlights={
-          activeWordbookHighlightsBySegmentId[segment.id] ||
-          EMPTY_WORD_HIGHLIGHTS
-        }
+        wordbookHighlights={EMPTY_WORD_HIGHLIGHTS}
         focusListeningTranscriptRevealOnDemand={
           shouldHideTranscriptUntilSelected
         }
@@ -1671,7 +1644,6 @@ export default function UnifiedPlayerRoute() {
       />
     ),
     [
-      activeWordbookHighlightsBySegmentId,
       activeSegment?.id,
       activeTranscriptSegmentIndex,
       bookmarkedSegmentIds,
