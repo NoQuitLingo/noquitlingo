@@ -64,10 +64,6 @@ import {
   DEFAULT_UNCLEAR_MARK_REWIND_SECONDS,
   resolveUnclearMarkReplaySelection,
 } from "./focusMarking";
-import {
-  extractCustomWordbookHighlights,
-  toCustomWordbookSet,
-} from "../../utils/customWordbook";
 import { applyTemporaryPageIcons } from "../../utils/pageIcon";
 import {
   HotkeyHelpModal,
@@ -228,6 +224,8 @@ export default function UnifiedPlayerView() {
   const {
     globalStudyWordSet,
     globalStudyPhraseSet,
+    globalWordbookWordSet,
+    globalWordbookPhraseSet,
     setGlobalStudyWordSet,
     setGlobalStudyPhraseSet,
   } = useStudyHighlightSets(sourceType, contentId);
@@ -588,26 +586,6 @@ export default function UnifiedPlayerView() {
       };
     });
   }, [segments, subtitleOffsetSeconds]);
-
-  const activeWordbookSet = useMemo(
-    () => toCustomWordbookSet(settings.activeWordbookWords),
-    [settings.activeWordbookWords],
-  );
-
-  const activeWordbookHighlights = useMemo(() => {
-    if (activeWordbookSet.size === 0 || segments.length === 0) {
-      return new Set<string>();
-    }
-
-    const sourceText = segments
-      .map((segment) =>
-        segment.sentences.length > 0
-          ? segment.sentences.join(" ")
-          : segment.text,
-      )
-      .join(" ");
-    return extractCustomWordbookHighlights(sourceText, activeWordbookSet);
-  }, [activeWordbookSet, segments]);
 
   // Audio Player Hook
   const { state: audioState, actions: audioActions } = useAudioPlayer({
@@ -2015,10 +1993,10 @@ export default function UnifiedPlayerView() {
     if (!bundle) return null;
     return {
       bundle,
-      highlightSet: activeWordbookHighlights,
+      highlightSet: globalWordbookWordSet,
       studyWordSet: mergedStudyHighlights.wordSet,
       studyPhraseSet: mergedStudyHighlights.phraseSet,
-      wordbookPhraseSet: new Set(settings.activeWordbookPhrases || []),
+      wordbookPhraseSet: globalWordbookPhraseSet,
       knownWords: sessionKnownWords,
       showHighlights: true,
       getCollocations: getFilteredCollocations,
@@ -2048,8 +2026,8 @@ export default function UnifiedPlayerView() {
     };
   }, [
     bundle,
-    activeWordbookHighlights,
-    settings.activeWordbookPhrases,
+    globalWordbookWordSet,
+    globalWordbookPhraseSet,
     mergedStudyHighlights,
     sessionKnownWords,
     getFilteredCollocations,

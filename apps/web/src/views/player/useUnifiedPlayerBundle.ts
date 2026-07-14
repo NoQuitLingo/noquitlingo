@@ -67,34 +67,6 @@ export function useUnifiedPlayerBundle({
           metadata: data.metadata ? { ...data.metadata } : undefined,
         };
 
-        if (sourceType === "podcast") {
-          const episodeId = Number(contentId);
-          if (Number.isFinite(episodeId) && episodeId > 0) {
-            try {
-              const latest = await getLatestPosition(episodeId, {
-                desktopLocal,
-              });
-              if (cancelled) return;
-              enrichedData = {
-                ...enrichedData,
-                metadata: {
-                  ...(enrichedData.metadata || {}),
-                  position_seconds: Number(latest.position || 0),
-                  is_finished: Boolean(
-                    enrichedData.metadata?.is_finished || latest.isFinished,
-                  ),
-                },
-              };
-            } catch (progressError) {
-              if (cancelled) return;
-              console.warn(
-                "[UnifiedPlayer] Failed to load latest podcast position:",
-                progressError,
-              );
-            }
-          }
-        }
-
         if (sourceType === "audiobook") {
           try {
             const progress = (await getAudiobookProgress(
@@ -190,6 +162,40 @@ export function useUnifiedPlayerBundle({
             },
           };
         });
+
+        if (sourceType === "podcast") {
+          const episodeId = Number(contentId);
+          if (Number.isFinite(episodeId) && episodeId > 0) {
+            void getLatestPosition(episodeId, { desktopLocal })
+              .then((latest) => {
+                if (cancelled) return;
+                setBundle((current) => {
+                  if (!current) return current;
+                  return {
+                    ...current,
+                    metadata: {
+                      ...(current.metadata || {}),
+                      position_seconds: mergePodcastResumePosition(
+                        current.metadata?.position_seconds,
+                        Number(latest.position || 0),
+                      ),
+                      is_finished: Boolean(
+                        current.metadata?.is_finished || latest.isFinished,
+                      ),
+                    },
+                  };
+                });
+              })
+              .catch((progressError) => {
+                if (!cancelled) {
+                  console.warn(
+                    "[UnifiedPlayer] Failed to load latest podcast position:",
+                    progressError,
+                  );
+                }
+              });
+          }
+        }
       } catch (e: unknown) {
         if (cancelled) return;
         if (e instanceof Error) {

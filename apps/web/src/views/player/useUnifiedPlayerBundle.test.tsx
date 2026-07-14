@@ -66,4 +66,40 @@ describe("useUnifiedPlayerBundle", () => {
     });
     expect(result.current.bundle?.metadata?.position_seconds).toBe(88);
   });
+
+  it("reveals podcast content before resume reconciliation completes", async () => {
+    let resolvePosition: ((value: { position: number; isFinished: boolean }) => void) | undefined;
+    mocks.getContentPlayerBundle.mockResolvedValueOnce({
+      id: "7",
+      source_type: "podcast",
+      audio_url: "https://example.test/audio.mp3",
+      metadata: { episode_id: 7, position_seconds: 12 },
+      blocks: [],
+    });
+    mocks.getLatestPosition.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolvePosition = resolve;
+      }),
+    );
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: "https://example.test/audio.mp3",
+      source: "remote",
+    });
+
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "podcast",
+        contentId: "7",
+        audiobookTrackIndex: 0,
+      }),
+    );
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.bundle?.metadata?.position_seconds).toBe(12);
+
+    resolvePosition?.({ position: 30, isFinished: false });
+    await waitFor(() =>
+      expect(result.current.bundle?.metadata?.position_seconds).toBe(30),
+    );
+  });
 });

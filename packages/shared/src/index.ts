@@ -18,6 +18,7 @@ export * from "./utils/podcastTranscriptStatus";
 export * from "./utils/dictionaryDisplay";
 export * from "./utils/dictionarySourceSelection";
 export * from "./utils/wordbookMatcher";
+export * from "./utils/highlightState";
 export * from "./preferences/syncedPreferences";
 export * from "./language/learningLanguage";
 export * from "./learningContext";
