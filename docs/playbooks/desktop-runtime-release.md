@@ -67,10 +67,21 @@ cross-platform desktop runtime contracts.
 
 ## Diagnostics, Logs, and Recovery
 
+- Upstream runtime acquisition follows Electron's
+  [42.0 breaking change](https://www.electronjs.org/docs/latest/breaking-changes#behavior-changed-electron-no-longer-downloads-itself-via-postinstall-script)
+  and
+  [advanced installation contract](https://www.electronjs.org/docs/latest/tutorial/installation#binary-download-step):
+  the dependency no longer downloads its binary from `postinstall`; first use
+  or the public `install-electron` bin performs the on-demand download.
+- Electron 42+ intentionally leaves the platform runtime for first use, so
+  workspace `pnpm install` must not force a desktop binary download through a
+  root or workspace lifecycle hook.
 - Desktop development and preview run `desktop:dev:preflight` before Vite. It
-  repairs a missing Electron 42+ runtime and stops early with secure Linux host
-  setup guidance when no Chromium sandbox path exists. It must never invoke
-  `sudo` or select `--no-sandbox` automatically.
+  resolves Electron's documented `install-electron` bin from the installed
+  package and repairs a missing, partial, or version-mismatched runtime. On
+  Linux it then stops early with secure host setup guidance when no Chromium
+  sandbox path exists. It must never invoke `sudo` or select `--no-sandbox`
+  automatically.
 - `apparmor-profile-unverified` means a matching exact-path development profile
   exists but the current user cannot read the kernel profile set. Normal launch
   is allowed and provides the runtime proof; use the printed privileged

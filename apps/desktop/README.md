@@ -8,11 +8,12 @@ Electron desktop shell for the existing web app.
 pnpm dev:desktop
 ```
 
-Desktop launch commands first run an idempotent preflight. It downloads and
-validates Electron's platform runtime when Electron 42+ has not populated
-`node_modules/electron/dist`/`path.txt`, then checks for a secure Chromium
-sandbox path on Linux before Vite starts. The preflight never invokes `sudo` or
-disables the sandbox automatically.
+Electron 42+ does not download its platform runtime during `pnpm install`.
+Desktop launch commands run an idempotent preflight that invokes Electron's
+documented `install-electron` bin when the pinned runtime is missing, partial,
+or version-mismatched. On Linux, the same preflight then checks for a secure
+Chromium sandbox path before Vite starts. It never invokes `sudo` or disables
+the sandbox automatically.
 
 This command starts:
 
@@ -74,6 +75,8 @@ pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
 
 ## Environment Variables
 
+- `ELECTRON_MIRROR`: override Electron's binary mirror when GitHub Releases is unavailable
+- `ELECTRON_GET_USE_PROXY`: enable Electron's documented proxy support (with the applicable proxy environment variables)
 - `LUMORALINGO_DESKTOP_WEB_URL`: override URL loaded by desktop app
 - `LUMORALINGO_DESKTOP_OPEN_DEVTOOLS=true`: open devtools automatically in development
 - `LUMORALINGO_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off` (default: dev=`external`, packaged=`sidecar`)

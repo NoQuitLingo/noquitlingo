@@ -58,10 +58,10 @@ a complete replacement sandbox for the application.
 2. Treat Vite changing `5173` to another port as a separate condition unless the
    renderer URL itself is wrong. It is not the cause of a Chromium sandbox fatal.
 3. Normal desktop development runs a preflight before Vite. The preflight
-   verifies the Electron runtime, downloads it with Electron's installer when
-   Electron 42+ has not populated `dist`/`path.txt`, and stops early with the
-   secure AppArmor setup command when the host has no sandbox path. It never
-   invokes `sudo` or disables Chromium's sandbox.
+   verifies the Electron runtime, resolves and runs the package's documented
+   `install-electron` bin when Electron 42+ has not populated `dist`/`path.txt`,
+   and stops early with the secure AppArmor setup command when the host has no
+   sandbox path. It never invokes `sudo` or disables Chromium's sandbox.
 4. Run the read-only doctor from the host shell when inspecting the host in
    detail:
 
@@ -110,13 +110,14 @@ Electron binary.
 Electron 42+ no longer declares the historical npm `postinstall` hook that
 downloaded the platform runtime. `electron-vite` 5 still expects Electron's
 `path.txt` and `dist` executable to exist before launch. Desktop launch commands
-therefore run an idempotent runtime check first and call Electron's own installer
-only when the runtime is missing, partial, or version-mismatched.
+therefore run an idempotent runtime check first and call Electron's documented
+`install-electron` bin only when the runtime is missing, partial, or
+version-mismatched.
 
 Keep this bootstrap scoped to commands that launch the desktop runtime. Do not
-add a monorepo-root `postinstall` that forces web/mobile/backend-only developers
-to download Electron. Pure renderer/main builds do not require the runtime;
-development, preview, unsafe diagnosis, and runtime E2E entry points do.
+add a root or workspace `postinstall` that forces web/mobile/backend-only
+developers to download Electron. Pure renderer/main builds do not require the
+runtime; development, preview, unsafe diagnosis, and runtime E2E entry points do.
 
 ### Evidence boundary for managed environments
 

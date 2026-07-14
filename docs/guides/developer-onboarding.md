@@ -8,6 +8,10 @@ uv sync
 ./scripts/dev.ps1
 ```
 
+Electron 42+ leaves its platform runtime for the first desktop launch. The
+desktop preflight downloads or repairs the pinned runtime through Electron's
+documented `install-electron` bin; no separate setup command is required.
+
 ## Workspace Boundaries
 
 - `app/`: FastAPI backend.

@@ -56,7 +56,7 @@ LumoraLingo is a context-first English learning platform with a local-first appr
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 22.12+
 - pnpm 9+
 - Python 3.11+
 - `uv`
@@ -81,6 +81,11 @@ uv sync
 
 uv run alembic upgrade head
 ```
+
+Electron 42+ installs its JavaScript package during `pnpm install` and downloads
+the pinned platform runtime on demand. Desktop launch commands run a preflight
+that invokes Electron's documented `install-electron` bin when the runtime is
+missing or incomplete; web, mobile, and backend-only installs do not download it.
 
 At minimum, configure the database and auth settings in `.env`:
 

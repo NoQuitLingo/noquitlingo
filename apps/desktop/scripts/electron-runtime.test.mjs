@@ -1,11 +1,18 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   ensureElectronRuntime,
   getElectronPlatformPath,
   inspectElectronRuntime,
+  runElectronInstaller,
 } from "./electron-runtime-lib.mjs";
 
 const temporaryRoot = mkdtempSync(
@@ -17,9 +24,17 @@ function createPackageRoot(name, version = "43.1.0") {
   mkdirSync(packageRoot, { recursive: true });
   writeFileSync(
     join(packageRoot, "package.json"),
-    JSON.stringify({ name: "electron", version }),
+    JSON.stringify({
+      name: "electron",
+      version,
+      bin: { "install-electron": "tools/install-electron.js" },
+    }),
   );
-  writeFileSync(join(packageRoot, "install.js"), "#!/usr/bin/env node\n");
+  mkdirSync(join(packageRoot, "tools"), { recursive: true });
+  writeFileSync(
+    join(packageRoot, "tools", "install-electron.js"),
+    "#!/usr/bin/env node\nprocess.exit(23);\n",
+  );
   return packageRoot;
 }
 
@@ -44,6 +59,25 @@ try {
     "Electron.app/Contents/MacOS/Electron",
   );
   assert.throws(() => getElectronPlatformPath("unsupported"), /not available/);
+
+  const manifestInstallerRoot = createPackageRoot("manifest-installer");
+  const manifestInstaller = runElectronInstaller({
+    packageRoot: manifestInstallerRoot,
+  });
+  assert.equal(
+    manifestInstaller.status,
+    23,
+    "runtime repair must execute the install-electron bin declared by Electron",
+  );
+
+  const desktopPackageJson = JSON.parse(
+    readFileSync(new URL("../package.json", import.meta.url), "utf8"),
+  );
+  const workspacePackageJson = JSON.parse(
+    readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+  );
+  assert.equal(workspacePackageJson.engines.node, ">=22.12.0");
+  assert.equal(desktopPackageJson.scripts.postinstall, undefined);
 
   const readyRoot = createPackageRoot("ready");
   const readyExecutable = writeRuntime(readyRoot);

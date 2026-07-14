@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, resolve } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
@@ -43,10 +43,23 @@ function readTrimmed(pathname) {
   }
 }
 
-function readPackageVersion(packageRoot) {
+function readPackageJson(packageRoot) {
   const packageJsonPath = join(packageRoot, "package.json");
   try {
     const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8"));
+    if (packageJson == null || typeof packageJson !== "object") {
+      throw new Error("package metadata must be an object");
+    }
+    return { packageJson, packageJsonPath };
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    throw new Error(`Unable to read ${packageJsonPath}: ${detail}`);
+  }
+}
+
+function readPackageVersion(packageRoot) {
+  const { packageJson, packageJsonPath } = readPackageJson(packageRoot);
+  try {
     if (
       typeof packageJson.version !== "string" ||
       !packageJson.version.trim()
@@ -58,6 +71,35 @@ function readPackageVersion(packageRoot) {
     const detail = error instanceof Error ? error.message : String(error);
     throw new Error(`Unable to read ${packageJsonPath}: ${detail}`);
   }
+}
+
+export function resolveElectronInstallerPath(
+  packageRoot = resolveElectronPackageRoot(),
+) {
+  const { packageJson, packageJsonPath } = readPackageJson(packageRoot);
+  const installerTarget = packageJson.bin?.["install-electron"];
+  if (typeof installerTarget !== "string" || !installerTarget.trim()) {
+    throw new Error(
+      `Electron package does not expose the documented install-electron bin: ${packageJsonPath}`,
+    );
+  }
+
+  const installerPath = resolve(packageRoot, installerTarget);
+  const relativeInstallerPath = relative(packageRoot, installerPath);
+  if (
+    !relativeInstallerPath ||
+    relativeInstallerPath === ".." ||
+    relativeInstallerPath.startsWith(`..${sep}`) ||
+    isAbsolute(relativeInstallerPath)
+  ) {
+    throw new Error(
+      `Electron install-electron bin points outside its package: ${installerTarget}`,
+    );
+  }
+  if (!existsSync(installerPath)) {
+    throw new Error(`Electron installer is missing: ${installerPath}`);
+  }
+  return installerPath;
 }
 
 export function inspectElectronRuntime({
@@ -132,10 +174,7 @@ export function runElectronInstaller({
   packageRoot,
   environment = process.env,
 } = {}) {
-  const installScript = join(packageRoot, "install.js");
-  if (!existsSync(installScript)) {
-    throw new Error(`Electron installer is missing: ${installScript}`);
-  }
+  const installScript = resolveElectronInstallerPath(packageRoot);
   return spawnSync(process.execPath, [installScript], {
     cwd: packageRoot,
     env: environment,
