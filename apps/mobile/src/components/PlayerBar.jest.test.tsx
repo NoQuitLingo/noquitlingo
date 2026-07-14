@@ -96,6 +96,46 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(mockAudioService.resume).not.toHaveBeenCalled();
   });
 
+  it("shows a retry action after terminal playback failure", () => {
+    act(() => {
+      const store = usePodcastStore.getState();
+      store.setBuffering(false);
+      store.setPlaybackError({
+        category: "network_timeout",
+        recoverable: true,
+        positionMillis: 37_500,
+        mediaId: "42",
+        errorCodeName: "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT",
+      });
+    });
+
+    render(<PlayerBar />);
+
+    expect(screen.getByText(/Playback interrupted/)).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Retry podcast"));
+    expect(mockAudioService.resume).toHaveBeenCalledTimes(1);
+    expect(mockAudioService.pause).not.toHaveBeenCalled();
+  });
+
+  it("does not offer retry for an unrecoverable decoder failure", () => {
+    act(() => {
+      const store = usePodcastStore.getState();
+      store.setBuffering(false);
+      store.setPlaybackError({
+        category: "decoder",
+        recoverable: false,
+        positionMillis: 37_500,
+        mediaId: "42",
+      });
+    });
+
+    render(<PlayerBar />);
+
+    expect(screen.getByText(/Playback unavailable/)).toBeTruthy();
+    expect(screen.queryByLabelText("Retry podcast")).toBeNull();
+    expect(mockAudioService.resume).not.toHaveBeenCalled();
+  });
+
   it("shows a current-list button near playback controls", () => {
     render(<PlayerBar />);
 

@@ -9,6 +9,7 @@ Uses the Shared Feed Model:
 """
 
 import logging
+from dataclasses import dataclass
 from datetime import datetime
 from typing import List, Optional, Dict, Any, Tuple
 from xml.etree import ElementTree as ET
@@ -47,7 +48,17 @@ logger = logging.getLogger(__name__)
 ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
 
 
-def _build_feed_artwork_dict(feed_id: int, image_url: str | None) -> dict[str, str | None] | None:
+@dataclass(frozen=True)
+class PodcastEpisodeMediaSource:
+    """Stable database-owned inputs used to identify an enclosure."""
+
+    audio_url: str
+    file_size: int | None
+
+
+def _build_feed_artwork_dict(
+    feed_id: int, image_url: str | None
+) -> dict[str, str | None] | None:
     if not isinstance(image_url, str) or not image_url.strip():
         return None
     return {
@@ -334,6 +345,25 @@ class PodcastService:
         stmt = select(PodcastEpisode.audio_url).where(PodcastEpisode.id == episode_id)
         result = await db.execute(stmt)
         return result.scalar_one_or_none()
+
+    async def get_episode_media_source(
+        self,
+        db: AsyncSession,
+        episode_id: int,
+    ) -> PodcastEpisodeMediaSource | None:
+        """Resolve the server-owned URL and revision inputs in one query."""
+
+        stmt = select(PodcastEpisode.audio_url, PodcastEpisode.file_size).where(
+            PodcastEpisode.id == episode_id
+        )
+        result = await db.execute(stmt)
+        row = result.one_or_none()
+        if row is None or not row.audio_url:
+            return None
+        return PodcastEpisodeMediaSource(
+            audio_url=row.audio_url,
+            file_size=row.file_size,
+        )
 
     async def get_episodes_batch(
         self, db: AsyncSession, user_id: str, episode_ids: List[int]

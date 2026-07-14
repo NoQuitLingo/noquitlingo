@@ -196,6 +196,18 @@ compose() {
     docker compose "${COMPOSE_ENV_ARGS[@]}" "$@"
 }
 
+verify_nginx_runtime() {
+    local nginx_build
+    nginx_build=$(compose exec -T nginx nginx -V 2>&1)
+    for required_module in http_slice_module http_auth_request_module; do
+        if ! grep -q -- "--with-${required_module}" <<< "$nginx_build"; then
+            echo -e "${RED}Error: production nginx is missing ${required_module}.${NC}"
+            exit 1
+        fi
+    done
+    compose exec -T nginx nginx -t
+}
+
 echo -e "${YELLOW}Using runtime env file: ${RUNTIME_ENV_FILE}${NC}"
 
 if [[ -n "${DEPLOY_APT_MIRROR:-}" ]]; then
@@ -492,6 +504,9 @@ else
     # Nginx can hold a stale upstream container IP after app recreation.
     compose restart nginx
 fi
+
+echo -e "\n${YELLOW}Validating pinned Nginx modules and configuration...${NC}"
+verify_nginx_runtime
 
 # 4. Wait for Database
 echo -e "\n${YELLOW}4. Waiting for database...${NC}"

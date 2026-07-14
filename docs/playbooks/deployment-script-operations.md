@@ -25,6 +25,7 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
 ## Docker Persistence Defaults
 
 - `deploy/docker-compose.yml` mounts named volume `app-data` to `/var/lib/lumoralingo`.
+- The same compose file mounts named volume `podcast-cache` at `/var/cache/nginx`; this is the persistent 5 GiB/7-day Nginx podcast slice cache and is not part of `app-data` or user offline downloads.
 - Default `USER_HOME` / `CONTENT_ROOT` point to this mounted volume so downloaded libraries, local libraries, caches, and staging resources survive container recreation.
 - The default production app image includes a pruned official Calibre `ebook-convert` binary bundle so local `MOBI`, `AZW`, and `AZW3` books can materialize to EPUB out of the box. The bundled Calibre runtime is `ebook-convert`-only; GUI, content-server, news recipe, and TTS assets may be removed for image size. Custom slim images must keep `ebook-convert` available on `PATH` or via `EBOOK_CONVERT_BINARY`; otherwise those local books remain unsupported and source counts only include already-readable EPUB materializations.
 - Production compose now runs `app` and `dictionary-service` as sibling services. `app` should use `DICTIONARY_QUERY_MODE=remote`, `DICTIONARY_SERVICE_BASE_URL=http://dictionary-service:8011`, and `DICTIONARY_SERVICE_MANAGED=false`.
@@ -59,6 +60,21 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
   - `/ws/`: `limit_req zone=req_ws burst=20 nodelay` + stricter `limit_conn`
 - Expected behavior under abusive burst traffic is `429` on `/api` while normal traffic and WS handshakes remain stable.
 - Deployment verification after nginx reload should include `cd deploy && ./scripts/health-check.sh` and a brief burst smoke test against `/api`.
+
+## Podcast Slice Cache Deployment Contract
+
+- Production Nginx is pinned by digest in `deploy/docker-compose.yml`. When updating it, inspect `nginx -V` and retain both `--with-http_slice_module` and `--with-http_auth_request_module`; do not replace the digest with a floating tag.
+- `deploy/scripts/deploy.sh` verifies those module flags and runs `nginx -t` after container recreation. Treat either failure as a failed deployment.
+- `deploy/nginx/conf.d/podcast-download.conf` is included by both HTTP and HTTPS server blocks. Keep the include shared so auth, cache keys, timeouts, and rollback behavior cannot drift.
+- Access logs intentionally exclude query strings and tokens. For podcast diagnosis use `auth_status`, `cache_status`, `slice`, `upstream_status`, `upstream_response_time`, `request_time`, and `body_bytes`.
+- Roll out the native/server timeout policy before relying on L2 hit rate. After enabling L2, watch 206/499/5xx, cache HIT/MISS, same-slice concurrent origin fills, first-byte p95/p99, and `/var/cache/nginx` usage.
+- To roll back L2 without changing the public URL, route the exact podcast download location directly to `app:8000`; FastAPI retains a direct Range passthrough. The `podcast-cache` volume can be discarded safely because it contains only reproducible slices.
+- Before production rollout run the static configuration tests, a pinned-image `nginx -t`, and the opt-in process test:
+
+```powershell
+uv run pytest tests/test_podcast_nginx_slice_config.py -q
+uv run pytest tests/test_podcast_nginx_slice_cache_e2e.py -m manual -v
+```
 
 ## Backup Script Safety
 

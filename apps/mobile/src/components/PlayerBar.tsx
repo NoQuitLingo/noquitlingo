@@ -74,6 +74,7 @@ export default function PlayerBar() {
   const isPlaying = usePodcastStore(selectIsPlaying);
   const playbackDuration = usePodcastStore((state) => state.duration);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
+  const playbackError = usePodcastStore((state) => state.playbackError);
 
   // Hide on player screen and auth screens
   const isHidden = shouldHideGlobalPlayerBar(pathname);
@@ -91,6 +92,9 @@ export default function PlayerBar() {
   };
 
   const togglePlay = () => {
+    if (playbackError && !playbackError.recoverable) {
+      return;
+    }
     if (shouldPauseOnToggle) {
       void audioService.pause();
     } else {
@@ -124,6 +128,7 @@ export default function PlayerBar() {
 
   const bottomOffset = isTabScreen ? 72 : 24;
   const playerStatusLabel = getPodcastPlayerStatusLabel({
+    hasPlaybackError: Boolean(playbackError),
     isEpisodeLoading: false,
     isBuffering,
     hasPlaybackTiming: playbackDuration > 1,
@@ -141,6 +146,8 @@ export default function PlayerBar() {
         durationSeconds={currentEpisode.duration_seconds}
         isPlaying={isPlaying}
         isLoading={isLoading}
+        hasPlaybackError={Boolean(playbackError)}
+        canRetryPlaybackError={playbackError?.recoverable ?? false}
         shouldPauseOnToggle={shouldPauseOnToggle}
         bottomOffset={bottomOffset}
         onPress={handlePress}

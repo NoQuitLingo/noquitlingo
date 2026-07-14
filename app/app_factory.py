@@ -213,15 +213,10 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("AUI is disabled; skipping AUI Postgres listener startup.")
 
-    from app.services.content.podcast.podcast_file_store import podcast_file_store
     from app.services.content.podcast.podcast_service import podcast_service
     from app.services.content.comic.comic_page_variant_service import (
         cleanup_comic_page_cache,
     )
-
-    # Delete orphaned .partial files from previous process runs.
-    # Completed .bin files are preserved across restarts.
-    podcast_file_store.purge_on_startup()
 
     podcast_refresher_task = asyncio.create_task(
         podcast_service.start_cache_refresher(initial_delay=3600)

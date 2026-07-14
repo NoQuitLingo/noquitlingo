@@ -40,7 +40,8 @@ export function isActionableMedia3LedgerEvent(
   return (
     event.type === "media_item_transition" ||
     event.type === "item_completed" ||
-    event.type === "progress_checkpoint"
+    event.type === "progress_checkpoint" ||
+    event.type === "playback_failed"
   );
 }
 

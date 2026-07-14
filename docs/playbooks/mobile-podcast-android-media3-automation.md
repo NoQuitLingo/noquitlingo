@@ -122,6 +122,28 @@ Evidence to capture:
 - Media session queue size is greater than 1 for auto-next verification.
 - `LumoraMedia3AudioPlaybackService` is active, foreground, and notification category is `transport`.
 
+## Proxy Timeout And Recovery Evidence
+
+- Remote Media3 playback must construct `DefaultHttpDataSource.Factory` with 15-second connect and 45-second read-idle timeouts, then wrap it in the existing `CacheDataSource`/`SimpleCache` path.
+- The per-device cache key is `podcast_episode:{episodeId}`. Rotating `media_token` query values must not create a new L1 namespace.
+- One retriable native failure may emit `player_recovery_scheduled`, `player_recovery_started`, and `player_recovery_completed`. A second failure, a non-retriable failure, or a rebuild exception emits exactly one terminal `playback_failed`.
+- Terminal payload evidence includes `category`, `recoverable`, `positionMs`, `mediaId`, `errorCodeName`, and `sourceGeneration`. Network timeout/unavailable/HTTP failures are retryable; decoder and permanent source failures are not.
+- Notification/lock-screen Play after a terminal failure must rebuild from the native terminal snapshot even if React Native JS is suspended. In-app Retry additionally refreshes the proxy token and preserves the terminal notice until a playing status confirms success.
+- A terminal proxy retry must not emit the old “retrying direct audio” path. Search logs for both recovery events and any accidental direct fallback:
+
+```powershell
+adb logcat -d -v time --pid=<APP_PID> | findstr /I "player_recovery playback_failed player_manual_retry Initial proxy playback direct audio cache_enabled"
+```
+
+- Changes to the timeout factory, terminal snapshot, or lock-screen rebuild are native changes and require a new preview APK; EAS Update alone is insufficient.
+
+Native unit gate after an Android prebuild:
+
+```powershell
+cd apps/mobile/android
+.\gradlew.bat :lumora-media3-audio:testDebugUnitTest --no-daemon
+```
+
 ## Current-List And Lookahead
 
 The normal Media3 path requests current-list with current plus up to 10 lookahead items. The actual native queue can be shorter if the selected episode is near the tail of the returned current-list window.

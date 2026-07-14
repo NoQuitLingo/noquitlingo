@@ -1,5 +1,6 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { Platform } from "react-native";
+import type { PodcastPlaybackErrorCategory } from "@lumoralingo/store";
 
 const NATIVE_MODULE_NAME = "LumoraMedia3Audio";
 const PCM_CHUNK_EVENT = "onPcmChunk";
@@ -22,9 +23,14 @@ export type Media3PcmChunk = {
 
 export type Media3AudioEvent = {
   [key: string]: unknown;
+  category?: PodcastPlaybackErrorCategory;
+  errorCode?: number;
+  errorCodeName?: string;
+  mediaId?: string;
   message?: string;
   playbackState?: number;
   positionMs?: number;
+  recoverable?: boolean;
   reason?: number | string;
   sourceGeneration?: number;
   tapGeneration?: number;
@@ -79,13 +85,16 @@ export type Media3AppendQueueResult = {
 export type Media3PlaybackLedgerEvent = {
   atElapsedRealtimeMs?: number;
   atWallClockMs?: number;
+  category?: PodcastPlaybackErrorCategory;
   currentIndex?: number;
   currentMediaId?: string;
   durationMs?: number;
   errorClass?: string;
   errorCode?: string | number;
+  errorCodeName?: string;
   errorMessage?: string;
   isPlaying?: boolean;
+  mediaId?: string;
   mediaItemCount?: number;
   nativeRunId?: string;
   nativeSeq: number;
@@ -94,6 +103,7 @@ export type Media3PlaybackLedgerEvent = {
   positionMs?: number;
   previousMediaId?: string;
   reason?: number | string;
+  recoverable?: boolean;
   sourceGeneration?: number;
   syncScopeId?: string;
   type: string;

@@ -968,6 +968,195 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("surfaces a terminal Media3 network failure at the last reported position", async () => {
+    vi.useFakeTimers();
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => ({ sourceGeneration: 1 })),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Interrupted Media3 episode",
+        audio_url: "https://cdn.example.com/interrupted.mp3",
+        duration_seconds: 120,
+      } as any);
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      const listeners = vi.mocked(startMedia3Audio).mock.calls[0]?.[1];
+      listeners?.onEvent?.({
+        type: "playback_failed",
+        timestampMs: 1_000,
+        category: "network_timeout",
+        recoverable: true,
+        positionMs: 37_500,
+        mediaId: "42",
+        errorCodeName: "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT",
+        sourceGeneration: 1,
+      });
+
+      const store = usePodcastStore.getState();
+      expect(store.playbackError).toEqual({
+        category: "network_timeout",
+        recoverable: true,
+        positionMillis: 37_500,
+        mediaId: "42",
+        errorCodeName: "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT",
+      });
+      expect(store.position).toBe(37_500);
+      expect(store.duration).toBe(120_000);
+      expect(store.isPlaying).toBe(false);
+      expect(store.isBuffering).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refreshes the proxy URL and rebuilds Media3 from the failure position on retry", async () => {
+    vi.useFakeTimers();
+    try {
+      const failedSession = {
+        getStats: vi.fn(() => ({ sourceGeneration: 1 })),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      const restartedSession = {
+        getStats: vi.fn(() => ({ sourceGeneration: 2 })),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio)
+        .mockResolvedValueOnce(failedSession as any)
+        .mockResolvedValueOnce(restartedSession as any);
+      useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const episode = {
+        id: 42,
+        title: "Retry Media3 episode",
+        audio_url: "https://cdn.example.com/retry.mp3",
+        duration_seconds: 120,
+      } as any;
+      const playPromise = audioService.playEpisode(episode);
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      const firstListeners = vi.mocked(startMedia3Audio).mock.calls[0]?.[1];
+      firstListeners?.onEvent?.({
+        type: "playback_failed",
+        timestampMs: 1_000,
+        category: "network_timeout",
+        recoverable: true,
+        positionMs: 37_500,
+        mediaId: "42",
+        errorCodeName: "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT",
+        sourceGeneration: 1,
+      });
+
+      const retryPromise = audioService.resume();
+      await vi.runOnlyPendingTimersAsync();
+      await retryPromise;
+
+      expect(failedSession.resume).not.toHaveBeenCalled();
+      expect(failedSession.remove).toHaveBeenCalledOnce();
+      expect(podcastApi.getPlaybackTokens).toHaveBeenCalledTimes(2);
+      expect(podcastApi.getPlaybackTokens).toHaveBeenNthCalledWith(2, [42]);
+      expect(startMedia3Audio).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({
+          episodeId: "42",
+          startPositionSeconds: 37.5,
+          uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
+        }),
+        expect.any(Object),
+      );
+      expect((audioService as any).media3PlaybackSession).toBe(restartedSession);
+      expect(usePodcastStore.getState().playbackError).toEqual(
+        expect.objectContaining({
+          category: "network_timeout",
+          positionMillis: 37_500,
+          recoverable: true,
+        }),
+      );
+
+      const restartedListeners = vi.mocked(startMedia3Audio).mock.calls[1]?.[1];
+      restartedListeners?.onStatus?.(
+        createMedia3Status({
+          currentTime: 37.6,
+          duration: 120,
+          mediaId: "42",
+          positionMillis: 37_600,
+          sourceGeneration: 2,
+        }) as any,
+      );
+      await flushMicrotasksUntil(
+        () => usePodcastStore.getState().playbackError === null,
+      );
+      expect(usePodcastStore.getState().playbackError).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not retry an unrecoverable Media3 decoder failure", async () => {
+    const failedSession = {
+      getStats: vi.fn(() => ({ sourceGeneration: 1 })),
+      pause: vi.fn(),
+      remove: vi.fn(),
+      resume: vi.fn(),
+      seek: vi.fn(),
+      setPcmEnabled: vi.fn(),
+      setPlaybackRate: vi.fn(),
+    };
+    usePodcastStore.getState().setEpisode({
+      id: 42,
+      title: "Undecodable episode",
+      audio_url: "https://cdn.example.com/bad.mp3",
+      duration_seconds: 120,
+    } as any);
+    usePodcastStore.getState().setPlaybackError({
+      category: "decoder",
+      recoverable: false,
+      positionMillis: 37_500,
+      mediaId: "42",
+    });
+    (audioService as any).media3PlaybackSession = failedSession;
+    (audioService as any).media3PlaybackPositionSeconds = 37.5;
+
+    await audioService.resume();
+
+    expect(failedSession.resume).not.toHaveBeenCalled();
+    expect(failedSession.remove).not.toHaveBeenCalled();
+    expect(startMedia3Audio).not.toHaveBeenCalled();
+    expect(usePodcastStore.getState().playbackError).toEqual(
+      expect.objectContaining({ category: "decoder", recoverable: false }),
+    );
+  });
+
   it("accepts Media3 startup status emitted before native start resolves", async () => {
     vi.useFakeTimers();
     try {
@@ -4643,6 +4832,106 @@ describe("AudioService playback state", () => {
       "normal",
       expect.objectContaining({ playlistId: "pl_catch_up_transition" }),
     );
+    expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(2);
+  });
+
+  it("replays a terminal Media3 failure from the native ledger", async () => {
+    const episode = {
+      id: 42,
+      title: "Background failure episode",
+      audio_url: "https://example.com/background-failure.mp3",
+      duration_seconds: 120,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const ackPlaybackLedgerEvents = vi.fn().mockResolvedValue(undefined);
+    (audioService as any).media3PlaybackSession = {
+      ackPlaybackLedgerEvents,
+      getPlaybackLedgerEventsSince: vi.fn().mockResolvedValue([
+        {
+          nativeSeq: 1,
+          nativeRunId: "run-background-failure",
+          sourceGeneration: 7,
+          syncScopeId: "test-native-scope",
+          type: "playback_failed",
+          category: "network_timeout",
+          recoverable: true,
+          currentMediaId: "42",
+          positionMs: 37_500,
+          durationMs: 120_000,
+          errorCodeName: "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT",
+        },
+      ]),
+      remove: vi.fn(),
+    };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSourceGeneration = 7;
+    (audioService as any).media3PlaybackDurationSeconds = 120;
+    usePodcastStore.getState().setEpisode(episode);
+
+    await (audioService as any).reconcileMedia3PlaybackLedgerOnce(1);
+
+    expect(usePodcastStore.getState().playbackError).toEqual({
+      category: "network_timeout",
+      recoverable: true,
+      positionMillis: 37_500,
+      mediaId: "42",
+      errorCodeName: "ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT",
+    });
+    expect(usePodcastStore.getState().position).toBe(37_500);
+    expect(usePodcastStore.getState().isBuffering).toBe(false);
+    expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(1);
+  });
+
+  it("does not replay a Media3 failure superseded by durable playing state", async () => {
+    const episode = {
+      id: 42,
+      title: "Recovered background episode",
+      audio_url: "https://example.com/recovered-background.mp3",
+      duration_seconds: 120,
+      position_seconds: 0,
+      is_finished: false,
+    } as any;
+    const ackPlaybackLedgerEvents = vi.fn().mockResolvedValue(undefined);
+    (audioService as any).media3PlaybackSession = {
+      ackPlaybackLedgerEvents,
+      getPlaybackLedgerEventsSince: vi.fn().mockResolvedValue([
+        {
+          nativeSeq: 1,
+          nativeRunId: "run-background-failure",
+          sourceGeneration: 7,
+          syncScopeId: "test-native-scope",
+          type: "playback_failed",
+          category: "network_timeout",
+          recoverable: true,
+          currentMediaId: "42",
+          positionMs: 37_500,
+        },
+        {
+          nativeSeq: 2,
+          nativeRunId: "run-lock-screen-retry",
+          sourceGeneration: 7,
+          syncScopeId: "test-native-scope",
+          type: "is_playing_changed",
+          currentMediaId: "42",
+          positionMs: 37_600,
+          isPlaying: true,
+        },
+      ]),
+      remove: vi.fn(),
+    };
+    (audioService as any).media3PlaybackGeneration = 1;
+    (audioService as any).media3PlaybackSourceGeneration = 7;
+    usePodcastStore.getState().setEpisode(episode);
+    usePodcastStore.getState().setPlaybackError({
+      category: "network_timeout",
+      recoverable: true,
+      positionMillis: 37_500,
+    });
+
+    await (audioService as any).reconcileMedia3PlaybackLedgerOnce(1);
+
+    expect(usePodcastStore.getState().playbackError).toBeNull();
     expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(2);
   });
 

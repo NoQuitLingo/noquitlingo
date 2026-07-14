@@ -115,6 +115,27 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Normal-mode playback should integrate `navigator.mediaSession` handlers and interruption recovery flags (`intendedPlaying`, `resumePending`), with auto-resume only on foreground return (`visibilitychange`/`pageshow`) and never for explicit pause or near-end completion.
 - Backend proxy playback is client opt-in (`podcastProxyPlaybackEnabled`, default off) and reuses `/api/podcast/episode/{id}/download`; local/offline playback remains first priority. Web and native playback URLs must use the scoped `/api/podcast/episode/{id}/playback-token` `media_token`, not the normal short-lived access token, because browser and native media elements may issue delayed Range requests after background/network interruptions.
 
+## Proxy Playback Reliability (Android and Production)
+
+- The public media contract remains `GET|HEAD /api/podcast/episode/{episode_id}/download`. Production Nginx owns the shared L2 cache; direct calls to FastAPI are a development/rollback passthrough, do not maintain a second disk cache, and return `Cache-Control: private, no-store` so downstream caches cannot bypass authentication.
+- Nginx authenticates every public request through `/_internal/podcast/episode/{episode_id}/authorize`, including cache hits. Auth headers, cookies, and public query parameters must be cleared before the internal media data-plane request.
+- The data plane accepts only loopback/RFC1918/link-local callers, resolves the upstream URL from the database, accepts one fixed range of at most 1 MiB, forces `Accept-Encoding: identity`, and validates `206`, `Content-Range`, `Content-Length`, and identity encoding before returning cacheable raw bytes.
+- L2 cache identity is `episode_id + media_revision + slice_range`. `media_revision` derives from the normalized enclosure URL plus persisted enclosure length and excludes rotating signed-query credentials.
+- Only complete slices commit. A short response is valid only when its end is exactly the enclosure EOF; disconnects, invalid ranges, timeouts, and incomplete bodies must not replace an existing slice or create a hit.
+- Timeout ordering is an invariant: FastAPI has a 30-second aggregate first-byte deadline with at most one short pre-header retry, Nginx has a 35-second read/lock budget, and Android Media3 has a 45-second read-idle timeout. Keep the inner layer strictly shorter than the outer layer.
+- Android Media3 keeps a 512 MiB per-device L1 `SimpleCache` with stable key `podcast_episode:{episodeId}`. Rewind checks L1 first, then authenticated L2; a hit in either layer avoids a third-party origin request.
+- Native automatic recovery gets one full rebuild. After exhaustion it emits `playback_failed` with category, recoverability, media id, and saved position. A recoverable manual retry refreshes the proxy token, rebuilds from that position, never switches to the direct URL midstream, and clears the UI error only after playback is confirmed.
+- Decoder/non-recoverable source errors remain explicit and do not expose a Retry action. User pause, buffering/recovery, and terminal failure are separate states.
+- The retired FastAPI `.bin` read-ahead/warming cache (`PodcastFileStore`) must not be reintroduced; explicit offline downloads remain an independent user-owned subsystem.
+
+Focused verification:
+
+```powershell
+uv run pytest tests/test_podcast_download_routes_unit.py tests/test_podcast_nginx_slice_config.py -q
+uv run pytest tests/test_podcast_nginx_slice_cache_e2e.py -m manual -v
+pnpm --filter @lumoralingo/mobile typecheck
+```
+
 ## Podcast Live CC
 
 - Product naming stays aligned with web: use `Live CC` / `Live Captions`, `Transcript`, `Intensive Listening`, and `Focus Listening`; do not introduce separate mobile-only names such as `Study`, `Listen`, or `Prepared Transcript` in user-facing UI.

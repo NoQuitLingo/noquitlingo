@@ -160,7 +160,6 @@ def test_background_work_cap_settings_defaults(monkeypatch):
         "TRANSCRIPTION_MAX_QUEUED_JOBS",
         "CONTENT_OCR_MAX_CONCURRENT_JOBS",
         "CONTENT_OCR_MAX_QUEUED_JOBS",
-        "PODCAST_PROXY_CACHE_MAX_CONCURRENT_DOWNLOADS",
     ):
         monkeypatch.delenv(name, raising=False)
     settings = Settings(_env_file=None)
@@ -169,7 +168,6 @@ def test_background_work_cap_settings_defaults(monkeypatch):
     assert settings.TRANSCRIPTION_MAX_QUEUED_JOBS == 2
     assert settings.CONTENT_OCR_MAX_CONCURRENT_JOBS == 1
     assert settings.CONTENT_OCR_MAX_QUEUED_JOBS == 2
-    assert settings.PODCAST_PROXY_CACHE_MAX_CONCURRENT_DOWNLOADS == 2
 
 
 def _run_main_module(monkeypatch, use_https: str, has_certs: bool):

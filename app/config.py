@@ -120,18 +120,6 @@ class Settings(BaseSettings):
     TRANSCRIPTION_MAX_QUEUED_JOBS: int = 2
     TRANSCRIPTION_JOB_STALE_AFTER_SECONDS: int = 6 * 60 * 60
 
-    # Podcast proxy read-ahead disk cache. Sits in front of /episode/{id}/download
-    # so a single long-lived upstream stream feeds many client range requests
-    # from a local file, eliminating per-range SOCKS5/CloudFront handshake cost.
-    # Cap is for the total of in-flight cache files; when exceeded, new requests
-    # fall through to the legacy pass-through. Files are deleted once the
-    # prefetcher completes and the last reader disconnects.
-    PODCAST_PROXY_CACHE_MAX_BYTES: int = 5 * 1024 * 1024 * 1024
-    PODCAST_PROXY_CACHE_MAX_CONCURRENT_DOWNLOADS: int = 2
-    # If a client range starts more than this many bytes past the contiguous
-    # downloaded prefix, the request is served pass-through instead of waiting
-    # for the prefetcher to catch up — treats it as a real seek.
-    PODCAST_PROXY_CACHE_SEEK_PASSTHROUGH_BYTES: int = 2 * 1024 * 1024
     # Native media players may issue fresh Range requests long after playback
     # starts; do not bind proxy playback URLs to the 15-minute access token.
     PODCAST_PLAYBACK_TOKEN_EXPIRE_MINUTES: int = 12 * 60

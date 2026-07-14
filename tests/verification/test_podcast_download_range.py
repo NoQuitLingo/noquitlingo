@@ -7,7 +7,6 @@ path runs, and the upstream HEAD probe goes through GET-with-Range
 (`bytes=0-0`).
 """
 
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -17,20 +16,15 @@ import pytest
 async def test_download_endpoint_range_header():
     """The download endpoint forwards client Range to upstream on a cache miss."""
 
-    fake_store = SimpleNamespace(
-        is_complete=lambda _episode_id: False,
-        need_download=AsyncMock(),
-    )
-
-    with patch(
-        "app.services.content.podcast.podcast_service.podcast_service.get_episode_audio_url",
-        AsyncMock(return_value="http://example.com/audio.mp3"),
-    ), patch(
-        "app.api.routers.content_interfaces.podcast_download_routes.podcast_file_store",
-        fake_store,
-    ), patch(
-        "app.services.content.podcast.podcast_upstream.httpx.AsyncClient"
-    ) as MockClient:
+    with (
+        patch(
+            "app.services.content.podcast.podcast_service.podcast_service.get_episode_audio_url",
+            AsyncMock(return_value="http://example.com/audio.mp3"),
+        ),
+        patch(
+            "app.services.content.podcast.podcast_upstream.httpx.AsyncClient"
+        ) as MockClient,
+    ):
         mock_client_instance = MockClient.return_value
 
         mock_response = MagicMock()
@@ -44,7 +38,7 @@ async def test_download_endpoint_range_header():
         async def async_gen(chunk_size=None):
             yield b"fake_audio_data"
 
-        mock_response.aiter_bytes = async_gen
+        mock_response.aiter_raw = async_gen
         mock_response.aclose = AsyncMock()
 
         mock_request_obj = MagicMock()
@@ -78,8 +72,6 @@ async def test_download_endpoint_range_header():
         assert response.status_code == 206
         assert response.headers["Content-Range"] == "bytes 0-99/1000"
         assert response.headers["Accept-Ranges"] == "bytes"
-        fake_store.need_download.assert_not_awaited()
-
         body = [chunk async for chunk in response.body_iterator]
         assert b"fake_audio_data" in body
 
@@ -89,12 +81,15 @@ async def test_download_head_endpoint_headers():
     """HEAD probes upstream via GET with `Range: bytes=0-0` (SOCKS5+CloudFront
     refuse no-Range requests in production) and forwards the User-Agent."""
 
-    with patch(
-        "app.services.content.podcast.podcast_service.podcast_service.get_episode_audio_url",
-        AsyncMock(return_value="http://example.com/audio.mp3"),
-    ), patch(
-        "app.services.content.podcast.podcast_upstream.httpx.AsyncClient"
-    ) as MockClient:
+    with (
+        patch(
+            "app.services.content.podcast.podcast_service.podcast_service.get_episode_audio_url",
+            AsyncMock(return_value="http://example.com/audio.mp3"),
+        ),
+        patch(
+            "app.services.content.podcast.podcast_upstream.httpx.AsyncClient"
+        ) as MockClient,
+    ):
         mock_client_instance = MockClient.return_value
 
         mock_response = MagicMock()

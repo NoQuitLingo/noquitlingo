@@ -19,7 +19,6 @@ class ContentResourcePaths:
     cover_cache: Path
     comic_page_cache: Path
     manifest_cache: Path
-    podcast_proxy_cache: Path
     transcription_staging: Path
 
     @classmethod
@@ -37,7 +36,6 @@ class ContentResourcePaths:
             cover_cache=root_path / "cache" / "covers",
             comic_page_cache=root_path / "cache" / "comic-pages",
             manifest_cache=root_path / "cache" / "manifests",
-            podcast_proxy_cache=root_path / "cache" / "podcast-proxy",
             transcription_staging=root_path / "staging" / "transcription",
         )
         for path in paths.all_dirs():
@@ -57,7 +55,6 @@ class ContentResourcePaths:
             self.cover_cache,
             self.comic_page_cache,
             self.manifest_cache,
-            self.podcast_proxy_cache,
             self.transcription_staging,
         )
 

@@ -24,6 +24,7 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
@@ -36,6 +37,7 @@ import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.SessionResult
 import expo.modules.core.arguments.ReadableArguments
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -304,11 +306,33 @@ internal class Media3PlaybackRecoveryPolicy(
   private val maxAttempts: Int = 1
 ) {
   private var claimedAttempts = 0
+  private var terminalOutcomeClaimed = false
 
   fun claimRecovery(errorCode: Int): Boolean {
     if (!isRetriable(errorCode) || claimedAttempts >= maxAttempts) return false
     claimedAttempts += 1
     return true
+  }
+
+  fun onPlayerError(errorCode: Int): Media3PlaybackRecoveryOutcome =
+    if (claimRecovery(errorCode)) {
+      Media3PlaybackRecoveryOutcome.SCHEDULE_RECOVERY
+    } else {
+      claimTerminalOutcome()
+    }
+
+  fun onRecoveryRebuildFinished(
+    succeeded: Boolean
+  ): Media3PlaybackRecoveryOutcome = if (succeeded) {
+    Media3PlaybackRecoveryOutcome.RECOVERY_COMPLETED
+  } else {
+    claimTerminalOutcome()
+  }
+
+  private fun claimTerminalOutcome(): Media3PlaybackRecoveryOutcome {
+    if (terminalOutcomeClaimed) return Media3PlaybackRecoveryOutcome.IGNORE
+    terminalOutcomeClaimed = true
+    return Media3PlaybackRecoveryOutcome.EMIT_TERMINAL
   }
 
   companion object {
@@ -324,6 +348,73 @@ internal class Media3PlaybackRecoveryPolicy(
   }
 }
 
+internal enum class Media3PlaybackRecoveryOutcome {
+  SCHEDULE_RECOVERY,
+  RECOVERY_COMPLETED,
+  EMIT_TERMINAL,
+  IGNORE
+}
+
+internal object Media3TerminalResumePolicy {
+  fun shouldRebuild(
+    hasActiveRequest: Boolean,
+    hasTerminalSnapshot: Boolean,
+    isRecoverable: Boolean,
+    hasMediaSession: Boolean
+  ): Boolean =
+    hasActiveRequest && hasTerminalSnapshot && isRecoverable && hasMediaSession
+}
+
+internal object Media3RecoverySessionPolicy {
+  fun shouldReuseExistingSession(
+    isRecovery: Boolean,
+    hasMediaSession: Boolean,
+    hasActivePlayer: Boolean
+  ): Boolean = isRecovery && hasMediaSession && hasActivePlayer
+}
+
+internal object Media3PodcastCacheKey {
+  fun resolve(episodeId: String?, fallbackUriKey: String): String =
+    episodeId?.takeIf { it.isNotBlank() }?.let { "podcast_episode:$it" }
+      ?: fallbackUriKey
+}
+
+internal object Media3NetworkPolicy {
+  const val CONNECT_TIMEOUT_MS = 15_000
+  const val READ_TIMEOUT_MS = 45_000
+}
+
+internal data class Media3PlaybackFailureClassification(
+  val category: String,
+  val recoverable: Boolean
+)
+
+internal object Media3PlaybackErrorClassifier {
+  fun classify(errorCode: Int): Media3PlaybackFailureClassification = when (errorCode) {
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
+      Media3PlaybackFailureClassification("network_timeout", true)
+    PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ->
+      Media3PlaybackFailureClassification("network_unavailable", true)
+    PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ->
+      Media3PlaybackFailureClassification("http_status", true)
+    PlaybackException.ERROR_CODE_DECODING_FAILED,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES,
+    PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED,
+    PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED,
+    PlaybackException.ERROR_CODE_PARSING_MANIFEST_MALFORMED ->
+      Media3PlaybackFailureClassification("decoder", false)
+    PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+    PlaybackException.ERROR_CODE_IO_READ_POSITION_OUT_OF_RANGE,
+    PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND,
+    PlaybackException.ERROR_CODE_IO_NO_PERMISSION ->
+      Media3PlaybackFailureClassification(
+        "source",
+        Media3PlaybackRecoveryPolicy.isRetriable(errorCode)
+      )
+    else -> Media3PlaybackFailureClassification("unknown", false)
+  }
+}
+
 private data class Media3AudioRecoverySnapshot(
   val mediaItems: List<MediaItem>,
   val mediaItemIndex: Int,
@@ -331,6 +422,11 @@ private data class Media3AudioRecoverySnapshot(
   val playbackRate: Float,
   val playWhenReady: Boolean,
   val queuedStartPositions: Map<String, Long>
+)
+
+private data class Media3TerminalPlaybackState(
+  val snapshot: Media3AudioRecoverySnapshot?,
+  val recoverable: Boolean
 )
 
 internal data class Media3AudioQueueParseResult(
@@ -956,6 +1052,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   private var sourceGeneration = 0
   private var activeRequest: Media3AudioPlaybackRequest? = null
   private var recoveryPolicy: Media3PlaybackRecoveryPolicy? = null
+  private var terminalPlaybackState: Media3TerminalPlaybackState? = null
   private var lastProgressLedgerAtElapsedMs = 0L
   private var lastKnownMediaId: String? = null
   private var tap: Media3PcmTap? = null
@@ -993,9 +1090,27 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     recoverySnapshot: Media3AudioRecoverySnapshot? = null
   ) {
     val isRecovery = recoverySnapshot != null
-    releasePlayback(emitStopped = false, clearRecoveryState = !isRecovery)
+    val reuseExistingSession = Media3RecoverySessionPolicy.shouldReuseExistingSession(
+      isRecovery = isRecovery,
+      hasMediaSession = mediaSession != null,
+      hasActivePlayer = player != null
+    )
+    val previousPlayer = player.takeIf { reuseExistingSession }
+    val previousListener = listener.takeIf { reuseExistingSession }
+    val previousSession = mediaSession.takeIf { reuseExistingSession }
+    val previousTap = tap.takeIf { reuseExistingSession }
+    val previousQueuedStartPositions = if (reuseExistingSession) {
+      queuedStartPositionMsByMediaId.toMap()
+    } else {
+      emptyMap<String, Long>()
+    }
+    val previousLastKnownMediaId = lastKnownMediaId.takeIf { reuseExistingSession }
+    if (!reuseExistingSession) {
+      releasePlayback(emitStopped = false, clearRecoveryState = !isRecovery)
+    }
     if (!isRecovery) {
       recoveryPolicy = Media3PlaybackRecoveryPolicy()
+      terminalPlaybackState = null
     }
     activeRequest = request
 
@@ -1013,7 +1128,6 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       emitChunk = { payload -> activeCallbacks?.emitChunk?.invoke(payload) },
       emitProbeEvent = { type, payload -> activeCallbacks?.emitProbeEvent?.invoke(type, payload) }
     )
-    tap = activeTap
 
     val renderersFactory = TappedRenderersFactory(serviceContext, activeTap)
     val audioAttributes = AudioAttributes.Builder()
@@ -1046,17 +1160,14 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         )
       )
     }
-    queuedStartPositionMsByMediaId.clear()
-    if (recoverySnapshot != null) {
-      queuedStartPositionMsByMediaId.putAll(recoverySnapshot.queuedStartPositions)
-    } else {
-      registerQueuedStartPositions(queueItems)
-    }
+    val candidateQueuedStartPositions = recoverySnapshot?.queuedStartPositions
+      ?: queuedStartPositionsFor(queueItems)
     val mediaItems = recoverySnapshot?.mediaItems ?: queueItems.map { buildMediaItem(it) }
     val mediaItemIndex = recoverySnapshot?.mediaItemIndex ?: 0
     val startPositionMs = recoverySnapshot?.positionMs ?: request.startPositionMs
     activePlayer.setMediaItems(mediaItems, mediaItemIndex, startPositionMs)
-    lastKnownMediaId = activePlayer.currentMediaItem?.mediaId ?: queueItems.firstOrNull()?.episodeId
+    val candidateLastKnownMediaId =
+      activePlayer.currentMediaItem?.mediaId ?: queueItems.firstOrNull()?.episodeId
     recordPlaybackLedgerEvent(
       "queue_seeded",
       activePlayer,
@@ -1081,52 +1192,62 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       )
     )
 
-    val activeSession = MediaSession.Builder(this, activePlayer)
-      .setId("lumora-media3-audio")
-      .setCallback(object : MediaSession.Callback {
-        override fun onConnect(
-          session: MediaSession,
-          controller: MediaSession.ControllerInfo
-        ): MediaSession.ConnectionResult {
-          recordPlaybackLedgerEvent(
-            "session_controller_connected",
-            activePlayer,
-            mapOf(
-              "packageName" to controller.packageName,
-              "uid" to controller.uid
-            ),
-            request.sourceGeneration
-          )
-          return super.onConnect(session, controller)
+    var activeSession = previousSession
+    var createdSession = false
+    try {
+      if (activeSession == null) {
+        val newSession = buildPlaybackSession(activePlayer)
+        activeSession = newSession
+        createdSession = true
+        addSession(newSession)
+      } else {
+        activeSession.setPlayer(activePlayer)
+      }
+    } catch (error: Throwable) {
+      if (createdSession) {
+        activeSession?.let { failedSession ->
+          if (isSessionAdded(failedSession)) removeSession(failedSession)
+          failedSession.release()
         }
+      }
+      releasePlayerResources(activePlayer, activeListener, activeTap)
+      throw error
+    }
 
-        override fun onPlayerCommandRequest(
-          session: MediaSession,
-          controller: MediaSession.ControllerInfo,
-          playerCommand: Int
-        ): Int {
-          recordPlaybackLedgerEvent(
-            "session_player_command",
-            activePlayer,
-            mapOf(
-              "packageName" to controller.packageName,
-              "playerCommand" to playerCommand,
-              "uid" to controller.uid
-            ),
-            request.sourceGeneration
-          )
-          return super.onPlayerCommandRequest(session, controller, playerCommand)
-        }
-      })
-      .build()
-    addSession(activeSession)
-
+    val committedSession = checkNotNull(activeSession)
     player = activePlayer
     listener = activeListener
-    mediaSession = activeSession
+    mediaSession = committedSession
+    tap = activeTap
+    queuedStartPositionMsByMediaId.clear()
+    queuedStartPositionMsByMediaId.putAll(candidateQueuedStartPositions)
+    lastKnownMediaId = candidateLastKnownMediaId
 
-    activePlayer.prepare()
-    activePlayer.playWhenReady = recoverySnapshot?.playWhenReady ?: request.isPlaying
+    try {
+      activePlayer.prepare()
+      activePlayer.playWhenReady = recoverySnapshot?.playWhenReady ?: request.isPlaying
+    } catch (error: Throwable) {
+      if (reuseExistingSession && previousPlayer != null && previousSession != null) {
+        runCatching { previousSession.setPlayer(previousPlayer) }
+      }
+      player = previousPlayer
+      listener = previousListener
+      mediaSession = previousSession
+      tap = previousTap
+      queuedStartPositionMsByMediaId.clear()
+      queuedStartPositionMsByMediaId.putAll(previousQueuedStartPositions)
+      lastKnownMediaId = previousLastKnownMediaId
+      if (createdSession) {
+        if (isSessionAdded(committedSession)) removeSession(committedSession)
+        committedSession.release()
+      }
+      releasePlayerResources(activePlayer, activeListener, activeTap)
+      throw error
+    }
+
+    if (reuseExistingSession && previousPlayer != null) {
+      releasePlayerResources(previousPlayer, previousListener, previousTap)
+    }
     startStatusUpdates()
     callbacks?.emitProbeEvent?.invoke(
       "started",
@@ -1140,6 +1261,67 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     )
   }
 
+  private fun buildPlaybackSession(activePlayer: ExoPlayer): MediaSession =
+    MediaSession.Builder(this, activePlayer)
+      .setId("lumora-media3-audio")
+      .setCallback(object : MediaSession.Callback {
+        override fun onConnect(
+          session: MediaSession,
+          controller: MediaSession.ControllerInfo
+        ): MediaSession.ConnectionResult {
+          recordPlaybackLedgerEvent(
+            "session_controller_connected",
+            session.player as? ExoPlayer,
+            mapOf(
+              "packageName" to controller.packageName,
+              "uid" to controller.uid
+            ),
+            sourceGeneration
+          )
+          return super.onConnect(session, controller)
+        }
+
+        override fun onPlayerCommandRequest(
+          session: MediaSession,
+          controller: MediaSession.ControllerInfo,
+          playerCommand: Int
+        ): Int {
+          recordPlaybackLedgerEvent(
+            "session_player_command",
+            session.player as? ExoPlayer,
+            mapOf(
+              "packageName" to controller.packageName,
+              "playerCommand" to playerCommand,
+              "uid" to controller.uid
+            ),
+            sourceGeneration
+          )
+          if (
+            playerCommand == Player.COMMAND_PLAY_PAUSE &&
+            terminalPlaybackState != null
+          ) {
+            if (canResumeTerminalFailure()) {
+              mainHandler.post { resumePlaybackAfterTerminalFailure() }
+            }
+            return SessionResult.RESULT_ERROR_INVALID_STATE
+          }
+          return super.onPlayerCommandRequest(session, controller, playerCommand)
+        }
+      })
+      .build()
+
+  private fun releasePlayerResources(
+    activePlayer: ExoPlayer?,
+    activeListener: Player.Listener?,
+    activeTap: Media3PcmTap?
+  ) {
+    if (activePlayer != null && activeListener != null) {
+      runCatching { activePlayer.removeListener(activeListener) }
+    }
+    runCatching { activePlayer?.release() }
+    runCatching { activeTap?.stop() }
+  }
+
   internal fun pausePlayback() {
     tap?.markDiscontinuity("pause")
     recordPodcastProgressSnapshot("pause", durable = true)
@@ -1148,6 +1330,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
   internal fun resumePlayback() {
     tap?.markDiscontinuity("resume")
+    if (resumePlaybackAfterTerminalFailure()) return
     player?.let { activePlayer ->
       if (activePlayer.playbackState == Player.STATE_IDLE) {
         activePlayer.prepare()
@@ -1300,6 +1483,12 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
     override fun onIsPlayingChanged(isPlayingNow: Boolean) {
       emitPlaybackStatus("is_playing_changed")
+      recordPlaybackLedgerEvent(
+        "is_playing_changed",
+        player,
+        mapOf("isPlaying" to isPlayingNow),
+        sourceGeneration
+      )
       callbacks?.emitProbeEvent?.invoke(
         "is_playing_changed",
         mapOf(
@@ -1486,8 +1675,14 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     override fun onPlayerError(error: PlaybackException) {
       val isActivePlayer = this@LumoraMedia3AudioPlaybackService.player === player
       val isRetriable = Media3PlaybackRecoveryPolicy.isRetriable(error.errorCode)
-      val recoveryScheduled = isActivePlayer &&
-        recoveryPolicy?.claimRecovery(error.errorCode) == true
+      val recoveryOutcome = if (isActivePlayer) {
+        recoveryPolicy?.onPlayerError(error.errorCode)
+          ?: Media3PlaybackRecoveryOutcome.EMIT_TERMINAL
+      } else {
+        null
+      }
+      val recoveryScheduled =
+        recoveryOutcome == Media3PlaybackRecoveryOutcome.SCHEDULE_RECOVERY
       Log.e(
         LOG_TAG,
         "Media3 player error code=${error.errorCodeName} index=${player.currentMediaItemIndex} " +
@@ -1532,7 +1727,12 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         recordPlaybackLedgerEvent("player_recovery_scheduled", player, payload, sourceGeneration)
         callbacks?.emitProbeEvent?.invoke("player_recovery_scheduled", payload)
         mainHandler.post {
-          recoverPlaybackAfterError(player, sourceGeneration, error.errorCodeName)
+          recoverPlaybackAfterError(
+            player,
+            sourceGeneration,
+            error.errorCode,
+            error.errorCodeName
+          )
         }
       } else {
         val reason = when {
@@ -1549,6 +1749,13 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         )
         recordPlaybackLedgerEvent("player_recovery_skipped", player, payload, sourceGeneration)
         callbacks?.emitProbeEvent?.invoke("player_recovery_skipped", payload)
+        if (isActivePlayer && recoveryOutcome == Media3PlaybackRecoveryOutcome.EMIT_TERMINAL) {
+          emitTerminalPlaybackFailure(
+            activePlayer = player,
+            errorCode = error.errorCode,
+            errorCodeName = error.errorCodeName
+          )
+        }
       }
     }
   }
@@ -1556,6 +1763,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   private fun recoverPlaybackAfterError(
     failedPlayer: ExoPlayer,
     failedSourceGeneration: Int,
+    errorCode: Int,
     errorCodeName: String
   ) {
     if (player !== failedPlayer || sourceGeneration != failedSourceGeneration) {
@@ -1578,19 +1786,24 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       )
       recordPlaybackLedgerEvent("player_recovery_skipped", failedPlayer, payload, failedSourceGeneration)
       callbacks?.emitProbeEvent?.invoke("player_recovery_skipped", payload)
+      finishFailedRecovery(
+        activePlayer = failedPlayer,
+        errorCode = errorCode,
+        errorCodeName = errorCodeName
+      )
       return
     }
 
-    val currentIndex = failedPlayer.currentMediaItemIndex
-      .coerceIn(0, failedPlayer.mediaItemCount - 1)
-    val snapshot = Media3AudioRecoverySnapshot(
-      mediaItems = List(failedPlayer.mediaItemCount) { index -> failedPlayer.getMediaItemAt(index) },
-      mediaItemIndex = currentIndex,
-      positionMs = max(0L, failedPlayer.currentPosition),
-      playbackRate = failedPlayer.playbackParameters.speed,
-      playWhenReady = failedPlayer.playWhenReady,
-      queuedStartPositions = queuedStartPositionMsByMediaId.toMap()
-    )
+    val snapshot = snapshotForRecovery(failedPlayer)
+    if (snapshot == null) {
+      finishFailedRecovery(
+        activePlayer = failedPlayer,
+        errorCode = errorCode,
+        errorCodeName = errorCodeName
+      )
+      return
+    }
+    val currentIndex = snapshot.mediaItemIndex
     val startedPayload = mapOf(
       "errorCodeName" to errorCodeName,
       "mediaId" to failedPlayer.currentMediaItem?.mediaId,
@@ -1608,6 +1821,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
     try {
       startPlayback(request, snapshot)
+      val recoveryOutcome = recoveryPolicy?.onRecoveryRebuildFinished(true)
+        ?: Media3PlaybackRecoveryOutcome.RECOVERY_COMPLETED
       val recoveredPlayer = player
       val completedPayload = mapOf(
         "mediaId" to recoveredPlayer?.currentMediaItem?.mediaId,
@@ -1616,13 +1831,15 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         "positionMs" to (recoveredPlayer?.currentPosition ?: snapshot.positionMs),
         "sourceGeneration" to failedSourceGeneration
       )
-      recordPlaybackLedgerEvent(
-        "player_recovery_completed",
-        recoveredPlayer,
-        completedPayload,
-        failedSourceGeneration
-      )
-      callbacks?.emitProbeEvent?.invoke("player_recovery_completed", completedPayload)
+      if (recoveryOutcome == Media3PlaybackRecoveryOutcome.RECOVERY_COMPLETED) {
+        recordPlaybackLedgerEvent(
+          "player_recovery_completed",
+          recoveredPlayer,
+          completedPayload,
+          failedSourceGeneration
+        )
+        callbacks?.emitProbeEvent?.invoke("player_recovery_completed", completedPayload)
+      }
     } catch (recoveryError: Throwable) {
       Log.e(
         LOG_TAG,
@@ -1635,7 +1852,121 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       )
       recordPlaybackLedgerEvent("player_recovery_failed", player, failedPayload, failedSourceGeneration)
       callbacks?.emitProbeEvent?.invoke("player_recovery_failed", failedPayload)
-      releasePlayback(emitStopped = false)
+      finishFailedRecovery(
+        activePlayer = player,
+        errorCode = errorCode,
+        errorCodeName = errorCodeName,
+        fallbackSnapshot = snapshot
+      )
+    }
+  }
+
+  private fun finishFailedRecovery(
+    activePlayer: ExoPlayer?,
+    errorCode: Int,
+    errorCodeName: String,
+    fallbackSnapshot: Media3AudioRecoverySnapshot? = null
+  ) {
+    val recoveryOutcome = recoveryPolicy?.onRecoveryRebuildFinished(false)
+      ?: Media3PlaybackRecoveryOutcome.EMIT_TERMINAL
+    if (recoveryOutcome == Media3PlaybackRecoveryOutcome.EMIT_TERMINAL) {
+      emitTerminalPlaybackFailure(
+        activePlayer = activePlayer,
+        errorCode = errorCode,
+        errorCodeName = errorCodeName,
+        fallbackSnapshot = fallbackSnapshot
+      )
+    }
+  }
+
+  private fun snapshotForRecovery(activePlayer: ExoPlayer): Media3AudioRecoverySnapshot? {
+    if (activePlayer.mediaItemCount <= 0) return null
+    val currentIndex = activePlayer.currentMediaItemIndex
+      .coerceIn(0, activePlayer.mediaItemCount - 1)
+    return Media3AudioRecoverySnapshot(
+      mediaItems = List(activePlayer.mediaItemCount) { index -> activePlayer.getMediaItemAt(index) },
+      mediaItemIndex = currentIndex,
+      positionMs = max(0L, activePlayer.currentPosition),
+      playbackRate = activePlayer.playbackParameters.speed,
+      playWhenReady = activePlayer.playWhenReady,
+      queuedStartPositions = queuedStartPositionMsByMediaId.toMap()
+    )
+  }
+
+  private fun emitTerminalPlaybackFailure(
+    activePlayer: ExoPlayer?,
+    errorCode: Int,
+    errorCodeName: String,
+    fallbackSnapshot: Media3AudioRecoverySnapshot? = null
+  ) {
+    if (terminalPlaybackState != null) return
+    val snapshot = activePlayer?.let(::snapshotForRecovery) ?: fallbackSnapshot
+    val classification = Media3PlaybackErrorClassifier.classify(errorCode)
+    terminalPlaybackState = Media3TerminalPlaybackState(
+      snapshot = snapshot,
+      recoverable = classification.recoverable
+    )
+    val payload = mapOf(
+      "category" to classification.category,
+      "recoverable" to classification.recoverable,
+      "positionMs" to (snapshot?.positionMs ?: max(0L, activePlayer?.currentPosition ?: 0L)),
+      "mediaId" to activePlayer?.currentMediaItem?.mediaId,
+      "errorCode" to errorCode,
+      "errorCodeName" to errorCodeName,
+      "sourceGeneration" to sourceGeneration
+    )
+    recordPlaybackLedgerEvent("playback_failed", activePlayer, payload, sourceGeneration)
+    callbacks?.emitProbeEvent?.invoke("playback_failed", payload)
+  }
+
+  private fun canResumeTerminalFailure(): Boolean {
+    val terminalState = terminalPlaybackState
+    return Media3TerminalResumePolicy.shouldRebuild(
+      hasActiveRequest = activeRequest != null,
+      hasTerminalSnapshot = terminalState?.snapshot != null,
+      isRecoverable = terminalState?.recoverable == true,
+      hasMediaSession = mediaSession != null
+    )
+  }
+
+  private fun resumePlaybackAfterTerminalFailure(): Boolean {
+    val terminalState = terminalPlaybackState ?: return false
+    if (!canResumeTerminalFailure()) return true
+    val request = activeRequest ?: return false
+    val snapshot = terminalState.snapshot ?: return true
+    terminalPlaybackState = null
+    recoveryPolicy = Media3PlaybackRecoveryPolicy()
+    val retrySnapshot = snapshot.copy(playWhenReady = true)
+    callbacks?.emitProbeEvent?.invoke(
+      "player_manual_retry_started",
+      mapOf(
+        "mediaId" to retrySnapshot.mediaItems.getOrNull(retrySnapshot.mediaItemIndex)?.mediaId,
+        "positionMs" to retrySnapshot.positionMs,
+        "sourceGeneration" to request.sourceGeneration
+      )
+    )
+    return try {
+      startPlayback(request, retrySnapshot)
+      callbacks?.emitProbeEvent?.invoke(
+        "player_manual_retry_completed",
+        mapOf(
+          "mediaId" to player?.currentMediaItem?.mediaId,
+          "positionMs" to (player?.currentPosition ?: retrySnapshot.positionMs),
+          "sourceGeneration" to request.sourceGeneration
+        )
+      )
+      true
+    } catch (error: Throwable) {
+      terminalPlaybackState = terminalState
+      callbacks?.emitProbeEvent?.invoke(
+        "player_manual_retry_failed",
+        mapOf(
+          "errorClass" to error.javaClass.name,
+          "positionMs" to snapshot.positionMs,
+          "sourceGeneration" to request.sourceGeneration
+        )
+      )
+      true
     }
   }
 
@@ -1650,7 +1981,10 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     context: Context,
     request: Media3AudioPlaybackRequest
   ): DefaultMediaSourceFactory {
-    val upstreamFactory = DefaultDataSource.Factory(context)
+    val httpFactory = DefaultHttpDataSource.Factory()
+      .setConnectTimeoutMs(Media3NetworkPolicy.CONNECT_TIMEOUT_MS)
+      .setReadTimeoutMs(Media3NetworkPolicy.READ_TIMEOUT_MS)
+    val upstreamFactory = DefaultDataSource.Factory(context, httpFactory)
     if (!isRemoteUri(request.uri)) {
       callbacks?.emitProbeEvent?.invoke(
         "cache_bypassed",
@@ -1699,8 +2033,10 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
 
     if (isRemoteUri(item.uri)) {
       mediaItemBuilder.setCustomCacheKey(
-        item.episodeId?.takeIf { it.isNotBlank() }?.let { "podcast_episode:$it" }
-          ?: Media3PodcastPlaybackCache.cacheKeyForUri(item.uri)
+        Media3PodcastCacheKey.resolve(
+          item.episodeId,
+          Media3PodcastPlaybackCache.cacheKeyForUri(item.uri)
+        )
       )
     }
 
@@ -1711,11 +2047,19 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     return item.episodeId?.takeIf { it.isNotBlank() } ?: item.uri
   }
 
-  private fun registerQueuedStartPositions(items: List<Media3AudioQueueItem>) {
+  private fun queuedStartPositionsFor(
+    items: List<Media3AudioQueueItem>
+  ): Map<String, Long> {
+    val positions = mutableMapOf<String, Long>()
     items.forEach { item ->
       val startPositionMs = item.startPositionMs?.takeIf { it > 0 } ?: return@forEach
-      queuedStartPositionMsByMediaId[mediaItemIdForQueueItem(item)] = startPositionMs
+      positions[mediaItemIdForQueueItem(item)] = startPositionMs
     }
+    return positions
+  }
+
+  private fun registerQueuedStartPositions(items: List<Media3AudioQueueItem>) {
+    queuedStartPositionMsByMediaId.putAll(queuedStartPositionsFor(items))
   }
 
   private fun seekToQueuedStartPosition(
@@ -1910,6 +2254,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     if (clearRecoveryState) {
       activeRequest = null
       recoveryPolicy = null
+      terminalPlaybackState = null
     }
     stopStatusUpdates()
 

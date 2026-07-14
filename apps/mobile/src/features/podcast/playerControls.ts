@@ -1,3 +1,8 @@
+import {
+  PODCAST_PLAYBACK_ERROR_MESSAGES,
+  type PodcastPlaybackErrorCategory,
+} from "@lumoralingo/store";
+
 export const PODCAST_PLAYBACK_SPEED_OPTIONS = [
   0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
 ] as const;
@@ -9,7 +14,11 @@ export type PodcastPlayerPrimaryAction = {
   enabled: boolean;
 };
 
-export type PodcastPlayerStatusLabel = "LOADING" | "NOW PLAYING" | "PAUSED";
+export type PodcastPlayerStatusLabel =
+  | "LOADING"
+  | "NOW PLAYING"
+  | "PAUSED"
+  | "PLAYBACK ERROR";
 
 export type PodcastPlayerAdjustmentMode = "speed" | "caption-offset" | null;
 
@@ -42,21 +51,33 @@ export function getPodcastSeekMillisFromTrackLocation({
 }
 
 export function getPodcastPlayerStatusLabel({
+  hasPlaybackError = false,
   isEpisodeLoading,
   isBuffering,
   hasPlaybackTiming,
   isPlaying,
 }: {
+  hasPlaybackError?: boolean;
   isEpisodeLoading: boolean;
   isBuffering: boolean;
   hasPlaybackTiming: boolean;
   isPlaying: boolean;
 }): PodcastPlayerStatusLabel {
+  if (hasPlaybackError) {
+    return "PLAYBACK ERROR";
+  }
+
   if (isEpisodeLoading || isBuffering || (!hasPlaybackTiming && !isPlaying)) {
     return "LOADING";
   }
 
   return isPlaying ? "NOW PLAYING" : "PAUSED";
+}
+
+export function getPodcastPlaybackErrorMessage(
+  category: PodcastPlaybackErrorCategory,
+): string {
+  return PODCAST_PLAYBACK_ERROR_MESSAGES[category];
 }
 
 export function shouldCollapsePodcastAdjustmentOnPlayToggle({

@@ -97,6 +97,18 @@ describe("podcast player controls under Jest", () => {
     ).toBe("LOADING");
   });
 
+  it("shows a terminal playback error ahead of loading or paused state", () => {
+    expect(
+      getPodcastPlayerStatusLabel({
+        hasPlaybackError: true,
+        isEpisodeLoading: false,
+        isBuffering: true,
+        hasPlaybackTiming: true,
+        isPlaying: false,
+      }),
+    ).toBe("PLAYBACK ERROR");
+  });
+
   it("shows playing only after timing is ready and playback is active", () => {
     expect(
       getPodcastPlayerStatusLabel({

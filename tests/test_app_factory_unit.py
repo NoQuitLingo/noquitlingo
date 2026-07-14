@@ -314,10 +314,6 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
         async def shutdown(self):
             calls.append("dictionary_resource_shutdown")
 
-    class _PodcastFileStore:
-        def purge_on_startup(self):
-            calls.append("podcast_file_store_purge")
-
     class _PodcastService:
         async def start_cache_refresher(self, initial_delay):
             calls.append(f"podcast_refresher:{initial_delay}")
@@ -358,11 +354,6 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
         sys.modules,
         "app.services.aui.aui_input",
         SimpleNamespace(input_service=_InputService()),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "app.services.content.podcast.podcast_file_store",
-        SimpleNamespace(podcast_file_store=_PodcastFileStore()),
     )
     monkeypatch.setitem(
         sys.modules,

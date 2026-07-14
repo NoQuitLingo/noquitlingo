@@ -29,6 +29,8 @@ export type PlayerBarViewProps = {
   durationSeconds?: number | null;
   isPlaying: boolean;
   isLoading: boolean;
+  hasPlaybackError?: boolean;
+  canRetryPlaybackError?: boolean;
   shouldPauseOnToggle: boolean;
   bottomClassName?: string;
   bottomOffset?: number;
@@ -44,6 +46,8 @@ export function PlayerBarView({
   durationSeconds,
   isPlaying,
   isLoading,
+  hasPlaybackError = false,
+  canRetryPlaybackError = true,
   shouldPauseOnToggle,
   bottomClassName = "bottom-6",
   bottomOffset,
@@ -52,7 +56,15 @@ export function PlayerBarView({
   onOpenCurrentList,
   onClose,
 }: PlayerBarViewProps) {
-  const playbackLabel = isLoading ? "Loading" : isPlaying ? "Playing" : "Paused";
+  const playbackLabel = hasPlaybackError
+    ? canRetryPlaybackError
+      ? "Playback interrupted"
+      : "Playback unavailable"
+    : isLoading
+      ? "Loading"
+      : isPlaying
+        ? "Playing"
+        : "Paused";
   const durationMinutes = Math.floor(durationSeconds ? durationSeconds / 60 : 0);
 
   return (
@@ -101,29 +113,35 @@ export function PlayerBarView({
           </View>
         </Pressable>
 
-        <TouchableOpacity
-          onPress={onTogglePlay}
-          accessibilityRole="button"
-          accessibilityLabel={
-            shouldPauseOnToggle ? "Pause podcast" : "Resume podcast"
-          }
-          accessibilityState={{ busy: isLoading }}
-          className="w-8 h-8 rounded-full items-center justify-center mr-2"
-          style={STYLE_PLAYER_PRIMARY_BUTTON}
-        >
-          {isLoading ? (
-            <ActivityIndicator size="small" color={PLAYER_ICON_COLOR} />
-          ) : isPlaying ? (
-            <Pause size={16} color={PLAYER_ICON_COLOR} fill={PLAYER_ICON_COLOR} />
-          ) : (
-            <Play
-              size={16}
-              color={PLAYER_ICON_COLOR}
-              fill={PLAYER_ICON_COLOR}
-              className="ml-0.5"
-            />
-          )}
-        </TouchableOpacity>
+        {hasPlaybackError && !canRetryPlaybackError ? null : (
+          <TouchableOpacity
+            onPress={onTogglePlay}
+            accessibilityRole="button"
+            accessibilityLabel={
+              hasPlaybackError
+                ? "Retry podcast"
+                : shouldPauseOnToggle
+                  ? "Pause podcast"
+                  : "Resume podcast"
+            }
+            accessibilityState={{ busy: isLoading }}
+            className="w-8 h-8 rounded-full items-center justify-center mr-2"
+            style={STYLE_PLAYER_PRIMARY_BUTTON}
+          >
+            {isLoading ? (
+              <ActivityIndicator size="small" color={PLAYER_ICON_COLOR} />
+            ) : isPlaying ? (
+              <Pause size={16} color={PLAYER_ICON_COLOR} fill={PLAYER_ICON_COLOR} />
+            ) : (
+              <Play
+                size={16}
+                color={PLAYER_ICON_COLOR}
+                fill={PLAYER_ICON_COLOR}
+                className="ml-0.5"
+              />
+            )}
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity
           onPress={onOpenCurrentList}

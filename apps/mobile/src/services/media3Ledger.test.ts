@@ -47,6 +47,9 @@ describe("media3Ledger helpers", () => {
       true,
     );
     expect(
+      isActionableMedia3LedgerEvent({ type: "playback_failed" } as any),
+    ).toBe(true);
+    expect(
       isActionableMedia3LedgerEvent({ type: "session_player_command" } as any),
     ).toBe(false);
   });

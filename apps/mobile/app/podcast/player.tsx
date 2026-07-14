@@ -70,6 +70,7 @@ import {
 } from "../../src/navigation/routes";
 import {
   getPodcastLiveCaptionButtonText,
+  getPodcastPlaybackErrorMessage,
   getPodcastPlayerStatusLabel,
   shouldPausePodcastPlayerOnToggle,
   shouldCollapsePodcastAdjustmentOnPlayToggle,
@@ -394,6 +395,7 @@ export default function PodcastPlayerScreen() {
   const { position, duration } = usePodcastStore(selectProgress);
   const isBuffering = usePodcastStore((state) => state.isBuffering);
   const playbackRate = usePodcastStore((state) => state.playbackRate);
+  const playbackError = usePodcastStore((state) => state.playbackError);
   const realtimeCaptionProvider = useSettingsStore(
     (state) => state.realtimeCaptionProvider,
   );
@@ -809,6 +811,9 @@ export default function PodcastPlayerScreen() {
   ]);
 
   const togglePlay = () => {
+    if (activePlaybackError && !activePlaybackError.recoverable) {
+      return;
+    }
     if (
       shouldCollapsePodcastAdjustmentOnPlayToggle({
         activeAdjustment,
@@ -1037,7 +1042,9 @@ export default function PodcastPlayerScreen() {
   if (!displayEpisode) return null;
 
   const hasPlaybackTiming = isCurrentEpisode && duration > 1;
+  const activePlaybackError = isCurrentEpisode ? playbackError : null;
   const playerStatusLabel = getPodcastPlayerStatusLabel({
+    hasPlaybackError: Boolean(activePlaybackError),
     isEpisodeLoading: isLoading && !displayEpisode,
     isBuffering: isCurrentEpisode && isBuffering,
     hasPlaybackTiming,
@@ -1346,6 +1353,35 @@ export default function PodcastPlayerScreen() {
           </ScrollView>
         </View>
 
+        {activePlaybackError ? (
+          <View
+            testID="podcast-playback-error-notice"
+            accessibilityRole="alert"
+            style={styles.playbackErrorNotice}
+          >
+            <View style={styles.playbackErrorCopy}>
+              <Text style={styles.playbackErrorTitle}>
+                {activePlaybackError.recoverable
+                  ? "Playback interrupted"
+                  : "Unable to play this audio"}
+              </Text>
+              <Text style={styles.playbackErrorMessage} numberOfLines={2}>
+                {getPodcastPlaybackErrorMessage(activePlaybackError.category)}
+              </Text>
+            </View>
+            {activePlaybackError.recoverable ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                accessibilityLabel="Retry podcast"
+                onPress={togglePlay}
+                style={styles.playbackRetryButton}
+              >
+                <Text style={styles.playbackRetryText}>Retry</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        ) : null}
+
         {/* Progress */}
         <View className="w-full mb-8">
           <PodcastSeekBar
@@ -1377,6 +1413,19 @@ export default function PodcastPlayerScreen() {
 
           <TouchableOpacity
             onPress={togglePlay}
+            disabled={Boolean(
+              activePlaybackError && !activePlaybackError.recoverable,
+            )}
+            accessibilityRole="button"
+            accessibilityLabel={
+              activePlaybackError
+                ? activePlaybackError.recoverable
+                  ? "Retry podcast"
+                  : "Podcast unavailable"
+                : isPlaying || isBuffering
+                  ? "Pause podcast"
+                  : "Resume podcast"
+            }
             className="w-20 h-20 rounded-full items-center justify-center"
             style={STYLE_PLAYER_PRIMARY_BUTTON}
           >
@@ -1483,6 +1532,44 @@ const styles = StyleSheet.create({
   },
   transportControls: {
     columnGap: 40,
+  },
+  playbackErrorNotice: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colorTokens.status.warningRgb, 0.12),
+    borderColor: rgbaToken(colorTokens.status.warningRgb, 0.55),
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: "row",
+    marginBottom: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    width: "100%",
+  },
+  playbackErrorCopy: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  playbackErrorTitle: {
+    color: colorTokens.text.primary,
+    fontSize: 12,
+    fontWeight: "700",
+    marginBottom: 2,
+  },
+  playbackErrorMessage: {
+    color: colorTokens.text.secondary,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  playbackRetryButton: {
+    backgroundColor: colorTokens.action.primaryBg,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  playbackRetryText: {
+    color: colorTokens.text.inverse,
+    fontSize: 11,
+    fontWeight: "700",
   },
   liveCaptionViewport: {
     overflow: "hidden",
