@@ -23,7 +23,7 @@ async def get_highlight_state(
     etag = highlight_state_etag(snapshot.revision)
     headers = {
         "Cache-Control": "private, no-cache",
-        "Vary": "Authorization, Accept-Encoding",
+        "Vary": "Authorization",
         "ETag": etag,
     }
     if if_none_match == etag:

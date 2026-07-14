@@ -34,6 +34,8 @@ async def test_highlight_state_router_sets_etag_and_handles_304(monkeypatch):
     )
     assert result.revision == "sha256:abc"
     assert response.headers["etag"] == 'W/"highlight-state-abc"'
+    assert response.headers["cache-control"] == "private, no-cache"
+    assert response.headers["vary"] == "Authorization"
 
     not_modified = await router.get_highlight_state(
         response=Response(),
@@ -42,3 +44,5 @@ async def test_highlight_state_router_sets_etag_and_handles_304(monkeypatch):
         user_id="u1",
     )
     assert not_modified.status_code == 304
+    assert not_modified.headers["cache-control"] == "private, no-cache"
+    assert not_modified.headers["vary"] == "Authorization"
