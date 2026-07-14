@@ -52,6 +52,9 @@ describe("normalizeReadingNodes", () => {
       {
         type: "paragraph",
         sentences: ["One.", "Two.", "Three.", "Four.", "Five.", "Six.", "Seven."],
+        list_kind: "ordered",
+        list_level: 1,
+        list_index: 3,
       },
     ]);
 
@@ -60,11 +63,16 @@ describe("normalizeReadingNodes", () => {
       kind: "paragraph",
       sentenceStartIndex: 0,
       sentenceEndIndex: 2,
+      listKind: "ordered",
+      listLevel: 1,
+      listIndex: 3,
+      showListMarker: true,
     });
     expect(normalized.nodes[1]).toMatchObject({
       kind: "paragraph",
       sentenceStartIndex: 3,
       sentenceEndIndex: 5,
+      showListMarker: false,
     });
     expect(normalized.nodes[2]).toMatchObject({
       kind: "paragraph",

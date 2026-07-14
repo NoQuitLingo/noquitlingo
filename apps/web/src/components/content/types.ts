@@ -50,6 +50,9 @@ export interface ContentBlock {
   // For paragraph/heading/subtitle
   text?: string;
   sentences?: string[];
+  list_kind?: "unordered" | "ordered";
+  list_level?: number;
+  list_index?: number;
 
   // For image
   image_path?: string;
@@ -330,6 +333,9 @@ export interface SentenceBlockProps {
 
   /** 单词/搭配是否显示可点击交互态 */
   interactiveWords?: boolean;
+
+  /** Use tighter vertical rhythm inside list items. */
+  compactSpacing?: boolean;
 }
 
 export interface ImageBlockProps {

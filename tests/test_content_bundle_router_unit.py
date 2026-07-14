@@ -295,6 +295,29 @@ def test_core_bundle_payload_omits_flat_sentences_but_counts_block_sentences():
     assert payload["full_text"] == "First sentence. Second sentence."
 
 
+def test_core_bundle_payload_preserves_list_presentation_metadata():
+    bundle = ContentBundle(
+        id="epub:book:1",
+        source_type="epub",
+        title="Chapter",
+        blocks=[
+            ContentBlock(
+                type="paragraph",
+                sentences=["A nested ordered item."],
+                list_kind="ordered",
+                list_level=1,
+                list_index=3,
+            )
+        ],
+    )
+
+    payload = router._build_core_bundle_payload(bundle, include_sentences=False)
+
+    assert payload["blocks"][0]["list_kind"] == "ordered"
+    assert payload["blocks"][0]["list_level"] == 1
+    assert payload["blocks"][0]["list_index"] == 3
+
+
 def test_core_bundle_payload_omits_flat_sentences_but_counts_fallback_sentences():
     bundle = ContentBundle(
         id="epub:book:1",
@@ -1120,6 +1143,7 @@ async def test_get_article_content_resolves_v2_alias_before_core_cache(monkeypat
     assert out["id"] == "epub:stable-book@u4:9"
     core_keys = [key for key in cache_get_keys if "bundle_core" in key]
     assert any("epub:stable-book@u4:9" in key for key in core_keys)
+    assert all("schema|2" in key for key in core_keys)
     assert not any("epub:stable-book@u2:2" in key for key in core_keys)
     assert not any("epub:resolved.epub:2" in key for key in core_keys)
 

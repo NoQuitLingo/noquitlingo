@@ -35,6 +35,7 @@ Callers should not access private EPUB internals outside the provider:
 - EPUB resources should resolve by normalized manifest href.
 - EPUB resources should be read lazily from the EPUB container.
 - `/api/content/asset` must preserve the same EPUB access checks as bundle reads.
+- EPUB list items remain learnable `paragraph` blocks and carry additive `list_kind`, `list_level`, and `list_index` presentation metadata. Parsers must preserve `<ol start>` and `<li value>` while clients keep sentence interactions and progress behavior unchanged.
 
 ## EPUB Profile And Progress Contract
 

@@ -267,6 +267,13 @@ class BlockType(str, Enum):
     AUDIO_SEGMENT = "audio_segment"
 
 
+class ListKind(str, Enum):
+    """Presentation semantics retained from an EPUB list item."""
+
+    UNORDERED = "unordered"
+    ORDERED = "ordered"
+
+
 class ContentBlock(BaseModel):
     """
     A single content block in an article.
@@ -286,6 +293,11 @@ class ContentBlock(BaseModel):
     # For PARAGRAPH/HEADING/SUBTITLE
     text: Optional[str] = None
     sentences: List[str] = []  # Paragraph split into sentences
+
+    # Optional list presentation for paragraph blocks
+    list_kind: Optional[ListKind] = None
+    list_level: Optional[int] = None
+    list_index: Optional[int] = None
 
     # For IMAGE
     image_path: Optional[str] = None

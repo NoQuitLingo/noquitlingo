@@ -42,6 +42,10 @@ export type ReadingNode =
       anchorId?: string;
       sourceFragment?: string;
       sentences: string[];
+      listKind?: "unordered" | "ordered";
+      listLevel?: number;
+      listIndex?: number;
+      showListMarker: boolean;
       sentenceStartIndex: number;
       sentenceEndIndex: number;
     };
@@ -130,6 +134,10 @@ export function normalizeReadingNodes(
           anchorId: block.anchor_id,
           sourceFragment: block.source_fragment,
           sentences: chunk,
+          listKind: block.list_kind,
+          listLevel: block.list_level,
+          listIndex: block.list_index,
+          showListMarker: localStart === 0,
           sentenceStartIndex,
           sentenceEndIndex,
         });

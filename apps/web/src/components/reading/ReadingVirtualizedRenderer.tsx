@@ -461,31 +461,57 @@ const ReadingVirtualizedRenderer = forwardRef<
         );
       }
 
+      const sentenceContent = node.sentences.map((sentence, sentenceOffset) => {
+        const sentenceIndex = node.sentenceStartIndex + sentenceOffset;
+        const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
+        return (
+          <span
+            key={`s-${sentenceIndex}`}
+            data-sentence-idx={sentenceIndex}
+            data-sentence-text={sentence}
+          >
+            <SentenceBlock
+              text={sentence}
+              highlightSet={highlightSet}
+              studyWordSet={studyWordSet}
+              studyPhraseSet={studyPhraseSet}
+              wordbookPhraseSet={wordbookPhraseSet}
+              knownWords={knownWords}
+              showHighlights={showHighlights}
+              collocations={collocations}
+              unclearInfo={unclearSentenceMap[sentenceIndex]}
+              compactSpacing={Boolean(node.listKind)}
+            />{" "}
+          </span>
+        );
+      });
+
+      if (node.listKind) {
+        const listLevel = Math.min(Math.max(node.listLevel || 0, 0), 6);
+        const marker =
+          node.listKind === "ordered" ? `${node.listIndex ?? 1}.` : "\u2022";
+        return (
+          <div
+            data-list-kind={node.listKind}
+            data-list-level={listLevel}
+            className="mb-1 flex items-start"
+            style={{ paddingInlineStart: `${listLevel * 1.5}rem` }}
+            onClick={handleClick}
+          >
+            <span
+              aria-hidden="true"
+              className="w-7 shrink-0 select-none text-text-secondary"
+            >
+              {node.showListMarker ? marker : ""}
+            </span>
+            <div className="min-w-0 flex-1">{sentenceContent}</div>
+          </div>
+        );
+      }
+
       return (
         <div className="mb-4" onClick={handleClick}>
-          {node.sentences.map((sentence, sentenceOffset) => {
-            const sentenceIndex = node.sentenceStartIndex + sentenceOffset;
-            const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
-            return (
-              <span
-                key={`s-${sentenceIndex}`}
-                data-sentence-idx={sentenceIndex}
-                data-sentence-text={sentence}
-              >
-                <SentenceBlock
-                  text={sentence}
-                  highlightSet={highlightSet}
-                  studyWordSet={studyWordSet}
-                  studyPhraseSet={studyPhraseSet}
-                  wordbookPhraseSet={wordbookPhraseSet}
-                  knownWords={knownWords}
-                  showHighlights={showHighlights}
-                  collocations={collocations}
-                  unclearInfo={unclearSentenceMap[sentenceIndex]}
-                />{" "}
-              </span>
-            );
-          })}
+          {sentenceContent}
         </div>
       );
     },

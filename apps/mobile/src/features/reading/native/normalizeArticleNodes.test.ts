@@ -109,6 +109,29 @@ describe("normalizeArticleNodes", () => {
     });
   });
 
+  it("preserves list presentation metadata on paragraph nodes", () => {
+    const normalized = normalizeArticleNodes(
+      makeArticle({
+        blocks: [
+          {
+            type: "paragraph",
+            sentences: ["A nested ordered item."],
+            list_kind: "ordered",
+            list_level: 1,
+            list_index: 3,
+          },
+        ],
+      }),
+    );
+
+    expect(normalized.nodes[1]).toMatchObject({
+      kind: "paragraph",
+      listKind: "ordered",
+      listLevel: 1,
+      listIndex: 3,
+    });
+  });
+
   it("splits long paragraphs into small virtualized list cells", () => {
     const sentences = Array.from(
       { length: 11 },

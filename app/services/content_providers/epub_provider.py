@@ -13,6 +13,7 @@ from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
     BlockType,
+    ListKind,
     SourceType,
 )
 from app.services.content.core.resource_paths import content_paths
@@ -2224,6 +2225,43 @@ class EpubProvider(BaseContentProvider):
         )
         return not nested_blocks
 
+    def _get_list_item_metadata(
+        self, element: Any
+    ) -> Tuple[Optional[ListKind], Optional[int], Optional[int]]:
+        list_item = (
+            element
+            if getattr(element, "name", None) == "li"
+            else element.find_parent("li")
+        )
+        if list_item is None:
+            return None, None, None
+
+        list_container = list_item.find_parent(["ol", "ul"])
+        if list_container is None:
+            return None, None, None
+
+        list_level = max(0, len(list_item.find_parents(["ol", "ul"])) - 1)
+        if list_container.name == "ul":
+            return ListKind.UNORDERED, list_level, None
+
+        try:
+            current_index = int(list_container.get("start", 1))
+        except (TypeError, ValueError):
+            current_index = 1
+
+        for sibling in list_container.find_all("li", recursive=False):
+            explicit_index = sibling.get("value")
+            if explicit_index is not None:
+                try:
+                    current_index = int(explicit_index)
+                except (TypeError, ValueError):
+                    pass
+            if sibling is list_item:
+                return ListKind.ORDERED, list_level, current_index
+            current_index += 1
+
+        return ListKind.ORDERED, list_level, current_index
+
     def _extract_structured_blocks(
         self, soup: BeautifulSoup, document_base_path: str = ""
     ) -> List[ContentBlock]:
@@ -2283,6 +2321,9 @@ class EpubProvider(BaseContentProvider):
             elif self._is_text_block_element(element):
                 # Use separator to preserve whitespace between spans
                 text = " ".join(element.get_text(separator=" ").split())
+                list_kind, list_level, list_index = self._get_list_item_metadata(
+                    element
+                )
                 if (
                     text
                     and self._is_chapter_heading_candidate(text)
@@ -2307,8 +2348,7 @@ class EpubProvider(BaseContentProvider):
                     if sentences:
                         # Check if this looks like a subtitle (short, no period, before main content)
                         if (
-                            element.name != "li"
-                            and element.find_parent("li") is None
+                            list_kind is None
                             and len(blocks) < 3
                             and len(text) < 100
                             and not text.endswith(".")
@@ -2327,6 +2367,9 @@ class EpubProvider(BaseContentProvider):
                                     text=text,
                                     sentences=sentences,
                                     source_fragment=source_fragment,
+                                    list_kind=list_kind,
+                                    list_level=list_level,
+                                    list_index=list_index,
                                 )
                             )
                         emitted_block = True

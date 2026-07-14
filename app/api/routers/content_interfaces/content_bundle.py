@@ -51,6 +51,7 @@ from app.services.core.source_id import (
 
 router = APIRouter()
 
+_BUNDLE_CORE_SCHEMA_VERSION = 2
 _bundle_core_singleflight_lock = asyncio.Lock()
 _bundle_core_singleflight_tasks: dict[str, asyncio.Task[dict]] = {}
 
@@ -175,6 +176,11 @@ def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
                 "image_height": block.image_height,
                 "text": block.text,
                 "sentences": block.sentences,
+                "list_kind": (
+                    block.list_kind.value if block.list_kind is not None else None
+                ),
+                "list_level": block.list_level,
+                "list_index": block.list_index,
                 "image_path": block.image_path,
                 "alt": block.alt,
                 "caption": block.caption,
@@ -679,6 +685,8 @@ async def get_article_content(
         core_cache_key = cache_service.namespaced(
             "content",
             "bundle_core",
+            "schema",
+            str(_BUNDLE_CORE_SCHEMA_VERSION),
             "sid",
             source_id,
             "inc",

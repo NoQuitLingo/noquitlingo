@@ -1,6 +1,7 @@
 import React from "react";
-import { View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import type { Collocation, CollocationStore } from "@lumoralingo/shared";
+import { colorTokens } from "../../../styles/tokens";
 import { NativeSentence } from "./NativeSentence";
 import type {
   NativeParagraphNode,
@@ -9,6 +10,53 @@ import type {
 } from "./types";
 
 const emptyCollocations: Collocation[] = [];
+
+const styles = StyleSheet.create({
+  container: {
+    paddingHorizontal: 20,
+  },
+  chunkStart: {
+    paddingTop: 6,
+  },
+  chunkEnd: {
+    paddingBottom: 6,
+  },
+  listChunkStart: {
+    paddingTop: 1,
+  },
+  listChunkEnd: {
+    paddingBottom: 1,
+  },
+  listLevel0: { paddingLeft: 20 },
+  listLevel1: { paddingLeft: 36 },
+  listLevel2: { paddingLeft: 52 },
+  listLevel3: { paddingLeft: 68 },
+  listLevel4: { paddingLeft: 84 },
+  listRow: {
+    alignItems: "flex-start",
+    flexDirection: "row",
+  },
+  listMarker: {
+    color: colorTokens.text.secondary,
+    fontFamily: "Merriweather",
+    fontSize: 18,
+    lineHeight: 34,
+    textAlign: "center",
+    width: 24,
+  },
+  listContent: {
+    flex: 1,
+    minWidth: 0,
+  },
+});
+
+const listLevelStyles = [
+  styles.listLevel0,
+  styles.listLevel1,
+  styles.listLevel2,
+  styles.listLevel3,
+  styles.listLevel4,
+];
 
 interface NativeParagraphBlockProps {
   node: NativeParagraphNode;
@@ -182,52 +230,76 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     [collocationStore, getCollocations, normalizedKnownWords],
   );
 
+  const sentenceContent = node.sentences.map((sentence, offset) => {
+    const sentenceIndex = node.sentenceStartIndex + offset;
+
+    const unclearInfo = unclearSentenceMap?.[sentenceIndex];
+    const sentenceCollocations =
+      lightweight || decorationsFrozen
+        ? emptyCollocations
+        : collocationStore?.getCollocations(sentence) ||
+          getCollocations?.(sentence) ||
+          emptyCollocations;
+
+    return (
+      <NativeSentence
+        key={`${node.nodeId}:${sentenceIndex}`}
+        text={sentence}
+        sentenceIndex={sentenceIndex}
+        compactSpacing={Boolean(node.listKind)}
+        showHighlights={decorationsFrozen ? false : showHighlights}
+        lightweight={lightweight}
+        highlightSet={highlightSet}
+        studyWordSet={decorationsFrozen ? undefined : studyWordSet}
+        studyPhraseSet={decorationsFrozen ? undefined : studyPhraseSet}
+        wordbookPhraseSet={decorationsFrozen ? undefined : wordbookPhraseSet}
+        knownWords={knownWords}
+        collocations={sentenceCollocations}
+        resolveLookupText={resolveLookupText}
+        getScrollTouchState={getScrollTouchState}
+        onLookupTouchStart={onLookupTouchStart}
+        onBenchmarkEvent={onBenchmarkEvent}
+        onSentenceLayout={onSentenceLayout}
+        onWordPress={onWordPress}
+        onSentencePress={
+          unclearInfo
+            ? (text, index) => onSentencePress?.(text, index, unclearInfo)
+            : undefined
+        }
+      />
+    );
+  });
+
+  const listLevel = Math.min(Math.max(node.listLevel || 0, 0), 4);
+  const showListMarker = Boolean(node.listKind) && chunkIndex === 0;
+  const listMarker =
+    node.listKind === "ordered" ? `${node.listIndex ?? 1}.` : "\u2022";
+
   return (
     <View
-      style={{
-        paddingHorizontal: 20,
-        paddingTop: chunkIndex === 0 ? 6 : 0,
-        paddingBottom: chunkIndex === chunkCount - 1 ? 6 : 0,
-      }}
+      style={[
+        styles.container,
+        node.listKind ? listLevelStyles[listLevel] : undefined,
+        chunkIndex === 0
+          ? node.listKind
+            ? styles.listChunkStart
+            : styles.chunkStart
+          : undefined,
+        chunkIndex === chunkCount - 1
+          ? node.listKind
+            ? styles.listChunkEnd
+            : styles.chunkEnd
+          : undefined,
+      ]}
     >
-      {node.sentences.map((sentence, offset) => {
-        const sentenceIndex = node.sentenceStartIndex + offset;
-
-        const unclearInfo = unclearSentenceMap?.[sentenceIndex];
-        const sentenceCollocations =
-          lightweight || decorationsFrozen
-            ? emptyCollocations
-            : collocationStore?.getCollocations(sentence) ||
-              getCollocations?.(sentence) ||
-              emptyCollocations;
-
-        return (
-          <NativeSentence
-            key={`${node.nodeId}:${sentenceIndex}`}
-            text={sentence}
-            sentenceIndex={sentenceIndex}
-            showHighlights={decorationsFrozen ? false : showHighlights}
-            lightweight={lightweight}
-            highlightSet={highlightSet}
-            studyWordSet={decorationsFrozen ? undefined : studyWordSet}
-            studyPhraseSet={decorationsFrozen ? undefined : studyPhraseSet}
-            wordbookPhraseSet={decorationsFrozen ? undefined : wordbookPhraseSet}
-            knownWords={knownWords}
-            collocations={sentenceCollocations}
-            resolveLookupText={resolveLookupText}
-            getScrollTouchState={getScrollTouchState}
-            onLookupTouchStart={onLookupTouchStart}
-            onBenchmarkEvent={onBenchmarkEvent}
-            onSentenceLayout={onSentenceLayout}
-            onWordPress={onWordPress}
-            onSentencePress={
-              unclearInfo
-                ? (text, index) => onSentencePress?.(text, index, unclearInfo)
-                : undefined
-            }
-          />
-        );
-      })}
+      {node.listKind ? (
+        <View style={styles.listRow}>
+          <Text style={styles.listMarker}>{showListMarker ? listMarker : ""}</Text>
+          <View style={styles.listContent}>{sentenceContent}</View>
+        </View>
+      ) : (
+        sentenceContent
+      )}
     </View>
   );
 });

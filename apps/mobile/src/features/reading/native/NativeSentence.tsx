@@ -24,6 +24,7 @@ type NativeReadingTapBenchmarkEvent = Extract<
 interface NativeSentenceProps {
   text: string;
   sentenceIndex: number;
+  compactSpacing?: boolean;
   rich?: boolean;
   renderMode?: NativeSentenceRenderMode;
   allowLookupInVisualRich?: boolean;
@@ -113,6 +114,7 @@ const sentenceTokenRowStyle = {
 };
 
 const sentenceContainerStyle = { marginBottom: 18 };
+const compactSentenceContainerStyle = { marginBottom: 4 };
 const tokenPressRetentionOffset = { top: 8, bottom: 8, left: 4, right: 4 };
 const TOKEN_FALLBACK_MAX_DURATION_MS = 700;
 // Keep this tighter than ScrollView's drag threshold: fast micro-drags may not
@@ -358,6 +360,7 @@ export const getNativeSentenceTokenJoinStyle = (
 export const NativeSentence = React.memo(function NativeSentence({
   text,
   sentenceIndex,
+  compactSpacing = false,
   showHighlights = true,
   lightweight = false,
   highlightSet,
@@ -908,7 +911,9 @@ export const NativeSentence = React.memo(function NativeSentence({
         testID={`sentence-${sentenceIndex}`}
         onLayout={handleContainerLayout}
         onPress={() => onSentencePress(text, sentenceIndex)}
-        style={sentenceContainerStyle}
+        style={
+          compactSpacing ? compactSentenceContainerStyle : sentenceContainerStyle
+        }
       >
         {sentenceBody}
       </Pressable>
@@ -919,7 +924,9 @@ export const NativeSentence = React.memo(function NativeSentence({
     <View
       testID={`sentence-${sentenceIndex}`}
       onLayout={handleContainerLayout}
-      style={sentenceContainerStyle}
+      style={
+        compactSpacing ? compactSentenceContainerStyle : sentenceContainerStyle
+      }
     >
       {sentenceBody}
     </View>

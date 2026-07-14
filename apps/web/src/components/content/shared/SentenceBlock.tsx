@@ -120,6 +120,7 @@ const arePropsEqual = (
   if (prev.collocations !== next.collocations) return false;
   if (prev.unclearInfo !== next.unclearInfo) return false;
   if (prev.interactiveWords !== next.interactiveWords) return false;
+  if (prev.compactSpacing !== next.compactSpacing) return false;
   return true;
 };
 
@@ -134,6 +135,7 @@ export const SentenceBlock = memo(function SentenceBlock({
   collocations = [],
   unclearInfo,
   interactiveWords = true,
+  compactSpacing = false,
 }: SentenceBlockProps) {
   const sentenceText = text || "";
 
@@ -611,9 +613,10 @@ export const SentenceBlock = memo(function SentenceBlock({
   if (!text) return null;
 
   // 句子容器样式
+  const spacingClass = compactSpacing ? "mb-1" : "mb-6";
   const sentenceClass = unclearInfo
-    ? `mb-6 cursor-pointer hover:bg-opacity-20 break-words [overflow-wrap:anywhere] ${getUnclearSentenceClass(unclearInfo.unclear_choice)}`
-    : "mb-6 break-words [overflow-wrap:anywhere]";
+    ? `${spacingClass} cursor-pointer hover:bg-opacity-20 break-words [overflow-wrap:anywhere] ${getUnclearSentenceClass(unclearInfo.unclear_choice)}`
+    : `${spacingClass} break-words [overflow-wrap:anywhere]`;
 
   return (
     <p

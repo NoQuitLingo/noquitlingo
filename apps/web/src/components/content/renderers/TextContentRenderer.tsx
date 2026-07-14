@@ -231,32 +231,59 @@ function TextContentRendererComponent({
               return null;
             }
 
+            const sentenceContent = paragraphSentences.map((sentence, sentIdx) => {
+              const globalIdx = startIdx + sentIdx;
+              const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
+              return (
+                <span
+                  key={`s-${globalIdx}`}
+                  data-sentence-idx={globalIdx}
+                  data-sentence-text={sentence}
+                >
+                  <SentenceBlock
+                    text={sentence}
+                    highlightSet={highlightSet}
+                    studyWordSet={studyWordSet}
+                    studyPhraseSet={studyPhraseSet}
+                    wordbookPhraseSet={wordbookPhraseSet}
+                    knownWords={knownWords}
+                    showHighlights={showHighlights}
+                    collocations={collocations}
+                    unclearInfo={unclearSentenceMap[globalIdx]}
+                    compactSpacing={Boolean(block.list_kind)}
+                  />{" "}
+                </span>
+              );
+            });
+
+            if (block.list_kind) {
+              const listLevel = Math.min(Math.max(block.list_level || 0, 0), 6);
+              const marker =
+                block.list_kind === "ordered"
+                  ? `${block.list_index ?? 1}.`
+                  : "\u2022";
+              return (
+                <div
+                  key={`p-${blockIdx}`}
+                  data-list-kind={block.list_kind}
+                  data-list-level={listLevel}
+                  className="mb-1 flex items-start"
+                  style={{ paddingInlineStart: `${listLevel * 1.5}rem` }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="w-7 shrink-0 select-none text-text-secondary"
+                  >
+                    {marker}
+                  </span>
+                  <div className="min-w-0 flex-1">{sentenceContent}</div>
+                </div>
+              );
+            }
+
             return (
               <div key={`p-${blockIdx}`} className="mb-4">
-                {paragraphSentences.map((sentence, sentIdx) => {
-                  const globalIdx = startIdx + sentIdx;
-                  // Get collocations for this sentence via callback
-                  const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
-                  return (
-                    <span
-                      key={`s-${globalIdx}`}
-                      data-sentence-idx={globalIdx}
-                      data-sentence-text={sentence}
-                    >
-                      <SentenceBlock
-                        text={sentence}
-                        highlightSet={highlightSet}
-                        studyWordSet={studyWordSet}
-                        studyPhraseSet={studyPhraseSet}
-                        wordbookPhraseSet={wordbookPhraseSet}
-                        knownWords={knownWords}
-                        showHighlights={showHighlights}
-                        collocations={collocations}
-                        unclearInfo={unclearSentenceMap[globalIdx]}
-                      />{" "}
-                    </span>
-                  );
-                })}
+                {sentenceContent}
               </div>
             );
           }

@@ -15,6 +15,9 @@ export interface ContentBlock {
   image_height?: number;
   text?: string;
   sentences?: string[];
+  list_kind?: "unordered" | "ordered";
+  list_level?: number;
+  list_index?: number;
   level?: number;
   image_path?: string;
   alt?: string;

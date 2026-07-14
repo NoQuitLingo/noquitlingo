@@ -49,12 +49,52 @@ describe("NativeParagraphBlock", () => {
       "sentence-4",
       "sentence-5",
     ]);
+    expect(screen.getByTestId("sentence-4").props.style).toEqual({ marginBottom: 18 });
 
     fireEvent(screen.getByTestId("sentence-4"), "layout", {
       nativeEvent: { layout: { y: 32, height: 48 } },
     });
 
     expect(onSentenceLayout).toHaveBeenCalledWith(4, 32, 48);
+  });
+
+  it("renders an ordered marker only on the first virtualized chunk", () => {
+    const { rerender } = render(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          listKind: "ordered",
+          listLevel: 1,
+          listIndex: 3,
+          paragraphChunkIndex: 0,
+          paragraphChunkCount: 2,
+        }}
+        onSentenceLayout={jest.fn()}
+        onWordPress={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByText("3.")).toBeVisible();
+    expect(screen.getByTestId("sentence-4").props.style).toEqual({
+      marginBottom: 4,
+    });
+
+    rerender(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          listKind: "ordered",
+          listLevel: 1,
+          listIndex: 3,
+          paragraphChunkIndex: 1,
+          paragraphChunkCount: 2,
+        }}
+        onSentenceLayout={jest.fn()}
+        onWordPress={jest.fn()}
+      />,
+    );
+
+    expect(screen.queryByText("3.")).toBeNull();
   });
 
   it("emits the selected word together with its source sentence", () => {

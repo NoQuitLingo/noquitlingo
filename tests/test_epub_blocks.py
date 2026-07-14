@@ -158,6 +158,41 @@ def test_blocks_extract_plain_list_items_without_duplicating_nested_paragraphs()
     }
 
 
+def test_blocks_preserve_list_markers_levels_and_ordered_indexes():
+    from bs4 import BeautifulSoup
+
+    provider = EpubProvider()
+    soup = BeautifulSoup(
+        """
+        <body>
+          <ul>
+            <li>An unordered top-level item.</li>
+            <li>
+              An outer item with nested details.
+              <ol start="3">
+                <li>A nested ordered item.</li>
+                <li value="7"><p>An explicitly numbered nested item.</p></li>
+              </ol>
+            </li>
+          </ul>
+        </body>
+        """,
+        "html.parser",
+    )
+
+    blocks = provider._extract_structured_blocks(soup)
+    list_blocks = {block.text: block for block in blocks}
+
+    top_level = list_blocks["An unordered top-level item."]
+    assert top_level.list_kind == "unordered"
+    assert top_level.list_level == 0
+    assert top_level.list_index is None
+    assert list_blocks["A nested ordered item."].list_level == 1
+    assert list_blocks["A nested ordered item."].list_index == 3
+    assert list_blocks["An explicitly numbered nested item."].list_kind == "ordered"
+    assert list_blocks["An explicitly numbered nested item."].list_index == 7
+
+
 @pytest.mark.asyncio
 async def test_fetch_resolves_relative_image_block_paths_against_xhtml_path(tmp_path):
     module._epub_cache.clear()

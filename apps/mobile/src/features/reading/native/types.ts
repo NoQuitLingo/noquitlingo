@@ -24,6 +24,9 @@ export interface NativeArticleHeaderNode extends NativeReadingNodeBase {
 export interface NativeParagraphNode extends NativeReadingNodeBase {
   kind: "paragraph";
   sentences: string[];
+  listKind?: "unordered" | "ordered";
+  listLevel?: number;
+  listIndex?: number;
   sentenceStartIndex: number;
   sentenceEndIndex: number;
   paragraphChunkIndex?: number;

@@ -92,6 +92,36 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     }
   };
 
+  it("renders list markers while keeping sentence anchors", () => {
+    render(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:list"
+        title="List Chapter"
+        sentenceCount={1}
+        blocks={[
+          {
+            type: "paragraph",
+            sentences: ["A nested ordered item."],
+            list_kind: "ordered",
+            list_level: 1,
+            list_index: 3,
+          },
+        ]}
+        trackerRef={{ current: null }}
+        onWordClick={() => undefined}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    const marker = screen.getByText("3.");
+    const item = marker.closest("[data-list-kind='ordered']");
+    if (!item) throw new Error("Expected ordered list item wrapper");
+    expect(item).toHaveAttribute("data-list-level", "1");
+    expect(item.querySelector("[data-sentence-idx='0']")).not.toBeNull();
+    expect(item).toHaveClass("mb-1");
+    expect(item.querySelector("[data-sentence-idx='0'] p")).toHaveClass("mb-1");
+  });
+
   it("republishes the final visible anchor after resume settles without scrolling", () => {
     const tracker: ReadingTrackerRef = {
       setAnchor: vi.fn(),
