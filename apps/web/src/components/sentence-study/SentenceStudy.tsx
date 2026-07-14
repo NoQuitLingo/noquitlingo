@@ -19,7 +19,6 @@ import sentenceStudyApi, {
   getSentenceStudyItemId,
   getSentenceStudySourceType,
 } from "./api";
-import { getUnfamiliarItems } from "../../api/client";
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
 import WordInspector from "../reading/WordInspector";
 import {
@@ -30,13 +29,13 @@ import {
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { useHighlightState } from "../../hooks/useHighlightState";
 import { parseJSONSSEStream, isSSEResponse } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
 import {
   extractCustomWordbookHighlights,
-  toCustomWordbookSet,
 } from "../../utils/customWordbook";
 import {
   playAuthenticatedTts,
@@ -221,7 +220,7 @@ const SentenceStudy = () => {
   const [overviewStreamContent, setOverviewStreamContent] = useState("");
 
   // Global difficult words (for highlighting)
-  const [globalDifficultWords, setGlobalDifficultWords] = useState<Set<string>>(
+  const [sessionDifficultItems, setSessionDifficultItems] = useState<Set<string>>(
     new Set(),
   );
   // Session known words explicitly remove highlights from the generated study set.
@@ -260,10 +259,37 @@ const SentenceStudy = () => {
   const {
     state: { settings },
   } = useGlobalState();
+  const highlightState = useHighlightState();
 
-  const activeWordbookSet = useMemo(
-    () => toCustomWordbookSet(settings.activeWordbookWords),
-    [settings.activeWordbookWords],
+  const activeWordbookSet = highlightState.wordbookWordSet;
+  const globalDifficultWords = useMemo(() => {
+    const next = new Set(highlightState.studyWordSet);
+    sessionDifficultItems.forEach((item) => {
+      if (!item.includes(" ")) next.add(item);
+    });
+    sessionKnownWords.forEach((item) => next.delete(item));
+    return next;
+  }, [highlightState.studyWordSet, sessionDifficultItems, sessionKnownWords]);
+  const globalDifficultPhrases = useMemo(() => {
+    const next = new Set(highlightState.studyPhraseSet);
+    sessionDifficultItems.forEach((item) => {
+      if (item.includes(" ")) next.add(item);
+    });
+    sessionKnownWords.forEach((item) => next.delete(item));
+    return next;
+  }, [highlightState.studyPhraseSet, sessionDifficultItems, sessionKnownWords]);
+  const effectiveKnownWords = useMemo(
+    () =>
+      new Set([
+        ...sessionKnownWords,
+        ...highlightState.masteredWordSet,
+        ...highlightState.masteredPhraseSet,
+      ]),
+    [
+      highlightState.masteredPhraseSet,
+      highlightState.masteredWordSet,
+      sessionKnownWords,
+    ],
   );
 
   const { addToast } = useToast();
@@ -499,21 +525,6 @@ const SentenceStudy = () => {
           preferredBookId,
           sentenceIndex,
         } = resolveSentenceStudyBootstrapTarget(window.location.search);
-
-        // Fetch global unfamiliar items in parallel (all sources).
-        void getUnfamiliarItems("all", "recent", 500, 0)
-          .then((data) => {
-            const words = new Set<string>();
-            (data.items || []).forEach((item) => {
-              const normalized = (item.text || "").toLowerCase().trim();
-              if (!normalized) return;
-              words.add(normalized);
-            });
-            setGlobalDifficultWords(words);
-          })
-          .catch((e) =>
-            console.error("Failed to load global unfamiliar items:", e),
-          );
 
         const [booksData, lastSession] = (await Promise.all([
           sentenceStudyApi.getBooks(),
@@ -1055,7 +1066,7 @@ const SentenceStudy = () => {
       const hasMultipleWords = cleanWord.includes(" ");
 
       // Immediately mark as "difficult"/highlighted for this session
-      setGlobalDifficultWords((prev) => {
+      setSessionDifficultItems((prev) => {
         const next = new Set(prev);
         next.add(cleanWord);
         return next;
@@ -1360,7 +1371,7 @@ const SentenceStudy = () => {
       // 1. Optimistic UI update: Remove highlight & close modal immediately
       const lowerWord = word.toLowerCase();
 
-      setGlobalDifficultWords((prev) => {
+      setSessionDifficultItems((prev) => {
         const next = new Set(prev);
         next.delete(lowerWord);
         next.delete(word);
@@ -1445,7 +1456,9 @@ const SentenceStudy = () => {
             analyticsSourceId={currentArticle?.id}
             highlightSet={currentArticle?.highlightSet}
             globalDifficultWords={globalDifficultWords}
-            knownWords={sessionKnownWords}
+            globalDifficultPhrases={globalDifficultPhrases}
+            wordbookPhraseSet={highlightState.wordbookPhraseSet}
+            knownWords={effectiveKnownWords}
             collocations={collocations}
             wordClicks={wordClicks}
             simplifiedText={simplifiedText || undefined}

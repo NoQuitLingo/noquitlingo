@@ -119,4 +119,30 @@ describe("buildReadingRenderArticle", () => {
     expect(article?.studyWordSet?.has("clarity")).toBe(false);
     expect(article?.studyPhraseSet?.has("big deal")).toBe(true);
   });
+
+  it("merges the shared highlight snapshot and lets mastered entries suppress bundle highlights", () => {
+    const article = buildReadingRenderArticle(
+      makeArticle({
+        content:
+          "What impact does government spending or tax policy have on the economy?",
+        studyHighlightSet: { legacy: true },
+        studyWordSet: new Set<string>(["legacy"]),
+        studyPhraseSet: new Set<string>(),
+      }),
+      [],
+      new Set<string>(),
+      {
+        studyWordSet: new Set(["government"]),
+        studyPhraseSet: new Set<string>(),
+        wordbookWordSet: new Set(["policy"]),
+        wordbookPhraseSet: new Set<string>(),
+        masteredWordSet: new Set(["legacy"]),
+        masteredPhraseSet: new Set<string>(),
+      },
+    );
+
+    expect(article?.studyWordSet).toEqual(new Set(["government"]));
+    expect(article?.studyHighlightSet).toEqual({ government: true });
+    expect(article?.studyWordSet?.has("legacy")).toBe(false);
+  });
 });

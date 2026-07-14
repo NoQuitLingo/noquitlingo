@@ -6,7 +6,6 @@ import {
   ScrollView,
   FlatList,
   Alert,
-  StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
@@ -38,13 +37,15 @@ import {
 } from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
+import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer";
+import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
-import { colorTokens, rgbaToken } from "../../src/styles/tokens";
+import { colorTokens } from "../../src/styles/tokens";
 import {
   clampAudiobookSeekSeconds,
   getAudiobookResumeSeconds,
@@ -111,6 +112,23 @@ export default function AudiobookPlayerScreen() {
   );
   const setCollocationDisplayLevel = useSettingsStore(
     (state) => state.setCollocationDisplayLevel,
+  );
+  const highlightState = useEffectiveHighlightSets();
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
+    new Set(),
+  );
+  const effectiveKnownWords = useMemo(
+    () =>
+      new Set([
+        ...highlightState.masteredWordSet,
+        ...highlightState.masteredPhraseSet,
+        ...sessionKnownWords,
+      ]),
+    [
+      highlightState.masteredPhraseSet,
+      highlightState.masteredWordSet,
+      sessionKnownWords,
+    ],
   );
 
   const { getCollocations, loadCollocations, prefetchCollocations } =
@@ -200,102 +218,39 @@ export default function AudiobookPlayerScreen() {
   }, [segments, activeSegmentIndex, loadCollocations, prefetchCollocations]);
 
   const renderSegmentText = useCallback(
-    (segmentText: string, active: boolean) => {
-      const words = segmentText.split(/\s+/).filter((w) => w.length > 0);
+    (segmentText: string, sentenceIndex: number) => {
       const raw = getCollocations(segmentText) || [];
       const collocations = filterCollocationsByLevel(
         raw,
         collocationDisplayLevel,
       );
-
-      const wordCollocationMap: any[] = new Array(words.length).fill(null);
-      const usedIndices = new Set<number>();
-
-      collocations.forEach((col: any) => {
-        let overlap = false;
-        for (let i = col.start_word_idx; i <= col.end_word_idx; i++) {
-          if (usedIndices.has(i)) {
-            overlap = true;
-            break;
+      return (
+        <NativeSentence
+          text={segmentText}
+          sentenceIndex={sentenceIndex}
+          showHighlights={true}
+          highlightSet={highlightState.wordbookWordSet}
+          studyWordSet={highlightState.studyWordSet}
+          studyPhraseSet={highlightState.studyPhraseSet}
+          wordbookPhraseSet={highlightState.wordbookPhraseSet}
+          knownWords={effectiveKnownWords}
+          collocations={collocations}
+          onWordPress={(word, sentence, _index, keyWord) =>
+            handleWordClick(word, sentence, keyWord)
           }
-        }
-        if (overlap) return;
-        for (let i = col.start_word_idx; i <= col.end_word_idx; i++) {
-          if (i >= 0 && i < words.length) {
-            wordCollocationMap[i] = col;
-            usedIndices.add(i);
-          }
-        }
-      });
-
-      const nodes: any[] = [];
-      let i = 0;
-      while (i < words.length) {
-        const col = wordCollocationMap[i];
-        if (col && i === col.start_word_idx) {
-          const phraseTokens = words.slice(
-            col.start_word_idx,
-            col.end_word_idx + 1,
-          );
-          const phrase = phraseTokens.join(" ");
-          nodes.push(
-            <Text
-              key={`c-${i}`}
-              onPress={() =>
-                handleWordClick(
-                  (col.text || phrase).toLowerCase(),
-                  segmentText,
-                  col.key_word,
-                )
-              }
-              className={
-                active
-                  ? "text-status-warning-fg underline"
-                  : "underline"
-              }
-              style={active ? undefined : styles.warningTextSoft}
-            >
-              {phrase}
-            </Text>,
-          );
-          nodes.push(<Text key={`sp-${i}`}> </Text>);
-          i = col.end_word_idx + 1;
-          continue;
-        }
-
-        const token = words[i];
-        const pureWord = token.replace(/[^a-zA-Z'-]/g, "");
-        const isWord = pureWord.length > 1;
-        if (isWord) {
-          nodes.push(
-            <Text
-              key={`w-${i}`}
-              onPress={() =>
-                handleWordClick(pureWord.toLowerCase(), segmentText)
-              }
-              className={
-                active
-                  ? "text-action-primary-bg underline"
-                  : "text-text-secondary underline"
-              }
-            >
-              {token}
-            </Text>,
-          );
-        } else {
-          nodes.push(
-            <Text key={`p-${i}`} className="text-text-secondary">
-              {token}
-            </Text>,
-          );
-        }
-        nodes.push(<Text key={`s-${i}`}> </Text>);
-        i += 1;
-      }
-
-      return nodes;
+        />
+      );
     },
-    [getCollocations, collocationDisplayLevel, handleWordClick],
+    [
+      collocationDisplayLevel,
+      effectiveKnownWords,
+      getCollocations,
+      handleWordClick,
+      highlightState.studyPhraseSet,
+      highlightState.studyWordSet,
+      highlightState.wordbookWordSet,
+      highlightState.wordbookPhraseSet,
+    ],
   );
 
   useEffect(() => {
@@ -514,6 +469,9 @@ export default function AudiobookPlayerScreen() {
     async (word: string) => {
       try {
         await proficiencyApi.updateWordStatus(word.toLowerCase(), "mastered");
+        setSessionKnownWords((previous) =>
+          new Set(previous).add(word.toLowerCase()),
+        );
         closeInspector();
       } catch {
         Alert.alert("Error", "Failed to mark word as known");
@@ -723,15 +681,7 @@ export default function AudiobookPlayerScreen() {
             }
             onPress={() => seekTo(segment.startTime)}
           >
-            <Text
-              className={
-                index === activeSegmentIndex
-                  ? "text-action-primary-bg"
-                  : "text-text-secondary"
-              }
-            >
-              {renderSegmentText(segment.text, index === activeSegmentIndex)}
-            </Text>
+            {renderSegmentText(segment.text, index)}
           </TouchableOpacity>
         )}
       />
@@ -760,9 +710,3 @@ export default function AudiobookPlayerScreen() {
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  warningTextSoft: {
-    color: rgbaToken(colorTokens.status.warningRgb, 0.9),
-  },
-});

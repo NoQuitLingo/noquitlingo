@@ -34,7 +34,6 @@ import {
   apiPost,
   apiPut,
   deleteVocabularyLookup,
-  getUnfamiliarItems,
   getVocabularyLookupLogs,
   invalidateUnfamiliarItemsCache,
   type VocabularyLookupLogItem,
@@ -71,10 +70,10 @@ import {
 } from "@lumoralingo/shared";
 import type { EpubTocItem } from "@lumoralingo/shared";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { useHighlightState } from "../../hooks/useHighlightState";
 import { createCollocationFilterCache } from "./collocationFilterCache";
 import {
   extractCustomWordbookHighlights,
-  toCustomWordbookSet,
 } from "../../utils/customWordbook";
 import {
   playAuthenticatedTts,
@@ -368,15 +367,10 @@ const ReadingMode = () => {
   const {
     state: { settings },
   } = useGlobalState();
+  const highlightState = useHighlightState();
 
-  const customWordbookSet = useMemo(
-    () => toCustomWordbookSet(settings.activeWordbookWords),
-    [settings.activeWordbookWords],
-  );
-  const customWordbookPhraseSet = useMemo(
-    () => new Set(settings.activeWordbookPhrases || []),
-    [settings.activeWordbookPhrases],
-  );
+  const customWordbookSet = highlightState.wordbookWordSet;
+  const customWordbookPhraseSet = highlightState.wordbookPhraseSet;
 
   const collectArticleSentences = useCallback(
     (article: ReadingArticleData | null): string[] => {
@@ -1082,60 +1076,6 @@ const ReadingMode = () => {
         setReviewSessionId(null);
         setLookupSidebarMobileOpen(false);
         setVisibleCount(BATCH_SIZE);
-
-        void getUnfamiliarItems("all", "recent", 500, 0)
-          .then((response) => {
-            if (
-              isUnmountedRef.current ||
-              loadEpoch !== articleLoadEpochRef.current
-            ) {
-              return;
-            }
-
-            if (isContentReviewMode) {
-              const baseline = contentReviewBaselineStudySetsRef.current;
-              (response.items || []).forEach((item) => {
-                const normalized = normalizeLookupText(item.text || "");
-                if (!normalized) return;
-                if (
-                  item.item_type === "phrase" ||
-                  normalized.includes(" ")
-                ) {
-                  baseline.phraseSet.add(normalized);
-                  return;
-                }
-                baseline.wordSet.add(normalized);
-              });
-            }
-
-            setSelectedArticle((prev) => {
-              if (!prev) return prev;
-              const nextWordSet = new Set(prev.studyWordSet || []);
-              const nextPhraseSet = new Set(prev.studyPhraseSet || []);
-
-              (response.items || []).forEach((item) => {
-                const normalized = (item.text || "").toLowerCase().trim();
-                if (!normalized) return;
-                if (
-                  item.item_type === "phrase" ||
-                  normalized.includes(" ")
-                ) {
-                  nextPhraseSet.add(normalized);
-                  return;
-                }
-                nextWordSet.add(normalized);
-              });
-
-              return {
-                ...prev,
-                studyWordSet: nextWordSet,
-                studyPhraseSet: nextPhraseSet,
-              };
-            });
-          })
-          .catch((error) => {
-            console.error("Failed to load global unfamiliar items:", error);
-          });
 
         const applyLookupLogs = (
           logs: VocabularyLookupLogItem[],
@@ -2157,11 +2097,41 @@ const ReadingMode = () => {
     if (rawToc.length > 0 || tocUnits.length > 0) {
       metadata.toc = buildEnrichedEpubToc(rawToc, tocUnits);
     }
+    const studyWordSet = new Set([
+      ...(selectedArticle.studyWordSet || []),
+      ...highlightState.studyWordSet,
+    ]);
+    const studyPhraseSet = new Set([
+      ...(selectedArticle.studyPhraseSet || []),
+      ...highlightState.studyPhraseSet,
+    ]);
+    highlightState.masteredWordSet.forEach((word) => studyWordSet.delete(word));
+    highlightState.masteredPhraseSet.forEach((phrase) =>
+      studyPhraseSet.delete(phrase),
+    );
     return {
       ...selectedArticle,
       metadata,
+      studyWordSet,
+      studyPhraseSet,
+      wordbookPhraseSet: highlightState.wordbookPhraseSet,
+      knownWords: new Set([
+        ...(selectedArticle.knownWords || []),
+        ...highlightState.masteredWordSet,
+        ...highlightState.masteredPhraseSet,
+      ]),
     };
-  }, [articles, isContentReviewMode, readerTocUnits, selectedArticle]);
+  }, [
+    articles,
+    highlightState.masteredPhraseSet,
+    highlightState.masteredWordSet,
+    highlightState.studyPhraseSet,
+    highlightState.studyWordSet,
+    highlightState.wordbookPhraseSet,
+    isContentReviewMode,
+    readerTocUnits,
+    selectedArticle,
+  ]);
 
   const tocProgressSourceItemId = useMemo(() => {
     const value =
@@ -2285,7 +2255,7 @@ const ReadingMode = () => {
         setVisibleCount={setVisibleCount}
         showWordlistHighlights={showWordlistHighlights}
         setShowWordlistHighlights={setShowWordlistHighlights}
-        wordbookSize={(settings.activeWordbookWords || []).length}
+        wordbookSize={highlightState.wordbookWordSet.size}
         highlightedWordCount={selectedArticle.highlightSet?.size || 0}
         selectedWord={selectedWord}
         onWordClick={handleWordClick}

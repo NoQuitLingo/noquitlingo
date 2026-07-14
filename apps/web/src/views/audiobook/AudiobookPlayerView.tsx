@@ -6,6 +6,7 @@
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -28,7 +29,7 @@ import {
 } from "../../api/audiobook";
 import { apiPut } from "../../api/auth";
 import { useGlobalState } from "../../context/GlobalContext";
-import { getUnfamiliarItems } from "../../api/client";
+import { useHighlightState } from "../../hooks/useHighlightState";
 import { shouldShowAudiobookLoader } from "./loadingState";
 import { navigateToAudiobookLibrary } from "../../utils/navigation";
 import {
@@ -96,15 +97,20 @@ export default function AudiobookPlayerView() {
   const [error, setError] = useState<string | null>(null);
   const [showTrackList, setShowTrackList] = useState(true); // Default to open on desktop
   const [isTranscribing, setIsTranscribing] = useState(false);
-  const [globalStudyWordSet, setGlobalStudyWordSet] = useState<Set<string>>(
-    new Set(),
-  );
-  const [globalStudyPhraseSet, setGlobalStudyPhraseSet] = useState<Set<string>>(
-    new Set(),
-  );
+  const highlightState = useHighlightState();
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
   );
+  const globalStudyWordSet = useMemo(() => {
+    const next = new Set(highlightState.studyWordSet);
+    sessionKnownWords.forEach((word) => next.delete(word));
+    return next;
+  }, [highlightState.studyWordSet, sessionKnownWords]);
+  const globalStudyPhraseSet = useMemo(() => {
+    const next = new Set(highlightState.studyPhraseSet);
+    sessionKnownWords.forEach((phrase) => next.delete(phrase));
+    return next;
+  }, [highlightState.studyPhraseSet, sessionKnownWords]);
   const inspectorAudioRef = useRef<TtsPlaybackHandle | null>(null);
   const { addToast } = useToast();
   const {
@@ -155,42 +161,7 @@ export default function AudiobookPlayerView() {
   }, [bookId, currentTrack]);
 
   useEffect(() => {
-    let cancelled = false;
     setSessionKnownWords(new Set());
-
-    void getUnfamiliarItems("all", "recent", 500, 0)
-      .then((response) => {
-        if (cancelled) return;
-
-        const nextWords = new Set<string>();
-        const nextPhrases = new Set<string>();
-
-        (response.items || []).forEach((item) => {
-          const normalized = (item.text || "").toLowerCase().trim();
-          if (!normalized) return;
-          if (item.item_type === "phrase" || normalized.includes(" ")) {
-            nextPhrases.add(normalized);
-            return;
-          }
-          nextWords.add(normalized);
-        });
-
-        setGlobalStudyWordSet(nextWords);
-        setGlobalStudyPhraseSet(nextPhrases);
-      })
-      .catch((fetchError) => {
-        if (cancelled) return;
-        console.error(
-          "[AudiobookPlayer] Failed to load global highlights:",
-          fetchError,
-        );
-        setGlobalStudyWordSet(new Set());
-        setGlobalStudyPhraseSet(new Set());
-      });
-
-    return () => {
-      cancelled = true;
-    };
   }, [bookId, currentTrack]);
 
   // Handle word click
@@ -238,18 +209,6 @@ export default function AudiobookPlayerView() {
         setSessionKnownWords((prev) => {
           const next = new Set(prev);
           next.add(normalizedWord);
-          return next;
-        });
-        setGlobalStudyWordSet((prev) => {
-          if (!prev.has(normalizedWord)) return prev;
-          const next = new Set(prev);
-          next.delete(normalizedWord);
-          return next;
-        });
-        setGlobalStudyPhraseSet((prev) => {
-          if (!prev.has(normalizedWord)) return prev;
-          const next = new Set(prev);
-          next.delete(normalizedWord);
           return next;
         });
         addToast(`Marked "${word}" as known`, "success");

@@ -15,7 +15,6 @@ import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
 
 import { ApiError, apiPut } from "../../api/auth";
-import { getUnfamiliarItems } from "../../api/client";
 import {
   getComicBundle,
   getComicOcrStatus,
@@ -32,6 +31,7 @@ import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import { navigateBackOr } from "../../utils/navigation";
 import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import { useHighlightState } from "../../hooks/useHighlightState";
 import {
   playAuthenticatedTts,
   stopAndReleaseTts,
@@ -702,7 +702,21 @@ export default function ComicReaderView() {
     useState<ComicOcrOverlayResult | null>(null);
   const [ocrStatus, setOcrStatus] = useState<ComicOcrUiStatus>("idle");
   const [ocrStatusMessage, setOcrStatusMessage] = useState<string | null>(null);
-  const [studyWordSet, setStudyWordSet] = useState<Set<string>>(new Set());
+  const highlightState = useHighlightState();
+  const [sessionStudyWordSet, setSessionStudyWordSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
+    new Set(),
+  );
+  const studyWordSet = useMemo(() => {
+    const next = new Set([
+      ...highlightState.studyWordSet,
+      ...sessionStudyWordSet,
+    ]);
+    sessionKnownWords.forEach((word) => next.delete(word));
+    return next;
+  }, [highlightState.studyWordSet, sessionKnownWords, sessionStudyWordSet]);
 
   const {
     selectedWord,
@@ -733,43 +747,6 @@ export default function ComicReaderView() {
   useEffect(() => {
     pageCountRef.current = pageCount;
   }, [pageCount]);
-
-  useEffect(() => {
-    let cancelled = false;
-    setStudyWordSet(new Set());
-
-    void getUnfamiliarItems("all", "recent", 500, 0)
-      .then((response) => {
-        if (cancelled) return;
-        const nextStudyWords = new Set<string>();
-
-        (response.items || []).forEach((item) => {
-          const normalized = normalizeOcrStudyToken(item.text || "");
-          if (
-            !normalized ||
-            item.item_type === "phrase" ||
-            normalized.includes(" ")
-          ) {
-            return;
-          }
-          nextStudyWords.add(normalized);
-        });
-
-        setStudyWordSet(nextStudyWords);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        console.error(
-          "[ComicReaderView] Failed to load global highlights:",
-          error,
-        );
-        setStudyWordSet(new Set());
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [sourceId]);
 
   const applyOcrResponse = useCallback(
     (response: ContentOcrResponse, source: "status" | "scan") => {
@@ -1436,7 +1413,7 @@ export default function ComicReaderView() {
     (payload: ComicOcrLookupPayload) => {
       const normalized = normalizeOcrStudyToken(payload.word);
       if (normalized) {
-        setStudyWordSet((previous) => {
+        setSessionStudyWordSet((previous) => {
           if (previous.has(normalized)) return previous;
           const next = new Set(previous);
           next.add(normalized);
@@ -1495,12 +1472,13 @@ export default function ComicReaderView() {
       const normalized = normalizeOcrStudyToken(word);
       if (!normalized) return;
       closeInspector();
-      setStudyWordSet((previous) => {
+      setSessionStudyWordSet((previous) => {
         if (!previous.has(normalized)) return previous;
         const next = new Set(previous);
         next.delete(normalized);
         return next;
       });
+      setSessionKnownWords((previous) => new Set(previous).add(normalized));
       try {
         await apiPut("/api/proficiency/word", {
           word: normalized,

@@ -90,6 +90,14 @@ const sharedMocks = vi.hoisted(() => ({
 const globalStateMocks = vi.hoisted(() => ({
   activeWordbookWords: [] as string[],
 }));
+const highlightStateMocks = vi.hoisted(() => ({
+  studyWordSet: new Set<string>(),
+  studyPhraseSet: new Set<string>(),
+  wordbookWordSet: new Set<string>(),
+  wordbookPhraseSet: new Set<string>(),
+  masteredWordSet: new Set<string>(),
+  masteredPhraseSet: new Set<string>(),
+}));
 
 const apiPostMock = vi.hoisted(() => vi.fn());
 const apiPutMock = vi.hoisted(() => vi.fn());
@@ -269,6 +277,10 @@ vi.mock("../../hooks/useWordExplainer", () => ({
   useWordExplainer: sharedMocks.useWordExplainer,
 }));
 
+vi.mock("../../hooks/useHighlightState", () => ({
+  useHighlightState: () => highlightStateMocks,
+}));
+
 const getArticleReviewSidebar = () => {
   const sidebar = screen
     .getByText(/Unclear words and phrases/i)
@@ -284,6 +296,12 @@ describe("ReadingMode behavior", () => {
 
   beforeEach(() => {
     globalStateMocks.activeWordbookWords = [];
+    highlightStateMocks.studyWordSet = new Set();
+    highlightStateMocks.studyPhraseSet = new Set();
+    highlightStateMocks.wordbookWordSet = new Set();
+    highlightStateMocks.wordbookPhraseSet = new Set();
+    highlightStateMocks.masteredWordSet = new Set();
+    highlightStateMocks.masteredPhraseSet = new Set();
     HTMLElement.prototype.scrollTo = vi.fn();
     window.scrollTo = vi.fn();
     class MockIntersectionObserver {
@@ -453,7 +471,7 @@ describe("ReadingMode behavior", () => {
   });
 
   it("keeps imported Shared Wordbook words highlighted in normal reading", async () => {
-    globalStateMocks.activeWordbookWords = ["opaque"];
+    highlightStateMocks.wordbookWordSet = new Set(["opaque"]);
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     readingApiMocks.getReadingBundle.mockResolvedValue({
       id: "epub:book-one:0",
@@ -636,6 +654,42 @@ describe("ReadingMode behavior", () => {
         expect.anything(),
       );
     });
+  });
+
+  it("renders global unfamiliar highlights from the shared highlight state", async () => {
+    highlightStateMocks.studyWordSet = new Set(["government"]);
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [
+        {
+          type: "paragraph",
+          sentences: [
+            "What impact does government spending or tax policy have on the economy?",
+          ],
+        },
+      ],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByTestId("study-words")).toHaveTextContent(
+      "government",
+    );
+    expect(apiClientMocks.getUnfamiliarItems).not.toHaveBeenCalled();
   });
 
   it("keeps the old article mounted until the next tracker is installed", async () => {
@@ -1393,12 +1447,8 @@ describe("ReadingMode behavior", () => {
       study_highlights: ["baselineword", "baseline phrase"],
       unclear_sentences: [],
     });
-    apiClientMocks.getUnfamiliarItems.mockResolvedValue({
-      items: [
-        { text: "globalword", item_type: "word" },
-        { text: "global phrase", item_type: "phrase" },
-      ],
-    });
+    highlightStateMocks.studyWordSet = new Set(["globalword"]);
+    highlightStateMocks.studyPhraseSet = new Set(["global phrase"]);
     apiClientMocks.getVocabularyLookupLogs.mockResolvedValue([
       {
         id: 101,

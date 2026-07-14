@@ -35,6 +35,7 @@ vi.mock("./persistenceScope", () => ({
 
 import {
   detachActiveWordbookSnapshot,
+  getEffectiveHighlightSetsSnapshot,
   getHighlightStateSnapshot,
   refreshActiveWordbookSnapshot,
 } from "./activeWordbookSnapshot";
@@ -65,6 +66,12 @@ describe("mobile highlight state snapshot", () => {
     await refreshActiveWordbookSnapshot();
 
     expect(getHighlightStateSnapshot()).toEqual(snapshot);
+    expect(getEffectiveHighlightSetsSnapshot().studyWordSet).toEqual(
+      new Set(["study"]),
+    );
+    expect(getEffectiveHighlightSetsSnapshot().masteredWordSet).toEqual(
+      new Set(["known"]),
+    );
     expect(mocks.setWords).toHaveBeenLastCalledWith(["book"]);
     expect(mocks.setPhrases).toHaveBeenLastCalledWith(["book phrase"]);
     expect(mocks.setItem).toHaveBeenCalledWith(

@@ -35,12 +35,13 @@ import type { AudioPlayer } from "expo-audio";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { apiGet, contentProgressApi } from "@lumoralingo/api";
+import { contentProgressApi } from "@lumoralingo/api";
 import { notifyContentProgressChanged } from "@lumoralingo/shared";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { mobileStorageAsync } from "../../lib/mmkvStorage";
+import { useEffectiveHighlightSets } from "../../lib/activeWordbookSnapshot";
 import { mobileRoutes } from "../../navigation/routes";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../styles/surfaces";
@@ -237,10 +238,6 @@ const styles = StyleSheet.create({
 });
 
 const OCR_TOKEN_PATTERN = /[A-Za-z]+(?:'[A-Za-z]+)?|\d+/g;
-
-type UnfamiliarItemsResponse = {
-  items?: Array<{ text?: string | null; item_type?: string | null }>;
-};
 
 const normalizeOcrStudyToken = (token: string) =>
   token.replace(/[’]/g, "'").toLowerCase().trim();
@@ -718,7 +715,14 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
   );
   const [activeOcrRegion, setActiveOcrRegion] =
     useState<ComicOcrOverlayRegion | null>(null);
-  const [studyWordSet, setStudyWordSet] = useState<Set<string>>(new Set());
+  const highlightState = useEffectiveHighlightSets();
+  const [sessionStudyWordSet, setSessionStudyWordSet] = useState<Set<string>>(
+    new Set(),
+  );
+  const studyWordSet = useMemo(
+    () => new Set([...highlightState.studyWordSet, ...sessionStudyWordSet]),
+    [highlightState.studyWordSet, sessionStudyWordSet],
+  );
   const [canvasHeight, setCanvasHeight] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(false);
 
@@ -797,50 +801,6 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
   useEffect(() => {
     setActiveOcrRegion(null);
   }, [currentPage, readerMode]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const params = new URLSearchParams({
-      item_type: "all",
-      sort: "recent",
-      limit: "500",
-      offset: "0",
-    });
-    setStudyWordSet(new Set());
-
-    void apiGet(`/api/vocabulary/unfamiliar-items?${params.toString()}`)
-      .then((response) => {
-        if (cancelled) return;
-        const payload = response as UnfamiliarItemsResponse;
-        const nextStudyWords = new Set<string>();
-
-        (payload.items || []).forEach((item) => {
-          const normalized = normalizeOcrStudyToken(item.text || "");
-          if (
-            !normalized ||
-            item.item_type === "phrase" ||
-            normalized.includes(" ")
-          ) {
-            return;
-          }
-          nextStudyWords.add(normalized);
-        });
-
-        setStudyWordSet(nextStudyWords);
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        console.warn(
-          "[ComicReaderScreen] Failed to load OCR study highlights",
-          error,
-        );
-        setStudyWordSet(new Set());
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [sourceId]);
 
   useEffect(() => {
     return () => {
@@ -1150,8 +1110,8 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
     (token: string) => {
       if (!activeOcrRegion) return;
       const normalized = normalizeOcrStudyToken(token);
-      if (normalized) {
-        setStudyWordSet((previous) => {
+      if (normalized && !highlightState.masteredWordSet.has(normalized)) {
+        setSessionStudyWordSet((previous) => {
           if (previous.has(normalized)) return previous;
           const next = new Set(previous);
           next.add(normalized);
@@ -1166,7 +1126,13 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
         sourceId,
       });
     },
-    [activeOcrRegion, config.sourceType, handleWordClick, sourceId],
+    [
+      activeOcrRegion,
+      config.sourceType,
+      handleWordClick,
+      highlightState.masteredWordSet,
+      sourceId,
+    ],
   );
 
   const playDictionaryAudio = useCallback(async (text: string) => {

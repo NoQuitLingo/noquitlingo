@@ -38,7 +38,6 @@ import {
 import { useSettingsStore } from "@lumoralingo/store";
 import {
   extractCustomWordbookHighlights,
-  toCustomWordbookSet,
 } from "../../src/utils/customWordbook";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { SentenceInspectorModal } from "../../src/components/SentenceInspectorModal";
@@ -46,6 +45,7 @@ import ImageLightbox from "../../src/components/ImageLightbox";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { primeAuthenticatedSseHeaderFromToken } from "../../src/lib/sseAuthCache";
+import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
 import {
   playAuthenticatedTts,
   stopTtsPlayback,
@@ -387,16 +387,8 @@ function ReadingScreen() {
   const setCollocationDisplayLevel = useSettingsStore(
     (state) => state.setCollocationDisplayLevel,
   );
-  const activeWordbookWords = useSettingsStore(
-    (state) => state.activeWordbookWords,
-  );
-  const activeWordbookPhrases = useSettingsStore(
-    (state) => state.activeWordbookPhrases,
-  );
-  const activeWordbookPhraseSet = useMemo(
-    () => new Set(activeWordbookPhrases),
-    [activeWordbookPhrases],
-  );
+  const highlightState = useEffectiveHighlightSets();
+  const activeWordbookPhraseSet = highlightState.wordbookPhraseSet;
   const { collocationStore, loadCollocations, prefetchCollocations } =
     useCollocationLoader({
       enabled: !!article,
@@ -989,8 +981,22 @@ function ReadingScreen() {
         article,
         effectiveLookupItems,
         suppressedLookupTextSet,
+        highlightState,
       ),
-    [article, effectiveLookupItems, suppressedLookupTextSet],
+    [article, effectiveLookupItems, highlightState, suppressedLookupTextSet],
+  );
+  const effectiveKnownWords = useMemo(
+    () =>
+      new Set([
+        ...masteredLookupTexts,
+        ...highlightState.masteredWordSet,
+        ...highlightState.masteredPhraseSet,
+      ]),
+    [
+      highlightState.masteredPhraseSet,
+      highlightState.masteredWordSet,
+      masteredLookupTexts,
+    ],
   );
 
   const readerChromeState = useMemo(
@@ -1408,10 +1414,7 @@ function ReadingScreen() {
     restorePhase,
   ]);
 
-  const activeWordbookSet = useMemo(
-    () => toCustomWordbookSet(activeWordbookWords),
-    [activeWordbookWords],
-  );
+  const activeWordbookSet = highlightState.wordbookWordSet;
 
   const activeWordbookHighlights = useMemo(() => {
     if (!article?.content || activeWordbookSet.size === 0) {
@@ -2325,7 +2328,7 @@ function ReadingScreen() {
             studyWordSet={renderArticle?.studyWordSet}
             studyPhraseSet={renderArticle?.studyPhraseSet}
             wordbookPhraseSet={activeWordbookPhraseSet}
-            knownWords={masteredLookupTexts}
+            knownWords={effectiveKnownWords}
             unclearSentenceMap={renderArticle?.unclearSentenceMap}
             onWordPress={handleWordClick}
             onSentencePress={handleRendererSentencePress}
@@ -2357,7 +2360,7 @@ function ReadingScreen() {
             studyWordSet={renderArticle?.studyWordSet}
             studyPhraseSet={renderArticle?.studyPhraseSet}
             wordbookPhraseSet={activeWordbookPhraseSet}
-            knownWords={masteredLookupTexts}
+            knownWords={effectiveKnownWords}
             unclearSentenceMap={renderArticle?.unclearSentenceMap}
             onWordPress={handleWordClick}
             onSentencePress={handleRendererSentencePress}

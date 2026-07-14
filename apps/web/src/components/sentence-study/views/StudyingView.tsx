@@ -33,6 +33,8 @@ interface StudyingViewProps {
   analyticsSourceId?: string;
   highlightSet?: Set<string>;
   globalDifficultWords?: Set<string>;
+  globalDifficultPhrases?: Set<string>;
+  wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   collocations?: Collocation[];
   wordClicks?: string[];
@@ -56,8 +58,10 @@ const StudyingView = ({
   totalSentences,
   analyticsSourceId,
   highlightSet,
-  globalDifficultWords = new Set(), // New prop
-  knownWords = new Set(), // Words marked known in this session
+  globalDifficultWords = new Set(),
+  globalDifficultPhrases = new Set(),
+  wordbookPhraseSet = new Set(),
+  knownWords = new Set(),
   collocations = [],
   wordClicks = [],
   // State
@@ -234,9 +238,9 @@ const StudyingView = ({
                 <MemoizedSentence
                   text={currentSentence.text}
                   highlightSet={highlightSet}
-                  studyWordSet={globalDifficultWords} // Use global difficult words as study word highlights (Amber underline)
-                  studyPhraseSet={new Set()} // No phrase highlights in sentence study mode
-                  wordbookPhraseSet={new Set(settings.activeWordbookPhrases || [])}
+                  studyWordSet={globalDifficultWords}
+                  studyPhraseSet={globalDifficultPhrases}
+                  wordbookPhraseSet={wordbookPhraseSet}
                   knownWords={knownWords}
                   showHighlights={true}
                   collocations={visibleCollocations}

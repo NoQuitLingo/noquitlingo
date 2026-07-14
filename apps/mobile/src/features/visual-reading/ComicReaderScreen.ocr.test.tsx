@@ -12,6 +12,14 @@ const mobileStorageAsync = vi.hoisted(() => ({
   setItem: vi.fn().mockResolvedValue(undefined),
   removeItem: vi.fn().mockResolvedValue(undefined),
 }));
+const highlightStateMocks = vi.hoisted(() => ({
+  studyWordSet: new Set<string>(),
+  studyPhraseSet: new Set<string>(),
+  wordbookWordSet: new Set<string>(),
+  wordbookPhraseSet: new Set<string>(),
+  masteredWordSet: new Set<string>(),
+  masteredPhraseSet: new Set<string>(),
+}));
 
 vi.hoisted(() => {
   vi.stubGlobal("__DEV__", true);
@@ -90,6 +98,10 @@ vi.mock("@lumoralingo/api", () => ({
 
 vi.mock("@lumoralingo/shared", () => ({
   notifyContentProgressChanged: vi.fn(),
+}));
+
+vi.mock("../../lib/activeWordbookSnapshot", () => ({
+  useEffectiveHighlightSets: () => highlightStateMocks,
 }));
 
 vi.mock("../../components/DictionaryModal", () => ({
@@ -214,25 +226,6 @@ const multilineOcrResponse = {
   },
 };
 
-const unfamiliarHighlightsResponse = {
-  items: [
-    {
-      text: "hello",
-      item_type: "word",
-      encounter_count: 1,
-      source_types: ["comic"],
-      in_review_queue: false,
-      review_repetition: 0,
-      exposure_count: 1,
-      huh_count: 0,
-      sample_contexts: [],
-    },
-  ],
-  total: 1,
-  limit: 500,
-  offset: 0,
-};
-
 describe("ComicReaderScreen OCR", () => {
   const renderReaderAndFlushEffects = async (element: React.ReactElement) => {
     const rendered = renderWithProviders(element);
@@ -244,6 +237,12 @@ describe("ComicReaderScreen OCR", () => {
   };
 
   beforeEach(() => {
+    highlightStateMocks.studyWordSet = new Set();
+    highlightStateMocks.studyPhraseSet = new Set();
+    highlightStateMocks.wordbookWordSet = new Set();
+    highlightStateMocks.wordbookPhraseSet = new Set();
+    highlightStateMocks.masteredWordSet = new Set();
+    highlightStateMocks.masteredPhraseSet = new Set();
     Object.values(comicReaderMocks).forEach((value) => {
       if (typeof value === "function" && "mockReset" in value) {
         value.mockReset();
@@ -391,7 +390,7 @@ describe("ComicReaderScreen OCR", () => {
   });
 
   it("highlights unfamiliar OCR words without stacking a text underline", async () => {
-    comicReaderMocks.apiGet.mockResolvedValueOnce(unfamiliarHighlightsResponse);
+    highlightStateMocks.studyWordSet = new Set(["hello"]);
     const { default: ComicReaderScreen } = await import("./ComicReaderScreen");
 
     await renderReaderAndFlushEffects(<ComicReaderScreen itemId="book-one" />);

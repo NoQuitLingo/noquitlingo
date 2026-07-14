@@ -2,7 +2,9 @@ import {
   highlightStateApi,
   type HighlightStateResponse,
 } from "@lumoralingo/api";
+import { buildEffectiveHighlightSets } from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
+import { useMemo, useSyncExternalStore } from "react";
 
 import { mobileStorageAsync } from "./mmkvStorage";
 import {
@@ -58,9 +60,21 @@ const publish = (snapshot: HighlightStateResponse) => {
 
 export const getHighlightStateSnapshot = () => currentSnapshot;
 
+export const getEffectiveHighlightSetsSnapshot = () =>
+  buildEffectiveHighlightSets(currentSnapshot);
+
 export const subscribeHighlightState = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
+};
+
+export const useEffectiveHighlightSets = () => {
+  const snapshot = useSyncExternalStore(
+    subscribeHighlightState,
+    getHighlightStateSnapshot,
+    getHighlightStateSnapshot,
+  );
+  return useMemo(() => buildEffectiveHighlightSets(snapshot), [snapshot]);
 };
 
 export const detachActiveWordbookSnapshot = () => {

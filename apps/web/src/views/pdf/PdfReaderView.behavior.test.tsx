@@ -31,8 +31,16 @@ const sharedMocks = vi.hoisted(() => ({
   closeInspector: vi.fn(),
 }));
 
+const highlightStateMocks = vi.hoisted(() => ({
+  studyWordSet: new Set<string>(),
+  studyPhraseSet: new Set<string>(),
+  wordbookWordSet: new Set<string>(),
+  wordbookPhraseSet: new Set<string>(),
+  masteredWordSet: new Set<string>(),
+  masteredPhraseSet: new Set<string>(),
+}));
+
 const apiClientMocks = vi.hoisted(() => ({
-  getUnfamiliarItems: vi.fn(),
   invalidateUnfamiliarItemsCache: vi.fn(),
 }));
 
@@ -91,6 +99,10 @@ vi.mock("../../hooks/useWordExplainer", () => ({
     imagePrompt: null,
     generateImage: vi.fn(),
   }),
+}));
+
+vi.mock("../../hooks/useHighlightState", () => ({
+  useHighlightState: () => highlightStateMocks,
 }));
 
 vi.mock("../../components/reading/WordInspector", () => ({
@@ -235,6 +247,12 @@ describe("PdfReaderView", () => {
   });
 
   beforeEach(() => {
+    highlightStateMocks.studyWordSet = new Set();
+    highlightStateMocks.studyPhraseSet = new Set();
+    highlightStateMocks.wordbookWordSet = new Set();
+    highlightStateMocks.wordbookPhraseSet = new Set();
+    highlightStateMocks.masteredWordSet = new Set();
+    highlightStateMocks.masteredPhraseSet = new Set();
     window.localStorage.clear();
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
       configurable: true,
@@ -249,8 +267,6 @@ describe("PdfReaderView", () => {
     mediaUrlMocks.buildContentAssetUrl.mockClear();
     sharedMocks.handleWordClick.mockClear();
     sharedMocks.closeInspector.mockClear();
-    apiClientMocks.getUnfamiliarItems.mockReset();
-    apiClientMocks.getUnfamiliarItems.mockResolvedValue({ items: [] });
     apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
     authApiMocks.apiPut.mockReset();
     authApiMocks.apiPut.mockResolvedValue({});
@@ -2080,9 +2096,7 @@ describe("PdfReaderView", () => {
   });
 
   it("renders PDF.js text layer selection without interactive word overlays", async () => {
-    apiClientMocks.getUnfamiliarItems.mockResolvedValue({
-      items: [{ text: "opaque", item_type: "word" }],
-    });
+    highlightStateMocks.studyWordSet = new Set(["opaque"]);
     pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
       createPdfDocumentMock(1),
     );
@@ -2146,9 +2160,7 @@ describe("PdfReaderView", () => {
   });
 
   it("does not highlight single tokens from unfamiliar phrases", async () => {
-    apiClientMocks.getUnfamiliarItems.mockResolvedValue({
-      items: [{ text: "from scratch", item_type: "phrase" }],
-    });
+    highlightStateMocks.studyPhraseSet = new Set(["from scratch"]);
     pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
       createPdfDocumentMock(1, { 1: "from" }),
     );
@@ -2205,11 +2217,9 @@ describe("PdfReaderView", () => {
     ).toBeNull();
   });
 
-  it("does not pass unfamiliar words into the PDF.js page as automatic study highlights", async () => {
+  it("passes global study words into the PDF.js page as automatic highlights", async () => {
     mockRangeClientRects();
-    apiClientMocks.getUnfamiliarItems.mockResolvedValue({
-      items: [{ text: "happen", item_type: "word" }],
-    });
+    highlightStateMocks.studyWordSet = new Set(["happen"]);
     const pdfDocument = createPdfDocumentMock(1, {
       1: "language learning can happen quickly",
     });
@@ -2239,20 +2249,17 @@ describe("PdfReaderView", () => {
     await findPdfTextLayerText("language learning can happen quickly");
 
     await waitFor(() =>
-      expect(apiClientMocks.getUnfamiliarItems).toHaveBeenCalled(),
+      expect(
+        document.querySelector(
+          '[data-pdf-highlight-text="happen"][data-study-highlight="true"]',
+        ),
+      ).not.toBeNull(),
     );
-    expect(
-      document.querySelector(
-        '[data-pdf-highlight-text="happen"][data-study-highlight="true"]',
-      ),
-    ).toBeNull();
   });
 
   it("marks PDF lookup words as known and removes their highlight", async () => {
     const user = userEvent.setup();
-    apiClientMocks.getUnfamiliarItems.mockResolvedValue({
-      items: [{ text: "opaque", item_type: "word" }],
-    });
+    highlightStateMocks.studyWordSet = new Set(["opaque"]);
     pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValueOnce(
       createPdfDocumentMock(1),
     );

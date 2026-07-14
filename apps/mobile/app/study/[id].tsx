@@ -28,6 +28,8 @@ import {
   Brain,
 } from "lucide-react-native";
 import { filterCollocationsByLevel } from "@lumoralingo/shared";
+import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
+import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { SimpleMarkdown } from "../../src/components/SimpleMarkdown";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
@@ -280,61 +282,32 @@ const getColorHex = (className: string) => {
   return colorTokens.text.primary;
 };
 
-const RenderedSentence = ({ text, collocations, onWordClick }: any) => {
-  const words = text?.split(" ") || [];
-
-  // Build a map of word index to collocation object
-  const wordCollocationMap = new Array(words.length).fill(null);
-
-  if (collocations && collocations.length > 0) {
-    // Sort by length (descending) to prioritize longer phrases if needed,
-    // or just follow order. Web prioritizes first encountered.
-    // We'll follow web logic: strict no-overlap, first come first served.
-    const usedIndices = new Set();
-
-    collocations.forEach((col: any) => {
-      // Check for overlap
-      let overlap = false;
-      for (let i = col.start_word_idx; i <= col.end_word_idx; i++) {
-        if (usedIndices.has(i)) {
-          overlap = true;
-          break;
-        }
-      }
-
-      if (!overlap) {
-        for (let i = col.start_word_idx; i <= col.end_word_idx; i++) {
-          if (i >= 0 && i < words.length) {
-            wordCollocationMap[i] = col;
-            usedIndices.add(i);
-          }
-        }
-      }
-    });
-  }
-
-  return (
-    <Text className="text-xl font-serif leading-relaxed text-text-primary">
-      {words.map((word: string, i: number) => {
-        const col = wordCollocationMap[i];
-
-        return (
-          <Text
-            key={i}
-            onPress={() => onWordClick(col ? col.text : word, col?.key_word)}
-            className={`${
-              col
-                ? "text-status-warning-fg underline decoration-dashed decoration-status-warning-fg"
-                : "active:text-action-primary-bg active:bg-action-primary-bg/10"
-            }`}
-          >
-            {word}{" "}
-          </Text>
-        );
-      })}
-    </Text>
-  );
-};
+const RenderedSentence = ({
+  text,
+  sentenceIndex,
+  collocations,
+  wordbookWordSet,
+  studyWordSet,
+  studyPhraseSet,
+  wordbookPhraseSet,
+  knownWords,
+  onWordClick,
+}: any) => (
+  <NativeSentence
+    text={text || ""}
+    sentenceIndex={sentenceIndex}
+    showHighlights={true}
+    highlightSet={wordbookWordSet}
+    studyWordSet={studyWordSet}
+    studyPhraseSet={studyPhraseSet}
+    wordbookPhraseSet={wordbookPhraseSet}
+    knownWords={knownWords}
+    collocations={collocations}
+    onWordPress={(word, _sentence, _index, keyWord) =>
+      onWordClick(word, keyWord)
+    }
+  />
+);
 
 const StudyingView = ({
   sentence,
@@ -348,6 +321,11 @@ const StudyingView = ({
   simplifyStage,
   onUnclearResponse,
   collocations, // Add prop
+  wordbookWordSet,
+  studyWordSet,
+  studyPhraseSet,
+  wordbookPhraseSet,
+  knownWords,
   collocationDisplayLevel,
   onChangeCollocationDisplayLevel,
 }: any) => {
@@ -405,7 +383,13 @@ const StudyingView = ({
           >
             <RenderedSentence
               text={sentence?.text}
+              sentenceIndex={index}
               collocations={collocations}
+              wordbookWordSet={wordbookWordSet}
+              studyWordSet={studyWordSet}
+              studyPhraseSet={studyPhraseSet}
+              wordbookPhraseSet={wordbookPhraseSet}
+              knownWords={knownWords}
               onWordClick={onWordClick}
             />
           </View>
@@ -761,6 +745,33 @@ export default function StudyScreen() {
     collocations,
     errorMessage,
   } = useSentenceStudy(sourceId);
+  const highlightState = useEffectiveHighlightSets();
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
+    new Set(),
+  );
+  const [sessionLearningWords, setSessionLearningWords] = useState<Set<string>>(
+    new Set(),
+  );
+  const effectiveStudyWordSet = useMemo(() => {
+    const next = new Set(highlightState.studyWordSet);
+    sessionLearningWords.forEach((word) => next.add(word));
+    sessionKnownWords.forEach((word) => next.delete(word));
+    return next;
+  }, [highlightState.studyWordSet, sessionKnownWords, sessionLearningWords]);
+  const effectiveKnownWords = useMemo(() => {
+    const next = new Set([
+      ...highlightState.masteredWordSet,
+      ...highlightState.masteredPhraseSet,
+      ...sessionKnownWords,
+    ]);
+    sessionLearningWords.forEach((word) => next.delete(word));
+    return next;
+  }, [
+    highlightState.masteredPhraseSet,
+    highlightState.masteredWordSet,
+    sessionKnownWords,
+    sessionLearningWords,
+  ]);
 
   const collocationDisplayLevel = useSettingsStore(
     (state) => state.collocationDisplayLevel,
@@ -845,6 +856,12 @@ export default function StudyScreen() {
     const lowerWord = word.toLowerCase();
     try {
       await proficiencyApi.updateWordStatus(lowerWord, "mastered");
+      setSessionLearningWords((previous) => {
+        const next = new Set(previous);
+        next.delete(lowerWord);
+        return next;
+      });
+      setSessionKnownWords((previous) => new Set(previous).add(lowerWord));
       handleCloseModal();
     } catch (e) {
       console.error("Failed to mark as known", e);
@@ -856,6 +873,12 @@ export default function StudyScreen() {
     const lowerWord = word.toLowerCase();
     try {
       await proficiencyApi.updateWordStatus(lowerWord, "learning");
+      setSessionKnownWords((previous) => {
+        const next = new Set(previous);
+        next.delete(lowerWord);
+        return next;
+      });
+      setSessionLearningWords((previous) => new Set(previous).add(lowerWord));
       handleCloseModal();
     } catch (e) {
       console.error("Failed to add word to review", e);
@@ -988,6 +1011,11 @@ export default function StudyScreen() {
             simplifyStage={simplifyStage}
             onUnclearResponse={handleUnclearResponse}
             collocations={filteredCollocations}
+            wordbookWordSet={highlightState.wordbookWordSet}
+            studyWordSet={effectiveStudyWordSet}
+            studyPhraseSet={highlightState.studyPhraseSet}
+            wordbookPhraseSet={highlightState.wordbookPhraseSet}
+            knownWords={effectiveKnownWords}
             collocationDisplayLevel={collocationDisplayLevel}
             onChangeCollocationDisplayLevel={setCollocationDisplayLevel}
           />

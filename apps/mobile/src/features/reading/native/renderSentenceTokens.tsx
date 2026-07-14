@@ -142,7 +142,6 @@ export const buildNativeSentenceTokenSpans = ({
       if (studied.isWordbookPhrase) continue;
       if (studied.normalized === normalized) return true;
       if (areTokenArraysEqual(studied.tokens, tokens)) return true;
-      if (isContiguousSubsequence(tokens, studied.tokens)) return true;
       if (isContiguousSubsequence(studied.tokens, tokens)) return true;
     }
 

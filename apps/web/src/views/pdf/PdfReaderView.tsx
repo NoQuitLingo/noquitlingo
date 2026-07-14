@@ -34,7 +34,6 @@ import {
   type PdfBundle,
 } from "../../api/pdf";
 import {
-  getUnfamiliarItems,
   invalidateUnfamiliarItemsCache,
 } from "../../api/client";
 import { apiPut } from "../../api/auth";
@@ -48,6 +47,7 @@ import {
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import WordInspector from "../../components/reading/WordInspector";
 import type { ContentOcrResult } from "../../api/comic";
+import { useHighlightState } from "../../hooks/useHighlightState";
 import {
   destroyPdfDocument,
   loadPdfDocument,
@@ -123,7 +123,6 @@ const clampPageIndex = (value: number, pageCount: number) => {
 const normalizeLookupText = (value: string) =>
   value.toLowerCase().trim().replace(/\s+/g, " ");
 
-const PDF_JS_STUDY_HIGHLIGHTS = new Set<string>();
 const PDF_FIT_WIDTH_MAX = 860;
 const PDF_MIN_ZOOM = 0.5;
 const PDF_MAX_ZOOM = 1.75;
@@ -172,10 +171,15 @@ export default function PdfReaderView() {
   const pageIndexRef = useRef(0);
   const [pageInput, setPageInput] = useState("1");
   const [zoom, setZoom] = useState(1);
-  const [studyWordSet, setStudyWordSet] = useState<Set<string>>(
+  const highlightState = useHighlightState();
+  const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     () => new Set(),
   );
-  const [, setStudyPhraseSet] = useState<Set<string>>(() => new Set());
+  const studyWordSet = useMemo(() => {
+    const next = new Set(highlightState.studyWordSet);
+    sessionKnownWords.forEach((word) => next.delete(word));
+    return next;
+  }, [highlightState.studyWordSet, sessionKnownWords]);
   const [ocrStatus, setOcrStatus] = useState<
     | "missing"
     | "checking"
@@ -320,31 +324,6 @@ export default function PdfReaderView() {
   useEffect(() => {
     setPageInput(String(clampPageIndex(pageIndex, pageCount) + 1));
   }, [pageCount, pageIndex]);
-
-  useEffect(() => {
-    let cancelled = false;
-    getUnfamiliarItems("all", "recent", 500, 0)
-      .then((response) => {
-        if (cancelled) return;
-        const nextWordSet = new Set<string>();
-        const nextPhraseSet = new Set<string>();
-        (response.items || []).forEach((item) => {
-          const normalized = normalizeLookupText(item.text || "");
-          if (!normalized) return;
-          if (item.item_type === "phrase" || normalized.includes(" ")) {
-            nextPhraseSet.add(normalized);
-            return;
-          }
-          nextWordSet.add(normalized);
-        });
-        setStudyWordSet(nextWordSet);
-        setStudyPhraseSet(nextPhraseSet);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   useEffect(() => {
     if (!sourceId || !currentPage) return;
@@ -1219,18 +1198,7 @@ export default function PdfReaderView() {
     async (word: string) => {
       const normalized = normalizeLookupText(word);
       if (!normalized) return;
-      setStudyWordSet((previous) => {
-        if (!previous.has(normalized)) return previous;
-        const next = new Set(previous);
-        next.delete(normalized);
-        return next;
-      });
-      setStudyPhraseSet((previous) => {
-        if (!previous.has(normalized)) return previous;
-        const next = new Set(previous);
-        next.delete(normalized);
-        return next;
-      });
+      setSessionKnownWords((previous) => new Set(previous).add(normalized));
       closeInspector();
       try {
         await apiPut("/api/proficiency/word", {
@@ -1672,7 +1640,7 @@ export default function PdfReaderView() {
                             pdfDocument={pdfDocument}
                             pageNumber={scrollPageIndex + 1}
                             scale={zoom}
-                            studyWords={PDF_JS_STUDY_HIGHLIGHTS}
+                            studyWords={studyWordSet}
                             onTextSelection={(selection) => {
                               setTextSelection(selection);
                               setHighlightSelection(null);
@@ -1778,7 +1746,7 @@ export default function PdfReaderView() {
                       pdfDocument={pdfDocument}
                       pageNumber={clampPageIndex(pageIndex, pageCount) + 1}
                       scale={zoom}
-                      studyWords={PDF_JS_STUDY_HIGHLIGHTS}
+                      studyWords={studyWordSet}
                       onTextSelection={(selection) => {
                         setTextSelection(selection);
                         setHighlightSelection(null);

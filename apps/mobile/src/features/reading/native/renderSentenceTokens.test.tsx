@@ -252,6 +252,41 @@ describe("buildNativeSentenceTokenSpans", () => {
     );
   });
 
+  it("does not promote a collocation when it is only a substring of a longer study entry", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Who and how many participate in the market?",
+        showHighlights: true,
+        studyPhraseSet: new Set([
+          "large language models have revolutionized how many of us work",
+        ]),
+        collocations: [
+          {
+            text: "how many",
+            start_word_idx: 2,
+            end_word_idx: 3,
+            key_word: "how",
+          },
+        ],
+      }),
+    );
+
+    expect(spans).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          lookupText: "how many",
+          variant: "collocation",
+        }),
+      ]),
+    );
+    expect(spans).not.toContainEqual(
+      expect.objectContaining({
+        lookupText: "how many",
+        variant: "study-phrase",
+      }),
+    );
+  });
+
   it("can render collocations as one phrase span for player transcript parity", () => {
     const spans = getLookupSpans(
       buildNativeSentenceTokenSpans({
