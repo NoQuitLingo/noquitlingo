@@ -59,10 +59,12 @@ import {
 import {
   buildLockScreenMetadata,
   buildPodcastMetadataFingerprint,
+  cleanMetadataText,
   getDurationMillis,
   getPodcastPositionStorageKey,
   getStoredPositionSeconds,
   normalizePlaybackRate,
+  withPodcastChannelTitle,
 } from "./audioServiceHelpers";
 import {
   ExpoAudioPodcastBackend,
@@ -159,6 +161,14 @@ type InitialPlaybackProbeInput = Omit<InitialPlaybackProbe, "hardTimer">;
 function getInitialPlaybackQueueEpisodes(context: PodcastPlaybackContext) {
   if (context.mode !== "playlist" && context.mode !== "channel") return [];
   return context.queue ?? [];
+}
+
+function getPlaybackChannelTitle(context: PodcastPlaybackContext) {
+  if (context.mode !== "channel") return undefined;
+  return (
+    cleanMetadataText(context.feedTitle) ||
+    cleanMetadataText(context.sourceName)
+  );
 }
 
 function getUniqueEpisodeIds(episodes: PodcastEpisode[]) {
@@ -773,6 +783,16 @@ class AudioService {
     });
     if (playbackGeneration !== this.playerGeneration) return;
     this.playbackContext = playbackPlan.playbackContext;
+    const playbackEpisode = withPodcastChannelTitle(
+      episode,
+      getPlaybackChannelTitle(playbackPlan.playbackContext),
+    );
+    if (
+      playbackEpisode !== episode &&
+      usePodcastStore.getState().currentEpisode?.id === playbackEpisode.id
+    ) {
+      store.setEpisode(playbackEpisode);
+    }
 
     // Reset Session State
     this.sessionId = null;
@@ -799,7 +819,7 @@ class AudioService {
       );
 
       const startedMedia3 = await this.startMedia3PodcastPlayback({
-        episode,
+        episode: playbackEpisode,
         listeningMode,
         localAudioUri,
         nativeQueue,
@@ -811,7 +831,7 @@ class AudioService {
       if (startedMedia3) {
         if (playbackGeneration !== this.playerGeneration) return;
         this.startInitialPlaybackProbe({
-          episode,
+          episode: playbackEpisode,
           allowProxyDirectFallback: options.allowProxyDirectFallback !== false,
           isProxyUri: playbackUriKind === "proxy",
           listeningMode,
@@ -829,7 +849,7 @@ class AudioService {
 
     try {
       const startedExpo = await this.startExpoAudioPodcastPlayback({
-        episode,
+        episode: playbackEpisode,
         localAudioUri,
         playbackGeneration,
         playbackRate,
@@ -839,7 +859,7 @@ class AudioService {
       if (!startedExpo || playbackGeneration !== this.playerGeneration) return;
 
       this.startInitialPlaybackProbe({
-        episode,
+        episode: playbackEpisode,
         allowProxyDirectFallback: options.allowProxyDirectFallback !== false,
         isProxyUri: playbackUriKind === "proxy",
         listeningMode,
@@ -850,7 +870,7 @@ class AudioService {
       });
 
       await this.startPodcastListeningSession({
-        episode,
+        episode: playbackEpisode,
         listeningMode,
         playbackGeneration,
         resolvedStartPosition,
@@ -868,9 +888,13 @@ class AudioService {
   private buildMedia3NativeQueueFromPlan(
     plan: PodcastPlaybackPlan,
   ): PodcastPlaybackQueueItem[] | undefined {
+    const channelTitle = getPlaybackChannelTitle(plan.playbackContext);
     const queueItems = plan.items
       .slice(0, MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES)
-      .map((item) => ({ episode: item.episode, uri: item.uri }));
+      .map((item) => ({
+        episode: withPodcastChannelTitle(item.episode, channelTitle),
+        uri: item.uri,
+      }));
     return queueItems.length > 1 ? queueItems : undefined;
   }
 

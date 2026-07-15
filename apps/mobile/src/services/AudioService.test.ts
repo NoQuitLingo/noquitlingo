@@ -968,6 +968,54 @@ describe("AudioService playback state", () => {
     }
   });
 
+  it("uses the podcast channel name for the Android system media subtitle", async () => {
+    vi.useFakeTimers();
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        {
+          id: 42,
+          title: "The Stubborn Genius of James Dyson",
+          audio_url: "https://cdn.example.com/android-media3.mp3",
+          duration_seconds: 60,
+        } as any,
+        undefined,
+        "normal",
+        {
+          mode: "channel",
+          feedId: 7,
+          feedTitle: "Acquired",
+          sourceName: "Acquired",
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
+      expect(request.artist).toBe("Acquired");
+      expect(usePodcastStore.getState().currentEpisode?.feed_title).toBe(
+        "Acquired",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("surfaces a terminal Media3 network failure at the last reported position", async () => {
     vi.useFakeTimers();
     try {
@@ -6469,6 +6517,54 @@ describe("AudioService playback state", () => {
         }),
       );
       expect(player.play).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("uses the podcast channel name for iOS lock screen metadata", async () => {
+    vi.useFakeTimers();
+    try {
+      const lockScreenPlayer = createMockPlayer({
+        currentStatus: {
+          currentTime: 0,
+          playing: true,
+        },
+      });
+      vi.mocked(createAudioPlayer).mockReturnValue(lockScreenPlayer as any);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode(
+        {
+          id: 44,
+          title: "Status bar episode",
+          audio_url: "https://example.com/status.mp3",
+          image_url: "https://example.com/status.jpg",
+          duration_seconds: 60,
+        } as any,
+        undefined,
+        "normal",
+        {
+          mode: "channel",
+          feedId: 7,
+          feedTitle: "Acquired",
+          sourceName: "Acquired",
+        },
+      );
+
+      await vi.runOnlyPendingTimersAsync();
+      await playPromise;
+
+      expect(lockScreenPlayer.setActiveForLockScreen).toHaveBeenCalledWith(
+        true,
+        expect.objectContaining({
+          title: "Status bar episode",
+          artist: "Acquired",
+          artworkUrl: "https://example.com/status.jpg",
+        }),
+        expect.any(Object),
+      );
     } finally {
       vi.useRealTimers();
     }

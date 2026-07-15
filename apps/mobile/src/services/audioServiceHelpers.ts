@@ -39,6 +39,21 @@ export function cleanMetadataText(value?: string | null) {
   return trimmed || undefined;
 }
 
+export function withPodcastChannelTitle(
+  episode: PodcastEpisode,
+  channelTitle?: string | null,
+): PodcastEpisode {
+  const richEpisode = episode as PodcastEpisodeMetadata;
+  if (cleanMetadataText(richEpisode.feed_title)) {
+    return episode;
+  }
+
+  const normalizedChannelTitle = cleanMetadataText(channelTitle);
+  return normalizedChannelTitle
+    ? { ...episode, feed_title: normalizedChannelTitle }
+    : episode;
+}
+
 export function normalizeLockScreenArtworkUrl(value?: string | null) {
   const trimmed = value?.trim();
   if (!trimmed || !/^https?:\/\//i.test(trimmed)) {

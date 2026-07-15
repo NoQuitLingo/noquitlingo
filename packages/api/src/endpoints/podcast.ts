@@ -69,6 +69,7 @@ export interface PodcastEpisode {
   id: number;
   guid: string;
   title: string;
+  feed_title?: string;
   description?: string;
   audio_url: string;
   duration_seconds?: number;
@@ -417,6 +418,23 @@ interface EpisodeBatchItem {
   };
 }
 
+function withPodcastFeedTitle(
+  episode: PodcastEpisode,
+  feed?: { title?: string | null } | null,
+): PodcastEpisode {
+  const feedTitle = feed?.title?.trim();
+  return feedTitle ? { ...episode, feed_title: feedTitle } : episode;
+}
+
+function withCurrentListFeedTitle(
+  item: PodcastCurrentListItem,
+): PodcastCurrentListItem {
+  return {
+    ...item,
+    episode: withPodcastFeedTitle(item.episode, item.feed),
+  };
+}
+
 function parseApiErrorMessage(text: string, fallback: string) {
   if (!text) return fallback;
   try {
@@ -481,9 +499,15 @@ export const podcastApi = {
     if (progressFilter !== "all") {
       params.set("progress_filter", progressFilter);
     }
-    return apiGet(
+    const detail = (await apiGet(
       `/api/podcast/feed/${feedId}?${params.toString()}`,
-    ) as Promise<FeedDetailResponse>;
+    )) as FeedDetailResponse;
+    return {
+      ...detail,
+      episodes: detail.episodes.map((episode) =>
+        withPodcastFeedTitle(episode, detail.feed),
+      ),
+    };
   },
 
   async getEpisode(episodeId: number) {
@@ -496,15 +520,19 @@ export const podcastApi = {
     // Backend returns nested {episode: {...}, feed: {...}}
     const item = data[0] as EpisodeBatchItem;
     return {
-      ...item.episode,
+      ...withPodcastFeedTitle(item.episode, item.feed),
       image_url: item.episode.image_url || item.feed?.image_url || undefined,
     } as PodcastEpisode;
   },
 
   async getEpisodesBatch(episodeIds: number[]) {
-    return apiPost("/api/podcast/episodes/batch", {
+    const items = (await apiPost("/api/podcast/episodes/batch", {
       episode_ids: episodeIds,
-    }) as Promise<EpisodeBatchItem[]>;
+    })) as EpisodeBatchItem[];
+    return items.map((item) => ({
+      ...item,
+      episode: withPodcastFeedTitle(item.episode, item.feed),
+    }));
   },
 
   async preview(rssUrl: string) {
@@ -815,14 +843,27 @@ export const podcastApi = {
     },
 
     async getCurrentList(limit = 20) {
-      return apiGet(`/api/podcast/current-list?limit=${limit}`) as Promise<PodcastCurrentListResponse>;
+      const list = (await apiGet(
+        `/api/podcast/current-list?limit=${limit}`,
+      )) as PodcastCurrentListResponse;
+      return {
+        ...list,
+        current_episode: withCurrentListFeedTitle(list.current_episode),
+        upcoming: list.upcoming.map(withCurrentListFeedTitle),
+        ...(list.items
+          ? { items: list.items.map(withCurrentListFeedTitle) }
+          : {}),
+      };
     },
 
     async getCurrentListNext(finishedEpisodeId?: number) {
       const suffix = finishedEpisodeId
         ? `?finished_episode_id=${finishedEpisodeId}`
         : "";
-      return apiGet(`/api/podcast/current-list/next${suffix}`) as Promise<PodcastCurrentListItem | null>;
+      const item = (await apiGet(
+        `/api/podcast/current-list/next${suffix}`,
+      )) as PodcastCurrentListItem | null;
+      return item ? withCurrentListFeedTitle(item) : null;
     },
 
     async ingestV2(payload: ListeningSnapshotIngestV2Request) {
