@@ -183,7 +183,9 @@ async def test_record_learning_does_not_write_progress_for_epub(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_record_learning_bumps_vocab_review_content_versions(monkeypatch):
+async def test_record_learning_bumps_vocab_review_content_highlight_versions(
+    monkeypatch,
+):
     class _DiagnosisService:
         async def perform_deep_diagnosis(self, **kwargs):
             _ = kwargs
@@ -240,4 +242,9 @@ async def test_record_learning_bumps_vocab_review_content_versions(monkeypatch):
         diagnosis_service=_DiagnosisService(),
     )
 
-    assert calls == [("vocab", "u1"), ("review", "u1"), ("content", "u1")]
+    assert calls == [
+        ("vocab", "u1"),
+        ("review", "u1"),
+        ("content", "u1"),
+        ("highlight", "u1"),
+    ]

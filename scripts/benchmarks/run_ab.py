@@ -25,7 +25,7 @@ from _core import (
     write_json,
 )
 from epub import EpubAdapter
-from mdict import MdictAdapter
+from _mdict_adapter import MdictAdapter
 
 
 class BenchmarkAdapter(Protocol):

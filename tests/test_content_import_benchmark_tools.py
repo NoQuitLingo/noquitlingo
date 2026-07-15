@@ -115,7 +115,8 @@ def test_completed_run_can_be_found_by_cache_key(core, tmp_path: Path) -> None:
 def test_mdict_adapter_interleaves_implementations_per_file(
     core, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    mdict = importlib.import_module("mdict")
+    mdict_adapter = importlib.import_module("_mdict_adapter")
+    assert sys.modules.get("mdict") is not mdict_adapter
     input_root = tmp_path / "dictionaries"
     input_root.mkdir()
     first = input_root / "first.mdx"
@@ -149,9 +150,9 @@ def test_mdict_adapter_interleaves_implementations_per_file(
             "total_seconds": 1.0,
         }
 
-    monkeypatch.setattr(mdict, "_worker_result", fake_worker_result)
+    monkeypatch.setattr(mdict_adapter, "_worker_result", fake_worker_result)
 
-    artifacts = mdict.MdictAdapter().run(
+    artifacts = mdict_adapter.MdictAdapter().run(
         run_directory=run_directory,
         input_root=input_root,
         baseline_ref="baseline",
