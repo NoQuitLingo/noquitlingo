@@ -672,12 +672,16 @@ The state model must distinguish:
 
 Terminal retry behavior:
 
+Only terminal failures marked `recoverable=true` may enter this flow. Decoder and permanent-source failures remain terminal and do not expose Retry.
+
 1. Save the current position.
 2. Refresh the media URL/token.
 3. Rebuild the Media3 source.
 4. Reset the recovery budget.
 5. Resume from the original position.
 6. Clear `playbackError` only after playback is confirmed.
+
+When Retry originates from notification or lock-screen controls while React Native JS is suspended, the native service reuses the live `MediaSession` and rebuilds from its terminal snapshot. If synchronous player setup fails, it restores the previous player/session binding instead of releasing the session, so the controller can issue another recoverable retry. In-app Retry performs the token refresh before requesting the native rebuild.
 
 Do not automatically switch to the direct URL after a midstream failure. The user may have enabled Proxy precisely because the device cannot reach the third-party origin directly.
 
@@ -744,7 +748,7 @@ Preserve or add:
 2. Set initial connect/read-idle timeouts to 15s/45s.
 3. Shorten and bound the FastAPI origin retry budget.
 4. Add the terminal `playback_failed` event.
-5. Let lock-screen Play rebuild natively after a terminal error.
+5. Let lock-screen Play reuse the live `MediaSession` and rebuild natively after a recoverable terminal error.
 6. Publish a new preview APK.
 
 Rollback:

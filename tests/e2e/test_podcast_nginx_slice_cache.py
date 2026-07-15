@@ -92,9 +92,7 @@ class _FakePodcastPlaneHandler(BaseHTTPRequestHandler):
                 {
                     "authorization": self.headers.get("Authorization"),
                     "cookie": self.headers.get("Cookie"),
-                    "local_profile_id": self.headers.get(
-                        "X-Lumora-Local-Profile-Id"
-                    ),
+                    "local_profile_id": self.headers.get("X-Lumora-Local-Profile-Id"),
                     "query": query or None,
                 }
             )

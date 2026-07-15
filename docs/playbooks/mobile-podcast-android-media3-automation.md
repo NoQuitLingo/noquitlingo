@@ -128,7 +128,7 @@ Evidence to capture:
 - The per-device cache key is `podcast_episode:{episodeId}`. Rotating `media_token` query values must not create a new L1 namespace.
 - One retriable native failure may emit `player_recovery_scheduled`, `player_recovery_started`, and `player_recovery_completed`. A second failure, a non-retriable failure, or a rebuild exception emits exactly one terminal `playback_failed`.
 - Terminal payload evidence includes `category`, `recoverable`, `positionMs`, `mediaId`, `errorCodeName`, and `sourceGeneration`. Network timeout/unavailable/HTTP failures are retryable; decoder and permanent source failures are not.
-- Notification/lock-screen Play after a terminal failure must rebuild from the native terminal snapshot even if React Native JS is suspended. In-app Retry additionally refreshes the proxy token and preserves the terminal notice until a playing status confirms success.
+- Notification/lock-screen Play after a recoverable terminal failure must rebuild from the native terminal snapshot even if React Native JS is suspended. The rebuild must reuse the live `MediaSession`; if synchronous player setup fails, restore the previous player/session binding so lock-screen controls remain attached. Non-recoverable decoder or permanent-source failures must reject Play instead of starting another rebuild. In-app Retry additionally refreshes the proxy token and preserves the terminal notice until a playing status confirms success.
 - A terminal proxy retry must not emit the old “retrying direct audio” path. Search logs for both recovery events and any accidental direct fallback:
 
 ```powershell
