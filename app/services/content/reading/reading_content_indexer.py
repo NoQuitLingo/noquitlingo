@@ -18,8 +18,9 @@ from app.services.content.reading.epub_index_builder import build_epub_unit_inde
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
     build_epub_unit_alias_payload,
+    ensure_epub_reindex_review_references_safe,
     merge_epub_unit_alias_payload,
-    migrate_epub_progress_records,
+    migrate_epub_unit_references,
     snapshot_epub_unit,
 )
 from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
@@ -681,12 +682,13 @@ async def index_reading_content(
                 detail.get(EPUB_UNIT_ALIAS_DETAIL_KEY),
                 alias_payload,
             )
-            migration_stats = await migrate_epub_progress_records(
+            migration_stats = await migrate_epub_unit_references(
                 db,
                 merged_aliases,
             )
+            ensure_epub_reindex_review_references_safe(migration_stats)
             detail[EPUB_UNIT_ALIAS_DETAIL_KEY] = merged_aliases
-            detail["epub_progress_migration"] = migration_stats.as_dict()
+            detail["epub_unit_reference_migration"] = migration_stats.as_dict()
             item.detail_json = detail
         _set_index_detail(
             item,

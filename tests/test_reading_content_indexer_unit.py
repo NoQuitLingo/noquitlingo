@@ -2,12 +2,15 @@ import pytest
 import logging
 from sqlalchemy import func, select
 
+from app.core.datetime_utils import utc_now
 from app.models.orm import (
     ContentIndexState,
     ContentProgress,
     ContentProgressCursor,
+    ContentReviewItem,
     ContentSource,
     DownloadRecord,
+    ReviewItem,
     SourceItem,
     SourceItemUnit,
 )
@@ -195,6 +198,29 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
             locator={"kind": "sentence", "sentence_index": 70},
         )
     )
+    now = utc_now()
+    db_session.add(
+        ReviewItem(
+            user_id="u1",
+            source_id="epub:stable-remote-book.epub@u2:4",
+            sentence_index=70,
+            sentence_text="Target sentence.",
+            next_review_at=now,
+        )
+    )
+    db_session.add(
+        ContentReviewItem(
+            user_id="u1",
+            review_type="reading_chapter",
+            source_type="epub",
+            content_scope_id="epub:stable-remote-book.epub@u2:4",
+            title="Legacy Chapter",
+            status="active",
+            current_stage=0,
+            next_due_at=now,
+            metadata_json={},
+        )
+    )
     await db_session.flush()
     calls = []
     _patch_epub_indexing(
@@ -238,6 +264,8 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
 
     progress = await db_session.scalar(select(ContentProgress))
     cursor = await db_session.scalar(select(ContentProgressCursor))
+    review_item = await db_session.scalar(select(ReviewItem))
+    content_review_item = await db_session.scalar(select(ContentReviewItem))
     legacy_unit = await db_session.scalar(
         select(SourceItemUnit).where(SourceItemUnit.unit_index == 4)
     )
@@ -248,6 +276,11 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
     assert cursor is not None
     assert cursor.content_id == "epub:stable-remote-book.epub@u4:9"
     assert cursor.locator["physical_sentence_index"] == 70
+    assert review_item is not None
+    assert review_item.source_id == "epub:stable-remote-book.epub@u4:9"
+    assert review_item.sentence_index == 30
+    assert content_review_item is not None
+    assert content_review_item.content_scope_id == "epub:stable-remote-book.epub@u4:9"
     assert legacy_unit is not None
     assert legacy_unit.status == "inactive"
     assert aliases["target_unit_model_version"] == 4
@@ -255,14 +288,98 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
         aliases["aliases"]["epub:stable-remote-book.epub@u2:4"]["default_source_id"]
         == "epub:stable-remote-book.epub@u4:9"
     )
-    assert item.detail_json["epub_progress_migration"] == {
+    assert item.detail_json["epub_unit_reference_migration"] == {
         "migrated_progress": 1,
         "merged_progress": 0,
         "unmapped_progress": 0,
         "migrated_cursors": 1,
         "merged_cursors": 0,
         "unmapped_cursors": 0,
+        "migrated_review_items": 1,
+        "conflicted_review_items": 0,
+        "unmapped_review_items": 0,
+        "migrated_content_review_items": 1,
+        "conflicted_content_review_items": 0,
+        "unmapped_content_review_items": 0,
     }
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_aborts_when_review_migration_conflicts(
+    db_session, monkeypatch
+):
+    source = await _reading_source(db_session)
+    item = await _book_item(db_session, source, item_id="remote-book.epub")
+    db_session.add(
+        DownloadRecord(
+            user_id="u1",
+            source_db_id=source.id,
+            item_db_id=item.id,
+            storage_backend="server_fs",
+            status="completed",
+        )
+    )
+    db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
+    old_source_id = "epub:stable-remote-book.epub@u3:2"
+    current_source_id = "epub:stable-remote-book.epub@u4:9"
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=old_source_id,
+            source_type="epub",
+            unit_index=2,
+            title="Legacy Chapter",
+            progress_unit="sentence",
+            progress_total=20,
+            detail_json={
+                "document_path": "Text/a.xhtml",
+                "href": "Text/a.xhtml",
+                "physical_sentence_start": 0,
+                "physical_sentence_end": 20,
+            },
+            status="active",
+            indexed_generation=0,
+        )
+    )
+    now = utc_now()
+    db_session.add_all(
+        [
+            ReviewItem(
+                user_id="u1",
+                source_id=source_id,
+                sentence_index=5,
+                sentence_text="Target sentence.",
+                next_review_at=now,
+            )
+            for source_id in (old_source_id, current_source_id)
+        ]
+    )
+    await db_session.flush()
+    _patch_epub_indexing(
+        monkeypatch,
+        [],
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": current_source_id,
+                    "source_type": "epub",
+                    "unit_index": 9,
+                    "title": "Chapter",
+                    "progress_unit": "sentence",
+                    "progress_total": 20,
+                    "detail_json": {
+                        "document_path": "Text/a.xhtml",
+                        "href": "Text/a.xhtml",
+                        "physical_sentence_start": 0,
+                        "physical_sentence_end": 20,
+                    },
+                }
+            ]
+        },
+    )
+
+    with pytest.raises(RuntimeError, match="Review reference migration"):
+        await index_reading_content(db_session, generation=1)
 
 
 @pytest.mark.asyncio

@@ -9,7 +9,12 @@ from urllib.parse import unquote
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.orm import ContentProgress, ContentProgressCursor
+from app.models.orm import (
+    ContentProgress,
+    ContentProgressCursor,
+    ContentReviewItem,
+    ReviewItem,
+)
 from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
 from app.services.learning.progress_cursor_service import (
     build_sentence_progress_locator,
@@ -37,13 +42,19 @@ class ResolvedEpubUnitAlias:
 
 
 @dataclass(frozen=True)
-class EpubProgressMigrationStats:
+class EpubUnitReferenceMigrationStats:
     migrated_progress: int = 0
     merged_progress: int = 0
     unmapped_progress: int = 0
     migrated_cursors: int = 0
     merged_cursors: int = 0
     unmapped_cursors: int = 0
+    migrated_review_items: int = 0
+    conflicted_review_items: int = 0
+    unmapped_review_items: int = 0
+    migrated_content_review_items: int = 0
+    conflicted_content_review_items: int = 0
+    unmapped_content_review_items: int = 0
 
     def as_dict(self) -> dict[str, int]:
         return {
@@ -53,7 +64,33 @@ class EpubProgressMigrationStats:
             "migrated_cursors": self.migrated_cursors,
             "merged_cursors": self.merged_cursors,
             "unmapped_cursors": self.unmapped_cursors,
+            "migrated_review_items": self.migrated_review_items,
+            "conflicted_review_items": self.conflicted_review_items,
+            "unmapped_review_items": self.unmapped_review_items,
+            "migrated_content_review_items": self.migrated_content_review_items,
+            "conflicted_content_review_items": self.conflicted_content_review_items,
+            "unmapped_content_review_items": self.unmapped_content_review_items,
         }
+
+
+class EpubReviewReferenceMigrationError(RuntimeError):
+    """Raised when automatic reindexing would hide unresolved Review rows."""
+
+
+def ensure_epub_reindex_review_references_safe(
+    stats: EpubUnitReferenceMigrationStats,
+) -> None:
+    unsafe_counts = {
+        "conflicted_review_items": stats.conflicted_review_items,
+        "unmapped_review_items": stats.unmapped_review_items,
+        "conflicted_content_review_items": stats.conflicted_content_review_items,
+        "unmapped_content_review_items": stats.unmapped_content_review_items,
+    }
+    failures = [f"{key}={value}" for key, value in unsafe_counts.items() if value]
+    if failures:
+        raise EpubReviewReferenceMigrationError(
+            "Review reference migration cannot commit: " + ", ".join(failures)
+        )
 
 
 def snapshot_epub_unit(unit: Any) -> dict[str, Any]:
@@ -419,6 +456,8 @@ def resolve_epub_unit_alias(
     payload: Mapping[str, Any] | None,
     source_id: str,
     anchor_index: int | None = None,
+    *,
+    strict_anchor: bool = False,
 ) -> ResolvedEpubUnitAlias | None:
     if not isinstance(payload, Mapping):
         return None
@@ -463,6 +502,8 @@ def resolve_epub_unit_alias(
         if containing:
             selected = containing[0]
             effective_old_anchor = requested_anchor
+        elif strict_anchor:
+            return None
         else:
             selected = min(
                 segments,
@@ -527,16 +568,141 @@ def _candidate_is_newer(
     )
 
 
-async def migrate_epub_progress_records(
+def _target_source_ids(aliases: Mapping[str, Any]) -> set[str]:
+    return {
+        str(segment.get("source_id") or "")
+        for alias in aliases.values()
+        if isinstance(alias, Mapping)
+        for segment in alias.get("segments") or []
+        if isinstance(segment, Mapping) and segment.get("source_id")
+    }
+
+
+async def migrate_epub_review_records(
     db: AsyncSession,
     alias_payload: Mapping[str, Any],
-) -> EpubProgressMigrationStats:
+) -> EpubUnitReferenceMigrationStats:
     aliases = dict(alias_payload.get("aliases") or {})
     old_source_ids = sorted(
         set(aliases) | set(alias_payload.get("unmapped_source_ids") or [])
     )
     if not old_source_ids:
-        return EpubProgressMigrationStats()
+        return EpubUnitReferenceMigrationStats()
+
+    target_source_ids = _target_source_ids(aliases)
+    canonical_review_rows = list(
+        (
+            await db.scalars(
+                select(ReviewItem).where(ReviewItem.source_id.in_(target_source_ids))
+            )
+        ).all()
+        if target_source_ids
+        else []
+    )
+    review_by_key = {
+        (row.user_id, row.source_id, row.sentence_index): row
+        for row in canonical_review_rows
+    }
+    review_rows = list(
+        (
+            await db.scalars(
+                select(ReviewItem)
+                .where(ReviewItem.source_id.in_(old_source_ids))
+                .order_by(ReviewItem.id.asc())
+            )
+        ).all()
+    )
+    migrated_review_items = 0
+    conflicted_review_items = 0
+    unmapped_review_items = 0
+    for row in review_rows:
+        resolved = resolve_epub_unit_alias(
+            alias_payload,
+            row.source_id,
+            int(row.sentence_index),
+            strict_anchor=True,
+        )
+        if resolved is None:
+            unmapped_review_items += 1
+            continue
+        review_key = (row.user_id, resolved.source_id, resolved.anchor_index)
+        existing = review_by_key.get(review_key)
+        if existing is not None and existing is not row:
+            conflicted_review_items += 1
+            continue
+        row.source_id = resolved.source_id
+        row.sentence_index = resolved.anchor_index
+        review_by_key[review_key] = row
+        migrated_review_items += 1
+
+    canonical_content_review_rows = list(
+        (
+            await db.scalars(
+                select(ContentReviewItem).where(
+                    ContentReviewItem.review_type == "reading_chapter",
+                    ContentReviewItem.content_scope_id.in_(target_source_ids),
+                )
+            )
+        ).all()
+        if target_source_ids
+        else []
+    )
+    content_review_by_key = {
+        (row.user_id, row.review_type, row.content_scope_id): row
+        for row in canonical_content_review_rows
+    }
+    content_review_rows = list(
+        (
+            await db.scalars(
+                select(ContentReviewItem)
+                .where(
+                    ContentReviewItem.review_type == "reading_chapter",
+                    ContentReviewItem.content_scope_id.in_(old_source_ids),
+                )
+                .order_by(ContentReviewItem.id.asc())
+            )
+        ).all()
+    )
+    migrated_content_review_items = 0
+    conflicted_content_review_items = 0
+    unmapped_content_review_items = 0
+    for row in content_review_rows:
+        resolved = resolve_epub_unit_alias(
+            alias_payload,
+            row.content_scope_id,
+        )
+        if resolved is None:
+            unmapped_content_review_items += 1
+            continue
+        content_review_key = (row.user_id, row.review_type, resolved.source_id)
+        existing = content_review_by_key.get(content_review_key)
+        if existing is not None and existing is not row:
+            conflicted_content_review_items += 1
+            continue
+        row.content_scope_id = resolved.source_id
+        content_review_by_key[content_review_key] = row
+        migrated_content_review_items += 1
+
+    return EpubUnitReferenceMigrationStats(
+        migrated_review_items=migrated_review_items,
+        conflicted_review_items=conflicted_review_items,
+        unmapped_review_items=unmapped_review_items,
+        migrated_content_review_items=migrated_content_review_items,
+        conflicted_content_review_items=conflicted_content_review_items,
+        unmapped_content_review_items=unmapped_content_review_items,
+    )
+
+
+async def migrate_epub_progress_records(
+    db: AsyncSession,
+    alias_payload: Mapping[str, Any],
+) -> EpubUnitReferenceMigrationStats:
+    aliases = dict(alias_payload.get("aliases") or {})
+    old_source_ids = sorted(
+        set(aliases) | set(alias_payload.get("unmapped_source_ids") or [])
+    )
+    if not old_source_ids:
+        return EpubUnitReferenceMigrationStats()
 
     migrated_progress = 0
     merged_progress = 0
@@ -551,13 +717,7 @@ async def migrate_epub_progress_records(
             )
         ).all()
     )
-    target_progress_ids = {
-        str(segment.get("source_id") or "")
-        for alias in aliases.values()
-        if isinstance(alias, Mapping)
-        for segment in alias.get("segments") or []
-        if isinstance(segment, Mapping) and segment.get("source_id")
-    }
+    target_progress_ids = _target_source_ids(aliases)
     canonical_progress_rows = list(
         (
             await db.scalars(
@@ -712,11 +872,33 @@ async def migrate_epub_progress_records(
         await db.delete(row)
         merged_cursors += 1
 
-    return EpubProgressMigrationStats(
+    return EpubUnitReferenceMigrationStats(
         migrated_progress=migrated_progress,
         merged_progress=merged_progress,
         unmapped_progress=unmapped_progress,
         migrated_cursors=migrated_cursors,
         merged_cursors=merged_cursors,
         unmapped_cursors=unmapped_cursors,
+    )
+
+
+async def migrate_epub_unit_references(
+    db: AsyncSession,
+    alias_payload: Mapping[str, Any],
+) -> EpubUnitReferenceMigrationStats:
+    progress = await migrate_epub_progress_records(db, alias_payload)
+    reviews = await migrate_epub_review_records(db, alias_payload)
+    return EpubUnitReferenceMigrationStats(
+        migrated_progress=progress.migrated_progress,
+        merged_progress=progress.merged_progress,
+        unmapped_progress=progress.unmapped_progress,
+        migrated_cursors=progress.migrated_cursors,
+        merged_cursors=progress.merged_cursors,
+        unmapped_cursors=progress.unmapped_cursors,
+        migrated_review_items=reviews.migrated_review_items,
+        conflicted_review_items=reviews.conflicted_review_items,
+        unmapped_review_items=reviews.unmapped_review_items,
+        migrated_content_review_items=reviews.migrated_content_review_items,
+        conflicted_content_review_items=reviews.conflicted_content_review_items,
+        unmapped_content_review_items=reviews.unmapped_content_review_items,
     )
