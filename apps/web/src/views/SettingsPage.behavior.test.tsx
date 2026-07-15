@@ -395,6 +395,31 @@ describe("SettingsPage Storybook opener", () => {
     expect(system.queryByText("Realtime Caption Provider")).not.toBeInTheDocument();
   });
 
+  it("shows the shared unavailable message when no dictionary can be used", async () => {
+    settingsMocks.dictionaryListSources.mockResolvedValue({
+      items: [],
+      runtime: { state: "unconfigured" },
+    });
+
+    renderSettingsPage();
+
+    expect(await screen.findByText("暂无可用词典")).toBeInTheDocument();
+    expect(
+      screen.getByText("完成词典配置后，即可查询单词释义、例句和发音。"),
+    ).toBeInTheDocument();
+  });
+
+  it("does not expose technical source errors in the unavailable state", async () => {
+    settingsMocks.dictionaryListSources.mockRejectedValue(
+      new Error("Network request failed"),
+    );
+
+    renderSettingsPage();
+
+    expect(await screen.findByText("暂无可用词典")).toBeInTheDocument();
+    expect(screen.queryByText("Network request failed")).not.toBeInTheDocument();
+  });
+
   it("keeps desktop runtime settings under System", async () => {
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
       platform: "win32",

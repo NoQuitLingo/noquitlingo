@@ -5854,6 +5854,32 @@ export interface components {
             /** Labels */
             labels?: string[];
         };
+        /** DictionaryRuntimeIssue */
+        DictionaryRuntimeIssue: {
+            /** Code */
+            code: string;
+        };
+        /** DictionaryRuntimeStatus */
+        DictionaryRuntimeStatus: {
+            /**
+             * State
+             * @default unconfigured
+             * @enum {string}
+             */
+            state: "ready" | "unconfigured" | "invalid" | "unavailable";
+            /**
+             * Source Count
+             * @default 0
+             */
+            source_count: number;
+            /**
+             * Queryable Source Count
+             * @default 0
+             */
+            queryable_source_count: number;
+            /** Issues */
+            issues?: components["schemas"]["DictionaryRuntimeIssue"][];
+        };
         /** DictionarySense */
         DictionarySense: {
             /** Index */
@@ -5926,6 +5952,7 @@ export interface components {
         DictionarySourceListResponse: {
             /** Items */
             items?: components["schemas"]["DictionarySourceSummary"][];
+            runtime?: components["schemas"]["DictionaryRuntimeStatus"];
         };
         /** DictionarySourceSummary */
         DictionarySourceSummary: {

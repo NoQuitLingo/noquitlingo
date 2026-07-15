@@ -36,6 +36,7 @@ def create_app() -> FastAPI:
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
     app.state.dictionary_profile_report = await _dictionary_readiness_report()
+    _log_non_ready_dictionary_state(app.state.dictionary_profile_report)
     app.state.dictionary_warmup_report = await _warmup_dictionary_sources()
     yield
 
@@ -99,13 +100,48 @@ async def _dictionary_readiness_report():
     profile = _dictionary_service_profile()
     if profile == "public-free":
         return await _public_free_readiness_report()
+    if profile != "self-host":
+        status = "ready" if await dictionary_query_service.is_ready() else "not_ready"
+        return {
+            "status": status,
+            "profile": profile,
+            "source_registry_ready": status == "ready",
+        }
 
-    status = "ready" if await dictionary_query_service.is_ready() else "not_ready"
+    try:
+        sources_response = await dictionary_source_registry.list_sources()
+    except Exception:
+        logger.exception("dictionary_artifacts_invalid profile=%s", profile)
+        return {
+            "status": "ready",
+            "profile": profile,
+            "dictionary_state": "invalid",
+            "source_count": 0,
+            "queryable_source_count": 0,
+            "issues": [{"code": "dictionary_artifacts_invalid"}],
+        }
+
+    runtime = sources_response.runtime
     return {
-        "status": status,
+        "status": "ready",
         "profile": profile,
-        "source_registry_ready": status == "ready",
+        "dictionary_state": runtime.state,
+        "source_count": runtime.source_count,
+        "queryable_source_count": runtime.queryable_source_count,
+        "issues": [issue.model_dump(mode="json") for issue in runtime.issues],
     }
+
+
+def _log_non_ready_dictionary_state(report: dict[str, object]) -> None:
+    state = report.get("dictionary_state")
+    if state in {None, "ready"}:
+        return
+    logger.warning(
+        "dictionary_runtime_state state=%s profile=%s issues=%s",
+        state,
+        report.get("profile"),
+        report.get("issues"),
+    )
 
 
 async def _public_free_readiness_report():

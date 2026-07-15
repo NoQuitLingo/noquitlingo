@@ -162,9 +162,12 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 
 ## Operational Pitfalls
 
-- Deploy scripts default to preloaded-image deployment (`--no-build`); use `--build` only when server-side build is intentional. See `docs/playbooks/deployment-script-operations.md`.
+- Self-host production uses the source-free bundle under `deploy/self-host/`: build versioned App/Gateway images locally, transfer the bundle, then deploy only with preloaded images and `--no-build`. See `docs/playbooks/self-host-release.md`.
+- Self-host HTTPS is optional: `USE_HTTPS=true` makes `scripts/compose.sh` include `compose.https.yml`; Gateway terminates TLS and user-owned certificates stay read-only under `TLS_CERTS_PATH`.
+- Self-host `scripts/rollback.sh` performs guarded App/Gateway image rollback only. It must preserve `POSTGRES_IMAGE`, create a safety backup, and recover the original release when target health checks fail.
+- Legacy `deploy/scripts` defaults to preloaded-image deployment; use `--build` only when server-side build is intentional. See `docs/playbooks/deployment-script-operations.md`.
 - In deploy env files, CORS/WS JSON array values must be wrapped in outer single quotes, for example `CORS_ALLOWED_ORIGINS='["http://127.0.0.1:5173"]'`, because scripts source `.env` through the shell.
-- Persistent production data depends on `/var/lib/lumoralingo` (`app-data` volume plus default `USER_HOME`/`CONTENT_ROOT`).
+- Self-host persistent data defaults to visible `data/`, `cache/`, and `backups/` beside Compose; dictionary artifacts and optional TLS certificates are user-owned and read-only. Legacy production still uses the `app-data` volume at `/var/lib/lumoralingo` until cutover.
 - Production Docker images use Debian `p7zip-full` for Visual Reading CBR/RAR support; keep final-image probes checking both `Rar` and `Rar5` support.
 - Web fullscreen pages using `AppTopNav` should use `h-safe-viewport + flex` outside and an internal `flex-1 min-h-0 overflow-y-auto overscroll-y-contain` scroll region. See `docs/playbooks/mobile-viewport-pitfalls.md`.
 - On mobile browsers, `min-h-screen` can override `h-dvh`; fullscreen learning pages often need internal scroll isolation or a fixed root container.
@@ -222,6 +225,7 @@ Load these on demand before touching the matching area:
 | Review debugging | `docs/playbooks/review-debugging.md` |
 | SDK debugging | `docs/playbooks/sdk-debugging.md` |
 | Shared hooks view model | `docs/playbooks/shared-hooks-view-model.md` |
+| Self-host release | `docs/playbooks/self-host-release.md` |
 | Storybook | `docs/playbooks/storybook.md` |
 | Unified unfamiliar highlights | `docs/playbooks/unified-unfamiliar-highlights.md` |
 | User administration | `docs/playbooks/user-administration.md` |

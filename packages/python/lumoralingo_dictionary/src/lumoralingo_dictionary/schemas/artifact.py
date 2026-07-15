@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from lumoralingo_dictionary.schemas.entry import DictionaryEntry
 
@@ -12,6 +12,12 @@ SOURCE_ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,79}$")
 
 DictionarySourceKind = Literal["free", "local", "custom", "internal"]
 DictionarySourceStatus = Literal["ready", "missing", "error"]
+DictionaryRuntimeState = Literal[
+    "ready",
+    "unconfigured",
+    "invalid",
+    "unavailable",
+]
 
 
 def is_valid_source_id(source_id: str) -> bool:
@@ -81,8 +87,60 @@ class DictionarySourceDetail(DictionarySourceSummary):
     status_detail: str | None = None
 
 
+class DictionaryRuntimeIssue(BaseModel):
+    code: str
+
+
+class DictionaryRuntimeStatus(BaseModel):
+    state: DictionaryRuntimeState = "unconfigured"
+    source_count: int = 0
+    queryable_source_count: int = 0
+    issues: list[DictionaryRuntimeIssue] = Field(default_factory=list)
+
+    @classmethod
+    def from_sources(
+        cls,
+        items: list[DictionarySourceSummary],
+    ) -> "DictionaryRuntimeStatus":
+        queryable_source_count = sum(
+            1
+            for item in items
+            if item.status == "ready" and "entry" in item.capabilities
+        )
+        if not items:
+            return cls(
+                state="unconfigured",
+                issues=[
+                    DictionaryRuntimeIssue(
+                        code="dictionary_artifacts_not_configured"
+                    )
+                ],
+            )
+        if queryable_source_count == 0 or any(
+            item.status != "ready" for item in items
+        ):
+            return cls(
+                state="invalid",
+                source_count=len(items),
+                queryable_source_count=queryable_source_count,
+                issues=[DictionaryRuntimeIssue(code="dictionary_artifacts_invalid")],
+            )
+        return cls(
+            state="ready",
+            source_count=len(items),
+            queryable_source_count=queryable_source_count,
+        )
+
+
 class DictionarySourceListResponse(BaseModel):
     items: list[DictionarySourceSummary] = Field(default_factory=list)
+    runtime: DictionaryRuntimeStatus = Field(default_factory=DictionaryRuntimeStatus)
+
+    @model_validator(mode="after")
+    def _derive_runtime_when_omitted(self) -> "DictionarySourceListResponse":
+        if "runtime" not in self.model_fields_set:
+            self.runtime = DictionaryRuntimeStatus.from_sources(self.items)
+        return self
 
 
 class DictionaryLookupResponse(BaseModel):

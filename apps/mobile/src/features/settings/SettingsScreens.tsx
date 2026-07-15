@@ -20,6 +20,7 @@ import {
   dictionaryApi,
   MAX_AVATAR_FILE_BYTES,
   userSettingsApi,
+  type DictionaryRuntimeState,
   type DictionarySourceSummary,
   type WordbookSummary,
 } from "@lumoralingo/api";
@@ -52,6 +53,7 @@ import { useRouter } from "expo-router";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   getDefaultDictionarySourceIds,
+  normalizeDictionaryRuntimeState,
   type AccountProfile,
 } from "@lumoralingo/shared";
 import {
@@ -194,6 +196,7 @@ type SettingsRouteScreen =
   | "podcast";
 
 let cachedDictionarySources: DictionarySourceSummary[] = [];
+let cachedDictionaryRuntimeState: DictionaryRuntimeState | undefined;
 
 const ttsSpeedOptions: ExpoSettingsPickerOption<number>[] = [
   0.5, 0.75, 1, 1.25, 1.5, 2,
@@ -515,6 +518,9 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   const [dictionarySources, setDictionarySources] = useState<
     DictionarySourceSummary[]
   >(cachedDictionarySources);
+  const [dictionaryRuntimeState, setDictionaryRuntimeState] = useState<
+    DictionaryRuntimeState | undefined
+  >(cachedDictionaryRuntimeState);
   const [dictionaryMessage, setDictionaryMessage] = useState("");
   const settingsScrollViewRef = useRef<ScrollView>(null);
   const pendingScrollUnlockFrameRef = useRef<number | null>(null);
@@ -650,14 +656,19 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     try {
       const response = await dictionaryApi.listSources();
       const items = Array.isArray(response?.items) ? response.items : [];
+      const runtimeState = normalizeDictionaryRuntimeState(
+        response?.runtime?.state,
+        items,
+      );
       cachedDictionarySources = items;
+      cachedDictionaryRuntimeState = runtimeState;
       setDictionarySources(items);
+      setDictionaryRuntimeState(runtimeState);
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to load dictionary sources.";
-      setDictionaryMessage(message);
+      console.error("Failed to load dictionary sources", error);
+      cachedDictionaryRuntimeState = "unavailable";
+      setDictionaryRuntimeState("unavailable");
+      setDictionaryMessage("");
     }
   };
 
@@ -1277,7 +1288,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     <>
       {renderHeader("Dictionaries")}
       <UntitledSection>
-        <DictionarySourceSettingsSection dictionaryMessage={dictionaryMessage} dictionarySources={dictionarySources} enabledDictionarySourceIds={selectedDictionarySourceIds} onDragActiveChange={handleDictionaryDragActiveChange} onSetEnabledDictionarySourceIds={setEnabledDictionarySourceIds} />
+        <DictionarySourceSettingsSection dictionaryMessage={dictionaryMessage} dictionaryRuntimeState={dictionaryRuntimeState} dictionarySources={dictionarySources} enabledDictionarySourceIds={selectedDictionarySourceIds} onDragActiveChange={handleDictionaryDragActiveChange} onSetEnabledDictionarySourceIds={setEnabledDictionarySourceIds} />
       </UntitledSection>
     </>
   );

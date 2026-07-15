@@ -17,6 +17,7 @@ export * from "./utils/visualReadingState";
 export * from "./utils/podcastTranscriptStatus";
 export * from "./utils/dictionaryDisplay";
 export * from "./utils/dictionarySourceSelection";
+export * from "./utils/dictionaryAvailability";
 export * from "./utils/wordbookMatcher";
 export * from "./utils/highlightState";
 export * from "./preferences/syncedPreferences";

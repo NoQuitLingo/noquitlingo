@@ -8,6 +8,8 @@ from lumoralingo_dictionary.schemas.artifact import (
     DictionaryHtmlLookupResponse,
     DictionaryLookupResponse,
     DictionaryMultiLookupResponse,
+    DictionaryRuntimeIssue,
+    DictionaryRuntimeStatus,
     DictionarySourceDetail,
     DictionarySourceListResponse,
     is_valid_source_id,
@@ -41,7 +43,18 @@ router = APIRouter(
 
 @router.get("/sources", response_model=DictionarySourceListResponse)
 async def list_dictionary_sources() -> DictionarySourceListResponse:
-    return await dictionary_source_registry.list_sources()
+    try:
+        return await dictionary_source_registry.list_sources()
+    except Exception:
+        return DictionarySourceListResponse(
+            items=[],
+            runtime=DictionaryRuntimeStatus(
+                state="invalid",
+                issues=[
+                    DictionaryRuntimeIssue(code="dictionary_artifacts_invalid")
+                ],
+            ),
+        )
 
 
 @router.get("/sources/lookup/{word}", response_model=DictionaryMultiLookupResponse)

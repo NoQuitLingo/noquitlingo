@@ -6,12 +6,18 @@ import {
   type SetStateAction,
 } from "react";
 import { parseJSONSSEStream } from "../utils/sseParser";
-import { apiPost, apiGet, authFetch } from "@lumoralingo/api";
+import {
+  apiPost,
+  apiGet,
+  authFetch,
+  type DictionaryRuntimeState,
+} from "@lumoralingo/api";
 import {
   toDictionaryDisplayEntry,
   type DictionaryDisplayEntry,
 } from "../utils/dictionaryDisplay";
 import { getDefaultDictionarySourceIds } from "../utils/dictionarySourceSelection";
+import { normalizeDictionaryRuntimeState } from "../utils/dictionaryAvailability";
 
 export interface ExtraContext {
   prevSentence: string | null;
@@ -22,6 +28,7 @@ export interface InspectorData {
   word: string;
   sources: InspectorSourceData[];
   found: boolean;
+  dictionaryState?: DictionaryRuntimeState;
 }
 
 export interface InspectorSourceData {
@@ -47,6 +54,7 @@ interface DictionarySourceSummary {
 
 export interface DictionarySourceListResult {
   items: DictionarySourceSummary[];
+  runtime?: { state?: DictionaryRuntimeState };
 }
 
 export interface DictionaryMultiLookupResult {
@@ -408,6 +416,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       sourceIds: string[];
       sourceMetaById: Map<string, DictionarySourceSummary>;
       skipLookup: boolean;
+      dictionaryState: DictionaryRuntimeState;
     };
 
     const getConfiguredSourceIds = () => {
@@ -428,8 +437,17 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         )
           ? sourcesResponse.items
           : [];
-        if (sourceItems.length === 0) {
-          throw new Error("No dictionary sources returned");
+        const dictionaryState = normalizeDictionaryRuntimeState(
+          sourcesResponse?.runtime?.state,
+          sourceItems,
+        );
+        if (dictionaryState !== "ready") {
+          return {
+            sourceIds: [],
+            sourceMetaById: new Map(),
+            skipLookup: true,
+            dictionaryState,
+          };
         }
 
         const selectedSourceIds = getConfiguredSourceIds();
@@ -451,6 +469,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             sourceItems.map((source) => [source.source_id, source]),
           ),
           skipLookup: hasExplicitSourceSelection && sourceIds.length === 0,
+          dictionaryState,
         };
       };
 
@@ -473,6 +492,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             word,
             sources: [],
             found: false,
+            ...(lookupConfig.dictionaryState !== "ready"
+              ? { dictionaryState: lookupConfig.dictionaryState }
+              : {}),
           };
         }
 
@@ -521,6 +543,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             word,
             sources: [],
             found: false,
+            dictionaryState: "unavailable",
           };
         }
         console.warn(
@@ -531,6 +554,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           word,
           sources: [],
           found: false,
+          dictionaryState: "unavailable",
         };
       }
     };

@@ -2,7 +2,7 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getWordUsages } from "../../api/client";
+import { getWordContexts, getWordUsages } from "../../api/client";
 import WordInspector from "./WordInspector";
 
 vi.mock("../../api/client", () => ({
@@ -38,6 +38,55 @@ const makeDictionarySources = () =>
 describe("WordInspector behavior", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("shows the shared unavailable message when the dictionary is not configured", () => {
+    render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unconfigured",
+        }}
+      />,
+    );
+
+    expect(screen.getByText("暂无可用词典")).toBeInTheDocument();
+    expect(screen.queryByText("Word not found")).not.toBeInTheDocument();
+  });
+
+  it("keeps lookup history accessible when the dictionary is not configured", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getWordContexts).mockResolvedValueOnce([
+      {
+        word: "tenacious",
+        source_type: "epub",
+        source_id: "epub:book-a@u2:3",
+        source_title: "A Test Book",
+        created_at: "2026-07-14T12:00:00Z",
+        context_sentence: "She remained tenacious during practice.",
+      },
+    ]);
+
+    render(
+      <WordInspector
+        {...baseProps}
+        inspectorData={{
+          found: false,
+          sources: [],
+          dictionaryState: "unconfigured",
+        }}
+      />,
+    );
+
+    await user.click(
+      await screen.findByRole("button", { name: /history \(1\)/i }),
+    );
+
+    expect(screen.getByText("Lookup History")).toBeInTheDocument();
+    expect(screen.getByText("A Test Book")).toBeInTheDocument();
+    expect(screen.queryByText("Word not found")).not.toBeInTheDocument();
   });
 
   it("marks the selected word through the visible footer action", async () => {

@@ -1,0 +1,18 @@
+services:
+  gateway:
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget --no-check-certificate -qO- https://127.0.0.1/health
+          | grep -q '"db_connected":true'
+    environment:
+      USE_HTTPS: "true"
+      HTTPS_PORT: "${HTTPS_PORT:-443}"
+      HTTPS_SERVER_NAME: ${HTTPS_SERVER_NAME:?HTTPS_SERVER_NAME must be set when USE_HTTPS=true}
+      TLS_CERTIFICATE_FILE: ${TLS_CERTIFICATE_FILE:-fullchain.pem}
+      TLS_PRIVATE_KEY_FILE: ${TLS_PRIVATE_KEY_FILE:-privkey.pem}
+    volumes:
+      - ${TLS_CERTS_PATH:-./data/tls}:/etc/lumoralingo/tls:ro

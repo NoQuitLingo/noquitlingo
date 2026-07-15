@@ -56,6 +56,27 @@ describe("DictionaryModal memo sections", () => {
 });
 
 describe("DictionaryBodySection fallback states", () => {
+  it("shows the shared unavailable message when the dictionary is not configured", () => {
+    render(
+      <DictionaryBodySection
+        hasInspectorData={true}
+        inspectorFound={false}
+        dictionaryState="unconfigured"
+        effectiveTab="source:dictionary"
+        selectedWord="clarity"
+        dictionaryTabs={[]}
+        history={[]}
+        groupedUsages={[]}
+        isHistoryLoading={false}
+        isUsagesLoading={false}
+        isInspecting={false}
+      />,
+    );
+
+    expect(screen.getByText("暂无可用词典")).toBeOnTheScreen();
+    expect(screen.queryByText("Word not found")).toBeNull();
+  });
+
   it("does not show direct phrase misses before fallback content settles", () => {
     render(
       <DictionaryBodySection

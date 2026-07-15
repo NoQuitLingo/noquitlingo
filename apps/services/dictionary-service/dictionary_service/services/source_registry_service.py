@@ -15,4 +15,8 @@ dictionary_source_registry = DictionarySourceRegistry(
     source_concurrency_limits=parse_source_concurrency_limits(
         settings.DICTIONARY_SOURCE_CONCURRENCY_LIMITS
     ),
+    require_registry=(
+        (settings.DICTIONARY_SERVICE_PROFILE or "default").strip().lower()
+        == "self-host"
+    ),
 )

@@ -220,6 +220,16 @@ The backend auto-starts the dictionary service only for loopback targets.
 ### Production
 
 - `deploy/docker-compose.yml` models `dictionary-service` as a sibling container to `app`.
+- The source-free Self-host runtime is `deploy/self-host/compose.yml`. It sets
+  `DICTIONARY_SERVICE_PROFILE=self-host`, disables raw local import, requires a
+  complete root `registry.json` for any non-empty artifact directory, and mounts
+  `${DICTIONARY_ARTIFACTS_PATH:-./data/dictionary-artifacts}` read-only.
+- Self-host dictionary readiness is intentionally non-blocking: empty artifacts
+  report `dictionary_state=unconfigured`, invalid artifacts report
+  `dictionary_state=invalid`, and both keep `/readyz` at HTTP 200. The main App
+  must remain usable if dictionary-service is unavailable. UI surfaces all
+  non-ready states with the shared unavailable copy while logs/API metadata keep
+  the diagnostic distinction.
 - Production app containers must keep `DICTIONARY_SERVICE_MANAGED=false`.
 - Production app containers talk to the dictionary service over internal networking.
 - Production health checks should use `/readyz` as the primary probe.

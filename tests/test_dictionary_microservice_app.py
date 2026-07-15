@@ -174,6 +174,90 @@ def test_dictionary_microservice_public_profile_rejects_unsafe_configuration(
     assert "public_source_missing" in issue_codes
 
 
+def test_dictionary_microservice_empty_runtime_is_ready_but_unconfigured(
+    monkeypatch,
+):
+    from fastapi.testclient import TestClient
+    from lumoralingo_dictionary.schemas import DictionarySourceListResponse
+
+    from dictionary_service import app_factory
+
+    class _Registry:
+        async def list_sources(self):
+            return DictionarySourceListResponse(items=[])
+
+        async def warmup_entry_cache(self, *args, **kwargs):
+            return {"skipped": True}
+
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_PROFILE", "self-host")
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_WARMUP_WORDS", "")
+    monkeypatch.setattr(app_factory, "dictionary_source_registry", _Registry())
+
+    with TestClient(app_factory.create_app()) as client:
+        response = client.get("/readyz")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ready",
+        "profile": "self-host",
+        "dictionary_state": "unconfigured",
+        "source_count": 0,
+        "queryable_source_count": 0,
+        "issues": [{"code": "dictionary_artifacts_not_configured"}],
+    }
+
+
+def test_dictionary_microservice_invalid_runtime_still_allows_app_start(
+    monkeypatch,
+):
+    from fastapi.testclient import TestClient
+
+    from dictionary_service import app_factory
+
+    class _Registry:
+        async def list_sources(self):
+            raise ValueError("registry.json is malformed")
+
+        async def warmup_entry_cache(self, *args, **kwargs):
+            return {"skipped": True}
+
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_PROFILE", "self-host")
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_WARMUP_WORDS", "")
+    monkeypatch.setattr(app_factory, "dictionary_source_registry", _Registry())
+
+    with TestClient(app_factory.create_app()) as client:
+        response = client.get("/readyz")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
+    assert response.json()["dictionary_state"] == "invalid"
+    assert response.json()["issues"] == [
+        {"code": "dictionary_artifacts_invalid"}
+    ]
+
+
+def test_dictionary_microservice_default_profile_keeps_strict_readiness(
+    monkeypatch,
+):
+    import asyncio
+
+    from dictionary_service import app_factory
+
+    async def _not_ready():
+        return False
+
+    monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_PROFILE", "default")
+    monkeypatch.setattr(app_factory.dictionary_query_service, "is_ready", _not_ready)
+
+    report = asyncio.run(app_factory._dictionary_readiness_report())
+
+    assert report == {
+        "status": "not_ready",
+        "profile": "default",
+        "source_registry_ready": False,
+    }
+
+
 def _source(
     source_id,
     *,

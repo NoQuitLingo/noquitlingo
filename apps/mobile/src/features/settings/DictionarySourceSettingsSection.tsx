@@ -1,4 +1,11 @@
-import { type DictionarySourceSummary } from "@lumoralingo/api";
+import {
+  type DictionaryRuntimeState,
+  type DictionarySourceSummary,
+} from "@lumoralingo/api";
+import {
+  DICTIONARY_UNAVAILABLE_DESCRIPTION,
+  DICTIONARY_UNAVAILABLE_TITLE,
+} from "@lumoralingo/shared";
 import { BookOpen, Check, GripVertical } from "lucide-react-native";
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Sortable, {
@@ -56,6 +63,7 @@ const styles = StyleSheet.create({
 
 type DictionarySourceSettingsSectionProps = {
   dictionaryMessage: string;
+  dictionaryRuntimeState?: DictionaryRuntimeState;
   dictionarySources: DictionarySourceSummary[];
   enabledDictionarySourceIds: string[];
   onDragActiveChange?: (active: boolean) => void;
@@ -196,6 +204,7 @@ const DictionarySourceRow = memo(function DictionarySourceRow({
 
 export function DictionarySourceSettingsSection({
   dictionaryMessage,
+  dictionaryRuntimeState,
   dictionarySources,
   enabledDictionarySourceIds,
   onDragActiveChange,
@@ -231,6 +240,9 @@ export function DictionarySourceSettingsSection({
         .map((source) => source.source_id),
     [dictionarySources],
   );
+  const dictionaryUnavailable = dictionaryRuntimeState
+    ? dictionaryRuntimeState !== "ready"
+    : readyDictionarySourceIds.length === 0;
   readyDictionarySourceIdsRef.current = readyDictionarySourceIds;
   onSetEnabledDictionarySourceIdsRef.current = onSetEnabledDictionarySourceIds;
   const dictionarySourceById = useMemo(
@@ -558,10 +570,13 @@ export function DictionarySourceSettingsSection({
         className="rounded-xl border border-border-subtle bg-surface-canvas"
         style={nativeWindFallbacks.borderSubtle}
       >
-        {dictionarySources.length === 0 ? (
-          <View className="px-3 py-3">
-            <Text className="text-text-muted text-sm">
-              No runtime dictionary artifacts are registered.
+        {dictionaryUnavailable ? (
+          <View className="px-3 py-4">
+            <Text className="font-medium text-text-primary">
+              {DICTIONARY_UNAVAILABLE_TITLE}
+            </Text>
+            <Text className="mt-1 text-sm leading-5 text-text-muted">
+              {DICTIONARY_UNAVAILABLE_DESCRIPTION}
             </Text>
           </View>
         ) : (
@@ -591,7 +606,7 @@ export function DictionarySourceSettingsSection({
         )}
       </View>
 
-      {dictionaryMessage ? (
+      {dictionaryMessage && !dictionaryUnavailable ? (
         <Text className="text-action-primary-bg text-xs leading-5">
           {dictionaryMessage}
         </Text>

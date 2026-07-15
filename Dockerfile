@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Stage 1: Build Web App
-FROM node:22-slim AS builder
+FROM node:22-slim AS web-builder
 ENV PNPM_HOME="/pnpm"
 ENV PATH="$PNPM_HOME:$PATH"
 RUN corepack enable
@@ -35,6 +35,28 @@ COPY packages ./packages
 # NOTE: On low-memory VPS (2GB), Node can OOM during Vite's chunk rendering.
 # --concurrency=1 avoids parallel builds; NODE_OPTIONS caps V8 heap to ~1GB.
 RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=1024" pnpm turbo build --filter=@lumoralingo/web --concurrency=2
+
+# Self-host Gateway target. It shares the exact Web artifact used by the App
+# target while keeping the final Nginx image independent from the Python runtime.
+FROM nginx:alpine@sha256:20316569d8f81a160065d7d2a5eeffc7ca97d79022462ee255fd23fa103a6b5c AS gateway
+
+COPY --from=web-builder /app/apps/web/dist /usr/share/nginx/html
+COPY deploy/self-host/gateway/nginx.conf /etc/nginx/nginx.conf
+COPY deploy/nginx/conf.d/podcast-download.conf /etc/nginx/conf.d/podcast-download.conf
+COPY deploy/self-host/gateway/server-locations.conf /etc/nginx/includes/server-locations.conf
+COPY deploy/self-host/gateway/servers-http.conf /etc/nginx/templates/servers-http.conf
+COPY deploy/self-host/gateway/servers-https.conf.template /etc/nginx/templates/servers-https.conf.template
+COPY --chmod=755 deploy/self-host/gateway/entrypoint.sh /usr/local/bin/lumoralingo-gateway
+
+RUN mkdir -p /var/cache/nginx/podcast \
+    /etc/nginx/includes \
+    /etc/nginx/runtime \
+    /etc/nginx/templates \
+    && chown -R nginx:nginx /var/cache/nginx
+
+EXPOSE 80 443
+
+ENTRYPOINT ["/usr/local/bin/lumoralingo-gateway"]
 
 # Stage 2: Python Dependencies
 FROM python:3.11-slim-bookworm AS python-deps
@@ -123,8 +145,8 @@ RUN --mount=type=cache,target=/root/.cache/uv \
         sleep "$UV_SYNC_RETRY_DELAY"; \
     done
 
-# Stage 3: Python Backend
-FROM python:3.11-slim-bookworm
+# Stage 3: Python Backend (the default final target)
+FROM python:3.11-slim-bookworm AS app
 
 WORKDIR /app
 
@@ -240,7 +262,7 @@ COPY alembic ./alembic
 COPY alembic.ini .
 
 # Copy built frontend assets from Stage 1
-COPY --from=builder /app/apps/web/dist /app/apps/web/dist
+COPY --from=web-builder /app/apps/web/dist /app/apps/web/dist
 
 # Environment variables
 ENV PYTHONUNBUFFERED=1

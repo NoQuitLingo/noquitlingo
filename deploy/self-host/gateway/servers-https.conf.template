@@ -1,0 +1,25 @@
+server {
+    listen 80 default_server;
+    server_name _;
+
+    location / {
+        return 308 https://__HTTPS_SERVER_NAME____HTTPS_REDIRECT_PORT_SUFFIX__$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl default_server;
+    server_name __HTTPS_SERVER_NAME__;
+    http2 on;
+
+    ssl_certificate __TLS_CERTIFICATE_PATH__;
+    ssl_certificate_key __TLS_PRIVATE_KEY_PATH__;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    include /etc/nginx/includes/server-locations.conf;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+}

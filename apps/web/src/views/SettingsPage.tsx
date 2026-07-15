@@ -46,13 +46,17 @@ import type {
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
   LocalDictionaryImportPlanSource,
+  DictionaryRuntimeState,
   DictionarySourceSummary,
 } from "@lumoralingo/api";
 import { dictionaryApi } from "../api/dictionary";
 import {
   areDictionarySourceSelectionsEqual,
+  DICTIONARY_UNAVAILABLE_DESCRIPTION,
+  DICTIONARY_UNAVAILABLE_TITLE,
   getDefaultDictionarySourceIds,
   normalizeBackendOrigin,
+  normalizeDictionaryRuntimeState,
   normalizeDictionarySourceSelection,
   setDictionarySourceSelectionEnabled,
 } from "@lumoralingo/shared";
@@ -1085,6 +1089,8 @@ const SettingsPage = () => {
   const [dictionarySources, setDictionarySources] = useState<
     DictionarySourceSummary[]
   >([]);
+  const [dictionaryRuntimeState, setDictionaryRuntimeState] =
+    useState<DictionaryRuntimeState>();
   const [dictionaryMessage, setDictionaryMessage] = useState("");
   const [dictionaryImportCapabilities, setDictionaryImportCapabilities] =
     useState<LocalDictionaryImportCapabilitiesResponse | null>(null);
@@ -1165,6 +1171,9 @@ const SettingsPage = () => {
   const readyDictionarySources = dictionarySources.filter(
     isQueryableDictionarySource,
   );
+  const dictionaryUnavailable = dictionaryRuntimeState
+    ? dictionaryRuntimeState !== "ready"
+    : readyDictionarySources.length === 0;
   const readyDictionarySourceIds = readyDictionarySources.map(
     (source) => source.source_id,
   );
@@ -1429,12 +1438,13 @@ const SettingsPage = () => {
       const response = await dictionaryApi.listSources();
       const items = Array.isArray(response?.items) ? response.items : [];
       setDictionarySources(items);
+      setDictionaryRuntimeState(
+        normalizeDictionaryRuntimeState(response?.runtime?.state, items),
+      );
     } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Failed to load dictionary sources.";
-      setDictionaryMessage(message);
+      console.error("Failed to load dictionary sources", error);
+      setDictionaryRuntimeState("unavailable");
+      setDictionaryMessage("");
     }
   };
 
@@ -2660,16 +2670,21 @@ const SettingsPage = () => {
               {showDictionaryRows && !isDesktopSettingsLayout ? (
               <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
                 <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">
-                  {dictionarySources.length === 0 ? (
-                    <div className="px-3 py-3 text-sm text-text-muted">
-                      No dictionary sources are registered.
+                  {dictionaryUnavailable ? (
+                    <div className="px-3 py-4">
+                      <div className="font-medium text-text-primary">
+                        {DICTIONARY_UNAVAILABLE_TITLE}
+                      </div>
+                      <div className="mt-1 text-sm leading-5 text-text-muted">
+                        {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+                      </div>
                     </div>
                   ) : (
                     renderDictionarySourceList("mobile")
                   )}
                 </div>
 
-                {dictionaryMessage ? (
+                {dictionaryMessage && !dictionaryUnavailable ? (
                   <div className="text-xs text-action-primary-bg">
                     {dictionaryMessage}
                   </div>
@@ -2685,16 +2700,21 @@ const SettingsPage = () => {
               >
                 <div className="w-full space-y-3">
                   <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
-                    {dictionarySources.length === 0 ? (
-                      <div className="px-3 py-3 text-sm text-text-muted">
-                        No dictionary sources are registered.
+                    {dictionaryUnavailable ? (
+                      <div className="px-3 py-4">
+                        <div className="font-medium text-text-primary">
+                          {DICTIONARY_UNAVAILABLE_TITLE}
+                        </div>
+                        <div className="mt-1 text-sm leading-5 text-text-muted">
+                          {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+                        </div>
                       </div>
                     ) : (
                       renderDictionarySourceList("desktop")
                     )}
                   </div>
 
-                  {dictionaryMessage ? (
+                  {dictionaryMessage && !dictionaryUnavailable ? (
                     <div className="text-xs text-action-primary-bg">
                       {dictionaryMessage}
                     </div>

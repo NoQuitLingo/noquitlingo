@@ -1,11 +1,13 @@
 import { apiGet, apiPost } from "./auth";
 import type {
+  DictionaryRuntimeStatus,
   LocalDictionaryImportCapabilitiesResponse,
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
 } from "@lumoralingo/api";
 
 export type {
+  DictionaryRuntimeStatus,
   LocalDictionaryImportCapabilitiesResponse,
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
@@ -30,6 +32,7 @@ export interface DictionarySourceSummary {
 
 export interface DictionarySourceListResponse {
   items: DictionarySourceSummary[];
+  runtime?: DictionaryRuntimeStatus;
 }
 
 export interface DictionaryLookupResponse {

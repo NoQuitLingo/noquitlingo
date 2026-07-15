@@ -68,6 +68,54 @@ def test_dictionary_microservice_livez_and_readyz_contract(
     assert ready_response.json()["status"] in {"ok", "ready"}
 
 
+def test_dictionary_microservice_source_list_reports_unconfigured_runtime(
+    dictionary_microservice_client, monkeypatch
+):
+    from types import SimpleNamespace
+
+    from dictionary_service.api.routers import dictionary as router
+
+    class _Registry:
+        async def list_sources(self):
+            return SimpleNamespace(items=[])
+
+    monkeypatch.setattr(router, "dictionary_source_registry", _Registry())
+
+    response = dictionary_microservice_client.get("/api/dictionary/sources")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "items": [],
+        "runtime": {
+            "state": "unconfigured",
+            "source_count": 0,
+            "queryable_source_count": 0,
+            "issues": [{"code": "dictionary_artifacts_not_configured"}],
+        },
+    }
+
+
+def test_dictionary_microservice_source_list_reports_invalid_registry(
+    dictionary_microservice_client, monkeypatch
+):
+    from dictionary_service.api.routers import dictionary as router
+
+    class _Registry:
+        async def list_sources(self):
+            raise ValueError("registry.json is malformed")
+
+    monkeypatch.setattr(router, "dictionary_source_registry", _Registry())
+
+    response = dictionary_microservice_client.get("/api/dictionary/sources")
+
+    assert response.status_code == 200
+    assert response.json()["items"] == []
+    assert response.json()["runtime"]["state"] == "invalid"
+    assert response.json()["runtime"]["issues"] == [
+        {"code": "dictionary_artifacts_invalid"}
+    ]
+
+
 def test_dictionary_microservice_route_rejects_missing_api_key(
     dictionary_microservice_client, monkeypatch
 ):

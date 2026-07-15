@@ -1,0 +1,153 @@
+name: ${COMPOSE_PROJECT_NAME:-lumoralingo}
+
+services:
+  gateway:
+    image: ${GATEWAY_IMAGE:-lumoralingo/gateway}:${RELEASE_VERSION}
+    pull_policy: never
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - ${CACHE_ROOT:-./cache}/podcast:/var/cache/nginx
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -qO- http://127.0.0.1/health
+          | grep -q '"db_connected":true'
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
+    restart: unless-stopped
+
+  app:
+    image: ${APP_IMAGE:-lumoralingo/app}:${RELEASE_VERSION}
+    pull_policy: never
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}}
+      USER_HOME: /var/lib/lumoralingo/user-home
+      CONTENT_ROOT: /var/lib/lumoralingo/content
+      DICTIONARY_QUERY_MODE: remote
+      DICTIONARY_SERVICE_BASE_URL: http://dictionary-service:8011
+      DICTIONARY_SERVICE_MANAGED: "false"
+      USE_HTTPS: "${USE_HTTPS:-false}"
+    volumes:
+      - ${DATA_ROOT:-./data}/app:/var/lib/lumoralingo
+      - ${DATA_ROOT:-./data}/app/logs:/app/logs
+      - ${RESOURCE_DATA_PATH:-./data/resources}:/app/resources:ro
+    depends_on:
+      dictionary-service:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+    command:
+      - uvicorn
+      - app.main:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --timeout-keep-alive
+      - "120"
+      - --proxy-headers
+      - --forwarded-allow-ips=*
+      - --no-access-log
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          curl -fsS http://127.0.0.1:8000/readyz
+          | grep -q '"db_connected":true'
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 30s
+    restart: unless-stopped
+
+  dictionary-service:
+    image: ${APP_IMAGE:-lumoralingo/app}:${RELEASE_VERSION}
+    pull_policy: never
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DICTIONARY_SERVICE_PROFILE: self-host
+      DICTIONARY_LOCAL_IMPORT_ENABLED: "false"
+      DICTIONARY_BASE_DIR: /app/empty-dictionaries
+      DICTIONARY_ARTIFACTS_DIR: /app/dictionary-artifacts
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - ${DICTIONARY_ARTIFACTS_PATH:-./data/dictionary-artifacts}:/app/dictionary-artifacts:ro
+    command:
+      - uvicorn
+      - dictionary_service.main:app
+      - --app-dir
+      - apps/services/dictionary-service
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8011"
+      - --no-access-log
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8011/readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
+    restart: unless-stopped
+
+  postgres:
+    image: ${POSTGRES_IMAGE:?POSTGRES_IMAGE must be set in .env}
+    pull_policy: never
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    command:
+      - postgres
+      - -c
+      - shared_preload_libraries=pg_stat_statements
+      - -c
+      - pg_stat_statements.track=all
+      - -c
+      - log_min_duration_statement=${POSTGRES_LOG_MIN_DURATION_STATEMENT:-500}
+    volumes:
+      - ${DATA_ROOT:-./data}/postgres:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/10-lumoralingo.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+  backup-cron:
+    image: ${POSTGRES_IMAGE:?POSTGRES_IMAGE must be set in .env}
+    pull_policy: never
+    environment:
+      PGHOST: postgres
+      PGUSER: ${DB_USER}
+      PGPASSWORD: ${DB_PASSWORD}
+      PGDATABASE: ${DB_NAME}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      RELEASE_VERSION: ${RELEASE_VERSION}
+    volumes:
+      - ${BACKUP_ROOT:-./backups}:/backups
+      - ./scripts/backup.sh:/usr/local/bin/lumoralingo-backup:ro
+    entrypoint:
+      - /bin/sh
+      - -c
+      - >-
+        echo "${BACKUP_SCHEDULE:-0 2 * * *} /bin/sh /usr/local/bin/lumoralingo-backup"
+        | crontab - && exec crond -f -l 2
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped

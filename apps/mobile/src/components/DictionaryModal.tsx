@@ -29,7 +29,11 @@ import {
   Calendar,
 } from "lucide-react-native";
 import { vocabularyApi } from "@lumoralingo/api";
-import type { LookupOrigin } from "@lumoralingo/shared";
+import {
+  DICTIONARY_UNAVAILABLE_DESCRIPTION,
+  DICTIONARY_UNAVAILABLE_TITLE,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 import DictionaryResults from "./DictionaryResults";
 import { DictionaryGeneratedImage } from "./DictionaryGeneratedImage";
 import { SimpleMarkdown } from "./SimpleMarkdown";
@@ -629,6 +633,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
 export const DictionaryBodySection = memo(function DictionaryBodySection({
   hasInspectorData,
   inspectorFound,
+  dictionaryState,
   effectiveTab,
   selectedWord,
   dictionaryTabs,
@@ -641,6 +646,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
 }: {
   hasInspectorData: boolean;
   inspectorFound?: boolean;
+  dictionaryState?: "ready" | "unconfigured" | "invalid" | "unavailable";
   effectiveTab: ActiveTab;
   selectedWord: string | null;
   dictionaryTabs: DictionaryDisplayTab[];
@@ -652,6 +658,9 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
   onLookupTerm?: (term: string, origin?: LookupOrigin) => void;
 }) {
   const isPhraseLookup = Boolean(selectedWord?.trim().includes(" "));
+  const dictionaryUnavailable = Boolean(
+    dictionaryState && dictionaryState !== "ready",
+  );
 
   return (
     <>
@@ -691,7 +700,23 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
         />
       )}
 
+      {dictionaryUnavailable &&
+        !isInspecting &&
+        effectiveTab !== "USAGES" &&
+        effectiveTab !== "HISTORY" && (
+          <View className="mx-4 mt-4 items-center py-8">
+            <BookOpen size={32} color={colorTokens.text.muted} />
+            <Text className="mt-4 text-lg font-serif text-text-secondary">
+              {DICTIONARY_UNAVAILABLE_TITLE}
+            </Text>
+            <Text className="mt-2 max-w-[280px] text-center text-xs leading-5 text-text-muted">
+              {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+            </Text>
+          </View>
+        )}
+
       {inspectorFound === false &&
+        !dictionaryUnavailable &&
         !isInspecting &&
         !isPhraseLookup &&
         effectiveTab !== "USAGES" &&
@@ -705,6 +730,7 @@ export const DictionaryBodySection = memo(function DictionaryBodySection({
         )}
 
       {!hasInspectorData &&
+        !dictionaryUnavailable &&
         !isInspecting &&
         !isPhraseLookup &&
         effectiveTab !== "USAGES" &&
@@ -1038,6 +1064,7 @@ export function DictionaryModal({
             <DictionaryBodySection
               hasInspectorData={hasInspectorData}
               inspectorFound={inspectorData?.found}
+              dictionaryState={inspectorData?.dictionaryState}
               effectiveTab={effectiveTab}
               selectedWord={selectedWord}
               dictionaryTabs={dictionaryTabs}

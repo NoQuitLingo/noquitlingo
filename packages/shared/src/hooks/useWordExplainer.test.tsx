@@ -101,6 +101,43 @@ describe("useWordExplainer lookup logging", () => {
     );
   });
 
+  it("exposes an unconfigured dictionary state without attempting a lookup", async () => {
+    apiGet.mockImplementation(async (url: string) => {
+      if (url === "/api/dictionary/sources") {
+        return {
+          items: [],
+          runtime: { state: "unconfigured" },
+        };
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({ logLookups: false });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+
+    act(() => {
+      hook.handleWordClick("Clarity", "Clarity matters.");
+    });
+    await act(async () => {
+      await flushPromises();
+    });
+
+    expect(hook.inspectorData).toEqual({
+      word: "clarity",
+      sources: [],
+      found: false,
+      dictionaryState: "unconfigured",
+    });
+    expect(apiGet).toHaveBeenCalledTimes(1);
+  });
+
   it("uses an injected dictionary lookup client instead of remote dictionary APIs", async () => {
     const dictionaryLookupClient = {
       listSources: vi.fn(async () => ({

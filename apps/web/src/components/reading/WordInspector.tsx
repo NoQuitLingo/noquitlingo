@@ -24,7 +24,11 @@ import {
 import DictionaryResults from "../aui/DictionaryResults";
 import ReactMarkdown from "react-markdown";
 import DangerousHtml from "../Dictionary/DangerousHtml";
-import type { LookupOrigin } from "@lumoralingo/shared";
+import {
+  DICTIONARY_UNAVAILABLE_DESCRIPTION,
+  DICTIONARY_UNAVAILABLE_TITLE,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 import { getWordContexts, getWordUsages } from "../../api/client";
 import { WORD_INSPECTOR_Z_CLASS } from "./reviewState";
 import {
@@ -68,6 +72,7 @@ interface DictionarySourcePayload {
 interface InspectorData {
   found?: boolean;
   sources?: DictionarySourcePayload[];
+  dictionaryState?: "ready" | "unconfigured" | "invalid" | "unavailable";
 }
 
 interface HistoryItem {
@@ -186,6 +191,10 @@ const WordInspector = ({
   const backgroundFetchKeyRef = useRef<string | null>(null);
   const usageFetchKeyRef = useRef<string | null>(null);
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
+  const dictionaryUnavailable = Boolean(
+    typedInspectorData?.dictionaryState &&
+      typedInspectorData.dictionaryState !== "ready",
+  );
   const dictionaryTabs = useMemo(() => {
     const explicitSources = (typedInspectorData?.sources || [])
       .filter((source) => source?.found)
@@ -687,6 +696,19 @@ const WordInspector = ({
 
                 {/* Results */}
                 <div className="flex-1 p-4 mt-2">
+                  {dictionaryUnavailable &&
+                  effectiveTab !== "USAGES" &&
+                  effectiveTab !== "HISTORY" ? (
+                    <div className="flex flex-col items-center justify-center p-8 text-center text-text-muted">
+                      <BookOpen className="mb-4 h-8 w-8 opacity-50" />
+                      <p className="mb-2 text-lg font-serif text-text-secondary">
+                        {DICTIONARY_UNAVAILABLE_TITLE}
+                      </p>
+                      <p className="max-w-[260px] text-xs leading-5">
+                        {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+                      </p>
+                    </div>
+                  ) : null}
                   {(effectiveTab === "USAGES" ||
                     effectiveTab === "HISTORY") && (
                     <div className="space-y-4 animate-in slide-in-from-right-4 duration-300 px-2">
@@ -892,6 +914,18 @@ const WordInspector = ({
                     ) : null,
                   )}
                 </div>
+              </div>
+            ) : dictionaryUnavailable ? (
+              <div className="flex flex-col items-center justify-center p-12 text-center text-text-muted">
+                <div className="mb-4 rounded-full bg-surface-raised p-4">
+                  <BookOpen className="h-8 w-8 opacity-50" />
+                </div>
+                <p className="mb-2 text-lg font-serif text-text-secondary">
+                  {DICTIONARY_UNAVAILABLE_TITLE}
+                </p>
+                <p className="max-w-[260px] text-xs leading-5">
+                  {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+                </p>
               </div>
             ) : typedInspectorData?.found === false ? (
               <div className="flex flex-col items-center justify-center p-12 text-text-muted">
