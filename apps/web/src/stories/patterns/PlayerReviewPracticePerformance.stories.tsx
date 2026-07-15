@@ -129,7 +129,7 @@ const studyBasketItems: Pick<
       startTime: 179,
       endTime: 191,
       markCount: 2,
-      jumpCount: 4,
+      jumpCount: 12,
       lastMarkedAt: "2026-05-31T08:15:00Z",
       autoReplayCountUsed: 2,
     },
@@ -175,6 +175,10 @@ function StudyBasketFixture() {
     </div>
   );
 }
+
+export const StudyBasketDesktop: Story = {
+  render: () => <StudyBasketFixture />,
+};
 
 export const PlayerControlsAndPanels: Story = {
   render: () => (

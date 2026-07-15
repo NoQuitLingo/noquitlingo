@@ -575,18 +575,24 @@ const UnclearStudyBasketCard = memo(function UnclearStudyBasketCard({
       style={getStudyBasketItemStyle(showSentence ? 148 : 124)}
       className={getStudyBasketItemCardClass(isSelected, isScrolling)}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] text-text-muted font-mono">
-          #{item.sentenceIndex} ·{" "}
-          {formatStudyBasketTime(item.markedAtTime ?? item.startTime)} · mark x
-          {item.markCount} · jump x{item.jumpCount}
+      <div className="flex items-center justify-between gap-1">
+        <span className="flex min-w-0 items-center gap-1 whitespace-nowrap text-[11px] text-text-muted font-mono">
+          <span>#{item.sentenceIndex}</span>
+          <span>·</span>
+          <span>
+            {formatStudyBasketTime(item.markedAtTime ?? item.startTime)}
+          </span>
+          <span>·</span>
+          <span>mark x{item.markCount}</span>
+          <span>·</span>
+          <span className="whitespace-nowrap">jump x{item.jumpCount}</span>
         </span>
         <button
           onClick={(event) => {
             event.stopPropagation();
             removeUnclearMark(item.key);
           }}
-          className="text-text-muted hover:text-status-error-fg"
+          className="shrink-0 text-text-muted hover:text-status-error-fg"
           title="Mark resolved"
         >
           <Trash2 className="w-3.5 h-3.5" />
