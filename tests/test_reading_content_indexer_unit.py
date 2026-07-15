@@ -299,6 +299,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
         "conflicted_review_items": 0,
         "unmapped_review_items": 0,
         "migrated_content_review_items": 1,
+        "merged_content_review_items": 0,
         "conflicted_content_review_items": 0,
         "unmapped_content_review_items": 0,
     }

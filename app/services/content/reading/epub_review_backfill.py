@@ -26,6 +26,7 @@ class EpubReviewBackfillSummary:
     conflicted_review_items: int
     unmapped_review_items: int
     migrated_content_review_items: int
+    merged_content_review_items: int
     conflicted_content_review_items: int
     unmapped_content_review_items: int
     tracked_review_items: int
@@ -183,6 +184,7 @@ async def backfill_epub_review_references(
     *,
     alias_payloads: Sequence[Mapping[str, Any]],
     current_source_ids: Collection[str],
+    merge_pristine_content_review_conflicts: bool = False,
 ) -> EpubReviewBackfillSummary:
     """Migrate Review references through ordered EPUB unit history snapshots.
 
@@ -194,7 +196,13 @@ async def backfill_epub_review_references(
     tracked_source_ids = {str(value) for value in current_source_ids if value}
     for payload in alias_payloads:
         tracked_source_ids.update(_payload_source_ids(payload))
-        stage = await migrate_epub_review_records(db, payload)
+        stage = await migrate_epub_review_records(
+            db,
+            payload,
+            merge_pristine_content_review_conflicts=(
+                merge_pristine_content_review_conflicts
+            ),
+        )
         await db.flush()
         stages.append(stage)
 
@@ -241,6 +249,7 @@ async def backfill_epub_review_references(
         migrated_content_review_items=_sum_stat(
             stages, "migrated_content_review_items"
         ),
+        merged_content_review_items=_sum_stat(stages, "merged_content_review_items"),
         conflicted_content_review_items=_sum_stat(
             stages, "conflicted_content_review_items"
         ),

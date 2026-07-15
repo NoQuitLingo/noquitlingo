@@ -13,6 +13,8 @@ from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
     ContentReviewItem,
+    ContentReviewSession,
+    ContentReviewSignal,
     ReviewItem,
 )
 from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
@@ -53,6 +55,7 @@ class EpubUnitReferenceMigrationStats:
     conflicted_review_items: int = 0
     unmapped_review_items: int = 0
     migrated_content_review_items: int = 0
+    merged_content_review_items: int = 0
     conflicted_content_review_items: int = 0
     unmapped_content_review_items: int = 0
 
@@ -68,6 +71,7 @@ class EpubUnitReferenceMigrationStats:
             "conflicted_review_items": self.conflicted_review_items,
             "unmapped_review_items": self.unmapped_review_items,
             "migrated_content_review_items": self.migrated_content_review_items,
+            "merged_content_review_items": self.merged_content_review_items,
             "conflicted_content_review_items": self.conflicted_content_review_items,
             "unmapped_content_review_items": self.unmapped_content_review_items,
         }
@@ -581,6 +585,8 @@ def _target_source_ids(aliases: Mapping[str, Any]) -> set[str]:
 async def migrate_epub_review_records(
     db: AsyncSession,
     alias_payload: Mapping[str, Any],
+    *,
+    merge_pristine_content_review_conflicts: bool = False,
 ) -> EpubUnitReferenceMigrationStats:
     aliases = dict(alias_payload.get("aliases") or {})
     old_source_ids = sorted(
@@ -635,15 +641,18 @@ async def migrate_epub_review_records(
         review_by_key[review_key] = row
         migrated_review_items += 1
 
+    canonical_content_review_stmt = (
+        select(ContentReviewItem)
+        .where(
+            ContentReviewItem.review_type == "reading_chapter",
+            ContentReviewItem.content_scope_id.in_(target_source_ids),
+        )
+        .order_by(ContentReviewItem.id.asc())
+    )
+    if merge_pristine_content_review_conflicts:
+        canonical_content_review_stmt = canonical_content_review_stmt.with_for_update()
     canonical_content_review_rows = list(
-        (
-            await db.scalars(
-                select(ContentReviewItem).where(
-                    ContentReviewItem.review_type == "reading_chapter",
-                    ContentReviewItem.content_scope_id.in_(target_source_ids),
-                )
-            )
-        ).all()
+        (await db.scalars(canonical_content_review_stmt)).all()
         if target_source_ids
         else []
     )
@@ -651,43 +660,122 @@ async def migrate_epub_review_records(
         (row.user_id, row.review_type, row.content_scope_id): row
         for row in canonical_content_review_rows
     }
-    content_review_rows = list(
-        (
-            await db.scalars(
-                select(ContentReviewItem)
-                .where(
-                    ContentReviewItem.review_type == "reading_chapter",
-                    ContentReviewItem.content_scope_id.in_(old_source_ids),
-                )
-                .order_by(ContentReviewItem.id.asc())
-            )
-        ).all()
+    content_review_stmt = (
+        select(ContentReviewItem)
+        .where(
+            ContentReviewItem.review_type == "reading_chapter",
+            ContentReviewItem.content_scope_id.in_(old_source_ids),
+        )
+        .order_by(ContentReviewItem.id.asc())
     )
+    if merge_pristine_content_review_conflicts:
+        content_review_stmt = content_review_stmt.with_for_update()
+    content_review_rows = list((await db.scalars(content_review_stmt)).all())
+    content_review_history_ids: set[int] = set()
+    if merge_pristine_content_review_conflicts:
+        candidate_ids = {
+            int(row.id)
+            for row in [*canonical_content_review_rows, *content_review_rows]
+        }
+        if candidate_ids:
+            content_review_history_ids.update(
+                int(value)
+                for value in (
+                    await db.scalars(
+                        select(ContentReviewSignal.review_item_id).where(
+                            ContentReviewSignal.review_item_id.in_(candidate_ids)
+                        )
+                    )
+                ).all()
+            )
+            content_review_history_ids.update(
+                int(value)
+                for value in (
+                    await db.scalars(
+                        select(ContentReviewSession.review_item_id).where(
+                            ContentReviewSession.review_item_id.in_(candidate_ids)
+                        )
+                    )
+                ).all()
+            )
     migrated_content_review_items = 0
+    merged_content_review_items = 0
     conflicted_content_review_items = 0
     unmapped_content_review_items = 0
+    resolved_content_review_groups: dict[
+        tuple[str, str, str], list[ContentReviewItem]
+    ] = {}
     for row in content_review_rows:
-        resolved = resolve_epub_unit_alias(
-            alias_payload,
-            row.content_scope_id,
-        )
+        resolved = resolve_epub_unit_alias(alias_payload, row.content_scope_id)
         if resolved is None:
             unmapped_content_review_items += 1
             continue
         content_review_key = (row.user_id, row.review_type, resolved.source_id)
+        resolved_content_review_groups.setdefault(content_review_key, []).append(row)
+
+    for content_review_key, legacy_rows in resolved_content_review_groups.items():
         existing = content_review_by_key.get(content_review_key)
-        if existing is not None and existing is not row:
-            conflicted_content_review_items += 1
+        if not merge_pristine_content_review_conflicts:
+            for row in legacy_rows:
+                if existing is not None and existing is not row:
+                    conflicted_content_review_items += 1
+                    continue
+                row.content_scope_id = content_review_key[2]
+                content_review_by_key[content_review_key] = row
+                existing = row
+                migrated_content_review_items += 1
             continue
-        row.content_scope_id = resolved.source_id
-        content_review_by_key[content_review_key] = row
-        migrated_content_review_items += 1
+
+        rows_by_id = {int(row.id): row for row in legacy_rows}
+        if existing is not None:
+            rows_by_id[int(existing.id)] = existing
+        group = sorted(rows_by_id.values(), key=lambda value: int(value.id))
+
+        if len(group) == 1:
+            winner = group[0]
+            if winner.content_scope_id != content_review_key[2]:
+                winner.content_scope_id = content_review_key[2]
+                migrated_content_review_items += 1
+            content_review_by_key[content_review_key] = winner
+            continue
+
+        group_is_pristine = all(
+            row.status == "active"
+            and int(row.current_stage or 0) == 0
+            and row.last_reviewed_at is None
+            and int(row.id) not in content_review_history_ids
+            for row in group
+        )
+        if not group_is_pristine:
+            conflicted_content_review_items += len(group) - 1
+            continue
+
+        earliest_due_row = min(
+            group,
+            key=lambda value: (
+                _timestamp_value(value.next_due_at),
+                _timestamp_value(value.created_at),
+                int(value.id),
+            ),
+        )
+        winner = existing if existing is not None else earliest_due_row
+        if winner is not earliest_due_row:
+            winner.next_due_at = earliest_due_row.next_due_at
+        for loser in group:
+            if loser is not winner:
+                await db.delete(loser)
+        if winner.content_scope_id != content_review_key[2]:
+            winner.content_scope_id = content_review_key[2]
+            migrated_content_review_items += 1
+        content_review_by_key[content_review_key] = winner
+        merged_content_review_items += len(group) - 1
 
     return EpubUnitReferenceMigrationStats(
         migrated_review_items=migrated_review_items,
         conflicted_review_items=conflicted_review_items,
         unmapped_review_items=unmapped_review_items,
         migrated_content_review_items=migrated_content_review_items,
+        merged_content_review_items=merged_content_review_items,
         conflicted_content_review_items=conflicted_content_review_items,
         unmapped_content_review_items=unmapped_content_review_items,
     )
@@ -899,6 +987,7 @@ async def migrate_epub_unit_references(
         conflicted_review_items=reviews.conflicted_review_items,
         unmapped_review_items=reviews.unmapped_review_items,
         migrated_content_review_items=reviews.migrated_content_review_items,
+        merged_content_review_items=reviews.merged_content_review_items,
         conflicted_content_review_items=reviews.conflicted_content_review_items,
         unmapped_content_review_items=reviews.unmapped_content_review_items,
     )

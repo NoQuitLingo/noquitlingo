@@ -81,6 +81,14 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         type=_non_negative_int,
         default=0,
     )
+    parser.add_argument(
+        "--merge-pristine-content-review-conflicts",
+        action="store_true",
+        help=(
+            "Merge duplicate Reading Review rows only when every row is active, "
+            "stage 0, never reviewed, and has no signals or sessions."
+        ),
+    )
     return parser.parse_args(argv)
 
 
@@ -179,6 +187,9 @@ async def run(args: argparse.Namespace) -> int:
                 current_db,
                 alias_payloads=alias_payloads,
                 current_source_ids=current_source_ids,
+                merge_pristine_content_review_conflicts=(
+                    args.merge_pristine_content_review_conflicts
+                ),
             )
 
             validation_error: str | None = None
@@ -209,6 +220,9 @@ async def run(args: argparse.Namespace) -> int:
                 "safe_to_apply": safe_to_apply,
                 "item_count": len(item_ids),
                 "snapshot_count": len(snapshots),
+                "merge_pristine_content_review_conflicts": (
+                    args.merge_pristine_content_review_conflicts
+                ),
                 "summary": asdict(summary),
                 "validation_error": validation_error,
             }

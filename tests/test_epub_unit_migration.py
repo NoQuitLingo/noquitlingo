@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -10,6 +10,7 @@ from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
     ContentReviewItem,
+    ContentReviewSignal,
     ContentSource,
     ReviewItem,
     SourceItem,
@@ -451,7 +452,38 @@ async def test_review_migration_preserves_canonical_conflicts(db_session):
     )
     await db_session.flush()
 
-    stats = await migrate_epub_review_records(db_session, aliases)
+    legacy_content_review = await db_session.scalar(
+        select(ContentReviewItem).where(
+            ContentReviewItem.content_scope_id == "epub:book@u3:2"
+        )
+    )
+    assert legacy_content_review is not None
+    db_session.add(
+        ContentReviewSignal(
+            review_item_id=legacy_content_review.id,
+            user_id="u1",
+            signal_type="unclear",
+            signal_key="sentence:5",
+            sentence_index=5,
+            sentence_text="Target sentence.",
+            mark_count=1,
+            review_fail_count=0,
+            metadata_json={},
+        )
+    )
+    await db_session.flush()
+
+    default_stats = await migrate_epub_review_records(db_session, aliases)
+    await db_session.flush()
+
+    assert default_stats.merged_content_review_items == 0
+    assert default_stats.conflicted_content_review_items == 1
+
+    stats = await migrate_epub_review_records(
+        db_session,
+        aliases,
+        merge_pristine_content_review_conflicts=True,
+    )
     await db_session.flush()
 
     review_ids = set((await db_session.scalars(select(ReviewItem.source_id))).all())
@@ -461,9 +493,202 @@ async def test_review_migration_preserves_canonical_conflicts(db_session):
     assert stats.migrated_review_items == 0
     assert stats.conflicted_review_items == 1
     assert stats.migrated_content_review_items == 0
+    assert stats.merged_content_review_items == 0
     assert stats.conflicted_content_review_items == 1
     assert review_ids == {"epub:book@u3:2", "epub:book@u4:9"}
     assert content_review_ids == {"epub:book@u3:2", "epub:book@u4:9"}
+
+
+@pytest.mark.asyncio
+async def test_review_backfill_merges_only_pristine_reading_conflicts(db_session):
+    old = [
+        _unit("epub:book@u3:4", 4, document_path="Text/a.xhtml", start=0, end=3),
+        _unit("epub:book@u3:5", 5, document_path="Text/b.xhtml", start=0, end=4),
+    ]
+    merged = _unit("epub:book@u4:2", 2, document_path="Text/a.xhtml", start=0, end=7)
+    merged["detail_json"]["document_spans"] = [
+        {
+            "document_path": "Text/a.xhtml",
+            "physical_start": 0,
+            "physical_end": 3,
+            "logical_start": 0,
+            "logical_end": 3,
+        },
+        {
+            "document_path": "Text/b.xhtml",
+            "physical_start": 0,
+            "physical_end": 4,
+            "logical_start": 3,
+            "logical_end": 7,
+        },
+    ]
+    aliases = build_epub_unit_alias_payload(old, [merged])
+    now = utc_now()
+    db_session.add_all(
+        [
+            ContentReviewItem(
+                user_id="u1",
+                review_type="reading_chapter",
+                source_type="epub",
+                content_scope_id=source_id,
+                title="Legacy chapter",
+                status="active",
+                current_stage=0,
+                next_due_at=next_due_at,
+                metadata_json={},
+            )
+            for source_id, next_due_at in (
+                ("epub:book@u3:4", now),
+                ("epub:book@u3:5", now + timedelta(days=1)),
+            )
+        ]
+    )
+    await db_session.flush()
+
+    stats = await migrate_epub_review_records(
+        db_session,
+        aliases,
+        merge_pristine_content_review_conflicts=True,
+    )
+    await db_session.flush()
+    rows = list((await db_session.scalars(select(ContentReviewItem))).all())
+
+    assert stats.migrated_content_review_items == 1
+    assert stats.merged_content_review_items == 1
+    assert stats.conflicted_content_review_items == 0
+    assert len(rows) == 1
+    assert rows[0].content_scope_id == "epub:book@u4:2"
+    assert rows[0].next_due_at == now.replace(tzinfo=None)
+
+
+@pytest.mark.asyncio
+async def test_review_backfill_keeps_canonical_row_when_legacy_due_is_earlier(
+    db_session,
+):
+    old = [_unit("epub:book@u3:4", 4, document_path="Text/a.xhtml", start=0, end=3)]
+    current = [_unit("epub:book@u4:2", 2, document_path="Text/a.xhtml", start=0, end=3)]
+    aliases = build_epub_unit_alias_payload(old, current)
+    now = utc_now()
+    canonical = ContentReviewItem(
+        user_id="u1",
+        review_type="reading_chapter",
+        source_type="epub",
+        content_scope_id="epub:book@u4:2",
+        title="Current chapter",
+        status="active",
+        current_stage=0,
+        next_due_at=now + timedelta(days=1),
+        metadata_json={},
+    )
+    legacy = ContentReviewItem(
+        user_id="u1",
+        review_type="reading_chapter",
+        source_type="epub",
+        content_scope_id="epub:book@u3:4",
+        title="Legacy chapter",
+        status="active",
+        current_stage=0,
+        next_due_at=now,
+        metadata_json={},
+    )
+    db_session.add_all([canonical, legacy])
+    await db_session.flush()
+    canonical_id = canonical.id
+
+    stats = await migrate_epub_review_records(
+        db_session,
+        aliases,
+        merge_pristine_content_review_conflicts=True,
+    )
+    await db_session.flush()
+    rows = list((await db_session.scalars(select(ContentReviewItem))).all())
+
+    assert stats.migrated_content_review_items == 0
+    assert stats.merged_content_review_items == 1
+    assert stats.conflicted_content_review_items == 0
+    assert len(rows) == 1
+    assert rows[0].id == canonical_id
+    assert rows[0].content_scope_id == "epub:book@u4:2"
+    assert rows[0].next_due_at == now
+
+
+@pytest.mark.asyncio
+async def test_review_backfill_does_not_partially_merge_non_pristine_group(
+    db_session,
+):
+    old = [
+        _unit("epub:book@u3:4", 4, document_path="Text/a.xhtml", start=0, end=3),
+        _unit("epub:book@u3:5", 5, document_path="Text/b.xhtml", start=0, end=3),
+        _unit("epub:book@u3:6", 6, document_path="Text/c.xhtml", start=0, end=3),
+    ]
+    merged = _unit("epub:book@u4:2", 2, document_path="Text/a.xhtml", start=0, end=9)
+    merged["detail_json"]["document_spans"] = [
+        {
+            "document_path": document_path,
+            "physical_start": 0,
+            "physical_end": 3,
+            "logical_start": logical_start,
+            "logical_end": logical_start + 3,
+        }
+        for document_path, logical_start in (
+            ("Text/a.xhtml", 0),
+            ("Text/b.xhtml", 3),
+            ("Text/c.xhtml", 6),
+        )
+    ]
+    aliases = build_epub_unit_alias_payload(old, [merged])
+    now = utc_now()
+    rows = [
+        ContentReviewItem(
+            user_id="u1",
+            review_type="reading_chapter",
+            source_type="epub",
+            content_scope_id=source_id,
+            title="Legacy chapter",
+            status="active",
+            current_stage=0,
+            next_due_at=now + timedelta(days=offset),
+            metadata_json={},
+        )
+        for offset, source_id in enumerate(
+            ("epub:book@u3:4", "epub:book@u3:5", "epub:book@u3:6")
+        )
+    ]
+    db_session.add_all(rows)
+    await db_session.flush()
+    db_session.add(
+        ContentReviewSignal(
+            review_item_id=rows[1].id,
+            user_id="u1",
+            signal_type="unclear",
+            signal_key="sentence:1",
+            sentence_index=1,
+            sentence_text="Target sentence.",
+            mark_count=1,
+            review_fail_count=0,
+            metadata_json={},
+        )
+    )
+    await db_session.flush()
+
+    stats = await migrate_epub_review_records(
+        db_session,
+        aliases,
+        merge_pristine_content_review_conflicts=True,
+    )
+    await db_session.flush()
+    remaining_ids = set(
+        (await db_session.scalars(select(ContentReviewItem.content_scope_id))).all()
+    )
+
+    assert stats.migrated_content_review_items == 0
+    assert stats.merged_content_review_items == 0
+    assert stats.conflicted_content_review_items == 2
+    assert remaining_ids == {
+        "epub:book@u3:4",
+        "epub:book@u3:5",
+        "epub:book@u3:6",
+    }
 
 
 @pytest.mark.asyncio

@@ -24,6 +24,21 @@ def test_backfill_cli_defaults_to_dry_run_and_requires_explicit_expectations():
     assert args.snapshots == [Path("v2.jsonl"), Path("v3.jsonl")]
     assert args.expected_unresolved_review_items == 0
     assert args.expected_unresolved_content_review_items == 0
+    assert args.merge_pristine_content_review_conflicts is False
+
+
+def test_backfill_cli_requires_explicit_pristine_conflict_merge_flag():
+    args = parse_args(
+        [
+            "--legacy-database-name",
+            "review_recovery_20260715",
+            "--snapshot",
+            "v2.jsonl",
+            "--merge-pristine-content-review-conflicts",
+        ]
+    )
+
+    assert args.merge_pristine_content_review_conflicts is True
 
 
 def test_backfill_cli_rejects_current_or_unsafe_database_names():
