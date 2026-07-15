@@ -160,7 +160,7 @@ describe("LoginPage behavior", () => {
     expect(titlebar?.parentElement?.className).toContain("pt-20");
   });
 
-  it("omits the decorative footer to keep the login card within the viewport", () => {
+  it("omits redundant branding and the decorative footer", () => {
     render(
       <MemoryRouter>
         <LoginPage />
@@ -170,6 +170,7 @@ describe("LoginPage behavior", () => {
     expect(
       screen.queryByText("LumoraLingo English Platform"),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText(/^LumoraLingo$/)).not.toBeInTheDocument();
     expect(screen.queryByText(/SYSTEM_READY/i)).not.toBeInTheDocument();
   });
 
@@ -316,6 +317,7 @@ describe("LoginPage behavior", () => {
       name: /signed in on this device/i,
     });
     const root = savedAccountsHeading.closest(".relative.flex");
+    const cardWrapper = savedAccountsHeading.closest(".max-w-md");
 
     await user.click(savedAccountsHeading);
 
@@ -327,6 +329,7 @@ describe("LoginPage behavior", () => {
     expect(root?.className).toContain("custom-scrollbar");
     expect(root).toHaveStyle({ scrollbarGutter: "stable" });
     expect(root?.className).not.toContain("min-h-screen");
+    expect(cardWrapper?.className).toContain("my-auto");
 
     const accountList = screen
       .getByText("reader-3@test.com")
