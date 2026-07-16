@@ -44,23 +44,33 @@ def test_self_host_compose_uses_visible_persistent_directories() -> None:
 
     assert "../resources" not in raw_compose
     assert "../dictionary-artifacts" not in raw_compose
-    assert "${DATA_ROOT:?DATA_ROOT must be configured}/app:/var/lib/lumoralingo" in services["app"][
-        "volumes"
-    ]
+    assert (
+        "${DATA_ROOT:?DATA_ROOT must be configured}/app:/var/lib/lumoralingo"
+        in services["app"]["volumes"]
+    )
     assert (
         "${DICTIONARY_ARTIFACTS_PATH:?DICTIONARY_ARTIFACTS_PATH must be configured}:"
         "/app/dictionary-artifacts:ro"
     ) in services["dictionary-service"]["volumes"]
-    assert "${DATA_ROOT:?DATA_ROOT must be configured}/postgres:/var/lib/postgresql/data" in services[
-        "postgres"
-    ]["volumes"]
-    assert "${CACHE_ROOT:?CACHE_ROOT must be configured}/podcast:/var/cache/nginx" in services[
-        "gateway"
-    ]["volumes"]
-    assert "${BACKUP_ROOT:?BACKUP_ROOT must be configured}:/backups" in services["backup-cron"][
-        "volumes"
-    ]
-    assert any("lumoralingo-maintenance" in mount for mount in services["gateway"]["volumes"])
+    assert (
+        "${DATA_ROOT:?DATA_ROOT must be configured}/postgres:/var/lib/postgresql/data"
+        in services["postgres"]["volumes"]
+    )
+    assert (
+        "${CACHE_ROOT:?CACHE_ROOT must be configured}/podcast:/var/cache/nginx"
+        in services["gateway"]["volumes"]
+    )
+    assert (
+        "${DATA_ROOT:?DATA_ROOT must be configured}/acme:/var/www/acme:ro"
+        in services["gateway"]["volumes"]
+    )
+    assert (
+        "${BACKUP_ROOT:?BACKUP_ROOT must be configured}:/backups"
+        in services["backup-cron"]["volumes"]
+    )
+    assert any(
+        "lumoralingo-maintenance" in mount for mount in services["gateway"]["volumes"]
+    )
 
 
 def test_self_host_https_overlay_terminates_tls_at_the_gateway() -> None:
@@ -129,9 +139,7 @@ def test_self_host_cli_uses_verified_preloaded_images_without_source_checkout() 
 
 def test_self_host_volume_override_uses_external_volumes() -> None:
     override = yaml.safe_load(
-        (SELF_HOST_ROOT / "compose.override.yml.example").read_text(
-            encoding="utf-8"
-        )
+        (SELF_HOST_ROOT / "compose.override.yml.example").read_text(encoding="utf-8")
     )
 
     assert set(override["volumes"]) == {
@@ -164,21 +172,15 @@ def test_self_host_gateway_bakes_http_https_and_podcast_cache_contracts() -> Non
     dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
     nginx = (gateway_root / "nginx.conf").read_text(encoding="utf-8")
     entrypoint = (gateway_root / "entrypoint.sh").read_text(encoding="utf-8")
-    locations = (gateway_root / "server-locations.conf").read_text(
-        encoding="utf-8"
-    )
-    http_servers = (gateway_root / "servers-http.conf").read_text(
-        encoding="utf-8"
-    )
+    locations = (gateway_root / "server-locations.conf").read_text(encoding="utf-8")
+    http_servers = (gateway_root / "servers-http.conf").read_text(encoding="utf-8")
     https_servers = (gateway_root / "servers-https.conf.template").read_text(
         encoding="utf-8"
     )
-    podcast = Path("deploy/nginx/conf.d/podcast-download.conf").read_text(
-        encoding="utf-8"
-    )
+    podcast = (gateway_root / "podcast-download.conf").read_text(encoding="utf-8")
 
     assert "COPY deploy/self-host/gateway/nginx.conf" in dockerfile
-    assert "COPY deploy/nginx/conf.d/podcast-download.conf" in dockerfile
+    assert "COPY deploy/self-host/gateway/podcast-download.conf" in dockerfile
     assert "server-locations.conf" in dockerfile
     assert "servers-http.conf" in dockerfile
     assert "servers-https.conf.template" in dockerfile
@@ -207,21 +209,55 @@ def test_self_host_gateway_bakes_http_https_and_podcast_cache_contracts() -> Non
     assert 'add_header Cache-Control "private, no-store" always;' in podcast
 
 
+def test_dictionary_service_receives_only_dictionary_runtime_settings() -> None:
+    compose = _compose()
+    dictionary = compose["services"]["dictionary-service"]
+
+    assert "env_file" not in dictionary
+    assert set(dictionary["environment"]) == {
+        "DICTIONARY_SERVICE_PROFILE",
+        "DICTIONARY_LOCAL_IMPORT_ENABLED",
+        "DICTIONARY_BASE_DIR",
+        "DICTIONARY_ARTIFACTS_DIR",
+        "DICTIONARY_SERVICE_API_KEY",
+        "DICTIONARY_QUERY_TIMEOUT_SECONDS",
+        "DICTIONARY_CACHE_MAX_SIZE",
+        "PYTHONDONTWRITEBYTECODE",
+    }
+
+
+def test_gateway_serves_acme_challenges_without_stopping_runtime() -> None:
+    gateway_root = SELF_HOST_ROOT / "gateway"
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+    locations = (gateway_root / "server-locations.conf").read_text(encoding="utf-8")
+    https_servers = (gateway_root / "servers-https.conf.template").read_text(
+        encoding="utf-8"
+    )
+    acme = (gateway_root / "acme-challenge.conf").read_text(encoding="utf-8")
+    readme = (SELF_HOST_ROOT / "README.md").read_text(encoding="utf-8")
+    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
+
+    assert "COPY deploy/self-host/gateway/acme-challenge.conf" in dockerfile
+    assert "include /etc/nginx/includes/acme-challenge.conf;" in locations
+    assert "include /etc/nginx/includes/acme-challenge.conf;" in https_servers
+    assert "location ^~ /.well-known/acme-challenge/" in acme
+    assert "--webroot" in readme
+    assert "--standalone" not in readme
+    assert "reload-tls" in cli
+
+
 def test_self_host_gateway_serves_baked_web_assets_without_app_proxy() -> None:
     gateway_root = SELF_HOST_ROOT / "gateway"
     dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
     nginx = (gateway_root / "nginx.conf").read_text(encoding="utf-8")
-    locations = (gateway_root / "server-locations.conf").read_text(
-        encoding="utf-8"
-    )
+    locations = (gateway_root / "server-locations.conf").read_text(encoding="utf-8")
 
     assert dockerfile.count("FROM node:22-slim AS web-builder") == 1
     assert "AS app" in dockerfile
     assert "AS gateway" in dockerfile
     assert "pnpm turbo build --filter=@lumoralingo/web" in dockerfile
     assert (
-        "COPY --from=web-builder /app/apps/web/dist /usr/share/nginx/html"
-        in dockerfile
+        "COPY --from=web-builder /app/apps/web/dist /usr/share/nginx/html" in dockerfile
     )
 
     assert "root /usr/share/nginx/html;" in nginx

@@ -27,12 +27,15 @@ services:
     volumes:
       - ./config.json:/etc/xray/config.json
     ports:
-      # Expose SOCKS5 port
-      # 0.0.0.0 is required so other Docker containers (like lumoralingo-app) can access it
-      - "0.0.0.0:7890:1080"
-      # Expose HTTP port (optional)
-      - "0.0.0.0:7891:1081"
+      # Bind only to the host Docker bridge, never every public interface.
+      - "${DOCKER_BRIDGE_IP:-172.17.0.1}:7890:1080"
+      - "${DOCKER_BRIDGE_IP:-172.17.0.1}:7891:1081"
 ```
+
+Confirm the host bridge address with `ip -4 addr show docker0` and set
+`DOCKER_BRIDGE_IP` beside this Compose file if it differs. Do not publish these
+unauthenticated proxy ports on `0.0.0.0`; also block 7890/7891 at the host and
+cloud firewalls.
 
 ## 3. Xray Configuration (VLESS Template)
 
@@ -133,9 +136,13 @@ Since the proxy is running on the host machine (mapped to port 7890) and the app
 
 **In Linux Docker**, the host IP is typically `172.17.0.1` (the default gateway).
 
-Edit your project's `deploy/.env`:
+Edit the installed Self-host configuration:
 
 ```bash
+sudoedit /opt/lumoralingo/shared/.env
+```
+
+```env
 # SOCKS5 is recommended
 PROXY_URL=socks5://172.17.0.1:7890
 
@@ -146,8 +153,9 @@ PROXY_URL=socks5://172.17.0.1:7890
 **Restart the application:**
 
 ```bash
-cd /path/to/lumoralingo-practices/deploy
-./scripts/deploy.sh
+sudo lumora compose config --quiet
+sudo lumora compose up -d --no-build
+sudo lumora status
 ```
 
 ## Troubleshooting
@@ -156,8 +164,7 @@ cd /path/to/lumoralingo-practices/deploy
     Inside the app container, verify you can reach the proxy:
 
     ```bash
-    # Find your app container name: docker ps | grep app
-    docker exec -it deploy-app-1 curl -v telnet://172.17.0.1:7890
+    sudo lumora compose exec -T app curl -v telnet://172.17.0.1:7890
     ```
 
     If it connects, the network path is open.

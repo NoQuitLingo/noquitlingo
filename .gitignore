@@ -36,7 +36,6 @@ resources/*
 # Local logs and caches
 *.log
 logs/
-deploy/logs/
 tmp/
 dictionary-artifacts/
 .pnpm-store/

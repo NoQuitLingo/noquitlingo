@@ -899,9 +899,9 @@ All criteria must be satisfied:
 - `app/api/routers/content_interfaces/podcast_download_routes.py`
 - `app/services/content/podcast/podcast_slice_proxy.py`
 - `app/services/content/podcast/podcast_upstream.py`
-- `deploy/nginx/nginx.conf`
-- `deploy/nginx/conf.d/podcast-download.conf`
-- `deploy/docker-compose.yml`
+- `deploy/self-host/gateway/nginx.conf`
+- `deploy/self-host/gateway/podcast-download.conf`
+- `deploy/self-host/compose.yml`
 - `tests/test_podcast_download_routes_unit.py`
 - `tests/test_podcast_nginx_slice_config.py`
 - `tests/test_podcast_nginx_slice_cache_e2e.py`

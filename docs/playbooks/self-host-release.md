@@ -1,6 +1,6 @@
 ---
 name: Self-host Release
-description: Build, validate, transfer, install, update, roll back, restore, or migrate the source-free Self-host Release Bundle.
+description: Build, validate, transfer, install, update, roll back, restore, or operate the source-free Self-host Release Bundle.
 ---
 
 # Self-host Release
@@ -10,7 +10,8 @@ description: Build, validate, transfer, install, update, roll back, restore, or 
 Self-host v2 targets one Linux Docker Compose host with bundled PostgreSQL.
 Release Bundles are source-free and platform-specific for `linux/amd64` and
 `linux/arm64`. The server needs Bash, Docker Engine, Docker Compose v2, `tar`,
-`gzip`, `sha256sum`, and `realpath`; HTTPS URL installs also need `curl`.
+`gzip`, `sha256sum`, `realpath`, and `flock`; HTTPS URL installs also need
+`curl`.
 
 The authoritative runtime template is `deploy/self-host/`. The operator guide
 shipped in every Bundle is `deploy/self-host/README.md`. Manual failure recovery
@@ -28,7 +29,7 @@ The stable runtime layout is:
     runtime.env
     compose.override.yml
     maintenance/enabled
-    data/{app,postgres,resources,dictionary-artifacts,tls}/
+    data/{app,postgres,resources,dictionary-artifacts,tls,acme}/
     cache/podcast/
     backups/
 ```
@@ -89,15 +90,15 @@ of the App Release so App rollback never downgrades the database engine.
 Fast contract checks:
 
 ```powershell
-uv run pytest tests/test_self_host_metadata_cli.py tests/test_self_host_release_builder.py tests/test_self_host_release_bundle.py tests/test_self_host_rollback_script.py -q
-uv run ruff check scripts/self_host_metadata.py scripts/self_host_migration_gate.py tests/test_self_host_metadata_cli.py tests/test_self_host_release_builder.py tests/test_self_host_release_bundle.py tests/test_self_host_rollback_script.py
+uv run pytest tests/test_self_host_metadata_cli.py tests/test_self_host_release_builder.py tests/test_self_host_release_bundle.py tests/test_self_host_rollback_script.py tests/test_self_host_lifecycle_lock.py -q
+uv run ruff check scripts/self_host_metadata.py scripts/self_host_migration_gate.py tests/test_self_host_metadata_cli.py tests/test_self_host_release_builder.py tests/test_self_host_release_bundle.py tests/test_self_host_rollback_script.py tests/test_self_host_lifecycle_lock.py
 docker run --rm -v "${PWD}:/mnt:ro" -w /mnt koalaman/shellcheck:stable deploy/self-host/lumora deploy/self-host/scripts/backup.sh deploy/self-host/gateway/entrypoint.sh scripts/self_host_bundle_smoke.sh
 ```
 
-Run Linux rollback tests on Linux because Windows skips them:
+Run Linux lifecycle tests on Linux because Windows skips them:
 
 ```bash
-uv run pytest tests/test_self_host_rollback_script.py -q
+uv run pytest tests/test_self_host_rollback_script.py tests/test_self_host_lifecycle_lock.py -q
 ```
 
 Full amd64 lifecycle and HTTPS smoke:
@@ -153,6 +154,10 @@ Use `lumora compose` for every manual Compose action. It always includes the
 selected Release, `shared/.env`, Release bootstrap, `runtime.env`, optional HTTPS
 overlay, and `shared/compose.override.yml`.
 
+Mutating lifecycle commands and `lumora compose` hold an exclusive host lock.
+A concurrent invocation fails before touching runtime state; `lumora status`
+remains available for observation.
+
 Update only accepts a greater SemVer. It verifies current revision, target
 metadata, images, Compose, platform, same PostgreSQL major, and non-decreasing
 PostgreSQL server version before entering maintenance. It then stops writers,
@@ -198,6 +203,7 @@ operation deliberately leaves it enabled.
 | Resources              | `shared/data/resources`            | read-only mount                      |
 | Dictionaries           | `shared/data/dictionary-artifacts` | read-only mount                      |
 | TLS                    | configured `TLS_CERTS_PATH`        | read-only mount                      |
+| ACME challenges        | `<DATA_ROOT>/acme`                 | disposable HTTP-01 webroot           |
 | Podcast cache          | `shared/cache/podcast`             | preserved but disposable             |
 | SQL backups            | `shared/backups`                   | pair-based retention only            |
 
@@ -228,40 +234,17 @@ sudo lumora compose exec -T gateway nginx -s reload
 sudo lumora status
 ```
 
-## Legacy Cutover
+### Public IP Certificates
 
-The repository-based `deploy/docker-compose.yml` stack is legacy. Migrate it
-once rather than changing it in place:
+`server_name` does not establish HTTPS by itself. Direct IPv4 HTTPS also needs
+a published 443 port and a trusted certificate whose subject alternative name
+contains the IPv4 address. A self-signed certificate may work after a browser
+exception but Android and Java clients reject it with `Trust anchor for
+certification path not found`.
 
-1. Inventory resolved containers, named volumes, image identity, PostgreSQL
-   version, Alembic revision, public domain, and TLS paths without printing
-   secrets.
-2. Build, transfer, and verify the new Bundle before downtime.
-3. Preserve the old environment by transforming it into a new operator-owned
-   install file without displaying its values.
-4. Stop legacy writers and create a final logical SQL.gz backup.
-5. Before moving App data, identify the effective legacy `USER_HOME` and
-   `CONTENT_ROOT` from the running App. Self-host v2 fixes these container paths
-   at `/var/lib/lumoralingo/user-home` and `/var/lib/lumoralingo/content`.
-   Historical installs may keep the real content tree under
-   `user-home/content`; relocate that tree to `<DATA_ROOT>/app/content` rather
-   than leaving a second empty content root.
-6. Stop the legacy stack before moving App data, resources, dictionaries,
-   backups, and any retained cache into the final protected paths. A non-empty
-   dictionary artifact root must include a root `registry.json` that lists every
-   deployed source manifest. A nested `public-free/registry.json` alone does not
-   satisfy the Self-host profile; flatten its manifest references into the root
-   registry without copying or rewriting the SQLite artifacts.
-7. Initialize the new bind-mounted PostgreSQL 16 directory and restore the
-   logical backup. Never copy a live PostgreSQL data directory.
-8. Start the Bundle only with preloaded images and `--no-build`.
-9. Verify health, configured HTTP or HTTPS ingress, exact backup table counts,
-   existing content files at the effective v2 content root, dictionary
-   `dictionary_state=ready` plus a real lookup, media Range requests, backup
-   creation, and rollback readiness.
-10. Keep the old checkout and database volume unavailable but retained until the
-   rollback window closes; remove them only through an explicit later action.
-
-Do not inspect or print production `.env` values during migration. Do not delete
-legacy volumes as part of cutover. The legacy `deploy/scripts/prod-rollback.sh`
-does not apply to the v2 layout.
+Let's Encrypt IP certificates require Certbot 5.4 or newer and the `shortlived`
+profile. They are valid for about six days, so automatic renewal is mandatory.
+The shipped [Self-host operator guide](../../deploy/self-host/README.md#public-ip-certificate)
+is the command-level source of truth. Inspect generated Gateway configuration
+with `nginx -T` or `/etc/nginx/runtime/servers.conf`; never edit files inside
+the container.

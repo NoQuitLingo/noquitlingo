@@ -98,10 +98,11 @@ it.
 ## Operational Boundary
 
 - This implementation does not deploy and does not authorize production writes.
-- Do not reuse incident commands that assume `deploy-app-1`, `/app/scripts`, or
-  `/tmp/lumora-*`. The deployment flow is currently changing.
-- Before any production read or later deployment, load the current
-  `deploy-to-prd` runbook and discover the active release/container topology.
+- Do not reuse incident commands tied to retired container names, repository
+  scripts, or temporary host paths.
+- Before any production read or later deployment, follow
+  `docs/playbooks/self-host-release.md` and inspect the active state with
+  `sudo lumora status --json`.
 - Production validation is code/API/database based. Do not use a browser.
 - A source-free production bundle may not contain repository scripts. Never
   assume a deleted or retained script is executable inside the running image.

@@ -121,8 +121,9 @@ uv run python scripts/clear_collocation_cache.py --yes
 If running in Docker production:
 
 ```bash
-docker exec -it deploy-app-1 sh -lc 'cd /app && uv run python scripts/clear_collocation_cache.py --yes'
-docker restart deploy-app-1
+sudo lumora compose exec -T app python scripts/clear_collocation_cache.py --yes
+sudo lumora compose restart app
+sudo lumora status
 ```
 
 ## Common Pitfalls

@@ -10,7 +10,7 @@ Gateway, and digest-pinned PostgreSQL images with exact runtime files and layere
 checksums. The server never receives source or a Docker build context.
 
 See [Self-host Release](self-host-release.md) for the complete build, lifecycle,
-verification, ownership, and migration contract.
+verification, and ownership contract.
 
 ## Build And Transfer
 
@@ -58,7 +58,3 @@ sudo lumora rollback
 Do not extract Bundles over `/opt/lumoralingo`, edit immutable Release files, or
 manually change image tags. `lumora` manages current/previous Releases, safety
 backups, Alembic direction, and the independently active PostgreSQL image.
-
-`deploy/scripts/deploy.sh --no-build` remains a legacy repository-based path
-only until the one-time production cutover. Do not use it for a new Self-host
-installation or mix its named-volume assumptions with the v2 shared layout.

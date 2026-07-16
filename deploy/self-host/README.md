@@ -6,7 +6,7 @@ PostgreSQL service. The server does not need source code, Git, Node.js, Python,
 PostgreSQL images together with its exact runtime files.
 
 Supported hosts are `linux/amd64` and `linux/arm64` with Bash, Docker Engine,
-Docker Compose v2, `tar`, `gzip`, `sha256sum`, and `realpath`.
+Docker Compose v2, `tar`, `gzip`, `sha256sum`, `realpath`, and `flock`.
 
 ## Published Files
 
@@ -61,6 +61,7 @@ CLI in the selected immutable Release.
       resources/
       dictionary-artifacts/
       tls/
+      acme/
     cache/podcast/
     backups/
 ```
@@ -210,7 +211,61 @@ TLS_CERTIFICATE_FILE=live/learn.example.com/fullchain.pem
 TLS_PRIVATE_KEY_FILE=live/learn.example.com/privkey.pem
 ```
 
-Apply an operator configuration change with:
+### Public IP Certificate
+
+Direct IPv4 HTTPS requires a certificate whose subject alternative name
+contains the public IPv4 address. A self-signed certificate may work after a
+browser exception but Android and Java clients do not trust it by default.
+For a first installation without an existing certificate, install with
+`USE_HTTPS=false`, issue the certificate through the running HTTP Gateway, then
+enable HTTPS in `shared/.env`.
+
+Let's Encrypt IP certificates require Certbot 5.4 or newer and are valid for
+about six days. Automatic renewal is mandatory, and public TCP ports 80 and 443
+must reach Gateway. Lumora serves HTTP-01 files from `<DATA_ROOT>/acme`, so
+certificate issuance does not stop the application. The commands use the
+default data root; substitute your configured absolute path when it differs:
+
+```bash
+sudo certbot certonly \
+  --staging \
+  --non-interactive \
+  --agree-tos \
+  --email <operator-email> \
+  --preferred-profile shortlived \
+  --webroot \
+  --webroot-path /opt/lumoralingo/shared/data/acme \
+  --ip-address <public-ip> \
+  --cert-name lumoralingo-ip-staging \
+  --deploy-hook '/usr/local/bin/lumora reload-tls'
+
+sudo certbot certonly \
+  --non-interactive \
+  --agree-tos \
+  --email <operator-email> \
+  --preferred-profile shortlived \
+  --webroot \
+  --webroot-path /opt/lumoralingo/shared/data/acme \
+  --ip-address <public-ip> \
+  --cert-name lumoralingo-ip \
+  --deploy-hook '/usr/local/bin/lumora reload-tls'
+
+sudo certbot delete --cert-name lumoralingo-ip-staging --non-interactive
+```
+
+Use these operator values:
+
+```env
+USE_HTTPS=true
+HTTPS_SERVER_NAME=<public-ip>
+TLS_CERTS_PATH=/etc/letsencrypt
+TLS_CERTIFICATE_FILE=live/lumoralingo-ip/fullchain.pem
+TLS_PRIVATE_KEY_FILE=live/lumoralingo-ip/privkey.pem
+CORS_ALLOWED_ORIGINS='["https://<public-ip>"]'
+WS_ALLOWED_ORIGINS='["https://<public-ip>"]'
+```
+
+Apply the operator configuration:
 
 ```bash
 sudo lumora compose config --quiet
@@ -218,6 +273,18 @@ sudo lumora compose up -d --no-build --remove-orphans
 sudo lumora compose exec -T gateway nginx -t
 sudo lumora status
 ```
+
+Then prove renewal and the trusted endpoint:
+
+```bash
+sudo certbot renew --cert-name lumoralingo-ip --dry-run
+sudo lumora status
+curl --fail --show-error https://<public-ip>/health
+```
+
+Confirm that the Certbot installation schedules `certbot renew` at least twice
+per day. The scheduler may be a systemd timer, Snap timer, or cron job depending
+on how Certbot was installed.
 
 Gateway terminates TLS, redirects public HTTP to HTTPS, and mounts certificates
 read-only. Certificate issuance and renewal remain operator-owned.
@@ -243,21 +310,18 @@ sudo lumora compose exec -T dictionary-service \
 
 For a configured dictionary deployment, require `dictionary_state=ready` and a
 non-zero `queryable_source_count`; HTTP 200 alone also covers intentionally
-unconfigured and invalid states. Legacy artifact trees that relied on recursive
-discovery need a new root `registry.json` listing every source manifest. Include
-manifests referenced by nested registries such as `public-free/registry.json`;
-do not copy or rewrite the compiled SQLite files.
+unconfigured and invalid states. The artifact root must contain a
+`registry.json` listing every source manifest, including manifests referenced by
+nested registries such as `public-free/registry.json`.
 
-## Legacy Content Layout
+## Remote Transcription
 
-The App always resolves its content tree at
-`/var/lib/lumoralingo/content`, backed by `<DATA_ROOT>/app/content`, while user
-state remains under `<DATA_ROOT>/app/user-home`. Before a legacy cutover, inspect
-the effective `CONTENT_ROOT` used by the old App. If the real `library`,
-`downloads`, `cache`, and `staging` directories are under
-`<DATA_ROOT>/app/user-home/content`, stop writers and move that complete tree to
-`<DATA_ROOT>/app/content` on the same filesystem. Do not accept an empty
-auto-created `app/content` directory as evidence that content migration passed.
+When `TRANSCRIPTION_REMOTE_URL` or a non-local
+`TRANSCRIPTION_REMOTE_PROVIDER` is configured, set
+`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` explicitly. It must be an HTTPS base URL
+that the remote ASR executor can use to fetch staged mobile-upload audio from
+this installation. Leaving it empty causes remote mobile transcription to be
+rejected instead of exposing an unreachable loopback URL.
 
 ## Filesystem Backups
 

@@ -28,7 +28,7 @@ case "${USE_HTTPS:-false}" in
     true|TRUE|True)
         server_name=${HTTPS_SERVER_NAME:-}
         printf '%s\n' "$server_name" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9.-]*$' \
-            || fail "HTTPS_SERVER_NAME must be a single DNS hostname."
+            || fail "HTTPS_SERVER_NAME must be one DNS hostname or IPv4 address."
 
         https_port=${HTTPS_PORT:-443}
         case "$https_port" in

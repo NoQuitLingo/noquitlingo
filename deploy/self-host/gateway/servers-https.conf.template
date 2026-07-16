@@ -15,6 +15,8 @@ server {
         return 503 "LumoraLingo is temporarily unavailable for maintenance.\n";
     }
 
+    include /etc/nginx/includes/acme-challenge.conf;
+
     location / {
         return 308 https://__HTTPS_SERVER_NAME____HTTPS_REDIRECT_PORT_SUFFIX__$request_uri;
     }

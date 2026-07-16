@@ -54,20 +54,11 @@ CONTENT_OCR_PROVIDER=official_api
 BAIDU_AISTUDIO_ACCESS_TOKEN=<token>
 ```
 
-Local CPU OCR requires an OCR-capable image. Use the compose override, which sets `INSTALL_CONTENT_OCR_LOCAL_CPU=true`, tags the app image as `deploy-app:ocr-cpu`, forces `CONTENT_OCR_PROVIDER=local`, and mounts model cache volumes:
-
-```bash
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.ocr-cpu.yml build app dictionary-service
-docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.ocr-cpu.yml up -d
-```
-
-The deploy helper equivalent is:
-
-```bash
-bash deploy/scripts/deploy.sh --build --with-ocr-cpu
-```
-
-For no-build/preloaded-image deployment, `CONTENT_OCR_PROVIDER=local` only works if the preloaded image was already built with `INSTALL_CONTENT_OCR_LOCAL_CPU=true`. Do not `pip install` PaddleOCR inside a running container; rebuild and redeploy the OCR-capable image.
+Official Self-host Bundles do not include local CPU OCR dependencies. Self-host
+operators should use `official_api` or keep OCR disabled. A source-based backend
+may build a custom image with `INSTALL_CONTENT_OCR_LOCAL_CPU=true`, but that
+image is outside the supported Release Bundle and rollback contract. Do not
+install PaddleOCR inside a running container.
 
 ## PaddleOCR-VL Facts
 
@@ -128,7 +119,8 @@ GPU Docker/vLLM should be user-managed, not app-managed, unless a separate OCR r
 Recommended v1 service paths:
 
 - Docker standard/official OCR: use the standard image, set `CONTENT_OCR_PROVIDER=official_api`, and set `BAIDU_AISTUDIO_ACCESS_TOKEN`.
-- Docker local CPU OCR: use `deploy/docker-compose.ocr-cpu.yml` or build with `--with-ocr-cpu`; this is required before setting `CONTENT_OCR_PROVIDER=local` in Docker.
+- Docker local CPU OCR: custom source-built image only; official Self-host
+  Bundles intentionally exclude the dependency.
 - Source/server local OCR outside Docker: install CPU extra or manual GPU dependencies, set `CONTENT_OCR_PROVIDER=local`.
 - Advanced GPU acceleration: install PaddleOCR client dependencies, run a user-managed vLLM Docker service, then use local Python provider or future CLI provider configured with the VLM server URL.
 - Official remote OCR: set `CONTENT_OCR_PROVIDER=official_api` and `BAIDU_AISTUDIO_ACCESS_TOKEN` after privacy/cost review.

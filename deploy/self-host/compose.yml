@@ -8,6 +8,7 @@ services:
       - "${HTTP_PORT:-80}:80"
     volumes:
       - ${CACHE_ROOT:?CACHE_ROOT must be configured}/podcast:/var/cache/nginx
+      - ${DATA_ROOT:?DATA_ROOT must be configured}/acme:/var/www/acme:ro
       - ${LUMORA_MAINTENANCE_ROOT:?LUMORA_MAINTENANCE_ROOT must be set}:/var/run/lumoralingo-maintenance:ro
     depends_on:
       app:
@@ -70,14 +71,14 @@ services:
   dictionary-service:
     image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
     pull_policy: never
-    env_file:
-      - path: ${LUMORA_USER_ENV_PATH:?LUMORA_USER_ENV_PATH must be set}
-        required: true
     environment:
       DICTIONARY_SERVICE_PROFILE: self-host
       DICTIONARY_LOCAL_IMPORT_ENABLED: "false"
       DICTIONARY_BASE_DIR: /app/empty-dictionaries
       DICTIONARY_ARTIFACTS_DIR: /app/dictionary-artifacts
+      DICTIONARY_SERVICE_API_KEY: ${DICTIONARY_SERVICE_API_KEY:-}
+      DICTIONARY_QUERY_TIMEOUT_SECONDS: ${DICTIONARY_QUERY_TIMEOUT_SECONDS:-10}
+      DICTIONARY_CACHE_MAX_SIZE: ${DICTIONARY_CACHE_MAX_SIZE:-500}
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:
       - ${DICTIONARY_ARTIFACTS_PATH:?DICTIONARY_ARTIFACTS_PATH must be configured}:/app/dictionary-artifacts:ro

@@ -240,7 +240,7 @@ Do not commit unless explicitly requested by the user.
 - Modify: `apps/services/dictionary-service/dictionary_service/services/query_service.py`
 - Modify: `app/services/dictionary/managed_service.py`
 - Modify: `apps/desktop/src/main/managedDictionaryService.ts`
-- Modify: `deploy/docker-compose.yml`
+- Modify: `deploy/self-host/compose.yml`
 - Modify: `tests/test_dictionary_microservice_routes.py`
 - Modify: `tests/test_dictionary_query_service_unit.py`
 
@@ -413,7 +413,7 @@ Do not commit unless explicitly requested by the user.
 **Files:**
 
 - Modify: `apps/services/dictionary-service/README.md`
-- Modify: `docs/playbooks/deployment-script-operations.md`
+- Modify: `docs/playbooks/self-host-release.md`
 - Modify: `docs/playbooks/desktop-runtime-release.md`
 - Modify: `AGENTS.md`
 
@@ -435,7 +435,7 @@ Manually verify the docs mention these exact locations:
 - `packages/python/lumoralingo_dictionary/pyproject.toml`
 - `apps/services/dictionary-service/`
 - `scripts/desktop_sidecar_dictionary.py`
-- `deploy/docker-compose.yml`
+- `deploy/self-host/compose.yml`
 
 **Step 3: Commit**
 
@@ -480,7 +480,7 @@ Expected: PASS.
 Run from `deploy/`:
 
 ```bash
-docker compose --env-file .env.example config
+uv run pytest tests/test_self_host_release_bundle.py -q
 ```
 
 Expected: rendered config uses dictionary readiness endpoints and preserves the sibling-service topology.

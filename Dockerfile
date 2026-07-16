@@ -42,7 +42,8 @@ FROM nginx:alpine@sha256:20316569d8f81a160065d7d2a5eeffc7ca97d79022462ee255fd23f
 
 COPY --from=web-builder /app/apps/web/dist /usr/share/nginx/html
 COPY deploy/self-host/gateway/nginx.conf /etc/nginx/nginx.conf
-COPY deploy/nginx/conf.d/podcast-download.conf /etc/nginx/conf.d/podcast-download.conf
+COPY deploy/self-host/gateway/podcast-download.conf /etc/nginx/conf.d/podcast-download.conf
+COPY deploy/self-host/gateway/acme-challenge.conf /etc/nginx/includes/acme-challenge.conf
 COPY deploy/self-host/gateway/server-locations.conf /etc/nginx/includes/server-locations.conf
 COPY deploy/self-host/gateway/servers-http.conf /etc/nginx/templates/servers-http.conf
 COPY deploy/self-host/gateway/servers-https.conf.template /etc/nginx/templates/servers-https.conf.template

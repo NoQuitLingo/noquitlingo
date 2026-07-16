@@ -320,8 +320,8 @@ Do not commit unless explicitly requested by the user.
 
 **Files:**
 
-- Modify: `deploy/docker-compose.yml`
-- Modify: `deploy/scripts/deploy.sh` only if runtime env/docs assumptions need adjustment
+- Modify: `deploy/self-host/compose.yml`
+- Modify: `deploy/self-host/.env.example` if runtime env assumptions change
 - Test: config/import smoke check if introduced; otherwise verification via compose config
 
 **Step 1: Write the failing test**
@@ -338,17 +338,13 @@ Minimum expected production behavior:
 
 **Step 2: Run verification to show current config is missing this behavior**
 
-Run from `deploy/`:
-
-```bash
-docker compose --env-file .env config
-```
+Run `uv run pytest tests/test_self_host_release_bundle.py -q`.
 
 Expected: current output has no `dictionary-service` and no dictionary remote env wiring.
 
 **Step 3: Write minimal implementation**
 
-Update `deploy/docker-compose.yml` to add the dictionary service container.
+Update `deploy/self-host/compose.yml` to add the dictionary service container.
 
 Recommended shape:
 
@@ -362,11 +358,7 @@ Do not expose dictionary-service through nginx.
 
 **Step 4: Run verification to prove the compose model is correct**
 
-Run:
-
-```bash
-docker compose --env-file .env config
-```
+Run `uv run pytest tests/test_self_host_release_bundle.py -q`.
 
 Expected: rendered config includes both services and the remote dictionary env wiring.
 
@@ -380,7 +372,7 @@ Do not commit unless explicitly requested by the user.
 
 - Modify: `apps/services/dictionary-service/README.md`
 - Modify: `docs/playbooks/desktop-runtime-release.md`
-- Modify: `docs/playbooks/deployment-script-operations.md`
+- Modify: `docs/playbooks/self-host-release.md`
 - Modify: `AGENTS.md`
 
 **Step 1: Write the failing test if any code/config behavior is introduced**
@@ -464,16 +456,12 @@ Do not commit unless explicitly requested by the user.
 
 **Files:**
 
-- Test: `docker compose --env-file deploy/.env config` from `deploy/`
+- Test: `uv run pytest tests/test_self_host_release_bundle.py -q`
 - Test: `uv run pytest tests/test_dictionary_query_service_unit.py tests/test_dictionary_router_unit.py tests/test_dictionary_service_unit.py tests/test_dictionary.py tests/test_inspect_router.py tests/test_content_feeder.py tests/test_context_service.py tests/test_agent_functions_activity_query_unit.py tests/test_aui_incremental_vocab.py tests/test_app_factory_unit.py tests/test_dictionary_microservice_app.py tests/test_dictionary_microservice_query_service.py tests/test_dictionary_microservice_routes.py -v`
 
 **Step 1: Run compose rendering verification**
 
-Run from `deploy/`:
-
-```bash
-docker compose --env-file .env config
-```
+Run `uv run pytest tests/test_self_host_release_bundle.py -q`.
 
 Expected: PASS.
 

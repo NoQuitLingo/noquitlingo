@@ -219,7 +219,6 @@ The backend auto-starts the dictionary service only for loopback targets.
 
 ### Production
 
-- `deploy/docker-compose.yml` models `dictionary-service` as a sibling container to `app`.
 - The source-free Self-host runtime is `deploy/self-host/compose.yml`. It sets
   `DICTIONARY_SERVICE_PROFILE=self-host`, disables raw local import, requires a
   complete root `registry.json` for any non-empty artifact directory, and mounts

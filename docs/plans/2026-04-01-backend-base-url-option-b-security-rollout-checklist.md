@@ -28,4 +28,5 @@
    - `pnpm --filter @lumoralingo/web test`
    - `uv run pytest tests/test_sensitive_endpoints_auth_required.py -v`
    - `uv run pytest tests/test_websocket_auth_guard.py -v`
-4. If deploy health degrades, run standard rollback runbook (`deploy/scripts/prod-rollback.sh`) and verify with `deploy/scripts/health-check.sh`.
+4. If deploy health degrades, run `sudo lumora rollback --dry-run`, perform the
+   confirmed rollback, and verify with `sudo lumora status --json`.

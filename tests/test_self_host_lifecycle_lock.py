@@ -1,0 +1,90 @@
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+
+
+LUMORA = Path("deploy/self-host/lumora").resolve()
+
+
+def _wait_until_locked(lock_path: Path) -> None:
+    for _ in range(50):
+        probe = subprocess.run(
+            ["flock", "-n", str(lock_path), "true"],
+            check=False,
+            capture_output=True,
+        )
+        if probe.returncode != 0:
+            return
+        time.sleep(0.02)
+    pytest.fail("Unable to acquire the lifecycle lock in the test holder.")
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or shutil.which("flock") is None,
+    reason="Self-host lifecycle locking runs on Linux hosts with flock.",
+)
+def test_mutating_command_refuses_when_lifecycle_lock_is_held(tmp_path: Path) -> None:
+    root = tmp_path / "lumora"
+    root.mkdir()
+    lock_path = root / ".lifecycle.lock"
+    holder = subprocess.Popen(["flock", "-n", str(lock_path), "sleep", "30"])
+    try:
+        _wait_until_locked(lock_path)
+
+        env = {
+            **os.environ,
+            "LUMORA_ROOT": str(root),
+            "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
+        }
+        result = subprocess.run(
+            ["bash", str(LUMORA), "cleanup"],
+            env=env,
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+        assert result.returncode == 1
+        assert "Another lumora lifecycle command is already running" in result.stderr
+    finally:
+        holder.terminate()
+        holder.wait(timeout=5)
+
+
+@pytest.mark.skipif(
+    os.name == "nt" or shutil.which("flock") is None,
+    reason="Self-host lifecycle locking runs on Linux hosts with flock.",
+)
+def test_tls_reload_waits_for_active_lifecycle_command(tmp_path: Path) -> None:
+    root = tmp_path / "lumora"
+    root.mkdir()
+    lock_path = root / ".lifecycle.lock"
+    holder = subprocess.Popen(["flock", "-n", str(lock_path), "sleep", "1"])
+    try:
+        _wait_until_locked(lock_path)
+        started = time.monotonic()
+        result = subprocess.run(
+            ["bash", str(LUMORA), "reload-tls"],
+            env={
+                **os.environ,
+                "LUMORA_ROOT": str(root),
+                "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
+            },
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+
+        assert time.monotonic() - started >= 0.5
+        assert result.returncode == 1
+        assert "No current Release is selected" in result.stderr
+    finally:
+        if holder.poll() is None:
+            holder.terminate()
+        holder.wait(timeout=5)

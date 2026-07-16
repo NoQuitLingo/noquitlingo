@@ -162,12 +162,11 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 
 ## Operational Pitfalls
 
-- Self-host production uses the source-free bundle under `deploy/self-host/`: build versioned App/Gateway images locally, transfer the bundle, then deploy only with preloaded images and `--no-build`. See `docs/playbooks/self-host-release.md`.
+- Self-host production uses the source-free bundle under `deploy/self-host/`: build versioned App/Gateway images locally, verify the final archive, then install or update it only through `lumora`. See `docs/playbooks/self-host-release.md`.
 - Self-host HTTPS is optional: `USE_HTTPS=true` makes `lumora` include `compose.https.yml`; Gateway terminates TLS and user-owned certificates stay read-only under `TLS_CERTS_PATH`.
 - Self-host `lumora rollback` targets only local `previous`, creates a verified safety backup, runs the current image's Alembic downgrade, and never lowers the active PostgreSQL image.
-- Legacy `deploy/scripts` defaults to preloaded-image deployment; use `--build` only when server-side build is intentional. See `docs/playbooks/deployment-script-operations.md`.
-- In deploy env files, CORS/WS JSON array values must be wrapped in outer single quotes, for example `CORS_ALLOWED_ORIGINS='["http://127.0.0.1:5173"]'`, because scripts source `.env` through the shell.
-- Self-host persistent data defaults under `/opt/lumoralingo/shared/{data,cache,backups}`; configuration and protected files stay outside immutable Releases. Legacy production uses named volumes until its one-time cutover.
+- In Self-host env files, keep CORS/WS JSON arrays wrapped in outer single quotes, for example `CORS_ALLOWED_ORIGINS='["http://127.0.0.1:5173"]'`, so Compose preserves valid JSON values.
+- Self-host persistent data defaults under `/opt/lumoralingo/shared/{data,cache,backups}`; configuration and protected files stay outside immutable Releases.
 - Production Docker images use Debian `p7zip-full` for Visual Reading CBR/RAR support; keep final-image probes checking both `Rar` and `Rar5` support.
 - Web fullscreen pages using `AppTopNav` should use `h-safe-viewport + flex` outside and an internal `flex-1 min-h-0 overflow-y-auto overscroll-y-contain` scroll region. See `docs/playbooks/mobile-viewport-pitfalls.md`.
 - On mobile browsers, `min-h-screen` can override `h-dvh`; fullscreen learning pages often need internal scroll isolation or a fixed root container.
@@ -198,7 +197,6 @@ Load these on demand before touching the matching area:
 | Content source subscriptions             | `docs/playbooks/content-source-subscriptions-v1.md`          |
 | Database management                      | `docs/playbooks/database-management.md`                      |
 | DB performance analysis                  | `docs/playbooks/db-explain-analyze.md`                       |
-| Deployment operations                    | `docs/playbooks/deployment-script-operations.md`             |
 | Desktop E2E automation                   | `docs/playbooks/desktop-e2e-automation.md`                   |
 | Desktop runtime and release              | `docs/playbooks/desktop-runtime-release.md`                  |
 | Desktop Linux sandbox and `.deb` release | `docs/playbooks/desktop-linux-sandbox-release.md`            |

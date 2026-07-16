@@ -119,8 +119,7 @@ This version does not include:
 - Release signing, Sigstore/cosign, SBOM publication, or provenance attestation;
 - automatic ACME certificate issuance or renewal;
 - Podman, Windows-hosted, or macOS-hosted production support;
-- local CPU OCR image variants in official Self-host Releases;
-- a public CLI for migrating the current legacy production deployment.
+- local CPU OCR image variants in official Self-host Releases.
 
 These may be designed later when a concrete need exists.
 
@@ -869,10 +868,6 @@ Implementation updates:
 - a concise manual recovery runbook;
 - the post-change verification playbook with exact fast, Docker lifecycle,
   platform, and HTTPS commands.
-
-The current production legacy-to-Self-host cutover is a one-time operator task
-after the new Release gate passes. It is not a public CLI feature or a contract
-in this design.
 
 ## 23. Implementation Order
 

@@ -28,7 +28,8 @@ ALLOW_REGISTRATION=true
 ## Notes
 
 - Keep runtime app settings in the project root `.env`.
-- Use `deploy/.env` and `deploy/.env.build` only for deployment-specific configuration.
+- Self-host operators start from `deploy/self-host/.env.example`; the installed
+  user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
 ## Related Playbooks

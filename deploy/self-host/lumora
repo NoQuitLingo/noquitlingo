@@ -66,6 +66,18 @@ require_command() {
   command -v "$1" >/dev/null 2>&1 || fail "$1 is required."
 }
 
+acquire_lifecycle_lock() {
+  local wait_seconds=${1:-0}
+  require_command flock
+  mkdir -p -- "$LUMORA_ROOT"
+  exec 9>>"$LUMORA_ROOT/.lifecycle.lock"
+  if [[ "$wait_seconds" == 0 ]]; then
+    flock -n 9 || fail "Another lumora lifecycle command is already running."
+  else
+    flock -w "$wait_seconds" 9 || fail "Timed out waiting for another lumora lifecycle command."
+  fi
+}
+
 usage() {
   cat <<'EOF'
 Usage: lumora <command> [options]
@@ -78,6 +90,7 @@ Commands:
   restore <backup.sql.gz> [--bundle <bundle-or-url>] [--yes]
   status [--json]
   cleanup
+  reload-tls
   compose <docker-compose-arguments...>
 EOF
 }
@@ -580,6 +593,7 @@ create_shared_directories() {
   mkdir -p \
     "$data_root/app/logs" \
     "$data_root/postgres" \
+    "$data_root/acme" \
     "$cache_root/podcast" \
     "$backup_root" \
     "$resources" \
@@ -1183,6 +1197,16 @@ cmd_cleanup() {
   echo "LumoraLingo cleanup complete."
 }
 
+cmd_reload_tls() {
+  [[ $# -eq 0 ]] || fail "reload-tls accepts no arguments."
+  local release
+  release=$(current_release) || fail "No current Release is selected."
+  compose_for "$release" exec -T gateway nginx -t
+  compose_for "$release" exec -T gateway nginx -s reload
+  health_ingress "$release" || fail "Ingress health failed after TLS reload."
+  echo "Gateway TLS configuration reloaded."
+}
+
 cmd_compose() {
   local release
   release=$(current_release) || fail "No current Release is selected."
@@ -1198,6 +1222,16 @@ main() {
   fi
   shift
   case "$subcommand" in
+    status) ;;
+    install|update|rollback|backup|restore|cleanup|compose)
+      acquire_lifecycle_lock
+      ;;
+    reload-tls)
+      acquire_lifecycle_lock 600
+      ;;
+    *) usage >&2; fail "Unknown command: $subcommand" ;;
+  esac
+  case "$subcommand" in
     install) cmd_install "$@" ;;
     update) cmd_update "$@" ;;
     rollback) cmd_rollback "$@" ;;
@@ -1205,8 +1239,8 @@ main() {
     restore) cmd_restore "$@" ;;
     status) cmd_status "$@" ;;
     cleanup) cmd_cleanup "$@" ;;
+    reload-tls) cmd_reload_tls "$@" ;;
     compose) cmd_compose "$@" ;;
-    *) usage >&2; fail "Unknown command: $subcommand" ;;
   esac
 }
 

@@ -547,23 +547,23 @@ Expected: changes limited to planned content-resource path unification. Do not c
 ## Task 7: Update Deployment And Documentation
 
 **Files:**
-- Modify: `deploy/docker-compose.yml:85-90`
-- Modify: `deploy/.env.example:113-124`
+- Modify: `deploy/self-host/compose.yml`
+- Modify: `deploy/self-host/.env.example`
 - Modify: `.env.example`
 - Modify: `README.md`
 - Modify: `docs/playbooks/content-source-subscriptions-v1.md`
-- Modify: `docs/playbooks/deployment-script-operations.md`
+- Modify: `docs/playbooks/self-host-release.md`
 - Modify: `AGENTS.md`
 
 **Step 1: Update deploy config**
 
-In `deploy/docker-compose.yml`, replace content path envs with:
+In `deploy/self-host/compose.yml`, replace content path envs with:
 
 ```yaml
 CONTENT_ROOT: ${CONTENT_ROOT:-/var/lib/lumoralingo/content}
 ```
 
-In `deploy/.env.example`, replace the local content directory block with:
+In `deploy/self-host/.env.example`, replace the local content directory block with:
 
 ```env
 # Root for all app-managed and local content resources.
@@ -587,7 +587,7 @@ Update current docs to say:
 Run:
 
 ```powershell
-git diff -- deploy/docker-compose.yml deploy/.env.example .env.example README.md docs/playbooks/content-source-subscriptions-v1.md docs/playbooks/deployment-script-operations.md AGENTS.md
+git diff -- deploy/self-host/compose.yml deploy/self-host/.env.example .env.example README.md docs/playbooks/content-source-subscriptions-v1.md docs/playbooks/self-host-release.md AGENTS.md
 ```
 
 Expected: docs describe durable architecture, not temporary implementation notes. Do not commit.

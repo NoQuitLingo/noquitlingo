@@ -242,7 +242,7 @@ def _write_nginx_fixture(
     fake_plane_port: int,
 ) -> tuple[Path, Path]:
     source_include = (
-        REPO_ROOT / "deploy/nginx/conf.d/podcast-download.conf"
+        REPO_ROOT / "deploy/self-host/gateway/podcast-download.conf"
     ).read_text(encoding="utf-8")
     fixture_include = source_include.replace(
         "http://app:8000",
