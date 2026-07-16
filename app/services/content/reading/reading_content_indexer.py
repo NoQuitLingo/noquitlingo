@@ -18,9 +18,9 @@ from app.services.content.reading.epub_index_builder import build_epub_unit_inde
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
     build_epub_unit_alias_payload,
-    ensure_epub_reindex_review_references_safe,
+    build_epub_unit_identity_signatures,
     merge_epub_unit_alias_payload,
-    migrate_epub_unit_references,
+    migrate_epub_unit_references_or_raise,
     snapshot_epub_unit,
 )
 from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
@@ -651,15 +651,28 @@ async def index_reading_content(
                 ).all()
             )
             old_units = [snapshot_epub_unit(unit) for unit in old_unit_rows]
+            old_unit_versions: list[int] = []
+            for unit in old_units:
+                parsed = parse_source_id(str(unit.get("source_id") or ""))
+                if parsed is None or parsed.source_type != "epub":
+                    raise RuntimeError("Active EPUB unit has an invalid source_id")
+                version = int(parsed.unit_model_version or 1)
+                if version > EPUB_UNIT_MODEL_VERSION:
+                    raise RuntimeError(
+                        "Active EPUB unit uses a newer model version than this runtime"
+                    )
+                old_unit_versions.append(version)
             has_legacy_units = any(
-                (parsed := parse_source_id(str(unit.get("source_id") or "")))
-                is not None
-                and parsed.source_type == "epub"
-                and int(parsed.unit_model_version or 1) < EPUB_UNIT_MODEL_VERSION
-                for unit in old_units
+                version < EPUB_UNIT_MODEL_VERSION for version in old_unit_versions
             )
             if has_legacy_units:
                 alias_payload = build_epub_unit_alias_payload(old_units, entries)
+            elif old_units and build_epub_unit_identity_signatures(
+                old_units
+            ) != build_epub_unit_identity_signatures(entries):
+                raise RuntimeError(
+                    "EPUB unit identity changed without a model version bump"
+                )
 
         for entry in entries:
             await upsert_source_item_unit(
@@ -682,11 +695,10 @@ async def index_reading_content(
                 detail.get(EPUB_UNIT_ALIAS_DETAIL_KEY),
                 alias_payload,
             )
-            migration_stats = await migrate_epub_unit_references(
+            migration_stats = await migrate_epub_unit_references_or_raise(
                 db,
                 merged_aliases,
             )
-            ensure_epub_reindex_review_references_safe(migration_stats)
             detail[EPUB_UNIT_ALIAS_DETAIL_KEY] = merged_aliases
             detail["epub_unit_reference_migration"] = migration_stats.as_dict()
             item.detail_json = detail
