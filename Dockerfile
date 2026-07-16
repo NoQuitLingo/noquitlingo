@@ -161,7 +161,7 @@ ARG CALIBRE_VERSION=9.9.0
 ARG CALIBRE_URL=
 ARG PRUNE_CALIBRE_BUNDLE=true
 ARG SEVEN_ZIP_VERSION=2601
-ARG SEVEN_ZIP_URL=https://github.com/ip7z/7zip/releases/download/26.01/7z${SEVEN_ZIP_VERSION}-linux-x64.tar.xz
+ARG SEVEN_ZIP_URL=
 ARG APT_MIRROR=default
 ARG APT_FORCE_IPV4=true
 ARG HTTP_PROXY=
@@ -233,7 +233,12 @@ RUN set -eux; \
       fi; \
     fi; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then \
-      official_7z_url="${SEVEN_ZIP_URL:-https://github.com/ip7z/7zip/releases/download/26.01/7z2601-linux-x64.tar.xz}"; \
+      case "${TARGETARCH:-amd64}" in \
+        amd64) seven_zip_arch="x64" ;; \
+        arm64) seven_zip_arch="arm64" ;; \
+        *) echo "Unsupported 7-Zip architecture: ${TARGETARCH:-unknown}"; exit 1 ;; \
+      esac; \
+      official_7z_url="${SEVEN_ZIP_URL:-https://github.com/ip7z/7zip/releases/download/26.01/7z${SEVEN_ZIP_VERSION}-linux-${seven_zip_arch}.tar.xz}"; \
       curl -fsSL "$official_7z_url" -o /tmp/7z.tar.xz; \
       mkdir -p /tmp/7z-install; \
       tar -xJf /tmp/7z.tar.xz -C /tmp/7z-install; \

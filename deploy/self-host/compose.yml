@@ -2,21 +2,18 @@ name: ${COMPOSE_PROJECT_NAME:-lumoralingo}
 
 services:
   gateway:
-    image: ${GATEWAY_IMAGE:-lumoralingo/gateway}:${RELEASE_VERSION}
+    image: ${GATEWAY_IMAGE_REF:?GATEWAY_IMAGE_REF must come from the Release}
     pull_policy: never
     ports:
       - "${HTTP_PORT:-80}:80"
     volumes:
-      - ${CACHE_ROOT:-./cache}/podcast:/var/cache/nginx
+      - ${CACHE_ROOT:?CACHE_ROOT must be configured}/podcast:/var/cache/nginx
+      - ${LUMORA_MAINTENANCE_ROOT:?LUMORA_MAINTENANCE_ROOT must be set}:/var/run/lumoralingo-maintenance:ro
     depends_on:
       app:
         condition: service_healthy
     healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          wget -qO- http://127.0.0.1/health
-          | grep -q '"db_connected":true'
+      test: ["CMD-SHELL", "nginx -t"]
       interval: 15s
       timeout: 5s
       retries: 8
@@ -24,11 +21,11 @@ services:
     restart: unless-stopped
 
   app:
-    image: ${APP_IMAGE:-lumoralingo/app}:${RELEASE_VERSION}
+    image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
     pull_policy: never
     env_file:
-      - path: .env
-        required: false
+      - path: ${LUMORA_USER_ENV_PATH:?LUMORA_USER_ENV_PATH must be set}
+        required: true
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://${DB_USER}:${DB_PASSWORD}@postgres:5432/${DB_NAME}}
       USER_HOME: /var/lib/lumoralingo/user-home
@@ -38,9 +35,9 @@ services:
       DICTIONARY_SERVICE_MANAGED: "false"
       USE_HTTPS: "${USE_HTTPS:-false}"
     volumes:
-      - ${DATA_ROOT:-./data}/app:/var/lib/lumoralingo
-      - ${DATA_ROOT:-./data}/app/logs:/app/logs
-      - ${RESOURCE_DATA_PATH:-./data/resources}:/app/resources:ro
+      - ${DATA_ROOT:?DATA_ROOT must be configured}/app:/var/lib/lumoralingo
+      - ${DATA_ROOT:?DATA_ROOT must be configured}/app/logs:/app/logs
+      - ${RESOURCE_DATA_PATH:?RESOURCE_DATA_PATH must be configured}:/app/resources:ro
     depends_on:
       dictionary-service:
         condition: service_started
@@ -71,11 +68,11 @@ services:
     restart: unless-stopped
 
   dictionary-service:
-    image: ${APP_IMAGE:-lumoralingo/app}:${RELEASE_VERSION}
+    image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
     pull_policy: never
     env_file:
-      - path: .env
-        required: false
+      - path: ${LUMORA_USER_ENV_PATH:?LUMORA_USER_ENV_PATH must be set}
+        required: true
     environment:
       DICTIONARY_SERVICE_PROFILE: self-host
       DICTIONARY_LOCAL_IMPORT_ENABLED: "false"
@@ -83,7 +80,7 @@ services:
       DICTIONARY_ARTIFACTS_DIR: /app/dictionary-artifacts
       PYTHONDONTWRITEBYTECODE: "1"
     volumes:
-      - ${DICTIONARY_ARTIFACTS_PATH:-./data/dictionary-artifacts}:/app/dictionary-artifacts:ro
+      - ${DICTIONARY_ARTIFACTS_PATH:?DICTIONARY_ARTIFACTS_PATH must be configured}:/app/dictionary-artifacts:ro
     command:
       - uvicorn
       - dictionary_service.main:app
@@ -103,7 +100,7 @@ services:
     restart: unless-stopped
 
   postgres:
-    image: ${POSTGRES_IMAGE:?POSTGRES_IMAGE must be set in .env}
+    image: ${POSTGRES_IMAGE:?POSTGRES_IMAGE must come from runtime.env}
     pull_policy: never
     environment:
       POSTGRES_USER: ${DB_USER}
@@ -118,7 +115,7 @@ services:
       - -c
       - log_min_duration_statement=${POSTGRES_LOG_MIN_DURATION_STATEMENT:-500}
     volumes:
-      - ${DATA_ROOT:-./data}/postgres:/var/lib/postgresql/data
+      - ${DATA_ROOT:?DATA_ROOT must be configured}/postgres:/var/lib/postgresql/data
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/10-lumoralingo.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -129,7 +126,7 @@ services:
     restart: unless-stopped
 
   backup-cron:
-    image: ${POSTGRES_IMAGE:?POSTGRES_IMAGE must be set in .env}
+    image: ${POSTGRES_IMAGE:?POSTGRES_IMAGE must come from runtime.env}
     pull_policy: never
     environment:
       PGHOST: postgres
@@ -138,8 +135,9 @@ services:
       PGDATABASE: ${DB_NAME}
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
       RELEASE_VERSION: ${RELEASE_VERSION}
+      EXPECTED_ALEMBIC_REVISION: ${ALEMBIC_REVISION}
     volumes:
-      - ${BACKUP_ROOT:-./backups}:/backups
+      - ${BACKUP_ROOT:?BACKUP_ROOT must be configured}:/backups
       - ./scripts/backup.sh:/usr/local/bin/lumoralingo-backup:ro
     entrypoint:
       - /bin/sh

@@ -163,11 +163,11 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 ## Operational Pitfalls
 
 - Self-host production uses the source-free bundle under `deploy/self-host/`: build versioned App/Gateway images locally, transfer the bundle, then deploy only with preloaded images and `--no-build`. See `docs/playbooks/self-host-release.md`.
-- Self-host HTTPS is optional: `USE_HTTPS=true` makes `scripts/compose.sh` include `compose.https.yml`; Gateway terminates TLS and user-owned certificates stay read-only under `TLS_CERTS_PATH`.
-- Self-host `scripts/rollback.sh` performs guarded App/Gateway image rollback only. It must preserve `POSTGRES_IMAGE`, create a safety backup, and recover the original release when target health checks fail.
+- Self-host HTTPS is optional: `USE_HTTPS=true` makes `lumora` include `compose.https.yml`; Gateway terminates TLS and user-owned certificates stay read-only under `TLS_CERTS_PATH`.
+- Self-host `lumora rollback` targets only local `previous`, creates a verified safety backup, runs the current image's Alembic downgrade, and never lowers the active PostgreSQL image.
 - Legacy `deploy/scripts` defaults to preloaded-image deployment; use `--build` only when server-side build is intentional. See `docs/playbooks/deployment-script-operations.md`.
 - In deploy env files, CORS/WS JSON array values must be wrapped in outer single quotes, for example `CORS_ALLOWED_ORIGINS='["http://127.0.0.1:5173"]'`, because scripts source `.env` through the shell.
-- Self-host persistent data defaults to visible `data/`, `cache/`, and `backups/` beside Compose; dictionary artifacts and optional TLS certificates are user-owned and read-only. Legacy production still uses the `app-data` volume at `/var/lib/lumoralingo` until cutover.
+- Self-host persistent data defaults under `/opt/lumoralingo/shared/{data,cache,backups}`; configuration and protected files stay outside immutable Releases. Legacy production uses named volumes until its one-time cutover.
 - Production Docker images use Debian `p7zip-full` for Visual Reading CBR/RAR support; keep final-image probes checking both `Rar` and `Rar5` support.
 - Web fullscreen pages using `AppTopNav` should use `h-safe-viewport + flex` outside and an internal `flex-1 min-h-0 overflow-y-auto overscroll-y-contain` scroll region. See `docs/playbooks/mobile-viewport-pitfalls.md`.
 - On mobile browsers, `min-h-screen` can override `h-dvh`; fullscreen learning pages often need internal scroll isolation or a fixed root container.
@@ -180,56 +180,57 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 
 Load these on demand before touching the matching area:
 
-| Area | Playbook |
-| --- | --- |
-| API client | `docs/playbooks/api-client.md` |
-| AUI streaming protocol | `docs/playbooks/aui-streaming-protocol.md` |
-| Analytics tracking | `docs/playbooks/analytics-tracking.md` |
-| Audiobook system | `docs/playbooks/audiobook-system.md` |
-| Backend testing | `docs/playbooks/backend-testing.md` |
-| Chrome MCP performance/E2E | `docs/playbooks/chrome-mcp-performance-e2e.md` |
-| Comic content protocol | `docs/playbooks/comic-content-protocol.md` |
-| Content import A/B benchmarking | `docs/playbooks/content-import-benchmarking.md` |
-| Content OCR runtime | `docs/playbooks/content-ocr-runtime.md` |
-| Context-aware image generation | `docs/playbooks/context-aware-image-generation.md` |
-| Content protocol, EPUB, source IDs | `docs/playbooks/content-protocol-epub.md` |
-| Content renderer | `docs/playbooks/content-renderer.md` |
-| Content review queues | `docs/playbooks/content-review-queues.md` |
-| Content source subscriptions | `docs/playbooks/content-source-subscriptions-v1.md` |
-| Database management | `docs/playbooks/database-management.md` |
-| DB performance analysis | `docs/playbooks/db-explain-analyze.md` |
-| Deployment operations | `docs/playbooks/deployment-script-operations.md` |
-| Desktop E2E automation | `docs/playbooks/desktop-e2e-automation.md` |
-| Desktop runtime and release | `docs/playbooks/desktop-runtime-release.md` |
-| Desktop Linux sandbox and `.deb` release | `docs/playbooks/desktop-linux-sandbox-release.md` |
-| Design tokens single source | `docs/playbooks/design-tokens-best-practices.md` |
-| Dictionary maintenance | `docs/playbooks/dictionary-maintenance.md` |
-| Dictionary runtime | `docs/playbooks/dictionary-runtime.md` |
-| Environment configuration | `docs/playbooks/environment-configuration.md` |
-| EPUB parse quality | `docs/playbooks/epub-parse-quality.md` |
-| Frontend/mobile testing | `docs/playbooks/frontend-mobile-testing.md` |
-| Local deployment | `docs/playbooks/local-deployment.md` |
-| Local environment troubleshooting | `docs/playbooks/local-environment-troubleshooting.md` |
-| Log bridge | `docs/playbooks/log-bridge.md` |
-| Mobile architecture | `docs/playbooks/mobile-architecture.md` |
-| Mobile CDP/ADB debugging | `docs/playbooks/mobile-cdp-adb-debugging.md` |
-| Mobile dev pitfalls | `docs/playbooks/mobile-dev-pitfalls.md` |
+| Area                                     | Playbook                                                     |
+| ---------------------------------------- | ------------------------------------------------------------ |
+| API client                               | `docs/playbooks/api-client.md`                               |
+| AUI streaming protocol                   | `docs/playbooks/aui-streaming-protocol.md`                   |
+| Analytics tracking                       | `docs/playbooks/analytics-tracking.md`                       |
+| Audiobook system                         | `docs/playbooks/audiobook-system.md`                         |
+| Backend testing                          | `docs/playbooks/backend-testing.md`                          |
+| Chrome MCP performance/E2E               | `docs/playbooks/chrome-mcp-performance-e2e.md`               |
+| Comic content protocol                   | `docs/playbooks/comic-content-protocol.md`                   |
+| Content import A/B benchmarking          | `docs/playbooks/content-import-benchmarking.md`              |
+| Content OCR runtime                      | `docs/playbooks/content-ocr-runtime.md`                      |
+| Context-aware image generation           | `docs/playbooks/context-aware-image-generation.md`           |
+| Content protocol, EPUB, source IDs       | `docs/playbooks/content-protocol-epub.md`                    |
+| Content renderer                         | `docs/playbooks/content-renderer.md`                         |
+| Content review queues                    | `docs/playbooks/content-review-queues.md`                    |
+| Content source subscriptions             | `docs/playbooks/content-source-subscriptions-v1.md`          |
+| Database management                      | `docs/playbooks/database-management.md`                      |
+| DB performance analysis                  | `docs/playbooks/db-explain-analyze.md`                       |
+| Deployment operations                    | `docs/playbooks/deployment-script-operations.md`             |
+| Desktop E2E automation                   | `docs/playbooks/desktop-e2e-automation.md`                   |
+| Desktop runtime and release              | `docs/playbooks/desktop-runtime-release.md`                  |
+| Desktop Linux sandbox and `.deb` release | `docs/playbooks/desktop-linux-sandbox-release.md`            |
+| Design tokens single source              | `docs/playbooks/design-tokens-best-practices.md`             |
+| Dictionary maintenance                   | `docs/playbooks/dictionary-maintenance.md`                   |
+| Dictionary runtime                       | `docs/playbooks/dictionary-runtime.md`                       |
+| Environment configuration                | `docs/playbooks/environment-configuration.md`                |
+| EPUB parse quality                       | `docs/playbooks/epub-parse-quality.md`                       |
+| Frontend/mobile testing                  | `docs/playbooks/frontend-mobile-testing.md`                  |
+| Local deployment                         | `docs/playbooks/local-deployment.md`                         |
+| Local environment troubleshooting        | `docs/playbooks/local-environment-troubleshooting.md`        |
+| Log bridge                               | `docs/playbooks/log-bridge.md`                               |
+| Mobile architecture                      | `docs/playbooks/mobile-architecture.md`                      |
+| Mobile CDP/ADB debugging                 | `docs/playbooks/mobile-cdp-adb-debugging.md`                 |
+| Mobile dev pitfalls                      | `docs/playbooks/mobile-dev-pitfalls.md`                      |
 | Mobile podcast Android Media3 automation | `docs/playbooks/mobile-podcast-android-media3-automation.md` |
-| Mobile React profiler | `docs/playbooks/mobile-react-profiler.md` |
-| Mobile viewport pitfalls | `docs/playbooks/mobile-viewport-pitfalls.md` |
-| Mobile voice debugging | `docs/playbooks/mobile-voice-debugging.md` |
-| Podcast architecture | `docs/playbooks/podcast-architecture.md` |
-| Podcast system runtime | `docs/playbooks/podcast-system-runtime.md` |
-| Podcast transcription deployment | `docs/playbooks/podcast-transcription-deployment-modes.md` |
-| Post-change verification | `docs/playbooks/post-change-verification.md` |
-| Review debugging | `docs/playbooks/review-debugging.md` |
-| SDK debugging | `docs/playbooks/sdk-debugging.md` |
-| Shared hooks view model | `docs/playbooks/shared-hooks-view-model.md` |
-| Self-host release | `docs/playbooks/self-host-release.md` |
-| Storybook | `docs/playbooks/storybook.md` |
-| Unified unfamiliar highlights | `docs/playbooks/unified-unfamiliar-highlights.md` |
-| User administration | `docs/playbooks/user-administration.md` |
-| Voice integrations | `docs/playbooks/voice-integrations.md` |
-| Web nav/home/theme v2 | `docs/playbooks/web-nav-home-theme-v2.md` |
+| Mobile React profiler                    | `docs/playbooks/mobile-react-profiler.md`                    |
+| Mobile viewport pitfalls                 | `docs/playbooks/mobile-viewport-pitfalls.md`                 |
+| Mobile voice debugging                   | `docs/playbooks/mobile-voice-debugging.md`                   |
+| Podcast architecture                     | `docs/playbooks/podcast-architecture.md`                     |
+| Podcast system runtime                   | `docs/playbooks/podcast-system-runtime.md`                   |
+| Podcast transcription deployment         | `docs/playbooks/podcast-transcription-deployment-modes.md`   |
+| Post-change verification                 | `docs/playbooks/post-change-verification.md`                 |
+| Review debugging                         | `docs/playbooks/review-debugging.md`                         |
+| SDK debugging                            | `docs/playbooks/sdk-debugging.md`                            |
+| Shared hooks view model                  | `docs/playbooks/shared-hooks-view-model.md`                  |
+| Self-host release                        | `docs/playbooks/self-host-release.md`                        |
+| Self-host recovery                       | `docs/playbooks/self-host-recovery.md`                       |
+| Storybook                                | `docs/playbooks/storybook.md`                                |
+| Unified unfamiliar highlights            | `docs/playbooks/unified-unfamiliar-highlights.md`            |
+| User administration                      | `docs/playbooks/user-administration.md`                      |
+| Voice integrations                       | `docs/playbooks/voice-integrations.md`                       |
+| Web nav/home/theme v2                    | `docs/playbooks/web-nav-home-theme-v2.md`                    |
 
 Additional documentation lives in `docs/README.md`.

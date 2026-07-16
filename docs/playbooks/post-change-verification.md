@@ -17,6 +17,28 @@ description: Guidelines for automatically verifying code changes before notifyin
 - 🧠 **Use multimodal flexibly** - Like a real engineer, decide what needs visual verification
 - ⚡ **Fast feedback loop** - If something breaks, fix it before telling the user
 
+## Self-host Release Changes
+
+For `deploy/self-host/`, `scripts/self_host_*`, or the Bundle builder, run the
+fast contracts and shell checks from
+[Self-host Release](self-host-release.md#verification). Before publishing a
+Bundle, also run:
+
+```powershell
+./scripts/test-self-host-bundle.ps1 `
+  -BundlePath <previous-amd64-bundle> `
+  -UpdateBundlePath <target-amd64-bundle> `
+  -Platform linux/amd64
+./scripts/test-self-host-bundle.ps1 `
+  -BundlePath <target-arm64-bundle> `
+  -Platform linux/arm64
+```
+
+The amd64 gate covers the complete lifecycle and HTTPS. The arm64 gate must
+start every service under native ARM or QEMU. Verify the actual published
+archives after their final build, not only source templates or an earlier
+candidate.
+
 ## Verification Steps
 
 For frontend/mobile changes, first choose the relevant automated layer from [Frontend And Mobile Testing](frontend-mobile-testing.md). Use this post-change flow for health checks and manual visual/interaction verification that automated tests do not cover.

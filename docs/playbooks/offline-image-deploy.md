@@ -1,63 +1,64 @@
 ---
 name: offline-image-deploy
-description: Use when deploying to servers with unstable network by building the app image locally, transferring it over SCP/rsync, loading it on the server, and running compose without server-side builds.
+description: Deploy to a server without building or pulling application images on that server.
 ---
 
-# offline-image-deploy
+# Offline Image Deploy
 
-The preferred offline deployment is the source-free Self-host Release Bundle.
-Build App and Gateway locally, include the pinned PostgreSQL runtime image, send
-one versioned archive, and run the bundled deployment script. See
-`docs/playbooks/self-host-release.md` for ownership, migration, and rollback
-contracts.
+Use the source-free Self-host Release Bundle. The local builder packages App,
+Gateway, and digest-pinned PostgreSQL images with exact runtime files and layered
+checksums. The server never receives source or a Docker build context.
 
-## Local Build
+See [Self-host Release](self-host-release.md) for the complete build, lifecycle,
+verification, ownership, and migration contract.
+
+## Build And Transfer
 
 ```powershell
-./scripts/build-self-host-release.ps1 -Version 2026.07.14.1
+./scripts/build-self-host-release.ps1 `
+  -Version v0.2.0 `
+  -Platform linux/amd64 `
+  -InitialBaseline
 ```
 
-Transfer the generated archive:
+Transfer the standalone CLI, environment template, Bundle, and adjacent
+checksums:
 
 ```bash
-scp dist/self-host/lumoralingo-self-host-2026.07.14.1.tar.gz \
-  root@<server-ip>:/opt/lumoralingo/releases/
+scp dist/self-host/lumora* \
+  dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64.tar.gz* \
+  root@<server-ip>:/root/lumora-release/
 ```
 
-## Server Install
+## Install
 
 ```bash
-mkdir -p /opt/lumoralingo
-tar -xzf /opt/lumoralingo/releases/lumoralingo-self-host-2026.07.14.1.tar.gz \
-  --strip-components=1 -C /opt/lumoralingo
-cd /opt/lumoralingo
-cp .env.example .env
-# configure secrets and stable persistent paths
-bash scripts/deploy.sh
+cd /root/lumora-release
+sha256sum --check lumora.sha256
+cp lumora.env.example lumora.env
+# Configure real secrets and absolute protected paths.
+sudo bash ./lumora install \
+  ./lumoralingo-self-host-v0.2.0-linux-amd64.tar.gz \
+  --env-file ./lumora.env
+sudo lumora status
 ```
 
-The script verifies `SHA256SUMS`, runs `docker load`, applies migrations, and
-starts Compose with `--no-build`. The server never receives a Docker build
-context or repository checkout.
+Install verifies and loads only the images in the Bundle, then starts Compose
+with `--no-build`.
 
-## Verification
+## Update And Rollback
 
 ```bash
-bash scripts/health-check.sh
-docker compose --env-file .env -f compose.yml config --images
-docker compose --env-file .env -f compose.yml ps
+sudo lumora update <newer-bundle.tar.gz> --dry-run
+sudo lumora update <newer-bundle.tar.gz>
+sudo lumora rollback --dry-run
+sudo lumora rollback
 ```
 
-## Rollback
+Do not extract Bundles over `/opt/lumoralingo`, edit immutable Release files, or
+manually change image tags. `lumora` manages current/previous Releases, safety
+backups, Alembic direction, and the independently active PostgreSQL image.
 
-Keep prior bundles and loaded version tags. Change `RELEASE_VERSION` to a
-compatible prior tag and run `docker compose ... up -d --no-build`. Image
-rollback does not reverse database migrations; use the pre-migration backup when
-schema compatibility is not guaranteed.
-
-## Legacy Path
-
-`deploy/scripts/deploy.sh --no-build` remains available only for installations
-that still run from a server-side repository checkout. Do not use that path for
-new Self-host installs, and do not mix its named-volume assumptions with the
-visible Self-host data directories.
+`deploy/scripts/deploy.sh --no-build` remains a legacy repository-based path
+only until the one-time production cutover. Do not use it for a new Self-host
+installation or mix its named-volume assumptions with the v2 shared layout.

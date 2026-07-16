@@ -19,23 +19,22 @@ def test_self_host_compose_uses_prebuilt_versioned_images_only() -> None:
 
     assert "build:" not in raw_compose
     assert services["app"]["image"] == (
-        "${APP_IMAGE:-lumoralingo/app}:${RELEASE_VERSION}"
+        "${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}"
     )
     assert services["dictionary-service"]["image"] == services["app"]["image"]
     assert services["gateway"]["image"] == (
-        "${GATEWAY_IMAGE:-lumoralingo/gateway}:${RELEASE_VERSION}"
+        "${GATEWAY_IMAGE_REF:?GATEWAY_IMAGE_REF must come from the Release}"
     )
     assert services["postgres"]["image"] == (
-        "${POSTGRES_IMAGE:?POSTGRES_IMAGE must be set in .env}"
+        "${POSTGRES_IMAGE:?POSTGRES_IMAGE must come from runtime.env}"
     )
     assert services["backup-cron"]["image"] == services["postgres"]["image"]
 
     env_example = (SELF_HOST_ROOT / ".env.example").read_text(encoding="utf-8")
-    postgres_env_line = next(
-        line for line in env_example.splitlines() if line.startswith("POSTGRES_IMAGE=")
-    )
-    assert postgres_env_line == "POSTGRES_IMAGE=__POSTGRES_IMAGE__"
-    assert "${RELEASE_VERSION}" not in services["postgres"]["image"]
+    assert "RELEASE_VERSION=" not in env_example
+    assert "APP_IMAGE=" not in env_example
+    assert "GATEWAY_IMAGE=" not in env_example
+    assert "POSTGRES_IMAGE=" not in env_example
 
 
 def test_self_host_compose_uses_visible_persistent_directories() -> None:
@@ -45,22 +44,23 @@ def test_self_host_compose_uses_visible_persistent_directories() -> None:
 
     assert "../resources" not in raw_compose
     assert "../dictionary-artifacts" not in raw_compose
-    assert "${DATA_ROOT:-./data}/app:/var/lib/lumoralingo" in services["app"][
+    assert "${DATA_ROOT:?DATA_ROOT must be configured}/app:/var/lib/lumoralingo" in services["app"][
         "volumes"
     ]
     assert (
-        "${DICTIONARY_ARTIFACTS_PATH:-./data/dictionary-artifacts}:"
+        "${DICTIONARY_ARTIFACTS_PATH:?DICTIONARY_ARTIFACTS_PATH must be configured}:"
         "/app/dictionary-artifacts:ro"
     ) in services["dictionary-service"]["volumes"]
-    assert "${DATA_ROOT:-./data}/postgres:/var/lib/postgresql/data" in services[
+    assert "${DATA_ROOT:?DATA_ROOT must be configured}/postgres:/var/lib/postgresql/data" in services[
         "postgres"
     ]["volumes"]
-    assert "${CACHE_ROOT:-./cache}/podcast:/var/cache/nginx" in services[
+    assert "${CACHE_ROOT:?CACHE_ROOT must be configured}/podcast:/var/cache/nginx" in services[
         "gateway"
     ]["volumes"]
-    assert "${BACKUP_ROOT:-./backups}:/backups" in services["backup-cron"][
+    assert "${BACKUP_ROOT:?BACKUP_ROOT must be configured}:/backups" in services["backup-cron"][
         "volumes"
     ]
+    assert any("lumoralingo-maintenance" in mount for mount in services["gateway"]["volumes"])
 
 
 def test_self_host_https_overlay_terminates_tls_at_the_gateway() -> None:
@@ -74,9 +74,10 @@ def test_self_host_https_overlay_terminates_tls_at_the_gateway() -> None:
     assert "--proxy-headers" in compose["services"]["app"]["command"]
     assert "--forwarded-allow-ips=*" in compose["services"]["app"]["command"]
     assert https_services["gateway"]["ports"] == ["${HTTPS_PORT:-443}:443"]
-    assert "https://127.0.0.1/health" in https_services["gateway"]["healthcheck"][
-        "test"
-    ][1]
+    assert https_services["gateway"]["healthcheck"]["test"] == [
+        "CMD-SHELL",
+        "nginx -t",
+    ]
     assert https_services["gateway"]["environment"] == {
         "USE_HTTPS": "true",
         "HTTPS_PORT": "${HTTPS_PORT:-443}",
@@ -89,26 +90,11 @@ def test_self_host_https_overlay_terminates_tls_at_the_gateway() -> None:
         in https_services["gateway"]["volumes"]
     )
 
-    compose_script = (SELF_HOST_ROOT / "scripts/compose.sh").read_text(
-        encoding="utf-8"
-    )
-    health_script = (SELF_HOST_ROOT / "scripts/health-check.sh").read_text(
-        encoding="utf-8"
-    )
-    assert "source .env" in compose_script
-    assert "compose.https.yml" in compose_script
-    assert "https_mode=${USE_HTTPS:-false}" in compose_script
-    assert 'case "${https_mode,,}" in' in compose_script
-    assert "USE_HTTPS must be true or false." in compose_script
-
-    health_mode_branch = health_script.index('case "${https_mode,,}" in')
-    assert health_mode_branch < health_script.index(
-        "wget --no-check-certificate -qO- https://127.0.0.1/health"
-    )
-    assert health_mode_branch < health_script.index(
-        "wget -qO- http://127.0.0.1/health"
-    )
-    assert "https_readiness=" not in health_script
+    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
+    assert "source shared/.env" not in cli
+    assert "compose.https.yml" in cli
+    assert "USE_HTTPS must be true or false." in cli
+    assert "wget --no-check-certificate" in cli
 
 
 def test_self_host_dictionary_is_optional_and_read_only() -> None:
@@ -125,27 +111,20 @@ def test_self_host_dictionary_is_optional_and_read_only() -> None:
     )
 
 
-def test_self_host_deploy_uses_preloaded_images_without_source_checkout() -> None:
-    deploy_script = (SELF_HOST_ROOT / "scripts/deploy.sh").read_text(
-        encoding="utf-8"
-    )
-    health_script = (SELF_HOST_ROOT / "scripts/health-check.sh").read_text(
-        encoding="utf-8"
-    )
-    compose_script = (SELF_HOST_ROOT / "scripts/compose.sh").read_text(
-        encoding="utf-8"
-    )
+def test_self_host_cli_uses_verified_preloaded_images_without_source_checkout() -> None:
+    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
 
-    assert "docker load" in deploy_script
-    assert "up -d --no-build" in deploy_script
-    assert "docker build" not in deploy_script
-    assert "git pull" not in deploy_script
-    assert '[[ -f SHA256SUMS ]] || fail' in deploy_script
-    assert "command -v sha256sum" in deploy_script
-    assert 'fail "sha256sum is required' in deploy_script
-    assert 'bash scripts/compose.sh "$@"' in deploy_script
-    assert 'bash scripts/compose.sh "$@"' in health_script
-    assert "compose.override.yml" in compose_script
+    assert "docker load" in cli
+    assert "up -d --no-build" in cli
+    assert "docker build" not in cli
+    assert "git pull" not in cli
+    assert "sha256sum --check SHA256SUMS" in cli
+    assert "release-manifest.json" in cli
+    assert "release-bootstrap.env" in cli
+    assert "compose.override.yml" in cli
+    assert "source shared/.env" not in cli
+    assert 'chmod 0755 "$MAINTENANCE_ROOT"' in cli
+    assert 'chmod 0644 "$MAINTENANCE_ROOT/enabled"' in cli
 
 
 def test_self_host_volume_override_uses_external_volumes() -> None:
@@ -265,11 +244,9 @@ def test_self_host_gateway_serves_baked_web_assets_without_app_proxy() -> None:
         assert backend_path in locations
 
 
-def test_self_host_rollback_never_reverses_the_database_automatically() -> None:
-    rollback_script = (SELF_HOST_ROOT / "scripts/rollback.sh").read_text(
-        encoding="utf-8"
-    )
+def test_self_host_smoke_creates_root_before_writing_install_environment() -> None:
+    smoke = Path("scripts/self_host_bundle_smoke.sh").read_text(encoding="utf-8")
 
-    assert "alembic downgrade" not in rollback_script
-    assert "pg_restore" not in rollback_script
-    assert "DROP SCHEMA" not in rollback_script
+    assert smoke.index('mkdir -p "$root"') < smoke.index(
+        'cp "$artifact_dir/lumora.env.example" "$env_file"'
+    )

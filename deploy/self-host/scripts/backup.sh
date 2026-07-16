@@ -1,63 +1,92 @@
 #!/usr/bin/env sh
 set -eu
+# BusyBox ash supports pipefail even though it is outside POSIX sh.
+# shellcheck disable=SC3040
+set -o pipefail
 
 backup_dir=/backups
 retention_days=${BACKUP_RETENTION_DAYS:-14}
-backup_label=${BACKUP_LABEL:-}
+backup_label=${BACKUP_LABEL:-scheduled}
+release_version=${RELEASE_VERSION:-}
+expected_revision=${EXPECTED_ALEMBIC_REVISION:-}
 timestamp=$(date -u +%Y%m%dT%H%M%SZ)
-label_suffix=
-if [ -n "$backup_label" ]; then
-  case "$backup_label" in
-    *[!A-Za-z0-9._-]*)
-      echo "BACKUP_LABEL contains unsupported characters." >&2
-      exit 1
-      ;;
-  esac
-  label_suffix="-${backup_label}"
-fi
-target="${backup_dir}/lumoralingo-${timestamp}${label_suffix}.sql.gz"
-metadata="${target}.meta"
-temporary="${target}.tmp.$$"
-metadata_temporary="${metadata}.tmp.$$"
+created_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
+fail() {
+  echo "Error: $*" >&2
+  exit 1
+}
+
+case "$backup_label" in
+  ''|*[!A-Za-z0-9._-]*) fail "BACKUP_LABEL contains unsupported characters." ;;
+esac
+printf '%s\n' "$release_version" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$' \
+  || fail "RELEASE_VERSION is not valid SemVer."
 case "$retention_days" in
-  ''|*[!0-9]*)
-    echo "BACKUP_RETENTION_DAYS must be a non-negative integer." >&2
-    exit 1
-    ;;
+  ''|*[!0-9]*) fail "BACKUP_RETENTION_DAYS must be a non-negative integer." ;;
 esac
 
+for variable in PGHOST PGUSER PGPASSWORD PGDATABASE; do
+  eval "value=\${$variable:-}"
+  [ -n "$value" ] || fail "$variable must be set."
+done
+
 mkdir -p "$backup_dir"
-trap 'rm -f "$temporary" "$metadata_temporary"' EXIT HUP INT TERM
+umask 077
+target="${backup_dir}/lumoralingo-${timestamp}-${backup_label}.sql.gz"
+manifest="${target}.manifest.json"
+temporary="${target}.tmp.$$"
+manifest_temporary="${manifest}.tmp.$$"
+trap 'rm -f "$temporary" "$manifest_temporary"' EXIT HUP INT TERM
 
 echo "Creating database backup: $target"
 pg_dump --no-owner --no-privileges | gzip -c > "$temporary"
-mv "$temporary" "$target"
+gzip -t "$temporary"
 
-alembic_revision=$(psql -Atqc 'SELECT version_num FROM alembic_version LIMIT 1' 2>/dev/null || true)
-if [ -z "$alembic_revision" ]; then
-  alembic_revision=unknown
+alembic_revision=$(psql -Atqc 'SELECT version_num FROM alembic_version LIMIT 1')
+[ -n "$alembic_revision" ] || fail "Database has no Alembic revision."
+if [ -n "$expected_revision" ] && [ "$alembic_revision" != "$expected_revision" ]; then
+  fail "Observed Alembic revision $alembic_revision does not match Release $expected_revision."
 fi
-release_version=${RELEASE_VERSION:-unknown}
-case "$release_version" in
-  *[!A-Za-z0-9._-]*) release_version=unknown ;;
+postgres_version=$(psql -Atqc 'SHOW server_version')
+postgres_major=${postgres_version%%.*}
+case "$postgres_major" in
+  ''|*[!0-9]*) fail "Unable to determine PostgreSQL major version." ;;
 esac
+
+size_bytes=$(stat -c '%s' "$temporary")
+sha256=$(sha256sum "$temporary" | awk '{print $1}')
+backup_filename=$(basename "$target")
+
+cat > "$manifest_temporary" <<EOF
 {
-  echo "created_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "release_version=$release_version"
-  echo "alembic_revision=$alembic_revision"
-  echo "database=${PGDATABASE:-unknown}"
-  echo "backup_file=$(basename "$target")"
-} > "$metadata_temporary"
-mv "$metadata_temporary" "$metadata"
+  "manifest_version": 1,
+  "backup_format": "postgres-plain-sql-gzip-v1",
+  "filename": "$backup_filename",
+  "size_bytes": $size_bytes,
+  "sha256": "$sha256",
+  "created_at": "$created_at",
+  "label": "$backup_label",
+  "database": "$PGDATABASE",
+  "release_version": "$release_version",
+  "alembic_revision": "$alembic_revision",
+  "postgres_version": "$postgres_version",
+  "postgres_major": $postgres_major
+}
+EOF
+
+mv "$temporary" "$target"
+mv "$manifest_temporary" "$manifest"
 trap - EXIT HUP INT TERM
 
 if [ "$retention_days" -gt 0 ]; then
-  find "$backup_dir" -type f -name 'lumoralingo-*.sql.gz' \
-    -mtime "+$retention_days" -print | while IFS= read -r expired; do
-      rm -f "$expired" "${expired}.meta"
+  find "$backup_dir" -type f -name 'lumoralingo-*.sql.gz.manifest.json' \
+    -mtime "+$retention_days" -print | while IFS= read -r expired_manifest; do
+      expired_backup=${expired_manifest%.manifest.json}
+      [ -f "$expired_backup" ] || continue
+      rm -f "$expired_backup" "$expired_manifest"
     done
 fi
 
 echo "Database backup complete: $target"
-echo "Backup metadata: $metadata"
+echo "Backup manifest: $manifest"

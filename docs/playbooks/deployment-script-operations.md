@@ -9,9 +9,9 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
 
 ## Core Behavior
 
-- `deploy/self-host/scripts/deploy.sh` is the preferred source-free production
-  path. It consumes a locally built Release Bundle, always uses preloaded images
-  and `--no-build`, creates a migration backup, and never requires Git.
+- `deploy/self-host/lumora` is the source-free production lifecycle. It consumes
+  locally built immutable Release Bundles, uses preloaded images and `--no-build`,
+  and owns install, update, previous rollback, backup, restore, status, and cleanup.
 - `deploy/scripts/deploy.sh` and `deploy/docker-compose.yml` are the legacy
   repository-based production path. Keep them until the one-time production
   cutover is verified; do not mix their volume assumptions with Self-host.
@@ -30,11 +30,11 @@ description: Use when deploying with deploy/scripts, managing backups and rollba
 
 ## Docker Persistence Defaults
 
-- Self-host defaults to visible bind mounts beside `compose.yml`: `data/app`,
+- Self-host defaults to bind mounts under `/opt/lumoralingo/shared`: `data/app`,
   `data/postgres`, `data/dictionary-artifacts`, `cache/podcast`, and `backups`.
-  `.env` can change their roots, and `compose.override.yml.example` demonstrates
-  named/external volumes. Install, upgrade, and rollback must not overwrite these
-  user-owned paths.
+  `shared/.env` can change their roots, and `compose.override.yml.example`
+  demonstrates named/external volumes. Lifecycle commands must not overwrite
+  these user-owned paths.
 - Legacy `deploy/docker-compose.yml` mounts named volume `app-data` to `/var/lib/lumoralingo`.
 - The same compose file mounts named volume `podcast-cache` at `/var/cache/nginx`; this is the persistent 5 GiB/7-day Nginx podcast slice cache and is not part of `app-data` or user offline downloads.
 - Default `USER_HOME` / `CONTENT_ROOT` point to this mounted volume so downloaded libraries, local libraries, caches, and staging resources survive container recreation.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -11,277 +12,278 @@ import pytest
 
 pytestmark = pytest.mark.skipif(
     os.name == "nt",
-    reason="The rollback process contract runs under the Linux Bash used by Self-host.",
+    reason="The lifecycle contract runs under the Linux Bash used by Self-host.",
 )
 
+CLI = Path("deploy/self-host/lumora").resolve()
 
-FAKE_DOCKER = r"""#!/usr/bin/env bash
+
+FAKE_DOCKER = r"""#!/bin/bash
 set -euo pipefail
-
 printf '%s\n' "$*" >> "${FAKE_DOCKER_LOG:?}"
-version=$(sed -n 's/^RELEASE_VERSION=//p' .env | tail -n 1)
-app_version=${FAKE_RUNNING_APP_VERSION:-$version}
-gateway_version=${FAKE_RUNNING_GATEWAY_VERSION:-$version}
-
+joined=" $* "
 if [[ "${1:-}" == "compose" ]]; then
-  arguments=" $* "
-  case "$arguments" in
-    *" compose version "*)
-      echo "Docker Compose version v2.test"
-      ;;
+  case "$joined" in
+    *" compose version "*) echo "Docker Compose version v2.test" ;;
+    *" ps -q postgres "*) echo "postgres-container" ;;
     *" ps -q app "*) echo "app-container" ;;
-    *" ps -q gateway "*) echo "gateway-container" ;;
     *" ps -q dictionary-service "*) echo "dictionary-container" ;;
+    *" ps -q gateway "*) echo "gateway-container" ;;
+    *"version_num FROM alembic_version"*)
+      if [[ -f "${FAKE_DOCKER_STATE:?}/downgraded" ]]; then echo "r1"; else echo "r2"; fi
+      ;;
+    *" postgres --version "*) echo "16.11" ;;
     *" exec -T app curl "*) echo '{"db_connected":true}' ;;
     *" exec -T dictionary-service curl "*) echo '{"status":"ready"}' ;;
-    *" exec -T gateway wget "*) echo '{"db_connected":true}' ;;
-    *" exec -T postgres "*|*" exec -T gateway nginx "*) ;;
-    *" config "*|*" up "*|*" run "*|*" logs "*|*" ps ") ;;
-    *)
-      echo "Unexpected docker compose command: $*" >&2
-      exit 91
+    *" exec -T gateway nginx -t "*) ;;
+    *" exec -T gateway wget "*)
+      if [[ "$joined" == *"/health "* ]]; then
+        if [[ "${FAKE_GATEWAY_HEALTH_FAIL:-}" == "1" ]]; then
+          echo '{"db_connected":false}'
+        else
+          echo '{"db_connected":true}'
+        fi
+      else
+        echo '<html>ok</html>'
+      fi
       ;;
+    *" alembic downgrade "*) touch "${FAKE_DOCKER_STATE:?}/downgraded" ;;
+    *" backup-cron /usr/local/bin/lumoralingo-backup "*)
+      backup="${FAKE_BACKUP_ROOT:?}/lumoralingo-20260715T000000Z-pre-rollback-v1.0.0.sql.gz"
+      printf 'sql\n' | gzip -c > "$backup"
+      size=$(stat -c %s "$backup")
+      sha=$(sha256sum "$backup" | awk '{print $1}')
+      cat > "$backup.manifest.json" <<EOF
+{"manifest_version":1,"backup_format":"postgres-plain-sql-gzip-v1","filename":"$(basename "$backup")","size_bytes":$size,"sha256":"$sha","created_at":"2026-07-15T00:00:00Z","label":"pre-rollback-v1.0.0","database":"test","release_version":"v2.0.0","alembic_revision":"r2","postgres_version":"16.11","postgres_major":16}
+EOF
+      echo "Database backup complete: /backups/$(basename "$backup")"
+      ;;
+    *" config "*|*" stop "*|*" up -d "*|*" logs "*|*" ps ") ;;
+    *) echo "Unexpected docker compose command: $*" >&2; exit 91 ;;
   esac
   exit 0
 fi
 
 if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]]; then
+  image=${*: -1}
+  if [[ "$joined" == *".Os}}/{{.Architecture"* ]]; then
+    echo "linux/amd64"
+    exit 0
+  fi
+  case "$image" in
+    *app:v2.0.0*) echo "sha256:$(printf '2%.0s' {1..64})" ;;
+    *gateway:v2.0.0*) echo "sha256:$(printf '4%.0s' {1..64})" ;;
+    *app:v1.0.0*) echo "sha256:$(printf '1%.0s' {1..64})" ;;
+    *gateway:v1.0.0*) echo "sha256:$(printf '3%.0s' {1..64})" ;;
+    *) echo "sha256:$(printf '5%.0s' {1..64})" ;;
+  esac
   exit 0
 fi
 
 if [[ "${1:-}" == "inspect" ]]; then
-  arguments=" $* "
+  format=${3:-}
   container=${*: -1}
-  if [[ "$arguments" == *".Config.Image"* ]]; then
+  if [[ "$format" == *".State.Health"* ]]; then
+    echo healthy
+  elif [[ "$format" == *".Image"* ]]; then
+    current=$(readlink -f "${LUMORA_ROOT:?}/current")
     case "$container" in
-      app-container) echo "lumoralingo/app:${app_version}" ;;
-      gateway-container) echo "lumoralingo/gateway:${gateway_version}" ;;
-      *) exit 92 ;;
+      app-container) sed -n 's/^APP_IMAGE_ID=//p' "$current/release-bootstrap.env" ;;
+      gateway-container) sed -n 's/^GATEWAY_IMAGE_ID=//p' "$current/release-bootstrap.env" ;;
+      *) echo "sha256:$(printf '5%.0s' {1..64})" ;;
     esac
-    exit 0
   fi
-  if [[ "$arguments" == *".State.Health"* ]]; then
-    if [[ "${FAKE_FAIL_TARGET:-0}" == "1" && "$version" == "v1" \
-      && "$container" == "app-container" ]]; then
-      echo "unhealthy"
-    else
-      echo "healthy"
-    fi
-    exit 0
-  fi
+  exit 0
 fi
 
+if [[ "${1:-}" == "load" ]]; then exit 0; fi
+if [[ "${1:-}" == "run" ]]; then echo "16.11"; exit 0; fi
 echo "Unexpected docker command: $*" >&2
-exit 93
+exit 92
 """
 
 
-def _write_bundle(tmp_path: Path) -> tuple[Path, Path]:
-    bundle = tmp_path / "bundle"
-    scripts = bundle / "scripts"
-    shutil.copytree(Path("deploy/self-host/scripts"), scripts)
-    (bundle / "compose.yml").write_text("services: {}\n", encoding="utf-8")
-    (bundle / "compose.https.yml").write_text("services: {}\n", encoding="utf-8")
-    (bundle / ".env").write_text(
+def _write_release(
+    root: Path, version: str, revision: str, app_digit: str, gateway_digit: str
+) -> Path:
+    release = root / "releases" / version
+    (release / "images").mkdir(parents=True)
+    shutil.copy2(CLI, release / "lumora")
+    (release / "compose.yml").write_text("services: {}\n", encoding="utf-8")
+    (release / "release-manifest.json").write_text("{}\n", encoding="utf-8")
+    app_id = f"sha256:{app_digit * 64}"
+    gateway_id = f"sha256:{gateway_digit * 64}"
+    postgres_id = f"sha256:{'5' * 64}"
+    (release / "release-bootstrap.env").write_text(
         "\n".join(
             [
-                "RELEASE_VERSION=v2",
-                "APP_IMAGE=lumoralingo/app",
-                "GATEWAY_IMAGE=lumoralingo/gateway",
-                "POSTGRES_IMAGE=lumoralingo/postgres:test",
-                "DB_USER=test",
-                "DB_PASSWORD=test",
-                "DB_NAME=test",
-                "BACKUP_ROOT=./backups",
-                "USE_HTTPS=false",
+                "RUNTIME_CONTRACT=self-host-v2",
+                f"RELEASE_VERSION={version}",
+                "RELEASE_PLATFORM=linux/amd64",
+                f"APP_IMAGE_REF=lumoralingo/app:{version}",
+                f"APP_IMAGE_ID={app_id}",
+                f"GATEWAY_IMAGE_REF=lumoralingo/gateway:{version}",
+                f"GATEWAY_IMAGE_ID={gateway_id}",
+                "DEFAULT_POSTGRES_IMAGE=lumoralingo/postgres:16-test",
+                f"DEFAULT_POSTGRES_IMAGE_ID={postgres_id}",
+                "POSTGRES_MAJOR=16",
+                f"ALEMBIC_REVISION={revision}",
+                f"IMAGE_ARCHIVE=images/{version}.tar",
                 "",
             ]
         ),
         encoding="utf-8",
     )
-    (bundle / ".deployed-release").write_text("v2\n", encoding="utf-8")
-    (bundle / ".previous-release").write_text("v1\n", encoding="utf-8")
+    (release / "images" / f"{version}.tar").write_bytes(b"images\n")
+    checksum_lines = []
+    for path in sorted(path for path in release.rglob("*") if path.is_file()):
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        checksum_lines.append(f"{digest}  {path.relative_to(release).as_posix()}")
+    (release / "SHA256SUMS").write_text(
+        "\n".join(checksum_lines) + "\n", encoding="utf-8"
+    )
+    return release
+
+
+def _write_runtime(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
+    root = tmp_path / "lumora"
+    current = _write_release(root, "v2.0.0", "r2", "2", "4")
+    previous = _write_release(root, "v1.0.0", "r1", "1", "3")
+    shared = root / "shared"
+    backup_root = shared / "backups"
+    (shared / "maintenance").mkdir(parents=True)
+    backup_root.mkdir()
+    user_env = shared / ".env"
+    user_env.write_text(
+        "\n".join(
+            [
+                "COMPOSE_PROJECT_NAME=test",
+                "USE_HTTPS=false",
+                "DB_USER=test",
+                "DB_PASSWORD=test-password",
+                "DB_NAME=test",
+                "SECRET_KEY=test-secret",
+                f"DATA_ROOT={shared / 'data'}",
+                f"CACHE_ROOT={shared / 'cache'}",
+                f"BACKUP_ROOT={backup_root}",
+                f"RESOURCE_DATA_PATH={shared / 'resources'}",
+                f"DICTIONARY_ARTIFACTS_PATH={shared / 'dictionary'}",
+                "BACKUP_RETENTION_DAYS=14",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    (shared / "runtime.env").write_text(
+        "POSTGRES_IMAGE=lumoralingo/postgres:16-test\n", encoding="utf-8"
+    )
+    (root / "current").symlink_to(current.relative_to(root), target_is_directory=True)
+    (root / "previous").symlink_to(previous.relative_to(root), target_is_directory=True)
 
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
     fake_docker = fake_bin / "docker"
     fake_docker.write_text(FAKE_DOCKER, encoding="utf-8")
     fake_docker.chmod(fake_docker.stat().st_mode | stat.S_IXUSR)
-    return bundle, fake_bin
-
-
-def _run_rollback(
-    bundle: Path,
-    fake_bin: Path,
-    *,
-    fail_target: bool,
-    running_app_version: str | None = None,
-    running_gateway_version: str | None = None,
-) -> subprocess.CompletedProcess[str]:
-    fake_log = bundle / "fake-docker.log"
+    state = tmp_path / "state"
+    state.mkdir()
     environment = os.environ.copy()
     environment.update(
         {
             "PATH": f"{fake_bin}{os.pathsep}{environment['PATH']}",
-            "FAKE_DOCKER_LOG": str(fake_log),
-            "FAKE_FAIL_TARGET": "1" if fail_target else "0",
+            "LUMORA_ROOT": str(root),
+            "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
+            "FAKE_DOCKER_LOG": str(tmp_path / "docker.log"),
+            "FAKE_DOCKER_STATE": str(state),
+            "FAKE_BACKUP_ROOT": str(backup_root),
         }
     )
-    if running_app_version is not None:
-        environment["FAKE_RUNNING_APP_VERSION"] = running_app_version
-    if running_gateway_version is not None:
-        environment["FAKE_RUNNING_GATEWAY_VERSION"] = running_gateway_version
-    return subprocess.run(
-        ["bash", "scripts/rollback.sh", "previous", "--yes"],
-        cwd=bundle,
+    probe = subprocess.run(
+        ["docker", "compose", "version"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert probe.returncode == 0, probe.stderr
+    return root, state, environment
+
+
+def test_rollback_dry_run_does_not_change_release_or_database(tmp_path: Path) -> None:
+    root, state, environment = _write_runtime(tmp_path)
+
+    result = subprocess.run(
+        ["bash", str(CLI), "rollback", "--dry-run"],
         env=environment,
         text=True,
         capture_output=True,
         check=False,
     )
 
-
-def _run_health_check(
-    bundle: Path,
-    fake_bin: Path,
-) -> subprocess.CompletedProcess[str]:
-    fake_log = bundle / "fake-docker.log"
-    environment = os.environ.copy()
-    environment.update(
-        {
-            "PATH": f"{fake_bin}{os.pathsep}{environment['PATH']}",
-            "FAKE_DOCKER_LOG": str(fake_log),
-        }
+    docker_log = Path(environment["FAKE_DOCKER_LOG"])
+    assert result.returncode == 0, result.stderr + (
+        docker_log.read_text(encoding="utf-8") if docker_log.exists() else ""
     )
-    return subprocess.run(
-        ["bash", "scripts/health-check.sh"],
-        cwd=bundle,
+    assert "regexp escape sequence" not in result.stderr
+    assert (root / "current").resolve().name == "v2.0.0"
+    assert (root / "previous").resolve().name == "v1.0.0"
+    assert not (state / "downgraded").exists()
+    assert "Dry run complete" in result.stdout
+    assert not any(
+        line.startswith("load ")
+        for line in docker_log.read_text(encoding="utf-8").splitlines()
+    )
+
+
+def test_rollback_backs_up_downgrades_and_swaps_releases(tmp_path: Path) -> None:
+    root, state, environment = _write_runtime(tmp_path)
+
+    result = subprocess.run(
+        ["bash", str(CLI), "rollback", "--yes"],
         env=environment,
         text=True,
         capture_output=True,
         check=False,
     )
 
+    docker_log_path = Path(environment["FAKE_DOCKER_LOG"])
+    assert result.returncode == 0, result.stderr + (
+        docker_log_path.read_text(encoding="utf-8") if docker_log_path.exists() else ""
+    )
+    assert (root / "current").resolve().name == "v1.0.0"
+    assert (root / "previous").resolve().name == "v2.0.0"
+    assert (state / "downgraded").exists()
+    assert not (root / "shared/maintenance/enabled").exists()
+    assert list((root / "shared/backups").glob("*.sql.gz"))
+    assert (root / "shared/runtime.env").read_text(encoding="utf-8") == (
+        "POSTGRES_IMAGE=lumoralingo/postgres:16-test\n"
+    )
+    assert "PostgreSQL image remains:" in result.stdout
+    docker_log = (tmp_path / "docker.log").read_text(encoding="utf-8")
+    assert "validate-backup" in docker_log
+    assert "alembic downgrade r1" in docker_log
+    assert "up -d --no-build --remove-orphans" in docker_log
 
-def test_self_host_https_health_uses_only_the_internal_tls_probe(
+
+def test_rollback_health_failure_keeps_maintenance_and_prints_recovery(
     tmp_path: Path,
 ) -> None:
-    bundle, fake_bin = _write_bundle(tmp_path)
-    env_path = bundle / ".env"
-    env_path.write_text(
-        env_path.read_text(encoding="utf-8").replace(
-            "USE_HTTPS=false",
-            "USE_HTTPS=true",
-        ),
-        encoding="utf-8",
+    root, state, environment = _write_runtime(tmp_path)
+    environment["FAKE_GATEWAY_HEALTH_FAIL"] = "1"
+
+    result = subprocess.run(
+        ["bash", str(CLI), "rollback", "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
     )
 
-    result = _run_health_check(bundle, fake_bin)
-
-    assert result.returncode == 0, result.stderr
-    fake_log = (bundle / "fake-docker.log").read_text(encoding="utf-8")
-    gateway_probes = [
-        line for line in fake_log.splitlines() if "exec -T gateway wget" in line
-    ]
-    assert gateway_probes == [
-        "compose --env-file .env -f compose.yml -f compose.https.yml "
-        "exec -T gateway wget --no-check-certificate -qO- "
-        "https://127.0.0.1/health"
-    ]
-
-
-def test_self_host_rollback_switches_release_and_rotates_markers(tmp_path: Path) -> None:
-    bundle, fake_bin = _write_bundle(tmp_path)
-
-    result = _run_rollback(bundle, fake_bin, fail_target=False)
-
-    assert result.returncode == 0, result.stderr
-    updated_env = (bundle / ".env").read_text(encoding="utf-8")
-    assert "RELEASE_VERSION=v1" in updated_env
-    assert "POSTGRES_IMAGE=lumoralingo/postgres:test" in updated_env
-    assert (bundle / ".deployed-release").read_text(encoding="utf-8") == "v1\n"
-    assert (bundle / ".previous-release").read_text(encoding="utf-8") == "v2\n"
-    snapshots = list((bundle / "backups/config").glob(".env.*-before-rollback"))
-    assert len(snapshots) == 1
-    assert stat.S_IMODE(snapshots[0].stat().st_mode) == 0o600
-    fake_log = (bundle / "fake-docker.log").read_text(encoding="utf-8")
-    assert "BACKUP_LABEL=pre-rollback-from-v2-to-v1" in fake_log
-    assert "up -d --no-build --remove-orphans" in fake_log
-
-
-def test_self_host_rollback_restores_original_release_after_failed_health(
-    tmp_path: Path,
-) -> None:
-    bundle, fake_bin = _write_bundle(tmp_path)
-
-    result = _run_rollback(bundle, fake_bin, fail_target=True)
-
-    assert result.returncode == 1
-    assert "Last-known-good release v2 has been restored." in result.stderr
-    restored_env = (bundle / ".env").read_text(encoding="utf-8")
-    assert "RELEASE_VERSION=v2" in restored_env
-    assert "POSTGRES_IMAGE=lumoralingo/postgres:test" in restored_env
-    assert (bundle / ".deployed-release").read_text(encoding="utf-8") == "v2\n"
-    assert (bundle / ".previous-release").read_text(encoding="utf-8") == "v1\n"
-    fake_log = (bundle / "fake-docker.log").read_text(encoding="utf-8")
-    assert fake_log.count("up -d --no-build --remove-orphans") == 2
-
-
-def test_self_host_rollback_uses_last_known_good_marker_after_failed_deploy(
-    tmp_path: Path,
-) -> None:
-    bundle, fake_bin = _write_bundle(tmp_path)
-    (bundle / ".deployed-release").write_text("v1\n", encoding="utf-8")
-    (bundle / ".previous-release").write_text("v0\n", encoding="utf-8")
-
-    result = _run_rollback(bundle, fake_bin, fail_target=False)
-
-    assert result.returncode == 0, result.stderr
-    assert ".deployed-release=v1 differs from .env RELEASE_VERSION=v2" in result.stderr
-    assert "RELEASE_VERSION=v1" in (bundle / ".env").read_text(encoding="utf-8")
-    assert (bundle / ".deployed-release").read_text(encoding="utf-8") == "v1\n"
-    assert (bundle / ".previous-release").read_text(encoding="utf-8") == "v0\n"
-
-
-def test_self_host_rollback_reconciles_env_after_pre_switch_deploy_failure(
-    tmp_path: Path,
-) -> None:
-    bundle, fake_bin = _write_bundle(tmp_path)
-    (bundle / ".deployed-release").write_text("v1\n", encoding="utf-8")
-    (bundle / ".previous-release").write_text("v0\n", encoding="utf-8")
-
-    result = _run_rollback(
-        bundle,
-        fake_bin,
-        fail_target=False,
-        running_app_version="v1",
-        running_gateway_version="v1",
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert ".env RELEASE_VERSION=v2 but the running release is v1" in result.stderr
-    assert "RELEASE_VERSION=v1" in (bundle / ".env").read_text(encoding="utf-8")
-    assert (bundle / ".deployed-release").read_text(encoding="utf-8") == "v1\n"
-    assert (bundle / ".previous-release").read_text(encoding="utf-8") == "v0\n"
-
-
-def test_self_host_rollback_recovers_partial_app_gateway_replacement(
-    tmp_path: Path,
-) -> None:
-    bundle, fake_bin = _write_bundle(tmp_path)
-    (bundle / ".deployed-release").write_text("v1\n", encoding="utf-8")
-    (bundle / ".previous-release").write_text("v0\n", encoding="utf-8")
-
-    result = _run_rollback(
-        bundle,
-        fake_bin,
-        fail_target=False,
-        running_app_version="v2",
-        running_gateway_version="v1",
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert "running App=v2 and Gateway=v1 do not match" in result.stderr
-    assert "RELEASE_VERSION=v1" in (bundle / ".env").read_text(encoding="utf-8")
-    assert (bundle / ".deployed-release").read_text(encoding="utf-8") == "v1\n"
-    assert (bundle / ".previous-release").read_text(encoding="utf-8") == "v0\n"
+    assert result.returncode != 0
+    assert (root / "shared/maintenance/enabled").exists()
+    assert (root / "current").resolve().name == "v1.0.0"
+    assert (root / "previous").resolve().name == "v2.0.0"
+    assert (state / "downgraded").exists()
+    assert "LumoraLingo remains in maintenance." in result.stderr
+    assert "Safety backup:" in result.stderr
+    assert "Recover: lumora restore" in result.stderr

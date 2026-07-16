@@ -2,6 +2,19 @@ server {
     listen 80 default_server;
     server_name _;
 
+    if (-f /var/run/lumoralingo-maintenance/enabled) {
+        return 503;
+    }
+
+    error_page 503 = @lumora_maintenance_http;
+
+    location @lumora_maintenance_http {
+        default_type text/plain;
+        add_header Cache-Control "no-store" always;
+        add_header Retry-After "60" always;
+        return 503 "LumoraLingo is temporarily unavailable for maintenance.\n";
+    }
+
     location / {
         return 308 https://__HTTPS_SERVER_NAME____HTTPS_REDIRECT_PORT_SUFFIX__$request_uri;
     }
