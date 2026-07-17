@@ -31,6 +31,7 @@ import {
   initializePlatformAdapters,
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
+import { PodcastPlaybackErrorAlert } from "../src/features/podcast/PodcastPlaybackErrorAlert";
 import { audioService } from "../src/services/AudioService";
 import { downloadService } from "../src/services/DownloadService";
 import { notificationService } from "../src/services/NotificationService";
@@ -213,6 +214,7 @@ function RootContent() {
         <Stack.Screen name="books/[filename]" />
         <Stack.Screen name="player/[sourceType]/[contentId]" />
       </Stack>
+      <PodcastPlaybackErrorAlert />
       <PlayerBar />
     </View>
   );
