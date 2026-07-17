@@ -6,7 +6,10 @@ import { describe, expect, it } from "vitest";
 describe("Podcast detail performance", () => {
   it("does not subscribe the feed list screen to high-frequency playback progress", () => {
     const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../../app/podcast/[id].tsx"),
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../app/podcast/[id].tsx",
+      ),
       "utf8",
     );
 
@@ -17,7 +20,10 @@ describe("Podcast detail performance", () => {
 
   it("does not refresh subscribed feeds automatically on screen entry", () => {
     const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../../app/podcast/[id].tsx"),
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../app/podcast/[id].tsx",
+      ),
       "utf8",
     );
 
@@ -31,7 +37,10 @@ describe("Podcast detail performance", () => {
 
   it("keeps the card refresh button as the only refresh control", () => {
     const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../../app/podcast/[id].tsx"),
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../app/podcast/[id].tsx",
+      ),
       "utf8",
     );
 
@@ -144,7 +153,10 @@ describe("Podcast detail performance", () => {
 
   it("keeps podcast player actions in one horizontally scrollable row", () => {
     const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../../app/podcast/player.tsx"),
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../app/podcast/player.tsx",
+      ),
       "utf8",
     );
 
@@ -154,12 +166,16 @@ describe("Podcast detail performance", () => {
     expect(source).toContain('overScrollMode="never"');
     expect(source).toContain('overflow: "hidden"');
     expect(source).not.toContain('overflow: "visible"');
-    expect(source).toContain('accessibilityLabel="Download podcast episode"');
-    expect(source).toContain('accessibilityLabel="Add podcast episode to playlist"');
-    expect(source).toContain('? "Download"');
-    expect(source).toContain('? "Saving"');
-    expect(source).toContain(': "Download"');
-    expect(source).toContain("liveCaptionsOpen ? STYLE_TINT_PRIMARY");
+    expect(source).toContain(
+      "accessibilityLabel={downloadPresentation.accessibilityLabel}",
+    );
+    expect(source).toContain(
+      'accessibilityLabel="Add podcast episode to playlist"',
+    );
+    expect(source).toContain("getPodcastDownloadActionPresentation");
+    expect(source).toContain("downloadPresentation.label");
+    expect(source).toContain("downloadPresentation.selected");
+    expect(source).toMatch(/liveCaptionsOpen\s*\?\s*STYLE_TINT_PRIMARY/);
     expect(source).toContain("active={liveCaptionsOpen}");
     expect(source).toContain("Favorite");
     expect(source).toContain("List");
@@ -167,15 +183,16 @@ describe("Podcast detail performance", () => {
     expect(source).not.toContain("PodcastPlayerMoreActionsModal");
     expect(source).not.toContain("MoreHorizontal");
     expect(source).not.toContain("setMoreActionsOpen");
-    expect(source).not.toContain("Downloading");
     expect(source).not.toContain('? "Saved"');
     expect(source).not.toContain('? "Offline"');
-    expect(source).not.toContain(': "Save"');
   });
 
   it("expands playback speed controls inline instead of opening the adjustment sheet", () => {
     const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../../app/podcast/player.tsx"),
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../app/podcast/player.tsx",
+      ),
       "utf8",
     );
 
@@ -191,12 +208,17 @@ describe("Podcast detail performance", () => {
     expect(inlineSpeedControlBlock).toContain("styles.inlineSpeedControl");
     expect(inlineSpeedControlBlock).toContain("STYLE_PLAYER_SPEED_OPTION");
     expect(source).toContain('activeAdjustment === "caption-offset" ? (');
-    expect(source).not.toContain('activeAdjustment ? (\n        <PodcastPlayerAdjustmentModal');
+    expect(source).not.toContain(
+      "activeAdjustment ? (\n        <PodcastPlayerAdjustmentModal",
+    );
   });
 
   it("keeps podcast player action loading indicators in fixed icon slots", () => {
     const source = readFileSync(
-      join(dirname(fileURLToPath(import.meta.url)), "../../app/podcast/player.tsx"),
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        "../../app/podcast/player.tsx",
+      ),
       "utf8",
     );
 

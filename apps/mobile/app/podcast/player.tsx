@@ -35,6 +35,7 @@ import {
   Heart,
   ListMusic,
   Download,
+  CircleCheck,
   ListPlus,
   Minus,
   Plus,
@@ -69,6 +70,7 @@ import {
   mobileRoutes,
 } from "../../src/navigation/routes";
 import {
+  getPodcastDownloadActionPresentation,
   getPodcastLiveCaptionButtonText,
   getPodcastPlayerStatusLabel,
   shouldPausePodcastPlayerOnToggle,
@@ -1055,14 +1057,16 @@ export default function PodcastPlayerScreen() {
   const liveCaptionButtonLabel = getPodcastLiveCaptionButtonText();
   const liveCaptionButtonUnavailable =
     !liveCaptionsOpen && !liveCaptionAvailability.canStartLiveCaptions;
-  const downloadLabel = download
-    ? "Download"
-    : activeDownload
-      ? "Saving"
-      : "Download";
+  const downloadPresentation = getPodcastDownloadActionPresentation({
+    isDownloaded: Boolean(download),
+    isDownloading: Boolean(activeDownload),
+  });
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
       {/* Header */}
       <View className="p-4 flex-row justify-between items-center">
         <TouchableOpacity onPress={handleCollapse} hitSlop={12}>
@@ -1296,7 +1300,12 @@ export default function PodcastPlayerScreen() {
 
             <TouchableOpacity
               accessibilityRole="button"
-              accessibilityLabel="Download podcast episode"
+              accessibilityLabel={downloadPresentation.accessibilityLabel}
+              accessibilityState={{
+                busy: Boolean(activeDownload),
+                selected: downloadPresentation.selected,
+              }}
+              disabled={Boolean(activeDownload)}
               onPress={() => {
                 handleDownload();
               }}
@@ -1308,14 +1317,20 @@ export default function PodcastPlayerScreen() {
               ]}
             >
               <View style={styles.actionIconSlot}>
-                <Download size={15} color={ICON_MUTED} />
+                {activeDownload ? (
+                  <ActivityIndicator size="small" color={ICON_MUTED} />
+                ) : downloadPresentation.selected ? (
+                  <CircleCheck size={15} color={ICON_PRIMARY} />
+                ) : (
+                  <Download size={15} color={ICON_MUTED} />
+                )}
               </View>
               <Text
                 className="font-mono text-[11px] font-bold"
                 style={styles.primaryActionText}
                 numberOfLines={1}
               >
-                {downloadLabel}
+                {downloadPresentation.label}
               </Text>
             </TouchableOpacity>
 

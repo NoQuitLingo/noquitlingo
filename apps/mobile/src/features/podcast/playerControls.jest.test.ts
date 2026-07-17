@@ -1,4 +1,5 @@
 import {
+  getPodcastDownloadActionPresentation,
   getPodcastSeekMillisFromTrackLocation,
   getPodcastPlayerStatusLabel,
   getPodcastPlayerPrimaryActions,
@@ -9,6 +10,39 @@ import {
 } from "./playerControls";
 
 describe("podcast player controls under Jest", () => {
+  it("presents completed downloads distinctly from downloads that can be started", () => {
+    expect(
+      getPodcastDownloadActionPresentation({
+        isDownloaded: false,
+        isDownloading: false,
+      }),
+    ).toEqual({
+      accessibilityLabel: "Download podcast episode",
+      label: "Download",
+      selected: false,
+    });
+    expect(
+      getPodcastDownloadActionPresentation({
+        isDownloaded: false,
+        isDownloading: true,
+      }),
+    ).toEqual({
+      accessibilityLabel: "Podcast episode download in progress",
+      label: "Saving",
+      selected: false,
+    });
+    expect(
+      getPodcastDownloadActionPresentation({
+        isDownloaded: true,
+        isDownloading: false,
+      }),
+    ).toEqual({
+      accessibilityLabel: "Remove downloaded podcast episode",
+      label: "Downloaded",
+      selected: true,
+    });
+  });
+
   it("keeps speed as one compact primary action", () => {
     const actions = getPodcastPlayerPrimaryActions({ playbackRate: 1.25 });
 

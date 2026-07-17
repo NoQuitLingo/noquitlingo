@@ -22,6 +22,42 @@ export type PodcastPlayerStatusLabel =
 
 export type PodcastPlayerAdjustmentMode = "speed" | "caption-offset" | null;
 
+export type PodcastDownloadActionPresentation = {
+  accessibilityLabel: string;
+  label: "Download" | "Saving" | "Downloaded";
+  selected: boolean;
+};
+
+export function getPodcastDownloadActionPresentation({
+  isDownloaded,
+  isDownloading,
+}: {
+  isDownloaded: boolean;
+  isDownloading: boolean;
+}): PodcastDownloadActionPresentation {
+  if (isDownloaded) {
+    return {
+      accessibilityLabel: "Remove downloaded podcast episode",
+      label: "Downloaded",
+      selected: true,
+    };
+  }
+
+  if (isDownloading) {
+    return {
+      accessibilityLabel: "Podcast episode download in progress",
+      label: "Saving",
+      selected: false,
+    };
+  }
+
+  return {
+    accessibilityLabel: "Download podcast episode",
+    label: "Download",
+    selected: false,
+  };
+}
+
 export function getPodcastLiveCaptionButtonText(): "Live CC" {
   return "Live CC";
 }

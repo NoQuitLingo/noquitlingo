@@ -407,7 +407,8 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
     state.currentEpisode?.id === item.id ? state.duration : undefined,
   );
   const livePositionSeconds =
-    typeof livePositionMillis === "number" && Number.isFinite(livePositionMillis)
+    typeof livePositionMillis === "number" &&
+    Number.isFinite(livePositionMillis)
       ? livePositionMillis / 1000
       : currentPositionSeconds;
   const liveDurationSeconds =
@@ -500,7 +501,10 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       },
       style: STYLE_TINT_PRIMARY,
     });
-  } else if (activeDownload?.status === "error" || activeDownload?.status === "paused") {
+  } else if (
+    activeDownload?.status === "error" ||
+    activeDownload?.status === "paused"
+  ) {
     actions.push({
       key: "retry-download",
       icon: <RotateCcw size={16} color={ICON_DANGER} />,
@@ -525,7 +529,10 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
       activeOpacity={0.9}
       onPress={() => onPlayEpisode(playableEpisode)}
     >
-      <View className={cardPresentation.className} style={cardPresentation.style}>
+      <View
+        className={cardPresentation.className}
+        style={cardPresentation.style}
+      >
         <View className="flex-row items-center gap-3">
           <EpisodeCoverPlayButton
             imageUrl={playableEpisode.image_url || feedImageUrl}
@@ -948,15 +955,19 @@ export const PodcastDetailView = ({
       currentEpisodeId,
       isCurrentEpisodePlaying: Boolean(isCurrentEpisodePlaying),
       isCurrentEpisodeBuffering: Boolean(isCurrentEpisodeBuffering),
+      offlineEpisodeIds,
+      activeDownloads,
       favoriteEpisodeIds,
       favoriteLoading,
     }),
     [
+      activeDownloads,
       currentEpisodeId,
       favoriteEpisodeIds,
       favoriteLoading,
       isCurrentEpisodeBuffering,
       isCurrentEpisodePlaying,
+      offlineEpisodeIds,
     ],
   );
 

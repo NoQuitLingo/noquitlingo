@@ -12,7 +12,7 @@ describe("PodcastTranscriptActionButton", () => {
   it.each([
     ["none", "Generate for Intensive Listening", "AI", false],
     ["pending", "Generating transcript", "Working", true],
-    ["failed", "Retry generation", "Retry", false],
+    ["failed", "Retry generation", null, false],
     ["completed", "Open Intensive Listening", "Ready", false],
   ])(
     "presents the %s transcript state",
@@ -24,11 +24,16 @@ describe("PodcastTranscriptActionButton", () => {
         />,
       );
 
-      const action = screen.getByRole("button", {
-        name: `Transcript: ${description}. ${stateLabel}`,
-      });
+      const accessibilityLabel = `Transcript: ${description}${
+        stateLabel ? `. ${stateLabel}` : ""
+      }`;
+      const action = screen.getByRole("button", { name: accessibilityLabel });
       expect(screen.getByText("Transcript")).toBeTruthy();
-      expect(screen.getByText(stateLabel)).toBeTruthy();
+      if (stateLabel) {
+        expect(screen.getByText(stateLabel)).toBeTruthy();
+      } else {
+        expect(screen.queryByText("Retry")).toBeNull();
+      }
       expect(action.props.accessibilityState).toEqual({
         disabled,
         busy: disabled,
@@ -47,7 +52,7 @@ describe("PodcastTranscriptActionButton", () => {
 
     fireEvent.press(
       screen.getByRole("button", {
-        name: "Transcript: Retry generation. Retry",
+        name: "Transcript: Retry generation",
       }),
     );
 
