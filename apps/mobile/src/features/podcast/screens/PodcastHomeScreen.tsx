@@ -1017,7 +1017,7 @@ export function PodcastHomeScreen() {
         {isFromNavPodcastSource ? (
           <TouchableOpacity
             className="mb-2 mt-1 self-start rounded-lg border border-border-default bg-surface-card px-2.5 py-1.5"
-            onPress={() => router.push(mobileRoutes.tabHome() as never)}
+            onPress={() => router.dismissTo(mobileRoutes.tabHome() as never)}
             style={surfaceStyles.input}
           >
             <View className="flex-row items-center">

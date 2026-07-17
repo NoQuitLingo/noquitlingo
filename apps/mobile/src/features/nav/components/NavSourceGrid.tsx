@@ -171,6 +171,7 @@ export const SourceGridCard = memo(function SourceGridCard({
             coverGlyph={source.coverGlyph}
             coverImage={resolveRenderCoverUri(source.coverImage)}
             imageAuthToken={imageAuthToken}
+            recyclingKey={source.id}
             toneIndex={source.toneIndex}
             typeLabel={
               source.sourceType === "epub"

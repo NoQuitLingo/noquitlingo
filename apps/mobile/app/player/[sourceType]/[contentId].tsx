@@ -110,6 +110,7 @@ import {
 } from "../../../src/features/player/mobileUnifiedPlayerLayout";
 import { buildNativeSentenceTokenSpans } from "../../../src/features/reading/native/renderSentenceTokens";
 import { getNativeSentenceTokenStyle } from "../../../src/features/reading/native/NativeSentence";
+import { mobileRoutes } from "../../../src/navigation/routes";
 import {
   getHighlightStateSnapshot,
   refreshActiveWordbookSnapshot,
@@ -1700,7 +1701,7 @@ export default function UnifiedPlayerRoute() {
           Unsupported source
         </Text>
         <TouchableOpacity
-          onPress={() => router.replace("/nav")}
+          onPress={() => router.dismissTo(mobileRoutes.tabHome() as never)}
           className="px-4 py-2 rounded-lg bg-surface-card border border-border-default"
           style={nativeWindFallbacks.borderDefault}
         >

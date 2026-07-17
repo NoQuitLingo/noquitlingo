@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native/pu
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const routerMocks = vi.hoisted(() => ({
+  dismissTo: vi.fn(),
   params: { tab: "downloads" } as Record<string, string | undefined>,
   push: vi.fn(),
   setParams: vi.fn(),
@@ -89,6 +90,7 @@ vi.mock("expo-router", async () => {
     },
     useLocalSearchParams: () => routerMocks.params,
     useRouter: () => ({
+      dismissTo: routerMocks.dismissTo,
       push: routerMocks.push,
       setParams: routerMocks.setParams,
     }),
@@ -220,7 +222,7 @@ vi.mock("../../utils/podcastFeedAccess", () => ({
 vi.mock("../../navigation/routes", () => ({
   mobileRoutes: {
     podcastFromNavSource: () => "/podcast?from=nav&collection=podcast",
-    tabHome: () => "/",
+    tabHome: () => "/(tabs)/nav",
   },
 }));
 
@@ -269,6 +271,7 @@ import { PodcastHomeScreen } from "./screens/PodcastHomeScreen";
 describe("PodcastHomeScreen FlatList layout", () => {
   beforeEach(() => {
     routerMocks.params = { tab: "downloads" };
+    routerMocks.dismissTo.mockClear();
     routerMocks.push.mockClear();
     routerMocks.setParams.mockClear();
     podcastDiscoveryMocks.categories = [];
@@ -285,6 +288,16 @@ describe("PodcastHomeScreen FlatList layout", () => {
         /Changing numColumns on the fly/,
       );
     });
+  });
+
+  it("returns nav podcast sources to the existing Home tab root", () => {
+    routerMocks.params = { from: "nav", collection: "podcast" };
+
+    render(<PodcastHomeScreen />);
+
+    fireEvent.press(screen.getByText("Back to Podcast Source"));
+    expect(routerMocks.dismissTo).toHaveBeenCalledWith("/(tabs)/nav");
+    expect(routerMocks.push).not.toHaveBeenCalled();
   });
 
   it("matches web discovery structure without duplicate footer actions", () => {

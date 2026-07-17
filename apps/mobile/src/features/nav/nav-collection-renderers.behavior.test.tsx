@@ -15,8 +15,10 @@ import NavScreen from "./screens/NavScreen";
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const navScreenMocks = vi.hoisted(() => ({
+  currentUser: { id: "user-1" },
   push: vi.fn(),
   replace: vi.fn(),
+  refetchQueries: vi.fn(),
   searchParams: {} as { collection?: string },
   refetch: vi.fn(),
   getComicOcrItemJob: vi.fn(),
@@ -101,6 +103,28 @@ vi.mock("react-native-safe-area-context", async () => {
   return createSafeAreaContextMock(React);
 });
 
+vi.mock("@legendapp/list", async () => {
+  const React = await import("react");
+  const LegendList = React.forwardRef<unknown, Record<string, any>>(
+    (props, ref) => {
+      const { data, keyExtractor, renderItem, ...rest } = props;
+      return React.createElement(
+        "LegendList",
+        { ...rest, ref },
+        Array.from(data ?? []).map((item, index) =>
+          React.createElement(
+            React.Fragment,
+            { key: keyExtractor?.(item, index) ?? index },
+            renderItem?.({ item, index }),
+          ),
+        ),
+      );
+    },
+  );
+  LegendList.displayName = "LegendList";
+  return { LegendList };
+});
+
 vi.mock("react-native-svg", async () => {
   const React = await import("react");
   const { createReactNativeMock } =
@@ -147,7 +171,13 @@ vi.mock("../visual-reading/comicApi", () => ({
 }));
 
 vi.mock("@lumoralingo/store", () => ({
-  useCurrentUser: () => ({ id: "user-1" }),
+  useCurrentUser: () => navScreenMocks.currentUser,
+}));
+
+vi.mock("@tanstack/react-query", () => ({
+  useQueryClient: () => ({
+    refetchQueries: navScreenMocks.refetchQueries,
+  }),
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
@@ -176,6 +206,9 @@ vi.mock("./navCoverCache", () => ({
 }));
 
 vi.mock("./queries", () => ({
+  mobileNavQueryKeys: {
+    base: (scopeKey: string) => ["mobile-nav", scopeKey],
+  },
   useMobileNavContinueQuery: () => ({
     data: [],
     error: null,
@@ -251,6 +284,7 @@ describe("mobile nav collection renderers", () => {
   beforeEach(() => {
     navScreenMocks.push.mockReset();
     navScreenMocks.replace.mockReset();
+    navScreenMocks.refetchQueries.mockReset();
     navScreenMocks.searchParams = {};
     navScreenMocks.refetch.mockReset();
     navScreenMocks.visualReadingDataEnabled = false;

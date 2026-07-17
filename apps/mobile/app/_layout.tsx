@@ -193,7 +193,7 @@ function RootContent() {
         screenOptions={{ headerShown: false, contentStyle: surfaceStyles.page }}
       >
         <Stack.Screen name="nav" />
-        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="(tabs)" dangerouslySingular />
         <Stack.Screen name="auth" />
         <Stack.Screen name="reading" />
         <Stack.Screen name="podcast" />

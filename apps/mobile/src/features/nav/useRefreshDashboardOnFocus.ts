@@ -1,4 +1,5 @@
 import { useCallback, useRef } from "react";
+import { InteractionManager } from "react-native";
 import { useFocusEffect } from "expo-router";
 
 type UseRefreshDashboardOnFocusOptions = {
@@ -28,7 +29,11 @@ export function useRefreshDashboardOnFocus({
         return;
       }
 
-      void refetch();
+      const refreshTask = InteractionManager.runAfterInteractions(() => {
+        void refetch();
+      });
+
+      return () => refreshTask.cancel();
     }, [enabled, onFocus, refetch]),
   );
 }

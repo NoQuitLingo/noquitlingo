@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   ActivityIndicator,
   InteractionManager,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   ScrollView,
   StyleSheet,
   Text,
@@ -14,7 +17,6 @@ import {
   useFocusEffect,
   useLocalSearchParams,
   useRouter,
-  useSegments,
 } from "expo-router";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Reanimated, {
@@ -25,6 +27,8 @@ import Reanimated, {
   withTiming,
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
+import { LegendList } from "@legendapp/list";
+import { useQueryClient } from "@tanstack/react-query";
 import { authService, readingApi, sourcesApi } from "@lumoralingo/api";
 import { useCurrentUser } from "@lumoralingo/store";
 import {
@@ -39,6 +43,7 @@ import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { mobileRoutes } from "../../../navigation/routes";
 import {
+  mobileNavQueryKeys,
   useMobileNavContinueQuery,
   useMobileNavCollectionSourcesQuery,
   useMobileNavSourceSummaryQuery,
@@ -126,6 +131,9 @@ const COLLECTION_PULL_RING_SIZE = 46;
 const COLLECTION_PULL_RING_RADIUS = 19;
 const COLLECTION_PULL_RING_CIRCUMFERENCE =
   2 * Math.PI * COLLECTION_PULL_RING_RADIUS;
+const HOME_COLLECTION_RAIL_DRAW_DISTANCE = 160;
+const HOME_COLLECTION_RAIL_GAP = 12;
+const HOME_COLLECTION_RAIL_TEXT_HEIGHT = 60;
 const HOME_COLLECTION_SOURCE_CARD_MAX_WIDTH = 132;
 const HOME_COLLECTION_SOURCE_CARD_SCALE = 0.85;
 const AnimatedCircle = Reanimated.createAnimatedComponent(Circle);
@@ -184,11 +192,22 @@ const COLLECTION_EMPTY_META: Record<
 };
 
 const getComicOcrSourceId = (source: SourceCard) => `comic:${source.itemId}:0`;
+const getSourceCardKey = (source: SourceCard) => source.id;
 
 const navScreenStyles = StyleSheet.create({
   collectionListContent: {
     paddingHorizontal: 20,
     paddingTop: 28,
+  },
+  homeCollectionRailContent: {
+    paddingLeft: 0,
+    paddingRight: 20,
+  },
+  homeCollectionRailList: {
+    marginTop: 16,
+  },
+  homeCollectionRailSeparator: {
+    width: HOME_COLLECTION_RAIL_GAP,
   },
   scrollContent: {
     paddingBottom: 120,
@@ -267,6 +286,10 @@ function PodcastHubHints({ testID }: { testID: string }) {
   );
 }
 
+function HomeCollectionRailSeparator() {
+  return <View style={navScreenStyles.homeCollectionRailSeparator} />;
+}
+
 const deferNavSideEffect = (callback: () => void) => {
   const run = () => setTimeout(callback, 0);
   if (typeof requestAnimationFrame === "function") {
@@ -313,14 +336,14 @@ const parseRouteCollectionId = (
 type HomeCollectionRailProps = {
   collectionId: CollectionId;
   imageAuthToken: string | null;
-  onEnterCollection: () => void;
+  onEnterCollection: (collectionId: CollectionId) => void;
   onOpenSource: (source: SourceCard) => void;
   resolveRenderCoverUri: (uri?: string | null) => string | null;
   sourceCardWidth: number;
   sources: SourceCard[];
 };
 
-function HomeCollectionRail({
+const HomeCollectionRail = memo(function HomeCollectionRail({
   collectionId,
   imageAuthToken,
   onEnterCollection,
@@ -335,12 +358,102 @@ function HomeCollectionRail({
   const edgePullStartTranslationX = useSharedValue(Number.NaN);
   const pullOffset = useSharedValue(0);
   const pullReady = useSharedValue(false);
+  const railItemWidth = Math.round(
+    Math.min(HOME_COLLECTION_SOURCE_CARD_MAX_WIDTH, sourceCardWidth) *
+      HOME_COLLECTION_SOURCE_CARD_SCALE,
+  );
+  const railItemStyle = useMemo(
+    () => ({ width: railItemWidth }),
+    [railItemWidth],
+  );
+  const railListStyle = useMemo(
+    () => [
+      navScreenStyles.homeCollectionRailList,
+      {
+        height:
+          Math.ceil(railItemWidth / (2 / 3)) +
+          HOME_COLLECTION_RAIL_TEXT_HEIGHT,
+      },
+    ],
+    [railItemWidth],
+  );
 
   const resetPull = useCallback(() => {
     edgePullStartTranslationX.value = Number.NaN;
     pullOffset.value = withTiming(0, { duration: 140 });
     pullReady.value = false;
   }, [edgePullStartTranslationX, pullOffset, pullReady]);
+
+  const handleRailScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      railX.value = event.nativeEvent.contentOffset.x;
+      railContentWidth.value = event.nativeEvent.contentSize.width;
+      railViewportWidth.value = event.nativeEvent.layoutMeasurement.width;
+    },
+    [railContentWidth, railViewportWidth, railX],
+  );
+  const handleRailLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      railViewportWidth.value = event.nativeEvent.layout.width;
+    },
+    [railViewportWidth],
+  );
+  const handleRailContentSizeChange = useCallback(
+    (width: number) => {
+      railContentWidth.value = width;
+    },
+    [railContentWidth],
+  );
+
+  const renderSource = useCallback(
+    ({ item: source }: { item: SourceCard }) => (
+      <View style={railItemStyle}>
+        <TouchableOpacity
+          accessibilityLabel={`Open ${source.title}`}
+          accessibilityRole="button"
+          activeOpacity={0.78}
+          onPress={() => onOpenSource(source)}
+        >
+          <CoverCard
+            title={source.title}
+            subtitle={source.subtitle}
+            coverGlyph={source.coverGlyph}
+            coverImage={resolveRenderCoverUri(source.coverImage)}
+            imageAuthToken={imageAuthToken}
+            toneIndex={source.toneIndex}
+            typeLabel={
+              source.sourceType === "epub"
+                ? "EPUB"
+                : source.sourceType.toUpperCase()
+            }
+            problemLabel={source.isProblem ? "FAILED" : undefined}
+            recyclingKey={source.id}
+            showBorder={false}
+          />
+          <View className="mt-2 min-h-[44px]">
+            <Text
+              className="text-text-primary text-xs font-bold"
+              numberOfLines={2}
+            >
+              {source.title}
+            </Text>
+            <Text
+              className="text-text-muted text-[11px] mt-0.5"
+              numberOfLines={1}
+            >
+              {source.subtitle}
+            </Text>
+          </View>
+        </TouchableOpacity>
+      </View>
+    ),
+    [
+      imageAuthToken,
+      onOpenSource,
+      railItemStyle,
+      resolveRenderCoverUri,
+    ],
+  );
 
   const railGesture = useMemo(
     () =>
@@ -398,7 +511,7 @@ function HomeCollectionRail({
           })
           .onEnd((_event, success) => {
             if (success && pullReady.value) {
-              runOnJS(onEnterCollection)();
+              runOnJS(onEnterCollection)(collectionId);
             }
             edgePullStartTranslationX.value = Number.NaN;
             pullOffset.value = withTiming(0, { duration: 140 });
@@ -412,6 +525,7 @@ function HomeCollectionRail({
       ),
     [
       edgePullStartTranslationX,
+      collectionId,
       onEnterCollection,
       pullOffset,
       pullReady,
@@ -452,81 +566,26 @@ function HomeCollectionRail({
       testID={`mobile-home-collection-rail-shell-${collectionId}`}
     >
       <GestureDetector gesture={railGesture}>
-        <ScrollView
+        <LegendList
+          data={sources}
           horizontal
+          keyExtractor={getSourceCardKey}
+          renderItem={renderSource}
+          recycleItems
+          drawDistance={HOME_COLLECTION_RAIL_DRAW_DISTANCE}
+          estimatedItemSize={railItemWidth + HOME_COLLECTION_RAIL_GAP}
+          initialContainerPoolRatio={1}
+          ItemSeparatorComponent={HomeCollectionRailSeparator}
           showsHorizontalScrollIndicator={false}
-          className="mt-4"
+          contentContainerStyle={navScreenStyles.homeCollectionRailContent}
+          style={railListStyle}
           testID={`mobile-home-collection-rail-${collectionId}`}
           scrollEventThrottle={16}
-          onScroll={(event) => {
-            railX.value = event.nativeEvent.contentOffset.x;
-            railContentWidth.value = event.nativeEvent.contentSize.width;
-            railViewportWidth.value = event.nativeEvent.layoutMeasurement.width;
-          }}
-          onLayout={(event) => {
-            railViewportWidth.value = event.nativeEvent.layout.width;
-          }}
-          onContentSizeChange={(width) => {
-            railContentWidth.value = width;
-          }}
+          onScroll={handleRailScroll}
+          onLayout={handleRailLayout}
+          onContentSizeChange={handleRailContentSizeChange}
           onTouchCancel={resetPull}
-          contentContainerStyle={{
-            paddingLeft: 0,
-            paddingRight: 20,
-            columnGap: 12,
-          }}
-        >
-          {sources.map((source) => (
-            <View
-              key={source.id}
-              style={{
-                width: Math.round(
-                  Math.min(
-                    HOME_COLLECTION_SOURCE_CARD_MAX_WIDTH,
-                    sourceCardWidth,
-                  ) * HOME_COLLECTION_SOURCE_CARD_SCALE,
-                ),
-              }}
-            >
-              <TouchableOpacity
-                accessibilityLabel={`Open ${source.title}`}
-                accessibilityRole="button"
-                activeOpacity={0.78}
-                onPress={() => onOpenSource(source)}
-              >
-                <CoverCard
-                  title={source.title}
-                  subtitle={source.subtitle}
-                  coverGlyph={source.coverGlyph}
-                  coverImage={resolveRenderCoverUri(source.coverImage)}
-                  imageAuthToken={imageAuthToken}
-                  toneIndex={source.toneIndex}
-                  typeLabel={
-                    source.sourceType === "epub"
-                      ? "EPUB"
-                      : source.sourceType.toUpperCase()
-                  }
-                  problemLabel={source.isProblem ? "FAILED" : undefined}
-                  showBorder={false}
-                />
-                <View className="mt-2 min-h-[44px]">
-                  <Text
-                    className="text-text-primary text-xs font-bold"
-                    numberOfLines={2}
-                  >
-                    {source.title}
-                  </Text>
-                  <Text
-                    className="text-text-muted text-[11px] mt-0.5"
-                    numberOfLines={1}
-                  >
-                    {source.subtitle}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            </View>
-          ))}
-        </ScrollView>
+        />
       </GestureDetector>
       <Reanimated.View
         accessibilityState={{ selected: false }}
@@ -568,17 +627,16 @@ function HomeCollectionRail({
       </Reanimated.View>
     </View>
   );
-}
+});
 
 export default function NavScreen() {
   const router = useRouter();
-  const segments = useSegments();
+  const queryClient = useQueryClient();
   const routeParams = useLocalSearchParams<{
     collection?: string | string[];
   }>();
   const currentUser = useCurrentUser();
   const { width: viewportWidth } = useWindowDimensions();
-  const segmentKey = segments.join("/");
 
   const contentWidth = Math.max(280, viewportWidth - 32);
   const continueCardWidth = Math.min(182, Math.max(150, contentWidth * 0.46));
@@ -588,12 +646,6 @@ export default function NavScreen() {
   );
   const modeCardWidth =
     viewportWidth >= 420 ? Math.max(120, (contentWidth - 8) / 2) : contentWidth;
-
-  useEffect(() => {
-    if (segments[0] === "nav") {
-      router.replace(mobileRoutes.tabHome() as never);
-    }
-  }, [router, segments]);
 
   const [view, setView] = useState<DashboardView>("home");
   const [activeCollectionId, setActiveCollectionId] =
@@ -621,6 +673,7 @@ export default function NavScreen() {
   const failedProtectedCoverUrlsRef = useRef<Set<string>>(new Set());
   const protectedCoverQueuedRef = useRef<Set<string>>(new Set());
   const ocrJobRequestsInFlightRef = useRef(new Set<string>());
+  const shouldAnimateHomeEntranceRef = useRef(true);
   const routeCollectionId = parseRouteCollectionId(routeParams.collection);
 
   useEffect(() => {
@@ -649,7 +702,7 @@ export default function NavScreen() {
     return () => {
       cancelled = true;
     };
-  }, [currentUser?.id, segmentKey]);
+  }, [currentUser]);
 
   useEffect(() => {
     setView(routeCollectionId ? "collection" : "home");
@@ -737,20 +790,18 @@ export default function NavScreen() {
     Boolean(activeCollectionQueryId),
   );
   const { refetch: refetchContinue } = continueQuery;
-  const { refetch: refetchSourceSummary } = sourceSummaryQuery;
-  const { refetch: refetchCollectionSources } = sourcesQuery;
   const refetchDashboardData = useCallback(() => {
-    void refetchContinue();
-    void refetchSourceSummary();
-    if (activeCollectionQueryId) {
-      void refetchCollectionSources();
-    }
-  }, [
-    activeCollectionQueryId,
-    refetchCollectionSources,
-    refetchContinue,
-    refetchSourceSummary,
-  ]);
+    if (!accountCacheScopeKey) return;
+
+    void queryClient.refetchQueries(
+      {
+        queryKey: mobileNavQueryKeys.base(accountCacheScopeKey),
+        type: "active",
+        stale: true,
+      },
+      { cancelRefetch: false },
+    );
+  }, [accountCacheScopeKey, queryClient]);
 
   useFocusEffect(
     useCallback(() => {
@@ -768,7 +819,6 @@ export default function NavScreen() {
   useRefreshDashboardOnFocus({
     enabled: Boolean(accountCacheScopeKey),
     refetch: refetchDashboardData,
-    onFocus: refreshSourcePreviews,
   });
 
   const ensureEpubDetail = useCallback(
@@ -1184,23 +1234,26 @@ export default function NavScreen() {
     setActiveSourceId(null);
   }, [refreshSourcePreviews]);
 
-  const openCollection = (collectionId: CollectionId) => {
-    if (collectionId === "podcast") {
-      openPath(PODCAST_SOURCE_ENTRY_PATH, "collection_card");
-      return;
-    }
+  const openCollection = useCallback(
+    (collectionId: CollectionId) => {
+      if (collectionId === "podcast") {
+        openPath(PODCAST_SOURCE_ENTRY_PATH, "collection_card");
+        return;
+      }
 
-    setActiveCollectionId(collectionId);
-    setActiveSourceId(null);
-    setView("collection");
-    trackEvent({
-      event_name: "nav_open_collection",
-      module: "nav",
-      action: "open_collection",
-      source_type: "mobile_nav",
-      content_id: collectionId,
-    });
-  };
+      setActiveCollectionId(collectionId);
+      setActiveSourceId(null);
+      setView("collection");
+      trackEvent({
+        event_name: "nav_open_collection",
+        module: "nav",
+        action: "open_collection",
+        source_type: "mobile_nav",
+        content_id: collectionId,
+      });
+    },
+    [openPath],
+  );
 
   const openSource = useCallback(
     (source: SourceCard) => {
@@ -1459,6 +1512,14 @@ export default function NavScreen() {
     isSourceDataLoading: collectionSourcesLoading,
     view,
   });
+  const animateHomeEntrance = shouldAnimateHomeEntranceRef.current;
+
+  useEffect(() => {
+    if (view === "home" && !loading && !error) {
+      shouldAnimateHomeEntranceRef.current = false;
+    }
+  }, [error, loading, view]);
+
   const activeCollectionSources = activeCollectionId
     ? collectionSources[activeCollectionId]
     : [];
@@ -1557,7 +1618,7 @@ export default function NavScreen() {
 
           {!loading && !error && view === "home" ? (
             <>
-              <NavHomeEntrance index={0}>
+              <NavHomeEntrance animate={animateHomeEntrance} index={0}>
                 <View className="mb-5 mt-3">
                   <Text className="text-text-primary text-2xl font-bold tracking-tight">
                     Pick up where you left off.
@@ -1616,6 +1677,7 @@ export default function NavScreen() {
                               modeBadge={item.modeBadge}
                               chapterBadge={item.chapterBadge}
                               progress={item.progress}
+                              recyclingKey={item.id}
                             />
                             <View className="mt-2 min-h-[40px]">
                               <Text
@@ -1639,7 +1701,7 @@ export default function NavScreen() {
                 )}
               </NavHomeEntrance>
 
-              <NavHomeEntrance index={1}>
+              <NavHomeEntrance animate={animateHomeEntrance} index={1}>
                 {homeSourcesLoading ? (
                   <NavHomeCollectionLoadingSkeleton />
                 ) : homeSourcesError ? (
@@ -1725,9 +1787,7 @@ export default function NavScreen() {
                             <HomeCollectionRail
                               collectionId={collection.id}
                               imageAuthToken={imageAuthToken}
-                              onEnterCollection={() =>
-                                openCollection(collection.id)
-                              }
+                              onEnterCollection={openCollection}
                               onOpenSource={openSource}
                               resolveRenderCoverUri={resolveRenderCoverUri}
                               sourceCardWidth={sourceCardWidth}
@@ -1881,6 +1941,7 @@ export default function NavScreen() {
                             problemLabel={
                               source.isProblem ? "FAILED" : undefined
                             }
+                            recyclingKey={source.id}
                             showBorder={false}
                           />
                           <View className="mt-2 min-h-[48px]">
@@ -2004,6 +2065,7 @@ export default function NavScreen() {
                         : activeSource.sourceType.toUpperCase()
                     }
                     problemLabel={activeSource.isProblem ? "FAILED" : undefined}
+                    recyclingKey={activeSource.id}
                     showBorder={false}
                   />
                 </View>
