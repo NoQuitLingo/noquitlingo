@@ -267,6 +267,66 @@ describe("useSentenceStudy content progress", () => {
     });
   });
 
+  it("does not expose the previous sentence collocations while the next request is pending", async () => {
+    const previousCollocations = [
+      {
+        text: "first sentence has words",
+        start_word_idx: 0,
+        end_word_idx: 3,
+        key_word: "sentence",
+      },
+    ];
+    readingApi.getArticleDetail.mockResolvedValue({
+      ...article,
+      full_text: "First sentence has words. Next.",
+      sentence_count: 2,
+      blocks: [
+        {
+          type: "paragraph",
+          sentences: ["First sentence has words.", "Next."],
+        },
+      ],
+    });
+    contentProgressApi.getProgress.mockResolvedValue({
+      source_type: "epub",
+      source_id: "epub:book:1",
+      anchor: { kind: "sentence", index: 0 },
+      updated_at: "2026-01-01T00:00:00Z",
+    });
+    sentenceStudyApi.detectCollocations.mockImplementation(
+      (sentence: string) => {
+        if (sentence === "First sentence has words.") {
+          return Promise.resolve({ collocations: previousCollocations });
+        }
+        return new Promise(() => {});
+      },
+    );
+
+    let study!: ReturnType<typeof useSentenceStudy>;
+
+    function Harness() {
+      study = useSentenceStudy("epub:book:1");
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+
+    expect(study.currentSentence?.text).toBe("First sentence has words.");
+    expect(study.collocations).toEqual(previousCollocations);
+
+    act(() => study.startStudying());
+    await act(async () => {
+      await study.handleClear();
+      await flushPromises();
+    });
+
+    expect(study.currentSentence?.text).toBe("Next.");
+    expect(study.collocations).toEqual([]);
+  });
+
   it("flushes current progress and clamps study activity on unmount before advancing", async () => {
     contentProgressApi.getProgress.mockResolvedValue({
       source_type: "epub",

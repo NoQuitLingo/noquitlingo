@@ -72,7 +72,10 @@ export function useSentenceStudy(sourceId: string) {
   const [wordClicks, setWordClicks] = useState<string[]>([]);
   const [phraseClicks, setPhraseClicks] = useState<string[]>([]);
   const [studyHighlights, setStudyHighlights] = useState<any>(null);
-  const [collocations, setCollocations] = useState<any[]>([]);
+  const [collocationResult, setCollocationResult] = useState<{
+    sentenceText: string;
+    collocations: any[];
+  }>({ sentenceText: "", collocations: [] });
   const currentIndexRef = useRef(currentIndex);
   const flatSentenceCountRef = useRef(0);
   const startTimeRef = useRef(startTime);
@@ -94,6 +97,13 @@ export function useSentenceStudy(sourceId: string) {
   }, [article]);
 
   const currentSentence = flatSentences[currentIndex];
+  const collocations = useMemo(
+    () =>
+      collocationResult.sentenceText === currentSentence?.text
+        ? collocationResult.collocations
+        : [],
+    [collocationResult, currentSentence?.text],
+  );
 
   useEffect(() => {
     currentIndexRef.current = currentIndex;
@@ -510,19 +520,23 @@ export function useSentenceStudy(sourceId: string) {
   // Fetch collocations when current sentence changes
   useEffect(() => {
     if (!currentSentence?.text) {
-      setCollocations([]);
+      setCollocationResult({ sentenceText: "", collocations: [] });
       return;
     }
 
+    const sentenceText = currentSentence.text;
     let cancelled = false;
     const fetchCollocations = async () => {
       try {
         // @ts-ignore - assume detectCollocations exists on API
         const data = await sentenceStudyApi.detectCollocations(
-          currentSentence.text,
+          sentenceText,
         );
         if (!cancelled) {
-          setCollocations(data.collocations || []);
+          setCollocationResult({
+            sentenceText,
+            collocations: data.collocations || [],
+          });
         }
       } catch (e) {
         console.error("Failed to fetch collocations:", e);

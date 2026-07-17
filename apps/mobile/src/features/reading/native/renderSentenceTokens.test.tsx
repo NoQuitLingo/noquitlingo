@@ -451,4 +451,36 @@ describe("buildNativeSentenceTokenSpans", () => {
       }),
     );
   });
+
+  it("ignores collocations whose word range extends past the sentence", () => {
+    const spans = getLookupSpans(
+      buildNativeSentenceTokenSpans({
+        text: "Focus.",
+        showHighlights: true,
+        collocations: [
+          {
+            text: "focus missing",
+            start_word_idx: 0,
+            end_word_idx: 1,
+            key_word: "focus",
+          },
+        ],
+      }),
+    );
+
+    expect(spans).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          text: "Focus",
+          lookupText: "focus",
+          variant: "word",
+        }),
+      ]),
+    );
+    expect(spans).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ lookupText: "focus missing" }),
+      ]),
+    );
+  });
 });

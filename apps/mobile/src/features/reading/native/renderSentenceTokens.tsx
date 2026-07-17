@@ -257,6 +257,14 @@ export const buildNativeSentenceTokenSpans = ({
       isWordbookPhrase: false,
     })),
   ]
+    .filter(
+      (collocation) =>
+        Number.isInteger(collocation.start_word_idx) &&
+        Number.isInteger(collocation.end_word_idx) &&
+        collocation.start_word_idx >= 0 &&
+        collocation.end_word_idx >= collocation.start_word_idx &&
+        collocation.end_word_idx < wordCount,
+    )
     .sort((a, b) => {
       if (a.isStudiedPhrase !== b.isStudiedPhrase) {
         return a.isStudiedPhrase ? -1 : 1;
