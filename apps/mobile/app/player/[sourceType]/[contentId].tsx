@@ -11,9 +11,7 @@ import {
 } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -57,6 +55,9 @@ import {
 import { nativeWindFallbacks } from "../../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../../../src/styles/tokens";
+import { showNativeAlert } from "../../../src/components/ui/nativeDialog";
+import { showNativeNotice } from "../../../src/components/ui/nativeNotice";
+import { NativeBottomSheet } from "../../../src/components/ui/NativeBottomSheet";
 import { audioService } from "../../../src/services/AudioService";
 import { useWordExplainer } from "../../../src/hooks/useWordExplainer";
 import { DictionaryModal } from "../../../src/components/DictionaryModal";
@@ -628,22 +629,24 @@ export default function UnifiedPlayerRoute() {
     : null;
   const toggleSegmentLoop = useCallback(() => {
     resetReplay();
-    setLoopMode((previousMode) => {
-      if (previousMode === "segment") {
-        setLoopSegmentId(null);
-        return "off";
-      }
+    if (loopMode === "segment") {
+      setLoopSegmentId(null);
+      setLoopMode("off");
+      return;
+    }
 
-      const target = actionSegment ?? activeSegment;
-      if (!target) {
-        Alert.alert("No segment", "Select a transcript line first.");
-        return previousMode;
-      }
+    const target = actionSegment ?? activeSegment;
+    if (!target) {
+      showNativeNotice({
+        message: "Select a transcript line first.",
+        tone: "warning",
+      });
+      return;
+    }
 
-      setLoopSegmentId(target.id);
-      return "segment";
-    });
-  }, [actionSegment, activeSegment, resetReplay]);
+    setLoopSegmentId(target.id);
+    setLoopMode("segment");
+  }, [actionSegment, activeSegment, loopMode, resetReplay]);
   const setABStart = useCallback(() => {
     resetReplay();
     setLoopStart(currentAudioSeconds);
@@ -1081,15 +1084,19 @@ export default function UnifiedPlayerRoute() {
       return reviewApi.create(buildReviewPayload(item));
     },
     onSuccess: () => {
-      Alert.alert("Added", "Added selection to review queue.");
+      showNativeNotice({
+        message: "Added selection to review queue.",
+        tone: "success",
+      });
     },
     onError: (mutationError) => {
-      Alert.alert(
-        "Failed",
-        mutationError instanceof Error
-          ? mutationError.message
-          : "Failed to add to review queue.",
-      );
+      void showNativeAlert({
+        title: "Review update failed",
+        message:
+          mutationError instanceof Error
+            ? mutationError.message
+            : "Failed to add to review queue.",
+      });
     },
   });
 
@@ -1125,17 +1132,29 @@ export default function UnifiedPlayerRoute() {
         content_id: contentId,
         count,
       });
-      Alert.alert("Added", `Added ${count} collected item(s) to review.`);
+      showNativeNotice({
+        message: `Added ${count} collected item(s) to review.`,
+        tone: "success",
+      });
     },
     onError: (mutationError) => {
-      Alert.alert(
-        "Failed",
-        mutationError instanceof Error
-          ? mutationError.message === "No collected items"
-            ? "Collect a sentence or bookmark first."
-            : mutationError.message
-          : "Failed to add collected items to review.",
-      );
+      if (
+        mutationError instanceof Error &&
+        mutationError.message === "No collected items"
+      ) {
+        showNativeNotice({
+          message: "Collect a sentence or bookmark first.",
+          tone: "warning",
+        });
+        return;
+      }
+      void showNativeAlert({
+        title: "Review update failed",
+        message:
+          mutationError instanceof Error
+            ? mutationError.message
+            : "Failed to add collected items to review.",
+      });
     },
   });
 
@@ -1174,7 +1193,10 @@ export default function UnifiedPlayerRoute() {
   const markUnclear = () => {
     const targetSegment = focusActionSegment;
     if (!targetSegment) {
-      Alert.alert("No selection", "Select a sentence first.");
+      showNativeNotice({
+        message: "Select a sentence first.",
+        tone: "warning",
+      });
       return;
     }
 
@@ -1247,10 +1269,11 @@ export default function UnifiedPlayerRoute() {
         if (normalizedSourceType === "audiobook") {
           openAudiobookPlayer(replayStart);
         } else {
-          Alert.alert(
-            "Audio unavailable",
-            "Reload Intensive Listening and try again.",
-          );
+          showNativeNotice({
+            title: "Audio unavailable",
+            message: "Reload Intensive Listening and try again.",
+            tone: "warning",
+          });
         }
         return;
       }
@@ -1367,7 +1390,10 @@ export default function UnifiedPlayerRoute() {
   const addSelectionToBasket = () => {
     const targetSegment = actionSegment;
     if (!targetSegment) {
-      Alert.alert("No selection", "Select a sentence first.");
+      showNativeNotice({
+        message: "Select a sentence first.",
+        tone: "warning",
+      });
       return;
     }
     setStudyBasket((prev) => {
@@ -1398,7 +1424,10 @@ export default function UnifiedPlayerRoute() {
   const toggleSelectedBookmark = () => {
     const targetSegment = actionSegment;
     if (!targetSegment) {
-      Alert.alert("No selection", "Select a sentence first.");
+      showNativeNotice({
+        message: "Select a sentence first.",
+        tone: "warning",
+      });
       return;
     }
 
@@ -1507,7 +1536,10 @@ export default function UnifiedPlayerRoute() {
         void refreshActiveWordbookSnapshot().catch(() => undefined);
         closeInspector();
       } catch {
-        Alert.alert("Error", "Failed to mark word as known");
+        void showNativeAlert({
+          title: "Word update failed",
+          message: "Failed to mark word as known.",
+        });
       }
     },
     [closeInspector],
@@ -1525,7 +1557,10 @@ export default function UnifiedPlayerRoute() {
         void refreshActiveWordbookSnapshot().catch(() => undefined);
         closeInspector();
       } catch {
-        Alert.alert("Error", "Failed to add word to review");
+        void showNativeAlert({
+          title: "Review update failed",
+          message: "Failed to add word to review.",
+        });
       }
     },
     [closeInspector],
@@ -2411,103 +2446,87 @@ export default function UnifiedPlayerRoute() {
         </TouchableOpacity>
       ) : null}
 
-      <Modal
+      <NativeBottomSheet
         visible={showStudyBasketDrawer}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowStudyBasketDrawer(false)}
+        onDismiss={() => setShowStudyBasketDrawer(false)}
+        snapPoints={["65%", "100%"]}
+        backdropTestID="study-basket-backdrop"
+        testID="study-basket-sheet"
       >
         <View
-          className="flex-1 justify-end"
-          style={{
-            backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.28),
-          }}
+          className="flex-1 bg-surface-canvas overflow-hidden"
+          style={{ backgroundColor: colorTokens.surface.canvas }}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Close study basket"
-            onPress={() => setShowStudyBasketDrawer(false)}
-            style={StyleSheet.absoluteFill}
-          />
           <View
-            className="bg-surface-canvas rounded-t-3xl border-x border-t border-border-default overflow-hidden"
-            style={[
-              nativeWindFallbacks.borderDefault,
-              nativeWindFallbacks.borderTopDefault,
-              { maxHeight: "80%", width: "100%", zIndex: 1 },
-            ]}
+            className="flex-row items-center justify-between px-3 py-3 border-b border-border-default"
+            style={nativeWindFallbacks.borderBottomDefault}
           >
-            <View
-              className="flex-row items-center justify-between px-3 py-3 border-b border-border-default"
-              style={nativeWindFallbacks.borderBottomDefault}
-            >
-              <View className="flex-1 pr-3">
-                <Text className="text-text-primary font-bold">
-                  Study Basket
-                </Text>
-                <Text className="text-text-muted text-xs" numberOfLines={1}>
-                  Lookups, saved lines, and unclear marks
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => setShowStudyBasketDrawer(false)}
-                className="h-9 w-9 rounded-full bg-surface-card border border-border-default items-center justify-center"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <ArrowLeft size={16} color={colorTokens.text.secondary} />
-              </TouchableOpacity>
+            <View className="flex-1 pr-3">
+              <Text className="text-text-primary font-bold">Study Basket</Text>
+              <Text className="text-text-muted text-xs" numberOfLines={1}>
+                Lookups, saved lines, and unclear marks
+              </Text>
             </View>
-
-            <ScrollView
-              contentContainerStyle={{
-                paddingHorizontal: 12,
-                paddingTop: 12,
-                paddingBottom: 20,
-              }}
+            <TouchableOpacity
+              accessibilityLabel="Close study basket"
+              accessibilityRole="button"
+              onPress={() => setShowStudyBasketDrawer(false)}
+              className="h-9 w-9 rounded-full bg-surface-card border border-border-default items-center justify-center"
+              style={nativeWindFallbacks.borderDefault}
             >
-              <StudyBasketDrawerContent
-                lookupItems={lookupItems}
-                bookmarkedSentences={bookmarkedSentences}
-                unclearMarks={unclearMarks}
-                onFocusLookup={(item) => {
-                  const target = adjustedSegments.find(
-                    (segment) => segment.segmentIndex === item.sentenceIndex,
-                  );
-                  if (!target) return;
-                  setSelectedSegmentId(target.id);
-                  void seekAudio(target.startTime);
-                }}
-                onRemoveLookup={(key) =>
-                  setLookupItems((prev) =>
-                    prev.filter((item) => item.key !== key),
-                  )
-                }
-                onFocusBookmark={(item) => {
-                  setSelectedSegmentId(item.id);
-                  void seekAudio(item.startTime);
-                }}
-                onRemoveBookmark={(id) =>
-                  setBookmarkedSentences((prev) =>
-                    prev.filter((entry) => entry.id !== id),
-                  )
-                }
-                onPlayUnclearMark={(mark) => {
-                  const target = findSegmentForMark(mark);
-                  if (!target) {
-                    Alert.alert(
-                      "No segment",
-                      "Select a transcript segment to replay.",
-                    );
-                    return;
-                  }
-                  void startSegmentReplay(target, target.id);
-                }}
-                onRemoveUnclearMark={removeUnclearMark}
-              />
-            </ScrollView>
+              <ArrowLeft size={16} color={colorTokens.text.secondary} />
+            </TouchableOpacity>
           </View>
+
+          <ScrollView
+            contentContainerStyle={{
+              paddingHorizontal: 12,
+              paddingTop: 12,
+              paddingBottom: 20,
+            }}
+          >
+            <StudyBasketDrawerContent
+              lookupItems={lookupItems}
+              bookmarkedSentences={bookmarkedSentences}
+              unclearMarks={unclearMarks}
+              onFocusLookup={(item) => {
+                const target = adjustedSegments.find(
+                  (segment) => segment.segmentIndex === item.sentenceIndex,
+                );
+                if (!target) return;
+                setSelectedSegmentId(target.id);
+                void seekAudio(target.startTime);
+              }}
+              onRemoveLookup={(key) =>
+                setLookupItems((prev) =>
+                  prev.filter((item) => item.key !== key),
+                )
+              }
+              onFocusBookmark={(item) => {
+                setSelectedSegmentId(item.id);
+                void seekAudio(item.startTime);
+              }}
+              onRemoveBookmark={(id) =>
+                setBookmarkedSentences((prev) =>
+                  prev.filter((entry) => entry.id !== id),
+                )
+              }
+              onPlayUnclearMark={(mark) => {
+                const target = findSegmentForMark(mark);
+                if (!target) {
+                  showNativeNotice({
+                    message: "Select a transcript segment to replay.",
+                    tone: "warning",
+                  });
+                  return;
+                }
+                void startSegmentReplay(target, target.id);
+              }}
+              onRemoveUnclearMark={removeUnclearMark}
+            />
+          </ScrollView>
         </View>
-      </Modal>
+      </NativeBottomSheet>
 
       <DictionaryModal
         visible={!!selectedWord}

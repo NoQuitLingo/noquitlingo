@@ -3,7 +3,6 @@ import {
   Text,
   ActivityIndicator,
   TouchableOpacity,
-  Alert,
   InteractionManager,
 } from "react-native";
 import {
@@ -42,6 +41,7 @@ import {
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { SentenceInspectorModal } from "../../src/components/SentenceInspectorModal";
 import ImageLightbox from "../../src/components/ImageLightbox";
+import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { primeAuthenticatedSseHeaderFromToken } from "../../src/lib/sseAuthCache";
@@ -492,7 +492,10 @@ function ReadingScreen() {
       .catch((error) => {
         console.error("Failed to start mobile reading review session", error);
         if (!cancelled) {
-          Alert.alert("Review unavailable", "Could not start reading review.");
+          void showNativeAlert({
+            title: "Review unavailable",
+            message: "Could not start reading review.",
+          });
         }
       })
       .finally(() => {
@@ -542,7 +545,10 @@ function ReadingScreen() {
       router.replace(nextRoute as never);
     } catch (error) {
       console.error("Failed to complete mobile reading review", error);
-      Alert.alert("Failed", "Could not complete reading review.");
+      void showNativeAlert({
+        title: "Review failed",
+        message: "Could not complete reading review.",
+      });
     } finally {
       setIsReviewSubmitting(false);
     }
@@ -580,7 +586,10 @@ function ReadingScreen() {
       returnToReadingReview();
     } catch (error) {
       console.error("Failed to abandon mobile reading review", error);
-      Alert.alert("Failed", "Could not abandon reading review.");
+      void showNativeAlert({
+        title: "Review failed",
+        message: "Could not abandon reading review.",
+      });
     } finally {
       setIsReviewSubmitting(false);
     }
@@ -1988,7 +1997,10 @@ function ReadingScreen() {
         if (sourceId) {
           void loadLookupItems(sourceId);
         }
-        Alert.alert("Error", "Failed to mark word as known");
+        void showNativeAlert({
+          title: "Word update failed",
+          message: "Failed to mark word as known.",
+        });
       } finally {
         pendingMasteredRef.current.delete(lowerWord);
       }
@@ -2005,7 +2017,10 @@ function ReadingScreen() {
         await proficiencyApi.updateWordStatus(lowerWord, "learning");
       } catch (e) {
         console.error("Failed to add word to review", e);
-        Alert.alert("Error", "Failed to add word to review");
+        void showNativeAlert({
+          title: "Review update failed",
+          message: "Failed to add word to review.",
+        });
       }
     },
     [closeWordInspector],
@@ -2102,7 +2117,10 @@ function ReadingScreen() {
         setSuppressedLookupTexts((prev) =>
           prev.filter((entry) => entry !== normalizedText),
         );
-        Alert.alert("Error", "Failed to delete lookup record.");
+        void showNativeAlert({
+          title: "Lookup update failed",
+          message: "Failed to delete lookup record.",
+        });
       }
     },
     [lookupItems, refetch, renderLookupItems],
@@ -2379,6 +2397,7 @@ function ReadingScreen() {
       {isContentReviewMode ? (
         <TouchableOpacity
           accessibilityLabel="Open article review drawer"
+          activeOpacity={1}
           className="absolute bottom-6 left-4 right-4 flex-row items-center justify-between rounded-2xl border border-border-default bg-surface-raised px-4 py-3 shadow-lg"
           style={nativeWindFallbacks.borderDefault}
           onPress={() => setReviewSheetVisible(true)}

@@ -172,7 +172,8 @@ const COLLECTION_EMPTY_META: Record<
     heroLabel: "Choose Audiobook",
   },
   "visual-reading": {
-    setupDescription: "Add PDFs, comics, or image-page EPUBs for visual reading.",
+    setupDescription:
+      "Add PDFs, comics, or image-page EPUBs for visual reading.",
     setupActionLabel: "Open Visual Reading",
     setupPath: mobileRoutes.visualReadingLibrary(),
     browseActionLabel: "Open Visual Reading",
@@ -1261,7 +1262,7 @@ export default function NavScreen() {
   );
 
   const renderVisualReadingCoverActions = useCallback(
-    (source: SourceCard, close: () => void) => {
+    (source: SourceCard) => {
       if (
         source.collectionId !== "visual-reading" ||
         source.sourceType !== "comic" ||
@@ -1283,7 +1284,6 @@ export default function NavScreen() {
           disabled={isBusy}
           onPress={(event) => {
             event?.stopPropagation?.();
-            close();
             void startVisualReadingOcrJob(source);
           }}
           style={navScreenStyles.sourceCoverActionButton}
@@ -1757,7 +1757,9 @@ export default function NavScreen() {
                               </Text>
                               <Text className="text-text-muted text-xs mt-2 leading-5">
                                 {hasAvailableSources
-                                  ? emptyMeta.browseDescription(collection.count)
+                                  ? emptyMeta.browseDescription(
+                                      collection.count,
+                                    )
                                   : emptyMeta.setupDescription}
                               </Text>
                               <Text className="text-action-primary-bg text-[11px] font-bold uppercase mt-3">

@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef } from "react";
-import { Alert } from "react-native";
 import { useRouter } from "expo-router";
 import { podcastApi, type PodcastEpisode } from "@lumoralingo/api";
 import { useDownloadStore } from "@lumoralingo/store";
@@ -7,6 +6,8 @@ import { useDownloadStore } from "@lumoralingo/store";
 import { resolveTranscriptStatus } from "../../components/podcast/transcriptStatus";
 import { mobileRoutes } from "../../navigation/routes";
 import { downloadService } from "../../services/DownloadService";
+import { showNativeAlert } from "../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
@@ -137,16 +138,21 @@ export function usePodcastIntensiveListeningAction({
       }
 
       if (action.kind === "wait") {
-        Alert.alert(
-          "Transcription in progress",
-          "Please wait for the transcript to complete.",
-        );
+        showNativeNotice({
+          title: "Transcription in progress",
+          message: "Please wait for the transcript to complete.",
+          tone: "info",
+        });
         void pollTranscriptStatus(actionEpisodeId);
         return;
       }
 
       if (!podcastScopeKey) {
-        Alert.alert("Preparing account", "Podcast downloads are still loading.");
+        showNativeNotice({
+          title: "Preparing account",
+          message: "Podcast downloads are still loading.",
+          tone: "info",
+        });
         return;
       }
 
@@ -167,20 +173,24 @@ export function usePodcastIntensiveListeningAction({
       });
 
       if (startRequirement === "wait-for-download") {
-        Alert.alert(
-          "Download in progress",
-          "Transcription will be available after the audio download finishes.",
-        );
+        showNativeNotice({
+          title: "Download in progress",
+          message:
+            "Transcription will be available after the audio download finishes.",
+          tone: "info",
+        });
         return;
       }
 
       try {
         onStartingChange?.(true);
         if (startRequirement === "download-first") {
-          Alert.alert(
-            "Downloading audio",
-            "We need the downloaded audio file so the transcript matches playback timing.",
-          );
+          showNativeNotice({
+            title: "Downloading audio",
+            message:
+              "The downloaded file keeps transcript timing aligned with playback.",
+            tone: "info",
+          });
           await downloadService.downloadEpisode(episode);
           if (!isStillActive(actionEpisodeId)) {
             return;
@@ -226,17 +236,25 @@ export function usePodcastIntensiveListeningAction({
           void pollTranscriptStatus(actionEpisodeId);
         }
 
-        Alert.alert(
-          action.kind === "retry" ? "Retry Queued" : "Transcription Queued",
-          "We will open Intensive Listening when the transcript is ready.",
-        );
+        showNativeNotice({
+          title:
+            action.kind === "retry"
+              ? "Retry queued"
+              : "Transcription queued",
+          message:
+            "We will open Intensive Listening when the transcript is ready.",
+          tone: "success",
+        });
       } catch (error) {
         if (!isStillActive(actionEpisodeId)) {
           return;
         }
         console.error(error);
         upsertEpisodeTranscriptStatus?.(actionEpisodeId, "failed");
-        Alert.alert("Failed", "Could not start transcription.");
+        void showNativeAlert({
+          title: "Transcription failed",
+          message: "Could not start transcription.",
+        });
       } finally {
         if (isStillActive(actionEpisodeId)) {
           onStartingChange?.(false);

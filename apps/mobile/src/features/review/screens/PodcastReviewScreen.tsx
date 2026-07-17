@@ -7,7 +7,6 @@ import {
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Text,
   TouchableOpacity,
   View,
@@ -15,6 +14,8 @@ import {
 
 import { SafeScreen } from "../../../components/ui/SafeScreen";
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
+import { showNativeAlert } from "../../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens } from "../../../styles/tokens";
@@ -361,11 +362,17 @@ export default function PodcastReviewScreen() {
           reviewed_sentence_count: signals.length,
         },
       });
-      Alert.alert("Saved", "Podcast review schedule updated.");
+      showNativeNotice({
+        message: "Podcast review schedule updated.",
+        tone: "success",
+      });
       backToPodcastReview();
     } catch (completeError) {
       console.error("Failed to complete mobile podcast review", completeError);
-      Alert.alert("Failed", "Could not complete podcast review.");
+      void showNativeAlert({
+        title: "Review failed",
+        message: "Could not complete podcast review.",
+      });
     } finally {
       setSubmitting(false);
     }
@@ -387,7 +394,10 @@ export default function PodcastReviewScreen() {
       backToPodcastReview();
     } catch (abandonError) {
       console.error("Failed to abandon mobile podcast review", abandonError);
-      Alert.alert("Failed", "Could not abandon podcast review.");
+      void showNativeAlert({
+        title: "Review failed",
+        message: "Could not abandon podcast review.",
+      });
     } finally {
       setSubmitting(false);
     }

@@ -11,18 +11,13 @@ import { ListMusic, Music, Pause, Play, X } from "lucide-react-native";
 
 import {
   STYLE_PLAYER_COVER_FALLBACK,
-  STYLE_PLAYER_FLOATING_SURFACE,
   STYLE_PLAYER_PRIMARY_BUTTON,
 } from "./podcast/podcastStyles";
-import { colorTokens, rgbaToken } from "../styles/tokens";
+import { floatingGlassSurfaceStyle } from "../styles/surfaces";
+import { colorTokens } from "../styles/tokens";
 
 const PLAYER_ICON_COLOR = colorTokens.text.inverse;
 const PLAYER_SECONDARY_ICON_COLOR = colorTokens.text.muted;
-const STYLE_COLLAPSED_PLAYER_SURFACE = {
-  ...STYLE_PLAYER_FLOATING_SURFACE,
-  backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.94),
-};
-
 export type PlayerBarViewProps = {
   title: string;
   artworkSource?: ImageSourcePropType;
@@ -65,7 +60,9 @@ export function PlayerBarView({
       : isPlaying
         ? "Playing"
         : "Paused";
-  const durationMinutes = Math.floor(durationSeconds ? durationSeconds / 60 : 0);
+  const durationMinutes = Math.floor(
+    durationSeconds ? durationSeconds / 60 : 0,
+  );
 
   return (
     <View
@@ -74,7 +71,7 @@ export function PlayerBarView({
     >
       <View
         className="border rounded-2xl p-2 flex-row items-center"
-        style={STYLE_COLLAPSED_PLAYER_SURFACE}
+        style={floatingGlassSurfaceStyle}
       >
         <Pressable
           onPress={onPress}
@@ -131,7 +128,11 @@ export function PlayerBarView({
             {isLoading ? (
               <ActivityIndicator size="small" color={PLAYER_ICON_COLOR} />
             ) : isPlaying ? (
-              <Pause size={16} color={PLAYER_ICON_COLOR} fill={PLAYER_ICON_COLOR} />
+              <Pause
+                size={16}
+                color={PLAYER_ICON_COLOR}
+                fill={PLAYER_ICON_COLOR}
+              />
             ) : (
               <Play
                 size={16}

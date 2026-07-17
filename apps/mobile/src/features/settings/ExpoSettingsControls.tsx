@@ -25,7 +25,6 @@ import SegmentedControl from "@expo/ui/community/segmented-control";
 import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -37,6 +36,7 @@ import {
 import type { LayoutChangeEvent } from "react-native";
 import type { StyleProp, ViewStyle } from "react-native";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 
 type PickerValue = string | number;
 
@@ -335,19 +335,9 @@ const styles = StyleSheet.create({
   passwordDialogPanel: {
     backgroundColor: colorTokens.surface.card,
     borderColor: colorTokens.border.subtle,
-    borderRadius: 18,
-    borderWidth: 1,
     gap: 16,
-    maxWidth: 420,
     padding: 20,
     width: "100%",
-  },
-  passwordDialogScrim: {
-    alignItems: "center",
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.58),
-    flex: 1,
-    justifyContent: "center",
-    padding: 20,
   },
   passwordDialogTitle: {
     color: colorTokens.text.primary,
@@ -671,21 +661,20 @@ export function SettingsPasswordDialog({
   if (!visible) return null;
 
   return (
-    <Modal
-      animationType="fade"
-      onRequestClose={onDismiss}
-      transparent
+    <NativeBottomSheet
+      backdropTestID="settings-password-backdrop"
+      onDismiss={onDismiss}
+      showDragIndicator={false}
+      testID="settings-password-sheet"
       visible={visible}
     >
-      <View style={styles.passwordDialogScrim}>
-        <View style={styles.passwordDialogPanel}>
-          <Text style={styles.passwordDialogTitle}>{title}</Text>
-          {children}
-          {actions ? (
-            <View style={styles.passwordDialogActions}>{actions}</View>
-          ) : null}
-        </View>
+      <View style={styles.passwordDialogPanel}>
+        <Text style={styles.passwordDialogTitle}>{title}</Text>
+        {children}
+        {actions ? (
+          <View style={styles.passwordDialogActions}>{actions}</View>
+        ) : null}
       </View>
-    </Modal>
+    </NativeBottomSheet>
   );
 }

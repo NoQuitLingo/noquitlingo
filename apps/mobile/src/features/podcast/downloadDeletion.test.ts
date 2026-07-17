@@ -1,43 +1,44 @@
 import { describe, expect, it, vi } from "vitest";
 
-const { alertMock } = vi.hoisted(() => ({
-  alertMock: vi.fn(),
+const { confirmMock } = vi.hoisted(() => ({
+  confirmMock: vi.fn(),
 }));
 
-vi.mock("react-native", () => ({
-  Alert: {
-    alert: alertMock,
-  },
+vi.mock("../../components/ui/nativeDialog", () => ({
+  confirmNativeDialog: confirmMock,
 }));
 
-import { Alert } from "react-native";
 import { confirmPodcastDownloadDeletion } from "./downloadDeletion";
 
 describe("confirmPodcastDownloadDeletion", () => {
-  it("asks for destructive confirmation before deleting a download", () => {
+  it("asks for destructive confirmation before deleting a download", async () => {
     const onConfirm = vi.fn();
+    confirmMock.mockResolvedValueOnce(true);
 
-    confirmPodcastDownloadDeletion({
+    await confirmPodcastDownloadDeletion({
       episodeTitle: "A useful episode",
       onConfirm,
     });
 
-    expect(Alert.alert).toHaveBeenCalledWith(
-      "Delete download?",
-      expect.stringContaining("A useful episode"),
-      expect.arrayContaining([
-        expect.objectContaining({ text: "Cancel", style: "cancel" }),
-        expect.objectContaining({ text: "Delete", style: "destructive" }),
-      ]),
-    );
-    expect(onConfirm).not.toHaveBeenCalled();
-
-    const buttons = alertMock.mock.calls[0]?.[2] as Array<{
-      text: string;
-      onPress?: () => void;
-    }>;
-    buttons.find((button) => button.text === "Delete")?.onPress?.();
+    expect(confirmMock).toHaveBeenCalledWith({
+      title: "Delete download?",
+      message: expect.stringContaining("A useful episode"),
+      confirmLabel: "Delete",
+      role: "destructive",
+    });
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not delete when confirmation is dismissed", async () => {
+    const onConfirm = vi.fn();
+    confirmMock.mockResolvedValueOnce(false);
+
+    await confirmPodcastDownloadDeletion({
+      episodeTitle: "A useful episode",
+      onConfirm,
+    });
+
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });

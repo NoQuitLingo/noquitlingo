@@ -4,7 +4,6 @@ import {
   TouchableOpacity,
   ScrollView,
   ActivityIndicator,
-  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -31,6 +30,7 @@ import { filterCollocationsByLevel } from "@lumoralingo/shared";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
+import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { SimpleMarkdown } from "../../src/components/SimpleMarkdown";
 import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
@@ -865,7 +865,10 @@ export default function StudyScreen() {
       handleCloseModal();
     } catch (e) {
       console.error("Failed to mark as known", e);
-      Alert.alert("Error", "Failed to mark word as known");
+      void showNativeAlert({
+        title: "Word update failed",
+        message: "Failed to mark word as known.",
+      });
     }
   }, []);
 
@@ -882,7 +885,10 @@ export default function StudyScreen() {
       handleCloseModal();
     } catch (e) {
       console.error("Failed to add word to review", e);
-      Alert.alert("Error", "Failed to add word to review");
+      void showNativeAlert({
+        title: "Review update failed",
+        message: "Failed to add word to review.",
+      });
     }
   }, []);
 

@@ -1,14 +1,18 @@
 import React from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Alert, Dimensions } from "react-native";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { Dimensions } from "react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { apiGet } from "@lumoralingo/api";
 
 const mockUsePerformanceStats = jest.fn();
 const mockRefetch = jest.fn();
 const mockFocusEffects: Array<() => void | (() => void)> = [];
-const mockAlert = jest.fn();
 const mockWriteAsStringAsync = jest.fn(
   (_fileUri: string, _contents: string, _options: { encoding: string }) =>
     Promise.resolve(),
@@ -18,8 +22,8 @@ const mockShareAsync = jest.fn(
   (_fileUri: string, _options: { dialogTitle: string; mimeType: string }) =>
     Promise.resolve(),
 );
+const mockShowNativeNotice = jest.fn();
 
-jest.spyOn(Alert, "alert").mockImplementation(mockAlert);
 jest.spyOn(Dimensions, "get").mockReturnValue({
   width: 390,
   height: 844,
@@ -73,6 +77,10 @@ jest.mock("expo-sharing", () => ({
   isAvailableAsync: () => mockSharingIsAvailableAsync(),
   shareAsync: (...args: [string, { dialogTitle: string; mimeType: string }]) =>
     mockShareAsync(...args),
+}));
+
+jest.mock("../../components/ui/nativeNotice", () => ({
+  showNativeNotice: (...args: unknown[]) => mockShowNativeNotice(...args),
 }));
 
 jest.mock("@lumoralingo/shared", () => ({
@@ -326,9 +334,13 @@ describe("StatsScreen", () => {
 
     const view = render(<StatsScreen />);
     await waitFor(() => expect(apiGet).toHaveBeenCalledTimes(2));
-    fireEvent.press(view.UNSAFE_getByProps({ testID: "stats-learning-trends-export" }));
+    fireEvent.press(
+      view.UNSAFE_getByProps({ testID: "stats-learning-trends-export" }),
+    );
 
-    await waitFor(() => expect(mockWriteAsStringAsync).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(mockWriteAsStringAsync).toHaveBeenCalledTimes(1),
+    );
     const [fileUri, csv, options] = mockWriteAsStringAsync.mock.calls[0] as [
       string,
       string,
@@ -348,6 +360,12 @@ describe("StatsScreen", () => {
       mimeType: "text/csv",
       dialogTitle: "Export Learning Trends",
     });
+    expect(mockShowNativeNotice).toHaveBeenCalledWith({
+      title: "CSV exported",
+      message: `Saved to ${fileUri}`,
+      tone: "success",
+      durationMs: 6000,
+    });
   });
 
   it("hides development diagnostics outside development builds", () => {
@@ -363,7 +381,9 @@ describe("StatsScreen", () => {
   });
 
   it("refreshes stats and study details when returning to the Stats tab", async () => {
-    jest.mocked(apiGet).mockResolvedValue({ daily: [], podcast_channels: [] } as never);
+    jest
+      .mocked(apiGet)
+      .mockResolvedValue({ daily: [], podcast_channels: [] } as never);
     mockUsePerformanceStats.mockReturnValue(loadedStats);
 
     render(<StatsScreen />);

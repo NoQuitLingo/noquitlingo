@@ -7,6 +7,36 @@ import { renderWithProviders } from "../../../test/renderWithProviders";
 import { ReadingReviewSheet } from "./ReadingReviewSheet";
 import type { ReadingReviewSignalPayload } from "../readingReviewSignals";
 
+const { confirmMock } = vi.hoisted(() => ({ confirmMock: vi.fn() }));
+
+vi.mock("../../../components/ui/nativeDialog", () => ({
+  confirmNativeDialog: confirmMock,
+}));
+
+vi.mock("../../../components/ui/NativeBottomSheet", async () => {
+  const { Pressable, View } = await import("react-native");
+  return {
+    NativeBottomSheet: ({
+      backdropTestID,
+      children,
+      onDismiss,
+      snapPoints,
+      testID,
+    }: {
+      backdropTestID?: string;
+      children: React.ReactNode;
+      onDismiss: () => void;
+      snapPoints?: Array<string | number>;
+      testID?: string;
+    }) => (
+      <View testID={testID} accessibilityLabel={snapPoints?.join(",")}>
+        <Pressable testID={backdropTestID} onPress={onDismiss} />
+        {children}
+      </View>
+    ),
+  };
+});
+
 vi.mock("lucide-react-native", () => {
   const Icon = () => null;
   return {
@@ -34,7 +64,8 @@ const signal = (
 });
 
 describe("ReadingReviewSheet behavior", () => {
-  it("renders collected signals and wires jump, remove, clear, complete, abandon", () => {
+  it("renders collected signals and wires jump, remove, clear, complete, abandon", async () => {
+    confirmMock.mockResolvedValueOnce(true);
     const word = signal("epub:book:1:11:focus", "focus", 11, "Focus on it.");
     const phrase = signal(
       "epub:book:1:4:key phrase",
@@ -84,8 +115,10 @@ describe("ReadingReviewSheet behavior", () => {
     expect(handlers.onComplete).toHaveBeenCalledTimes(1);
 
     fireEvent.press(screen.getByTestId("reading-review-abandon"));
-    expect(handlers.onAbandon).not.toHaveBeenCalled();
-    expect(screen.getByText("Confirm")).toBeTruthy();
+    await vi.waitFor(() => expect(handlers.onAbandon).toHaveBeenCalledTimes(1));
+    expect(confirmMock).toHaveBeenCalledWith(
+      expect.objectContaining({ role: "destructive" }),
+    );
 
     const abandonButtonStyle = screen.getByTestId("reading-review-abandon").props
       .style;
@@ -95,9 +128,6 @@ describe("ReadingReviewSheet behavior", () => {
     expect(abandonButtonStyle).toEqual(
       expect.arrayContaining([expect.objectContaining({ width: 126 })]),
     );
-
-    fireEvent.press(screen.getByTestId("reading-review-abandon"));
-    expect(handlers.onAbandon).toHaveBeenCalledTimes(1);
 
     fireEvent.press(screen.getByTestId("reading-review-backdrop"));
     expect(handlers.onClose).toHaveBeenCalledTimes(1);
@@ -136,7 +166,7 @@ describe("ReadingReviewSheet behavior", () => {
     expect(onClearAll).not.toHaveBeenCalled();
   });
 
-  it("keeps modal static and animates only the review sheet entry", () => {
+  it("delegates full-height presentation to the native bottom sheet", () => {
     renderWithProviders(
       <ReadingReviewSheet
         visible={true}
@@ -154,17 +184,8 @@ describe("ReadingReviewSheet behavior", () => {
       />,
     );
 
-    expect(screen.getByTestId("reading-review-modal").props.animationType).toBe(
-      "none",
-    );
-
-    const sheetStyle = screen.getByTestId("reading-review-sheet").props.style;
-    const animatedStyle = sheetStyle.find(
-      (style: { transform?: unknown }) => style?.transform,
-    );
-    expect(animatedStyle.opacity).toBeTruthy();
-    expect(animatedStyle.transform).toEqual([
-      expect.objectContaining({ translateY: expect.any(Object) }),
-    ]);
+    expect(
+      screen.getByTestId("reading-review-modal").props.accessibilityLabel,
+    ).toBe("100%");
   });
 });

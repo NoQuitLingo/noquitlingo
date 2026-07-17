@@ -2,7 +2,6 @@ import {
   View,
   ActivityIndicator,
   Text,
-  Alert,
   TouchableOpacity,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -40,6 +39,8 @@ import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
+import { confirmNativeDialog } from "../../src/components/ui/nativeDialog";
+import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 
 const ICON_PRIMARY = colorTokens.text.primary;
 
@@ -150,7 +151,10 @@ export default function PodcastDetailScreen() {
       try {
         await podcastApi.refreshFeed(feedId);
       } catch {
-        Alert.alert("Refresh failed", "Could not refresh this podcast feed.");
+        void showNativeAlert({
+          title: "Refresh failed",
+          message: "Could not refresh this podcast feed.",
+        });
       } finally {
         try {
           await refetch();
@@ -281,37 +285,31 @@ export default function PodcastDetailScreen() {
       await subscribe(data.feed.rss_url);
       await refetch();
     } catch (error) {
-      Alert.alert(
-        "Couldn't subscribe",
-        getPodcastSubscriptionErrorMessage(error, "subscribe"),
-      );
+      void showNativeAlert({
+        title: "Couldn't subscribe",
+        message: getPodcastSubscriptionErrorMessage(error, "subscribe"),
+      });
     }
   };
 
   const handleUnsubscribe = async () => {
-    Alert.alert(
-      "Unsubscribe Podcast",
-      `Unsubscribe from ${data.feed.title}? You can subscribe again at any time.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Unsubscribe",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await unsubscribe(data.feed.id);
-              router.replace(mobileRoutes.podcastRoot() as never);
-            } catch (error) {
-              Alert.alert(
-                "Couldn't unsubscribe",
-                getPodcastSubscriptionErrorMessage(error, "unsubscribe"),
-              );
-            }
-          },
-        },
-      ],
-      { cancelable: true },
-    );
+    const confirmed = await confirmNativeDialog({
+      title: "Unsubscribe Podcast",
+      message: `Unsubscribe from ${data.feed.title}? You can subscribe again at any time.`,
+      confirmLabel: "Unsubscribe",
+      role: "destructive",
+    });
+    if (!confirmed) return;
+
+    try {
+      await unsubscribe(data.feed.id);
+      router.replace(mobileRoutes.podcastRoot() as never);
+    } catch (error) {
+      void showNativeAlert({
+        title: "Couldn't unsubscribe",
+        message: getPodcastSubscriptionErrorMessage(error, "unsubscribe"),
+      });
+    }
   };
 
   const handleAddToPlaylist = async (episodeId: number) => {

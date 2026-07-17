@@ -1,6 +1,6 @@
 import {
-  Alert,
   ActivityIndicator,
+  Linking,
   Pressable,
   View,
   Text,
@@ -67,6 +67,11 @@ import {
   type Media3PodcastPlaybackCacheInfo,
 } from "../podcast/media3Audio";
 import { mobileRoutes } from "../../navigation/routes";
+import {
+  confirmNativeDialog,
+  showNativeAlert,
+} from "../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { DesignSystemSettingsRow } from "./DesignSystemSettingsRow";
 import { DictionarySourceSettingsSection } from "./DictionarySourceSettingsSection";
 import {
@@ -498,6 +503,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   const [avatarBusy, setAvatarBusy] = useState(false);
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [passwordError, setPasswordError] = useState("");
   const [wordbooks, setWordbooks] = useState<WordbookSummary[]>([]);
   const [wordbookBusy, setWordbookBusy] = useState(false);
   const [wordbookMessage, setWordbookMessage] = useState("");
@@ -524,10 +530,6 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   const [dictionaryMessage, setDictionaryMessage] = useState("");
   const settingsScrollViewRef = useRef<ScrollView>(null);
   const pendingScrollUnlockFrameRef = useRef<number | null>(null);
-
-  const showMessageDialog = useCallback((title: string, message: string) => {
-    Alert.alert(title, message);
-  }, []);
 
   const cancelPendingScrollUnlock = useCallback(() => {
     if (pendingScrollUnlockFrameRef.current !== null) {
@@ -599,7 +601,13 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     if (avatarBusy) return;
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      showMessageDialog("Photo access required", "Allow photo access to choose a profile picture.");
+      const openSettings = await confirmNativeDialog({
+        title: "Photo access required",
+        message: "Allow photo access in system settings to choose a profile picture.",
+        confirmLabel: "Open Settings",
+        cancelLabel: "Not now",
+      });
+      if (openSettings) void Linking.openSettings();
       return;
     }
 
@@ -616,7 +624,10 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     const fileInfo = asset.fileSize == null ? await getInfoAsync(asset.uri) : null;
     const fileSize = asset.fileSize ?? (fileInfo?.exists ? fileInfo.size : undefined);
     if (fileSize != null && fileSize > MAX_AVATAR_FILE_BYTES) {
-      showMessageDialog("Image too large", "Choose an image that is 5 MB or smaller.");
+      showNativeNotice({
+        message: "Choose an image that is 5 MB or smaller.",
+        tone: "warning",
+      });
       return;
     }
 
@@ -627,10 +638,10 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
       await authService.uploadAvatar(formData);
       await refreshUser();
     } catch (error) {
-      showMessageDialog(
-        "Avatar update failed",
-        error instanceof Error ? error.message : "Please try again.",
-      );
+      void showNativeAlert({
+        title: "Avatar update failed",
+        message: error instanceof Error ? error.message : "Please try again.",
+      });
     } finally {
       setAvatarBusy(false);
     }
@@ -776,58 +787,50 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
             ? error.message
             : "Failed to refresh wordbooks.";
         setWordbookMessage(message);
-        showMessageDialog("Wordbooks Refresh Failed", message);
       }
     } catch (error) {
-      showMessageDialog(
-        "Switch failed",
-        error instanceof Error ? error.message : "Failed to switch account.",
-      );
+      void showNativeAlert({
+        title: "Switch failed",
+        message:
+          error instanceof Error ? error.message : "Failed to switch account.",
+      });
     } finally {
       setSwitchingAccountId(null);
     }
   };
 
-  const handleRemoveAccount = (account: AccountProfile) => {
-    Alert.alert(
-      "Remove Account",
-      `Delete ${account.email} from this device? Its saved session will be removed.`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              setRemovingAccountId(account.id);
-              try {
-                const registry = await removeMobileAccountById(account.id);
-                detachActiveWordbookSnapshot();
-                setWordbooks([]);
-                setActiveWordbookWords([]);
-                setActiveWordbookPhrases([]);
-                await refreshUser();
-                await refreshAccounts();
-                if (registry.activeAccountId) {
-                  await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
-                } else {
-                  router.replace("/auth/login");
-                }
-              } catch (error) {
-                showMessageDialog(
-                  "Remove failed",
-                  error instanceof Error
-                    ? error.message
-                    : "Failed to remove account.",
-                );
-              } finally {
-                setRemovingAccountId(null);
-              }
-            })();
-          },
-        },
-      ],
-    );
+  const handleRemoveAccount = async (account: AccountProfile) => {
+    const confirmed = await confirmNativeDialog({
+      title: "Remove Account",
+      message: `Delete ${account.email} from this device? Its saved session will be removed.`,
+      confirmLabel: "Delete",
+      role: "destructive",
+    });
+    if (!confirmed) return;
+
+    setRemovingAccountId(account.id);
+    try {
+      const registry = await removeMobileAccountById(account.id);
+      detachActiveWordbookSnapshot();
+      setWordbooks([]);
+      setActiveWordbookWords([]);
+      setActiveWordbookPhrases([]);
+      await refreshUser();
+      await refreshAccounts();
+      if (registry.activeAccountId) {
+        await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+      } else {
+        router.replace("/auth/login");
+      }
+    } catch (error) {
+      void showNativeAlert({
+        title: "Remove failed",
+        message:
+          error instanceof Error ? error.message : "Failed to remove account.",
+      });
+    } finally {
+      setRemovingAccountId(null);
+    }
   };
 
   const handleAddAccount = () => {
@@ -838,28 +841,30 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     setPasswordFormVisible(false);
     setOldPassword("");
     setNewPassword("");
+    setPasswordError("");
   }, []);
 
   const handleChangePassword = async () => {
     if (!oldPassword || !newPassword) {
-      showMessageDialog("Password Required", "Please fill in all fields.");
+      setPasswordError("Please fill in all fields.");
       return;
     }
 
     if (newPassword.length < 8) {
-      showMessageDialog(
-        "Password Too Short",
-        "New password must be at least 8 characters.",
-      );
+      setPasswordError("New password must be at least 8 characters.");
       return;
     }
 
+    setPasswordError("");
     try {
       await changePassword(oldPassword, newPassword);
       closePasswordSheet();
-      showMessageDialog("Password Updated", "Password updated successfully.");
+      showNativeNotice({
+        message: "Password updated successfully.",
+        tone: "success",
+      });
     } catch (e: any) {
-      showMessageDialog("Password Update Failed", e.message || "Failed to update password.");
+      setPasswordError(e.message || "Failed to update password.");
     }
   };
 
@@ -870,10 +875,11 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     );
 
     if (!success && value) {
-      showMessageDialog(
-        "Notification Unavailable",
-        "Notifications are not supported in this runtime or permissions were denied.",
-      );
+      void showNativeAlert({
+        title: "Notification unavailable",
+        message:
+          "Notifications are not supported in this runtime or permissions were denied.",
+      });
       setNotificationsEnabled(false);
       return;
     }
@@ -892,41 +898,35 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     ? realtimeCaptionProvider || ""
     : "";
 
-  const handleClearPlaybackCache = () => {
-    Alert.alert(
-      "Clear Playback Cache",
-      "Remove cached remote podcast audio from this device? Downloaded episodes stay untouched.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Clear",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              setPlaybackCacheBusy(true);
-              setPlaybackCacheMessage("");
-              try {
-                const info = await clearMedia3PodcastPlaybackCache();
-                setPlaybackCacheInfo(info);
-                setPlaybackCacheMessage(
-                  info.cleared
-                    ? "Playback cache cleared. Podcast downloads were not changed."
-                    : info.error || "Playback cache could not be cleared.",
-                );
-              } catch (error) {
-                const message =
-                  error instanceof Error
-                    ? error.message
-                    : "Failed to clear playback cache.";
-                setPlaybackCacheMessage(message);
-              } finally {
-                setPlaybackCacheBusy(false);
-              }
-            })();
-          },
-        },
-      ],
-    );
+  const handleClearPlaybackCache = async () => {
+    const confirmed = await confirmNativeDialog({
+      title: "Clear Playback Cache",
+      message:
+        "Remove cached remote podcast audio from this device? Downloaded episodes stay untouched.",
+      confirmLabel: "Clear",
+      role: "destructive",
+    });
+    if (!confirmed) return;
+
+    setPlaybackCacheBusy(true);
+    setPlaybackCacheMessage("");
+    try {
+      const info = await clearMedia3PodcastPlaybackCache();
+      setPlaybackCacheInfo(info);
+      setPlaybackCacheMessage(
+        info.cleared
+          ? "Playback cache cleared. Podcast downloads were not changed."
+          : info.error || "Playback cache could not be cleared.",
+      );
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to clear playback cache.";
+      setPlaybackCacheMessage(message);
+    } finally {
+      setPlaybackCacheBusy(false);
+    }
   };
 
   const handleRefreshWordbooks = async () => {
@@ -1008,40 +1008,28 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   };
 
   const handleDeleteWordbook = async (book: WordbookSummary) => {
-    Alert.alert(
-      "Delete Wordbook",
-      `Delete "${book.name}" and remove its highlights?`,
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Delete",
-          style: "destructive",
-          onPress: () => {
-            void (async () => {
-              setWordbookBusy(true);
-              setWordbookMessage("");
-              try {
-                await userSettingsApi.deleteWordbook(book.id);
-                await Promise.all([
-                  refreshWordbooks(),
-                  syncActiveWordbookWords(),
-                ]);
-                setWordbookMessage(`Deleted "${book.name}".`);
-              } catch (error) {
-                console.error("Failed to delete wordbook", error);
-                setWordbookMessage(
-                  error instanceof Error
-                    ? error.message
-                    : "Failed to delete wordbook.",
-                );
-              } finally {
-                setWordbookBusy(false);
-              }
-            })();
-          },
-        },
-      ],
-    );
+    const confirmed = await confirmNativeDialog({
+      title: "Delete Wordbook",
+      message: `Delete "${book.name}" and remove its highlights?`,
+      confirmLabel: "Delete",
+      role: "destructive",
+    });
+    if (!confirmed) return;
+
+    setWordbookBusy(true);
+    setWordbookMessage("");
+    try {
+      await userSettingsApi.deleteWordbook(book.id);
+      await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
+      setWordbookMessage(`Deleted "${book.name}".`);
+    } catch (error) {
+      console.error("Failed to delete wordbook", error);
+      setWordbookMessage(
+        error instanceof Error ? error.message : "Failed to delete wordbook.",
+      );
+    } finally {
+      setWordbookBusy(false);
+    }
   };
 
   const renderHeader = (title: string, showBack = screen !== "index") => (
@@ -1179,7 +1167,14 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
       {renderAccountProfileHeader()}
       {renderSavedAccountsList()}
       <Section title="Account Actions">
-        <Item icon={Key} label="Change Password" onPress={() => setPasswordFormVisible(true)} />
+        <Item
+          icon={Key}
+          label="Change Password"
+          onPress={() => {
+            setPasswordError("");
+            setPasswordFormVisible(true);
+          }}
+        />
         <Item icon={Plus} label="Add Account" onPress={handleAddAccount} />
         <Item icon={LogOut} label="Log out" onPress={handleLogout} />
       </Section>
@@ -1393,16 +1388,31 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
       >
         <SettingsTextField
           label="Current Password"
-          onChangeText={setOldPassword}
+          onChangeText={(value) => {
+            setOldPassword(value);
+            if (passwordError) setPasswordError("");
+          }}
           secureTextEntry
           value={oldPassword}
         />
         <SettingsTextField
           label="New Password"
-          onChangeText={setNewPassword}
+          onChangeText={(value) => {
+            setNewPassword(value);
+            if (passwordError) setPasswordError("");
+          }}
           secureTextEntry
           value={newPassword}
         />
+        {passwordError ? (
+          <Text
+            accessibilityLiveRegion="polite"
+            className="text-xs text-action-destructive-bg"
+            testID="password-form-error"
+          >
+            {passwordError}
+          </Text>
+        ) : null}
       </SettingsPasswordDialog>
 
     </SafeAreaView>

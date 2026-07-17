@@ -1,18 +1,17 @@
-import { Alert } from "react-native";
+import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 
-export function confirmPodcastDownloadDeletion({
+export async function confirmPodcastDownloadDeletion({
   episodeTitle,
   onConfirm,
 }: {
   episodeTitle: string;
   onConfirm: () => void;
 }) {
-  Alert.alert(
-    "Delete download?",
-    `Remove "${episodeTitle}" from this device? You can download it again later.`,
-    [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: onConfirm },
-    ],
-  );
+  const confirmed = await confirmNativeDialog({
+    title: "Delete download?",
+    message: `Remove "${episodeTitle}" from this device? You can download it again later.`,
+    confirmLabel: "Delete",
+    role: "destructive",
+  });
+  if (confirmed) onConfirm();
 }

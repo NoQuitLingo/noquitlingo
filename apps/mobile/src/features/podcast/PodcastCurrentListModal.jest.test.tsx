@@ -12,6 +12,15 @@ jest.mock("lucide-react-native", () => ({
   X: "X",
 }));
 
+jest.mock("../../components/ui/NativeBottomSheet", () => {
+  const { View } = jest.requireActual("react-native");
+  return {
+    NativeBottomSheet: ({ children }: { children: React.ReactNode }) => (
+      <View>{children}</View>
+    ),
+  };
+});
+
 jest.mock("@lumoralingo/api", () => ({
   podcastApi: {
     session: {
@@ -78,7 +87,7 @@ describe("PodcastCurrentListModal under Jest", () => {
     expect(screen.getByText("Next episode")).toBeTruthy();
   });
 
-  it("closes when tapping outside the current-list sheet", async () => {
+  it("closes from the native sheet close action", async () => {
     const onClose = jest.fn();
     render(
       <PodcastCurrentListModal
@@ -92,7 +101,9 @@ describe("PodcastCurrentListModal under Jest", () => {
     await waitFor(() => {
       expect(screen.getByText("Current episode")).toBeTruthy();
     });
-    fireEvent.press(screen.getByTestId("current-list-backdrop"));
+    fireEvent.press(
+      screen.getByRole("button", { name: "Close current podcast list" }),
+    );
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });

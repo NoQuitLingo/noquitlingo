@@ -1,64 +1,47 @@
-import { useEffect, useRef, useState } from "react";
-import { AppState, type AppStateStatus } from "react-native";
+import { useEffect, useRef } from "react";
 import { type PodcastPlaybackError, usePodcastStore } from "@lumoralingo/store";
 
+import {
+  confirmNativeDialog,
+  showNativeAlert,
+} from "../../components/ui/nativeDialog";
 import { audioService } from "../../services/AudioService";
 import { getPodcastPlaybackErrorMessage } from "./playerControls";
-import { PodcastPlaybackErrorDialog } from "./PodcastPlaybackErrorDialog";
 
 export function PodcastPlaybackErrorAlert() {
   const playbackError = usePodcastStore((state) => state.playbackError);
-  const [appState, setAppState] = useState<AppStateStatus>(
-    AppState.currentState,
-  );
-  const [presentedError, setPresentedError] =
-    useState<PodcastPlaybackError | null>(null);
-  const lastPresentedErrorRef = useRef<PodcastPlaybackError | null>(null);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener("change", (nextState) => {
-      setAppState(nextState);
-    });
-    return () => subscription.remove();
-  }, []);
+  const lastQueuedErrorRef = useRef<PodcastPlaybackError | null>(null);
 
   useEffect(() => {
     if (!playbackError) {
-      lastPresentedErrorRef.current = null;
-      setPresentedError(null);
+      lastQueuedErrorRef.current = null;
       return;
     }
-    if (
-      appState !== "active" ||
-      lastPresentedErrorRef.current === playbackError
-    ) {
-      return;
+    if (lastQueuedErrorRef.current === playbackError) return;
+
+    lastQueuedErrorRef.current = playbackError;
+    const controller = new AbortController();
+    const title = playbackError.recoverable
+      ? "Playback interrupted"
+      : "Unable to play this audio";
+    const message = getPodcastPlaybackErrorMessage(playbackError.category);
+
+    if (playbackError.recoverable) {
+      void confirmNativeDialog({
+        title,
+        message,
+        confirmLabel: "Retry",
+        cancelLabel: "Not now",
+        signal: controller.signal,
+      }).then((shouldRetry) => {
+        if (shouldRetry) void audioService.resume();
+      });
+    } else {
+      void showNativeAlert({ title, message, signal: controller.signal });
     }
 
-    lastPresentedErrorRef.current = playbackError;
-    setPresentedError(playbackError);
-  }, [appState, playbackError]);
+    return () => controller.abort();
+  }, [playbackError]);
 
-  if (!presentedError) return null;
-
-  const dismiss = () => setPresentedError(null);
-  const retry = () => {
-    setPresentedError(null);
-    void audioService.resume();
-  };
-
-  return (
-    <PodcastPlaybackErrorDialog
-      visible
-      title={
-        presentedError.recoverable
-          ? "Playback interrupted"
-          : "Unable to play this audio"
-      }
-      message={getPodcastPlaybackErrorMessage(presentedError.category)}
-      canRetry={presentedError.recoverable}
-      onDismiss={dismiss}
-      onRetry={retry}
-    />
-  );
+  return null;
 }

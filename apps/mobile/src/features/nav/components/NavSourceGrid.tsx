@@ -9,15 +9,9 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { MoreHorizontal } from "lucide-react-native";
 
 import { CoverCard } from "../../../components/nav/NavCards";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
-import {
-  coverOverlayActionIconColor,
-  coverOverlayActionIconSize,
-  coverOverlayActionStyles,
-} from "../../sources/coverOverlayActionStyles";
 import type { MobileSourceCardRenderer } from "../collectionRenderers";
 import type { SourceCard } from "../navTypes";
 
@@ -33,7 +27,7 @@ type NavSourceGridProps = {
   resolveRenderCoverUri: (uri?: string) => string | undefined;
   onOpenSource: (source: SourceCard) => void;
   renderSourceCard?: MobileSourceCardRenderer;
-  renderCoverActions?: (source: SourceCard, close: () => void) => React.ReactNode;
+  renderCoverActions?: (source: SourceCard) => React.ReactNode;
   renderCoverStatus?: (source: SourceCard) => React.ReactNode;
   ListHeaderComponent?: React.ReactElement | null;
   contentContainerStyle?: StyleProp<ViewStyle>;
@@ -47,7 +41,7 @@ type SourceGridCardProps = {
   resolveRenderCoverUri: (uri?: string) => string | undefined;
   onOpenSource: (source: SourceCard) => void;
   renderSourceCard?: MobileSourceCardRenderer;
-  renderCoverActions?: (source: SourceCard, close: () => void) => React.ReactNode;
+  renderCoverActions?: (source: SourceCard) => React.ReactNode;
   renderCoverStatus?: (source: SourceCard) => React.ReactNode;
   sourceCardWidth: number;
 };
@@ -95,28 +89,11 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     letterSpacing: 0.7,
   },
-  coverActionButton: {
-    ...coverOverlayActionStyles.actionButton,
+  coverActionSlot: {
     position: "absolute",
     right: 8,
     top: 8,
     zIndex: 5,
-  },
-  coverActionMenu: {
-    ...coverOverlayActionStyles.actionMenu,
-    alignItems: "center",
-    borderRadius: 999,
-    borderWidth: 0,
-    gap: 4,
-    paddingVertical: 0,
-    position: "absolute",
-    right: 8,
-    top: 8,
-    width: 34,
-    zIndex: 6,
-  },
-  coverActionMenuButton: {
-    ...coverOverlayActionStyles.actionButton,
   },
   problemTooltip: {
     backgroundColor: rgbaToken("255, 255, 255", 0.96),
@@ -161,20 +138,13 @@ export const SourceGridCard = memo(function SourceGridCard({
   sourceCardWidth,
 }: SourceGridCardProps) {
   const [showProblemReason, setShowProblemReason] = useState(false);
-  const [showCoverActions, setShowCoverActions] = useState(false);
   const handlePress = useCallback(() => {
     onOpenSource(source);
   }, [onOpenSource, source]);
   const toggleProblemReason = useCallback(() => {
     setShowProblemReason((value) => !value);
   }, []);
-  const closeCoverActions = useCallback(() => {
-    setShowCoverActions(false);
-  }, []);
-  const toggleCoverActions = useCallback(() => {
-    setShowCoverActions((value) => !value);
-  }, []);
-  const coverActions = renderCoverActions?.(source, closeCoverActions) ?? null;
+  const coverActions = renderCoverActions?.(source) ?? null;
   const coverStatus = renderCoverStatus?.(source) ?? null;
 
   if (renderSourceCard) {
@@ -195,53 +165,23 @@ export const SourceGridCard = memo(function SourceGridCard({
     <View className="mb-2" style={cellStyle}>
       <View style={styles.coverContainer}>
         <TouchableOpacity onPress={handlePress}>
-        <CoverCard
-          title={source.title}
-          subtitle={source.subtitle}
-          coverGlyph={source.coverGlyph}
-          coverImage={resolveRenderCoverUri(source.coverImage)}
-          imageAuthToken={imageAuthToken}
-          toneIndex={source.toneIndex}
-          typeLabel={
-            source.sourceType === "epub" ? "EPUB" : source.sourceType.toUpperCase()
-          }
-          showBorder={false}
-        />
+          <CoverCard
+            title={source.title}
+            subtitle={source.subtitle}
+            coverGlyph={source.coverGlyph}
+            coverImage={resolveRenderCoverUri(source.coverImage)}
+            imageAuthToken={imageAuthToken}
+            toneIndex={source.toneIndex}
+            typeLabel={
+              source.sourceType === "epub"
+                ? "EPUB"
+                : source.sourceType.toUpperCase()
+            }
+            showBorder={false}
+          />
         </TouchableOpacity>
         {coverActions ? (
-          showCoverActions ? (
-            <View
-              style={styles.coverActionMenu}
-              testID={`source-cover-action-menu-${source.id}`}
-            >
-              <TouchableOpacity
-                accessibilityLabel={`Close actions for ${source.title}`}
-                accessibilityRole="button"
-                activeOpacity={0.85}
-                onPress={toggleCoverActions}
-                style={styles.coverActionMenuButton}
-              >
-                <MoreHorizontal
-                  size={coverOverlayActionIconSize}
-                  color={coverOverlayActionIconColor}
-                />
-              </TouchableOpacity>
-              {coverActions}
-            </View>
-          ) : (
-            <TouchableOpacity
-              accessibilityLabel={`Actions for ${source.title}`}
-              accessibilityRole="button"
-              activeOpacity={0.85}
-              onPress={toggleCoverActions}
-              style={styles.coverActionButton}
-            >
-              <MoreHorizontal
-                size={coverOverlayActionIconSize}
-                color={coverOverlayActionIconColor}
-              />
-            </TouchableOpacity>
-          )
+          <View style={styles.coverActionSlot}>{coverActions}</View>
         ) : null}
         {coverStatus}
         {source.isProblem ? (

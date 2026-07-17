@@ -1,8 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Modal,
-  Pressable,
   ScrollView,
   Text,
   TouchableOpacity,
@@ -27,14 +25,10 @@ import {
 
 import {
   STYLE_BORDER_DEFAULT,
-  STYLE_PLAYER_FLOATING_SURFACE,
 } from "../../components/podcast/podcastStyles";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { loadPodcastCurrentListWithRetry } from "./podcastCurrentListLoader";
-
-const STYLE_MODAL_BACKDROP: ViewStyle = {
-  backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.55),
-};
 
 const STYLE_PLAYING_INDICATOR: ViewStyle = {
   alignItems: "center",
@@ -237,19 +231,14 @@ export function PodcastCurrentListModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View className="flex-1 justify-end px-4 pb-6" style={STYLE_MODAL_BACKDROP}>
-        <Pressable
-          testID="current-list-backdrop"
-          accessibilityRole="button"
-          accessibilityLabel="Close current podcast list"
-          onPress={onClose}
-          className="absolute inset-0"
-        />
-        <View
-          className="max-h-[70%] rounded-3xl border bg-surface-card p-4"
-          style={STYLE_PLAYER_FLOATING_SURFACE}
-        >
+    <NativeBottomSheet
+      visible={visible}
+      onDismiss={onClose}
+      snapPoints={["55%", "100%"]}
+      backdropTestID="current-list-backdrop"
+      testID="current-list-sheet"
+    >
+      <View className="flex-1 bg-surface-card p-4">
           <View className="mb-4 flex-row items-start justify-between gap-3">
             <View className="flex-1">
               <Text className="text-text-primary text-lg font-bold">
@@ -330,8 +319,7 @@ export function PodcastCurrentListModal({
               </Text>
             </View>
           )}
-        </View>
       </View>
-    </Modal>
+    </NativeBottomSheet>
   );
 }

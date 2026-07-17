@@ -466,7 +466,9 @@ describe("mobile nav collection renderers", () => {
     expect(screen.getByText(/Add an EPUB or reading source/i)).toBeTruthy();
     expect(screen.getByText(/Find a podcast channel/i)).toBeTruthy();
     expect(screen.getByText(/Add an audiobook/i)).toBeTruthy();
-    expect(screen.getByText(/Add PDFs, comics, or image-page EPUBs/i)).toBeTruthy();
+    expect(
+      screen.getByText(/Add PDFs, comics, or image-page EPUBs/i),
+    ).toBeTruthy();
   });
 
   it("shows browse cards when counts exist but previews are unavailable", async () => {
@@ -689,7 +691,6 @@ describe("mobile nav collection renderers", () => {
     await waitFor(() => {
       expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
     });
-    fireEvent.press(screen.getByLabelText("Actions for Book One"));
     const ocrButton = screen.getByLabelText("Start OCR for Book One");
     expect(ocrButton.props.style).toMatchObject({
       backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),

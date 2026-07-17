@@ -3,7 +3,6 @@ import { useFocusEffect } from "expo-router";
 import {
   ActivityIndicator,
   FlatList,
-  Modal,
   Text,
   TouchableOpacity,
   View,
@@ -29,6 +28,7 @@ import {
 import { nativeWindFallbacks } from "../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../styles/surfaces";
 import { colorTokens, rgbaToken } from "../styles/tokens";
+import { NativeBottomSheet } from "./ui/NativeBottomSheet";
 
 type ArticleStatus = "completed" | "in_progress" | "not_started";
 
@@ -1283,30 +1283,19 @@ export default function UnifiedArticleListMobile({
         )}
       </View>
 
-      <Modal
+      <NativeBottomSheet
         visible={isBookModalVisible}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setIsBookModalVisible(false)}
+        onDismiss={() => setIsBookModalVisible(false)}
+        snapPoints={["55%", "100%"]}
+        testID="book-selector-sheet"
       >
         <View
           style={{
             flex: 1,
-            justifyContent: "flex-end",
-            backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.5),
+            backgroundColor: colorTokens.surface.raised,
+            padding: 24,
           }}
         >
-          <View
-            style={{
-              backgroundColor: colorTokens.surface.raised,
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
-              padding: 24,
-              width: "100%",
-              borderTopWidth: 1,
-              borderColor: colorTokens.border.subtle,
-            }}
-          >
             <View
               style={{
                 flexDirection: "row",
@@ -1325,7 +1314,11 @@ export default function UnifiedArticleListMobile({
               >
                 Select Book
               </Text>
-              <TouchableOpacity onPress={() => setIsBookModalVisible(false)}>
+              <TouchableOpacity
+                accessibilityLabel="Close book selector"
+                accessibilityRole="button"
+                onPress={() => setIsBookModalVisible(false)}
+              >
                 <X size={24} color={colorTokens.text.muted} />
               </TouchableOpacity>
             </View>
@@ -1396,9 +1389,8 @@ export default function UnifiedArticleListMobile({
               }}
               style={{ maxHeight: 400 }}
             />
-          </View>
         </View>
-      </Modal>
+      </NativeBottomSheet>
     </SafeAreaView>
   );
 }

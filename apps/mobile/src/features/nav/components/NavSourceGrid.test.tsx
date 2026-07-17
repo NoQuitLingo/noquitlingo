@@ -102,7 +102,7 @@ describe("NavSourceGrid virtualization contract", () => {
     expect(flatListState.latestProps?.removeClippedSubviews).toBe(true);
   });
 
-  it("uses Source Library translucent styling for cover action buttons", () => {
+  it("shows a single source action directly on the cover", () => {
     const source = makeSource(1);
     render(
       <SourceGridCard
@@ -115,36 +115,7 @@ describe("NavSourceGrid virtualization contract", () => {
       />,
     );
 
-    const actionButton = screen.getByLabelText("Actions for Book 1");
-
-    expect(actionButton.props.style).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
-      borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
-      borderRadius: 999,
-      borderWidth: 1,
-    });
-    expect(
-      actionButton.findByProps({ color: colorTokens.text.inverse, size: 16 }),
-    ).toBeTruthy();
-
-    fireEvent.press(actionButton);
-
-    const closeButton = screen.getByLabelText("Close actions for Book 1");
-    expect(
-      screen.getByTestId(`source-cover-action-menu-${source.id}`).props.style,
-    ).toMatchObject({
-      backgroundColor: "transparent",
-      borderWidth: 0,
-      elevation: 0,
-    });
-    expect(closeButton.props.style).toMatchObject({
-      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.66),
-      borderColor: rgbaToken(colorTokens.surface.cardRgb, 0.32),
-      borderRadius: 999,
-      borderWidth: 1,
-    });
-    expect(
-      closeButton.findByProps({ color: colorTokens.text.inverse, size: 16 }),
-    ).toBeTruthy();
+    expect(screen.getByText("Download")).toBeTruthy();
+    expect(screen.queryByLabelText("Actions for Book 1")).toBeNull();
   });
 });

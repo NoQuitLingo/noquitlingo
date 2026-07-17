@@ -6,7 +6,6 @@ import {
   ScrollView,
   TextInput,
   ActivityIndicator,
-  Alert,
   StyleSheet,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -54,6 +53,7 @@ import {
 import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../src/styles/tokens";
+import { showNativeAlert } from "../src/components/ui/nativeDialog";
 
 type Provider = "google" | "deepgram" | "elevenlabs" | "dashscope";
 type VoiceOption = string | { id: string; name: string };
@@ -100,6 +100,7 @@ export default function VoiceLabRoute() {
   const [ttsText, setTtsText] = useState("Hello, this is a TTS test.");
   const [ttsVoiceId, setTtsVoiceId] = useState("default");
   const [ttsModel, setTtsModel] = useState("default");
+  const [ttsValidationMessage, setTtsValidationMessage] = useState("");
   const [llmInput, setLlmInput] = useState("Give me a short speaking tip.");
   const [llmOutput, setLlmOutput] = useState("");
   const [loadingTts, setLoadingTts] = useState(false);
@@ -228,10 +229,11 @@ export default function VoiceLabRoute() {
 
   const handleTtsTest = async () => {
     if (!ttsText.trim()) {
-      Alert.alert("Missing text", "Enter some text for the TTS check.");
+      setTtsValidationMessage("Enter some text for the TTS check.");
       return;
     }
 
+    setTtsValidationMessage("");
     setLoadingTts(true);
     try {
       await setAudioModeAsync({
@@ -287,7 +289,10 @@ export default function VoiceLabRoute() {
       playbackStatusSubscriptionRef.current = subscription;
       sound.play();
     } catch (error) {
-      Alert.alert("TTS failed", await getErrorMessage(error));
+      void showNativeAlert({
+        title: "TTS failed",
+        message: await getErrorMessage(error),
+      });
     } finally {
       setLoadingTts(false);
     }
@@ -295,7 +300,7 @@ export default function VoiceLabRoute() {
 
   const handleLlmTest = async () => {
     if (!llmInput.trim()) {
-      Alert.alert("Missing prompt", "Enter a prompt for the LLM check.");
+      setLlmOutput("Enter a prompt for the LLM check.");
       return;
     }
 
@@ -343,7 +348,10 @@ export default function VoiceLabRoute() {
       setRecordingUri(null);
       setRecordingMimeType(null);
     } catch (error) {
-      Alert.alert("Recording failed", await getErrorMessage(error));
+      void showNativeAlert({
+        title: "Recording failed",
+        message: await getErrorMessage(error),
+      });
     }
   };
 
@@ -367,13 +375,16 @@ export default function VoiceLabRoute() {
     } catch (error) {
       recordingRef.current = null;
       setRecordingState("idle");
-      Alert.alert("Recording failed", await getErrorMessage(error));
+      void showNativeAlert({
+        title: "Recording failed",
+        message: await getErrorMessage(error),
+      });
     }
   };
 
   const handleTranscribe = async () => {
     if (!recordingUri || !recordingMimeType) {
-      Alert.alert("No audio", "Record a short sample first.");
+      setTranscript("Record a short sample first.");
       return;
     }
 
@@ -399,7 +410,10 @@ export default function VoiceLabRoute() {
       const result = (await response.json()) as { text?: string };
       setTranscript(result?.text || "(empty transcript)");
     } catch (error) {
-      Alert.alert("Transcription failed", await getErrorMessage(error));
+      void showNativeAlert({
+        title: "Transcription failed",
+        message: await getErrorMessage(error),
+      });
     } finally {
       setLoadingStt(false);
     }
@@ -600,13 +614,25 @@ export default function VoiceLabRoute() {
           </View>
           <TextInput
             value={ttsText}
-            onChangeText={setTtsText}
+            onChangeText={(value) => {
+              setTtsText(value);
+              if (ttsValidationMessage) setTtsValidationMessage("");
+            }}
             className="bg-surface-canvas border border-border-default rounded-lg px-3 py-2 text-text-primary mb-3"
             style={nativeWindFallbacks.borderDefault}
             placeholder="Enter text"
             placeholderTextColor={colorTokens.text.muted}
             multiline
           />
+          {ttsValidationMessage ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              className="mb-3 text-xs text-action-destructive-bg"
+              testID="voice-lab-tts-validation"
+            >
+              {ttsValidationMessage}
+            </Text>
+          ) : null}
           <View className="flex-row flex-wrap gap-2 mb-3">
             {availableVoices.slice(0, 6).map((voice) => {
               const voiceId = getVoiceId(voice);

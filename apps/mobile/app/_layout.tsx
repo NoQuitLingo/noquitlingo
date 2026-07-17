@@ -31,6 +31,10 @@ import {
   initializePlatformAdapters,
 } from "../src/lib/platform-init";
 import PlayerBar from "../src/components/PlayerBar";
+import {
+  NativeDialogHost,
+  NativeNoticeHost,
+} from "../src/components/ui";
 import { PodcastPlaybackErrorAlert } from "../src/features/podcast/PodcastPlaybackErrorAlert";
 import { audioService } from "../src/services/AudioService";
 import { downloadService } from "../src/services/DownloadService";
@@ -215,6 +219,8 @@ function RootContent() {
         <Stack.Screen name="player/[sourceType]/[contentId]" />
       </Stack>
       <PodcastPlaybackErrorAlert />
+      <NativeDialogHost />
+      <NativeNoticeHost />
       <PlayerBar />
     </View>
   );

@@ -5,7 +5,6 @@ import {
   ActivityIndicator,
   ScrollView,
   FlatList,
-  Alert,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter, Stack } from "expo-router";
@@ -38,6 +37,8 @@ import {
 import { useSettingsStore } from "@lumoralingo/store";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
+import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer";
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
@@ -407,10 +408,12 @@ export default function AudiobookPlayerScreen() {
     setIsTranscribing(true);
     try {
       await audiobookApi.transcribe(bookId, track, true);
-      Alert.alert(
-        "Transcription Started",
-        "Subtitle generation is running in background. Refresh in a moment.",
-      );
+      showNativeNotice({
+        title: "Transcription started",
+        message:
+          "Subtitle generation is running in the background. Refresh in a moment.",
+        tone: "info",
+      });
       trackEvent({
         event_name: "audiobook_transcribe",
         module: "audiobook",
@@ -430,7 +433,10 @@ export default function AudiobookPlayerScreen() {
         content_id: `${bookId}:${track}`,
         success: false,
       });
-      Alert.alert("Transcription Failed", e?.message || "Please try again.");
+      void showNativeAlert({
+        title: "Transcription failed",
+        message: e?.message || "Please try again.",
+      });
     } finally {
       setIsTranscribing(false);
     }
@@ -474,7 +480,10 @@ export default function AudiobookPlayerScreen() {
         );
         closeInspector();
       } catch {
-        Alert.alert("Error", "Failed to mark word as known");
+        void showNativeAlert({
+          title: "Word update failed",
+          message: "Failed to mark word as known.",
+        });
       }
     },
     [closeInspector],
@@ -486,7 +495,10 @@ export default function AudiobookPlayerScreen() {
         await proficiencyApi.updateWordStatus(word.toLowerCase(), "learning");
         closeInspector();
       } catch {
-        Alert.alert("Error", "Failed to add word to review");
+        void showNativeAlert({
+          title: "Review update failed",
+          message: "Failed to add word to review.",
+        });
       }
     },
     [closeInspector],

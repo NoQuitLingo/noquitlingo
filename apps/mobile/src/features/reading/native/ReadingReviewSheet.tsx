@@ -1,9 +1,6 @@
-import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, RotateCcw, Trash2, X } from "lucide-react-native";
 import {
   ActivityIndicator,
-  Animated,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,7 +9,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { colorTokens } from "../../../styles/tokens";
+import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
+import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
 import type { ReadingReviewSignalPayload } from "../readingReviewSignals";
 
 interface ReadingReviewSheetProps {
@@ -49,64 +48,29 @@ export function ReadingReviewSheet({
   onAbandon,
 }: ReadingReviewSheetProps) {
   const insets = useSafeAreaInsets();
-  const entryProgress = useRef(new Animated.Value(0)).current;
-  const [abandonArmed, setAbandonArmed] = useState(false);
   const actionsDisabled =
     reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting;
   const clearDisabled = signals.length === 0 || actionsDisabled;
-
-  useEffect(() => {
-    if (!visible) return;
-
-    entryProgress.setValue(0);
-    Animated.timing(entryProgress, {
-      toValue: 1,
-      duration: 160,
-      useNativeDriver: true,
-    }).start();
-  }, [entryProgress, visible]);
-
-  useEffect(() => {
-    if (!visible || actionsDisabled) {
-      setAbandonArmed(false);
-    }
-  }, [actionsDisabled, visible]);
-
-  const backdropAnimatedStyle = {
-    opacity: entryProgress,
-  };
-  const sheetAnimatedStyle = {
-    opacity: entryProgress,
-    transform: [
-      {
-        translateY: entryProgress.interpolate({
-          inputRange: [0, 1],
-          outputRange: [28, 0],
-        }),
-      },
-    ],
-  };
 
   // Guard the session-gated actions in the handler too, not only via the
   // disabled prop, so the contract holds regardless of how the press is fired.
   const handleComplete = () => {
     if (!actionsDisabled) {
-      setAbandonArmed(false);
       onComplete();
     }
   };
-  const handleAbandon = () => {
+  const handleAbandon = async () => {
     if (actionsDisabled) return;
-    if (!abandonArmed) {
-      setAbandonArmed(true);
-      return;
-    }
-    setAbandonArmed(false);
-    onAbandon();
+    const confirmed = await confirmNativeDialog({
+      title: "Abandon article review?",
+      message: "Collected unclear words and phrases from this session will be discarded.",
+      confirmLabel: "Abandon",
+      role: "destructive",
+    });
+    if (confirmed) onAbandon();
   };
   const handleClearAll = () => {
     if (!clearDisabled) {
-      setAbandonArmed(false);
       onClearAll();
     }
   };
@@ -116,29 +80,14 @@ export function ReadingReviewSheet({
   }
 
   return (
-    <Modal
+    <NativeBottomSheet
       testID="reading-review-modal"
-      visible={true}
-      transparent={true}
-      animationType="none"
-      onRequestClose={onClose}
+      backdropTestID="reading-review-backdrop"
+      visible
+      onDismiss={onClose}
+      snapPoints={["100%"]}
     >
-      <View style={styles.modalRoot}>
-        <Animated.View style={[styles.backdrop, backdropAnimatedStyle]}>
-          <Pressable
-            testID="reading-review-backdrop"
-            onPress={onClose}
-            style={styles.backdropPressTarget}
-          />
-        </Animated.View>
-        <Animated.View
-          testID="reading-review-sheet"
-          style={[styles.sheet, sheetAnimatedStyle]}
-        >
-          <View style={styles.handleArea}>
-            <View style={styles.handle} />
-          </View>
-
+      <View testID="reading-review-sheet" style={styles.sheet}>
           <View style={styles.header}>
             <View style={styles.headerTextBlock}>
               <Text style={styles.eyebrow}>Article Review</Text>
@@ -269,77 +218,37 @@ export function ReadingReviewSheet({
               <Pressable
                 testID="reading-review-abandon"
                 disabled={actionsDisabled}
-                onPress={handleAbandon}
+                onPress={() => void handleAbandon()}
                 style={[
                   styles.abandonButton,
-                  abandonArmed ? styles.abandonButtonArmed : null,
                   actionsDisabled ? styles.actionDisabled : null,
                 ]}
               >
                 <RotateCcw
                   size={16}
-                  color={
-                    abandonArmed
-                      ? colorTokens.text.inverse
-                      : colorTokens.text.secondary
-                  }
+                  color={colorTokens.text.secondary}
                 />
                 <Text
                   numberOfLines={1}
                   style={[
                     styles.abandonText,
-                    abandonArmed ? styles.abandonTextArmed : null,
                   ]}
                 >
-                  {abandonArmed ? "Confirm" : "Abandon"}
+                  Abandon
                 </Text>
               </Pressable>
             </View>
           </View>
-        </Animated.View>
       </View>
-    </Modal>
+    </NativeBottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  modalRoot: {
-    flex: 1,
-    justifyContent: "flex-end",
-  },
-  backdrop: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.28),
-  },
-  backdropPressTarget: {
-    flex: 1,
-  },
   sheet: {
-    maxHeight: "82%",
+    flex: 1,
     overflow: "hidden",
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
     backgroundColor: colorTokens.surface.raised,
-    shadowColor: colorTokens.overlay.scrim,
-    shadowOpacity: 0.12,
-    shadowRadius: 18,
-    shadowOffset: { width: 0, height: -4 },
-    elevation: 24,
-  },
-  handleArea: {
-    alignItems: "center",
-    paddingTop: 10,
-    paddingBottom: 12,
-  },
-  handle: {
-    width: 42,
-    height: 4,
-    borderRadius: 999,
-    backgroundColor: colorTokens.action.secondaryBg,
   },
   header: {
     flexDirection: "row",
@@ -347,6 +256,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 12,
     paddingHorizontal: 20,
+    paddingTop: 8,
   },
   headerTextBlock: {
     flex: 1,
@@ -545,19 +455,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 13,
   },
-  abandonButtonArmed: {
-    borderColor: colorTokens.status.error,
-    backgroundColor: colorTokens.status.error,
-  },
   abandonText: {
     color: colorTokens.text.secondary,
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.8,
     textTransform: "uppercase",
-  },
-  abandonTextArmed: {
-    color: colorTokens.text.inverse,
   },
   actionDisabled: {
     opacity: 0.6,

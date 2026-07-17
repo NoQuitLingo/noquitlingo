@@ -3,12 +3,13 @@ import {
   Text,
   TouchableOpacity,
   ActivityIndicator,
-  Alert,
   StyleSheet,
   ScrollView,
   useWindowDimensions,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { showNativeAlert } from "../../src/components/ui/nativeDialog";
+import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -194,7 +195,10 @@ function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
         >
           {episode.title}
         </Text>
-        <Text className="text-text-secondary text-sm text-center" numberOfLines={1}>
+        <Text
+          className="text-text-secondary text-sm text-center"
+          numberOfLines={1}
+        >
           Podcast Episode
         </Text>
       </View>
@@ -296,13 +300,13 @@ function LiveCaptionStage({
 export default function PodcastPlayerScreen() {
   const { episodeId, resume, returnTo, sourceType, sourceId, sourceName } =
     useLocalSearchParams<{
-    episodeId: string;
-    resume?: string;
-    returnTo?: string;
-    sourceType?: string;
-    sourceId?: string;
-    sourceName?: string;
-  }>();
+      episodeId: string;
+      resume?: string;
+      returnTo?: string;
+      sourceType?: string;
+      sourceId?: string;
+      sourceName?: string;
+    }>();
   const router = useRouter();
   const parsedEpisodeId = Number.parseInt(
     typeof episodeId === "string" ? episodeId : "",
@@ -314,7 +318,9 @@ export default function PodcastPlayerScreen() {
   const [activeAdjustment, setActiveAdjustment] =
     useState<AdjustmentMode>(null);
   const [favoriteLoading, setFavoriteLoading] = useState(false);
-  const [favoriteOverride, setFavoriteOverride] = useState<boolean | null>(null);
+  const [favoriteOverride, setFavoriteOverride] = useState<boolean | null>(
+    null,
+  );
   const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
   const [currentListModalOpen, setCurrentListModalOpen] = useState(false);
   const [playlistSaving, setPlaylistSaving] = useState(false);
@@ -339,9 +345,9 @@ export default function PodcastPlayerScreen() {
     hasInitializedRoute: false,
     routeEpisodeId: id,
   });
-  const liveCaptionReanchorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
+  const liveCaptionReanchorTimerRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   const liveCaptionControllerGenerationRef = useRef(0);
   const liveCaptionReanchorGenerationRef = useRef(0);
   const liveCaptionControllerRef = useRef<MobileLiveCaptionController | null>(
@@ -408,9 +414,8 @@ export default function PodcastPlayerScreen() {
   const setCaptionLookaheadSeconds = useSettingsStore(
     (state) => state.setPodcastLiveCaptionLookaheadSeconds,
   );
-  const { addFavorite, removeFavorite } = usePodcastMutations(
-    podcastQueryOptions,
-  );
+  const { addFavorite, removeFavorite } =
+    usePodcastMutations(podcastQueryOptions);
   const { ids: favoriteIds } = useFavoriteEpisodeIds(podcastQueryOptions);
   const favoriteIdSet = useMemo(
     () => new Set(Array.isArray(favoriteIds) ? favoriteIds : []),
@@ -501,7 +506,9 @@ export default function PodcastPlayerScreen() {
     if (action === "wait" || !displayEpisode) return;
 
     if (action === "replace-route-with-current" && currentEpisode?.id) {
-      router.replace(mobileRoutes.podcastPlayer(currentEpisode.id, returnTo) as never);
+      router.replace(
+        mobileRoutes.podcastPlayer(currentEpisode.id, returnTo) as never,
+      );
       return;
     }
 
@@ -523,7 +530,14 @@ export default function PodcastPlayerScreen() {
       usePodcastStore.getState().setEpisode(episodeWithArtwork);
       audioService.updateEpisodeMetadata(episodeWithArtwork);
     }
-  }, [currentEpisode, displayEpisode, id, returnTo, routePlaybackContext, router]);
+  }, [
+    currentEpisode,
+    displayEpisode,
+    id,
+    returnTo,
+    routePlaybackContext,
+    router,
+  ]);
 
   useEffect(() => {
     setFavoriteOverride(null);
@@ -650,87 +664,92 @@ export default function PodcastPlayerScreen() {
     liveCaptionDispatch({ type: "clear" });
   }, []);
 
-  const startMobileLiveCaptions = useCallback(async (lookaheadSeconds?: number) => {
-    const effectiveLookaheadSeconds = normalizeCaptionLookahead(
-      lookaheadSeconds ?? captionLookaheadSeconds,
-    );
-    const apiBaseUrl = getApiBaseUrl() || "http://localhost:8000";
-    const controllerGeneration = liveCaptionControllerGenerationRef.current + 1;
-    liveCaptionControllerGenerationRef.current = controllerGeneration;
-    let controller!: MobileLiveCaptionController;
-    const isCurrentLiveCaptionController = () =>
-      liveCaptionControllerGenerationRef.current === controllerGeneration &&
-      liveCaptionControllerRef.current === controller &&
-      isActivePlayerRequest(id);
+  const startMobileLiveCaptions = useCallback(
+    async (lookaheadSeconds?: number) => {
+      const effectiveLookaheadSeconds = normalizeCaptionLookahead(
+        lookaheadSeconds ?? captionLookaheadSeconds,
+      );
+      const apiBaseUrl = getApiBaseUrl() || "http://localhost:8000";
+      const controllerGeneration =
+        liveCaptionControllerGenerationRef.current + 1;
+      liveCaptionControllerGenerationRef.current = controllerGeneration;
+      let controller!: MobileLiveCaptionController;
+      const isCurrentLiveCaptionController = () =>
+        liveCaptionControllerGenerationRef.current === controllerGeneration &&
+        liveCaptionControllerRef.current === controller &&
+        isActivePlayerRequest(id);
 
-    controller = new MobileLiveCaptionController({
-      wsUrl: resolveMobileRealtimeCaptionWsUrl({
-        apiBaseUrl,
-        provider: realtimeCaptionProvider,
-      }),
-      canStartLiveCaptions: () => liveCaptionAvailability.canStartLiveCaptions,
-      unavailableMessage: liveCaptionAvailability.unavailableMessage,
-      startAudioSampleStream: (listener) =>
-        audioService.startLiveCaptionSampleStream(
-          listener,
-          liveCaptionAudioUri,
-          effectiveLookaheadSeconds,
-        ),
-      onStatus: (status) => {
-        if (!isCurrentLiveCaptionController()) return;
-        liveCaptionDispatch({ type: "status", status });
-      },
-      onDelta: (delta) => {
-        if (!isCurrentLiveCaptionController()) return;
-        liveCaptionDispatch({ type: "delta", delta });
-      },
-      onDone: (text) => {
-        if (!isCurrentLiveCaptionController()) return;
-        liveCaptionDispatch({ type: "done", text: text || "" });
-      },
-      onError: (message) => {
-        if (!isCurrentLiveCaptionController()) return;
-        liveCaptionDispatch({ type: "error", message });
-        liveCaptionControllerGenerationRef.current += 1;
-        liveCaptionControllerRef.current = null;
-        void controller.dispose();
-        Alert.alert("Live CC", message);
-      },
-      onUnavailable: (message) => {
-        if (!isCurrentLiveCaptionController()) return;
-        liveCaptionDispatch({ type: "unavailable", message });
-      },
-      onClearPartial: () => {
-        if (!isCurrentLiveCaptionController()) return;
-        liveCaptionDispatch({ type: "clear-partial" });
-      },
-    });
+      controller = new MobileLiveCaptionController({
+        wsUrl: resolveMobileRealtimeCaptionWsUrl({
+          apiBaseUrl,
+          provider: realtimeCaptionProvider,
+        }),
+        canStartLiveCaptions: () =>
+          liveCaptionAvailability.canStartLiveCaptions,
+        unavailableMessage: liveCaptionAvailability.unavailableMessage,
+        startAudioSampleStream: (listener) =>
+          audioService.startLiveCaptionSampleStream(
+            listener,
+            liveCaptionAudioUri,
+            effectiveLookaheadSeconds,
+          ),
+        onStatus: (status) => {
+          if (!isCurrentLiveCaptionController()) return;
+          liveCaptionDispatch({ type: "status", status });
+        },
+        onDelta: (delta) => {
+          if (!isCurrentLiveCaptionController()) return;
+          liveCaptionDispatch({ type: "delta", delta });
+        },
+        onDone: (text) => {
+          if (!isCurrentLiveCaptionController()) return;
+          liveCaptionDispatch({ type: "done", text: text || "" });
+        },
+        onError: (message) => {
+          if (!isCurrentLiveCaptionController()) return;
+          liveCaptionDispatch({ type: "error", message });
+          liveCaptionControllerGenerationRef.current += 1;
+          liveCaptionControllerRef.current = null;
+          void controller.dispose();
+          void showNativeAlert({ title: "Live CC", message });
+        },
+        onUnavailable: (message) => {
+          if (!isCurrentLiveCaptionController()) return;
+          liveCaptionDispatch({ type: "unavailable", message });
+        },
+        onClearPartial: () => {
+          if (!isCurrentLiveCaptionController()) return;
+          liveCaptionDispatch({ type: "clear-partial" });
+        },
+      });
 
-    liveCaptionControllerRef.current = controller;
-    try {
-      await controller.start();
-    } catch (error) {
-      if (isCurrentLiveCaptionController()) {
-        liveCaptionControllerGenerationRef.current += 1;
-        liveCaptionControllerRef.current = null;
-        setActiveAdjustment(null);
-        const message =
-          error instanceof Error && error.message
-            ? error.message
-            : "Live captions unavailable. Try again later.";
-        liveCaptionDispatch({ type: "error", message });
-        Alert.alert("Live CC", message);
+      liveCaptionControllerRef.current = controller;
+      try {
+        await controller.start();
+      } catch (error) {
+        if (isCurrentLiveCaptionController()) {
+          liveCaptionControllerGenerationRef.current += 1;
+          liveCaptionControllerRef.current = null;
+          setActiveAdjustment(null);
+          const message =
+            error instanceof Error && error.message
+              ? error.message
+              : "Live captions unavailable. Try again later.";
+          liveCaptionDispatch({ type: "error", message });
+          void showNativeAlert({ title: "Live CC", message });
+        }
       }
-    }
-  }, [
-    id,
-    isActivePlayerRequest,
-    liveCaptionAvailability.canStartLiveCaptions,
-    liveCaptionAvailability.unavailableMessage,
-    liveCaptionAudioUri,
-    captionLookaheadSeconds,
-    realtimeCaptionProvider,
-  ]);
+    },
+    [
+      id,
+      isActivePlayerRequest,
+      liveCaptionAvailability.canStartLiveCaptions,
+      liveCaptionAvailability.unavailableMessage,
+      liveCaptionAudioUri,
+      captionLookaheadSeconds,
+      realtimeCaptionProvider,
+    ],
+  );
 
   const hardReanchorMobileLiveCaptions = useCallback(
     async (lookaheadSeconds: number, generation: number) => {
@@ -794,7 +813,7 @@ export default function PodcastPlayerScreen() {
         liveCaptionAvailability.unavailableMessage ||
         "Live captions are unavailable on this device.";
       liveCaptionDispatch({ type: "unavailable", message });
-      Alert.alert("Live CC", message);
+      showNativeNotice({ title: "Live CC", message, tone: "warning" });
       return;
     }
 
@@ -1080,9 +1099,7 @@ export default function PodcastPlayerScreen() {
 
       <View
         className={`flex-1 items-center px-8 ${
-          liveCaptions.stageVisible
-            ? "justify-start pb-2"
-            : "justify-center"
+          liveCaptions.stageVisible ? "justify-start pb-2" : "justify-center"
         }`}
       >
         {liveCaptions.stageVisible ? (
@@ -1108,10 +1125,7 @@ export default function PodcastPlayerScreen() {
               <View
                 testID="playback-speed-inline-control"
                 className="h-11 rounded-full border flex-row items-center justify-center"
-                style={[
-                  styles.inlineSpeedControl,
-                  STYLE_PLAYER_SPEED_OPTION,
-                ]}
+                style={[styles.inlineSpeedControl, STYLE_PLAYER_SPEED_OPTION]}
               >
                 <TouchableOpacity
                   testID="playback-speed-inline-decrease"
@@ -1207,7 +1221,9 @@ export default function PodcastPlayerScreen() {
               style={[
                 styles.actionButton,
                 styles.actionButtonWide,
-                liveCaptionsOpen ? STYLE_TINT_PRIMARY : STYLE_PLAYER_SPEED_OPTION,
+                liveCaptionsOpen
+                  ? STYLE_TINT_PRIMARY
+                  : STYLE_PLAYER_SPEED_OPTION,
               ]}
             >
               <View
@@ -1215,10 +1231,7 @@ export default function PodcastPlayerScreen() {
                 style={styles.actionIconSlot}
               >
                 {liveCaptions.status === "connecting" ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={ICON_MUTED}
-                  />
+                  <ActivityIndicator size="small" color={ICON_MUTED} />
                 ) : (
                   <LiveCaptionGlyph
                     active={liveCaptionsOpen}
@@ -1237,7 +1250,10 @@ export default function PodcastPlayerScreen() {
             <TouchableOpacity
               accessibilityRole="button"
               accessibilityLabel="Favorite podcast episode"
-              accessibilityState={{ selected: isFavorite, busy: favoriteLoading }}
+              accessibilityState={{
+                selected: isFavorite,
+                busy: favoriteLoading,
+              }}
               disabled={favoriteLoading}
               onPress={() => {
                 void handleToggleFavorite();

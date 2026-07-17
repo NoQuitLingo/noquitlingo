@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   FlatList,
   Keyboard,
   Modal,
@@ -10,7 +9,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
   useWindowDimensions,
@@ -37,6 +35,7 @@ import { formatDuration } from "@lumoralingo/shared";
 import {
   addEpisodeToPlaylist,
   createPlaylist,
+  createPlaylistWithEpisode,
   deletePlaylist,
   getPlaylists,
   type PodcastPlaylist,
@@ -62,6 +61,8 @@ import { withFeedImageFallback } from "../episodeMetadata";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
 import { PodcastNewPlaylistButton } from "../PodcastNewPlaylistButton";
 import { PodcastPlaylistList } from "../PodcastPlaylistList";
+import { PodcastPlaylistModal } from "../PodcastPlaylistModal";
+import { PodcastPlaylistEditorSheet } from "../PodcastPlaylistEditorSheet";
 import { getPodcastSubscriptionErrorMessage } from "../podcastSubscriptionFeedback";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
 import {
@@ -87,7 +88,17 @@ import {
   XCircle,
   Pause,
 } from "lucide-react-native";
-import { IconButton, SearchInput, SurfaceCard } from "../../../components/ui";
+import {
+  IconButton,
+  NativeBottomSheet,
+  SearchInput,
+  SurfaceCard,
+} from "../../../components/ui";
+import {
+  confirmNativeDialog,
+  showNativeAlert,
+} from "../../../components/ui/nativeDialog";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import {
   getPodcastFeedAccessCounts,
   sortPodcastFeedsByAccessCount,
@@ -154,10 +165,6 @@ const styles = StyleSheet.create({
     backgroundColor: colorTokens.surface.raised,
     borderColor: "transparent",
     borderWidth: 1,
-  },
-  baseBorder: {
-    backgroundColor: colorTokens.surface.canvas,
-    borderColor: colorTokens.border.default,
   },
   libraryColumnWrapper: {
     justifyContent: "space-between",
@@ -230,14 +237,8 @@ const styles = StyleSheet.create({
   downloadCoverOverlay: {
     backgroundColor: DOWNLOAD_COVER_OVERLAY_COLOR,
   },
-  modalScrim: {
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.6),
-  },
   modalScrimMuted: {
     backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.4),
-  },
-  modalScrimStrong: {
-    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.5),
   },
 });
 
@@ -362,7 +363,12 @@ export function PodcastHomeScreen() {
   >({});
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
-  const [playlistName, setPlaylistName] = useState("");
+  const [playlistModalOpen, setPlaylistModalOpen] = useState(false);
+  const [playlistTargetEpisodeId, setPlaylistTargetEpisodeId] = useState<
+    number | null
+  >(null);
+  const [playlistSaving, setPlaylistSaving] = useState(false);
+  const [playlistFeedback, setPlaylistFeedback] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [recentlyPlayed, setRecentlyPlayed] = useState<RecentlyPlayedItem[]>([]);
@@ -747,10 +753,11 @@ export function PodcastHomeScreen() {
     async (item: PodcastCardItem) => {
       const rssUrl = item.rss_url?.trim();
       if (!rssUrl) {
-        Alert.alert(
-          "Subscription unavailable",
-          "This podcast does not provide a valid RSS feed.",
-        );
+        showNativeNotice({
+          title: "Subscription unavailable",
+          message: "This podcast does not provide a valid RSS feed.",
+          tone: "warning",
+        });
         return;
       }
       if (subscribingRssUrl || isSubscribing) {
@@ -761,10 +768,10 @@ export function PodcastHomeScreen() {
       try {
         await subscribe(rssUrl);
       } catch (error) {
-        Alert.alert(
-          "Couldn't subscribe",
-          getPodcastSubscriptionErrorMessage(error, "subscribe"),
-        );
+        void showNativeAlert({
+          title: "Couldn't subscribe",
+          message: getPodcastSubscriptionErrorMessage(error, "subscribe"),
+        });
       } finally {
         setSubscribingRssUrl(null);
       }
@@ -802,29 +809,23 @@ export function PodcastHomeScreen() {
   );
 
   const handleLibraryFeedUnsubscribe = useCallback(
-    (feed: PodcastFeed) => {
-      Alert.alert(
-        "Unsubscribe Podcast",
-        `Unsubscribe from ${feed.title}?`,
-        [
-          {
-            text: "Unsubscribe",
-            style: "destructive",
-            onPress: async () => {
-              try {
-                await unsubscribe(feed.id);
-              } catch (error) {
-                Alert.alert(
-                  "Couldn't unsubscribe",
-                  getPodcastSubscriptionErrorMessage(error, "unsubscribe"),
-                );
-              }
-            },
-          },
-          { text: "Cancel", style: "cancel" },
-        ],
-        { cancelable: true },
-      );
+    async (feed: PodcastFeed) => {
+      const confirmed = await confirmNativeDialog({
+        title: "Unsubscribe Podcast",
+        message: `Unsubscribe from ${feed.title}?`,
+        confirmLabel: "Unsubscribe",
+        role: "destructive",
+      });
+      if (!confirmed) return;
+
+      try {
+        await unsubscribe(feed.id);
+      } catch (error) {
+        void showNativeAlert({
+          title: "Couldn't unsubscribe",
+          message: getPodcastSubscriptionErrorMessage(error, "unsubscribe"),
+        });
+      }
     },
     [unsubscribe],
   );
@@ -841,7 +842,7 @@ export function PodcastHomeScreen() {
   };
 
   const handleConfirmDeleteDownload = (episodeId: number, episodeTitle: string) => {
-    confirmPodcastDownloadDeletion({
+    void confirmPodcastDownloadDeletion({
       episodeTitle,
       onConfirm: () => {
         void downloadService.deleteDownload(episodeId);
@@ -874,38 +875,46 @@ export function PodcastHomeScreen() {
   };
 
   const handleAddToPlaylist = async (episodeId: number) => {
-    const playlists = await getPlaylists();
-    if (playlists.length === 0) {
-      Alert.alert("No playlists", "Create a playlist first from Podcast > Playlists.");
-      return;
-    }
+    setPlaylistTargetEpisodeId(episodeId);
+    setPlaylistFeedback(null);
+    setPlaylists(await getPlaylists());
+    setPlaylistModalOpen(true);
+  };
 
-    Alert.alert(
-      "Add to playlist",
-      "Choose destination",
-      [
-        ...playlists.slice(0, 6).map((playlist) => ({
-          text: playlist.name,
-          onPress: async () => {
-            await addEpisodeToPlaylist(playlist.id, episodeId);
-          },
-        })),
-        { text: "Cancel", style: "cancel" as const },
-      ],
-      { cancelable: true },
-    );
+  const handleSelectPlaylist = async (playlistId: string) => {
+    if (playlistSaving || playlistTargetEpisodeId == null) return;
+    try {
+      setPlaylistSaving(true);
+      await addEpisodeToPlaylist(playlistId, playlistTargetEpisodeId);
+      setPlaylists(await getPlaylists());
+      setPlaylistFeedback(null);
+    } catch {
+      setPlaylistFeedback("Could not add this episode. Try again.");
+    } finally {
+      setPlaylistSaving(false);
+    }
+  };
+
+  const handleCreatePlaylistFromModal = async (name: string) => {
+    if (playlistSaving || playlistTargetEpisodeId == null) return;
+    try {
+      setPlaylistSaving(true);
+      await createPlaylistWithEpisode(name, playlistTargetEpisodeId);
+      setPlaylists(await getPlaylists());
+      setPlaylistFeedback(null);
+    } catch {
+      setPlaylistFeedback("Could not create the playlist. Try again.");
+    } finally {
+      setPlaylistSaving(false);
+    }
   };
 
   const handleOpenIntensive = (episode: PodcastEpisode) => {
     void openIntensiveListening(episode);
   };
 
-  const handleCreatePlaylist = async () => {
-    const trimmed = playlistName.trim();
-    if (!trimmed) return;
-    const playlist = await createPlaylist(trimmed);
-    setPlaylistName("");
-    setCreateOpen(false);
+  const handleCreatePlaylist = async (name: string) => {
+    const playlist = await createPlaylist(name);
     await loadPlaylists();
     router.push(`/podcast/playlist/${playlist.id}`);
   };
@@ -917,10 +926,13 @@ export function PodcastHomeScreen() {
         current.filter((item) => item.id !== playlist.id),
       );
     } catch (error) {
-      Alert.alert(
-        "Delete failed",
-        error instanceof Error ? error.message : "Could not delete this playlist.",
-      );
+      void showNativeAlert({
+        title: "Delete failed",
+        message:
+          error instanceof Error
+            ? error.message
+            : "Could not delete this playlist.",
+      });
       throw error;
     }
   }, []);
@@ -940,10 +952,18 @@ export function PodcastHomeScreen() {
           dialogTitle: "Export Podcast OPML",
         });
       } else {
-        Alert.alert("Exported", `OPML saved to ${fileUri}`);
+        showNativeNotice({
+          title: "OPML exported",
+          message: `Saved to ${fileUri}`,
+          tone: "success",
+          durationMs: 6000,
+        });
       }
     } catch (e: any) {
-      Alert.alert("Export failed", e?.message || "Unknown error");
+      void showNativeAlert({
+        title: "Export failed",
+        message: e?.message || "Unknown error",
+      });
     } finally {
       setExporting(false);
     }
@@ -973,7 +993,10 @@ export function PodcastHomeScreen() {
       await refetch();
       await loadPlaylists();
     } catch (e: any) {
-      Alert.alert("Import failed", e?.message || "Unknown error");
+      void showNativeAlert({
+        title: "Import failed",
+        message: e?.message || "Unknown error",
+      });
     } finally {
       setImporting(false);
       setImportStatusText("");
@@ -1860,12 +1883,14 @@ export function PodcastHomeScreen() {
         </TouchableWithoutFeedback>
       </Modal>
 
-      <Modal visible={!!importReport} transparent animationType="fade">
-        <View className="flex-1 items-center justify-center px-5 py-10" style={styles.modalScrimStrong}>
-          <View
-            className="w-full max-h-full rounded-2xl border border-border-default bg-surface-card"
-            style={styles.neutralBorder}
-          >
+      <NativeBottomSheet
+        visible={Boolean(importReport)}
+        onDismiss={() => setImportReport(null)}
+        snapPoints={["65%", "100%"]}
+        backdropTestID="opml-import-report-backdrop"
+        testID="opml-import-report-sheet"
+      >
+        <View className="flex-1 bg-surface-card">
             <View
               className="flex-row items-center justify-between border-b border-border-default px-4 py-3"
               style={styles.bottomBorderDefault}
@@ -1876,7 +1901,7 @@ export function PodcastHomeScreen() {
               </TouchableOpacity>
             </View>
 
-            <ScrollView className="max-h-[420px] px-4 py-3">
+            <ScrollView className="flex-1 px-4 py-3">
               <Text className="text-text-secondary text-sm">
                 {importReport?.imported || 0} imported, {importReport?.skipped || 0} skipped, {importReport?.failed || 0} failed (Total: {importReport?.total || 0})
               </Text>
@@ -1916,40 +1941,29 @@ export function PodcastHomeScreen() {
                 <Text className="text-text-primary text-xs font-semibold uppercase">Close</Text>
               </TouchableOpacity>
             </View>
-          </View>
         </View>
-      </Modal>
+      </NativeBottomSheet>
 
-      <Modal visible={createOpen} transparent animationType="fade">
-        <View className="flex-1 items-center justify-center px-6" style={styles.modalScrim}>
-          <View
-            className="w-full rounded-2xl border border-border-default bg-surface-card p-4"
-            style={styles.neutralBorder}
-          >
-            <View className="mb-3 flex-row items-center justify-between">
-              <Text className="text-text-primary font-bold">Create Playlist</Text>
-              <TouchableOpacity onPress={() => setCreateOpen(false)}>
-                <X size={18} color={colorTokens.text.muted} />
-              </TouchableOpacity>
-            </View>
-            <TextInput
-              value={playlistName}
-              onChangeText={setPlaylistName}
-              className="rounded-lg border border-border-default bg-surface-canvas px-3 py-2 text-text-primary"
-              style={styles.baseBorder}
-              placeholder="Playlist name"
-              placeholderTextColor={colorTokens.text.muted}
-            />
-            <TouchableOpacity
-              onPress={handleCreatePlaylist}
-              className="mt-3 items-center rounded-lg border py-2"
-              style={statusToViewStyle("primary")}
-            >
-              <Text className="text-action-primary-bg text-xs font-bold uppercase">Create</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      <PodcastPlaylistEditorSheet
+        visible={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreate={handleCreatePlaylist}
+      />
+
+      <PodcastPlaylistModal
+        visible={playlistModalOpen}
+        episodeId={playlistTargetEpisodeId ?? undefined}
+        playlists={playlists}
+        isSaving={playlistSaving}
+        feedbackMessage={playlistFeedback}
+        feedbackTone="error"
+        onClose={() => {
+          setPlaylistFeedback(null);
+          setPlaylistModalOpen(false);
+        }}
+        onCreatePlaylist={handleCreatePlaylistFromModal}
+        onSelectPlaylist={handleSelectPlaylist}
+      />
 
     </SafeAreaView>
   );

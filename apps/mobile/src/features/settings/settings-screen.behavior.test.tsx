@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native/pure";
-import { Alert, Platform } from "react-native";
+import { Platform } from "react-native";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
 import {
@@ -43,6 +43,18 @@ const settingsMocks = vi.hoisted(() => ({
     enabledDictionarySourceIds: string[];
     onSetEnabledDictionarySourceIds: (sourceIds: string[]) => Promise<void> | void;
   },
+  confirmNativeDialog: vi.fn(),
+  showNativeAlert: vi.fn(),
+  showNativeNotice: vi.fn(),
+}));
+
+vi.mock("../../components/ui/nativeDialog", () => ({
+  confirmNativeDialog: settingsMocks.confirmNativeDialog,
+  showNativeAlert: settingsMocks.showNativeAlert,
+}));
+
+vi.mock("../../components/ui/nativeNotice", () => ({
+  showNativeNotice: settingsMocks.showNativeNotice,
 }));
 
 const expoUiMockState = vi.hoisted(() => ({
@@ -670,7 +682,6 @@ describe("SettingsScreen saved accounts", () => {
     vi.clearAllMocks();
     settingsMocks.dictionarySectionProps = null;
     settingsMocks.expoFileUris = [];
-    vi.spyOn(Alert, "alert").mockImplementation(() => undefined);
     expoUiMockState.hostStyles = [];
     expoUiMockState.pickerStyles = [];
     expoUiMockState.pickerItemStyles = [];
@@ -700,6 +711,7 @@ describe("SettingsScreen saved accounts", () => {
       maxSizeBytes: 0,
       sizeBytes: 0,
     });
+    settingsMocks.confirmNativeDialog.mockResolvedValue(false);
   });
 
   it("uploads a cropped JPEG as an Expo file-backed form part", async () => {
@@ -758,10 +770,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(settingsMocks.expoFileUris).toEqual([
       "file:///cache/cropped-avatar.jpg",
     ]);
-    expect(Alert.alert).not.toHaveBeenCalledWith(
-      "Avatar update failed",
-      "Unsupported FormDataPart implementation",
-    );
+    expect(settingsMocks.showNativeAlert).not.toHaveBeenCalled();
   });
 
   it("shows only settings categories on the first layer", async () => {
@@ -1058,7 +1067,7 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.getByLabelText("Switch to second@test.com")).toBeTruthy();
   });
 
-  it("confirms saved account removal with a native alert", async () => {
+  it("confirms saved account removal with the shared native dialog", async () => {
     const refreshedRegistry = deferred<{
       version: number;
       activeAccountId: string | null;
@@ -1115,21 +1124,18 @@ describe("SettingsScreen saved accounts", () => {
       expect(screen.getByText("second@test.com")).toBeTruthy();
     });
     await settleAsyncStateUpdates();
+    settingsMocks.confirmNativeDialog.mockResolvedValueOnce(true);
     fireEvent.press(screen.getByLabelText("Delete second@test.com"));
 
-    expect(Alert.alert).toHaveBeenCalledWith(
-      "Remove Account",
-      "Delete second@test.com from this device? Its saved session will be removed.",
-      expect.arrayContaining([
-        expect.objectContaining({ text: "Cancel" }),
-        expect.objectContaining({ text: "Delete", style: "destructive" }),
-      ]),
-    );
-
-    const alertButtons = vi.mocked(Alert.alert).mock.calls.at(-1)?.[2] ?? [];
     await act(async () => {
-      alertButtons.find((button) => button.text === "Delete")?.onPress?.();
       await flushMicrotasks();
+    });
+    expect(settingsMocks.confirmNativeDialog).toHaveBeenCalledWith({
+      title: "Remove Account",
+      message:
+        "Delete second@test.com from this device? Its saved session will be removed.",
+      confirmLabel: "Delete",
+      role: "destructive",
     });
 
     await act(async () => {
@@ -1176,7 +1182,7 @@ describe("SettingsScreen saved accounts", () => {
     });
   });
 
-  it("shows password validation in a native alert", async () => {
+  it("shows password validation inside the password form", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
       version: 1,
       activeAccountId: null,
@@ -1198,8 +1204,7 @@ describe("SettingsScreen saved accounts", () => {
 
     fireEvent.press(screen.getByText("Update"));
 
-    expect(Alert.alert).toHaveBeenCalledWith(
-      "Password Required",
+    expect(screen.getByTestId("password-form-error").props.children).toBe(
       "Please fill in all fields.",
     );
   });

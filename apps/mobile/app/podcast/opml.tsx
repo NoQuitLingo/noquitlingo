@@ -5,7 +5,6 @@ import {
   TouchableOpacity,
   TextInput,
   ActivityIndicator,
-  Alert,
   ScrollView,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -25,6 +24,7 @@ import {
 } from "../../src/components/podcast/podcastStyles";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
+import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 
 const ICON_INFO = colorTokens.status.info;
 const ICON_MUTED = colorTokens.text.muted;
@@ -36,6 +36,7 @@ export default function PodcastOpmlScreen() {
   const [exportText, setExportText] = useState("");
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [importMessage, setImportMessage] = useState("");
 
   const handleExport = async () => {
     setExporting(true);
@@ -43,7 +44,10 @@ export default function PodcastOpmlScreen() {
       const xml = await podcastApi.exportOPMLText();
       setExportText(xml);
     } catch (e: any) {
-      Alert.alert("Export failed", e?.message || "Unknown error");
+      void showNativeAlert({
+        title: "Export failed",
+        message: e?.message || "Unknown error",
+      });
     } finally {
       setExporting(false);
     }
@@ -52,10 +56,11 @@ export default function PodcastOpmlScreen() {
   const handleImport = async () => {
     const content = importText.trim();
     if (!content) {
-      Alert.alert("Empty content", "Paste OPML XML first.");
+      setImportMessage("Paste OPML XML first.");
       return;
     }
 
+    setImportMessage("");
     setImporting(true);
     try {
       const fileUri = `${cacheDirectory || ""}podcasts-import.opml`;
@@ -63,12 +68,14 @@ export default function PodcastOpmlScreen() {
         encoding: EncodingType.UTF8,
       });
       const result = await podcastApi.importOPMLFromFile(fileUri);
-      Alert.alert(
-        "Import complete",
-        `Imported ${result?.imported ?? 0}, skipped ${result?.skipped ?? 0}, failed ${result?.failed ?? 0}`,
+      setImportMessage(
+        `Imported ${result?.imported ?? 0}, skipped ${result?.skipped ?? 0}, failed ${result?.failed ?? 0}.`,
       );
     } catch (e: any) {
-      Alert.alert("Import failed", e?.message || "Unknown error");
+      void showNativeAlert({
+        title: "Import failed",
+        message: e?.message || "Unknown error",
+      });
     } finally {
       setImporting(false);
     }
@@ -107,13 +114,25 @@ export default function PodcastOpmlScreen() {
           </Text>
           <TextInput
             value={importText}
-            onChangeText={setImportText}
+            onChangeText={(value) => {
+              setImportText(value);
+              if (importMessage) setImportMessage("");
+            }}
             multiline
             className="bg-surface-canvas border border-border-default rounded-lg p-3 text-text-primary min-h-[180px]"
             style={STYLE_BORDER_DEFAULT}
             placeholder={'<?xml version="1.0" ...>'}
             placeholderTextColor={ICON_MUTED}
           />
+          {importMessage ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              className="mt-2 text-xs text-text-secondary"
+              testID="opml-import-message"
+            >
+              {importMessage}
+            </Text>
+          ) : null}
           <TouchableOpacity
             onPress={handleImport}
             disabled={importing}

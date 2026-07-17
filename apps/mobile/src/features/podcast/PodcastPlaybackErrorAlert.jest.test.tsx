@@ -1,6 +1,12 @@
 import React from "react";
 import { AppState, type AppStateStatus } from "react-native";
-import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
 import { type PodcastPlaybackError, usePodcastStore } from "@lumoralingo/store";
 
 jest.mock("../../services/AudioService", () => ({
@@ -9,43 +15,37 @@ jest.mock("../../services/AudioService", () => ({
   },
 }));
 
-jest.mock("./PodcastPlaybackErrorDialog", () => {
+jest.mock("../../components/ui/NativeDialogRenderer", () => {
   const { Pressable, Text, View } = jest.requireActual("react-native");
 
   return {
-    PodcastPlaybackErrorDialog: ({
-      visible,
-      title,
-      message,
-      canRetry,
-      onDismiss,
-      onRetry,
-    }: {
-      visible: boolean;
-      title: string;
-      message: string;
-      canRetry: boolean;
-      onDismiss: () => void;
-      onRetry: () => void;
-    }) =>
+    NativeDialogRenderer: ({ request, visible, onResolve }: any) =>
       visible ? (
         <View accessibilityRole="alert">
-          <Text>{title}</Text>
-          <Text>{message}</Text>
-          {canRetry ? (
-            <Pressable accessibilityRole="button" onPress={onRetry}>
-              <Text>Retry</Text>
+          <Text>{request.title}</Text>
+          <Text>{request.message}</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => onResolve(true)}
+          >
+            <Text>{request.confirmLabel}</Text>
+          </Pressable>
+          {request.kind === "confirm" ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => onResolve(false)}
+            >
+              <Text>{request.cancelLabel}</Text>
             </Pressable>
           ) : null}
-          <Pressable accessibilityRole="button" onPress={onDismiss}>
-            <Text>{canRetry ? "Not now" : "OK"}</Text>
-          </Pressable>
         </View>
       ) : null,
   };
 });
 
 import { audioService } from "../../services/AudioService";
+import { NativeDialogHost } from "../../components/ui/NativeDialogHost";
+import { resetNativeDialogsForTests } from "../../components/ui/nativeDialog";
 import { PodcastPlaybackErrorAlert } from "./PodcastPlaybackErrorAlert";
 
 const mockResume = jest.mocked(audioService.resume);
@@ -70,6 +70,7 @@ describe("PodcastPlaybackErrorAlert", () => {
     currentAppState = "active";
     appStateListener = null;
     mockResume.mockReset();
+    resetNativeDialogsForTests();
     act(() => usePodcastStore.getState().reset());
 
     Object.defineProperty(AppState, "currentState", {
@@ -85,6 +86,7 @@ describe("PodcastPlaybackErrorAlert", () => {
   });
 
   afterEach(() => {
+    act(() => resetNativeDialogsForTests());
     jest.restoreAllMocks();
   });
 
@@ -103,8 +105,16 @@ describe("PodcastPlaybackErrorAlert", () => {
     act(() => appStateListener?.(nextState));
   };
 
+  const renderPlaybackError = () =>
+    render(
+      <>
+        <PodcastPlaybackErrorAlert />
+        <NativeDialogHost />
+      </>,
+    );
+
   it("shows a recoverable playback error immediately in the foreground", () => {
-    render(<PodcastPlaybackErrorAlert />);
+    renderPlaybackError();
 
     act(() => usePodcastStore.getState().setPlaybackError(recoverableError));
 
@@ -117,7 +127,7 @@ describe("PodcastPlaybackErrorAlert", () => {
 
   it("waits until foreground before showing an error raised in background", () => {
     currentAppState = "background";
-    render(<PodcastPlaybackErrorAlert />);
+    renderPlaybackError();
 
     act(() => usePodcastStore.getState().setPlaybackError(recoverableError));
     expect(screen.queryByText("Playback interrupted")).toBeNull();
@@ -128,7 +138,7 @@ describe("PodcastPlaybackErrorAlert", () => {
   });
 
   it("does not present the same failure again after dismissal", () => {
-    render(<PodcastPlaybackErrorAlert />);
+    renderPlaybackError();
     act(() => usePodcastStore.getState().setPlaybackError(recoverableError));
 
     fireEvent.press(screen.getByText("Not now"));
@@ -140,18 +150,18 @@ describe("PodcastPlaybackErrorAlert", () => {
     expect(screen.queryByText("Playback interrupted")).toBeNull();
   });
 
-  it("retries recoverable playback from the native dialog", () => {
-    render(<PodcastPlaybackErrorAlert />);
+  it("retries recoverable playback from the native dialog", async () => {
+    renderPlaybackError();
     act(() => usePodcastStore.getState().setPlaybackError(recoverableError));
 
     fireEvent.press(screen.getByText("Retry"));
 
-    expect(mockResume).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockResume).toHaveBeenCalledTimes(1));
     expect(screen.queryByText("Playback interrupted")).toBeNull();
   });
 
   it("does not offer retry for an unrecoverable source error", () => {
-    render(<PodcastPlaybackErrorAlert />);
+    renderPlaybackError();
     act(() =>
       usePodcastStore.getState().setPlaybackError({
         category: "source",

@@ -1,0 +1,91 @@
+import { useEffect, useState } from "react";
+import { Text, TouchableOpacity, View } from "react-native";
+import { X } from "lucide-react-native";
+
+import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
+import { colorTokens } from "../../styles/tokens";
+import { PodcastPlaylistCreateForm } from "./PodcastPlaylistCreateForm";
+
+interface PodcastPlaylistEditorSheetProps {
+  visible: boolean;
+  onClose: () => void;
+  onCreate: (name: string) => Promise<void> | void;
+}
+
+export function PodcastPlaylistEditorSheet({
+  visible,
+  onClose,
+  onCreate,
+}: PodcastPlaylistEditorSheetProps) {
+  const [name, setName] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    if (!visible) {
+      setName("");
+      setErrorMessage("");
+    }
+  }, [visible]);
+
+  const handleCreate = async (trimmedName: string) => {
+    if (isSaving) return;
+    setIsSaving(true);
+    setErrorMessage("");
+    try {
+      await onCreate(trimmedName);
+      setName("");
+      onClose();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Could not create the playlist.",
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <NativeBottomSheet
+      visible={visible}
+      onDismiss={onClose}
+      backdropTestID="playlist-editor-backdrop"
+      testID="playlist-editor-sheet"
+    >
+      <View className="bg-surface-card p-4 pb-6">
+        <View className="mb-4 flex-row items-start justify-between gap-3">
+          <View className="flex-1">
+            <Text className="text-text-primary text-lg font-bold">
+              Create playlist
+            </Text>
+            <Text className="mt-1 text-text-muted text-sm">
+              Give this listening queue a memorable name.
+            </Text>
+          </View>
+          <TouchableOpacity
+            accessibilityLabel="Close playlist editor"
+            accessibilityRole="button"
+            className="h-9 w-9 items-center justify-center rounded-full bg-surface-canvas"
+            onPress={onClose}
+          >
+            <X size={18} color={colorTokens.text.muted} />
+          </TouchableOpacity>
+        </View>
+        <PodcastPlaylistCreateForm
+          name={name}
+          onNameChange={(value) => {
+            setName(value);
+            if (errorMessage) setErrorMessage("");
+          }}
+          onSubmit={(value) => void handleCreate(value)}
+          isSaving={isSaving}
+          errorMessage={errorMessage}
+          inputTestID="playlist-editor-name-input"
+          buttonTestID="playlist-editor-create-button"
+        />
+      </View>
+    </NativeBottomSheet>
+  );
+}

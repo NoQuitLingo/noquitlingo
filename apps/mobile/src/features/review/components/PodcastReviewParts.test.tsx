@@ -6,6 +6,12 @@ import { fireEvent, screen } from "@testing-library/react-native/pure";
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { PodcastReviewBody } from "./PodcastReviewParts";
 
+const { confirmMock } = vi.hoisted(() => ({ confirmMock: vi.fn() }));
+
+vi.mock("../../../components/ui/nativeDialog", () => ({
+  confirmNativeDialog: confirmMock,
+}));
+
 vi.mock("lucide-react-native", () => {
   const Icon = () => null;
   return {
@@ -40,14 +46,14 @@ const renderBody = (onAbandon = vi.fn()) => {
 };
 
 describe("PodcastReviewBody", () => {
-  it("requires a second press before abandoning review", () => {
+  it("requires native confirmation before abandoning review", async () => {
+    confirmMock.mockResolvedValueOnce(true);
     const onAbandon = renderBody();
 
     fireEvent.press(screen.getByTestId("podcast-review-abandon"));
-    expect(onAbandon).not.toHaveBeenCalled();
-    expect(screen.getByText("Confirm Abandon Review")).toBeTruthy();
-
-    fireEvent.press(screen.getByTestId("podcast-review-abandon"));
-    expect(onAbandon).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(onAbandon).toHaveBeenCalledTimes(1));
+    expect(confirmMock).toHaveBeenCalledWith(
+      expect.objectContaining({ role: "destructive" }),
+    );
   });
 });

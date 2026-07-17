@@ -1,0 +1,124 @@
+import React from "react";
+import { AppState, type AppStateStatus } from "react-native";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
+
+jest.mock("./NativeDialogRenderer", () => {
+  const { Pressable, Text, View } = jest.requireActual("react-native");
+  return {
+    NativeDialogRenderer: ({ request, visible, onResolve }: any) =>
+      visible ? (
+        <View accessibilityRole="alert">
+          <Text>{request.title}</Text>
+          <Pressable onPress={() => onResolve(true)}>
+            <Text>{request.confirmLabel}</Text>
+          </Pressable>
+          {request.kind === "confirm" ? (
+            <Pressable onPress={() => onResolve(false)}>
+              <Text>{request.cancelLabel}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null,
+  };
+});
+
+import { NativeDialogHost } from "./NativeDialogHost";
+import {
+  confirmNativeDialog,
+  resetNativeDialogsForTests,
+  showNativeAlert,
+} from "./nativeDialog";
+
+const originalCurrentStateDescriptor = Object.getOwnPropertyDescriptor(
+  AppState,
+  "currentState",
+);
+
+describe("NativeDialogHost", () => {
+  let currentAppState: AppStateStatus | null;
+  let appStateListener: ((state: AppStateStatus) => void) | null;
+
+  beforeEach(() => {
+    currentAppState = "active";
+    appStateListener = null;
+    resetNativeDialogsForTests();
+    Object.defineProperty(AppState, "currentState", {
+      configurable: true,
+      get: () => currentAppState,
+    });
+    jest
+      .spyOn(AppState, "addEventListener")
+      .mockImplementation((_eventType, listener) => {
+        appStateListener = listener;
+        return { remove: jest.fn() };
+      });
+  });
+
+  afterEach(() => {
+    act(() => resetNativeDialogsForTests());
+    jest.restoreAllMocks();
+  });
+
+  afterAll(() => {
+    if (originalCurrentStateDescriptor) {
+      Object.defineProperty(
+        AppState,
+        "currentState",
+        originalCurrentStateDescriptor,
+      );
+    }
+  });
+
+  it("waits for foreground before presenting a queued dialog", () => {
+    currentAppState = "background";
+    render(<NativeDialogHost />);
+
+    act(() => {
+      void showNativeAlert({ title: "Queued while backgrounded" });
+    });
+    expect(screen.queryByText("Queued while backgrounded")).toBeNull();
+
+    currentAppState = "active";
+    act(() => appStateListener?.("active"));
+    expect(screen.getByText("Queued while backgrounded")).toBeTruthy();
+  });
+
+  it.each([null, "unknown" as const])(
+    "presents dialogs while the native app state is still hydrating (%s)",
+    (currentState) => {
+      currentAppState = currentState;
+      render(<NativeDialogHost />);
+
+      act(() => {
+        void showNativeAlert({ title: "Ready during startup" });
+      });
+
+      expect(screen.getByText("Ready during startup")).toBeTruthy();
+    },
+  );
+
+  it("resolves a confirmation and presents the next request", async () => {
+    render(<NativeDialogHost />);
+    let confirmation!: Promise<boolean>;
+    act(() => {
+      confirmation = confirmNativeDialog({
+        title: "Delete item?",
+        confirmLabel: "Delete",
+      });
+      void showNativeAlert({ title: "Second dialog" });
+    });
+
+    fireEvent.press(screen.getByText("Delete"));
+
+    await expect(confirmation).resolves.toBe(true);
+    await waitFor(() => {
+      expect(screen.getByText("Second dialog")).toBeTruthy();
+    });
+  });
+});
