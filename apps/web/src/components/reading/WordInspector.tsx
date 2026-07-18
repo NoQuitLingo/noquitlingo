@@ -15,7 +15,6 @@ import {
   Sparkles,
   AlertTriangle,
   Check,
-  Brain,
   BookOpen,
   Languages,
   Mic,
@@ -674,7 +673,7 @@ const WordInspector = ({
                         onClick={() => setActiveTab("USAGES")}
                         className={`min-w-[5.75rem] py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                           effectiveTab === "USAGES"
-                            ? "text-status-info-fg border-status-info-fg bg-status-info-fg/5"
+                            ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
                             : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
                         }`}
                       >
@@ -684,7 +683,7 @@ const WordInspector = ({
                         onClick={() => setActiveTab("HISTORY")}
                         className={`min-w-[6rem] py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                           effectiveTab === "HISTORY"
-                            ? "text-status-info-fg border-status-info-fg bg-status-info-fg/5"
+                            ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
                             : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
                         }`}
                       >
@@ -713,8 +712,7 @@ const WordInspector = ({
                     effectiveTab === "HISTORY") && (
                     <div className="space-y-4 animate-in slide-in-from-right-4 duration-300 px-2">
                       <div className="flex items-center justify-between mb-4">
-                        <div className="text-[10px] font-mono text-status-info-fg uppercase tracking-widest flex items-center gap-2">
-                          <Brain className="w-3 h-3" />
+                        <div className="flex items-center font-mono text-[10px] uppercase tracking-widest text-text-muted">
                           <span>
                             {effectiveTab === "USAGES"
                               ? "Other Usages"
@@ -738,7 +736,7 @@ const WordInspector = ({
                               {sourceBuckets.map((bucket, idx) => (
                                 <span
                                   key={`${bucket.label}-${idx}`}
-                                  className="inline-flex items-center gap-1 rounded-full border border-status-info-fg/30 bg-status-info-fg/10 px-2 py-1 text-[10px] text-status-info-fg"
+                                  className="inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-card px-2 py-1 text-[10px] text-text-secondary"
                                   title={bucket.label}
                                 >
                                   <span className="max-w-[220px] truncate">
@@ -818,16 +816,13 @@ const WordInspector = ({
                           return (
                             <div
                               key={idx}
-                              className="group relative overflow-hidden rounded-xl border border-border-subtle bg-surface-raised/50 backdrop-blur-sm transition-all duration-300 hover:border-status-info-fg/30 hover:bg-surface-raised md:bg-surface-raised md:backdrop-blur-none"
+                              className="group relative overflow-hidden rounded-xl border border-border-subtle bg-surface-raised/50 backdrop-blur-sm transition-all duration-300 hover:border-border-hover hover:bg-surface-raised md:bg-surface-raised md:backdrop-blur-none"
                             >
-                              {/* Left Accent Bar */}
-                              <div className="absolute left-0 top-0 bottom-0 w-1 bg-gradient-to-b from-status-info-fg/50 to-transparent opacity-50 group-hover:opacity-100 transition-opacity" />
-
-                              <div className="p-4 pl-5">
+                              <div className="p-4">
                                 {/* Header */}
                                 <div className="flex items-center justify-between mb-3">
                                   <div className="flex items-center gap-2">
-                                    <div className="rounded bg-surface-raised p-1 text-status-info-fg transition-colors group-hover:bg-status-info-fg/10">
+                                    <div className="rounded bg-surface-raised p-1 text-text-muted transition-colors group-hover:bg-surface-card group-hover:text-text-secondary">
                                       {item.source_type.includes("epub") ? (
                                         <BookOpen className="w-3 h-3" />
                                       ) : item.source_type.includes(
@@ -852,7 +847,7 @@ const WordInspector = ({
                                       })}
                                     </span>
                                     {isRecent && (
-                                      <span className="px-1.5 py-0.5 rounded bg-status-info-fg/10 text-status-info-fg ml-1 text-[9px]">
+                                      <span className="ml-1 rounded bg-surface-card px-1.5 py-0.5 text-[9px] text-text-muted">
                                         NEW
                                       </span>
                                     )}
@@ -878,7 +873,7 @@ const WordInspector = ({
                                     (usageItem, usageIdx) => (
                                       <div
                                         key={`${idx}-${usageIdx}`}
-                                        className="border-l border-border-default pl-2 text-sm leading-relaxed text-text-secondary transition-colors group-hover:border-status-info-fg/20 font-serif"
+                                        className="border-l border-border-default pl-2 font-serif text-sm leading-relaxed text-text-secondary transition-colors group-hover:border-border-hover"
                                       >
                                         <DangerousHtml
                                           html={usageItem.context_sentence.replace(
@@ -887,7 +882,7 @@ const WordInspector = ({
                                               "gi",
                                             ),
                                             (match) =>
-                                              `<strong class="text-status-info-fg font-bold drop-shadow-[0_0_8px_rgba(var(--color-status-info-fg-rgb),0.3)]">${match}</strong>`,
+                                              `<strong class="text-text-primary font-bold">${match}</strong>`,
                                           )}
                                         />
                                       </div>

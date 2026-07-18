@@ -22,7 +22,6 @@ import {
   Bookmark,
   Loader2,
   Sparkles,
-  Brain,
   BookOpen,
   Languages,
   Mic,
@@ -146,7 +145,7 @@ function VocabularyContextCard({
       <View className="flex-row items-center justify-between mb-2">
         <View className="flex-row items-center flex-1 mr-3">
           <View className="rounded bg-surface-card p-1 mr-2">
-            <SourceIcon size={12} color={colorTokens.status.info} />
+            <SourceIcon size={12} color={colorTokens.text.muted} />
           </View>
           <Text className="text-[10px] font-bold uppercase tracking-wider text-text-muted font-mono">
             {(item.source_type || "source").replace(/_/g, " ")}
@@ -198,8 +197,7 @@ function VocabularyContextSection({
     <View className="mx-4 mt-4">
       <View className="flex-row items-center justify-between mb-3">
         <View className="flex-row items-center">
-          <Brain size={14} color={colorTokens.status.info} />
-          <Text className="text-action-info-bg text-xs font-bold uppercase tracking-wider font-mono ml-2">
+          <Text className="text-xs font-bold uppercase tracking-wider text-text-muted font-mono">
             {isUsages ? "Other Usages" : "Lookup History"}
           </Text>
         </View>
@@ -215,7 +213,7 @@ function VocabularyContextSection({
           className="rounded-xl border border-border bg-surface-raised p-4 flex-row items-center"
           style={nativeWindFallbacks.borderDefault}
         >
-          <ActivityIndicator size="small" color={colorTokens.status.info} />
+          <ActivityIndicator size="small" color={colorTokens.text.muted} />
           <Text className="text-text-muted text-xs ml-2 font-mono">
             {isUsages ? "Loading other usages..." : "Loading lookup history..."}
           </Text>
@@ -580,20 +578,20 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
             onPress={() => onTabChange("USAGES")}
             className={`py-3 px-2 ${
               effectiveTab === "USAGES"
-                ? "border-b-2 border-action-info-bg bg-action-info-bg/5"
+                ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
                 : ""
             }`}
             style={[
               dictionaryTabStyles.utilityTab,
               effectiveTab === "USAGES"
-                ? nativeWindFallbacks.infoBottomBorder
+                ? nativeWindFallbacks.primaryBottomBorder
                 : nativeWindFallbacks.borderBottomTransparent,
             ]}
           >
             <Text
               className={`text-center text-[10px] font-bold uppercase tracking-wider ${
                 effectiveTab === "USAGES"
-                  ? "text-action-info-bg"
+                  ? "text-action-primary-bg"
                   : "text-text-muted"
               }`}
             >
@@ -604,20 +602,20 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
             onPress={() => onTabChange("HISTORY")}
             className={`py-3 px-2 ${
               effectiveTab === "HISTORY"
-                ? "border-b-2 border-action-info-bg bg-action-info-bg/5"
+                ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
                 : ""
             }`}
             style={[
               dictionaryTabStyles.utilityTab,
               effectiveTab === "HISTORY"
-                ? nativeWindFallbacks.infoBottomBorder
+                ? nativeWindFallbacks.primaryBottomBorder
                 : nativeWindFallbacks.borderBottomTransparent,
             ]}
           >
             <Text
               className={`text-center text-[10px] font-bold uppercase tracking-wider ${
                 effectiveTab === "HISTORY"
-                  ? "text-action-info-bg"
+                  ? "text-action-primary-bg"
                   : "text-text-muted"
               }`}
             >
