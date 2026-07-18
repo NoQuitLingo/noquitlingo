@@ -155,6 +155,47 @@ describe("WordInspector behavior", () => {
     expect(screen.getByRole("button", { name: /history/i })).toBeTruthy();
   });
 
+  it("splits the tab bar between usages and history when every dictionary misses", async () => {
+    vi.mocked(getWordContexts).mockResolvedValueOnce([
+      {
+        word: "dysmorphia",
+        source_type: "epub",
+        source_id: "epub:book-a@u2:3",
+        source_title: "A Test Book",
+        created_at: "2026-07-14T12:00:00Z",
+        context_sentence: "The article discusses dysmorphia.",
+      },
+    ]);
+
+    const { container } = render(
+      <WordInspector
+        {...baseProps}
+        selectedWord="dysmorphia"
+        inspectorData={{
+          found: false,
+          sources: dictionarySourceIds.map((sourceId) => ({
+            sourceId,
+            displayName: sourceId,
+            found: false,
+            entries: [],
+          })),
+        }}
+      />,
+    );
+
+    const historyTab = await screen.findByRole("button", {
+      name: /history \(1\)/i,
+    });
+    const usagesTab = screen.getByRole("button", { name: /usages \(0\)/i });
+
+    expect(
+      container.querySelector(".reading-dictionary-tab-scrollbar"),
+    ).toBeNull();
+    expect(historyTab.parentElement).toHaveClass("flex-1");
+    expect(historyTab).toHaveClass("flex-1");
+    expect(usagesTab).toHaveClass("flex-1");
+  });
+
   it("renders Wiktextract source display labels from dictionary metadata", () => {
     render(
       <WordInspector

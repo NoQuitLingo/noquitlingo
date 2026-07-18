@@ -354,6 +354,7 @@ const WordInspector = ({
       ...dictionaryTabs.slice(0, activeIndex),
     ];
   }, [dictionaryTabs, effectiveTab]);
+  const hasDictionaryTabs = orderedDictionaryTabs.length > 0;
 
   useEffect(() => {
     backgroundFetchKeyRef.current = null;
@@ -652,26 +653,30 @@ const WordInspector = ({
                 {/* Dictionary Tabs */}
                 <div className="shrink-0 z-10 sticky top-0 bg-surface-canvas/95 px-4 pt-2 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
                   <div className="flex items-stretch gap-2">
-                    <div className="reading-dictionary-tab-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-1">
-                      {orderedDictionaryTabs.map((tab) => (
-                        <button
-                          key={tab.key}
-                          onClick={() => setActiveTab(tab.key)}
-                          className={`min-w-[7.5rem] max-w-[10rem] flex-none py-2 text-[10px] font-bold uppercase tracking-widest transition-all rounded-t-lg border-b-2 ${
-                            effectiveTab === tab.key
-                              ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
-                              : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
-                          }`}
-                          title={tab.label}
-                        >
-                          <span className="block truncate px-2">{tab.label}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <div className="flex flex-none gap-2">
+                    {hasDictionaryTabs ? (
+                      <div className="reading-dictionary-tab-scrollbar flex min-w-0 flex-1 gap-2 overflow-x-auto overscroll-x-contain pb-1">
+                        {orderedDictionaryTabs.map((tab) => (
+                          <button
+                            key={tab.key}
+                            onClick={() => setActiveTab(tab.key)}
+                            className={`min-w-[7.5rem] max-w-[10rem] flex-none py-2 text-[10px] font-bold uppercase tracking-widest transition-all rounded-t-lg border-b-2 ${
+                              effectiveTab === tab.key
+                                ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
+                                : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
+                            }`}
+                            title={tab.label}
+                          >
+                            <span className="block truncate px-2">{tab.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    ) : null}
+                    <div
+                      className={`flex gap-2 ${hasDictionaryTabs ? "flex-none" : "flex-1"}`}
+                    >
                       <button
                         onClick={() => setActiveTab("USAGES")}
-                        className={`min-w-[5.75rem] py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
+                        className={`${hasDictionaryTabs ? "min-w-[5.75rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                           effectiveTab === "USAGES"
                             ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
                             : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"
@@ -681,7 +686,7 @@ const WordInspector = ({
                       </button>
                       <button
                         onClick={() => setActiveTab("HISTORY")}
-                        className={`min-w-[6rem] py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
+                        className={`${hasDictionaryTabs ? "min-w-[6rem]" : "min-w-0 flex-1"} py-2 px-2 text-[9px] font-bold uppercase tracking-wider whitespace-nowrap transition-all rounded-t-lg border-b-2 ${
                           effectiveTab === "HISTORY"
                             ? "text-action-primary-bg border-action-primary-bg bg-action-primary-bg/5"
                             : "text-text-muted border-transparent hover:bg-surface-raised hover:text-text-primary"

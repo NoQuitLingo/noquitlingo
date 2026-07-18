@@ -1,5 +1,5 @@
 import React from "react";
-import { StyleSheet, Text } from "react-native";
+import { ScrollView, StyleSheet, Text, TouchableOpacity } from "react-native";
 import {
   fireEvent,
   render,
@@ -177,6 +177,30 @@ describe("DictionaryTabBar layout", () => {
     expect(screen.getByText("local_collins")).toBeTruthy();
     expect(screen.getByText("Usages (0)")).toBeTruthy();
     expect(screen.getByText("History (0)")).toBeTruthy();
+  });
+
+  it("splits the tab bar between usages and history when every dictionary misses", () => {
+    const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
+      <DictionaryTabBar
+        selectedWord="dysmorphia"
+        dictionaryTabs={[]}
+        effectiveTab="source:dictionary"
+        usagesCount={0}
+        historyCount={0}
+        onTabChange={jest.fn()}
+      />,
+    );
+
+    expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
+
+    const utilityTabs = UNSAFE_getAllByType(TouchableOpacity);
+    expect(utilityTabs).toHaveLength(2);
+    utilityTabs.forEach((tab) => {
+      expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
+        flex: 1,
+        minWidth: 0,
+      });
+    });
   });
 
   it("repeats the first dictionary after the last source for circular switching", () => {

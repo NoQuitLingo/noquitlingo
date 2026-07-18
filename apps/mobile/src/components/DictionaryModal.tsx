@@ -66,8 +66,15 @@ const dictionaryTabStyles = StyleSheet.create({
     flexShrink: 0,
     gap: 8,
   },
+  utilityTabsOnly: {
+    flexGrow: 1,
+  },
   utilityTab: {
     minWidth: 82,
+  },
+  utilityTabOnly: {
+    flex: 1,
+    minWidth: 0,
   },
 });
 
@@ -514,6 +521,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
     () => getLoopedDictionaryTabs(dictionaryTabs),
     [dictionaryTabs],
   );
+  const hasDictionaryTabs = dictionaryTabs.length > 0;
 
   useEffect(() => {
     const activeSourceIndex = dictionaryTabs.findIndex(
@@ -535,45 +543,52 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
       style={nativeWindFallbacks.borderBottomDefault}
     >
       <View className="flex-row items-stretch">
-        <ScrollView
-          ref={sourceTabsRef}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          className="flex-1"
-          contentContainerStyle={dictionaryTabStyles.sourceTabsContent}
-        >
-          {loopedDictionaryTabs.map((tab, index) => (
-            <TouchableOpacity
-              key={
-                index === dictionaryTabs.length ? `${tab.key}:loop` : tab.key
-              }
-              onPress={() => onTabChange(tab.key)}
-              className={`py-3 px-2 ${
-                effectiveTab === tab.key
-                  ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
-                  : ""
-              }`}
-              style={[
-                dictionaryTabStyles.sourceTab,
-                effectiveTab === tab.key
-                  ? nativeWindFallbacks.primaryBottomBorder
-                  : nativeWindFallbacks.borderBottomTransparent,
-              ]}
-            >
-              <Text
-                numberOfLines={1}
-                className={`text-center text-xs font-bold uppercase tracking-wider ${
+        {hasDictionaryTabs ? (
+          <ScrollView
+            ref={sourceTabsRef}
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            className="flex-1"
+            contentContainerStyle={dictionaryTabStyles.sourceTabsContent}
+          >
+            {loopedDictionaryTabs.map((tab, index) => (
+              <TouchableOpacity
+                key={
+                  index === dictionaryTabs.length ? `${tab.key}:loop` : tab.key
+                }
+                onPress={() => onTabChange(tab.key)}
+                className={`py-3 px-2 ${
                   effectiveTab === tab.key
-                    ? "text-action-primary-bg"
-                    : "text-text-muted"
+                    ? "border-b-2 border-action-primary-bg bg-action-primary-bg/5"
+                    : ""
                 }`}
+                style={[
+                  dictionaryTabStyles.sourceTab,
+                  effectiveTab === tab.key
+                    ? nativeWindFallbacks.primaryBottomBorder
+                    : nativeWindFallbacks.borderBottomTransparent,
+                ]}
               >
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-        <View style={dictionaryTabStyles.utilityTabs}>
+                <Text
+                  numberOfLines={1}
+                  className={`text-center text-xs font-bold uppercase tracking-wider ${
+                    effectiveTab === tab.key
+                      ? "text-action-primary-bg"
+                      : "text-text-muted"
+                  }`}
+                >
+                  {tab.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        ) : null}
+        <View
+          style={[
+            dictionaryTabStyles.utilityTabs,
+            !hasDictionaryTabs && dictionaryTabStyles.utilityTabsOnly,
+          ]}
+        >
           <TouchableOpacity
             onPress={() => onTabChange("USAGES")}
             className={`py-3 px-2 ${
@@ -583,6 +598,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
             }`}
             style={[
               dictionaryTabStyles.utilityTab,
+              !hasDictionaryTabs && dictionaryTabStyles.utilityTabOnly,
               effectiveTab === "USAGES"
                 ? nativeWindFallbacks.primaryBottomBorder
                 : nativeWindFallbacks.borderBottomTransparent,
@@ -607,6 +623,7 @@ export const DictionaryTabBar = memo(function DictionaryTabBar({
             }`}
             style={[
               dictionaryTabStyles.utilityTab,
+              !hasDictionaryTabs && dictionaryTabStyles.utilityTabOnly,
               effectiveTab === "HISTORY"
                 ? nativeWindFallbacks.primaryBottomBorder
                 : nativeWindFallbacks.borderBottomTransparent,
