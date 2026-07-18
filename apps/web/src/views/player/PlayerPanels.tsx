@@ -3,6 +3,8 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   ListChecks,
   Loader2,
   Trash2,
@@ -673,6 +675,10 @@ const StudyBasketContent = memo(function StudyBasketContent({
   selectStudyBasketItem,
   isScrolling = false,
 }: StudyBasketContentProps) {
+  const [lookupsExpanded, setLookupsExpanded] = useState(true);
+  const [savedSentencesExpanded, setSavedSentencesExpanded] = useState(true);
+  const [unclearMarksExpanded, setUnclearMarksExpanded] = useState(true);
+
   return (
     <>
       <div className="text-[11px] text-text-muted leading-relaxed">
@@ -690,93 +696,125 @@ const StudyBasketContent = memo(function StudyBasketContent({
       )}
 
       <section style={getStudyBasketSectionStyle()}>
-        <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
-          Lookups ({lookupItems.length})
-        </div>
-        <div className="space-y-2">
-          {lookupItems.map((item) => (
-            <LookupStudyBasketCard
-              key={item.key}
-              item={item}
-              isSelected={
-                selectedStudyBasketItemKey === `lookup:${item.key}`
-              }
-              isScrolling={isScrolling}
-              selectStudyBasketItem={selectStudyBasketItem}
-              jumpToSentence={jumpToSentence}
-              removeLookupItem={removeLookupItem}
-            />
-          ))}
-          {lookupItems.length === 0 && (
-            <div className="text-xs text-text-muted">
-              Click words/collocations in active subtitle lines.
-            </div>
+        <button
+          type="button"
+          onClick={() => setLookupsExpanded((expanded) => !expanded)}
+          aria-expanded={lookupsExpanded}
+          className="mb-2 flex w-full items-center justify-between gap-2 rounded text-left text-[11px] uppercase tracking-wider text-text-muted transition-colors hover:text-text-secondary"
+        >
+          <span>Lookups ({lookupItems.length})</span>
+          {lookupsExpanded ? (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           )}
-        </div>
+        </button>
+        {lookupsExpanded && (
+          <div className="space-y-2">
+            {lookupItems.map((item) => (
+              <LookupStudyBasketCard
+                key={item.key}
+                item={item}
+                isSelected={selectedStudyBasketItemKey === `lookup:${item.key}`}
+                isScrolling={isScrolling}
+                selectStudyBasketItem={selectStudyBasketItem}
+                jumpToSentence={jumpToSentence}
+                removeLookupItem={removeLookupItem}
+              />
+            ))}
+            {lookupItems.length === 0 && (
+              <div className="text-xs text-text-muted">
+                Click words/collocations in active subtitle lines.
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       <section style={getStudyBasketSectionStyle()}>
-        <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
-          Saved Sentences ({bookmarkedSentences.length})
-        </div>
-        <div className="space-y-2">
-          {bookmarkedSentences.map((item) => (
-            <SentenceStudyBasketCard
-              key={item.key}
-              item={item}
-              isSelected={
-                selectedStudyBasketItemKey === `sentence:${item.key}`
-              }
-              isScrolling={isScrolling}
-              selectStudyBasketItem={selectStudyBasketItem}
-              jumpToSentence={jumpToSentence}
-              removeBookmarkedSentence={removeBookmarkedSentence}
-            />
-          ))}
-          {bookmarkedSentences.length === 0 && (
-            <div className="text-xs text-text-muted">
-              Bookmark useful subtitle sentences first.
-            </div>
+        <button
+          type="button"
+          onClick={() => setSavedSentencesExpanded((expanded) => !expanded)}
+          aria-expanded={savedSentencesExpanded}
+          className="mb-2 flex w-full items-center justify-between gap-2 rounded text-left text-[11px] uppercase tracking-wider text-text-muted transition-colors hover:text-text-secondary"
+        >
+          <span>Saved Sentences ({bookmarkedSentences.length})</span>
+          {savedSentencesExpanded ? (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           )}
-        </div>
-      </section>
-
-      <section style={getStudyBasketSectionStyle()}>
-        <div className="text-[11px] text-text-muted uppercase tracking-wider mb-2">
-          Unclear Marks ({sortedUnclearMarks.length})
-        </div>
-        <div className="space-y-2">
-          {sortedUnclearMarks.map((item) => {
-            const showSentence =
-              !focusTranscriptRevealOnDemand ||
-              revealedUnclearKeys.has(item.key);
-            return (
-              <UnclearStudyBasketCard
+        </button>
+        {savedSentencesExpanded && (
+          <div className="space-y-2">
+            {bookmarkedSentences.map((item) => (
+              <SentenceStudyBasketCard
                 key={item.key}
                 item={item}
                 isSelected={
-                  selectedStudyBasketItemKey === `unclear:${item.key}`
+                  selectedStudyBasketItemKey === `sentence:${item.key}`
                 }
                 isScrolling={isScrolling}
-                showSentence={showSentence}
-                focusTranscriptRevealOnDemand={
-                  focusTranscriptRevealOnDemand
-                }
                 selectStudyBasketItem={selectStudyBasketItem}
-                playUnclearMark={playUnclearMark}
-                incrementUnclearMarkJump={incrementUnclearMarkJump}
-                removeUnclearMark={removeUnclearMark}
-                toggleRevealUnclearSentence={toggleRevealUnclearSentence}
+                jumpToSentence={jumpToSentence}
+                removeBookmarkedSentence={removeBookmarkedSentence}
               />
-            );
-          })}
-          {sortedUnclearMarks.length === 0 && (
-            <div className="text-xs text-text-muted">
-              In Focus mode, press M (desktop) or tap Mark (mobile) to mark
-              unclear moments (rewinds {defaultUnclearMarkRewindSeconds}s).
-            </div>
+            ))}
+            {bookmarkedSentences.length === 0 && (
+              <div className="text-xs text-text-muted">
+                Bookmark useful subtitle sentences first.
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      <section style={getStudyBasketSectionStyle()}>
+        <button
+          type="button"
+          onClick={() => setUnclearMarksExpanded((expanded) => !expanded)}
+          aria-expanded={unclearMarksExpanded}
+          className="mb-2 flex w-full items-center justify-between gap-2 rounded text-left text-[11px] uppercase tracking-wider text-text-muted transition-colors hover:text-text-secondary"
+        >
+          <span>Unclear Marks ({sortedUnclearMarks.length})</span>
+          {unclearMarksExpanded ? (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           )}
-        </div>
+        </button>
+        {unclearMarksExpanded && (
+          <div className="space-y-2">
+            {sortedUnclearMarks.map((item) => {
+              const showSentence =
+                !focusTranscriptRevealOnDemand ||
+                revealedUnclearKeys.has(item.key);
+              return (
+                <UnclearStudyBasketCard
+                  key={item.key}
+                  item={item}
+                  isSelected={
+                    selectedStudyBasketItemKey === `unclear:${item.key}`
+                  }
+                  isScrolling={isScrolling}
+                  showSentence={showSentence}
+                  focusTranscriptRevealOnDemand={focusTranscriptRevealOnDemand}
+                  selectStudyBasketItem={selectStudyBasketItem}
+                  playUnclearMark={playUnclearMark}
+                  incrementUnclearMarkJump={incrementUnclearMarkJump}
+                  removeUnclearMark={removeUnclearMark}
+                  toggleRevealUnclearSentence={toggleRevealUnclearSentence}
+                />
+              );
+            })}
+            {sortedUnclearMarks.length === 0 && (
+              <div className="text-xs text-text-muted">
+                In Focus mode, press M (desktop) or tap Mark (mobile) to mark
+                unclear moments (rewinds {defaultUnclearMarkRewindSeconds}s).
+              </div>
+            )}
+          </div>
+        )}
       </section>
     </>
   );

@@ -1,7 +1,15 @@
-import { memo, type ReactNode } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { Image } from "expo-image";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { Bookmark, Flag, Plus, Repeat, Trash2 } from "lucide-react-native";
+import {
+  Bookmark,
+  ChevronDown,
+  ChevronRight,
+  Flag,
+  Plus,
+  Repeat,
+  Trash2,
+} from "lucide-react-native";
 
 import CollocationLevelSwitch, {
   type CollocationDisplayLevel,
@@ -253,6 +261,10 @@ export function StudyBasketDrawerContent({
   onPlayUnclearMark: (mark: UnclearMark) => void;
   onRemoveUnclearMark: (id: string) => void;
 }) {
+  const [lookupsExpanded, setLookupsExpanded] = useState(true);
+  const [savedSentencesExpanded, setSavedSentencesExpanded] = useState(true);
+  const [unclearMarksExpanded, setUnclearMarksExpanded] = useState(true);
+
   return (
     <View className="gap-4">
       <Text className="text-text-muted text-xs leading-5">
@@ -260,138 +272,189 @@ export function StudyBasketDrawerContent({
       </Text>
 
       <View>
-        <Text className="text-text-muted text-[11px] uppercase tracking-wider mb-2">
-          Lookups ({lookupItems.length})
-        </Text>
-        {lookupItems.length === 0 ? (
-          <EmptyBasketSection>
-            Click words/collocations in active subtitle lines.
-          </EmptyBasketSection>
-        ) : null}
-        {lookupItems.map((item) => (
-          <View
-            key={item.key}
-            className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <View className="flex-row items-center justify-between gap-2">
-              <View className="flex-1 min-w-0">
-                <Text
-                  className="text-text-primary text-sm font-medium"
-                  numberOfLines={1}
+        <TouchableOpacity
+          accessibilityLabel={`${lookupsExpanded ? "Collapse" : "Expand"} Lookups`}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: lookupsExpanded }}
+          onPress={() => setLookupsExpanded((expanded) => !expanded)}
+          className="mb-2 flex-row items-center justify-between gap-2"
+        >
+          <Text className="text-text-muted text-[11px] uppercase tracking-wider">
+            Lookups ({lookupItems.length})
+          </Text>
+          {lookupsExpanded ? (
+            <ChevronDown size={15} color={colorTokens.text.muted} />
+          ) : (
+            <ChevronRight size={15} color={colorTokens.text.muted} />
+          )}
+        </TouchableOpacity>
+        {lookupsExpanded ? (
+          <View>
+            {lookupItems.length === 0 ? (
+              <EmptyBasketSection>
+                Click words/collocations in active subtitle lines.
+              </EmptyBasketSection>
+            ) : null}
+            {lookupItems.map((item) => (
+              <View
+                key={item.key}
+                className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
+                style={nativeWindFallbacks.borderDefault}
+              >
+                <View className="flex-row items-center justify-between gap-2">
+                  <View className="flex-1 min-w-0">
+                    <Text
+                      className="text-text-primary text-sm font-medium"
+                      numberOfLines={1}
+                    >
+                      {item.text}
+                      {item.count > 1 ? ` x${item.count}` : ""}
+                    </Text>
+                    <Text
+                      className="text-text-muted text-[10px] mt-1"
+                      numberOfLines={2}
+                    >
+                      {item.sentence || "(No context sentence)"}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
+                    style={nativeWindFallbacks.borderDefault}
+                    onPress={() => onRemoveLookup(item.key)}
+                  >
+                    <Trash2 size={12} color={colorTokens.text.muted} />
+                  </TouchableOpacity>
+                </View>
+                <TouchableOpacity
+                  className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
+                  style={nativeWindFallbacks.borderDefault}
+                  onPress={() => onFocusLookup(item)}
                 >
-                  {item.text}
-                  {item.count > 1 ? ` x${item.count}` : ""}
-                </Text>
-                <Text
-                  className="text-text-muted text-[10px] mt-1"
-                  numberOfLines={2}
-                >
-                  {item.sentence || "(No context sentence)"}
-                </Text>
+                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                    Focus
+                  </Text>
+                </TouchableOpacity>
               </View>
-              <TouchableOpacity
-                className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
-                style={nativeWindFallbacks.borderDefault}
-                onPress={() => onRemoveLookup(item.key)}
-              >
-                <Trash2 size={12} color={colorTokens.text.muted} />
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity
-              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={() => onFocusLookup(item)}
-            >
-              <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                Focus
-              </Text>
-            </TouchableOpacity>
+            ))}
           </View>
-        ))}
+        ) : null}
       </View>
 
       <View>
-        <Text className="text-text-muted text-[11px] uppercase tracking-wider mb-2">
-          Saved Sentences ({bookmarkedSentences.length})
-        </Text>
-        {bookmarkedSentences.length === 0 ? (
-          <EmptyBasketSection>
-            Bookmark useful subtitle sentences first.
-          </EmptyBasketSection>
-        ) : null}
-        {bookmarkedSentences.map((item) => (
-          <View
-            key={item.id}
-            className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <View className="flex-row items-start justify-between gap-2">
-              <Text className="flex-1 text-text-secondary text-sm leading-5">
-                {item.text}
-              </Text>
-              <TouchableOpacity
-                className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
+        <TouchableOpacity
+          accessibilityLabel={`${savedSentencesExpanded ? "Collapse" : "Expand"} Saved Sentences`}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: savedSentencesExpanded }}
+          onPress={() => setSavedSentencesExpanded((expanded) => !expanded)}
+          className="mb-2 flex-row items-center justify-between gap-2"
+        >
+          <Text className="text-text-muted text-[11px] uppercase tracking-wider">
+            Saved Sentences ({bookmarkedSentences.length})
+          </Text>
+          {savedSentencesExpanded ? (
+            <ChevronDown size={15} color={colorTokens.text.muted} />
+          ) : (
+            <ChevronRight size={15} color={colorTokens.text.muted} />
+          )}
+        </TouchableOpacity>
+        {savedSentencesExpanded ? (
+          <View>
+            {bookmarkedSentences.length === 0 ? (
+              <EmptyBasketSection>
+                Bookmark useful subtitle sentences first.
+              </EmptyBasketSection>
+            ) : null}
+            {bookmarkedSentences.map((item) => (
+              <View
+                key={item.id}
+                className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
                 style={nativeWindFallbacks.borderDefault}
-                onPress={() => onRemoveBookmark(item.id)}
               >
-                <Trash2 size={12} color={colorTokens.text.muted} />
-              </TouchableOpacity>
-            </View>
-            <TouchableOpacity
-              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={() => onFocusBookmark(item)}
-            >
-              <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                Focus
-              </Text>
-            </TouchableOpacity>
+                <View className="flex-row items-start justify-between gap-2">
+                  <Text className="flex-1 text-text-secondary text-sm leading-5">
+                    {item.text}
+                  </Text>
+                  <TouchableOpacity
+                    className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
+                    style={nativeWindFallbacks.borderDefault}
+                    onPress={() => onRemoveBookmark(item.id)}
+                  >
+                    <Trash2 size={12} color={colorTokens.text.muted} />
+                  </TouchableOpacity>
+                </View>
+                <TouchableOpacity
+                  className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
+                  style={nativeWindFallbacks.borderDefault}
+                  onPress={() => onFocusBookmark(item)}
+                >
+                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                    Focus
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ))}
           </View>
-        ))}
+        ) : null}
       </View>
 
       <View>
-        <Text className="text-text-muted text-[11px] uppercase tracking-wider mb-2">
-          Unclear Marks ({unclearMarks.length})
-        </Text>
-        {unclearMarks.length === 0 ? (
-          <EmptyBasketSection>
-            Mark unclear moments in Focus mode first.
-          </EmptyBasketSection>
-        ) : null}
-        {unclearMarks.map((mark) => (
-          <View
-            key={mark.id}
-            className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
-            style={nativeWindFallbacks.borderDefault}
-          >
-            <View className="flex-row items-center justify-between gap-2">
-              <Text className="text-text-muted text-[11px] font-mono">
-                {formatStudyBasketTime(mark.markTime)}
-              </Text>
-              <TouchableOpacity
-                className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
+        <TouchableOpacity
+          accessibilityLabel={`${unclearMarksExpanded ? "Collapse" : "Expand"} Unclear Marks`}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: unclearMarksExpanded }}
+          onPress={() => setUnclearMarksExpanded((expanded) => !expanded)}
+          className="mb-2 flex-row items-center justify-between gap-2"
+        >
+          <Text className="text-text-muted text-[11px] uppercase tracking-wider">
+            Unclear Marks ({unclearMarks.length})
+          </Text>
+          {unclearMarksExpanded ? (
+            <ChevronDown size={15} color={colorTokens.text.muted} />
+          ) : (
+            <ChevronRight size={15} color={colorTokens.text.muted} />
+          )}
+        </TouchableOpacity>
+        {unclearMarksExpanded ? (
+          <View>
+            {unclearMarks.length === 0 ? (
+              <EmptyBasketSection>
+                Mark unclear moments in Focus mode first.
+              </EmptyBasketSection>
+            ) : null}
+            {unclearMarks.map((mark) => (
+              <View
+                key={mark.id}
+                className="mb-2 rounded-lg border border-border-default bg-surface-card p-2"
                 style={nativeWindFallbacks.borderDefault}
-                onPress={() => onRemoveUnclearMark(mark.id)}
               >
-                <Trash2 size={12} color={colorTokens.text.muted} />
-              </TouchableOpacity>
-            </View>
-            <Text className="mt-1 text-text-secondary text-sm leading-5">
-              {mark.text || "(No transcript text)"}
-            </Text>
-            <TouchableOpacity
-              className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
-              style={nativeWindFallbacks.borderDefault}
-              onPress={() => onPlayUnclearMark(mark)}
-            >
-              <Text className="text-text-secondary text-[11px] font-bold uppercase">
-                Play
-              </Text>
-            </TouchableOpacity>
+                <View className="flex-row items-center justify-between gap-2">
+                  <Text className="text-text-muted text-[11px] font-mono">
+                    {formatStudyBasketTime(mark.markTime)}
+                  </Text>
+                  <TouchableOpacity
+                    className="h-8 px-2 rounded border border-border-default bg-surface-raised items-center justify-center"
+                    style={nativeWindFallbacks.borderDefault}
+                    onPress={() => onRemoveUnclearMark(mark.id)}
+                  >
+                    <Trash2 size={12} color={colorTokens.text.muted} />
+                  </TouchableOpacity>
+                </View>
+                <Text className="mt-1 text-text-secondary text-sm leading-5">
+                  {mark.text || "(No transcript text)"}
+                </Text>
+                <TouchableOpacity
+                  className="mt-2 self-start px-2 py-1 rounded border border-border-default bg-surface-raised"
+                  style={nativeWindFallbacks.borderDefault}
+                  onPress={() => onPlayUnclearMark(mark)}
+                >
+                  <Text className="text-text-secondary text-[11px] font-bold uppercase">
+                    Play
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ))}
           </View>
-        ))}
+        ) : null}
       </View>
     </View>
   );
