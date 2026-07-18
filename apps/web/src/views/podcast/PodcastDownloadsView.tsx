@@ -15,7 +15,6 @@ import {
   Download,
   BookOpen,
   CheckCircle2,
-  MinusCircle,
   Heart,
   ListPlus,
   ChevronLeft,
@@ -24,6 +23,17 @@ import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
+import {
+  PODCAST_EPISODE_ACTION_BUTTON_CLASS,
+  PODCAST_EPISODE_ACTION_ICON_CLASS,
+  PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
+  PODCAST_EPISODE_COVER_ICON_CLASS,
+  PODCAST_EPISODE_COVER_SIZE_CLASS,
+  PODCAST_EPISODE_CURRENT_CARD_CLASS,
+  PODCAST_EPISODE_FINISHED_CARD_CLASS,
+  PODCAST_EPISODE_IDLE_CARD_CLASS,
+  PODCAST_EPISODE_ROW_CONTENT_CLASS,
+} from "../../components/podcast/podcastEpisodeListStyles";
 import {
   shouldShowSwipeHint,
   type SwipeAction,
@@ -54,6 +64,7 @@ import {
   getTranscriptStatusIconKind,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
+  shouldRenderTranscriptBadge,
   shouldRenderTranscriptSpinner,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
@@ -911,13 +922,15 @@ export default function PodcastDownloadsView() {
         onPointerUp={pressHandlers.onPointerUp}
         onPointerLeave={pressHandlers.onPointerLeave}
         onPointerCancel={pressHandlers.onPointerCancel}
-        className={`flex-shrink-0 p-2 sm:p-3 rounded-lg sm:rounded-xl transition-colors border border-transparent ${desktopButtonClass}`}
+        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass}`}
         title={title}
       >
         {shouldRenderTranscriptSpinner(status) ? (
-          <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
+          <Loader2
+            className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} animate-spin`}
+          />
         ) : (
-          <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
+          <BookOpen className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
         )}
       </button>
     );
@@ -948,7 +961,6 @@ export default function PodcastDownloadsView() {
               </>
             )}
           </div>
-
         </div>
 
         {/* Episode list */}
@@ -981,7 +993,7 @@ export default function PodcastDownloadsView() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4">
+          <div className="grid grid-cols-1 gap-2">
             {showSwipeHint && (
               <div className="sm:hidden flex items-center justify-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-text-muted bg-surface-card/90 border border-border rounded-xl px-3 py-2">
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -1029,7 +1041,8 @@ export default function PodcastDownloadsView() {
                 });
               const isCurrentAndPlaying = isCurrentEpisode && isPlaying;
               const coverImageUrl =
-                resolveListCoverImageUrl(ep) || resolveListCoverImageUrl(item.feed);
+                resolveListCoverImageUrl(ep) ||
+                resolveListCoverImageUrl(item.feed);
 
               const mobileActions: SwipeAction[] = [
                 {
@@ -1122,14 +1135,14 @@ export default function PodcastDownloadsView() {
                   onExpandedChange={setSwipedEpisodeId}
                   showSwipeHint={showSwipeHint}
                   className={`${
-                    isFinished
-                      ? "bg-surface-raised/70 border-border/60 opacity-60 hover:opacity-100"
-                      : isCurrentEpisode
-                        ? "bg-action-primary-bg/10 border-action-primary-bg/30 shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.1)]"
-                        : "bg-surface-card/95 backdrop-blur-sm border-border hover:border-border-hover hover:bg-surface-card"
-                  } border`}
+                    isCurrentEpisode
+                      ? PODCAST_EPISODE_CURRENT_CARD_CLASS
+                      : isFinished
+                        ? PODCAST_EPISODE_FINISHED_CARD_CLASS
+                        : PODCAST_EPISODE_IDLE_CARD_CLASS
+                  } border sm:rounded-lg`}
                 >
-                  <div className="flex items-start sm:items-center gap-2.5 sm:gap-4 p-3 sm:p-4">
+                  <div className={PODCAST_EPISODE_ROW_CONTENT_CLASS}>
                     <PodcastCoverPlayButton
                       imageUrl={coverImageUrl}
                       isCurrent={isCurrentEpisode}
@@ -1138,6 +1151,11 @@ export default function PodcastDownloadsView() {
                       isDownloading={isDownloading}
                       downloadProgress={dState?.progress ?? 0}
                       onClick={() => handlePlay(item)}
+                      sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
+                      iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
+                      fallbackIconClassName={
+                        PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS
+                      }
                     />
 
                     {/* Episode info */}
@@ -1179,20 +1197,22 @@ export default function PodcastDownloadsView() {
                           </span>
                         ) : null}
 
-                        <span
-                          className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
-                        >
-                          {transcriptStatusIconKind === "loader" ? (
-                            <Loader2 className="w-3 h-3 animate-spin" />
-                          ) : transcriptStatusIconKind === "alert" ? (
-                            <AlertCircle className="w-3 h-3" />
-                          ) : transcriptStatusIconKind === "check" ? (
-                            <CheckCircle2 className="w-3 h-3" />
-                          ) : (
-                            <MinusCircle className="w-3 h-3" />
-                          )}
-                          {transcriptBadgeMeta.label}
-                        </span>
+                        {shouldRenderTranscriptBadge(
+                          mobileTranscriptStatus,
+                        ) && (
+                          <span
+                            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
+                          >
+                            {transcriptStatusIconKind === "loader" ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : transcriptStatusIconKind === "alert" ? (
+                              <AlertCircle className="w-3 h-3" />
+                            ) : (
+                              <CheckCircle2 className="w-3 h-3" />
+                            )}
+                            {transcriptBadgeMeta.label}
+                          </span>
+                        )}
                         {showTranscriptActionHint &&
                           transcriptHintEpisodeId === ep.id &&
                           mobileTranscriptStatus === "completed" && (
@@ -1211,14 +1231,14 @@ export default function PodcastDownloadsView() {
 
                     {/* Action buttons */}
                     {/* Desktop/tablet actions */}
-                    <div className="hidden sm:flex items-center gap-1.5">
+                    <div className="hidden items-center gap-1 sm:flex">
                       <button
                         onClick={(e: MouseEvent<HTMLButtonElement>) => {
                           e.stopPropagation();
                           void handleToggleFavorite(ep.id);
                         }}
                         disabled={favoriteLoading[ep.id]}
-                        className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${
+                        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${
                           favoriteEpisodeIds.has(ep.id)
                             ? "text-status-error-fg hover:bg-status-error-fg/10 hover:border-status-error-fg/30"
                             : "text-text-muted hover:text-status-error-fg hover:bg-status-error-fg/10 hover:border-status-error-fg/20"
@@ -1230,7 +1250,7 @@ export default function PodcastDownloadsView() {
                         }
                       >
                         <Heart
-                          className="w-5 h-5"
+                          className={PODCAST_EPISODE_ACTION_ICON_CLASS}
                           fill={
                             favoriteEpisodeIds.has(ep.id)
                               ? "currentColor"
@@ -1244,10 +1264,12 @@ export default function PodcastDownloadsView() {
                           e.stopPropagation();
                           setPlaylistDialogEpisode(ep);
                         }}
-                        className="flex-shrink-0 p-3 text-text-muted hover:text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/20"
+                        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
                         title="Add to playlist"
                       >
-                        <ListPlus className="w-5 h-5" />
+                        <ListPlus
+                          className={PODCAST_EPISODE_ACTION_ICON_CLASS}
+                        />
                       </button>
 
                       {/* Intensive Listening button - only show for completed downloads */}
@@ -1262,11 +1284,13 @@ export default function PodcastDownloadsView() {
                             void cacheDesktopLocalPodcastEpisode(ep, item.feed);
                             void startDownload(ep);
                           }}
-                          className="flex-shrink-0 p-3 text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/20"
+                          className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-action-primary-bg hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10`}
                           title="Retry download"
                           aria-label="Retry download"
                         >
-                          <RefreshCw className="w-5 h-5" />
+                          <RefreshCw
+                            className={PODCAST_EPISODE_ACTION_ICON_CLASS}
+                          />
                         </button>
                       )}
 
@@ -1277,15 +1301,19 @@ export default function PodcastDownloadsView() {
                           handleDelete(item);
                         }}
                         disabled={deleting[ep.id]}
-                        className="flex-shrink-0 p-3 text-text-muted/70 hover:text-status-error-fg hover:bg-status-error-fg/10 rounded-xl transition-colors relative z-10"
+                        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} relative z-10 text-text-muted/70 hover:border-status-error-fg/20 hover:bg-status-error-fg/10 hover:text-status-error-fg`}
                         title={
                           isDownloading ? "Cancel download" : "Remove download"
                         }
                       >
                         {deleting[ep.id] ? (
-                          <Loader2 className="w-5 h-5 animate-spin" />
+                          <Loader2
+                            className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} animate-spin`}
+                          />
                         ) : (
-                          <Trash2 className="w-5 h-5" />
+                          <Trash2
+                            className={PODCAST_EPISODE_ACTION_ICON_CLASS}
+                          />
                         )}
                       </button>
                     </div>

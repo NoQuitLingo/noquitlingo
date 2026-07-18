@@ -119,13 +119,15 @@ describe("PodcastDownloadsView", () => {
     expect(screen.queryByText("Task Center")).not.toBeInTheDocument();
     expect(screen.getByText("Downloading")).toBeInTheDocument();
     expect(screen.getByText("64%")).toBeInTheDocument();
+    expect(screen.queryByText("Transcript Missing")).not.toBeInTheDocument();
   });
 
-  it("does not show a redundant offline badge on downloaded items", async () => {
+  it("uses the shared muted background without a redundant offline badge", async () => {
     const previousContext = mocks.usePodcast();
     mocks.usePodcast.mockReturnValue({
       ...previousContext,
       downloadState: {},
+      finishedEpisodes: new Set([42]),
     });
 
     render(
@@ -136,6 +138,25 @@ describe("PodcastDownloadsView", () => {
 
     expect(await screen.findAllByText("Science Hour")).toHaveLength(1);
     expect(screen.queryByText("Offline")).not.toBeInTheDocument();
+
+    const episodeSurface = screen.getByText("Science Hour").closest(".group");
+    expect(episodeSurface).toHaveClass(
+      "border-border/60",
+      "bg-surface-canvas/40",
+      "hover:bg-surface-raised/60",
+      "sm:rounded-lg",
+    );
+    expect(episodeSurface).not.toHaveClass("bg-surface-raised/50");
+    expect(screen.getByTitle("Play")).toHaveClass(
+      "h-12",
+      "w-12",
+      "sm:h-14",
+      "sm:w-14",
+    );
+    const desktopFavoriteAction = screen
+      .getAllByTitle("Add to favorites")
+      .find((element) => element.classList.contains("h-10"));
+    expect(desktopFavoriteAction).toHaveClass("h-10", "w-10", "rounded-lg");
   });
 
   it("does not refetch metadata when only download progress changes", async () => {
@@ -163,7 +184,9 @@ describe("PodcastDownloadsView", () => {
     );
 
     expect(screen.getByText("65%")).toBeInTheDocument();
-    await waitFor(() => expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(1),
+    );
   });
 
   it("uses an inline status description instead of a summary card", async () => {

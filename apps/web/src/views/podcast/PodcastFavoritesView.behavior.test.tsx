@@ -1,0 +1,198 @@
+import type { ReactNode } from "react";
+import { render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  addToast: vi.fn(),
+  getPodcastFavorites: vi.fn(),
+}));
+
+vi.mock("react-virtuoso", () => ({
+  Virtuoso: ({
+    className,
+    data,
+    itemContent,
+  }: {
+    className?: string;
+    data: unknown[];
+    itemContent: (index: number, item: unknown) => ReactNode;
+  }) => (
+    <div className={className}>
+      {data.map((item, index) => (
+        <div key={index}>{itemContent(index, item)}</div>
+      ))}
+    </div>
+  ),
+}));
+
+vi.mock("../../components/podcast/PodcastLayout", () => ({
+  default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+}));
+
+vi.mock("../../components/podcast/PodcastCoverPlayButton", () => ({
+  default: ({ onClick }: { onClick?: () => void }) => (
+    <button onClick={onClick}>Play cover</button>
+  ),
+}));
+
+vi.mock("../../components/podcast/EpisodeSwipeCard", () => ({
+  default: ({
+    children,
+    className,
+    episodeId,
+  }: {
+    children: ReactNode;
+    className?: string;
+    episodeId: number | string;
+  }) => (
+    <div className={className} data-testid={`favorite-surface-${episodeId}`}>
+      {children}
+    </div>
+  ),
+}));
+
+vi.mock("../../components/podcast/PlaylistPickerDialog", () => ({
+  default: () => null,
+}));
+
+vi.mock("../../components/ui", () => ({
+  useToast: () => ({ addToast: mocks.addToast }),
+  Dialog: ({ children, isOpen }: { children: ReactNode; isOpen?: boolean }) =>
+    isOpen ? <div>{children}</div> : null,
+  DialogButton: ({ children }: { children: ReactNode }) => (
+    <button>{children}</button>
+  ),
+}));
+
+vi.mock("../../context/GlobalContext", () => ({
+  useGlobalState: () => ({
+    state: { settings: { transcriptionRemoteUrl: "" } },
+  }),
+}));
+
+vi.mock("../../context/DesktopRuntimeContext", () => ({
+  useOptionalDesktopRuntime: () => null,
+}));
+
+vi.mock("../../context/PodcastContext", () => ({
+  usePodcast: () => ({
+    cancelDownload: vi.fn(),
+    currentEpisode: null,
+    downloadState: {},
+    finishedEpisodes: new Set<number>(),
+    isPlaying: false,
+    offlineEpisodes: new Set<number>(),
+    playEpisode: vi.fn(),
+    removeDownload: vi.fn(),
+    startDownload: vi.fn(),
+  }),
+}));
+
+vi.mock("../../utils/desktopBridge", () => ({
+  isDesktopRuntime: () => false,
+}));
+
+vi.mock("../../utils/podcastFavorites", () => ({
+  getPodcastFavorites: mocks.getPodcastFavorites,
+  removePodcastFavoriteEpisode: vi.fn(),
+}));
+
+vi.mock("../../api/podcast", () => ({
+  getPodcastTranscriptionJobsBatch: vi.fn(async () => ({ jobs: {} })),
+}));
+
+import PodcastFavoritesView from "./PodcastFavoritesView";
+
+const favoriteItems = [
+  {
+    episode: {
+      id: 42,
+      title: "Transcript not generated",
+      audio_url: "https://example.com/42.mp3",
+      transcript_status: "none",
+    },
+    feed: { id: 7, title: "Learning Feed" },
+    favorited_at: "2026-07-09T00:00:00Z",
+  },
+  {
+    episode: {
+      id: 43,
+      title: "Transcript ready",
+      audio_url: "https://example.com/43.mp3",
+      transcript_status: "completed",
+    },
+    feed: { id: 7, title: "Learning Feed" },
+    favorited_at: "2026-07-08T00:00:00Z",
+  },
+  {
+    episode: {
+      id: 44,
+      title: "Transcript failed",
+      audio_url: "https://example.com/44.mp3",
+      transcript_status: "failed",
+    },
+    feed: { id: 7, title: "Learning Feed" },
+    favorited_at: "2026-07-07T00:00:00Z",
+  },
+];
+
+describe("PodcastFavoritesView", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.getPodcastFavorites.mockResolvedValue(favoriteItems);
+  });
+
+  it("uses lightweight desktop rows and keeps transcript state on the book action", async () => {
+    render(
+      <MemoryRouter>
+        <PodcastFavoritesView />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Transcript not generated");
+
+    expect(screen.queryByText("Transcript Missing")).not.toBeInTheDocument();
+    expect(screen.queryByText("Transcript Ready")).not.toBeInTheDocument();
+    expect(screen.queryByText("Transcript Failed")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Tap to open. Press and hold to retranscribe."),
+    ).not.toBeInTheDocument();
+
+    expect(
+      screen.getByRole("button", { name: "Generate transcript" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Click to enter intensive listening. Press and hold to retranscribe.",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: "Transcription failed, tap to retry",
+      }),
+    ).toBeInTheDocument();
+
+    expect(screen.getByTestId("podcast-favorites-list")).toHaveClass(
+      "rounded-xl",
+    );
+    expect(screen.getByTestId("favorite-surface-42")).toHaveClass(
+      "sm:rounded-lg",
+      "border-border-subtle",
+      "bg-surface-canvas/40",
+      "hover:bg-surface-raised/60",
+    );
+    expect(screen.getByTestId("favorite-surface-42")).not.toHaveClass(
+      "backdrop-blur-sm",
+    );
+    expect(screen.getAllByTitle("Remove favorite")[0]).toHaveClass(
+      "h-10",
+      "w-10",
+      "rounded-lg",
+    );
+    expect(
+      screen.getByRole("button", { name: "By favorite time" }),
+    ).toHaveClass("border-transparent");
+    expect(screen.queryByText("NOW")).not.toBeInTheDocument();
+  });
+});

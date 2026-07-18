@@ -43,6 +43,9 @@ describe("PodcastLayout", () => {
 
     expect(scroller.className).toContain("overflow-y-auto");
     expect(scroller.className).not.toContain("overflow-hidden");
+    expect(
+      getByTestId("podcast-background-ambience").style.backgroundImage,
+    ).toContain("radial-gradient");
   });
 
   it("can contain virtualized pages without adding a second page scrollbar", () => {

@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import {
-  ArrowLeft,
-  ArrowDown,
-  ArrowUp,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowDown, ArrowUp, X } from "lucide-react";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
+import {
+  PODCAST_EPISODE_ACTION_BUTTON_CLASS,
+  PODCAST_EPISODE_ACTION_ICON_CLASS,
+  PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
+  PODCAST_EPISODE_COVER_ICON_CLASS,
+  PODCAST_EPISODE_COVER_SIZE_CLASS,
+  PODCAST_EPISODE_CURRENT_CARD_CLASS,
+  PODCAST_EPISODE_IDLE_CARD_CLASS,
+  PODCAST_EPISODE_ROW_CONTENT_CLASS,
+} from "../../components/podcast/podcastEpisodeListStyles";
 import * as podcastApi from "../../api/podcast";
 import { useToast } from "../../components/ui";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
@@ -207,23 +212,21 @@ export default function PodcastPlaylistDetailView() {
       (item) => item.episodeId,
     );
     setPlaylist(updatedPlaylist);
-    setItems((current) =>
-      sortEpisodeBatchItems(current, updatedEpisodeIds),
-    );
+    setItems((current) => sortEpisodeBatchItems(current, updatedEpisodeIds));
   }
 
-  const handlePlayFromItem = useCallback(async (
-    item: EpisodeBatchItem,
-    startPosition: number | null = 0,
-  ) => {
-    if (!playlist) return;
-    await playEpisode(item.episode, item.feed, startPosition, playbackQueue, {
-      mode: "playlist",
-      playlistId: playlist.id,
-      playlistName: playlist.name,
-      sourceName: playlist.name,
-    });
-  }, [playEpisode, playbackQueue, playlist]);
+  const handlePlayFromItem = useCallback(
+    async (item: EpisodeBatchItem, startPosition: number | null = 0) => {
+      if (!playlist) return;
+      await playEpisode(item.episode, item.feed, startPosition, playbackQueue, {
+        mode: "playlist",
+        playlistId: playlist.id,
+        playlistName: playlist.name,
+        sourceName: playlist.name,
+      });
+    },
+    [playEpisode, playbackQueue, playlist],
+  );
 
   if (!playlistLoaded) {
     return (
@@ -268,7 +271,7 @@ export default function PodcastPlaylistDetailView() {
           This playlist is empty.
         </div>
       ) : (
-        <div className="divide-y divide-border-subtle border-y border-border-default">
+        <div className="space-y-2">
           {items.map((item, index) => {
             const isCurrent = currentEpisode?.id === item.episode.id;
             const isCurrentAndPlaying = isCurrent && isPlaying;
@@ -281,14 +284,14 @@ export default function PodcastPlaylistDetailView() {
                 key={item.episode.id}
                 data-episode-id={item.episode.id}
                 aria-current={isCurrent ? "true" : undefined}
-                className={`group/item flex items-center gap-3 px-2 py-2.5 transition-colors ${
+                className={`${PODCAST_EPISODE_ROW_CONTENT_CLASS} rounded-lg border transition-colors ${
                   isCurrent
-                    ? "bg-action-primary-bg/10"
-                    : "bg-surface-canvas/40 hover:bg-surface-raised/60"
+                    ? PODCAST_EPISODE_CURRENT_CARD_CLASS
+                    : PODCAST_EPISODE_IDLE_CARD_CLASS
                 }`}
               >
                 <span
-                  className={`w-6 text-center text-xs ${
+                  className={`w-6 shrink-0 text-center text-xs ${
                     isCurrent ? "text-action-primary-bg" : "text-text-muted"
                   }`}
                 >
@@ -299,14 +302,16 @@ export default function PodcastPlaylistDetailView() {
                   isCurrent={isCurrent}
                   isPlaying={isCurrentAndPlaying}
                   onClick={() => void handlePlayFromItem(item, 0)}
-                  sizeClassName="w-12 h-12"
-                  iconClassName="w-3.5 h-3.5"
-                  fallbackIconClassName="w-4 h-4"
+                  sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
+                  iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
+                  fallbackIconClassName={
+                    PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS
+                  }
                 />
 
                 <div className="flex-1 min-w-0">
                   <p
-                    className={`truncate text-sm ${
+                    className={`line-clamp-2 text-sm font-medium leading-snug sm:text-base ${
                       isCurrent ? "text-action-primary-bg" : "text-text-primary"
                     }`}
                   >
@@ -317,37 +322,38 @@ export default function PodcastPlaylistDetailView() {
                   </p>
                 </div>
 
-                <button
-                  onClick={() => void handleMove(item.episode.id, "up")}
-                  disabled={index === 0}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary disabled:pointer-events-none disabled:opacity-20"
-                  title="Move up"
-                >
-                  <ArrowUp className="w-4 h-4" />
-                </button>
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => void handleMove(item.episode.id, "up")}
+                    disabled={index === 0}
+                    className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-border hover:bg-surface-raised hover:text-text-primary disabled:pointer-events-none disabled:opacity-20`}
+                    title="Move up"
+                  >
+                    <ArrowUp className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
+                  </button>
 
-                <button
-                  onClick={() => void handleMove(item.episode.id, "down")}
-                  disabled={index === items.length - 1}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary disabled:pointer-events-none disabled:opacity-20"
-                  title="Move down"
-                >
-                  <ArrowDown className="w-4 h-4" />
-                </button>
+                  <button
+                    onClick={() => void handleMove(item.episode.id, "down")}
+                    disabled={index === items.length - 1}
+                    className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-border hover:bg-surface-raised hover:text-text-primary disabled:pointer-events-none disabled:opacity-20`}
+                    title="Move down"
+                  >
+                    <ArrowDown className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
+                  </button>
 
-                <button
-                  onClick={() => void handleRemoveEpisode(item.episode.id)}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center bg-transparent text-text-muted transition-colors hover:text-status-error-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50"
-                  title="Remove"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                  <button
+                    onClick={() => void handleRemoveEpisode(item.episode.id)}
+                    className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-status-error-fg/20 hover:bg-status-error-fg/10 hover:text-status-error-fg focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50`}
+                    title="Remove"
+                  >
+                    <X className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
+                  </button>
+                </div>
               </div>
             );
           })}
         </div>
       )}
-
     </PodcastLayout>
   );
 }

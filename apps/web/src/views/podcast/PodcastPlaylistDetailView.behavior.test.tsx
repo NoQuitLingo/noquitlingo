@@ -19,7 +19,11 @@ vi.mock("../../components/podcast/PodcastLayout", () => ({
 }));
 
 vi.mock("../../components/podcast/PodcastCoverPlayButton", () => ({
-  default: () => <button>Play cover</button>,
+  default: ({ sizeClassName }: { sizeClassName?: string }) => (
+    <button className={sizeClassName} data-testid="playlist-cover">
+      Play cover
+    </button>
+  ),
 }));
 
 vi.mock("../../components/ui", () => ({
@@ -165,7 +169,7 @@ describe("PodcastPlaylistDetailView", () => {
     expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(1);
   });
 
-  it("uses muted rail rows and X icons for remove actions", async () => {
+  it("uses separated muted rows and standardized episode controls", async () => {
     render(
       <MemoryRouter initialEntries={["/podcast/playlist/pl_learning"]}>
         <Routes>
@@ -183,13 +187,31 @@ describe("PodcastPlaylistDetailView", () => {
     ).not.toBeInTheDocument();
     const firstRow = document.querySelector('[data-episode-id="42"]');
     expect(firstRow).toHaveClass(
+      "rounded-lg",
+      "border-border-subtle",
       "bg-surface-canvas/40",
       "hover:bg-surface-raised/60",
     );
     expect(firstRow).not.toHaveClass("bg-surface-card");
+    expect(firstRow?.parentElement).toHaveClass("space-y-2");
+    expect(screen.getAllByTestId("playlist-cover")[0]).toHaveClass(
+      "h-12",
+      "w-12",
+      "sm:h-14",
+      "sm:w-14",
+    );
 
     const removeButton = screen.getAllByTitle("Remove")[0];
-    expect(removeButton).toHaveClass("text-text-muted");
-    expect(removeButton.querySelector("svg")).toHaveClass("lucide-x");
+    expect(removeButton).toHaveClass(
+      "h-10",
+      "w-10",
+      "rounded-lg",
+      "text-text-muted",
+    );
+    expect(removeButton.querySelector("svg")).toHaveClass(
+      "lucide-x",
+      "h-5",
+      "w-5",
+    );
   });
 });

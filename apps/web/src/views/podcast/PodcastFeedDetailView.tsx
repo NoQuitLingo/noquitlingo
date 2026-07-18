@@ -44,6 +44,11 @@ import {
 import { useGlobalState } from "../../context/GlobalContext";
 import { useToast, Dialog, DialogButton } from "../../components/ui";
 import PlaylistPickerDialog from "../../components/podcast/PlaylistPickerDialog";
+import PodcastBackgroundAmbience from "../../components/podcast/PodcastBackgroundAmbience";
+import {
+  PODCAST_EPISODE_ACTION_BUTTON_CLASS,
+  PODCAST_EPISODE_ACTION_ICON_CLASS,
+} from "../../components/podcast/podcastEpisodeListStyles";
 import {
   shouldShowSwipeHint,
   type SwipeAction,
@@ -61,6 +66,7 @@ import {
   getTranscriptStatusIconKind,
   isTranscriptActiveStatus,
   resolveTranscriptVisualState,
+  shouldRenderTranscriptBadge,
   shouldRenderTranscriptSpinner,
   type TranscriptVisualState,
 } from "../../components/podcast/transcriptStatus";
@@ -706,7 +712,10 @@ export default function PodcastFeedDetailView() {
 
   async function handleSubscribe() {
     if (localOnlyMode) {
-      addToast("This feed is already saved in the local podcast library.", "info");
+      addToast(
+        "This feed is already saved in the local podcast library.",
+        "info",
+      );
       setIsSubscribed(true);
       return;
     }
@@ -788,7 +797,8 @@ export default function PodcastFeedDetailView() {
     if (action === "toggle") {
       togglePlayPause();
     } else {
-      const resumePosition = currentEpisode?.id === episode.id ? currentTime : null;
+      const resumePosition =
+        currentEpisode?.id === episode.id ? currentTime : null;
       const playbackQueueEpisodes = visibleEpisodes.some(
         (entry) => entry.id === episode.id,
       )
@@ -1169,13 +1179,15 @@ export default function PodcastFeedDetailView() {
         onPointerUp={pressHandlers.onPointerUp}
         onPointerLeave={pressHandlers.onPointerLeave}
         onPointerCancel={pressHandlers.onPointerCancel}
-        className={`flex-shrink-0 p-2 sm:p-3 rounded-lg transition-colors border border-transparent ${desktopButtonClass}`}
+        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${desktopButtonClass}`}
         title={title}
       >
         {shouldRenderTranscriptSpinner(status) ? (
-          <Loader2 className="w-4 h-4 sm:w-5 sm:h-5 animate-spin" />
+          <Loader2
+            className={`${PODCAST_EPISODE_ACTION_ICON_CLASS} animate-spin`}
+          />
         ) : (
-          <BookOpen className="w-4 h-4 sm:w-5 sm:h-5" />
+          <BookOpen className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
         )}
       </button>
     );
@@ -1291,10 +1303,10 @@ export default function PodcastFeedDetailView() {
             // Retry download
             handleDownloadClick(episode);
           }}
-          className="flex-shrink-0 p-2 sm:p-3 text-status-error-fg hover:bg-status-error-fg/10 rounded-lg transition-colors border border-transparent hover:border-status-error-fg/30"
+          className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-error-fg hover:border-status-error-fg/30 hover:bg-status-error-fg/10`}
           title={state.error || "Download failed. Click to retry."}
         >
-          <AlertCircle className="w-4 h-4 sm:w-5 sm:h-5" />
+          <AlertCircle className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
         </button>
       );
     }
@@ -1306,10 +1318,10 @@ export default function PodcastFeedDetailView() {
             e.stopPropagation();
             handleDownloadClick(episode); // Will offer to remove
           }}
-          className="flex-shrink-0 p-2 sm:p-3 text-status-success-fg hover:bg-status-success-fg/10 rounded-lg transition-colors border border-transparent hover:border-status-success-fg/30"
+          className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-status-success-fg hover:border-status-success-fg/30 hover:bg-status-success-fg/10`}
           title="Downloaded. Click to remove."
         >
-          <CheckCircle2 className="w-4 h-4 sm:w-5 sm:h-5" />
+          <CheckCircle2 className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
         </button>
       );
     }
@@ -1321,10 +1333,10 @@ export default function PodcastFeedDetailView() {
           e.stopPropagation();
           handleDownloadClick(episode);
         }}
-        className="flex-shrink-0 p-2 sm:p-3 text-text-muted hover:text-action-primary-bg hover:bg-action-primary-bg/10 rounded-lg transition-colors border border-transparent hover:border-action-primary-bg/20"
+        className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
         title="Download for offline"
       >
-        <Download className="w-4 h-4 sm:w-5 sm:h-5" />
+        <Download className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
       </button>
     );
   };
@@ -1362,19 +1374,7 @@ export default function PodcastFeedDetailView() {
 
   return (
     <div className="relative h-safe-viewport overflow-y-auto overscroll-y-contain bg-surface-canvas pb-32 font-sans text-text-primary">
-      {/* Background Ambience */}
-      <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />
-      <div className="fixed inset-0 opacity-30 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-[600px] h-[600px] bg-gradient-radial from-action-primary-bg/15 via-transparent to-transparent blur-3xl" />
-        <div className="absolute bottom-0 right-1/4 w-[800px] h-[800px] bg-gradient-radial from-action-secondary-bg/15 via-transparent to-transparent blur-3xl" />
-      </div>
-      <div
-        className="fixed inset-0 opacity-[0.02] pointer-events-none"
-        style={{
-          backgroundImage: `linear-gradient(rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-default-rgb) / 0.5) 1px, transparent 1px)`,
-          backgroundSize: "80px 80px",
-        }}
-      />
+      <PodcastBackgroundAmbience />
 
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-border-default bg-surface-canvas/90 backdrop-blur-xl">
@@ -1417,7 +1417,10 @@ export default function PodcastFeedDetailView() {
 
       <main className="max-w-5xl mx-auto px-4 py-5 space-y-5 sm:px-6 sm:py-6 relative z-10">
         {/* Feed info card */}
-        <div className="flex items-start gap-4 p-4 sm:gap-5 sm:p-5 bg-surface-card/95 backdrop-blur-md border border-border rounded-2xl relative overflow-hidden group">
+        <div
+          className="group relative flex items-start gap-4 overflow-hidden rounded-2xl border border-border bg-surface-canvas/40 p-4 sm:gap-5 sm:p-5"
+          data-testid="podcast-feed-info-card"
+        >
           <div className="absolute inset-0 bg-gradient-to-r from-action-primary-bg/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-1000 pointer-events-none" />
 
           {!localOnlyMode && (
@@ -1569,16 +1572,18 @@ export default function PodcastFeedDetailView() {
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Search episodes by keyword"
-              className="w-full pl-10 pr-3 py-2.5 bg-surface-card border border-border rounded-xl text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-action-primary-bg/50"
+              className="w-full rounded-xl border border-border bg-surface-canvas/40 py-2.5 pl-10 pr-3 text-sm text-text-primary placeholder:text-text-muted focus:border-action-primary-bg/50 focus:outline-none"
             />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {([
-              ["all", "All"],
-              ["unfinished", "Unfinished"],
-              ["finished", "Finished"],
-            ] as const).map(([value, label]) => {
+            {(
+              [
+                ["all", "All"],
+                ["unfinished", "Unfinished"],
+                ["finished", "Finished"],
+              ] as const
+            ).map(([value, label]) => {
               const isActive = progressFilter === value;
               return (
                 <button
@@ -1591,7 +1596,7 @@ export default function PodcastFeedDetailView() {
                   className={`rounded-full border px-3 py-1.5 text-xs font-mono uppercase tracking-wider transition-colors ${
                     isActive
                       ? "border-action-primary-bg/40 bg-action-primary-bg/10 text-action-primary-bg"
-                      : "border-border bg-surface-card text-text-muted hover:border-border-hover hover:text-text-primary"
+                      : "border-border bg-surface-canvas/40 text-text-muted hover:border-border-hover hover:bg-surface-raised/60 hover:text-text-primary"
                   }`}
                 >
                   {label}
@@ -1607,7 +1612,7 @@ export default function PodcastFeedDetailView() {
             </p>
           )}
 
-          <div className="space-y-3">
+          <div className="space-y-2">
             {visibleEpisodes.length === 0 && (
               <div className="bg-surface-card/90 border border-border/60 rounded-2xl p-8 text-center text-text-secondary text-sm">
                 {emptyEpisodeMessage}
@@ -1766,6 +1771,9 @@ export default function PodcastFeedDetailView() {
                     transcriptHintEpisodeId === episode.id &&
                     episodeTranscriptStatus === "completed"
                   }
+                  showTranscriptBadge={shouldRenderTranscriptBadge(
+                    episodeTranscriptStatus,
+                  )}
                   transcriptStatusIconKind={transcriptStatusIconKind}
                   transcriptBadgeMeta={transcriptBadgeMeta}
                   onPlay={() => handlePlayEpisode(episode)}

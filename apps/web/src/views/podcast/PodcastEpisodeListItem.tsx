@@ -7,15 +7,27 @@ import {
   Heart,
   ListPlus,
   Loader2,
-  MinusCircle,
 } from "lucide-react";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
+import {
+  PODCAST_EPISODE_ACTION_BUTTON_CLASS,
+  PODCAST_EPISODE_ACTION_ICON_CLASS,
+  PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS,
+  PODCAST_EPISODE_COVER_ICON_CLASS,
+  PODCAST_EPISODE_COVER_SIZE_CLASS,
+  PODCAST_EPISODE_CURRENT_CARD_CLASS,
+  PODCAST_EPISODE_FINISHED_CARD_CLASS,
+  PODCAST_EPISODE_IDLE_CARD_CLASS,
+  PODCAST_EPISODE_ROW_CONTENT_CLASS,
+} from "../../components/podcast/podcastEpisodeListStyles";
 import type { SwipeAction } from "../../components/podcast/episodeSwipeShared";
-import type {
-  TranscriptIconKind,
-} from "../../components/podcast/transcriptStatus";
-import { formatDate, formatDuration, formatFileSize } from "./podcastFeedFormat";
+import type { TranscriptIconKind } from "../../components/podcast/transcriptStatus";
+import {
+  formatDate,
+  formatDuration,
+  formatFileSize,
+} from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 
 const cleanOptionalString = (value: unknown): string | undefined => {
@@ -60,6 +72,7 @@ interface PodcastEpisodeListItemProps {
   onSwipedEpisodeChange: (id: number | string | null) => void;
   showSwipeHint: boolean;
   showTranscriptActionHint: boolean;
+  showTranscriptBadge?: boolean;
   transcriptStatusIconKind: TranscriptIconKind;
   transcriptBadgeMeta: { label: string; className: string };
   onPlay: () => void;
@@ -90,6 +103,7 @@ export default function PodcastEpisodeListItem({
   onSwipedEpisodeChange,
   showSwipeHint,
   showTranscriptActionHint,
+  showTranscriptBadge,
   transcriptStatusIconKind,
   transcriptBadgeMeta,
   onPlay,
@@ -102,14 +116,21 @@ export default function PodcastEpisodeListItem({
     cleanOptionalString(episode.artwork?.image_url) ||
     cleanOptionalString(episode.image_url);
   const feedImageSource =
-    cleanOptionalString(feedImageSourceUrl) || cleanOptionalString(feedImageUrl);
+    cleanOptionalString(feedImageSourceUrl) ||
+    cleanOptionalString(feedImageUrl);
   const usesFeedImage = Boolean(
-    episodeImageSource && feedImageSource && episodeImageSource === feedImageSource,
+    episodeImageSource &&
+    feedImageSource &&
+    episodeImageSource === feedImageSource,
   );
   const imageUrl =
-    (usesFeedImage ? resolveListCoverImageUrl({ image_url: feedImageUrl }) : undefined) ||
+    (usesFeedImage
+      ? resolveListCoverImageUrl({ image_url: feedImageUrl })
+      : undefined) ||
     resolveListCoverImageUrl(episode) ||
     resolveListCoverImageUrl({ image_url: feedImageUrl });
+  const shouldShowTranscriptBadge =
+    showTranscriptBadge ?? transcriptStatusIconKind !== "minus";
 
   return (
     <div ref={itemRef}>
@@ -122,13 +143,13 @@ export default function PodcastEpisodeListItem({
         swipeHintText="Swipe left for quick actions"
         className={`${
           isCurrentEpisode
-            ? "bg-action-primary-bg/10 border-action-primary-bg/30 shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.1)]"
+            ? PODCAST_EPISODE_CURRENT_CARD_CLASS
             : isFinished
-              ? "bg-surface-raised/70 border-border/60 opacity-60 hover:opacity-100"
-              : "bg-surface-card/95 backdrop-blur-sm border-border hover:border-border-hover hover:bg-surface-card"
-        } border`}
+              ? PODCAST_EPISODE_FINISHED_CARD_CLASS
+              : PODCAST_EPISODE_IDLE_CARD_CLASS
+        } border sm:rounded-lg`}
       >
-        <div className="flex items-center gap-3 sm:gap-4 p-3 sm:p-4">
+        <div className={PODCAST_EPISODE_ROW_CONTENT_CLASS}>
           <PodcastCoverPlayButton
             imageUrl={imageUrl}
             isCurrent={isCurrentEpisode}
@@ -136,14 +157,14 @@ export default function PodcastEpisodeListItem({
             isLoading={isCurrentEpisode && isLoading}
             isFinished={isFinished}
             onClick={onPlay}
-            sizeClassName="w-10 h-10 sm:w-12 sm:h-12"
-            iconClassName="w-4 h-4 sm:w-5 sm:h-5"
-            fallbackIconClassName="w-4 h-4"
+            sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
+            iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
+            fallbackIconClassName={PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS}
           />
 
           <div className="flex-1 min-w-0 py-1">
             <h3
-              className={`text-sm sm:text-base font-medium line-clamp-3 mb-1.5 transition-colors leading-snug ${
+              className={`mb-1.5 line-clamp-2 text-sm font-medium leading-snug transition-colors sm:text-base ${
                 isCurrentEpisode
                   ? "text-action-primary-bg"
                   : isFinished
@@ -181,20 +202,20 @@ export default function PodcastEpisodeListItem({
                   {episode.chapters.length} CH
                 </span>
               )}
-              <span
-                className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
-              >
-                {transcriptStatusIconKind === "loader" ? (
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                ) : transcriptStatusIconKind === "alert" ? (
-                  <AlertCircle className="w-3 h-3" />
-                ) : transcriptStatusIconKind === "check" ? (
-                  <CheckCircle2 className="w-3 h-3" />
-                ) : (
-                  <MinusCircle className="w-3 h-3" />
-                )}
-                {transcriptBadgeMeta.label}
-              </span>
+              {shouldShowTranscriptBadge && (
+                <span
+                  className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
+                >
+                  {transcriptStatusIconKind === "loader" ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : transcriptStatusIconKind === "alert" ? (
+                    <AlertCircle className="w-3 h-3" />
+                  ) : (
+                    <CheckCircle2 className="w-3 h-3" />
+                  )}
+                  {transcriptBadgeMeta.label}
+                </span>
+              )}
               {showTranscriptActionHint && (
                 <span className="inline-flex items-center rounded-md border border-action-primary-bg/20 bg-action-primary-bg/10 px-2 py-0.5 text-[10px] font-medium normal-case tracking-normal text-action-primary-bg">
                   Tap to open. Press and hold to retranscribe.
@@ -216,14 +237,14 @@ export default function PodcastEpisodeListItem({
             </div>
           </div>
 
-          <div className="hidden sm:flex items-center gap-1">
+          <div className="hidden items-center gap-1 sm:flex">
             <button
               onClick={(e: MouseEvent<HTMLButtonElement>) => {
                 e.stopPropagation();
                 onToggleFavorite();
               }}
               disabled={isFavoriteLoading}
-              className={`flex-shrink-0 p-3 rounded-xl transition-colors border border-transparent ${
+              className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} ${
                 isFavorite
                   ? "text-status-error-fg hover:bg-status-error-fg/10 hover:border-status-error-fg/30"
                   : "text-text-muted hover:text-status-error-fg hover:bg-status-error-fg/10 hover:border-status-error-fg/20"
@@ -231,7 +252,7 @@ export default function PodcastEpisodeListItem({
               title={isFavorite ? "Remove from favorites" : "Add to favorites"}
             >
               <Heart
-                className="w-5 h-5"
+                className={PODCAST_EPISODE_ACTION_ICON_CLASS}
                 fill={isFavorite ? "currentColor" : "none"}
               />
             </button>
@@ -240,10 +261,10 @@ export default function PodcastEpisodeListItem({
                 e.stopPropagation();
                 onOpenPlaylist();
               }}
-              className="flex-shrink-0 p-3 text-text-muted hover:text-action-primary-bg hover:bg-action-primary-bg/10 rounded-xl transition-colors border border-transparent hover:border-action-primary-bg/20"
+              className={`${PODCAST_EPISODE_ACTION_BUTTON_CLASS} text-text-muted hover:border-action-primary-bg/20 hover:bg-action-primary-bg/10 hover:text-action-primary-bg`}
               title="Add to playlist"
             >
-              <ListPlus className="w-5 h-5" />
+              <ListPlus className={PODCAST_EPISODE_ACTION_ICON_CLASS} />
             </button>
             {!isDownloading && !isDownloadError && intensiveListeningButton}
             {downloadButton}

@@ -18,6 +18,7 @@ import {
   ListMusic,
 } from "lucide-react";
 import AppTopNav from "../layout/AppTopNav";
+import PodcastBackgroundAmbience from "./PodcastBackgroundAmbience";
 import { usePodcast } from "../../context/PodcastContext";
 import { getStorageEstimate } from "../../utils/offline";
 import { navigateBackOr } from "../../utils/navigation";
@@ -170,20 +171,7 @@ export default function PodcastLayout({
             : "overflow-y-auto"
         }`}
       >
-        <div
-          className="fixed inset-0 pointer-events-none"
-          style={{
-            backgroundImage:
-              "radial-gradient(circle at 10% 10%, rgb(var(--color-action-secondary-bg-rgb) / 0.08), transparent 40%), radial-gradient(circle at 90% 0%, rgb(var(--color-action-primary-bg-rgb) / 0.08), transparent 35%)",
-          }}
-        />
-        <div
-          className="fixed inset-0 opacity-[0.04] pointer-events-none"
-          style={{
-            backgroundImage: `linear-gradient(rgb(var(--color-border-hover-rgb) / 0.12) 1px, transparent 1px), linear-gradient(90deg, rgb(var(--color-border-hover-rgb) / 0.12) 1px, transparent 1px)`,
-            backgroundSize: "80px 80px",
-          }}
-        />
+        <PodcastBackgroundAmbience />
 
         {/* Header */}
         <header className="sticky top-0 z-40 border-b border-border-default bg-surface-canvas/95 backdrop-blur-xl">

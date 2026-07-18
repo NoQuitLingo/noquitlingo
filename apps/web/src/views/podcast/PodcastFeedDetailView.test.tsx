@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -162,20 +168,43 @@ describe("PodcastFeedDetailView", () => {
     render(
       <MemoryRouter initialEntries={["/podcast/feed/2"]}>
         <Routes>
-          <Route path="/podcast/feed/:feedId" element={<PodcastFeedDetailView />} />
+          <Route
+            path="/podcast/feed/:feedId"
+            element={<PodcastFeedDetailView />}
+          />
         </Routes>
       </MemoryRouter>,
     );
 
     expect(await screen.findByText("Episode 101")).toBeTruthy();
-    await waitFor(() => expect(mocks.getFavoriteEpisodeIds).toHaveBeenCalledTimes(1));
+    expect(
+      screen.getByTestId("podcast-background-ambience").style.backgroundImage,
+    ).toContain("radial-gradient");
+    const infoCard = screen.getByTestId("podcast-feed-info-card");
+    expect(infoCard.className).toContain("bg-surface-canvas/40");
+    expect(infoCard.className).not.toContain("bg-surface-card");
+    expect(infoCard.className).not.toContain("backdrop-blur");
+
+    const searchInput = screen.getByRole("searchbox");
+    expect(searchInput.className).toContain("bg-surface-canvas/40");
+    expect(searchInput.className).not.toContain("bg-surface-card");
+
+    for (const name of ["Unfinished", "Finished"]) {
+      const filter = screen.getAllByRole("button", { name })[0]!;
+      expect(filter.className).toContain("bg-surface-canvas/40");
+      expect(filter.className).not.toContain("bg-surface-card");
+    }
+    await waitFor(() =>
+      expect(mocks.getFavoriteEpisodeIds).toHaveBeenCalledTimes(1),
+    );
 
     expect(mocks.getFeedDetail).toHaveBeenCalledTimes(1);
     expect(mocks.getFeedDetail).toHaveBeenCalledWith(2, 50, 0, "", "all");
   });
 
   it("keeps the current detail view visible while a progress filter reload is in flight", async () => {
-    const pendingFilteredLoad = createDeferred<typeof finishedFeedDetailResponse>();
+    const pendingFilteredLoad =
+      createDeferred<typeof finishedFeedDetailResponse>();
     mocks.getFeedDetail
       .mockResolvedValueOnce(finishedFeedDetailResponse)
       .mockReturnValueOnce(pendingFilteredLoad.promise);
@@ -183,7 +212,10 @@ describe("PodcastFeedDetailView", () => {
     render(
       <MemoryRouter initialEntries={["/podcast/feed/2"]}>
         <Routes>
-          <Route path="/podcast/feed/:feedId" element={<PodcastFeedDetailView />} />
+          <Route
+            path="/podcast/feed/:feedId"
+            element={<PodcastFeedDetailView />}
+          />
         </Routes>
       </MemoryRouter>,
     );
