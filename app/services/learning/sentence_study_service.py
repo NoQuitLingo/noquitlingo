@@ -77,6 +77,22 @@ PHRASE_STRUCTURE_MARKERS = {
     "with",
     "without",
 }
+DANGLING_TO_MODIFIERS = {
+    "actually",
+    "also",
+    "always",
+    "completely",
+    "even",
+    "ever",
+    "fully",
+    "just",
+    "never",
+    "not",
+    "only",
+    "really",
+    "simply",
+    "still",
+}
 
 IMAGE_SUITABILITY_JSON_TOOL: Dict[str, Any] = {
     "name": "return_image_suitability",
@@ -516,6 +532,11 @@ class SentenceStudyService:
         ]
         normalized_phrase_tokens = [w for w in normalized_phrase_tokens if w]
         if len(normalized_phrase_tokens) < 2:
+            return None
+        if (
+            normalized_phrase_tokens[-2] == "to"
+            and normalized_phrase_tokens[-1] in DANGLING_TO_MODIFIERS
+        ):
             return None
 
         def _span_matches_phrase(start: int, end: int) -> bool:

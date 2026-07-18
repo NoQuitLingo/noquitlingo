@@ -218,11 +218,17 @@ Selection constraints:
 - Skip non-English/CJK tokens and any span that crosses missing word indices.
 - Only use indices present in the provided word list.
 - Ensure start/end indices exactly match the phrase tokens in the provided word list.
+- text must be one exact contiguous surface span with matching indices; never use ellipses, placeholders, or lemmatized substitutions.
+- A returned span must be a complete reusable expression, not merely the beginning of a larger construction.
+- Never stop immediately after a negator or focus/degree adverb following "to", such as "to not", "to never", "to only", "to always", "to just", "to really", "to actually", "to simply", "to still", "to also", "to even", "to ever", "to fully", or "to completely".
+- If an established adjective/participle + "to" construction has a variable complement, return only its stable frame: "doomed to never enjoy" -> "doomed to" with key_word "doomed". Do not extend it through a context-specific complement merely to reach the next verb.
+- Apply the stable-frame rule only when the head + "to" construction is itself conventional. Do not treat ordinary verb + "to" grammar such as "ask to" or "agree to" as a highlighted frame.
 - key_word should be the most useful dictionary headword from the phrase.
 - Choose the lexical head that carries the phrase meaning and is most useful to look up.
 - If no useful dictionary headword exists, omit the item.
 - Do not use articles, prepositions, pronouns, conjunctions, or light function words as key_word unless the expression is itself a function-word expression.
-- For "noun/adjective + to + verb" patterns, usually choose the verb after "to": "power to coerce" -> "coerce", "failed to anticipate" -> "anticipate", "likely to improve" -> "improve".
+- For ordinary "noun/adjective + to + verb" spans that include the verb, usually choose the verb after "to": "power to coerce" -> "coerce", "failed to anticipate" -> "anticipate", "likely to improve" -> "improve".
+- For an established open frame ending in "to", choose the frame's lexical head: "doomed to" -> "doomed".
 - Do not include a "reasoning" field.
 
 Display priority rules:
@@ -265,9 +271,13 @@ Rules:
 - include reusable collocations, phrasal verbs, fixed expressions, and idioms
 - exclude non-English/CJK tokens and spans crossing missing indices
 - exclude trivial fragments and ordinary literal grammatical phrases
+- text must be an exact contiguous surface span with matching indices; no ellipses, placeholders, or lemmatized substitutions
+- return only complete reusable expressions, never a prefix ending in "to not/never/only/always/just/really/actually/simply/still/also/even/ever/fully/completely"
+- for an established open adjective/participle + "to" frame, return the stable frame: "doomed to never enjoy" -> "doomed to" with key_word "doomed"
+- apply that exception only to conventional frames; ordinary verb + "to" grammar such as "ask to" or "agree to" is not a highlighted frame
 - key_word must be the useful dictionary headword
 - if no useful dictionary headword exists, omit the item
-- for noun/adjective + to + verb patterns, choose the verb after "to" ("power to coerce" -> "coerce")
+- for ordinary noun/adjective + to + verb spans that include the verb, choose the verb after "to" ("power to coerce" -> "coerce")
 - key_word must not be an article, preposition, pronoun, or conjunction unless unavoidable
 - difficulty is display priority: 3=basic/core/full, 2=core/full, 1=full-only
 - assign 2 or 3 only when the exact wording is worth learning as a reusable unit

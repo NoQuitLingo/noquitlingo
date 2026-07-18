@@ -159,6 +159,45 @@ def test_collocation_cache_key_is_prompt_version_independent():
     ).hexdigest()
 
 
+@pytest.mark.asyncio
+async def test_collocation_cached_results_drop_dangling_to_modifier():
+    service = ss_mod.SentenceStudyService()
+    sentence = "Are we doomed to never enjoy the journey, which is not much fun?"
+    cache_key = service.get_collocation_cache_key(sentence)
+    db_cache = SimpleNamespace(
+        collocations=[
+            {
+                "text": "doomed to never",
+                "key_word": "doomed",
+                "start_word_idx": 2,
+                "end_word_idx": 4,
+                "difficulty": 2,
+            },
+            {
+                "text": "doomed to",
+                "key_word": "doomed",
+                "start_word_idx": 2,
+                "end_word_idx": 3,
+                "difficulty": 2,
+            },
+            {
+                "text": "not much fun",
+                "key_word": "fun",
+                "start_word_idx": 10,
+                "end_word_idx": 12,
+                "difficulty": 2,
+            },
+        ],
+        sentence_hash=cache_key,
+    )
+    db = _FakeDB([_ExecResult(scalar_one_or_none=db_cache)])
+
+    result = await service.get_or_detect_collocations(db, sentence)
+
+    assert [item["text"] for item in result] == ["doomed to", "not much fun"]
+    assert db.commits == 1
+
+
 def test_collocation_normalization_realigns_shifted_word_indices():
     service = ss_mod.SentenceStudyService()
     sentence = (
@@ -381,6 +420,11 @@ def test_collocation_prompts_define_visibility_layer_contract():
     assert "skip low-value fragments" in combined
     assert "phrasal/prepositional verbs, choose the verb" not in combined
     assert "look to" not in combined
+    for prompt in (COLLOCATION_PROMPT, COLLOCATION_RETRY_PROMPT):
+        lowered = prompt.lower()
+        assert "exact contiguous" in lowered
+        assert '"doomed to never enjoy" -> "doomed to"' in lowered
+        assert 'ordinary verb + "to" grammar' in lowered
 
 
 @pytest.mark.asyncio
