@@ -18,6 +18,7 @@ from app.models.orm import (
 from app.services.content.reading.epub_unit_migration import (
     EpubReviewReferenceMigrationError,
     build_epub_unit_alias_payload,
+    merge_epub_unit_alias_payload,
     migrate_epub_unit_references_or_raise,
     resolve_epub_unit_alias,
 )
@@ -46,6 +47,158 @@ def _unit(
             "physical_sentence_end": end,
         },
     }
+
+
+def _alias_entry(
+    target: str, *, old_start: int, old_end: int, new_start: int, new_total: int
+):
+    return {
+        "progress_unit": "sentence",
+        "old_total": old_end,
+        "default_source_id": target,
+        "segments": [
+            {
+                "old_start": old_start,
+                "old_end": old_end,
+                "source_id": target,
+                "new_start": new_start,
+                "new_total": new_total,
+            }
+        ],
+    }
+
+
+def test_alias_resolution_translates_anchor_through_every_retained_hop():
+    payload = {
+        "schema_version": 1,
+        "aliases": {
+            "epub:book@u2:0": _alias_entry(
+                "epub:book@u3:1",
+                old_start=10,
+                old_end=60,
+                new_start=20,
+                new_total=100,
+            ),
+            "epub:book@u3:1": _alias_entry(
+                "epub:book@u4:2",
+                old_start=20,
+                old_end=80,
+                new_start=5,
+                new_total=50,
+            ),
+        },
+    }
+
+    resolved = resolve_epub_unit_alias(payload, "epub:book@u2:0", 30)
+
+    assert resolved is not None
+    assert resolved.source_id == "epub:book@u4:2"
+    assert resolved.anchor_index == 25
+    assert resolved.total == 50
+
+
+def test_retained_alias_chain_resolves_across_split_then_merge():
+    v2_units = [
+        _unit("epub:book@u2:0", 0, document_path="Text/a.xhtml", start=0, end=100)
+    ]
+    v3_units = [
+        _unit("epub:book@u3:0", 0, document_path="Text/a.xhtml", start=0, end=40),
+        _unit(
+            "epub:book@u3:1", 1, document_path="Text/a.xhtml", start=40, end=100
+        ),
+    ]
+    v4_units = [
+        _unit("epub:book@u4:0", 0, document_path="Text/a.xhtml", start=0, end=100)
+    ]
+    v2_to_v3 = build_epub_unit_alias_payload(v2_units, v3_units)
+    v3_to_v4 = build_epub_unit_alias_payload(v3_units, v4_units)
+    retained_aliases = merge_epub_unit_alias_payload(v2_to_v3, v3_to_v4)
+
+    resolved = resolve_epub_unit_alias(retained_aliases, "epub:book@u2:0", 70)
+
+    assert resolved is not None
+    assert resolved.source_id == "epub:book@u4:0"
+    assert resolved.anchor_index == 70
+
+
+def test_alias_resolution_rejects_cycles_and_excessive_depth():
+    cycle_payload = {
+        "schema_version": 1,
+        "aliases": {
+            "epub:book@u2:0": _alias_entry(
+                "epub:book@u3:0",
+                old_start=0,
+                old_end=1,
+                new_start=0,
+                new_total=1,
+            ),
+            "epub:book@u3:0": _alias_entry(
+                "epub:book@u2:0",
+                old_start=0,
+                old_end=1,
+                new_start=0,
+                new_total=1,
+            ),
+        },
+    }
+    deep_aliases = {}
+    for version in range(2, 11):
+        deep_aliases[f"epub:book@u{version}:0"] = _alias_entry(
+            f"epub:book@u{version + 1}:0",
+            old_start=0,
+            old_end=1,
+            new_start=0,
+            new_total=1,
+        )
+    deep_payload = {"schema_version": 1, "aliases": deep_aliases}
+    max_depth_aliases = {
+        source_id: alias
+        for source_id, alias in deep_aliases.items()
+        if source_id != "epub:book@u10:0"
+    }
+    max_depth_unmapped_payload = {
+        "schema_version": 1,
+        "aliases": max_depth_aliases,
+        "unmapped_source_ids": ["epub:book@u10:0"],
+    }
+    broken_payload = {
+        "schema_version": 1,
+        "aliases": {
+            "epub:book@u2:0": _alias_entry(
+                "epub:book@u3:0",
+                old_start=0,
+                old_end=1,
+                new_start=0,
+                new_total=1,
+            ),
+            "epub:book@u3:0": None,
+        },
+    }
+    unmapped_target_payload = {
+        "schema_version": 1,
+        "aliases": {
+            "epub:book@u2:0": _alias_entry(
+                "epub:book@u3:0",
+                old_start=0,
+                old_end=1,
+                new_start=0,
+                new_total=1,
+            ),
+        },
+        "unmapped_source_ids": ["epub:book@u3:0"],
+    }
+
+    assert resolve_epub_unit_alias(cycle_payload, "epub:book@u2:0", 0) is None
+    assert resolve_epub_unit_alias(deep_payload, "epub:book@u2:0", 0) is None
+    assert (
+        resolve_epub_unit_alias(max_depth_unmapped_payload, "epub:book@u2:0", 0)
+        is None
+    )
+    assert resolve_epub_unit_alias(broken_payload, "epub:book@u2:0", 0) is None
+    assert (
+        resolve_epub_unit_alias(unmapped_target_payload, "epub:book@u2:0", 0)
+        is None
+    )
 
 
 def test_aliases_map_split_and_reordered_units_by_physical_sentence():

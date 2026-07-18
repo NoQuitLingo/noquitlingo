@@ -23,6 +23,7 @@ from app.services.learning.progress_cursor_service import (
 
 EPUB_UNIT_ALIAS_SCHEMA_VERSION = 1
 EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
+_EPUB_UNIT_ALIAS_MAX_HOPS = 8
 _LOCATOR_FIELDS = (
     "document_path",
     "href",
@@ -493,20 +494,12 @@ def merge_epub_unit_alias_payload(
     }
 
 
-def resolve_epub_unit_alias(
-    payload: Mapping[str, Any] | None,
-    source_id: str,
+def _resolve_epub_unit_alias_hop(
+    alias: Mapping[str, Any],
     anchor_index: int | None = None,
     *,
     strict_anchor: bool = False,
 ) -> ResolvedEpubUnitAlias | None:
-    if not isinstance(payload, Mapping):
-        return None
-    if int(payload.get("schema_version") or 0) != EPUB_UNIT_ALIAS_SCHEMA_VERSION:
-        return None
-    alias = dict(payload.get("aliases") or {}).get(source_id)
-    if not isinstance(alias, Mapping):
-        return None
     segments = [
         segment
         for segment in alias.get("segments") or []
@@ -583,6 +576,51 @@ def resolve_epub_unit_alias(
         physical_sentence_index=physical_sentence_index,
         locator_context=locator_context,
     )
+
+
+def resolve_epub_unit_alias(
+    payload: Mapping[str, Any] | None,
+    source_id: str,
+    anchor_index: int | None = None,
+    *,
+    strict_anchor: bool = False,
+) -> ResolvedEpubUnitAlias | None:
+    if not isinstance(payload, Mapping):
+        return None
+    if int(payload.get("schema_version") or 0) != EPUB_UNIT_ALIAS_SCHEMA_VERSION:
+        return None
+
+    aliases = dict(payload.get("aliases") or {})
+    unmapped_source_ids = {
+        str(value) for value in payload.get("unmapped_source_ids") or []
+    }
+    current_source_id = source_id
+    current_anchor_index = anchor_index
+    visited: set[str] = set()
+    resolved: ResolvedEpubUnitAlias | None = None
+
+    for _ in range(_EPUB_UNIT_ALIAS_MAX_HOPS):
+        if current_source_id in visited or current_source_id in unmapped_source_ids:
+            return None
+        if current_source_id not in aliases:
+            return resolved
+        alias = aliases.get(current_source_id)
+        if not isinstance(alias, Mapping):
+            return None
+        visited.add(current_source_id)
+        resolved = _resolve_epub_unit_alias_hop(
+            alias,
+            current_anchor_index,
+            strict_anchor=strict_anchor,
+        )
+        if resolved is None:
+            return None
+        current_source_id = resolved.source_id
+        current_anchor_index = resolved.anchor_index
+
+    if current_source_id in aliases or current_source_id in unmapped_source_ids:
+        return None
+    return resolved
 
 
 def _timestamp_value(value: datetime | None) -> float:

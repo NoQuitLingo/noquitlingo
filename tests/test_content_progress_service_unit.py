@@ -1032,14 +1032,25 @@ async def test_resolve_epub_unit_metadata_rejects_inaccessible_source(db_session
 
 
 @pytest.mark.asyncio
-async def test_record_content_activity_uses_canonical_source_id(monkeypatch):
-    db = _FakeWriteDb()
+async def test_record_content_activity_preserves_requested_id_and_uses_canonical_progress(
+    monkeypatch,
+):
+    requested_source_id = "epub:0123456789abcdef@u2:4"
+    canonical_source_id = "epub:0123456789abcdef@u4:9"
+    row = SimpleNamespace(
+        active_seconds=30,
+        source_id=requested_source_id,
+        word_counted_total=0,
+        word_counted_anchor_index=None,
+    )
+    db = _FakeActivityWordCountDb(row, scalar_values=[600])
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
-            canonical_source_id="epub:stable-book:2",
+            canonical_source_id=canonical_source_id,
             progress_unit="sentence",
-            total=12,
+            total=60,
+            canonical_anchor_index=30,
         )
 
     class _CacheService:
@@ -1053,15 +1064,28 @@ async def test_record_content_activity_uses_canonical_source_id(monkeypatch):
         cast(Any, db),
         user_id="user-1",
         source_type="epub",
-        source_id="epub:filename-alias:2",
+        source_id=requested_source_id,
         mode="reading",
         local_date=date(2026, 4, 30),
         active_seconds_delta=30,
+        anchor=ContentAnchor(kind="sentence", index=70),
     )
 
     assert db.commit_calls == 1
-    assert activity.source_id == "epub:stable-book:2"
-    sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
+    assert activity.source_id == requested_source_id
+    compiled = [(stmt, _compiled_postgres_sql(stmt)) for stmt in db.statements]
+    activity_stmt = next(
+        stmt for stmt, sql in compiled if "INSERT INTO content_activity_daily" in sql
+    )
+    progress_stmt = next(
+        stmt for stmt, sql in compiled if "INSERT INTO content_progress" in sql
+    )
+    activity_params = activity_stmt.compile(dialect=postgresql.dialect()).params
+    progress_params = progress_stmt.compile(dialect=postgresql.dialect()).params
+    assert activity_params["source_id"] == requested_source_id
+    assert progress_params["source_id"] == canonical_source_id
+    assert progress_params["anchor_index"] == 30
+    sql = "\n".join(sql for _, sql in compiled)
     assert (
         "ON CONFLICT ON CONSTRAINT uq_content_activity_daily_user_source_mode_date"
         in sql

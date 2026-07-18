@@ -855,6 +855,7 @@ async def record_content_activity(
     _validate_activity_source_type(source_type)
     _validate_activity_mode_for_source(source_type, mode)
     _validate_activity_delta(active_seconds_delta)
+    recorded_source_id = source_id
     metadata = await resolve_content_unit_progress_metadata(
         db,
         user_id=user_id,
@@ -939,7 +940,7 @@ async def record_content_activity(
     stmt = insert_for_session(db, ContentActivityDaily).values(
         user_id=user_id,
         source_type=source_type,
-        source_id=metadata.canonical_source_id,
+        source_id=recorded_source_id,
         mode=mode,
         local_date=local_date,
         active_seconds=active_seconds_delta,

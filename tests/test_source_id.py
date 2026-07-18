@@ -1,12 +1,55 @@
 from app.services.core.source_id import (
     EPUB_UNIT_MODEL_VERSION,
     build_epub_source_id,
+    derive_epub_artifact_key,
     get_source_type,
     parse_epub_source_id,
     parse_podcast_episode_source_id,
     parse_strict_source_id,
     parse_source_id,
 )
+
+
+def test_derive_epub_artifact_key_accepts_trustworthy_unit_ids():
+    assert (
+        derive_epub_artifact_key("epub:0123456789abcdef@u2:0")
+        == "epub:0123456789abcdef"
+    )
+    assert (
+        derive_epub_artifact_key("epub:0123456789abcdef@u4:12")
+        == "epub:0123456789abcdef"
+    )
+    assert (
+        derive_epub_artifact_key("epub:0123456789abcdef@u12:3")
+        == "epub:0123456789abcdef"
+    )
+    assert (
+        derive_epub_artifact_key("epub:0123456789abcdef:7") == "epub:0123456789abcdef"
+    )
+
+
+def test_derive_epub_artifact_key_rejects_ambiguous_or_malformed_ids():
+    invalid_values = [
+        "",
+        "comic:0123456789abcdef:0",
+        "epub:book.epub:0",
+        "epub:0123456789ABCDEf:0",
+        "epub:0123456789abcde:0",
+        "epub:0123456789abcdef0:0",
+        "epub:book.epub@u2:0",
+        "epub:Chapter One@u3:0",
+        "epub:7@u4:0",
+        "epub:0123456789abcdef@u2@u4:0",
+        "epub:0123456789abcdef@u1:0",
+        "epub:0123456789abcdef@u01:0",
+        "epub:0123456789abcdef@u:0",
+        "epub:0123456789abcdef@u4:-1",
+        "epub:0123456789abcdef@u4:01",
+        "epub:0123456789abcdef@u4:0:extra",
+    ]
+
+    for value in invalid_values:
+        assert derive_epub_artifact_key(value) is None
 
 
 def test_parse_source_id_valid():

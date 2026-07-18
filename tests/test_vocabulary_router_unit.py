@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy.dialects import postgresql
 
 from app.api.routers.learning import vocabulary as router
 from app.models.learning.vocabulary_schemas import (
@@ -31,11 +32,13 @@ class _ExecResult:
 class _FakeDB:
     def __init__(self, results):
         self._results = list(results)
+        self.statements = []
         self.added = []
         self.deleted = []
         self.commits = 0
 
     async def execute(self, _stmt):
+        self.statements.append(_stmt)
         return self._results.pop(0)
 
     def add(self, obj):
@@ -89,6 +92,14 @@ async def test_log_vocabulary_lookup_duplicate_and_create(monkeypatch):
     assert db_dup.commits == 0
     assert narrow_calls == []
     assert broad_calls == []
+    duplicate_sql = str(db_dup.statements[0].compile(dialect=postgresql.dialect()))
+    assert "vocab_learning_logs.source_type =" in duplicate_sql
+    assert "vocab_learning_logs.source_id =" in duplicate_sql
+    assert (
+        "ORDER BY vocab_learning_logs.created_at DESC, vocab_learning_logs.id DESC"
+        in duplicate_sql
+    )
+    assert "LIMIT" in duplicate_sql
 
     db_new = _FakeDB([_ExecResult(scalar_one_or_none=None)])
     out2 = await router.log_vocabulary_lookup(
@@ -167,23 +178,20 @@ async def test_log_vocabulary_lookup_backfills_duplicate_snapshot(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_log_vocabulary_lookup_does_not_copy_titles_across_sources(monkeypatch):
-    async def _unexpected_invalidation(user_id):
-        raise AssertionError(f"unexpected invalidation for {user_id}")
+async def test_log_vocabulary_lookup_allows_identical_context_across_sources(
+    monkeypatch,
+):
+    invalidations = []
+
+    async def _invalidate_lookup_log_write(user_id):
+        invalidations.append(user_id)
 
     monkeypatch.setattr(
         router,
         "invalidate_lookup_log_write",
-        _unexpected_invalidation,
+        _invalidate_lookup_log_write,
     )
-    duplicate = SimpleNamespace(
-        id=13,
-        source_type="epub",
-        source_id="epub:old:0",
-        source_title_snapshot=None,
-        chapter_title_snapshot=None,
-    )
-    db = _FakeDB([_ExecResult(scalar_one_or_none=duplicate)])
+    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
 
     out = await router.log_vocabulary_lookup(
         router.VocabularyLogRequest(
@@ -198,10 +206,13 @@ async def test_log_vocabulary_lookup_does_not_copy_titles_across_sources(monkeyp
         user_id="u1",
     )
 
-    assert out == {"status": "duplicate_skipped", "id": 13}
-    assert duplicate.source_title_snapshot is None
-    assert duplicate.chapter_title_snapshot is None
-    assert db.commits == 0
+    assert out["status"] == "logged"
+    assert db.commits == 1
+    assert db.added[0].source_type == "epub"
+    assert db.added[0].source_id == "epub:new:0"
+    assert db.added[0].source_title_snapshot == "New Book"
+    assert db.added[0].chapter_title_snapshot == "New Chapter"
+    assert invalidations == ["u1"]
 
 
 @pytest.mark.asyncio

@@ -5,6 +5,7 @@ from typing import Optional
 
 EPUB_UNIT_MODEL_VERSION = 4
 _EPUB_UNIT_MARKER_RE = re.compile(r"^(?P<item_id>.+)@u(?P<version>[1-9]\d*)$")
+_EPUB_ARTIFACT_HASH_RE = re.compile(r"^[0-9a-f]{16}$")
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,34 @@ def parse_strict_source_id(source_id: str) -> Optional[ParsedSourceId]:
         )
     except (TypeError, ValueError):
         return None
+
+
+def derive_epub_artifact_key(source_id: str) -> Optional[str]:
+    parsed = parse_strict_source_id(source_id)
+    if (
+        parsed is None
+        or parsed.source_type != "epub"
+        or parsed.unit_index < 0
+        or parsed.unit_model_version is None
+    ):
+        return None
+
+    version = parsed.unit_model_version
+    if _EPUB_ARTIFACT_HASH_RE.fullmatch(parsed.item_id) is None:
+        return None
+    if version < 1:
+        return None
+
+    if (
+        build_epub_source_id(
+            parsed.item_id,
+            parsed.unit_index,
+            unit_model_version=version,
+        )
+        != source_id
+    ):
+        return None
+    return f"epub:{parsed.item_id}"
 
 
 def get_source_type(

@@ -2,7 +2,9 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
+from sqlalchemy import select
 
+from app.models.orm import SentenceLearningRecord, VocabLearningLog
 from app.services.learning import vocabulary_usage_pipeline as pipeline
 
 
@@ -101,20 +103,35 @@ class _FakeDb:
 
 
 @pytest.mark.asyncio
-async def test_collect_usage_rows_current_book_scope_filters_epub_sources(monkeypatch):
+async def test_collect_usage_rows_current_book_scope_matches_epub_artifact_versions(
+    monkeypatch,
+):
     updated_at = datetime(2026, 4, 30, 12, 0, tzinfo=timezone.utc)
+    artifact_id = "0123456789abcdef"
     db = _FakeDb(
         [
             [
                 SimpleNamespace(
                     source_type="epub",
-                    source_id="epub:book-a@u2:0",
+                    source_id=f"epub:{artifact_id}@u2:0",
                     context_sentence="Run fast.",
                     created_at=updated_at,
                 ),
                 SimpleNamespace(
+                    source_type="reading",
+                    source_id=f"epub:{artifact_id}@u4:1",
+                    context_sentence="Run in the current model.",
+                    created_at=updated_at,
+                ),
+                SimpleNamespace(
                     source_type="epub",
-                    source_id="epub:book-b@u2:0",
+                    source_id=f"epub:{artifact_id}:2",
+                    context_sentence="Run in a trustworthy v1 reference.",
+                    created_at=updated_at,
+                ),
+                SimpleNamespace(
+                    source_type="epub",
+                    source_id="epub:fedcba9876543210@u4:0",
                     context_sentence="Run elsewhere.",
                     created_at=updated_at,
                 ),
@@ -122,25 +139,25 @@ async def test_collect_usage_rows_current_book_scope_filters_epub_sources(monkey
             [
                 SimpleNamespace(
                     source_type="epub",
-                    source_id="epub:book-a@u2:1",
+                    source_id=f"epub:{artifact_id}@u3:3",
                     sentence_text="They run daily.",
                     updated_at=updated_at,
                 )
             ],
             [
                 SimpleNamespace(
-                    source_id="epub:book-a@u2:2",
+                    source_id=f"epub:{artifact_id}@u4:4",
                     sentence_text="Run it again.",
                     created_at=updated_at,
                 ),
                 SimpleNamespace(
-                    source_id="epub:book:0",
+                    source_id="epub:fedcba9876543210@u4:1",
                     sentence_text="Run in an old source.",
                     created_at=updated_at,
                 ),
                 SimpleNamespace(
-                    source_id="epub:book-a:4",
-                    sentence_text="Run in the legacy version of this book.",
+                    source_id="epub:book.epub:4",
+                    sentence_text="Run in an ambiguous legacy source.",
                     created_at=updated_at,
                 ),
             ],
@@ -164,37 +181,131 @@ async def test_collect_usage_rows_current_book_scope_filters_epub_sources(monkey
         fetch_limit=10,
         excluded_context="",
         source_type="epub",
-        source_id="epub:book-a@u2:3",
+        source_id=f"epub:{artifact_id}@u4:5",
         scope="current_book",
     )
 
     assert {row["source_id"] for row in rows} == {
-        "epub:book-a@u2:0",
-        "epub:book-a@u2:1",
-        "epub:book-a@u2:2",
+        f"epub:{artifact_id}@u2:0",
+        f"epub:{artifact_id}@u4:1",
+        f"epub:{artifact_id}:2",
+        f"epub:{artifact_id}@u3:3",
+        f"epub:{artifact_id}@u4:4",
     }
     assert all("content_progress" not in stmt.lower() for stmt in db.statements)
 
 
 def test_source_id_matches_usage_scope_current_epub_book():
     assert pipeline.source_id_matches_usage_scope(
-        "epub:book-a@u2:4",
+        "epub:0123456789abcdef@u2:4",
         source_type="epub",
-        source_id="epub:book-a@u2:1",
+        source_id="epub:0123456789abcdef@u4:1",
+        scope="current_book",
+    )
+    assert pipeline.source_id_matches_usage_scope(
+        "epub:0123456789abcdef:4",
+        source_type="epub",
+        source_id="epub:0123456789abcdef@u4:1",
         scope="current_book",
     )
     assert not pipeline.source_id_matches_usage_scope(
-        "epub:book-b@u2:4",
+        "epub:0123456789abcdef0@u2:4",
         source_type="epub",
-        source_id="epub:book-a@u2:1",
+        source_id="epub:0123456789abcdef@u4:1",
         scope="current_book",
     )
     assert not pipeline.source_id_matches_usage_scope(
-        "epub:book-a:4",
+        "epub:book.epub:4",
         source_type="epub",
-        source_id="epub:book-a@u2:1",
+        source_id="epub:0123456789abcdef@u4:1",
         scope="current_book",
     )
+
+
+def test_current_book_scope_escapes_sql_wildcards_in_artifact_id(monkeypatch):
+    monkeypatch.setattr(
+        pipeline,
+        "derive_epub_artifact_key",
+        lambda _source_id: "epub:book%_literal",
+    )
+    stmt = pipeline._apply_source_scope(
+        select(VocabLearningLog.id),
+        VocabLearningLog.source_id,
+        source_type="epub",
+        source_id="epub:book%_literal@u4:1",
+        scope="current_book",
+    )
+
+    compiled = stmt.compile()
+    patterns = {value for value in compiled.params.values() if isinstance(value, str)}
+
+    assert "ESCAPE" in str(compiled)
+    assert patterns == {
+        r"epub:book\%\_literal:%",
+        r"epub:book\%\_literal@u%:%",
+    }
+
+
+@pytest.mark.asyncio
+async def test_current_book_scope_filters_strictly_before_history_limit(db_session):
+    now = datetime(2026, 4, 30, 12, 0, tzinfo=timezone.utc)
+    artifact_id = "0123456789abcdef"
+    valid_vocab_source_id = f"epub:{artifact_id}@u2:7"
+    valid_sentence_source_id = f"epub:{artifact_id}@u4:8"
+    db_session.add_all(
+        [
+            VocabLearningLog(
+                user_id="u-current-book",
+                word="run",
+                source_type="epub",
+                source_id=f"epub:{artifact_id}@u4:1:extra",
+                context_sentence="Run in malformed history.",
+                created_at=now,
+            ),
+            VocabLearningLog(
+                user_id="u-current-book",
+                word="run",
+                source_type="epub",
+                source_id=f"epub:{artifact_id}0@u4:2",
+                context_sentence="Run in a similarly prefixed artifact.",
+                created_at=now - timedelta(seconds=1),
+            ),
+            VocabLearningLog(
+                user_id="u-current-book",
+                word="run",
+                source_type="epub",
+                source_id=valid_vocab_source_id,
+                context_sentence="Run in valid legacy history.",
+                created_at=now - timedelta(seconds=2),
+            ),
+            SentenceLearningRecord(
+                user_id="u-current-book",
+                source_type="sentence_study",
+                source_id=valid_sentence_source_id,
+                sentence_index=8,
+                sentence_text="They run in the current model.",
+                initial_response="clear",
+                updated_at=now - timedelta(seconds=3),
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    rows = await pipeline.collect_usage_rows(
+        db=db_session,
+        user_id="u-current-book",
+        word="run",
+        fetch_limit=1,
+        excluded_context="",
+        source_type="epub",
+        source_id=f"epub:{artifact_id}@u4:3",
+        scope="current_book",
+    )
+
+    assert {row["source_id"] for row in rows} == {
+        valid_vocab_source_id,
+        valid_sentence_source_id,
+    }
 
 
 @pytest.mark.asyncio

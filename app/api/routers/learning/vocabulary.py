@@ -54,23 +54,29 @@ async def log_vocabulary_lookup(
 ):
     """
     Log a vocabulary lookup event.
-    Prevents duplicate logs for the same word AND same sentence within a short window (1 minute).
-    Different sentences with the same word are always logged.
+    Prevents duplicate logs for the same word, sentence, and recorded source
+    within a short window (1 minute).
     """
     normalized_word = payload.word.lower().strip()
     normalized_sentence = (payload.context_sentence or "").strip()
     source_title_snapshot = _clean_title_snapshot(payload.source_title)
     chapter_title_snapshot = _clean_title_snapshot(payload.chapter_title)
 
-    # Check for recent duplicate (same word + same sentence within 60 seconds)
+    # Duplicate suppression is intentionally local to the recorded source.
     cutoff_time = utc_now() - timedelta(seconds=60)
 
-    existing_stmt = select(VocabLearningLog).where(
-        VocabLearningLog.user_id == user_id,
-        VocabLearningLog.word == normalized_word,
-        VocabLearningLog.context_sentence
-        == normalized_sentence,  # Check exact sentence, not source_id
-        VocabLearningLog.created_at >= cutoff_time,
+    existing_stmt = (
+        select(VocabLearningLog)
+        .where(
+            VocabLearningLog.user_id == user_id,
+            VocabLearningLog.word == normalized_word,
+            VocabLearningLog.context_sentence == normalized_sentence,
+            VocabLearningLog.source_type == payload.source_type,
+            VocabLearningLog.source_id == payload.source_id,
+            VocabLearningLog.created_at >= cutoff_time,
+        )
+        .order_by(desc(VocabLearningLog.created_at), desc(VocabLearningLog.id))
+        .limit(1)
     )
 
     result = await db.execute(existing_stmt)
@@ -78,24 +84,18 @@ async def log_vocabulary_lookup(
 
     if existing_log:
         snapshot_updated = False
-        same_source = (getattr(existing_log, "source_type", None) or "") == (
-            payload.source_type or ""
-        ) and (getattr(existing_log, "source_id", None) or None) == (
-            payload.source_id or None
-        )
-        if same_source:
-            if (
-                not getattr(existing_log, "source_title_snapshot", None)
-                and source_title_snapshot
-            ):
-                existing_log.source_title_snapshot = source_title_snapshot
-                snapshot_updated = True
-            if (
-                not getattr(existing_log, "chapter_title_snapshot", None)
-                and chapter_title_snapshot
-            ):
-                existing_log.chapter_title_snapshot = chapter_title_snapshot
-                snapshot_updated = True
+        if (
+            not getattr(existing_log, "source_title_snapshot", None)
+            and source_title_snapshot
+        ):
+            existing_log.source_title_snapshot = source_title_snapshot
+            snapshot_updated = True
+        if (
+            not getattr(existing_log, "chapter_title_snapshot", None)
+            and chapter_title_snapshot
+        ):
+            existing_log.chapter_title_snapshot = chapter_title_snapshot
+            snapshot_updated = True
         if snapshot_updated:
             await db.commit()
             await invalidate_lookup_log_write(user_id)

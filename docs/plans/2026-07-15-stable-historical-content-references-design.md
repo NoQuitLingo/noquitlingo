@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-15
 
-**Status:** Approved minimal direction; implementation pending
+**Status:** Implemented and verified locally; target-environment rollout pending
 
 **Scope:** Preserve EPUB historical provenance and make the existing
 current-book vocabulary query work across EPUB unit-model versions without
@@ -18,8 +18,8 @@ introducing a new persistence framework.
   completed one-time Review recovery cleanup. This design must not recreate
   that recovery island.
 
-This document defines a future implementation target. It does not describe
-behavior that is already deployed.
+This document defines the implemented contract. It does not claim that rollout
+or the target-environment audit is complete.
 
 ## Decision Summary
 
@@ -37,8 +37,8 @@ Implement only the current consumers:
 - preserve the requested EPUB id in new Activity history;
 - derive artifact identity on read for current-book vocabulary queries;
 - include recorded source identity in vocabulary duplicate suppression;
-- audit retained aliases before deciding whether transitive resolution is
-  needed now.
+- resolve retained aliases transitively because the pre-implementation audit
+  found real inactive-target chains.
 
 Do not add a persisted `content_item_key`, `content_scope`, historical locator,
 new indexes, or a generic content-reference module in this phase.
@@ -164,7 +164,8 @@ The helper must:
 1. Require an exact source-id shape through `parse_strict_source_id`.
 2. Require `source_type="epub"` and a non-negative unit index.
 3. Accept explicit versioned forms only when they round-trip through
-   `build_epub_source_id` and use `N >= 2`.
+   `build_epub_source_id`, use `N >= 2`, and carry the current provider's exact
+   lowercase `[0-9a-f]{16}` artifact hash.
 4. Treat an unversioned v1 item id as an artifact candidate only when it matches
    the current provider's exact lowercase `[0-9a-f]{16}` hash shape. A
    current-book comparison also requires equality with the trusted target
@@ -260,14 +261,30 @@ current artifact.
 
 ## Existing Data And Pre-Launch Audit
 
-This phase has no schema backfill. Run a read-only audit before implementation
-to count:
+This phase has no schema backfill. A read-only local development audit was
+completed before implementation. Repeat it against each target environment
+before rollout to count:
 
 - explicit v2+ EPUB references by table;
 - hash-shaped v1 references;
 - filename-style or malformed v1 references;
 - legacy `source_type` mismatches;
 - persisted alias targets that are not active or not transitively reachable.
+
+The 2026-07-18 local development audit found:
+
+| Table                       | Explicit v2+ | Hash-shaped v1 | Other EPUB-shaped | Source-type mismatch |
+| --------------------------- | -----------: | -------------: | ----------------: | -------------------: |
+| `content_activity_daily`    |           87 |             82 |                 0 |                    0 |
+| `vocab_learning_logs`       |           77 |            236 |                 0 |                    0 |
+| `sentence_learning_records` |           19 |             69 |                 0 |                    0 |
+| `user_action_events`        |          261 |          1,638 |               390 |                  759 |
+
+Five indexed EPUB items retained 636 alias entries. Of those, 318 required a
+second hop, the maximum chain depth was two, and no chain was cyclic, broken, or
+transitively unreachable. After implementation, all 636 retained aliases
+resolved to active units. These local counts are evidence for the implementation
+decision, not a substitute for the target-environment audit.
 
 Because the product is pre-launch, confirmed development-only malformed rows
 may be removed in a separate, explicit cleanup. A reference is not dirty merely
@@ -278,22 +295,18 @@ Never delete historical facts solely because their id is not active.
 
 ## Alias Closure Gate
 
-Persisted alias merge currently retains mappings, while runtime resolution is
-strictly one hop. Audit actual retained alias payloads before adding a generic
-multi-hop implementation.
-
-If an old alias already points to another inactive alias target, implement
-transitive resolution now with:
+Persisted alias merge retains mappings. The pre-implementation audit found old
+aliases that pointed to inactive aliases before reaching active v4 units, so
+runtime resolution now follows the retained chain with:
 
 - anchor translation at every hop;
 - a visited-id set for cycle detection;
 - a small maximum depth;
 - split and merge contract tests.
 
-If all retained old ids already resolve directly to active v4 units, defer the
-implementation. Before any v5 unit-model release, repeat the audit and require
-all retained aliases to reach the new active model safely. This is a release
-gate, not optional cleanup.
+Before any v5 unit-model release, repeat the audit and require all retained
+aliases to reach the new active model safely. This is a release gate, not
+optional cleanup.
 
 ## Deferred Capabilities
 
@@ -368,8 +381,8 @@ user version binding; that is outside this design.
 5. Add duplicate-suppression tests for identical context in different sources,
    then include source identity, ordering, and limit in the lookup.
 6. Run the pre-launch reference and alias audit.
-7. Implement transitive alias resolution only if the audit finds a real chain;
-   otherwise record the v5 release gate.
+7. Implement transitive alias resolution because the audit found real retained
+   chains, and retain the v5 release gate.
 8. Run focused tests and the backend fast gate.
 
 Focused tests include:

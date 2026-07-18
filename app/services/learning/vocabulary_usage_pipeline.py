@@ -1,7 +1,7 @@
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-from sqlalchemy import desc, func, select
+from sqlalchemy import desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.content.podcast_orm import PodcastEpisode
@@ -14,9 +14,9 @@ from app.models.orm import (
 from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
 from app.services.content.subscription import source_title_service
 from app.services.core.source_id import (
+    derive_epub_artifact_key,
     get_source_type,
     parse_podcast_episode_source_id,
-    parse_source_id,
 )
 
 
@@ -64,48 +64,46 @@ def source_id_matches_usage_scope(
     if source_type != "epub" or not source_id or not candidate_source_id:
         return False
 
-    target_prefix = _current_epub_book_prefix(source_id)
-    candidate_prefix = _current_epub_book_prefix(candidate_source_id)
-    return bool(target_prefix and target_prefix == candidate_prefix)
+    target_artifact_key = derive_epub_artifact_key(source_id)
+    candidate_artifact_key = derive_epub_artifact_key(candidate_source_id)
+    return bool(target_artifact_key and target_artifact_key == candidate_artifact_key)
 
 
-def _current_epub_book_prefix(source_id: str) -> Optional[str]:
-    parsed = parse_source_id(source_id)
-    if not parsed or parsed.source_type != "epub":
-        return None
-    prefix, separator, unit_index = source_id.rpartition(":")
-    if not separator or not prefix or not unit_index.isdigit():
-        return None
-    return prefix
+def _escape_sql_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
-def _current_epub_book_source_pattern(
+def _current_epub_artifact_source_patterns(
     *,
     source_type: Optional[str],
     source_id: Optional[str],
     scope: str,
-) -> Optional[str]:
+) -> Optional[Tuple[str, str]]:
     if scope != "current_book" or source_type != "epub" or not source_id:
         return None
-    book_prefix = _current_epub_book_prefix(source_id)
-    if not book_prefix:
+    artifact_key = derive_epub_artifact_key(source_id)
+    if artifact_key is None:
         return None
-    return f"{book_prefix}:%"
+    artifact_id = _escape_sql_like(artifact_key.split(":", 1)[1])
+    return (
+        f"epub:{artifact_id}:%",
+        f"epub:{artifact_id}@u%:%",
+    )
 
 
 def _apply_source_scope(stmt, column, *, source_type, source_id, scope):
     if scope != "current_book":
         return stmt
 
-    pattern = _current_epub_book_source_pattern(
+    patterns = _current_epub_artifact_source_patterns(
         source_type=source_type,
         source_id=source_id,
         scope=scope,
     )
-    if not pattern:
+    if not patterns:
         return stmt.where(column == "__no_current_book_scope_match__")
 
-    return stmt.where(column.like(pattern))
+    return stmt.where(or_(*(column.like(pattern, escape="\\") for pattern in patterns)))
 
 
 async def _build_source_title_maps(
@@ -175,7 +173,6 @@ async def collect_usage_rows(
             VocabLearningLog.context_sentence.isnot(None),
         )
         .order_by(desc(VocabLearningLog.created_at))
-        .limit(fetch_limit)
     )
     log_stmt = _apply_source_scope(
         log_stmt,
@@ -184,7 +181,10 @@ async def collect_usage_rows(
         source_id=source_id,
         scope=scope,
     )
+    if scope != "current_book":
+        log_stmt = log_stmt.limit(fetch_limit)
     log_result = await db.execute(log_stmt)
+    matched_log_rows = 0
     for row in log_result.all():
         if not source_id_matches_usage_scope(
             row.source_id,
@@ -209,6 +209,9 @@ async def collect_usage_rows(
                 "chapter_title_hint": getattr(row, "chapter_title_snapshot", None),
             }
         )
+        matched_log_rows += 1
+        if scope == "current_book" and matched_log_rows >= fetch_limit:
+            break
 
     contains_pattern = f"%{word_lower}%"
     slr_stmt = (
@@ -224,7 +227,6 @@ async def collect_usage_rows(
             func.lower(SentenceLearningRecord.sentence_text).like(contains_pattern),
         )
         .order_by(desc(SentenceLearningRecord.updated_at))
-        .limit(fetch_limit * 2)
     )
     slr_stmt = _apply_source_scope(
         slr_stmt,
@@ -233,7 +235,11 @@ async def collect_usage_rows(
         source_id=source_id,
         scope=scope,
     )
+    sentence_fetch_limit = fetch_limit * 2
+    if scope != "current_book":
+        slr_stmt = slr_stmt.limit(sentence_fetch_limit)
     slr_result = await db.execute(slr_stmt)
+    matched_sentence_rows = 0
     for row in slr_result.all():
         if not source_id_matches_usage_scope(
             row.source_id,
@@ -258,6 +264,9 @@ async def collect_usage_rows(
                 "word": word_lower,
             }
         )
+        matched_sentence_rows += 1
+        if scope == "current_book" and matched_sentence_rows >= sentence_fetch_limit:
+            break
 
     review_stmt = (
         select(
@@ -271,7 +280,6 @@ async def collect_usage_rows(
             func.lower(ReviewItem.sentence_text).like(contains_pattern),
         )
         .order_by(desc(ReviewItem.created_at))
-        .limit(fetch_limit)
     )
     review_stmt = _apply_source_scope(
         review_stmt,
@@ -280,6 +288,7 @@ async def collect_usage_rows(
         source_id=source_id,
         scope=scope,
     )
+    review_stmt = review_stmt.limit(fetch_limit)
     review_result = await db.execute(review_stmt)
     for row in review_result.all():
         if not source_id_matches_usage_scope(
