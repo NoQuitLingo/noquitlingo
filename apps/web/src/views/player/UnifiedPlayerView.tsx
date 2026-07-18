@@ -110,9 +110,6 @@ interface PodcastBehaviorTrigger {
   trigger?: string;
 }
 
-export const WORD_INSPECTOR_SHELL_CLASSNAME =
-  "w-full md:w-96 border-t md:border-t-0 md:border-l border-border overflow-y-auto bg-surface-card shrink-0 absolute inset-x-0 bottom-0 top-20 md:inset-y-0 md:right-0 md:left-auto z-[70] shadow-card rounded-t-2xl md:rounded-none";
-
 const STUDY_BASKET_JUMP_COLLLOCATION_DEFER_MS = 600;
 const FOCUS_FORWARD_PREFETCH_BUCKET_SIZE = 5;
 const FOCUS_FORWARD_PREFETCH_SEGMENT_COUNT = 40;
@@ -2254,36 +2251,34 @@ export default function UnifiedPlayerView() {
           selectedWord={selectedWord}
         />
 
-        {/* Word Inspector Sidebar */}
+        {/* Word Inspector */}
         {selectedWord && (
-          <div className={WORD_INSPECTOR_SHELL_CLASSNAME}>
-            <WordInspector
-              selectedWord={selectedWord}
-              isPhrase={isPhrase}
-              isInspecting={isInspecting}
-              inspectorData={inspectorData}
-              onPlayAudio={handlePlayInspectorAudio}
-              onMarkAsKnown={handleMarkWordAsKnown}
-              onLookupTerm={(term, origin) =>
-                handleWordClick(
-                  term,
-                  currentSentenceContext || "",
-                  term,
-                  origin,
-                )
-              }
-              currentSentenceContext={currentSentenceContext}
-              contextExplanation={contextExplanation}
-              isExplaining={isExplaining}
-              currentStyle={explainStyle}
-              onExplainStyle={changeExplainStyle}
-              onClose={closeInspector}
-              onUserActivity={markPodcastInteraction}
-              generatedImage={generatedImage}
-              isGeneratingImage={isGeneratingImage}
-              onGenerateImage={generateImage}
-            />
-          </div>
+          <WordInspector
+            selectedWord={selectedWord}
+            isPhrase={isPhrase}
+            isInspecting={isInspecting}
+            inspectorData={inspectorData}
+            onPlayAudio={handlePlayInspectorAudio}
+            onMarkAsKnown={handleMarkWordAsKnown}
+            onLookupTerm={(term, origin) =>
+              handleWordClick(
+                term,
+                currentSentenceContext || "",
+                term,
+                origin,
+              )
+            }
+            currentSentenceContext={currentSentenceContext}
+            contextExplanation={contextExplanation}
+            isExplaining={isExplaining}
+            currentStyle={explainStyle}
+            onExplainStyle={changeExplainStyle}
+            onClose={closeInspector}
+            onUserActivity={markPodcastInteraction}
+            generatedImage={generatedImage}
+            isGeneratingImage={isGeneratingImage}
+            onGenerateImage={generateImage}
+          />
         )}
 
         <HotkeyHelpModal

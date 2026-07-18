@@ -259,6 +259,9 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   await activeTranscriptWord.click();
   const wordInspector = page.locator("[data-word-inspector]");
   await expect(wordInspector).toBeVisible();
+  await expect(wordInspector.locator("..").locator("..")).not.toHaveClass(
+    /(?:^|\s)md:w-96(?:\s|$)/,
+  );
   await expect(wordInspector).toBeFocused();
   await wordInspector.blur();
   await wordInspector.focus();
