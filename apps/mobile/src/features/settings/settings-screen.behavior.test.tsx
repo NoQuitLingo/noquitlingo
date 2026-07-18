@@ -30,6 +30,7 @@ const settingsMocks = vi.hoisted(() => ({
   readMobileAccountRegistry: vi.fn(),
   activateMobileAccountById: vi.fn(),
   removeMobileAccountById: vi.fn(),
+  deleteWordbook: vi.fn(),
   getWordbooks: vi.fn(),
   getActiveWordbookEntries: vi.fn(),
   setWordbookActive: vi.fn(),
@@ -46,6 +47,10 @@ const settingsMocks = vi.hoisted(() => ({
   confirmNativeDialog: vi.fn(),
   showNativeAlert: vi.fn(),
   showNativeNotice: vi.fn(),
+}));
+
+const focusEffects = vi.hoisted(() => ({
+  callbacks: [] as Array<() => void | (() => void)>,
 }));
 
 vi.mock("../../components/ui/nativeDialog", () => ({
@@ -141,6 +146,9 @@ const flushMicrotasks = async () => {
 };
 
 vi.mock("expo-router", () => ({
+  useFocusEffect: (callback: () => void | (() => void)) => {
+    focusEffects.callbacks.push(callback);
+  },
   useRouter: () => ({
     back: vi.fn(),
     push: settingsMocks.push,
@@ -547,7 +555,7 @@ vi.mock("@lumoralingo/api", () => ({
     listSources: settingsMocks.listSources,
   },
   userSettingsApi: {
-    deleteWordbook: vi.fn(),
+    deleteWordbook: settingsMocks.deleteWordbook,
     getActiveWordbookEntries: settingsMocks.getActiveWordbookEntries,
     getWordbooks: settingsMocks.getWordbooks,
     importWordbook: vi.fn(),
@@ -694,6 +702,7 @@ describe("SettingsScreen saved accounts", () => {
     expoUiMockState.composeTextFieldProps = [];
     expoUiMockState.switchProps = [];
     expoUiMockState.menuActions = [];
+    focusEffects.callbacks = [];
     storeMockState.listeners.clear();
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastKeymapMode = "default";
@@ -1577,5 +1586,76 @@ describe("SettingsScreen saved accounts", () => {
 
     expect(expoUiMockState.checkboxProps.at(-1)?.disabled).toBeFalsy();
     expect(screen.queryByText("Active wordbooks updated.")).toBeNull();
+  });
+
+  it("does not leave a success message after deleting a wordbook", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    settingsMocks.getWordbooks
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: 1,
+            name: "Common Words",
+            entry_count: 12,
+            is_active: true,
+          },
+        ],
+      })
+      .mockResolvedValue({ items: [] });
+    settingsMocks.confirmNativeDialog.mockResolvedValueOnce(true);
+    settingsMocks.deleteWordbook.mockResolvedValueOnce(undefined);
+
+    renderWithProviders(<WordbooksSettingsScreen />);
+
+    fireEvent.press(await screen.findByLabelText("Delete Common Words"));
+
+    expect(
+      await screen.findByText("No wordbooks yet. Import a file to create one."),
+    ).toBeTruthy();
+    expect(screen.queryByText('Deleted "Common Words".')).toBeNull();
+  });
+
+  it("refreshes the wordbook count when the settings index regains focus", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    settingsMocks.getWordbooks
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: 1,
+            name: "Common Words",
+            entry_count: 12,
+            is_active: true,
+          },
+        ],
+      })
+      .mockResolvedValue({ items: [] });
+
+    renderWithProviders(<SettingsScreen />);
+
+    expect(await screen.findByText("1 wordbook")).toBeTruthy();
+
+    const onFocus = focusEffects.callbacks.at(-1);
+    await act(async () => {
+      onFocus?.();
+      onFocus?.();
+      await flushMicrotasks();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("0 wordbooks")).toBeTruthy();
+    });
+    expect(screen.queryByText("1 wordbook")).toBeNull();
   });
 });

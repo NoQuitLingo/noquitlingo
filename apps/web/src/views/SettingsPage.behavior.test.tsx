@@ -853,6 +853,38 @@ describe("SettingsPage Storybook opener", () => {
     expect(screen.getByRole("button", { name: /Delete Core/i })).toHaveTextContent("");
   });
 
+  it("does not leave a success message below shared wordbooks after deletion", async () => {
+    const user = userEvent.setup();
+    settingsMocks.getWordbooks
+      .mockResolvedValueOnce({
+        items: [
+          {
+            id: 1,
+            name: "common words sample 1",
+            word_count: 12,
+            is_active: true,
+          },
+        ],
+      })
+      .mockResolvedValue({ items: [] });
+
+    renderSettingsPage();
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: /Delete common words sample 1/i,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(
+      await screen.findByText("No wordbooks yet. Import a file to create one."),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Deleted "common words sample 1".'),
+    ).not.toBeInTheDocument();
+  });
+
   it("does not show a success message after updating active wordbooks", async () => {
     const user = userEvent.setup();
     settingsMocks.getWordbooks.mockResolvedValue({

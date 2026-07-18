@@ -92,6 +92,7 @@ import {
 import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens } from "../../styles/tokens";
 import { resolveAssetUrl } from "../../utils/navHelpers";
+import { useRefreshDashboardOnFocus } from "../nav/useRefreshDashboardOnFocus";
 
 const styles = StyleSheet.create({
   sectionShell: {
@@ -448,6 +449,7 @@ const WordbookRow = memo(function WordbookRow({
             value={book.is_active}
           />
           <SettingsActionButton
+            accessibilityLabel={`Delete ${book.name}`}
             disabled={disabled}
             icon={<Trash2 size={12} color={colorTokens.text.muted} />}
             onPress={() => onDelete(book)}
@@ -657,10 +659,10 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     }
   };
 
-  const refreshWordbooks = async () => {
+  const refreshWordbooks = useCallback(async () => {
     const response = await userSettingsApi.getWordbooks();
     setWordbooks(Array.isArray(response?.items) ? response.items : []);
-  };
+  }, []);
 
   const refreshDictionarySources = async () => {
     setDictionaryMessage("");
@@ -686,6 +688,20 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   const syncActiveWordbookWords = async () => {
     await refreshActiveWordbookSnapshot();
   };
+
+  const refreshWordbookCount = useCallback(async () => {
+    try {
+      await refreshWordbooks();
+    } catch (error) {
+      console.error("Failed to refresh wordbooks", error);
+      setWordbookMessage("Failed to refresh wordbooks.");
+    }
+  }, [refreshWordbooks]);
+
+  useRefreshDashboardOnFocus({
+    enabled: screen === "index",
+    refetch: refreshWordbookCount,
+  });
 
   const refreshPlaybackCacheInfo = async (showBusy = true) => {
     if (showBusy) {
@@ -1021,7 +1037,6 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     try {
       await userSettingsApi.deleteWordbook(book.id);
       await Promise.all([refreshWordbooks(), syncActiveWordbookWords()]);
-      setWordbookMessage(`Deleted "${book.name}".`);
     } catch (error) {
       console.error("Failed to delete wordbook", error);
       setWordbookMessage(

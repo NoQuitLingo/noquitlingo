@@ -2169,13 +2169,13 @@ const SettingsPage = () => {
     }
 
     const target = wordbookDeleteTarget;
+    setWordbookMessage("");
     setWordbookBusy(true);
     setWordbookDeleteBusy(true);
     try {
       await deleteWordbook(target.id);
       await refreshWordbooks();
       await syncActiveWordsToGlobal();
-      setWordbookMessage(`Deleted "${target.name}".`);
       setWordbookDeleteTarget(null);
     } catch (error) {
       console.error("Failed to delete wordbook:", error);
