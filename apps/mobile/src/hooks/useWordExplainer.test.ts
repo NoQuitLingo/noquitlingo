@@ -11,6 +11,9 @@ vi.mock("@lumoralingo/shared", () => ({
 const storeMockState = vi.hoisted(() => ({
   enabledDictionarySourceIds: ["local_ldoce"],
 }));
+const eventSourceMockState = vi.hoisted(() => ({
+  instances: [] as any[],
+}));
 
 vi.mock("@lumoralingo/store", () => ({
   useSettingsStore: (selector: (state: any) => unknown) =>
@@ -20,7 +23,29 @@ vi.mock("@lumoralingo/store", () => ({
 }));
 
 vi.mock("react-native-sse", () => ({
-  default: class MockEventSource {},
+  default: class MockEventSource {
+    private listeners = new Map<string, Array<(event: any) => void>>();
+
+    constructor() {
+      eventSourceMockState.instances.push(this);
+    }
+
+    addEventListener(type: string, listener: (event: any) => void) {
+      const listeners = this.listeners.get(type) || [];
+      listeners.push(listener);
+      this.listeners.set(type, listeners);
+    }
+
+    removeAllEventListeners() {
+      this.listeners.clear();
+    }
+
+    close() {}
+
+    emit(type: string, event: any) {
+      this.listeners.get(type)?.forEach((listener) => listener(event));
+    }
+  },
 }));
 
 vi.mock("../lib/authenticatedSse", () => ({
@@ -38,10 +63,12 @@ import {
   useWordExplainer,
 } from "./useWordExplainer";
 import { useWordExplainer as useSharedWordExplainer } from "@lumoralingo/shared";
+import { buildCachedAuthenticatedSseOptions } from "../lib/authenticatedSse";
 
 beforeEach(() => {
   vi.clearAllMocks();
   storeMockState.enabledDictionarySourceIds = ["local_ldoce"];
+  eventSourceMockState.instances = [];
 });
 
 afterEach(() => {
@@ -72,9 +99,96 @@ describe("mobile useWordExplainer wrapper", () => {
       }),
     );
   });
+
+  it("paces SSE chunks that all arrive before the completion event", async () => {
+    vi.useFakeTimers();
+    vi.mocked(buildCachedAuthenticatedSseOptions).mockImplementation(
+      (options: any) => options,
+    );
+    const onChunk = vi.fn();
+    const onDone = vi.fn();
+
+    useWordExplainer({ logLookups: false });
+    const streamExplanation = vi.mocked(useSharedWordExplainer).mock.calls[0][0]
+      .streamExplanation!;
+    await streamExplanation(
+      {
+        text: "cached phrase",
+        sentence: "This cached phrase has already been explained.",
+        style: "default",
+      },
+      {
+        isCurrent: () => true,
+        onChunk,
+        onDone,
+        onError: vi.fn(),
+        onImagePrompt: vi.fn(),
+      },
+    );
+
+    const eventSource = eventSourceMockState.instances[0];
+    eventSource.emit("message", {
+      data: JSON.stringify({ type: "chunk", content: "a".repeat(70) }),
+    });
+    eventSource.emit("message", {
+      data: JSON.stringify({ type: "chunk", content: "b".repeat(70) }),
+    });
+    eventSource.emit("message", {
+      data: JSON.stringify({ type: "done" }),
+    });
+
+    expect(onChunk).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(30);
+    expect(onChunk).toHaveBeenCalledTimes(1);
+    expect(onDone).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(60);
+    expect(onChunk).toHaveBeenCalledTimes(3);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("createBufferedMobileChunkDispatcher", () => {
+  it("keeps a fast completed response progressive instead of merging it into one UI update", () => {
+    vi.useFakeTimers();
+    const onChunk = vi.fn();
+    const onDrained = vi.fn();
+
+    const dispatcher = createBufferedMobileChunkDispatcher(
+      {
+        isCurrent: () => true,
+        onChunk,
+      },
+      30,
+    );
+
+    dispatcher.push("a".repeat(70));
+    dispatcher.push("b".repeat(70));
+    dispatcher.finish(onDrained);
+
+    expect(onChunk).not.toHaveBeenCalled();
+    expect(onDrained).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(30);
+    expect(onChunk).toHaveBeenCalledTimes(1);
+    expect(onChunk).toHaveBeenLastCalledWith("a".repeat(64));
+    expect(onDrained).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(30);
+    expect(onChunk).toHaveBeenCalledTimes(2);
+    expect(onChunk).toHaveBeenLastCalledWith(
+      "a".repeat(6) + "b".repeat(58),
+    );
+    expect(onDrained).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(30);
+    expect(onChunk).toHaveBeenCalledTimes(3);
+    expect(onChunk).toHaveBeenLastCalledWith("b".repeat(12));
+    expect(onDrained).toHaveBeenCalledTimes(1);
+  });
+
   it("drains large pending chunks over repeated UI updates", () => {
     vi.useFakeTimers();
     const onChunk = vi.fn();

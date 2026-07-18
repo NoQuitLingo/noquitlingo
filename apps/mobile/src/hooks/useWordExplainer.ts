@@ -39,6 +39,7 @@ export function createBufferedMobileChunkDispatcher(
 ) {
   let pendingText = "";
   let flushTimer: ReturnType<typeof setTimeout> | null = null;
+  let onDrained: (() => void) | null = null;
 
   const clearFlushTimer = () => {
     if (flushTimer) {
@@ -48,7 +49,12 @@ export function createBufferedMobileChunkDispatcher(
   };
 
   const flushPending = () => {
-    if (!pendingText) return;
+    if (!pendingText) {
+      const callback = onDrained;
+      onDrained = null;
+      callback?.();
+      return;
+    }
     const text = pendingText.slice(0, MOBILE_EXPLANATION_MAX_CHARS_PER_FLUSH);
     pendingText = pendingText.slice(MOBILE_EXPLANATION_MAX_CHARS_PER_FLUSH);
     if (handlers.isCurrent()) {
@@ -56,6 +62,10 @@ export function createBufferedMobileChunkDispatcher(
     }
     if (pendingText) {
       scheduleFlush();
+    } else {
+      const callback = onDrained;
+      onDrained = null;
+      callback?.();
     }
   };
 
@@ -66,6 +76,9 @@ export function createBufferedMobileChunkDispatcher(
     if (handlers.isCurrent()) {
       handlers.onChunk(text);
     }
+    const callback = onDrained;
+    onDrained = null;
+    callback?.();
   };
 
   const flushNow = () => {
@@ -92,9 +105,19 @@ export function createBufferedMobileChunkDispatcher(
       scheduleFlush();
     },
     flushNow,
+    finish(callback: () => void) {
+      onDrained = callback;
+      if (!pendingText) {
+        clearFlushTimer();
+        flushPending();
+        return;
+      }
+      scheduleFlush();
+    },
     cancel() {
       clearFlushTimer();
       pendingText = "";
+      onDrained = null;
     },
   };
 }
@@ -128,14 +151,35 @@ const streamMobileExplanation: WordExplanationStreamer = async (
 
   const es = new EventSource(`${getApiBaseUrl()}${explainWordPath}`, options);
   let closed = false;
+  let finishing = false;
+  let transportClosed = false;
   const chunkDispatcher = createBufferedMobileChunkDispatcher(handlers);
+
+  const closeTransport = () => {
+    if (transportClosed) return;
+    transportClosed = true;
+    es.removeAllEventListeners();
+    es.close();
+  };
 
   const cleanup: WordExplanationCleanup = () => {
     if (closed) return;
     closed = true;
     chunkDispatcher.cancel();
-    es.removeAllEventListeners();
-    es.close();
+    closeTransport();
+  };
+
+  const finish = () => {
+    if (closed || finishing) return;
+    finishing = true;
+    closeTransport();
+    chunkDispatcher.finish(() => {
+      if (closed) return;
+      closed = true;
+      if (handlers.isCurrent()) {
+        handlers.onDone();
+      }
+    });
   };
 
   es.addEventListener("message", (event) => {
@@ -154,9 +198,7 @@ const streamMobileExplanation: WordExplanationStreamer = async (
           handlers.onImagePrompt(parsed.image_prompt);
         }
       } else if (parsed.type === "done") {
-        chunkDispatcher.flushNow();
-        handlers.onDone();
-        cleanup();
+        finish();
       }
     } catch (error) {
       handlers.onError(error);
@@ -177,12 +219,7 @@ const streamMobileExplanation: WordExplanationStreamer = async (
   });
 
   es.addEventListener("close" as any, () => {
-    if (closed) return;
-    closed = true;
-    if (handlers.isCurrent()) {
-      chunkDispatcher.flushNow();
-      handlers.onDone();
-    }
+    finish();
   });
 
   return cleanup;
