@@ -137,6 +137,16 @@ async function mockAuthenticatedReadingApis(page: Page) {
       case "/api/settings/preferences":
         await fulfillSyncedPreferences(route);
         return;
+      case "/api/learning/highlight-state":
+        await fulfillJson(route, {
+          schema_version: 1,
+          revision: "smoke-empty-highlight-state",
+          generated_at: "2026-05-09T00:00:00.000Z",
+          wordbook: { words: [], phrases: [] },
+          unfamiliar: { words: [], phrases: [] },
+          mastered: { words: [], phrases: [] },
+        });
+        return;
       case "/api/content/catalog/epub":
         await fulfillJson(route, {
           items: [

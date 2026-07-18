@@ -230,13 +230,50 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   await expect.poll(() => sessionStartCount).toBeGreaterThan(0);
 
   await page.getByRole("button", { name: "Intensive" }).click();
+  const firstTranscriptWord = page
+    .locator('[data-audio-segment-index="0"] span[data-word]')
+    .first();
+  await expect(firstTranscriptWord).toBeVisible();
+  const activeTranscriptWord = page
+    .locator('[data-audio-segment-active="true"] span[data-word]')
+    .first();
+  await expect(activeTranscriptWord).toBeVisible();
+  await page.evaluate(() => {
+    document.addEventListener(
+      "transitionrun",
+      (event) => {
+        if (
+          event instanceof TransitionEvent &&
+          event.propertyName.startsWith("outline") &&
+          event.target instanceof HTMLElement &&
+          event.target.matches("[data-word-inspector]")
+        ) {
+          document.documentElement.dataset.wordInspectorOutlineTransition =
+            event.propertyName;
+        }
+      },
+      true,
+    );
+  });
+
+  await activeTranscriptWord.click();
+  const wordInspector = page.locator("[data-word-inspector]");
+  await expect(wordInspector).toBeVisible();
+  await expect(wordInspector).toBeFocused();
+  await wordInspector.blur();
+  await wordInspector.focus();
+  await page.waitForTimeout(50);
+  await expect(page.locator("html")).not.toHaveAttribute(
+    "data-word-inspector-outline-transition",
+  );
+  await page.keyboard.press("Escape");
+  await expect(wordInspector).toBeHidden();
+
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Space");
-  await expect(
-    page.locator('[data-audio-segment-index="0"] span[data-word]').first(),
-  ).toBeVisible();
+  await expect(firstTranscriptWord).toBeVisible();
   await page.keyboard.press("Control+Enter");
   await expect(page.getByText(/Quick Jump/).first()).toBeVisible();
   await page.keyboard.press("Enter");

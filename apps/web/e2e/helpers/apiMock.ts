@@ -163,6 +163,18 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (url.pathname === "/api/learning/highlight-state") {
+    await fulfillJson(route, {
+      schema_version: 1,
+      revision: "e2e-empty-highlight-state",
+      generated_at: "2026-06-28T00:00:00.000Z",
+      wordbook: { words: [], phrases: [] },
+      unfamiliar: { words: [], phrases: [] },
+      mastered: { words: [], phrases: [] },
+    });
+    return true;
+  }
+
   if (url.pathname === "/api/vocabulary/unfamiliar-items") {
     await fulfillJson(route, { items: [], total: 0, limit: 500, offset: 0 });
     return true;
