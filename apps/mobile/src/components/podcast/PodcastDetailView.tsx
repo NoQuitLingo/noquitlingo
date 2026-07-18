@@ -1029,7 +1029,7 @@ export const PodcastDetailView = ({
     <LegendList<PodcastEpisode>
       data={visibleEpisodes}
       keyExtractor={keyExtractor}
-      ListHeaderComponent={renderHeader}
+      ListHeaderComponent={renderHeader()}
       extraData={listExtraData}
       contentContainerStyle={LIST_CONTENT_CONTAINER_STYLE}
       recycleItems
