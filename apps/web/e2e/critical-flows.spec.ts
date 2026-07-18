@@ -2657,13 +2657,42 @@ test("podcast playlist detail reorders and removes episodes", async ({
     .poll(() => batchRequests)
     .toEqual([{ episode_ids: [9101, 9102] }]);
 
-  await page.locator('button[title="Move down"]').first().click();
+  const reorderHandle = page.getByRole("button", {
+    name: "Reorder Playlist Episode One",
+  });
+  const targetHandle = page.getByRole("button", {
+    name: "Reorder Playlist Episode Two",
+  });
+  const sourceBox = await reorderHandle.boundingBox();
+  const targetBox = await targetHandle.boundingBox();
+  if (!sourceBox || !targetBox) {
+    throw new Error("Playlist drag handles are not visible");
+  }
+  const sourceX = sourceBox.x + sourceBox.width / 2;
+  const sourceY = sourceBox.y + sourceBox.height / 2;
+  await page.mouse.move(sourceX, sourceY);
+  await page.mouse.down();
+  await page.mouse.move(sourceX, sourceY + 10, { steps: 3 });
+  await expect(page.getByRole("status")).toContainText(
+    "was moved over droppable area 9101",
+  );
+  await page.mouse.move(
+    targetBox.x + targetBox.width / 2,
+    targetBox.y + targetBox.height / 2,
+    { steps: 8 },
+  );
+  await expect(page.getByRole("status")).toContainText(
+    "was moved over droppable area 9102",
+  );
+  await page.mouse.up();
 
   await expect
     .poll(() => moves)
     .toEqual([{ episodeId: 9101, direction: "down" }]);
 
-  await page.locator('button[title="Remove"]').first().click();
+  await page
+    .getByRole("button", { name: "Remove Playlist Episode Two" })
+    .click();
 
   await expect
     .poll(() => removals)

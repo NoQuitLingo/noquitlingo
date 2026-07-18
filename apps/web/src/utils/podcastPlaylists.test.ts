@@ -34,7 +34,11 @@ vi.mock("../api/podcast", () => ({
   renamePodcastPlaylist: renamePodcastPlaylistMock,
 }));
 
-import { createPlaylist, getPlaylists } from "./podcastPlaylists";
+import {
+  createPlaylist,
+  getPlaylists,
+  reorderEpisodeInPlaylist,
+} from "./podcastPlaylists";
 
 describe("podcastPlaylists", () => {
   beforeEach(() => {
@@ -144,5 +148,57 @@ describe("podcastPlaylists", () => {
 
     expect(createPodcastPlaylistMock).toHaveBeenCalledWith("Focus");
     expect(playlist.id).toBe("podcast_playlist_2");
+  });
+
+  it("persists a drag across multiple positions with adjacent moves", async () => {
+    const playlist = {
+      id: "pl_1",
+      name: "Morning Review",
+      createdAt: "2026-05-22T08:00:00Z",
+      updatedAt: "2026-05-22T08:00:00Z",
+      items: [1, 2, 3].map((episodeId) => ({
+        episodeId,
+        addedAt: "2026-05-22T08:00:01Z",
+      })),
+    };
+    moveEpisodeInPodcastPlaylistMock
+      .mockResolvedValueOnce({
+        id: "pl_1",
+        name: "Morning Review",
+        is_default: false,
+        created_at: "2026-05-22T08:00:00Z",
+        updated_at: "2026-05-22T08:01:00Z",
+        items: [2, 1, 3].map((episodeId) => ({
+          episode_id: episodeId,
+          added_at: "2026-05-22T08:00:01Z",
+        })),
+      })
+      .mockResolvedValueOnce({
+        id: "pl_1",
+        name: "Morning Review",
+        is_default: false,
+        created_at: "2026-05-22T08:00:00Z",
+        updated_at: "2026-05-22T08:01:01Z",
+        items: [2, 3, 1].map((episodeId) => ({
+          episode_id: episodeId,
+          added_at: "2026-05-22T08:00:01Z",
+        })),
+      });
+
+    const reordered = await reorderEpisodeInPlaylist(playlist, 1, 0, 2);
+
+    expect(moveEpisodeInPodcastPlaylistMock).toHaveBeenNthCalledWith(
+      1,
+      "pl_1",
+      1,
+      "down",
+    );
+    expect(moveEpisodeInPodcastPlaylistMock).toHaveBeenNthCalledWith(
+      2,
+      "pl_1",
+      1,
+      "down",
+    );
+    expect(reordered.items.map((item) => item.episodeId)).toEqual([2, 3, 1]);
   });
 });
