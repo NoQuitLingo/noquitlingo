@@ -22,7 +22,12 @@ import {
   useSubscriptions,
   useTrendingPodcasts,
 } from "@lumoralingo/shared";
-import { podcastApi, type PodcastEpisode, type PodcastFeed } from "@lumoralingo/api";
+import {
+  podcastApi,
+  type PodcastEpisode,
+  type PodcastFavoriteItem,
+  type PodcastFeed,
+} from "@lumoralingo/api";
 import {
   selectCurrentEpisode,
   selectIsPlaying,
@@ -59,6 +64,7 @@ import { confirmPodcastDownloadDeletion } from "../downloadDeletion";
 import { DOWNLOAD_COVER_OVERLAY_COLOR } from "../downloadsCoverOverlay";
 import { withFeedImageFallback } from "../episodeMetadata";
 import { PodcastArtworkImage } from "../PodcastArtworkImage";
+import { PodcastHomeFavoriteEpisodeRow } from "../PodcastHomeSurfaces";
 import { PodcastNewPlaylistButton } from "../PodcastNewPlaylistButton";
 import { PodcastPlaylistList } from "../PodcastPlaylistList";
 import { PodcastPlaylistModal } from "../PodcastPlaylistModal";
@@ -123,6 +129,7 @@ import {
   normalizeRecentlyPlayedItems,
   resolvePodcastArtworkImageUrl,
   resolvePodcastArtworkImageUrls,
+  resolvePodcastEpisodeArtworkImageUrls,
   resolveDownloadedEpisodeCoverImageUrls,
   normalizeTopTab,
   readStringParam,
@@ -211,9 +218,15 @@ const styles = StyleSheet.create({
   tabInactiveBorder: {
     borderBottomColor: "transparent",
   },
+  sortChip: {
+    borderRadius: 8,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
   sortChipActive: {
-    backgroundColor: colorTokens.surface.card,
-    borderColor: colorTokens.action.primaryBg,
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    borderColor: "transparent",
   },
   sortChipInactive: {
     backgroundColor: colorTokens.surface.card,
@@ -1007,6 +1020,49 @@ export function PodcastHomeScreen() {
     setSearchQuery(searchInput.trim());
   };
 
+  const renderFavoriteEpisodeRow = (
+    item: PodcastFavoriteItem,
+    showFeedTitle: boolean,
+  ) => {
+    const episodeId = item.episode.id;
+    const isCurrent = currentPodcastEpisode?.id === episodeId;
+    const isOffline = downloadedEpisodeIdSet.has(episodeId);
+    const episodeWithFeedArtwork = withFeedImageFallback(
+      item.episode,
+      resolvePodcastArtworkImageUrl(item.feed, resolveAssetUrl),
+    );
+
+    return (
+      <PodcastHomeFavoriteEpisodeRow
+        artworkUris={resolvePodcastEpisodeArtworkImageUrls(
+          item.episode,
+          item.feed,
+          resolveAssetUrl,
+        )}
+        favoriteBusy={Boolean(removingFavorite[episodeId])}
+        feedTitle={showFeedTitle ? item.feed.title : undefined}
+        isCurrent={isCurrent}
+        isCurrentAndPlaying={isCurrent && isCurrentPodcastPlaying}
+        isOffline={isOffline}
+        onAddToPlaylist={() => void handleAddToPlaylist(episodeId)}
+        onOpenIntensive={() => handleOpenIntensive(episodeWithFeedArtwork)}
+        onPress={() => handlePlay(episodeId)}
+        onRemoveFavorite={() =>
+          void handleToggleFavorite(episodeId, false)
+        }
+        onToggleDownload={() => {
+          if (isOffline) {
+            void handleDeleteDownload(episodeId);
+          } else {
+            void downloadService.downloadEpisode(episodeWithFeedArtwork);
+          }
+        }}
+        testID={`favorite-episode-row-${episodeId}`}
+        title={item.episode.title}
+      />
+    );
+  };
+
   return (
     <SafeAreaView
       className="flex-1 bg-surface-canvas"
@@ -1567,18 +1623,32 @@ export function PodcastHomeScreen() {
         <View className="flex-1 px-4 pt-4">
           <View className="mb-3 flex-row gap-2">
             <TouchableOpacity
-              className={`rounded-lg border px-3 py-2 ${sortMode === "favorite-time" ? "border-action-primary-bg bg-surface-card" : "border-border-default bg-surface-card"}`}
+              accessibilityLabel="By favorite time"
+              accessibilityRole="button"
+              accessibilityState={{ selected: sortMode === "favorite-time" }}
               onPress={() => setSortMode("favorite-time")}
-              style={sortMode === "favorite-time" ? styles.sortChipActive : styles.sortChipInactive}
+              style={[
+                styles.sortChip,
+                sortMode === "favorite-time"
+                  ? styles.sortChipActive
+                  : styles.sortChipInactive,
+              ]}
             >
               <Text className={`text-xs ${sortMode === "favorite-time" ? "text-action-primary-bg" : "text-text-muted"}`}>
                 By favorite time
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              className={`rounded-lg border px-3 py-2 ${sortMode === "channel-grouped" ? "border-action-primary-bg bg-surface-card" : "border-border-default bg-surface-card"}`}
+              accessibilityLabel="Group by channel"
+              accessibilityRole="button"
+              accessibilityState={{ selected: sortMode === "channel-grouped" }}
               onPress={() => setSortMode("channel-grouped")}
-              style={sortMode === "channel-grouped" ? styles.sortChipActive : styles.sortChipInactive}
+              style={[
+                styles.sortChip,
+                sortMode === "channel-grouped"
+                  ? styles.sortChipActive
+                  : styles.sortChipInactive,
+              ]}
             >
               <Text className={`text-xs ${sortMode === "channel-grouped" ? "text-action-primary-bg" : "text-text-muted"}`}>
                 Group by channel
@@ -1600,115 +1670,7 @@ export function PodcastHomeScreen() {
                   <Text className="text-text-muted text-sm">No favorite episodes yet</Text>
                 </View>
               }
-              renderItem={({ item }) => {
-                const isOffline = downloadedEpisodeIdSet.has(item.episode.id);
-
-                return (
-                  <TouchableOpacity
-                    className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
-                    activeOpacity={0.92}
-                    onPress={() => handlePlay(item.episode.id)}
-                    style={styles.neutralBorder}
-                  >
-                    <TouchableOpacity
-                      onPress={() => handlePlay(item.episode.id)}
-                      className="mr-3 h-12 w-12 overflow-hidden rounded bg-surface-raised"
-                    >
-                      <PodcastArtworkImage
-                        uris={mergeArtworkImageUrls(
-                          resolvePodcastArtworkImageUrls(
-                            item.episode,
-                            resolveAssetUrl,
-                          ),
-                          resolvePodcastArtworkImageUrls(
-                            item.feed,
-                            resolveAssetUrl,
-                          ),
-                        )}
-                        className="h-full w-full"
-                      />
-                      <View
-                        className="absolute inset-0 items-center justify-center"
-                        style={styles.mediaPlayOverlay}
-                      >
-                        <PlayCircle size={16} color={colorTokens.text.inverse} />
-                      </View>
-                    </TouchableOpacity>
-
-                    <View className="flex-1">
-                      <Text className="text-text-primary text-sm font-semibold" numberOfLines={2}>
-                        {item.episode.title}
-                      </Text>
-                      <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
-                        {item.feed.title}
-                      </Text>
-                    </View>
-
-                    <View className="ml-2 flex-row items-center gap-1.5">
-                      <IconButton
-                        disabled={!!removingFavorite[item.episode.id]}
-                        onPress={() => handleToggleFavorite(item.episode.id, false)}
-                        style={statusToViewStyle("danger")}
-                        icon={
-                          removingFavorite[item.episode.id] ? (
-                            <ActivityIndicator size="small" color={colorTokens.text.muted} />
-                          ) : (
-                            <Heart
-                              size={16}
-                              color={colorTokens.status.error}
-                              fill={colorTokens.status.error}
-                            />
-                          )
-                        }
-                      />
-                      <IconButton
-                        onPress={() => handleAddToPlaylist(item.episode.id)}
-                        icon={<ListPlus size={16} color={colorTokens.text.muted} />}
-                      />
-                      <IconButton
-                        onPress={() =>
-                          handleOpenIntensive(
-                            withFeedImageFallback(
-                              item.episode,
-                              resolvePodcastArtworkImageUrl(
-                                item.feed,
-                                resolveAssetUrl,
-                              ),
-                            ),
-                          )
-                        }
-                        icon={<BookOpen size={16} color={colorTokens.action.primaryBg} />}
-                        style={statusToViewStyle("primary")}
-                      />
-                      <IconButton
-                        onPress={() => {
-                          if (isOffline) {
-                            void handleDeleteDownload(item.episode.id);
-                          } else {
-                            void downloadService.downloadEpisode(
-                              withFeedImageFallback(
-                                item.episode,
-                                resolvePodcastArtworkImageUrl(
-                                  item.feed,
-                                  resolveAssetUrl,
-                                ),
-                              ),
-                            );
-                          }
-                        }}
-                        icon={
-                          isOffline ? (
-                            <CloudOff size={16} color={colorTokens.status.success} />
-                          ) : (
-                            <Download size={16} color={colorTokens.text.muted} />
-                          )
-                        }
-                        style={isOffline ? statusToViewStyle("success") : undefined}
-                      />
-                    </View>
-                  </TouchableOpacity>
-                );
-              }}
+              renderItem={({ item }) => renderFavoriteEpisodeRow(item, true)}
             />
           ) : (
             <SectionList
@@ -1738,113 +1700,7 @@ export function PodcastHomeScreen() {
                   <Text className="text-text-muted text-xs">{section.itemCount} favorites</Text>
                 </TouchableOpacity>
               )}
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3"
-                  activeOpacity={0.92}
-                  onPress={() => handlePlay(item.episode.id)}
-                  style={styles.neutralBorder}
-                >
-                  <TouchableOpacity
-                    onPress={() => handlePlay(item.episode.id)}
-                    className="mr-3 h-12 w-12 overflow-hidden rounded bg-surface-raised"
-                  >
-                    <PodcastArtworkImage
-                      uris={mergeArtworkImageUrls(
-                        resolvePodcastArtworkImageUrls(
-                          item.episode,
-                          resolveAssetUrl,
-                        ),
-                        resolvePodcastArtworkImageUrls(
-                          item.feed,
-                          resolveAssetUrl,
-                        ),
-                      )}
-                      className="h-full w-full"
-                    />
-                    <View
-                      className="absolute inset-0 items-center justify-center"
-                      style={styles.mediaPlayOverlay}
-                    >
-                      <PlayCircle size={16} color={colorTokens.text.inverse} />
-                    </View>
-                  </TouchableOpacity>
-
-                  <View className="flex-1">
-                    <Text className="text-text-primary text-sm font-semibold" numberOfLines={2}>
-                      {item.episode.title}
-                    </Text>
-                  </View>
-
-                  <View className="ml-2 flex-row items-center gap-1.5">
-                    <IconButton
-                      disabled={!!removingFavorite[item.episode.id]}
-                      onPress={() => handleToggleFavorite(item.episode.id, false)}
-                      style={statusToViewStyle("danger")}
-                      icon={
-                        removingFavorite[item.episode.id] ? (
-                          <ActivityIndicator size="small" color={colorTokens.text.muted} />
-                        ) : (
-                          <Heart
-                            size={16}
-                            color={colorTokens.status.error}
-                            fill={colorTokens.status.error}
-                          />
-                        )
-                      }
-                    />
-                    <IconButton
-                      onPress={() => handleAddToPlaylist(item.episode.id)}
-                      icon={<ListPlus size={16} color={colorTokens.text.muted} />}
-                    />
-                    <IconButton
-                      onPress={() =>
-                        handleOpenIntensive(
-                          withFeedImageFallback(
-                            item.episode,
-                            resolvePodcastArtworkImageUrl(
-                              item.feed,
-                              resolveAssetUrl,
-                            ),
-                          ),
-                        )
-                      }
-                      icon={<BookOpen size={16} color={colorTokens.action.primaryBg} />}
-                      style={statusToViewStyle("primary")}
-                    />
-                    <IconButton
-                      onPress={() => {
-                        const isOffline = downloadedEpisodeIdSet.has(item.episode.id);
-                        if (isOffline) {
-                          void handleDeleteDownload(item.episode.id);
-                        } else {
-                          void downloadService.downloadEpisode(
-                            withFeedImageFallback(
-                              item.episode,
-                              resolvePodcastArtworkImageUrl(
-                                item.feed,
-                                resolveAssetUrl,
-                              ),
-                            ),
-                          );
-                        }
-                      }}
-                      icon={
-                        downloadedEpisodeIdSet.has(item.episode.id) ? (
-                          <CloudOff size={16} color={colorTokens.status.success} />
-                        ) : (
-                          <Download size={16} color={colorTokens.text.muted} />
-                        )
-                      }
-                      style={
-                        downloadedEpisodeIdSet.has(item.episode.id)
-                          ? statusToViewStyle("success")
-                          : undefined
-                      }
-                    />
-                  </View>
-                </TouchableOpacity>
-              )}
+              renderItem={({ item }) => renderFavoriteEpisodeRow(item, false)}
             />
           )}
         </View>

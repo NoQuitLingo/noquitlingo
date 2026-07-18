@@ -1,0 +1,162 @@
+import React from "react";
+import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
+
+import { colorTokens, rgbaToken } from "../../styles/tokens";
+import { PodcastHomeFavoriteEpisodeRow } from "./PodcastHomeSurfaces";
+
+jest.mock("lucide-react-native", () => {
+  const ReactRuntime = require("react");
+  const { View } = require("react-native");
+  const Icon = (props: object) => ReactRuntime.createElement(View, props);
+
+  return {
+    BookOpen: Icon,
+    CheckCircle: Icon,
+    CloudOff: Icon,
+    Download: Icon,
+    Heart: Icon,
+    ListMusic: Icon,
+    ListPlus: Icon,
+    Pause: Icon,
+    Play: Icon,
+    PlayCircle: Icon,
+    RefreshCw: Icon,
+    Rss: Icon,
+    Search: Icon,
+    Trash2: Icon,
+    XCircle: Icon,
+  };
+});
+
+jest.mock("./PodcastArtworkImage", () => {
+  const ReactRuntime = require("react");
+  const { View } = require("react-native");
+
+  return {
+    PodcastArtworkImage: ({
+      style,
+      testID,
+    }: {
+      style?: object;
+      testID?: string;
+    }) => ReactRuntime.createElement(View, { style, testID }),
+  };
+});
+
+const title = "Connected speech in daily questions";
+
+function renderRow(
+  overrides: Partial<
+    React.ComponentProps<typeof PodcastHomeFavoriteEpisodeRow>
+  > = {},
+) {
+  const props: React.ComponentProps<typeof PodcastHomeFavoriteEpisodeRow> = {
+    artworkUris: ["https://media.test/episode.jpg"],
+    feedTitle: "Clear Speech Lab",
+    onAddToPlaylist: jest.fn(),
+    onOpenIntensive: jest.fn(),
+    onPress: jest.fn(),
+    onRemoveFavorite: jest.fn(),
+    onToggleDownload: jest.fn(),
+    testID: "favorite-row",
+    title,
+    ...overrides,
+  };
+
+  return { props, ...render(<PodcastHomeFavoriteEpisodeRow {...props} />) };
+}
+
+describe("PodcastHomeFavoriteEpisodeRow", () => {
+  it("uses a compact cover, bounded copy, and bottom-right actions", () => {
+    renderRow({ isCurrent: true, isCurrentAndPlaying: true });
+
+    const row = screen.getByTestId("favorite-row");
+    const artworkAction = screen.getByTestId("favorite-row-artwork-action");
+    const artwork = screen.getByTestId("favorite-row-artwork");
+    const playBadge = screen.getByTestId("favorite-row-play-badge");
+    const actions = screen.getByTestId("favorite-row-actions");
+    const favoriteAction = screen.getByLabelText(
+      `Remove ${title} from favorites`,
+    );
+
+    expect(row.props.accessibilityState.selected).toBe(true);
+    expect(StyleSheet.flatten(row.props.style)).toMatchObject({
+      backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+      borderBottomColor: colorTokens.border.subtle,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      flexDirection: "row",
+      minHeight: 96,
+    });
+    expect(StyleSheet.flatten(artworkAction.props.style)).toMatchObject({
+      height: 80,
+      width: 80,
+    });
+    expect(StyleSheet.flatten(artwork.props.style)).toMatchObject({
+      height: 80,
+      width: 80,
+    });
+    expect(StyleSheet.flatten(playBadge.props.style)).toMatchObject({
+      bottom: 5,
+      height: 24,
+      right: 5,
+      width: 24,
+    });
+    expect(StyleSheet.flatten(actions.props.style)).toMatchObject({
+      alignSelf: "flex-end",
+      flexDirection: "row",
+    });
+    expect(screen.getByText(title).props.numberOfLines).toBe(2);
+    expect(screen.getByText("Clear Speech Lab").props.numberOfLines).toBe(1);
+    expect(StyleSheet.flatten(favoriteAction.props.style)).toMatchObject({
+      height: 30,
+      width: 32,
+    });
+    expect(
+      StyleSheet.flatten(favoriteAction.props.style).backgroundColor,
+    ).toBeUndefined();
+    expect(StyleSheet.flatten(favoriteAction.props.style).borderColor).toBeUndefined();
+    expect(screen.queryByLabelText(`Reorder ${title}`)).toBeNull();
+  });
+
+  it("keeps playback and all four favorite actions independent", () => {
+    const { props } = renderRow();
+
+    fireEvent.press(screen.getByTestId("favorite-row-artwork-action"));
+    fireEvent.press(screen.getByLabelText(`Play episode ${title}`));
+    fireEvent.press(screen.getByLabelText(`Remove ${title} from favorites`));
+    fireEvent.press(screen.getByLabelText(`Add ${title} to playlist`));
+    fireEvent.press(
+      screen.getByLabelText(`Open ${title} in Intensive Listening`),
+    );
+    fireEvent.press(screen.getByLabelText(`Download ${title}`));
+
+    expect(props.onPress).toHaveBeenCalledTimes(2);
+    expect(props.onRemoveFavorite).toHaveBeenCalledTimes(1);
+    expect(props.onAddToPlaylist).toHaveBeenCalledTimes(1);
+    expect(props.onOpenIntensive).toHaveBeenCalledTimes(1);
+    expect(props.onToggleDownload).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the delete-download action offline and disables favorite removal while busy", () => {
+    const onRemoveFavorite = jest.fn();
+    const onToggleDownload = jest.fn();
+    renderRow({
+      favoriteBusy: true,
+      isOffline: true,
+      onRemoveFavorite,
+      onToggleDownload,
+    });
+
+    const favoriteAction = screen.getByLabelText(
+      `Remove ${title} from favorites`,
+    );
+    expect(favoriteAction.props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(favoriteAction);
+    expect(onRemoveFavorite).not.toHaveBeenCalled();
+
+    expect(screen.queryByLabelText(`Download ${title}`)).toBeNull();
+    fireEvent.press(screen.getByLabelText(`Delete download for ${title}`));
+    expect(onToggleDownload).toHaveBeenCalledTimes(1);
+  });
+});

@@ -1,4 +1,12 @@
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import {
   BookOpen,
   CheckCircle,
@@ -8,6 +16,7 @@ import {
   ListMusic,
   ListPlus,
   Pause,
+  Play,
   PlayCircle,
   RefreshCw,
   Rss,
@@ -71,6 +80,80 @@ const styles = StyleSheet.create({
   },
   emptyIconShell: {
     backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.1),
+  },
+  favoriteEpisodeRow: {
+    alignItems: "flex-start",
+    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.4),
+    borderBottomColor: colorTokens.border.subtle,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    minHeight: 96,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
+  },
+  favoriteEpisodeRowCurrent: {
+    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+  },
+  favoriteArtworkShell: {
+    backgroundColor: colorTokens.surface.raised,
+    borderRadius: 10,
+    height: 80,
+    overflow: "hidden",
+    position: "relative",
+    width: 80,
+  },
+  favoriteArtwork: {
+    height: 80,
+    width: 80,
+  },
+  favoritePlayBadge: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.58),
+    borderRadius: 999,
+    bottom: 5,
+    height: 24,
+    justifyContent: "center",
+    position: "absolute",
+    right: 5,
+    width: 24,
+  },
+  favoriteEpisodeBody: {
+    flex: 1,
+    justifyContent: "space-between",
+    marginLeft: 10,
+    minHeight: 80,
+    minWidth: 0,
+  },
+  favoriteEpisodeCopyAction: {
+    minWidth: 0,
+  },
+  favoriteEpisodeTitle: {
+    color: colorTokens.text.primary,
+    fontSize: 14,
+    lineHeight: 17,
+  },
+  favoriteEpisodeTitleCurrent: {
+    color: colorTokens.action.primaryBg,
+  },
+  favoriteEpisodeSubtitle: {
+    color: colorTokens.text.muted,
+    fontSize: 12,
+    lineHeight: 14,
+    marginTop: 2,
+  },
+  favoriteActions: {
+    alignSelf: "flex-end",
+    flexDirection: "row",
+    marginTop: 2,
+  },
+  favoriteActionButton: {
+    alignItems: "center",
+    height: 30,
+    justifyContent: "center",
+    width: 32,
+  },
+  favoriteActionDisabled: {
+    opacity: 0.5,
   },
 });
 
@@ -281,8 +364,11 @@ export function PodcastHomeFavoriteEpisodeRow({
   title,
   feedTitle,
   artworkUris,
+  isCurrent = false,
+  isCurrentAndPlaying = false,
   isOffline = false,
   favoriteBusy = false,
+  testID,
   onPress,
   onRemoveFavorite,
   onAddToPlaylist,
@@ -292,8 +378,11 @@ export function PodcastHomeFavoriteEpisodeRow({
   title: string;
   feedTitle?: string;
   artworkUris?: string[];
+  isCurrent?: boolean;
+  isCurrentAndPlaying?: boolean;
   isOffline?: boolean;
   favoriteBusy?: boolean;
+  testID?: string;
   onPress?: PressHandler;
   onRemoveFavorite?: PressHandler;
   onAddToPlaylist?: PressHandler;
@@ -301,47 +390,124 @@ export function PodcastHomeFavoriteEpisodeRow({
   onToggleDownload?: PressHandler;
 }) {
   return (
-    <TouchableOpacity className="mb-2 flex-row items-center rounded-xl border border-border-default bg-surface-card p-3" activeOpacity={0.92} onPress={onPress} style={styles.neutralBorder}>
-      <View className="mr-3 h-12 w-12 overflow-hidden rounded bg-surface-raised" style={styles.elevatedBorder}>
-        <PodcastArtworkImage uris={artworkUris} className="h-full w-full" />
-        <View className="absolute inset-0 items-center justify-center" style={styles.imageOverlay}>
-          <PlayCircle size={16} color={colorTokens.text.inverse} />
+    <View
+      accessibilityState={{ selected: isCurrent }}
+      style={[
+        styles.favoriteEpisodeRow,
+        isCurrent ? styles.favoriteEpisodeRowCurrent : null,
+      ]}
+      testID={testID}
+    >
+      <Pressable
+        accessible={false}
+        android_ripple={{ color: rgbaToken(colorTokens.surface.cardRgb, 0.6) }}
+        onPress={onPress}
+        style={styles.favoriteArtworkShell}
+        testID={testID ? `${testID}-artwork-action` : undefined}
+      >
+        <PodcastArtworkImage
+          fallbackIconSize={22}
+          style={styles.favoriteArtwork}
+          testID={testID ? `${testID}-artwork` : undefined}
+          uris={artworkUris}
+        />
+        <View
+          style={styles.favoritePlayBadge}
+          testID={testID ? `${testID}-play-badge` : undefined}
+        >
+          {isCurrentAndPlaying ? (
+            <ActivityIndicator color={colorTokens.text.inverse} size={12} />
+          ) : (
+            <Play size={12} color={colorTokens.text.inverse} />
+          )}
         </View>
-      </View>
+      </Pressable>
 
-      <View className="flex-1">
-        <Text className="text-text-primary text-sm font-semibold" numberOfLines={2}>
-          {title}
-        </Text>
-        {feedTitle ? (
-          <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
-            {feedTitle}
+      <View style={styles.favoriteEpisodeBody}>
+        <Pressable
+          accessibilityLabel={`Play episode ${title}`}
+          accessibilityRole="button"
+          onPress={onPress}
+          style={styles.favoriteEpisodeCopyAction}
+        >
+          <Text
+            numberOfLines={2}
+            style={[
+              styles.favoriteEpisodeTitle,
+              isCurrent ? styles.favoriteEpisodeTitleCurrent : null,
+            ]}
+          >
+            {title}
           </Text>
-        ) : null}
-      </View>
+          {feedTitle ? (
+            <Text numberOfLines={1} style={styles.favoriteEpisodeSubtitle}>
+              {feedTitle}
+            </Text>
+          ) : null}
+        </Pressable>
 
-      <View className="ml-2 flex-row items-center gap-1.5">
-        <IconButton
-          disabled={favoriteBusy}
-          onPress={onRemoveFavorite}
-          style={statusToViewStyle("danger")}
-          icon={
-            favoriteBusy ? (
+        <View
+          style={styles.favoriteActions}
+          testID={testID ? `${testID}-actions` : undefined}
+        >
+          <Pressable
+            accessibilityLabel={`Remove ${title} from favorites`}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: favoriteBusy }}
+            disabled={favoriteBusy}
+            hitSlop={7}
+            onPress={onRemoveFavorite}
+            style={[
+              styles.favoriteActionButton,
+              favoriteBusy ? styles.favoriteActionDisabled : null,
+            ]}
+          >
+            {favoriteBusy ? (
               <ActivityIndicator size="small" color={colorTokens.text.muted} />
             ) : (
-              <Heart size={16} color={colorTokens.status.error} fill={colorTokens.status.error} />
-            )
-          }
-        />
-        <IconButton onPress={onAddToPlaylist} icon={<ListPlus size={16} color={colorTokens.text.muted} />} />
-        <IconButton onPress={onOpenIntensive} icon={<BookOpen size={16} color={colorTokens.action.primaryBg} />} style={statusToViewStyle("primary")} />
-        <IconButton
-          onPress={onToggleDownload}
-          icon={isOffline ? <CloudOff size={16} color={colorTokens.status.success} /> : <Download size={16} color={colorTokens.text.muted} />}
-          style={isOffline ? statusToViewStyle("success") : undefined}
-        />
+              <Heart
+                size={16}
+                color={colorTokens.status.error}
+                fill={colorTokens.status.error}
+              />
+            )}
+          </Pressable>
+          <Pressable
+            accessibilityLabel={`Add ${title} to playlist`}
+            accessibilityRole="button"
+            hitSlop={7}
+            onPress={onAddToPlaylist}
+            style={styles.favoriteActionButton}
+          >
+            <ListPlus size={16} color={colorTokens.text.muted} />
+          </Pressable>
+          <Pressable
+            accessibilityLabel={`Open ${title} in Intensive Listening`}
+            accessibilityRole="button"
+            hitSlop={7}
+            onPress={onOpenIntensive}
+            style={styles.favoriteActionButton}
+          >
+            <BookOpen size={16} color={colorTokens.action.primaryBg} />
+          </Pressable>
+          <Pressable
+            accessibilityLabel={
+              isOffline ? `Delete download for ${title}` : `Download ${title}`
+            }
+            accessibilityRole="button"
+            hitSlop={7}
+            onPress={onToggleDownload}
+            style={styles.favoriteActionButton}
+          >
+            {isOffline ? (
+              <CloudOff size={16} color={colorTokens.status.success} />
+            ) : (
+              <Download size={16} color={colorTokens.text.muted} />
+            )}
+          </Pressable>
+        </View>
       </View>
-    </TouchableOpacity>
+    </View>
   );
 }
 

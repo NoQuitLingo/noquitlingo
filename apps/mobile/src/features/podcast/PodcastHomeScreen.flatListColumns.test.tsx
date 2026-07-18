@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native/pure";
+import { StyleSheet } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const routerMocks = vi.hoisted(() => ({
@@ -298,6 +299,28 @@ describe("PodcastHomeScreen FlatList layout", () => {
     fireEvent.press(screen.getByText("Back to Podcast Source"));
     expect(routerMocks.dismissTo).toHaveBeenCalledWith("/(tabs)/nav");
     expect(routerMocks.push).not.toHaveBeenCalled();
+  });
+
+  it("switches favorite views without a black selected border", () => {
+    routerMocks.params = { tab: "favorites" };
+
+    render(<PodcastHomeScreen />);
+
+    const byFavoriteTime = screen.getByLabelText("By favorite time");
+    const groupByChannel = screen.getByLabelText("Group by channel");
+    expect(byFavoriteTime.props.accessibilityState.selected).toBe(true);
+    expect(StyleSheet.flatten(byFavoriteTime.props.style).borderColor).toBe(
+      "transparent",
+    );
+    expect(groupByChannel.props.accessibilityState.selected).toBe(false);
+
+    fireEvent.press(groupByChannel);
+
+    const selectedGroupByChannel = screen.getByLabelText("Group by channel");
+    expect(selectedGroupByChannel.props.accessibilityState.selected).toBe(true);
+    expect(
+      StyleSheet.flatten(selectedGroupByChannel.props.style).borderColor,
+    ).toBe("transparent");
   });
 
   it("matches web discovery structure without duplicate footer actions", () => {
