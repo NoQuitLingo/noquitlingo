@@ -66,13 +66,20 @@ import {
 } from "./focusMarking";
 import { applyTemporaryPageIcons } from "../../utils/pageIcon";
 import {
+  getNearestStudyBasketItemKey,
   HotkeyHelpModal,
   QuickJumpOverlay,
+  runStudyBasketSelection,
+  scrollStudyBasketItemIntoView,
   StudyBasketPanel,
 } from "./PlayerPanels";
 import PlayerToolbar from "./PlayerToolbar";
 import { useStudyHighlightSets } from "./useStudyHighlightSets";
 import { usePlayerHotkeys } from "./usePlayerHotkeys";
+import {
+  getAdjacentStudyBasketItemKey,
+  type StudyBasketNavigationDirection,
+} from "./studyBasketNavigation";
 import { useQuickJump } from "./useQuickJump";
 import { usePodcastSessionLifecycle } from "./usePodcastSessionLifecycle";
 import {
@@ -288,6 +295,9 @@ export default function UnifiedPlayerView() {
   });
   const [showStudySidebarDesktop, setShowStudySidebarDesktop] = useState(false);
   const [showStudySidebarMobile, setShowStudySidebarMobile] = useState(false);
+  const [selectedStudyBasketItemKey, setSelectedStudyBasketItemKey] = useState<
+    string | null
+  >(null);
   const wasPlayingBeforeBasketRef = useRef(false);
   const [transcriptVisibleRange, setTranscriptVisibleRange] =
     useState<SegmentRange | null>(null);
@@ -360,6 +370,30 @@ export default function UnifiedPlayerView() {
     () => sortUnclearMarks(unclearMarks),
     [unclearMarks],
   );
+  useEffect(() => {
+    setSelectedStudyBasketItemKey(null);
+  }, [contentId, sourceType]);
+  useEffect(() => {
+    if (!selectedStudyBasketItemKey) return;
+    const selectionStillExists =
+      lookupItems.some(
+        (item) => `lookup:${item.key}` === selectedStudyBasketItemKey,
+      ) ||
+      bookmarkedSentences.some(
+        (item) => `sentence:${item.key}` === selectedStudyBasketItemKey,
+      ) ||
+      sortedUnclearMarks.some(
+        (item) => `unclear:${item.key}` === selectedStudyBasketItemKey,
+      );
+    if (!selectionStillExists) {
+      setSelectedStudyBasketItemKey(null);
+    }
+  }, [
+    bookmarkedSentences,
+    lookupItems,
+    selectedStudyBasketItemKey,
+    sortedUnclearMarks,
+  ]);
   const mergedStudyHighlights = useMemo(
     () =>
       mergeLookupItemsIntoStudyHighlights(
@@ -1594,6 +1628,79 @@ export default function UnifiedPlayerView() {
     });
   }, [cancelFocusReplayFlow]);
 
+  const navigateStudyBasketItem = useCallback(
+    (direction: StudyBasketNavigationDirection) => {
+      const anchorStudyBasketItemKey = getNearestStudyBasketItemKey({
+        activeSegmentIndex: audioState.activeSegmentIndex,
+        currentTime: audioState.currentTime,
+        lookupItems,
+        bookmarkedSentences,
+        sortedUnclearMarks,
+      });
+      const targetKey = getAdjacentStudyBasketItemKey({
+        direction,
+        selectedStudyBasketItemKey,
+        anchorStudyBasketItemKey,
+        lookupItems,
+        bookmarkedSentences,
+        sortedUnclearMarks,
+      });
+      if (!targetKey) return;
+
+      setStudySidebarDesktopVisible(window.innerWidth >= 1024);
+      runStudyBasketSelection(
+        setSelectedStudyBasketItemKey,
+        targetKey,
+        () => {
+          const scrollRoot = document.querySelector<HTMLElement>(
+            '[data-study-basket-scroll="desktop"]',
+          );
+          scrollStudyBasketItemIntoView(scrollRoot, targetKey);
+
+          const lookupItem = lookupItems.find(
+            (item) => `lookup:${item.key}` === targetKey,
+          );
+          if (lookupItem) {
+            jumpToSentence(lookupItem.sentenceIndex);
+            return;
+          }
+
+          const bookmarkedSentence = bookmarkedSentences.find(
+            (item) => `sentence:${item.key}` === targetKey,
+          );
+          if (bookmarkedSentence) {
+            jumpToSentence(bookmarkedSentence.sentenceIndex);
+            return;
+          }
+
+          const unclearMark = sortedUnclearMarks.find(
+            (item) => `unclear:${item.key}` === targetKey,
+          );
+          if (!unclearMark) return;
+          incrementUnclearMarkJump(unclearMark.key);
+          playUnclearMark({
+            startTime: unclearMark.startTime,
+            markedAtTime: unclearMark.markedAtTime,
+            sentenceIndex: unclearMark.sentenceIndex,
+            sentence: unclearMark.sentence,
+          });
+        },
+      );
+    },
+    [
+      audioState.activeSegmentIndex,
+      audioState.currentTime,
+      bookmarkedSentences,
+      incrementUnclearMarkJump,
+      jumpToSentence,
+      lookupItems,
+      playUnclearMark,
+      selectedStudyBasketItemKey,
+      setStudySidebarDesktopVisible,
+      sortedUnclearMarks,
+    ],
+  );
+
   const handleMarkUnclearAtCurrentSentence = useCallback(
     (trigger?: PodcastBehaviorTrigger) => {
       if (sourceType !== "podcast") return;
@@ -2101,6 +2208,7 @@ export default function UnifiedPlayerView() {
       });
     },
     audioActions,
+    navigateStudyBasketItem,
     seekNextSentence,
     seekPrevSentence,
   });
@@ -2232,6 +2340,8 @@ export default function UnifiedPlayerView() {
           canEnqueuePodcastReview={sortedUnclearMarks.length > 0}
           isEnqueueingPodcastReview={isEnqueueingPodcastReview}
           onEnqueuePodcastReview={() => void handleEnqueuePodcastReview()}
+          selectedStudyBasketItemKey={selectedStudyBasketItemKey}
+          selectStudyBasketItem={setSelectedStudyBasketItemKey}
           activeSegmentIndex={audioState.activeSegmentIndex}
           currentTime={audioState.currentTime}
         />

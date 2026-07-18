@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
-import { StudyBasketPanel } from "./PlayerPanels";
+import { describe, expect, it, vi } from "vitest";
+import { HotkeyHelpModal, StudyBasketPanel } from "./PlayerPanels";
 
 const baseProps = {
   showStudySidebarDesktop: true,
@@ -14,6 +14,7 @@ const baseProps = {
   removeLookupItem: () => {},
   bookmarkedSentences: [],
   removeBookmarkedSentence: () => {},
+  sortedUnclearMarks: [],
   focusTranscriptRevealOnDemand: false,
   revealedUnclearKeys: new Set<string>(),
   playUnclearMark: () => {},
@@ -92,6 +93,119 @@ describe("StudyBasketPanel", () => {
     }
   });
 
+  it("reveals a collapsed section when keyboard navigation selects its item", async () => {
+    const user = userEvent.setup();
+    const lookupItems = [
+      {
+        key: "lookup-1",
+        kind: "word" as const,
+        text: "keyboard lookup",
+        sentence: "Keyboard-selected lookup context.",
+        sentenceIndex: 1,
+        sourceId: "podcast:1:1",
+        count: 1,
+      },
+    ];
+    const { rerender } = render(
+      <StudyBasketPanel {...baseProps} lookupItems={lookupItems} />,
+    );
+
+    const toggle = screen.getByRole("button", { name: "Lookups (1)" });
+    await user.click(toggle);
+    expect(screen.queryByText("keyboard lookup")).not.toBeInTheDocument();
+
+    rerender(
+      <StudyBasketPanel
+        {...baseProps}
+        lookupItems={lookupItems}
+        selectedStudyBasketItemKey="lookup:lookup-1"
+      />,
+    );
+
+    expect(await screen.findByText("keyboard lookup")).toBeInTheDocument();
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps the keyboard target selected while opening the desktop drawer", () => {
+    const originalRequestAnimationFrame = window.requestAnimationFrame;
+    const originalScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    const selectStudyBasketItem = vi.fn();
+    const scrollIntoView = vi.fn();
+    const lookupItems = [
+      {
+        key: "lookup-keyboard",
+        kind: "word" as const,
+        text: "keyboard target",
+        sentence: "The keyboard selected this item.",
+        sentenceIndex: 2,
+        sourceId: "podcast:1:2",
+        count: 1,
+      },
+    ];
+    const bookmarkedSentences = [
+      {
+        key: "sentence-playback",
+        sentence: "This item is nearer to playback.",
+        sentenceIndex: 20,
+        sourceId: "podcast:1:20",
+      },
+    ];
+
+    window.requestAnimationFrame = ((callback: FrameRequestCallback) => {
+      callback(0);
+      return 0;
+    }) as typeof window.requestAnimationFrame;
+    HTMLElement.prototype.scrollIntoView = scrollIntoView;
+
+    try {
+      const { rerender } = render(
+        <StudyBasketPanel
+          {...baseProps}
+          showStudySidebarDesktop={false}
+          lookupItems={lookupItems}
+          bookmarkedSentences={bookmarkedSentences}
+          activeSegmentIndex={20}
+          currentTime={20}
+          selectStudyBasketItem={selectStudyBasketItem}
+        />,
+      );
+
+      rerender(
+        <StudyBasketPanel
+          {...baseProps}
+          showStudySidebarDesktop
+          selectedStudyBasketItemKey="lookup:lookup-keyboard"
+          lookupItems={lookupItems}
+          bookmarkedSentences={bookmarkedSentences}
+          activeSegmentIndex={20}
+          currentTime={20}
+          selectStudyBasketItem={selectStudyBasketItem}
+        />,
+      );
+
+      const selectedCard = screen
+        .getByText("keyboard target")
+        .closest("[data-study-basket-item-key]");
+      expect(selectedCard).toHaveAttribute(
+        "data-selected-study-basket-item",
+        "true",
+      );
+      expect(selectStudyBasketItem).toHaveBeenCalledWith(
+        "lookup:lookup-keyboard",
+      );
+      expect(selectStudyBasketItem).not.toHaveBeenCalledWith(
+        "sentence:sentence-playback",
+      );
+      expect(scrollIntoView).toHaveBeenCalledWith({
+        block: "center",
+        behavior: "smooth",
+      });
+    } finally {
+      window.requestAnimationFrame = originalRequestAnimationFrame;
+      HTMLElement.prototype.scrollIntoView = originalScrollIntoView;
+    }
+  });
+
   it("keeps a two-digit jump count together in the desktop sidebar", () => {
     render(
       <StudyBasketPanel
@@ -114,5 +228,32 @@ describe("StudyBasketPanel", () => {
     );
 
     expect(screen.getByText("jump x12")).toHaveClass("whitespace-nowrap");
+  });
+
+  it("documents both Study Basket navigation keymaps and their context", () => {
+    const { rerender } = render(
+      <HotkeyHelpModal
+        showHotkeyHelp
+        setShowHotkeyHelp={() => {}}
+        keymapMode="vim"
+      />,
+    );
+
+    expect(screen.getByText("Prev/Next basket (player)")).toBeInTheDocument();
+    expect(screen.getByText("Shift+K / Shift+J")).toBeInTheDocument();
+    expect(
+      screen.getByText("Lookup selected (Quick Jump)"),
+    ).toBeInTheDocument();
+
+    rerender(
+      <HotkeyHelpModal
+        showHotkeyHelp
+        setShowHotkeyHelp={() => {}}
+        keymapMode="standard"
+      />,
+    );
+    expect(
+      screen.getByText("Shift+ArrowUp / Shift+ArrowDown"),
+    ).toBeInTheDocument();
   });
 });

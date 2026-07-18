@@ -275,12 +275,13 @@ export function getStudyBasketAutoScrollItemKey({
 export function scrollStudyBasketItemIntoView(
   scrollRoot: HTMLElement | null,
   key: string | null,
+  behavior: ScrollBehavior = "smooth",
 ): void {
   if (!key) return;
   const targetItem = scrollRoot?.querySelector<HTMLElement>(
     `[data-study-basket-item-key="${key}"]`,
   );
-  targetItem?.scrollIntoView({ block: "center", behavior: "auto" });
+  targetItem?.scrollIntoView({ block: "center", behavior });
 }
 
 export function setStudyBasketScrollMode(
@@ -679,6 +680,17 @@ const StudyBasketContent = memo(function StudyBasketContent({
   const [savedSentencesExpanded, setSavedSentencesExpanded] = useState(true);
   const [unclearMarksExpanded, setUnclearMarksExpanded] = useState(true);
 
+  useEffect(() => {
+    if (!selectedStudyBasketItemKey) return;
+    if (selectedStudyBasketItemKey.startsWith("lookup:")) {
+      setLookupsExpanded(true);
+    } else if (selectedStudyBasketItemKey.startsWith("sentence:")) {
+      setSavedSentencesExpanded(true);
+    } else if (selectedStudyBasketItemKey.startsWith("unclear:")) {
+      setUnclearMarksExpanded(true);
+    }
+  }, [selectedStudyBasketItemKey]);
+
   return (
     <>
       <div className="text-[11px] text-text-muted leading-relaxed">
@@ -852,16 +864,19 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
 }: StudyBasketPanelProps) {
   const [localSelectedStudyBasketItemKey, setLocalSelectedStudyBasketItemKey] =
     useState<string | null>(null);
+  const selectedStudyBasketItemKey =
+    controlledSelectedStudyBasketItemKey ?? localSelectedStudyBasketItemKey;
+  const resolvedSelectStudyBasketItem =
+    controlledSelectStudyBasketItem ?? setLocalSelectedStudyBasketItemKey;
   const desktopDrawerScrollRef = useRef<HTMLDivElement | null>(null);
   const mobileDrawerScrollRef = useRef<HTMLDivElement | null>(null);
   const desktopDrawerScrollStopTimerRef = useRef<number | null>(null);
   const previousDesktopOpenRef = useRef(showStudySidebarDesktop);
   const previousMobileOpenRef = useRef(showStudySidebarMobile);
+  const previousSelectedStudyBasketItemKeyRef = useRef(
+    selectedStudyBasketItemKey,
+  );
   const pendingAutoFocusDrawerRef = useRef<"desktop" | "mobile" | null>(null);
-  const selectedStudyBasketItemKey =
-    controlledSelectedStudyBasketItemKey ?? localSelectedStudyBasketItemKey;
-  const resolvedSelectStudyBasketItem =
-    controlledSelectStudyBasketItem ?? setLocalSelectedStudyBasketItemKey;
 
   const hasSelectedStudyBasketItem = useMemo(
     () =>
@@ -891,6 +906,11 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
   ]);
 
   useEffect(() => {
+    const selectedStudyBasketItemChanged =
+      previousSelectedStudyBasketItemKeyRef.current !==
+      selectedStudyBasketItemKey;
+    previousSelectedStudyBasketItemKeyRef.current =
+      selectedStudyBasketItemKey;
     const desktopOpened =
       showStudySidebarDesktop && !previousDesktopOpenRef.current;
     const mobileOpened = showStudySidebarMobile && !previousMobileOpenRef.current;
@@ -913,22 +933,28 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
       return;
     }
 
-    const nextScrollKey = getStudyBasketAutoScrollItemKey({
-      activeSegmentIndex,
-      currentTime,
-      lookupItems,
-      bookmarkedSentences,
-      sortedUnclearMarks,
-    });
+    const preserveSelectedKeyboardTarget =
+      hasSelectedStudyBasketItem && selectedStudyBasketItemChanged;
+    const nextScrollKey = preserveSelectedKeyboardTarget
+      ? selectedStudyBasketItemKey
+      : getStudyBasketAutoScrollItemKey({
+          activeSegmentIndex,
+          currentTime,
+          lookupItems,
+          bookmarkedSentences,
+          sortedUnclearMarks,
+        });
     if (!nextScrollKey) return;
 
-    const nextSelectedKey = getNearestStudyBasketItemKey({
-      activeSegmentIndex,
-      currentTime,
-      lookupItems,
-      bookmarkedSentences,
-      sortedUnclearMarks,
-    });
+    const nextSelectedKey = preserveSelectedKeyboardTarget
+      ? selectedStudyBasketItemKey
+      : getNearestStudyBasketItemKey({
+          activeSegmentIndex,
+          currentTime,
+          lookupItems,
+          bookmarkedSentences,
+          sortedUnclearMarks,
+        });
 
     if (nextSelectedKey === nextScrollKey) {
       resolvedSelectStudyBasketItem(nextSelectedKey);
@@ -938,15 +964,21 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
         ? desktopDrawerScrollRef.current
         : mobileDrawerScrollRef.current;
     scheduleStudyBasketActionAfterPaint(() => {
-      scrollStudyBasketItemIntoView(scrollRoot, nextScrollKey);
+      scrollStudyBasketItemIntoView(
+        scrollRoot,
+        nextScrollKey,
+        preserveSelectedKeyboardTarget ? "smooth" : "auto",
+      );
     }, window.requestAnimationFrame);
     pendingAutoFocusDrawerRef.current = null;
   }, [
     activeSegmentIndex,
     bookmarkedSentences,
     currentTime,
+    hasSelectedStudyBasketItem,
     lookupItems,
     resolvedSelectStudyBasketItem,
+    selectedStudyBasketItemKey,
     showStudySidebarDesktop,
     showStudySidebarMobile,
     sortedUnclearMarks,
@@ -1234,13 +1266,19 @@ export function HotkeyHelpModal({
             <div className="font-mono">
               {keymapMode === "vim" ? "k / j" : "ArrowUp / ArrowDown"}
             </div>
+            <div className="text-text-muted">Prev/Next basket (player)</div>
+            <div className="font-mono">
+              {keymapMode === "vim"
+                ? "Shift+K / Shift+J"
+                : "Shift+ArrowUp / Shift+ArrowDown"}
+            </div>
             <div className="text-text-muted">Seek -/+ 2s</div>
             <div className="font-mono">ArrowLeft / ArrowRight</div>
             <div className="text-text-muted">Quick Jump</div>
             <div className="font-mono">
               {keymapMode === "vim" ? "s" : "Ctrl+Enter"}
             </div>
-            <div className="text-text-muted">Lookup selected</div>
+            <div className="text-text-muted">Lookup selected (Quick Jump)</div>
             <div className="font-mono">Enter / Shift+K</div>
             <div className="text-text-muted">Jump cycle</div>
             <div className="font-mono">; / ,</div>

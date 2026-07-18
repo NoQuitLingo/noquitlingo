@@ -1,4 +1,5 @@
 import { useEffect, type MutableRefObject } from "react";
+import type { StudyBasketNavigationDirection } from "./studyBasketNavigation";
 
 interface QuickJumpTargetLike {
   label: string;
@@ -69,6 +70,9 @@ interface UsePlayerHotkeysParams {
     togglePlay: () => void;
     seekTo: (timeSeconds: number) => void;
   };
+  navigateStudyBasketItem: (
+    direction: StudyBasketNavigationDirection,
+  ) => void;
   seekNextSentence: (trigger?: KeyboardSentenceNavigationTrigger) => void;
   seekPrevSentence: (trigger?: KeyboardSentenceNavigationTrigger) => void;
 }
@@ -96,6 +100,25 @@ export function getPlayerSKeyAction({
 export function getPlayerArrowSeekDelta(key: string): number | null {
   if (key === "ArrowLeft") return -2;
   if (key === "ArrowRight") return 2;
+  return null;
+}
+
+export function getStudyBasketNavigationDirection({
+  key,
+  shiftKey,
+  ctrlKey,
+  altKey,
+  metaKey,
+}: {
+  key: string;
+  shiftKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  metaKey: boolean;
+}): StudyBasketNavigationDirection | null {
+  if (!shiftKey || ctrlKey || altKey || metaKey) return null;
+  if (key === "ArrowUp" || key.toLowerCase() === "k") return "previous";
+  if (key === "ArrowDown" || key.toLowerCase() === "j") return "next";
   return null;
 }
 
@@ -167,6 +190,7 @@ export function usePlayerHotkeys({
   onPlaybackToggleHotkey,
   onSubtitleOffsetHotkey,
   audioActions,
+  navigateStudyBasketItem,
   seekNextSentence,
   seekPrevSentence,
 }: UsePlayerHotkeysParams) {
@@ -306,6 +330,16 @@ export function usePlayerHotkeys({
         return;
       }
 
+      const studyBasketNavigationDirection =
+        getStudyBasketNavigationDirection(event);
+      if (studyBasketNavigationDirection) {
+        event.preventDefault();
+        if (event.repeat) return;
+        suppressFocusedShortcutControlFocusRing();
+        navigateStudyBasketItem(studyBasketNavigationDirection);
+        return;
+      }
+
       if (
         (event.key === "m" || event.key === "M") &&
         focusListening &&
@@ -412,6 +446,7 @@ export function usePlayerHotkeys({
     onKeyboardSeek,
     onPlaybackToggleHotkey,
     onSubtitleOffsetHotkey,
+    navigateStudyBasketItem,
     seekNextSentence,
     seekPrevSentence,
     enterQuickJump,

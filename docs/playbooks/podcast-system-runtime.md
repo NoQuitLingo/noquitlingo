@@ -181,6 +181,7 @@ pnpm --filter @lumoralingo/mobile typecheck
 - Web intensive flow: `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` + `apps/web/src/views/player/UnifiedPlayerView.tsx`.
 - `UnifiedPlayerView` includes server-synced Study Basket (`/api/study-basket/{source_type}/{content_id}`) for staged words/collocations/bookmarked subtitle sentences and one-click batch submit to review queue.
 - Intensive keyboard mode supports `podcastKeymapMode` (`standard` / `vim`), with vim navigation and quick-jump interactions.
+- Study Basket item navigation uses `Shift+ArrowUp` / `Shift+ArrowDown`, with `Shift+K` / `Shift+J` aliases outside Quick Jump; activating an item must match its pointer-click behavior.
 - Subtitle sync supports per-content offset via `subtitle-offset:{sourceType}:{contentId}` and shortcuts (`[`, `]`, `\`).
 - Native mobile intensive flow should use `/player/podcast/{episodeId}` (`apps/mobile/app/player/[sourceType]/[contentId].tsx`) as the canonical Intensive Listening route.
 - The old native `/podcast/intensive` page is not a product surface; visible mobile entries should go through transcript status and open `/player/podcast/{episodeId}` only when transcript status is `completed`.

@@ -133,8 +133,8 @@
 
   [data-study-basket-scroll="desktop"][data-study-basket-scrolling="true"]
     [data-study-basket-hover-target="true"] {
+    /* Prevent hover churn without interrupting the selected-item fade. */
     pointer-events: none;
-    transition-property: none !important;
   }
 
   [data-player-shortcut-focus-suppressed="true"],

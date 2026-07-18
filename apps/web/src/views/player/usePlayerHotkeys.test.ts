@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   getPlayerArrowSeekDelta,
   getPlayerSKeyAction,
+  getStudyBasketNavigationDirection,
   usePlayerHotkeys,
 } from "./usePlayerHotkeys";
 
@@ -58,6 +59,46 @@ describe("getPlayerArrowSeekDelta", () => {
   });
 });
 
+describe("getStudyBasketNavigationDirection", () => {
+  it.each([
+    ["ArrowUp", "previous"],
+    ["ArrowDown", "next"],
+    ["K", "previous"],
+    ["J", "next"],
+  ] as const)("maps Shift+%s to %s", (key, expectedDirection) => {
+    expect(
+      getStudyBasketNavigationDirection({
+        key,
+        shiftKey: true,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+      }),
+    ).toBe(expectedDirection);
+  });
+
+  it("leaves unmodified and platform-modified keys available", () => {
+    expect(
+      getStudyBasketNavigationDirection({
+        key: "ArrowDown",
+        shiftKey: false,
+        ctrlKey: false,
+        altKey: false,
+        metaKey: false,
+      }),
+    ).toBeNull();
+    expect(
+      getStudyBasketNavigationDirection({
+        key: "ArrowDown",
+        shiftKey: true,
+        ctrlKey: true,
+        altKey: false,
+        metaKey: false,
+      }),
+    ).toBeNull();
+  });
+});
+
 describe("usePlayerHotkeys", () => {
   const renderHotkeys = (
     overrides: Partial<Parameters<typeof usePlayerHotkeys>[0]> = {},
@@ -92,6 +133,7 @@ describe("usePlayerHotkeys", () => {
         togglePlay: vi.fn(),
         seekTo: vi.fn(),
       },
+      navigateStudyBasketItem: vi.fn(),
       seekNextSentence: vi.fn(),
       seekPrevSentence: vi.fn(),
       ...overrides,
@@ -135,6 +177,75 @@ describe("usePlayerHotkeys", () => {
       wasPlaying: false,
       positionSeconds: 12,
     });
+  });
+
+  it.each([
+    ["ArrowUp", "previous"],
+    ["ArrowDown", "next"],
+    ["K", "previous"],
+    ["J", "next"],
+  ] as const)(
+    "navigates the %s Study Basket item without triggering sentence navigation",
+    (key, direction) => {
+      const params = renderHotkeys();
+
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key,
+          shiftKey: true,
+          bubbles: true,
+        }),
+      );
+
+      expect(params.navigateStudyBasketItem).toHaveBeenCalledWith(direction);
+      expect(params.seekNextSentence).not.toHaveBeenCalled();
+      expect(params.seekPrevSentence).not.toHaveBeenCalled();
+    },
+  );
+
+  it("suppresses stale pointer focus before Study Basket navigation", () => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    button.focus();
+    const params = renderHotkeys();
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        shiftKey: true,
+        bubbles: true,
+      }),
+    );
+
+    expect(params.navigateStudyBasketItem).toHaveBeenCalledWith("next");
+    expect(button).toHaveAttribute(
+      "data-player-shortcut-focus-suppressed",
+      "true",
+    );
+    button.blur();
+    button.remove();
+  });
+
+  it("keeps Shift+K assigned to lookup while Quick Jump is active", () => {
+    const runQuickJumpLookup = vi.fn();
+    const params = renderHotkeys({
+      quickJumpActive: true,
+      runQuickJumpLookup,
+    });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "K",
+        shiftKey: true,
+        bubbles: true,
+      }),
+    );
+
+    expect(runQuickJumpLookup).toHaveBeenCalledWith(0, {
+      inputMethod: "keyboard",
+      key: "K",
+    });
+    expect(params.navigateStudyBasketItem).not.toHaveBeenCalled();
   });
 
   it("suppresses clicked button focus chrome before handling playback shortcuts", () => {
