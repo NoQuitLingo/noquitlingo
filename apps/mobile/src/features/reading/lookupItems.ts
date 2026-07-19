@@ -30,18 +30,101 @@ export interface UpsertLookupInput {
   createdAt?: string;
 }
 
+const normalizeSentenceText = (sentence: string): string =>
+  sentence.replace(/\s+/g, " ").trim();
+
 const normalizeSentenceKey = (sentence: string): string =>
-  sentence.toLowerCase().replace(/\s+/g, " ").trim();
+  normalizeSentenceText(sentence).toLowerCase();
 
 const normalizeLookupText = (value: string): string =>
   value.toLowerCase().trim().replace(/\s+/g, " ");
 
+export const createReadingSentenceIndexResolver = (sentences: string[]) => {
+  const exact = new Map<string, { index: number; duplicate: boolean }>();
+  const lowercase = new Map<string, { index: number; duplicate: boolean }>();
+
+  const record = (
+    map: Map<string, { index: number; duplicate: boolean }>,
+    key: string,
+    index: number,
+  ) => {
+    const existing = map.get(key);
+    if (existing) {
+      existing.duplicate = true;
+    } else {
+      map.set(key, { index, duplicate: false });
+    }
+  };
+
+  sentences.forEach((sentence, index) => {
+    const key = normalizeSentenceText(sentence);
+    if (key) {
+      record(exact, key, index);
+      record(lowercase, key.toLowerCase(), index);
+    }
+  });
+
+  const findEntry = (sentence: string) => {
+    const normalized = normalizeSentenceText(sentence);
+    if (!normalized) {
+      return null;
+    }
+    return (
+      exact.get(normalized) ?? lowercase.get(normalized.toLowerCase()) ?? null
+    );
+  };
+
+  return {
+    resolve: (sentence: string): number => findEntry(sentence)?.index ?? 0,
+    findUnique: (sentence: string): number | null => {
+      const entry = findEntry(sentence);
+      return entry && !entry.duplicate ? entry.index : null;
+    },
+  };
+};
+
+const STRICT_EPUB_SOURCE_ID =
+  /^epub:([0-9a-f]{16})(?:@u([1-9]\d*))?:(?:0|[1-9]\d*)$/;
+
+const parseEpubUnitModel = (
+  sourceId: string,
+): { artifactId: string; version: string } | null => {
+  const match = STRICT_EPUB_SOURCE_ID.exec(sourceId);
+  if (!match || match[2] === "1") {
+    return null;
+  }
+  return {
+    artifactId: match[1],
+    version: match[2] || "1",
+  };
+};
+
+const isCrossModelEpubSource = (
+  candidateSourceId: string,
+  currentSourceId: string,
+): boolean => {
+  const candidate = parseEpubUnitModel(candidateSourceId);
+  const current = parseEpubUnitModel(currentSourceId);
+  return Boolean(
+    candidate &&
+    current &&
+    candidate.artifactId === current.artifactId &&
+    candidate.version !== current.version,
+  );
+};
+
+export const getReadingLookupLogScope = (
+  sourceId: string,
+): "unit" | "current_book" =>
+  parseEpubUnitModel(sourceId.trim()) ? "current_book" : "unit";
+
 export const mapReadingLookupLogsToItems = (
   logs: ReadingLookupLogItem[],
-  resolveSentenceIndex: (sentence: string) => number,
+  resolveSentenceIndex: (sentence: string) => number | null,
   fallbackSourceId: string,
 ): ReadingLookupItem[] => {
   const dedup = new Map<string, ReadingLookupItem>();
+  const currentSourceId = fallbackSourceId.trim();
 
   logs.forEach((log) => {
     const normalizedText = normalizeLookupText(log.word || "");
@@ -50,11 +133,27 @@ export const mapReadingLookupLogsToItems = (
     }
 
     const sentence = (log.context_sentence || "").trim();
-    const sentenceIndex = sentence ? resolveSentenceIndex(sentence) : 0;
     const sourceId = (log.source_id || fallbackSourceId || "").trim();
     if (!sourceId) {
       return;
     }
+    const resolvedSentenceIndex = sentence
+      ? resolveSentenceIndex(sentence)
+      : null;
+    const hasResolvedSentence =
+      typeof resolvedSentenceIndex === "number" &&
+      Number.isFinite(resolvedSentenceIndex) &&
+      resolvedSentenceIndex >= 0;
+    if (
+      sourceId !== currentSourceId &&
+      (!hasResolvedSentence ||
+        !isCrossModelEpubSource(sourceId, currentSourceId))
+    ) {
+      return;
+    }
+    const sentenceIndex = hasResolvedSentence
+      ? Math.floor(resolvedSentenceIndex)
+      : 0;
 
     const semanticKey = `${normalizedText}|${sourceId}|${sentenceIndex}|${
       sentence ? normalizeSentenceKey(sentence) : "_"
@@ -131,7 +230,9 @@ export const removeKnownLookupItems = (
   if (!normalizedWord) {
     return items;
   }
-  return items.filter((item) => normalizeLookupText(item.text) !== normalizedWord);
+  return items.filter(
+    (item) => normalizeLookupText(item.text) !== normalizedWord,
+  );
 };
 
 export const attachLookupId = (

@@ -251,6 +251,7 @@ Reading study highlights use a two-layer model:
 
 1. **Global baseline** from `bundle.study_highlights` (aggregated Sentence Study `word_clicks`/`phrase_clicks`).
 2. **Source-scoped overlay** from `/api/vocabulary/logs?source_id=...` (for per-article lookup history/sidebar actions).
+   Web and mobile use `scope=current_book` for strict EPUB artifact IDs, then retain the exact current unit plus prior-model rows whose context sentence resolves uniquely in the current unit; same-model sibling units and other artifacts stay excluded.
 
 Implication:
 

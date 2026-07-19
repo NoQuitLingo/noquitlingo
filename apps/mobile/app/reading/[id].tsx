@@ -63,8 +63,10 @@ import { ChevronLeft, ListChecks } from "lucide-react-native";
 import type { AudioPlayer } from "expo-audio";
 import {
   attachLookupId,
+  createReadingSentenceIndexResolver,
   filterOutMasteredLookupItems,
   getMasteredLookupTexts,
+  getReadingLookupLogScope,
   mapReadingLookupLogsToItems,
   removeKnownLookupItems,
   shouldFetchNextLookupLogPage,
@@ -804,30 +806,12 @@ function ReadingScreen() {
     [suppressedLookupTexts],
   );
 
-  // O(1) sentence lookup; resolveSentenceIndex runs once per lookup log when
-  // mapping logs to items, and a linear scan over a long book's sentences for
-  // every log blocks the JS thread while the explanation stream is active.
-  const sentenceIndexMap = useMemo(() => {
-    const map = new Map<string, number>();
-    allSentences.forEach((sentence, index) => {
-      const key = sentence.replace(/\s+/g, " ").trim();
-      if (key && !map.has(key)) {
-        map.set(key, index);
-      }
-    });
-    return map;
-  }, [allSentences]);
-
-  const resolveSentenceIndex = useCallback(
-    (sentence: string) => {
-      const normalizedSentence = sentence.replace(/\s+/g, " ").trim();
-      if (!normalizedSentence) {
-        return 0;
-      }
-      return sentenceIndexMap.get(normalizedSentence) ?? 0;
-    },
-    [sentenceIndexMap],
+  const sentenceIndexResolver = useMemo(
+    () => createReadingSentenceIndexResolver(allSentences),
+    [allSentences],
   );
+  const resolveSentenceIndex = sentenceIndexResolver.resolve;
+  const findUniqueSentenceIndex = sentenceIndexResolver.findUnique;
 
   const loadLookupItems = useCallback(
     async (sourceId: string) => {
@@ -852,6 +836,10 @@ function ReadingScreen() {
             limit: String(limit),
             offset: String(offset),
           });
+          const scope = getReadingLookupLogScope(normalizedSourceId);
+          if (scope !== "unit") {
+            params.set("scope", scope);
+          }
           const page = (await apiGet(
             `/api/vocabulary/logs?${params.toString()}`,
           )) as ReadingLookupLogItem[];
@@ -869,7 +857,7 @@ function ReadingScreen() {
             ? serverMasteredTexts
             : new Set<string>([...serverMasteredTexts, ...pendingMastered]);
         const baseMapped = filterOutMasteredLookupItems(
-          mapReadingLookupLogsToItems(logs, resolveSentenceIndex, sourceId),
+          mapReadingLookupLogsToItems(logs, findUniqueSentenceIndex, sourceId),
         );
         const mapped =
           pendingMastered.size === 0
@@ -910,7 +898,7 @@ function ReadingScreen() {
         setLookupLoadedSourceId(normalizedSourceId);
       }
     },
-    [resolveSentenceIndex],
+    [findUniqueSentenceIndex],
   );
 
   const handleLookupLogged = useCallback(
@@ -2044,18 +2032,11 @@ function ReadingScreen() {
     [lookupSourceTitle, router],
   );
 
-  const handleLookupPress = useCallback(
-    (item: ReadingLookupItem) => {
-      setLookupVisible(false);
-      if (item.sourceId && item.sourceId !== articleSourceId) {
-        handleNavigateToSourceId(item.sourceId);
-        return;
-      }
-      lastKnownSentenceIndexRef.current = item.sentenceIndex;
-      rendererRef.current?.jumpToSentence(item.sentenceIndex);
-    },
-    [articleSourceId, handleNavigateToSourceId],
-  );
+  const handleLookupPress = useCallback((item: ReadingLookupItem) => {
+    setLookupVisible(false);
+    lastKnownSentenceIndexRef.current = item.sentenceIndex;
+    rendererRef.current?.jumpToSentence(item.sentenceIndex);
+  }, []);
 
   const handleRemoveReviewSignal = useCallback((signalKey: string) => {
     setReviewSignals((prev) => {
@@ -2112,7 +2093,19 @@ function ReadingScreen() {
       }
 
       try {
-        await apiDelete(`/api/vocabulary/logs/${item.id}`);
+        const params = new URLSearchParams();
+        const normalizedSourceId = articleSourceId.trim();
+        if (normalizedSourceId) {
+          params.set("current_source_id", normalizedSourceId);
+        }
+        const currentSentenceIndex = findUniqueSentenceIndex(item.sentence);
+        if (currentSentenceIndex !== null) {
+          params.set("current_sentence_index", String(currentSentenceIndex));
+        }
+        const query = params.toString();
+        await apiDelete(
+          `/api/vocabulary/logs/${item.id}${query ? `?${query}` : ""}`,
+        );
         void refetch();
       } catch (error) {
         console.error("Failed to delete lookup", error);
@@ -2127,7 +2120,13 @@ function ReadingScreen() {
         });
       }
     },
-    [lookupItems, refetch, renderLookupItems],
+    [
+      articleSourceId,
+      findUniqueSentenceIndex,
+      lookupItems,
+      refetch,
+      renderLookupItems,
+    ],
   );
 
   useEffect(() => {
