@@ -12,6 +12,11 @@ from app.services.learning.vocabulary_service import (
     fetch_word_contexts,
     fetch_word_usages,
 )
+from app.services.learning.vocabulary_usage_pipeline import (
+    apply_epub_artifact_source_filter,
+    source_ids_share_epub_artifact,
+    source_ids_share_epub_artifact_across_unit_models,
+)
 from app.services.learning.unfamiliar_items_service import fetch_unfamiliar_items
 from app.models.learning.vocabulary_schemas import (
     VocabularyDeleteResponse,
@@ -161,6 +166,8 @@ async def log_vocabulary_lookup(
 @router.delete("/logs/{log_id}", response_model=VocabularyDeleteResponse)
 async def delete_lookup_log(
     log_id: int,
+    current_source_id: Optional[str] = Query(default=None),
+    current_sentence_index: Optional[int] = Query(default=None, ge=0),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
@@ -179,17 +186,50 @@ async def delete_lookup_log(
     normalized_word = (log_entry.word or "").strip().lower()
     normalized_sentence = (log_entry.context_sentence or "").strip()
     source_id = (log_entry.source_id or "").strip()
+    current_source_id_value = str(
+        getattr(current_source_id, "default", current_source_id) or ""
+    ).strip()
+    current_sentence_index_raw = getattr(
+        current_sentence_index,
+        "default",
+        current_sentence_index,
+    )
+    current_sentence_index_value = (
+        int(current_sentence_index_raw)
+        if current_sentence_index_raw is not None
+        else None
+    )
 
-    if normalized_word and normalized_sentence and source_id:
+    should_sync_review_item = (
+        not current_source_id_value or current_sentence_index_value is not None
+    )
+    if (
+        normalized_word
+        and normalized_sentence
+        and source_id
+        and should_sync_review_item
+    ):
+        review_source_id = source_id
+        if current_source_id_value == source_id or (
+            source_ids_share_epub_artifact_across_unit_models(
+                source_id,
+                current_source_id_value,
+            )
+        ):
+            review_source_id = current_source_id_value
         review_stmt = select(ReviewItem).where(
             ReviewItem.user_id == user_id,
-            ReviewItem.source_id == source_id,
+            ReviewItem.source_id == review_source_id,
             ReviewItem.sentence_text == normalized_sentence,
         )
+        if current_sentence_index_value is not None:
+            review_stmt = review_stmt.where(
+                ReviewItem.sentence_index == current_sentence_index_value
+            )
         review_result = await db.execute(review_stmt)
-        review_item = review_result.scalar_one_or_none()
-
-        if review_item:
+        review_items = list(review_result.scalars().all())
+        if len(review_items) == 1:
+            review_item = review_items[0]
             current_items = list(review_item.highlighted_items or [])
             filtered_items = [
                 item
@@ -228,6 +268,8 @@ async def delete_lookup_log(
             **response.model_dump(mode="json"),
             "word": normalized_word,
             "source_id": source_id,
+            "current_source_id": current_source_id_value or None,
+            "current_sentence_index": current_sentence_index_value,
             "context_sentence": normalized_sentence,
         },
     )
@@ -237,25 +279,58 @@ async def delete_lookup_log(
 @router.get("/logs", response_model=List[VocabularyLogItem])
 async def get_lookup_logs(
     source_id: Optional[str] = Query(default=None),
+    scope: Literal["unit", "current_book"] = "unit",
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
     offset_value = int(getattr(offset, "default", offset))
-    stmt = (
-        select(VocabLearningLog)
-        .where(VocabLearningLog.user_id == user_id)
-        .order_by(desc(VocabLearningLog.created_at), desc(VocabLearningLog.id))
-        .offset(offset_value)
-        .limit(limit)
+    limit_value = int(getattr(limit, "default", limit))
+    target_source_id = (source_id or "").strip()
+    is_current_book_scope = scope == "current_book"
+    stmt = select(VocabLearningLog).where(VocabLearningLog.user_id == user_id)
+    if is_current_book_scope:
+        stmt = apply_epub_artifact_source_filter(
+            stmt,
+            VocabLearningLog.source_id,
+            target_source_id,
+        )
+    elif target_source_id:
+        stmt = stmt.where(VocabLearningLog.source_id == target_source_id)
+    stmt = stmt.order_by(
+        desc(VocabLearningLog.created_at),
+        desc(VocabLearningLog.id),
     )
-
-    if source_id and source_id.strip():
-        stmt = stmt.where(VocabLearningLog.source_id == source_id.strip())
-
-    result = await db.execute(stmt)
-    rows = result.scalars().all()
+    if is_current_book_scope:
+        rows = []
+        matching_rows_seen = 0
+        candidate_offset = 0
+        candidate_batch_size = max(limit_value, 500)
+        while len(rows) < limit_value:
+            candidate_result = await db.execute(
+                stmt.offset(candidate_offset).limit(candidate_batch_size)
+            )
+            candidates = list(candidate_result.scalars().all())
+            if not candidates:
+                break
+            candidate_offset += len(candidates)
+            for row in candidates:
+                if not source_ids_share_epub_artifact(
+                    row.source_id,
+                    target_source_id,
+                ):
+                    continue
+                if matching_rows_seen >= offset_value:
+                    rows.append(row)
+                    if len(rows) >= limit_value:
+                        break
+                matching_rows_seen += 1
+            if len(candidates) < candidate_batch_size:
+                break
+    else:
+        result = await db.execute(stmt.offset(offset_value).limit(limit_value))
+        rows = list(result.scalars().all())
 
     mastered_words: Set[str] = set()
     lookup_words = {

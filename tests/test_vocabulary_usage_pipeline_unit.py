@@ -222,6 +222,27 @@ def test_source_id_matches_usage_scope_current_epub_book():
     )
 
 
+def test_cross_model_epub_artifact_match_rejects_current_model_siblings():
+    target = "epub:0123456789abcdef@u10:7"
+
+    assert pipeline.source_ids_share_epub_artifact_across_unit_models(
+        "epub:0123456789abcdef@u3:2",
+        target,
+    )
+    assert pipeline.source_ids_share_epub_artifact_across_unit_models(
+        "epub:0123456789abcdef:2",
+        target,
+    )
+    assert not pipeline.source_ids_share_epub_artifact_across_unit_models(
+        "epub:0123456789abcdef@u10:8",
+        target,
+    )
+    assert not pipeline.source_ids_share_epub_artifact_across_unit_models(
+        "epub:fedcba9876543210@u3:2",
+        target,
+    )
+
+
 def test_current_book_scope_escapes_sql_wildcards_in_artifact_id(monkeypatch):
     monkeypatch.setattr(
         pipeline,

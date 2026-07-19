@@ -259,6 +259,23 @@ unresolved. They remain valid history and may still appear in all-history views
 through their sentence and title snapshots; they are not guessed into the
 current artifact.
 
+### Current-Unit Lookup Hydration
+
+The Reading lookup panel requests trustworthy same-artifact EPUB lookup-log
+candidates across unit-model versions, then intersects non-current source rows
+with sentence snapshots that still exist in the active unit. Exact current-unit
+rows retain their existing sentence-zero fallback, while historical rows that
+cannot be placed in the current unit stay visible only in all-history views.
+Sibling units from the active unit model are not reconciliation candidates even
+when they contain identical headings or sentences.
+
+This does not infer unit identity from ordinal or a default split target. The
+artifact comparison only bounds candidates for a current-unit reconciliation;
+it does not expose a second book-level grouping or history surface, so it does
+not trigger parent-key materialization by itself. Non-EPUB Reading sources keep
+exact-unit lookup filtering. EPUB ids without a strict hash-derived artifact key
+also stay exact-unit rather than being guessed into a book scope.
+
 ## Existing Data And Pre-Launch Audit
 
 This phase has no schema backfill. A read-only local development audit was
@@ -401,6 +418,8 @@ uv run pytest tests/test_source_id.py tests/test_content_progress_service_unit.p
 - Filename-style or malformed v1 rows are never guessed into an artifact.
 - Vocabulary duplicate suppression does not collapse the same context across
   different recorded sources.
+- Reading lookup hydration retains prior-model EPUB records whose sentence is
+  still present in the active unit without leaking records from other units.
 - Historical recorded ids are not rewritten or deleted by parser upgrades.
 - No historical fact is invalid merely because its id is absent from the active
   index.

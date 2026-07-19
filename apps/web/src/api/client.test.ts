@@ -29,6 +29,7 @@ import {
   deleteVocabularyLookup,
   explainInContext,
   getUnfamiliarItems,
+  getVocabularyLookupLogs,
   getWordContexts,
   getWordUsages,
   invalidateUnfamiliarItemsCache,
@@ -432,6 +433,36 @@ describe("getUnfamiliarItems request cache", () => {
 
     expect(mockedApiGet).toHaveBeenCalledTimes(2);
     expect(mockedApiDelete).toHaveBeenCalledWith("/api/vocabulary/logs/42");
+  });
+
+  it("sends the canonical source when deleting hydrated lookup history", async () => {
+    mockedApiDelete.mockResolvedValueOnce({
+      status: "deleted",
+      deleted_log_id: 42,
+      review_item_updated: true,
+      review_item_deleted: false,
+    });
+
+    await deleteVocabularyLookup(42, " epub:0123456789abcdef@u4:7 ", 4);
+
+    expect(mockedApiDelete).toHaveBeenCalledWith(
+      "/api/vocabulary/logs/42?current_source_id=epub%3A0123456789abcdef%40u4%3A7&current_sentence_index=4",
+    );
+  });
+
+  it("requests EPUB lookup history across unit-model versions", async () => {
+    mockedApiGet.mockResolvedValueOnce([]);
+
+    await getVocabularyLookupLogs(
+      "epub:0123456789abcdef@u4:7",
+      500,
+      0,
+      "current_book",
+    );
+
+    expect(mockedApiGet).toHaveBeenCalledWith(
+      "/api/vocabulary/logs?limit=500&offset=0&source_id=epub%3A0123456789abcdef%40u4%3A7&scope=current_book",
+    );
   });
 
   it("invalidates cached unfamiliar items after context lookups write vocabulary data", async () => {

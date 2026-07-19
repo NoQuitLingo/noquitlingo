@@ -116,9 +116,29 @@ export interface DeleteVocabularyLookupResponse {
   review_item_deleted: boolean;
 }
 
-export const deleteVocabularyLookup = async (logId: number) => {
+export const deleteVocabularyLookup = async (
+  logId: number,
+  currentSourceId?: string,
+  currentSentenceIndex?: number,
+) => {
+  const params = new URLSearchParams();
+  if (currentSourceId?.trim()) {
+    params.set("current_source_id", currentSourceId.trim());
+  }
+  if (
+    typeof currentSentenceIndex === "number" &&
+    Number.isFinite(currentSentenceIndex) &&
+    currentSentenceIndex >= 0
+  ) {
+    params.set(
+      "current_sentence_index",
+      String(Math.floor(currentSentenceIndex)),
+    );
+  }
+  const queryString = params.toString();
+  const query = queryString ? `?${queryString}` : "";
   const response = (await apiDelete(
-    `/api/vocabulary/logs/${logId}`,
+    `/api/vocabulary/logs/${logId}${query}`,
   )) as DeleteVocabularyLookupResponse;
   invalidateUnfamiliarItemsCache();
   return response;
@@ -138,6 +158,7 @@ export const getVocabularyLookupLogs = async (
   sourceId?: string,
   limit: number = 100,
   offset: number = 0,
+  scope: "unit" | "current_book" = "unit",
 ) => {
   const params = new URLSearchParams({
     limit: String(limit),
@@ -145,6 +166,9 @@ export const getVocabularyLookupLogs = async (
   });
   if (sourceId && sourceId.trim()) {
     params.set("source_id", sourceId.trim());
+  }
+  if (scope !== "unit") {
+    params.set("scope", scope);
   }
   return apiGet(`/api/vocabulary/logs?${params.toString()}`) as Promise<
     VocabularyLookupLogItem[]

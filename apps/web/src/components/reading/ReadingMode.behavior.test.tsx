@@ -1185,6 +1185,78 @@ describe("ReadingMode behavior", () => {
       "epub:book-one:0",
       500,
       0,
+      "unit",
+    );
+  });
+
+  it("hydrates a matching prior-model lookup under the canonical EPUB unit", async () => {
+    const artifactId = "0123456789abcdef";
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: `epub:${artifactId}@u4:7`,
+      title: "Canonical Chapter",
+      source_type: "epub",
+      blocks: [
+        {
+          type: "paragraph",
+          sentences: [
+            "A retained sentence.",
+            "A repeated sentence.",
+            "A repeated sentence.",
+          ],
+        },
+      ],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+    apiClientMocks.getVocabularyLookupLogs.mockResolvedValue([
+      {
+        id: 601,
+        word: "retained",
+        context_sentence: "A retained sentence.",
+        source_id: `epub:${artifactId}@u3:2`,
+        created_at: "2026-06-11T00:00:00Z",
+      },
+      {
+        id: 602,
+        word: "leaked",
+        context_sentence: "A retained sentence.",
+        source_id: `epub:${artifactId}@u4:8`,
+        created_at: "2026-06-11T00:00:00Z",
+      },
+      {
+        id: 603,
+        word: "ambiguous",
+        context_sentence: "A repeated sentence.",
+        source_id: `epub:${artifactId}@u3:2`,
+        created_at: "2026-06-11T00:00:00Z",
+      },
+    ]);
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[`/reading?source_id=epub%3A${artifactId}%40u3%3A2`]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByText("Canonical Chapter")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByTestId("study-words")).toHaveTextContent("retained");
+    });
+    expect(screen.getByTestId("study-words")).not.toHaveTextContent("leaked");
+    expect(screen.getByTestId("study-words")).not.toHaveTextContent(
+      "ambiguous",
+    );
+    expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledWith(
+      `epub:${artifactId}@u4:7`,
+      500,
+      0,
+      "current_book",
     );
   });
 

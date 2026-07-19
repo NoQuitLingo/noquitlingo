@@ -60,7 +60,11 @@ import {
   upsertLookupItem,
   type ReadingLookupItem,
 } from "./markerMode";
-import { mapVocabularyLookupLogsToItems } from "./lookupItems";
+import {
+  getReadingLookupLogScope,
+  mapVocabularyLookupLogsToItems,
+  mergeReadingLookupItems,
+} from "./lookupItems";
 import { getReadingReviewSessionArticleId } from "./reviewState";
 import {
   buildEnrichedEpubToc,
@@ -407,6 +411,26 @@ const ReadingMode = () => {
         (s) => s.trim().toLowerCase() === normalizedLower,
       );
       return fuzzyIdx >= 0 ? fuzzyIdx : 0;
+    },
+    [collectArticleSentences],
+  );
+
+  const findUniqueSentenceIndex = useCallback(
+    (article: ReadingArticleData | null, sentence: string): number | null => {
+      const normalized = sentence.trim();
+      if (!normalized) return null;
+      const allSentences = collectArticleSentences(article);
+      const exactMatches = allSentences.flatMap((candidate, index) =>
+        candidate.trim() === normalized ? [index] : [],
+      );
+      if (exactMatches.length === 1) return exactMatches[0];
+      if (exactMatches.length > 1) return null;
+
+      const normalizedLower = normalized.toLowerCase();
+      const fuzzyMatches = allSentences.flatMap((candidate, index) =>
+        candidate.trim().toLowerCase() === normalizedLower ? [index] : [],
+      );
+      return fuzzyMatches.length === 1 ? fuzzyMatches[0] : null;
     },
     [collectArticleSentences],
   );
@@ -926,6 +950,7 @@ const ReadingMode = () => {
         sourceId,
         LOOKUP_LOG_PAGE_SIZE,
         offset,
+        getReadingLookupLogScope(sourceId),
       );
       return Array.isArray(page) ? page : [];
     },
@@ -1083,17 +1108,14 @@ const ReadingMode = () => {
         ) => {
           const mappedItemsAll = mapVocabularyLookupLogsToItems(
             logs,
-            (sentence) => resolveSentenceIndex(data, sentence),
+            (sentence) => findUniqueSentenceIndex(data, sentence),
             data.id,
           );
           const mappedItems = filterOutMasteredLookupItems(mappedItemsAll);
           if (!isContentReviewMode) {
             if (merge) {
               setLookupItems((prev) =>
-                mappedItems.reduce(
-                  (nextItems, item) => upsertLookupItem(nextItems, item),
-                  prev,
-                ),
+                mergeReadingLookupItems(prev, mappedItems),
               );
             } else {
               setLookupItems(mappedItems);
@@ -1139,7 +1161,8 @@ const ReadingMode = () => {
           }
         };
 
-        void fetchLookupLogsPageForSource(sourceId, 0)
+        const lookupLogSourceId = data.id || sourceId;
+        void fetchLookupLogsPageForSource(lookupLogSourceId, 0)
           .then((logs) => {
             if (
               isUnmountedRef.current ||
@@ -1153,7 +1176,10 @@ const ReadingMode = () => {
             }
 
             scheduleDeferredLookupLogHydration(() => {
-              void fetchRemainingLookupLogsForSource(sourceId, logs.length)
+              void fetchRemainingLookupLogsForSource(
+                lookupLogSourceId,
+                logs.length,
+              )
                 .then((remainingLogs) => {
                   if (
                     isUnmountedRef.current ||
@@ -1196,11 +1222,11 @@ const ReadingMode = () => {
       customWordbookPhraseSet,
       fetchLookupLogsPageForSource,
       fetchRemainingLookupLogsForSource,
+      findUniqueSentenceIndex,
       isDesktopLocalOnly,
       isContentReviewMode,
       readingTrackerApi,
       runtimeSettings,
-      resolveSentenceIndex,
       scheduleDeferredLookupLogHydration,
       shutdownTracker,
     ],
@@ -1460,7 +1486,15 @@ const ReadingMode = () => {
       }
 
       try {
-        await deleteVocabularyLookup(item.id);
+        const currentSentenceIndex = findUniqueSentenceIndex(
+          selectedArticle,
+          item.sentence,
+        );
+        await deleteVocabularyLookup(
+          item.id,
+          selectedArticle?.id,
+          currentSentenceIndex ?? undefined,
+        );
       } catch (error) {
         console.error("Failed to delete lookup:", error);
         setLookupItems(previousItems);
@@ -1482,7 +1516,14 @@ const ReadingMode = () => {
         addToast("Failed to delete lookup record", "error");
       }
     },
-    [addToast, isContentReviewMode, lookupItems, rebuildContentReviewStudySets],
+    [
+      addToast,
+      findUniqueSentenceIndex,
+      isContentReviewMode,
+      lookupItems,
+      rebuildContentReviewStudySets,
+      selectedArticle,
+    ],
   );
 
   const clearContentReviewLookups = useCallback(() => {

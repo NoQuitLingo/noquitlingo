@@ -3395,8 +3395,8 @@ export interface paths {
         /**
          * Log Vocabulary Lookup
          * @description Log a vocabulary lookup event.
-         *     Prevents duplicate logs for the same word AND same sentence within a short window (1 minute).
-         *     Different sentences with the same word are always logged.
+         *     Prevents duplicate logs for the same word, sentence, and recorded source
+         *     within a short window (1 minute).
          */
         post: operations["log_vocabulary_lookup_api_vocabulary_log_post"];
         delete?: never;
@@ -15735,7 +15735,10 @@ export interface operations {
     };
     delete_lookup_log_api_vocabulary_logs__log_id__delete: {
         parameters: {
-            query?: never;
+            query?: {
+                current_source_id?: string | null;
+                current_sentence_index?: number | null;
+            };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
@@ -15770,6 +15773,7 @@ export interface operations {
         parameters: {
             query?: {
                 source_id?: string | null;
+                scope?: "unit" | "current_book";
                 limit?: number;
                 offset?: number;
             };

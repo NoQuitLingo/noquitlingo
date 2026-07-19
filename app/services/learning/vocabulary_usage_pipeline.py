@@ -16,6 +16,7 @@ from app.services.content.subscription import source_title_service
 from app.services.core.source_id import (
     derive_epub_artifact_key,
     get_source_type,
+    parse_strict_source_id,
     parse_podcast_episode_source_id,
 )
 
@@ -64,9 +65,33 @@ def source_id_matches_usage_scope(
     if source_type != "epub" or not source_id or not candidate_source_id:
         return False
 
-    target_artifact_key = derive_epub_artifact_key(source_id)
+    return source_ids_share_epub_artifact(candidate_source_id, source_id)
+
+
+def source_ids_share_epub_artifact(
+    candidate_source_id: Optional[str],
+    target_source_id: Optional[str],
+) -> bool:
+    if not candidate_source_id or not target_source_id:
+        return False
+    target_artifact_key = derive_epub_artifact_key(target_source_id)
     candidate_artifact_key = derive_epub_artifact_key(candidate_source_id)
     return bool(target_artifact_key and target_artifact_key == candidate_artifact_key)
+
+
+def source_ids_share_epub_artifact_across_unit_models(
+    candidate_source_id: Optional[str],
+    target_source_id: Optional[str],
+) -> bool:
+    if not source_ids_share_epub_artifact(candidate_source_id, target_source_id):
+        return False
+    candidate = parse_strict_source_id(candidate_source_id or "")
+    target = parse_strict_source_id(target_source_id or "")
+    return bool(
+        candidate
+        and target
+        and candidate.unit_model_version != target.unit_model_version
+    )
 
 
 def _escape_sql_like(value: str) -> str:
@@ -94,12 +119,19 @@ def _current_epub_artifact_source_patterns(
 def _apply_source_scope(stmt, column, *, source_type, source_id, scope):
     if scope != "current_book":
         return stmt
+    if source_type != "epub":
+        return stmt.where(column == "__no_current_book_scope_match__")
 
+    return apply_epub_artifact_source_filter(stmt, column, source_id)
+
+
+def apply_epub_artifact_source_filter(stmt, column, source_id):
     patterns = _current_epub_artifact_source_patterns(
-        source_type=source_type,
+        source_type="epub",
         source_id=source_id,
-        scope=scope,
+        scope="current_book",
     )
+
     if not patterns:
         return stmt.where(column == "__no_current_book_scope_match__")
 

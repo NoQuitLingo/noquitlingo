@@ -11,6 +11,7 @@ from app.models.learning.vocabulary_schemas import (
     UnfamiliarItemsResponse,
     VocabularyContext,
 )
+from app.models.orm import VocabLearningLog
 
 
 class _ExecResult:
@@ -302,7 +303,7 @@ async def test_delete_lookup_log_removes_scoped_review_highlight():
     db = _FakeDB(
         [
             _ExecResult(scalar_one_or_none=log),
-            _ExecResult(scalar_one_or_none=review),
+            _ExecResult(scalars_all=[review]),
         ]
     )
 
@@ -329,7 +330,7 @@ async def test_delete_lookup_log_deletes_review_item_when_empty():
     db = _FakeDB(
         [
             _ExecResult(scalar_one_or_none=log),
-            _ExecResult(scalar_one_or_none=review),
+            _ExecResult(scalars_all=[review]),
         ]
     )
 
@@ -340,6 +341,92 @@ async def test_delete_lookup_log_deletes_review_item_when_empty():
     assert review in db.deleted
     assert log in db.deleted
     assert db.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_delete_historical_lookup_updates_migrated_review_highlight():
+    artifact_id = "0123456789abcdef"
+    log = SimpleNamespace(
+        id=12,
+        source_id=f"epub:{artifact_id}@u3:2",
+        context_sentence="A retained sentence.",
+        word="retained",
+    )
+    review = SimpleNamespace(highlighted_items=["retained", "other"])
+    db = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none=log),
+            _ExecResult(scalars_all=[review]),
+        ]
+    )
+
+    out = await router.delete_lookup_log(
+        log_id=12,
+        current_source_id=f"epub:{artifact_id}@u4:7",
+        current_sentence_index=4,
+        db=db,
+        user_id="u1",
+    )
+
+    assert out.review_item_updated is True
+    assert out.review_item_deleted is False
+    assert review.highlighted_items == ["other"]
+    assert log in db.deleted
+    review_sql = str(db.statements[1].compile(dialect=postgresql.dialect()))
+    assert "review_items.sentence_index =" in review_sql
+
+
+@pytest.mark.asyncio
+async def test_delete_lookup_log_leaves_ambiguous_review_items_unchanged():
+    log = SimpleNamespace(
+        id=13,
+        source_id="epub:book:0",
+        context_sentence="Repeated sentence.",
+        word="repeated",
+    )
+    reviews = [
+        SimpleNamespace(highlighted_items=["repeated"]),
+        SimpleNamespace(highlighted_items=["repeated", "other"]),
+    ]
+    db = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none=log),
+            _ExecResult(scalars_all=reviews),
+        ]
+    )
+
+    out = await router.delete_lookup_log(log_id=13, db=db, user_id="u1")
+
+    assert out.review_item_updated is False
+    assert out.review_item_deleted is False
+    assert [review.highlighted_items for review in reviews] == [
+        ["repeated"],
+        ["repeated", "other"],
+    ]
+    assert db.deleted == [log]
+
+
+@pytest.mark.asyncio
+async def test_delete_lookup_log_skips_review_sync_for_unresolved_reading_item():
+    log = SimpleNamespace(
+        id=14,
+        source_id="epub:book:0",
+        context_sentence="Unresolved sentence.",
+        word="unresolved",
+    )
+    db = _FakeDB([_ExecResult(scalar_one_or_none=log)])
+
+    out = await router.delete_lookup_log(
+        log_id=14,
+        current_source_id="epub:book:0",
+        db=db,
+        user_id="u1",
+    )
+
+    assert out.review_item_updated is False
+    assert out.review_item_deleted is False
+    assert db.deleted == [log]
+    assert len(db.statements) == 1
 
 
 @pytest.mark.asyncio
@@ -384,6 +471,109 @@ async def test_get_lookup_logs_supports_offset_param():
     )
 
     assert out == []
+
+
+@pytest.mark.asyncio
+async def test_get_lookup_logs_current_book_includes_prior_epub_unit_models(
+    db_session,
+):
+    artifact_id = "0123456789abcdef"
+    db_session.add_all(
+        [
+            VocabLearningLog(
+                user_id="u-epub-history",
+                word="legacy",
+                source_type="epub",
+                source_id=f"epub:{artifact_id}@u3:2",
+                context_sentence="Legacy lookup remains in this chapter.",
+                created_at=datetime(2026, 7, 1, 10, 0),
+            ),
+            VocabLearningLog(
+                user_id="u-epub-history",
+                word="other",
+                source_type="epub",
+                source_id="epub:fedcba9876543210@u3:2",
+                context_sentence="Lookup from another book.",
+                created_at=datetime(2026, 7, 1, 9, 0),
+            ),
+            VocabLearningLog(
+                user_id="u-epub-history",
+                word="mismatch",
+                source_type="reading",
+                source_id=f"epub:{artifact_id}@u3:3",
+                context_sentence="Mismatched source type.",
+                created_at=datetime(2026, 7, 1, 11, 0),
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    exact_unit = await router.get_lookup_logs(
+        source_id=f"epub:{artifact_id}@u4:7",
+        scope="unit",
+        limit=100,
+        offset=0,
+        db=db_session,
+        user_id="u-epub-history",
+    )
+    out = await router.get_lookup_logs(
+        source_id=f"epub:{artifact_id}@u4:7",
+        scope="current_book",
+        limit=100,
+        offset=0,
+        db=db_session,
+        user_id="u-epub-history",
+    )
+
+    assert exact_unit == []
+    assert [item.word for item in out] == ["mismatch", "legacy"]
+    assert {item.source_id for item in out} == {
+        f"epub:{artifact_id}@u3:2",
+        f"epub:{artifact_id}@u3:3",
+    }
+
+
+@pytest.mark.asyncio
+async def test_get_lookup_logs_current_book_scans_past_invalid_candidate_batch():
+    artifact_id = "0123456789abcdef"
+    invalid_rows = [
+        SimpleNamespace(
+            id=index,
+            word="invalid",
+            source_type="epub",
+            source_id=f"epub:{artifact_id}@u3:{index}:extra",
+            context_sentence="Malformed candidate.",
+            created_at=datetime(2026, 7, 1, 12, 0),
+        )
+        for index in range(500)
+    ]
+    valid_row = SimpleNamespace(
+        id=501,
+        word="legacy",
+        source_type="epub",
+        source_id=f"epub:{artifact_id}@u3:2",
+        context_sentence="Valid historical lookup.",
+        created_at=datetime(2026, 7, 1, 10, 0),
+    )
+    db = _FakeDB(
+        [
+            _ExecResult(scalars_all=invalid_rows),
+            _ExecResult(scalars_all=[valid_row]),
+            _ExecResult(rows=[]),
+        ]
+    )
+
+    out = await router.get_lookup_logs(
+        source_id=f"epub:{artifact_id}@u4:7",
+        scope="current_book",
+        limit=1,
+        offset=0,
+        db=db,
+        user_id="u1",
+    )
+
+    assert [item.word for item in out] == ["legacy"]
+    assert len(db.statements) == 3
 
 
 @pytest.mark.asyncio
