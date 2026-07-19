@@ -44,7 +44,11 @@ async def get_podcast_artwork_asset(
 ) -> tuple[bytes, str] | None:
     if variant not in PODCAST_ARTWORK_VARIANT_SIZES:
         return None
-    source_url = await _resolve_artwork_url(db, scope=scope, scope_id=scope_id)
+    try:
+        source_url = await _resolve_artwork_url(db, scope=scope, scope_id=scope_id)
+    finally:
+        # Remote download and image generation must not occupy a pooled DB connection.
+        await db.rollback()
     if not source_url:
         return None
     return await get_or_create_podcast_artwork_variant(source_url, variant=variant)

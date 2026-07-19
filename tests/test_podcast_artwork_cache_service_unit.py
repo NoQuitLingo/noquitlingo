@@ -1,8 +1,11 @@
+import asyncio
 from io import BytesIO
 from types import SimpleNamespace
 
 import pytest
 from PIL import Image
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.services.content.podcast import podcast_artwork_cache_service as service
 
@@ -19,6 +22,60 @@ def _moderately_large_png_bytes() -> bytes:
     data = output.getvalue()
     assert len(data) > 5 * 1024 * 1024
     return data
+
+
+@pytest.mark.asyncio
+async def test_artwork_generation_does_not_hold_the_database_connection(
+    monkeypatch, tmp_path
+):
+    engine = create_async_engine(
+        f"sqlite+aiosqlite:///{tmp_path / 'artwork-pool.db'}",
+        pool_size=1,
+        max_overflow=0,
+    )
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    generation_started = asyncio.Event()
+    release_generation = asyncio.Event()
+
+    async def fake_resolve_artwork_url(db, *, scope, scope_id):
+        assert scope == "feed"
+        assert scope_id == 1
+        await db.execute(text("SELECT 1"))
+        return "https://8.8.8.8/art.jpg"
+
+    async def fake_generate(source_url: str, *, variant: str):
+        assert source_url == "https://8.8.8.8/art.jpg"
+        assert variant == "thumb"
+        generation_started.set()
+        await release_generation.wait()
+        return b"image", "image/webp"
+
+    monkeypatch.setattr(service, "_resolve_artwork_url", fake_resolve_artwork_url)
+    monkeypatch.setattr(
+        service,
+        "get_or_create_podcast_artwork_variant",
+        fake_generate,
+    )
+
+    async def generate_artwork():
+        async with session_factory() as db:
+            return await service.get_podcast_artwork_asset(
+                db,
+                scope="feed",
+                scope_id=1,
+            )
+
+    try:
+        artwork_task = asyncio.create_task(generate_artwork())
+        await asyncio.wait_for(generation_started.wait(), timeout=1)
+        checked_out_during_generation = engine.pool.checkedout()
+        release_generation.set()
+        await asyncio.wait_for(artwork_task, timeout=1)
+    finally:
+        release_generation.set()
+        await engine.dispose()
+
+    assert checked_out_during_generation == 0
 
 
 @pytest.mark.asyncio

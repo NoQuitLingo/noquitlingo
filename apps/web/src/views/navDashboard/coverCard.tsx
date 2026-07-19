@@ -1,3 +1,5 @@
+import PodcastArtworkImage from "../../components/podcast/PodcastArtworkImage";
+
 interface CoverCardItem {
   id?: string;
   itemId?: string;
@@ -73,24 +75,28 @@ export const CoverArtwork = ({
   className,
   loading = "lazy",
   fetchPriority,
+  queued = false,
 }: {
   src: string;
   alt?: string;
   className: string;
   loading?: "eager" | "lazy";
   fetchPriority?: "auto" | "high" | "low";
-}) => (
-  <img
-    src={sanitizeCoverUrl(src)}
-    alt={alt}
-    loading={loading}
-    fetchPriority={fetchPriority}
-    decoding="async"
-    referrerPolicy="no-referrer"
-    draggable={false}
-    className={className}
-  />
-);
+  queued?: boolean;
+}) => {
+  const imageProps = {
+    src: sanitizeCoverUrl(src),
+    alt,
+    loading,
+    fetchPriority,
+    decoding: "async" as const,
+    referrerPolicy: "no-referrer" as const,
+    draggable: false,
+    className,
+  };
+
+  return queued ? <PodcastArtworkImage {...imageProps} /> : <img {...imageProps} />;
+};
 
 export const CoverCard = ({
   item,
@@ -128,6 +134,7 @@ export const CoverCard = ({
           className="absolute inset-0 h-full w-full object-cover"
           loading={imagePriority === "high" ? "eager" : "lazy"}
           fetchPriority={imagePriority}
+          queued={isPodcast}
         />
       ) : useAudiobookMockCover ? (
         <>

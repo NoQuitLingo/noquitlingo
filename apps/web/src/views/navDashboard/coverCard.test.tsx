@@ -1,5 +1,12 @@
-import { describe, expect, it } from "vitest";
+import type { ImgHTMLAttributes } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
+
+vi.mock("../../components/podcast/PodcastArtworkImage", () => ({
+  default: (props: ImgHTMLAttributes<HTMLImageElement>) => (
+    <img {...props} data-podcast-artwork-queue="true" />
+  ),
+}));
 
 import { CoverCard } from "./coverCard";
 
@@ -51,6 +58,24 @@ describe("CoverCard", () => {
     expect(html).toContain('loading="eager"');
     expect(html).toContain('fetchPriority="high"');
     expect(html).not.toContain(">AH<");
+  });
+
+  it("queues podcast cover art through the shared artwork loader", () => {
+    const html = renderToString(
+      <CoverCard
+        item={{
+          title: "Learning English",
+          subtitle: "Podcast channel",
+          coverGlyph: "LE",
+          coverTone:
+            "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
+          coverImage: "/api/podcast/feed/1/artwork?variant=thumb",
+          sourceType: "podcast",
+        }}
+      />,
+    );
+
+    expect(html).toContain('data-podcast-artwork-queue="true"');
   });
 
   it("renders a top-right failed badge for problem covers", () => {
