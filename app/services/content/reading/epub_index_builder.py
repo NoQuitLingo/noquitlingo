@@ -1,6 +1,7 @@
 from typing import Any
 
 from app.services.content.core.content_catalog_service import (
+    EPUB_UNIT_INDEX_METADATA_FIELDS,
     EPUB_UNIT_METADATA_FIELDS,
     _build_valid_epub_articles,
     count_article_words,
@@ -14,7 +15,11 @@ def build_epub_unit_index_entries(provider: Any, filename: str) -> list[dict[str
         if hasattr(provider, "get_parse_report")
         else {}
     )
-    for article in _build_valid_epub_articles(provider, filename):
+    for article in _build_valid_epub_articles(
+        provider,
+        filename,
+        include_index_metadata=True,
+    ):
         word_count = int(article.get("word_count") or count_article_words(article))
         article_parse_report = article.get("parse_report") or provider_parse_report
         parse_quality_status = article.get("parse_quality_status") or (
@@ -32,7 +37,7 @@ def build_epub_unit_index_entries(provider: Any, filename: str) -> list[dict[str
             detail_json["epub_parse_quality_status"] = parse_quality_status
         if isinstance(article_parse_report, dict) and article_parse_report:
             detail_json["epub_parse_report"] = article_parse_report
-        for field in EPUB_UNIT_METADATA_FIELDS:
+        for field in (*EPUB_UNIT_METADATA_FIELDS, *EPUB_UNIT_INDEX_METADATA_FIELDS):
             if field in article:
                 detail_json[field] = article.get(field)
         entries.append(

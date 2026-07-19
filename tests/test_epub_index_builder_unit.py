@@ -1,4 +1,7 @@
-from app.services.content.core.content_catalog_service import build_article_capabilities
+from app.services.content.core.content_catalog_service import (
+    _build_valid_epub_articles,
+    build_article_capabilities,
+)
 from app.services.content.reading.epub_index_builder import (
     build_epub_unit_index_entries,
 )
@@ -18,6 +21,21 @@ class FakeEpubProvider:
                 "full_text": "One. Two. Three.",
                 "blocks": [
                     {"type": "paragraph", "sentences": ["One.", "Two.", "Three."]}
+                ],
+                "sentence_anchor_digest": "digest",
+                "previous_unit_model_version": 4,
+                "previous_sentence_anchor_map": [0, 1, 2],
+                "document_spans": [
+                    {
+                        "document_path": "Text/chapter.xhtml",
+                        "physical_start": 0,
+                        "physical_end": 3,
+                        "logical_start": 0,
+                        "logical_end": 3,
+                        "sentence_anchor_digest": "digest",
+                        "previous_unit_model_version": 4,
+                        "previous_sentence_anchor_map": [0, 1, 2],
+                    }
                 ],
             },
             {
@@ -56,9 +74,9 @@ def test_build_epub_unit_index_entries_skips_toc_and_preserves_source_ids():
         "Fixed Layout",
     ]
     assert [entry["source_id"] for entry in entries] == [
-        "epub:stable-book@u4:1",
-        "epub:stable-book@u4:2",
-        "epub:stable-book@u4:3",
+        "epub:stable-book@u5:1",
+        "epub:stable-book@u5:2",
+        "epub:stable-book@u5:3",
     ]
 
 
@@ -93,6 +111,23 @@ def test_build_epub_unit_index_entries_precomputes_word_count():
     assert by_title["Prose Chapter"]["detail_json"]["word_count"] == 3
     assert by_title["Image Chapter"]["word_count"] == 2
     assert by_title["Fixed Layout"]["word_count"] == 0
+
+
+def test_index_entries_persist_anchor_metadata_without_exposing_it_in_catalog():
+    provider = FakeEpubProvider()
+
+    entries = build_epub_unit_index_entries(provider, "book.epub")
+    catalog_articles = _build_valid_epub_articles(provider, "book.epub")
+
+    detail = entries[0]["detail_json"]
+    assert detail["sentence_anchor_digest"] == "digest"
+    assert detail["previous_sentence_anchor_map"] == [0, 1, 2]
+    assert detail["document_spans"][0]["sentence_anchor_digest"] == "digest"
+    catalog = catalog_articles[0]
+    assert "sentence_anchor_digest" not in catalog
+    assert "previous_sentence_anchor_map" not in catalog
+    assert "sentence_anchor_digest" not in catalog["document_spans"][0]
+    assert "previous_sentence_anchor_map" not in catalog["document_spans"][0]
 
 
 class FakeV2EpubProvider:

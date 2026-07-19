@@ -15,7 +15,7 @@ from app.models.orm import (
     ContentReviewItem,
     ReviewItem,
 )
-from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
+from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION, parse_source_id
 from app.services.learning.progress_cursor_service import (
     build_sentence_progress_locator,
 )
@@ -187,6 +187,9 @@ def _document_spans(unit: Mapping[str, Any]) -> list[dict[str, Any]]:
             physical_end = int(span["physical_end"])
             logical_start = int(span.get("logical_start", 0))
             logical_end = int(span["logical_end"])
+            previous_unit_model_version = int(
+                span.get("previous_unit_model_version") or 0
+            )
         except (KeyError, TypeError, ValueError):
             continue
         if physical_end <= physical_start or logical_end <= logical_start:
@@ -199,9 +202,202 @@ def _document_spans(unit: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "physical_end": physical_end,
                 "logical_start": logical_start,
                 "logical_end": logical_end,
+                "sentence_anchor_digest": str(
+                    span.get("sentence_anchor_digest") or ""
+                ),
+                "previous_unit_model_version": previous_unit_model_version,
+                "previous_sentence_anchor_map": list(
+                    span.get("previous_sentence_anchor_map")
+                    if isinstance(span.get("previous_sentence_anchor_map"), list)
+                    else []
+                ),
             }
         )
     return result
+
+
+def _unit_sentence_spans(unit: Mapping[str, Any]) -> list[dict[str, Any]]:
+    spans = _document_spans(unit)
+    if spans:
+        return spans
+
+    path = _document_path(unit)
+    bounds = _sentence_bounds(unit)
+    if not path or bounds is None:
+        return []
+    physical_start, physical_end = bounds
+    logical_end = min(
+        max(int(unit.get("progress_total") or 0), 0),
+        physical_end - physical_start,
+    )
+    if logical_end <= 0:
+        return []
+    detail = _detail(unit)
+    try:
+        previous_unit_model_version = int(
+            detail.get("previous_unit_model_version") or 0
+        )
+    except (TypeError, ValueError):
+        previous_unit_model_version = 0
+    return [
+        {
+            "document_path": path,
+            "raw_document_path": str(
+                detail.get("document_path")
+                or detail.get("href")
+                or detail.get("toc_href")
+                or ""
+            ).split("#", 1)[0],
+            "physical_start": physical_start,
+            "physical_end": physical_start + logical_end,
+            "logical_start": 0,
+            "logical_end": logical_end,
+            "sentence_anchor_digest": str(
+                detail.get("sentence_anchor_digest") or ""
+            ),
+            "previous_unit_model_version": previous_unit_model_version,
+            "previous_sentence_anchor_map": list(
+                detail.get("previous_sentence_anchor_map")
+                if isinstance(detail.get("previous_sentence_anchor_map"), list)
+                else []
+            ),
+        }
+    ]
+
+
+def _merged_intervals(
+    intervals: Iterable[tuple[int, int]],
+) -> tuple[tuple[int, int], ...]:
+    normalized = sorted((start, end) for start, end in intervals if end > start)
+    if not normalized:
+        return ()
+    merged: list[tuple[int, int]] = []
+    current_start, current_end = normalized[0]
+    for start, end in normalized[1:]:
+        if start <= current_end:
+            current_end = max(current_end, end)
+            continue
+        merged.append((current_start, current_end))
+        current_start, current_end = start, end
+    merged.append((current_start, current_end))
+    return tuple(merged)
+
+
+def _document_anchor_layout_is_stable(
+    old_spans: Sequence[Mapping[str, Any]],
+    new_spans: Sequence[Mapping[str, Any]],
+) -> bool:
+    old_coverage = _merged_intervals(
+        (int(span["physical_start"]), int(span["physical_end"]))
+        for span in old_spans
+    )
+    new_coverage = _merged_intervals(
+        (int(span["physical_start"]), int(span["physical_end"]))
+        for span in new_spans
+    )
+    if not old_coverage or old_coverage != new_coverage:
+        return False
+
+    old_has_digests = any(span.get("sentence_anchor_digest") for span in old_spans)
+    new_has_digests = any(span.get("sentence_anchor_digest") for span in new_spans)
+    if not old_has_digests or not new_has_digests:
+        # Legacy unit models did not persist sentence digests. Equal physical
+        # coverage is the strongest identity evidence available for them.
+        return True
+    if not all(span.get("sentence_anchor_digest") for span in old_spans) or not all(
+        span.get("sentence_anchor_digest") for span in new_spans
+    ):
+        return False
+
+    def digest_signature(
+        spans: Sequence[Mapping[str, Any]],
+    ) -> tuple[tuple[int, int, str], ...]:
+        return tuple(
+            sorted(
+                (
+                    int(span["physical_start"]),
+                    int(span["physical_end"]),
+                    str(span["sentence_anchor_digest"]),
+                )
+                for span in spans
+            )
+        )
+
+    return digest_signature(old_spans) == digest_signature(new_spans)
+
+
+def _previous_model_segments(
+    *,
+    old_span: Mapping[str, Any],
+    target: Mapping[str, Any],
+    target_span: Mapping[str, Any],
+    old_model_version: int,
+) -> list[dict[str, Any]]:
+    if int(target_span.get("previous_unit_model_version") or 0) != old_model_version:
+        return []
+    raw_anchor_map = target_span.get("previous_sentence_anchor_map")
+    if not isinstance(raw_anchor_map, list):
+        return []
+    try:
+        anchor_map = [int(value) for value in raw_anchor_map]
+    except (TypeError, ValueError):
+        return []
+    if any(value < 0 for value in anchor_map) or any(
+        current >= following for current, following in zip(anchor_map, anchor_map[1:])
+    ):
+        return []
+
+    old_physical_start = int(old_span["physical_start"])
+    old_physical_end = int(old_span["physical_end"])
+    target_physical_start = int(target_span["physical_start"])
+    target_physical_end = int(target_span["physical_end"])
+    old_physical_count = old_physical_end - old_physical_start
+    if old_physical_start < 0 or old_physical_count != len(anchor_map):
+        return []
+
+    pairs: list[tuple[int, int]] = []
+    for old_offset, target_physical_index in enumerate(anchor_map):
+        if not target_physical_start <= target_physical_index < target_physical_end:
+            continue
+        pairs.append(
+            (
+                int(old_span["logical_start"]) + old_offset,
+                int(target_span["logical_start"])
+                + target_physical_index
+                - target_physical_start,
+            )
+        )
+    if not pairs:
+        return []
+
+    runs: list[tuple[int, int, int]] = []
+    run_old_start, run_new_start = pairs[0]
+    previous_old, previous_new = pairs[0]
+    for old_anchor, new_anchor in pairs[1:]:
+        if old_anchor == previous_old + 1 and new_anchor == previous_new + 1:
+            previous_old, previous_new = old_anchor, new_anchor
+            continue
+        runs.append((run_old_start, previous_old + 1, run_new_start))
+        run_old_start, run_new_start = old_anchor, new_anchor
+        previous_old, previous_new = old_anchor, new_anchor
+    runs.append((run_old_start, previous_old + 1, run_new_start))
+
+    segments: list[dict[str, Any]] = []
+    for old_start, old_end, new_start in runs:
+        segment = _segment(
+            old_start=old_start,
+            old_end=old_end,
+            target=target,
+            new_start=new_start,
+            reason="previous_sentence_anchor_map",
+        )
+        segment["document_path"] = target_span["raw_document_path"]
+        segment["href"] = target_span["raw_document_path"]
+        segment["physical_sentence_start"] = (
+            target_physical_start - int(target_span["logical_start"])
+        )
+        segments.append(segment)
+    return segments
 
 
 def build_epub_unit_identity_signatures(
@@ -223,6 +419,7 @@ def build_epub_unit_identity_signatures(
                 span["physical_end"],
                 span["logical_start"],
                 span["logical_end"],
+                span["sentence_anchor_digest"],
             )
             for span in _document_spans(unit)
         )
@@ -239,6 +436,7 @@ def build_epub_unit_identity_signatures(
                 str(detail.get("end_fragment") or ""),
                 normalized_int(detail.get("physical_sentence_start")),
                 normalized_int(detail.get("physical_sentence_end")),
+                str(detail.get("sentence_anchor_digest") or ""),
                 document_spans,
             )
         )
@@ -354,16 +552,25 @@ def build_epub_unit_alias_payload(
     mapped_sentence_anchors = 0
     total_sentence_anchors = 0
 
-    new_by_document: dict[str, list[tuple[dict[str, Any], dict[str, Any] | None]]] = {}
+    new_by_document: dict[str, list[tuple[dict[str, Any], dict[str, Any]]]] = {}
     for unit in new_snapshots:
-        spans = _document_spans(unit)
-        if spans:
-            for span in spans:
-                new_by_document.setdefault(span["document_path"], []).append(
-                    (unit, span)
-                )
-        else:
-            new_by_document.setdefault(_document_path(unit), []).append((unit, None))
+        for span in _unit_sentence_spans(unit):
+            new_by_document.setdefault(span["document_path"], []).append((unit, span))
+
+    old_by_document: dict[str, list[dict[str, Any]]] = {}
+    for unit in old_snapshots:
+        for span in _unit_sentence_spans(unit):
+            old_by_document.setdefault(span["document_path"], []).append(span)
+
+    stable_documents = {
+        document_path
+        for document_path, old_spans in old_by_document.items()
+        if document_path in new_by_document
+        and _document_anchor_layout_is_stable(
+            old_spans,
+            [span for _, span in new_by_document[document_path]],
+        )
+    }
 
     for old in old_snapshots:
         old_source_id = str(old.get("source_id") or "")
@@ -371,48 +578,65 @@ def build_epub_unit_alias_payload(
             continue
         old_total = max(int(old.get("progress_total") or 0), 0)
         is_sentence = str(old.get("progress_unit") or "") == "sentence"
+        parsed_old_source_id = parse_source_id(old_source_id)
+        old_model_version = int(
+            parsed_old_source_id.unit_model_version or 1
+            if parsed_old_source_id is not None
+            else 1
+        )
         if is_sentence:
             total_sentence_anchors += old_total
         segments: list[dict[str, Any]] = []
-        old_bounds = _sentence_bounds(old) if is_sentence else None
-        old_path = _document_path(old)
-        if old_bounds and old_path:
-            old_physical_start, old_physical_end = old_bounds
-            targets = new_by_document.get(old_path, [])
-            for target, span in targets:
+        old_spans = _unit_sentence_spans(old) if is_sentence else []
+        for old_span in old_spans:
+            old_path = str(old_span["document_path"])
+            old_physical_start = int(old_span["physical_start"])
+            old_physical_end = int(old_span["physical_end"])
+            for target, target_span in new_by_document.get(old_path, []):
                 if str(target.get("progress_unit") or "") != "sentence":
                     continue
-                target_bounds = _sentence_bounds(target)
-                if target_bounds is None:
+                if old_path not in stable_documents:
+                    segments.extend(
+                        _previous_model_segments(
+                            old_span=old_span,
+                            target=target,
+                            target_span=target_span,
+                            old_model_version=old_model_version,
+                        )
+                    )
                     continue
-                if span is not None:
-                    target_bounds = (span["physical_start"], span["physical_end"])
+                target_bounds = (
+                    int(target_span["physical_start"]),
+                    int(target_span["physical_end"]),
+                )
                 overlap_start = max(old_physical_start, target_bounds[0])
                 overlap_end = min(old_physical_end, target_bounds[1])
-                old_local_start = max(0, overlap_start - old_physical_start)
-                old_local_end = min(old_total, overlap_end - old_physical_start)
+                old_local_start = int(old_span["logical_start"]) + (
+                    overlap_start - old_physical_start
+                )
+                old_local_end = min(
+                    old_total,
+                    int(old_span["logical_start"]) + overlap_end - old_physical_start,
+                )
                 if old_local_end <= old_local_start:
                     continue
                 segment = _segment(
                     old_start=old_local_start,
                     old_end=old_local_end,
                     target=target,
-                    new_start=(
-                        span["logical_start"] + overlap_start - target_bounds[0]
-                        if span is not None
-                        else overlap_start - target_bounds[0]
-                    ),
+                    new_start=int(target_span["logical_start"])
+                    + overlap_start
+                    - target_bounds[0],
                     reason="physical_sentence_range",
                 )
-                if span is not None:
-                    segment["document_path"] = span["raw_document_path"]
-                    segment["href"] = span["raw_document_path"]
-                    segment["physical_sentence_start"] = (
-                        span["physical_start"] - span["logical_start"]
-                    )
+                segment["document_path"] = target_span["raw_document_path"]
+                segment["href"] = target_span["raw_document_path"]
+                segment["physical_sentence_start"] = int(
+                    target_span["physical_start"]
+                ) - int(target_span["logical_start"])
                 segments.append(segment)
 
-        if not segments:
+        if not segments and (not is_sentence or not old_spans):
             target = _direct_match(old, new_snapshots)
             if target is not None:
                 segments.append(
@@ -821,6 +1045,7 @@ async def _migrate_epub_progress_records(
             alias_payload,
             row.source_id,
             int(row.anchor_index or 0),
+            strict_anchor=True,
         )
         if resolved is None:
             unmapped_progress += 1
@@ -840,6 +1065,7 @@ async def _migrate_epub_progress_records(
                 alias_payload,
                 row.source_id,
                 int(row.word_counted_anchor_index),
+                strict_anchor=True,
             )
             if counted is not None and counted.source_id == resolved.source_id:
                 counted_anchor = counted.anchor_index
@@ -910,7 +1136,12 @@ async def _migrate_epub_progress_records(
             old_anchor = int(raw_anchor)
         except (TypeError, ValueError):
             old_anchor = max(int(round(float(row.position_seconds or 0))) - 1, 0)
-        resolved = resolve_epub_unit_alias(alias_payload, row.content_id, old_anchor)
+        resolved = resolve_epub_unit_alias(
+            alias_payload,
+            row.content_id,
+            old_anchor,
+            strict_anchor=True,
+        )
         if resolved is None:
             unmapped_cursors += 1
             continue

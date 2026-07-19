@@ -46,7 +46,10 @@ from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content.subscription import source_subscription_downloads as download_ops
 from app.services.content import source_item_refresh as refresh_ops
 from app.services.core.cache_service import cache_service
-from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION
+from app.services.core.source_id import (
+    EPUB_INDEX_SCHEMA_VERSION,
+    EPUB_UNIT_MODEL_VERSION,
+)
 
 
 PODCAST_SOURCE_PREFIX = "podcast:rss:"
@@ -825,6 +828,7 @@ def _local_materialization_fingerprint(item: SourceItem, detail: dict[str, Any])
         "size_bytes": item.size_bytes,
         "source_format": detail.get("source_format"),
         "unit_model_version": EPUB_UNIT_MODEL_VERSION,
+        "index_schema_version": EPUB_INDEX_SCHEMA_VERSION,
     }
     encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()

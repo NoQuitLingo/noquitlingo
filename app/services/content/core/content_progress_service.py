@@ -251,7 +251,10 @@ async def _trigger_content_index_refresh(scope: str) -> None:
     await refresh_content_index(scope=scope, wait=False, reason="progress-metadata-miss")
 
 
-def _unit_locator_context(unit: SourceItemUnit) -> dict[str, object] | None:
+def _unit_locator_context(
+    unit: SourceItemUnit,
+    anchor_index: int | None = None,
+) -> dict[str, object] | None:
     detail = _detail_dict(unit)
     context = {
         field: detail[field]
@@ -270,6 +273,26 @@ def _unit_locator_context(unit: SourceItemUnit) -> dict[str, object] | None:
         )
     except (TypeError, ValueError):
         pass
+
+    spans = detail.get("document_spans")
+    if anchor_index is not None and isinstance(spans, list):
+        for span in spans:
+            if not isinstance(span, dict):
+                continue
+            try:
+                logical_start = int(span["logical_start"])
+                logical_end = int(span["logical_end"])
+                physical_start = int(span.get("physical_start") or 0)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not logical_start <= anchor_index < logical_end:
+                continue
+            document_path = span.get("document_path")
+            if document_path not in (None, ""):
+                context["document_path"] = document_path
+                context["href"] = document_path
+            context["physical_sentence_start"] = physical_start - logical_start
+            break
     return context or None
 
 
@@ -284,7 +307,7 @@ def _metadata_from_unit(
         total=int(unit.progress_total or 0),
         title=unit.title,
         canonical_anchor_index=canonical_anchor_index,
-        locator_context=_unit_locator_context(unit),
+        locator_context=_unit_locator_context(unit, canonical_anchor_index),
     )
 
 
@@ -350,6 +373,7 @@ async def _resolve_indexed_epub_unit(
             _detail_dict(item).get(EPUB_UNIT_ALIAS_DETAIL_KEY),
             requested_source_id,
             anchor_index,
+            strict_anchor=anchor_index is not None,
         )
         if resolved_alias is not None:
             unit = await db.scalar(

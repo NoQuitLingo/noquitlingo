@@ -50,14 +50,17 @@ Callers should not access private EPUB internals outside the provider:
 
 ### EPUB Unit Identity And Migration
 
-- The current logical-unit identity is v4 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u4:{unit_index}`. Unversioned ids are v1; explicit `@u2` and `@u3` ids are legacy.
+- The current logical-unit identity is v5 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u5:{unit_index}`. Unversioned ids and explicit lower-version ids are legacy.
 - When Calibre or another converter splits one official TOC chapter across consecutive spine documents, expose one logical unit for the full TOC range. Preserve each source document's physical and merged logical sentence span in `document_spans` so legacy progress can migrate into the merged unit.
 - Changing persisted unit ids, boundaries, order, or sentence-anchor semantics is a data migration, not merely a parser refactor. Increment `EPUB_UNIT_MODEL_VERSION` before a parser-driven identity change.
+- Bump `EPUB_INDEX_SCHEMA_VERSION` for any parser or index projection change that requires persisted units to rebuild. If sentence-anchor semantics also change, bump both the index schema and `EPUB_UNIT_MODEL_VERSION`.
 - Never resolve a legacy id to a current unit by ordinal alone. Snapshot old physical ranges and stable locators, persist `epub_unit_aliases`, and perform reindex mutation only through `migrate_epub_unit_references_or_raise` in the same transaction as unit replacement.
 - Review migration is strict. A removed Sentence Review anchor is never clamped, and any unmapped or conflicting Review reference aborts the transaction without guessing, merging learned state, or silently deleting rows.
 - Unmapped progress and cursor references remain unchanged and are reported. This is intentionally different from the fail-closed Review policy.
 - A same-version rebuild compares persisted identity fields before any unit upsert or stale-unit cleanup. Identity drift without a model-version bump aborts; presentation, parse-report, capability, artwork, word-count, and timestamp changes do not require a bump.
 - Sentence cursor locators should carry the canonical source id plus available `document_path`, fragment fields, and `physical_sentence_index`, so later unit-model migrations can recover the same reading position.
+- Persist sentence-anchor digests on units and merged `document_spans`. Same-version rebuilds use them to reject semantic drift even when sentence counts stay unchanged; migrations leave changed physical documents unmapped instead of shifting anchors by ordinal.
+- V5 entries also persist an explicit v4-to-v5 `previous_sentence_anchor_map` for the list-item subtitle correction. Use that map only when its declared previous model and physical counts match; otherwise changed documents remain unmapped.
 - Runtime old-id resolution continues to use persisted aliases. A normal same-model reindex must not discard them.
 
 ### EPUB OCR Reservation

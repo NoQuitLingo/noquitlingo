@@ -1156,6 +1156,8 @@ class EpubProvider(BaseContentProvider):
                     for block in blocks
                     if block.type.value == "paragraph" and block.sentences
                 )
+                sentence_anchor_digest = self._sentence_anchor_digest(blocks)
+                previous_sentence_anchor_map = self._v4_sentence_anchor_map(blocks)
                 content_profile = self._classify_content_profile(
                     sentence_count=block_sentence_count,
                     image_count=image_count,
@@ -1178,6 +1180,9 @@ class EpubProvider(BaseContentProvider):
                         "raw_html": str(soup),  # Store for structured parsing
                         "is_toc": is_toc,
                         "block_sentence_count": block_sentence_count,  # Cached for performance
+                        "sentence_anchor_digest": sentence_anchor_digest,
+                        "previous_unit_model_version": 4,
+                        "previous_sentence_anchor_map": previous_sentence_anchor_map,
                         "preview_sentence": preview_sentence,
                         "document_path": document_path,
                         "document_base_path": posixpath.dirname(document_path),
@@ -1305,6 +1310,45 @@ class EpubProvider(BaseContentProvider):
             document_base_path=str(article.get("document_base_path") or ""),
         )
 
+    def _sentence_anchor_digest(self, blocks: List[ContentBlock]) -> str:
+        digest = hashlib.sha256()
+        for block in blocks:
+            if block.type != BlockType.PARAGRAPH:
+                continue
+            for sentence in block.sentences or []:
+                encoded = str(sentence).strip().encode("utf-8")
+                digest.update(len(encoded).to_bytes(8, "big"))
+                digest.update(encoded)
+        return digest.hexdigest()
+
+    def _v4_sentence_anchor_map(self, blocks: List[ContentBlock]) -> list[int]:
+        """Map stale v4 sentence ordinals to v5 after list-item recovery."""
+
+        anchor_map: list[int] = []
+        current_sentence_index = 0
+        for block_index, block in enumerate(blocks):
+            sentence_count = (
+                len(block.sentences or [])
+                if block.type == BlockType.PARAGRAPH
+                else 0
+            )
+            was_v4_subtitle = (
+                sentence_count > 0
+                and block.list_kind is not None
+                and block_index < 3
+                and len(str(block.text or "")) < 100
+                and not str(block.text or "").endswith(".")
+            )
+            if not was_v4_subtitle:
+                anchor_map.extend(
+                    range(
+                        current_sentence_index,
+                        current_sentence_index + sentence_count,
+                    )
+                )
+            current_sentence_index += sentence_count
+        return anchor_map
+
     def _merge_article_units(
         self,
         source_articles: List[Dict[str, Any]],
@@ -1331,6 +1375,17 @@ class EpubProvider(BaseContentProvider):
                     ),
                     "logical_start": sentence_offset,
                     "logical_end": sentence_offset + sentence_count,
+                    "sentence_anchor_digest": article.get(
+                        "sentence_anchor_digest"
+                    )
+                    or self._sentence_anchor_digest(article_blocks),
+                    "previous_unit_model_version": int(
+                        article.get("previous_unit_model_version") or 4
+                    ),
+                    "previous_sentence_anchor_map": list(
+                        article.get("previous_sentence_anchor_map")
+                        or self._v4_sentence_anchor_map(article_blocks)
+                    ),
                 }
             )
             sentence_offset += sentence_count
@@ -1363,6 +1418,9 @@ class EpubProvider(BaseContentProvider):
             "raw_images": raw_images,
             "is_toc": False,
             "block_sentence_count": sentence_offset,
+            "sentence_anchor_digest": self._sentence_anchor_digest(blocks),
+            "previous_unit_model_version": 4,
+            "previous_sentence_anchor_map": [],
             "preview_sentence": next(
                 (
                     block.sentences[0]
@@ -1909,6 +1967,14 @@ class EpubProvider(BaseContentProvider):
                     ],
                     "is_toc": False,
                     "block_sentence_count": sentence_count,
+                    "sentence_anchor_digest": self._sentence_anchor_digest(
+                        segment_blocks
+                    ),
+                    "previous_unit_model_version": 4,
+                    "previous_sentence_anchor_map": [
+                        sentence_start + anchor
+                        for anchor in self._v4_sentence_anchor_map(segment_blocks)
+                    ],
                     "preview_sentence": preview_sentence,
                     "content_profile": content_profile,
                     "progress_unit": get_article_progress_unit(content_profile),
@@ -2064,6 +2130,14 @@ class EpubProvider(BaseContentProvider):
                     ],
                     "is_toc": False,
                     "block_sentence_count": sentence_count,
+                    "sentence_anchor_digest": self._sentence_anchor_digest(
+                        segment_blocks
+                    ),
+                    "previous_unit_model_version": 4,
+                    "previous_sentence_anchor_map": [
+                        sentence_start + anchor
+                        for anchor in self._v4_sentence_anchor_map(segment_blocks)
+                    ],
                     "preview_sentence": preview_sentence,
                     "content_profile": content_profile,
                     "progress_unit": get_article_progress_unit(content_profile),

@@ -40,6 +40,18 @@ EPUB_UNIT_METADATA_FIELDS = (
     "document_spans",
 )
 
+EPUB_UNIT_INDEX_METADATA_FIELDS = (
+    "sentence_anchor_digest",
+    "previous_unit_model_version",
+    "previous_sentence_anchor_map",
+)
+
+_EPUB_INTERNAL_SPAN_FIELDS = {
+    "sentence_anchor_digest",
+    "previous_unit_model_version",
+    "previous_sentence_anchor_map",
+}
+
 _WORD_RE = re.compile(r"[A-Za-z]+(?:['-][A-Za-z]+)?")
 
 
@@ -166,7 +178,12 @@ def build_epub_source_id(source_item_id: str, article_index: int, article: dict)
     )
 
 
-def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
+def _build_valid_epub_articles(
+    provider,
+    filename: str,
+    *,
+    include_index_metadata: bool = False,
+) -> list[dict]:
     articles_payload = provider.get_articles(filename)
     source_item_id = provider.get_book_id(filename) or filename
     if not articles_payload:
@@ -209,7 +226,26 @@ def _build_valid_epub_articles(provider, filename: str) -> list[dict]:
             payload["epub_parse_report"] = parse_report
         for field in EPUB_UNIT_METADATA_FIELDS:
             if field in article:
-                payload[field] = article.get(field)
+                value = article.get(field)
+                if (
+                    field == "document_spans"
+                    and not include_index_metadata
+                    and isinstance(value, list)
+                ):
+                    value = [
+                        {
+                            key: item
+                            for key, item in span.items()
+                            if key not in _EPUB_INTERNAL_SPAN_FIELDS
+                        }
+                        for span in value
+                        if isinstance(span, dict)
+                    ]
+                payload[field] = value
+        if include_index_metadata:
+            for field in EPUB_UNIT_INDEX_METADATA_FIELDS:
+                if field in article:
+                    payload[field] = article.get(field)
         valid_articles.append(payload)
     return valid_articles
 

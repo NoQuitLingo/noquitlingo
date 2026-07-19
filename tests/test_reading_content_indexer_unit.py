@@ -137,7 +137,8 @@ async def test_index_reading_content_creates_units_for_completed_remote_download
     assert unit.source_id == "epub:stable-book:0"
     assert item.detail_json["index_status"] == "indexed"
     assert item.detail_json["indexed_epub_book_id"] == "stable-remote-book.epub"
-    assert item.detail_json["epub_unit_model_version"] == 4
+    assert item.detail_json["epub_unit_model_version"] == 5
+    assert item.detail_json["epub_index_schema_version"] == 2
 
 
 @pytest.mark.asyncio
@@ -229,7 +230,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
         {
             "remote-book.epub": [
                 {
-                    "source_id": "epub:stable-remote-book.epub@u4:8",
+                    "source_id": "epub:stable-remote-book.epub@u5:8",
                     "source_type": "epub",
                     "unit_index": 8,
                     "title": "First Half",
@@ -243,7 +244,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
                     },
                 },
                 {
-                    "source_id": "epub:stable-remote-book.epub@u4:9",
+                    "source_id": "epub:stable-remote-book.epub@u5:9",
                     "source_type": "epub",
                     "unit_index": 9,
                     "title": "Second Half",
@@ -271,22 +272,22 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
     )
     aliases = item.detail_json["epub_unit_aliases"]
     assert progress is not None
-    assert progress.source_id == "epub:stable-remote-book.epub@u4:9"
+    assert progress.source_id == "epub:stable-remote-book.epub@u5:9"
     assert progress.anchor_index == 30
     assert cursor is not None
-    assert cursor.content_id == "epub:stable-remote-book.epub@u4:9"
+    assert cursor.content_id == "epub:stable-remote-book.epub@u5:9"
     assert cursor.locator["physical_sentence_index"] == 70
     assert review_item is not None
-    assert review_item.source_id == "epub:stable-remote-book.epub@u4:9"
+    assert review_item.source_id == "epub:stable-remote-book.epub@u5:9"
     assert review_item.sentence_index == 30
     assert content_review_item is not None
-    assert content_review_item.content_scope_id == "epub:stable-remote-book.epub@u4:9"
+    assert content_review_item.content_scope_id == "epub:stable-remote-book.epub@u5:9"
     assert legacy_unit is not None
     assert legacy_unit.status == "inactive"
-    assert aliases["target_unit_model_version"] == 4
+    assert aliases["target_unit_model_version"] == 5
     assert (
         aliases["aliases"]["epub:stable-remote-book.epub@u2:4"]["default_source_id"]
-        == "epub:stable-remote-book.epub@u4:9"
+        == "epub:stable-remote-book.epub@u5:9"
     )
     assert item.detail_json["epub_unit_reference_migration"] == {
         "migrated_progress": 1,
@@ -321,7 +322,7 @@ async def test_index_reading_content_aborts_when_review_migration_conflicts(
     )
     db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
     old_source_id = "epub:stable-remote-book.epub@u3:2"
-    current_source_id = "epub:stable-remote-book.epub@u4:9"
+    current_source_id = "epub:stable-remote-book.epub@u5:9"
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -398,7 +399,7 @@ async def test_index_reading_content_rejects_identity_changed_without_model_vers
         )
     )
     db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
-    source_id = "epub:stable-remote-book.epub@u4:0"
+    source_id = "epub:stable-remote-book.epub@u5:0"
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -443,7 +444,7 @@ async def test_index_reading_content_rejects_identity_changed_without_model_vers
                     },
                 },
                 {
-                    "source_id": "epub:stable-remote-book.epub@u4:1",
+                    "source_id": "epub:stable-remote-book.epub@u5:1",
                     "source_type": "epub",
                     "unit_index": 1,
                     "title": "Unexpected chapter",
@@ -490,7 +491,7 @@ async def test_index_reading_content_allows_current_model_word_count_and_present
             status="completed",
         )
     )
-    source_id = "epub:stable-remote-book.epub@u4:0"
+    source_id = "epub:stable-remote-book.epub@u5:0"
     identity_detail = {
         "document_path": "Text/chapter.xhtml",
         "href": "Text/chapter.xhtml",
@@ -803,6 +804,28 @@ def test_reading_index_fingerprint_includes_epub_unit_model_version(monkeypatch)
         reading_content_indexer,
         "EPUB_UNIT_MODEL_VERSION",
         reading_content_indexer.EPUB_UNIT_MODEL_VERSION + 1,
+    )
+    second = reading_content_indexer._fingerprint(item, "book.epub")
+
+    assert first != second
+
+
+def test_reading_index_fingerprint_includes_epub_index_schema_version(monkeypatch):
+    item = SourceItem(
+        item_id="book.epub",
+        title="Book",
+        item_type="book",
+        status="active",
+        checksum="checksum",
+        size_bytes=123,
+        detail_json={"source_format": "epub"},
+    )
+
+    first = reading_content_indexer._fingerprint(item, "book.epub")
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "EPUB_INDEX_SCHEMA_VERSION",
+        reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION + 1,
     )
     second = reading_content_indexer._fingerprint(item, "book.epub")
 

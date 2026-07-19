@@ -18,6 +18,7 @@ from app.models.orm import (
 from app.services.content.reading.epub_unit_migration import (
     EpubReviewReferenceMigrationError,
     build_epub_unit_alias_payload,
+    build_epub_unit_identity_signatures,
     merge_epub_unit_alias_payload,
     migrate_epub_unit_references_or_raise,
     resolve_epub_unit_alias,
@@ -302,6 +303,226 @@ def test_aliases_map_each_old_spine_document_into_a_merged_unit():
     assert second.anchor_index == 5
     assert second.physical_sentence_index == 2
     assert second.locator_context["document_path"] == "Text/part_001.xhtml"
+
+
+def _economics_v4_v5_units(*, include_previous_map: bool = False) -> tuple[dict, dict]:
+    old = _unit(
+        "epub:book@u4:1",
+        1,
+        document_path="text/part0004_split_000.html",
+        start=0,
+        end=73,
+        title="What is Economics?",
+    )
+    old["detail_json"]["document_spans"] = [
+        {
+            "document_path": f"text/part0004_split_{index:03d}.html",
+            "physical_start": 0,
+            "physical_end": count,
+            "logical_start": logical_start,
+            "logical_end": logical_start + count,
+        }
+        for index, (logical_start, count) in enumerate(
+            [(0, 6), (6, 15), (21, 8), (29, 7), (36, 37)]
+        )
+    ]
+    new = _unit(
+        "epub:book@u5:1",
+        1,
+        document_path="text/part0004_split_000.html",
+        start=0,
+        end=74,
+        title="What is Economics?",
+    )
+    new["detail_json"]["document_spans"] = [
+        {
+            "document_path": f"text/part0004_split_{index:03d}.html",
+            "physical_start": 0,
+            "physical_end": count,
+            "logical_start": logical_start,
+            "logical_end": logical_start + count,
+        }
+        for index, (logical_start, count) in enumerate(
+            [(0, 6), (6, 15), (21, 8), (29, 8), (37, 37)]
+        )
+    ]
+    if include_previous_map:
+        changed_span = new["detail_json"]["document_spans"][3]
+        changed_span["previous_unit_model_version"] = 4
+        changed_span["previous_sentence_anchor_map"] = [0, 1, 2, 4, 5, 6, 7]
+    return old, new
+
+
+def test_aliases_map_merged_document_spans_without_guessing_changed_documents():
+    old, new = _economics_v4_v5_units()
+
+    payload = build_epub_unit_alias_payload([old], [new])
+
+    before_change = resolve_epub_unit_alias(
+        payload, old["source_id"], 28, strict_anchor=True
+    )
+    changed_document = resolve_epub_unit_alias(
+        payload, old["source_id"], 31, strict_anchor=True
+    )
+    after_change = resolve_epub_unit_alias(
+        payload, old["source_id"], 37, strict_anchor=True
+    )
+    final_anchor = resolve_epub_unit_alias(
+        payload, old["source_id"], 72, strict_anchor=True
+    )
+
+    assert before_change is not None
+    assert before_change.anchor_index == 28
+    assert changed_document is None
+    assert after_change is not None
+    assert after_change.anchor_index == 38
+    assert after_change.physical_sentence_index == 1
+    assert final_anchor is not None
+    assert final_anchor.anchor_index == 73
+    assert payload["stats"]["mapped_sentence_anchors"] == 66
+    assert payload["stats"]["total_sentence_anchors"] == 73
+
+
+def test_aliases_use_explicit_previous_model_map_for_changed_document():
+    old, new = _economics_v4_v5_units(include_previous_map=True)
+
+    payload = build_epub_unit_alias_payload([old], [new])
+    shifted = resolve_epub_unit_alias(
+        payload, old["source_id"], 32, strict_anchor=True
+    )
+
+    assert shifted is not None
+    assert shifted.anchor_index == 33
+    assert shifted.physical_sentence_index == 4
+    assert payload["stats"]["mapped_sentence_anchors"] == 73
+
+
+def test_identity_signatures_include_sentence_anchor_digests():
+    old = _unit(
+        "epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=3
+    )
+    new = _unit(
+        "epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=3
+    )
+    old["detail_json"]["sentence_anchor_digest"] = "old"
+    new["detail_json"]["sentence_anchor_digest"] = "new"
+
+    assert build_epub_unit_identity_signatures(
+        [old]
+    ) != build_epub_unit_identity_signatures([new])
+
+
+@pytest.mark.asyncio
+async def test_merged_v4_to_v5_migration_preserves_safe_references_and_gaps(
+    db_session,
+):
+    old, new = _economics_v4_v5_units(include_previous_map=True)
+    aliases = build_epub_unit_alias_payload([old], [new])
+    now = utc_now()
+    db_session.add_all(
+        [
+            ContentProgress(
+                user_id="safe",
+                source_type="epub",
+                source_id=old["source_id"],
+                anchor_kind="sentence",
+                anchor_index=71,
+                word_counted_anchor_index=71,
+                word_counted_total=500,
+                is_completed=False,
+            ),
+            ContentProgress(
+                user_id="changed",
+                source_type="epub",
+                source_id=old["source_id"],
+                anchor_kind="sentence",
+                anchor_index=32,
+                word_counted_total=0,
+                is_completed=False,
+            ),
+            ContentProgressCursor(
+                user_id="safe",
+                source_type="epub",
+                content_id=old["source_id"],
+                track_index=0,
+                position_seconds=73,
+                duration_seconds=73,
+                is_finished=False,
+                locator={"kind": "sentence", "sentence_index": 72},
+            ),
+            ContentProgressCursor(
+                user_id="changed",
+                source_type="epub",
+                content_id=old["source_id"],
+                track_index=0,
+                position_seconds=33,
+                duration_seconds=73,
+                is_finished=False,
+                locator={"kind": "sentence", "sentence_index": 32},
+            ),
+            ReviewItem(
+                user_id="safe",
+                source_id=old["source_id"],
+                sentence_index=37,
+                sentence_text="Without scarcity there would be no need.",
+                next_review_at=now,
+            ),
+            ReviewItem(
+                user_id="safe",
+                source_id=old["source_id"],
+                sentence_index=42,
+                sentence_text="Resources are factors of production.",
+                next_review_at=now,
+            ),
+            ContentReviewItem(
+                user_id="safe",
+                review_type="reading_chapter",
+                source_type="epub",
+                content_scope_id=old["source_id"],
+                title="What is Economics?",
+                status="active",
+                current_stage=0,
+                next_due_at=now,
+                metadata_json={},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    stats = await migrate_epub_unit_references_or_raise(db_session, aliases)
+    await db_session.flush()
+
+    progress_rows = {
+        row.user_id: row
+        for row in (await db_session.scalars(select(ContentProgress))).all()
+    }
+    cursor_rows = {
+        row.user_id: row
+        for row in (await db_session.scalars(select(ContentProgressCursor))).all()
+    }
+    reviews = list(
+        (await db_session.scalars(select(ReviewItem).order_by(ReviewItem.id))).all()
+    )
+    content_review = await db_session.scalar(select(ContentReviewItem))
+
+    assert progress_rows["safe"].source_id == new["source_id"]
+    assert progress_rows["safe"].anchor_index == 72
+    assert progress_rows["safe"].word_counted_anchor_index == 72
+    assert progress_rows["changed"].source_id == new["source_id"]
+    assert progress_rows["changed"].anchor_index == 33
+    assert cursor_rows["safe"].content_id == new["source_id"]
+    assert cursor_rows["safe"].locator["sentence_index"] == 73
+    assert cursor_rows["changed"].content_id == new["source_id"]
+    assert cursor_rows["changed"].locator["sentence_index"] == 33
+    assert [review.source_id for review in reviews] == [new["source_id"]] * 2
+    assert [review.sentence_index for review in reviews] == [38, 43]
+    assert content_review is not None
+    assert content_review.content_scope_id == new["source_id"]
+    assert stats.migrated_progress == 2
+    assert stats.unmapped_progress == 0
+    assert stats.migrated_cursors == 2
+    assert stats.unmapped_cursors == 0
+    assert stats.migrated_review_items == 2
 
 
 @pytest.mark.asyncio

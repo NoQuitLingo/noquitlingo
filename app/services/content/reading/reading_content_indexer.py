@@ -27,7 +27,11 @@ from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
 from app.services.content.subscription.source_subscription_service import materialize_local_book_epub
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content_providers.pdf.provider import PdfProvider
-from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION, parse_source_id
+from app.services.core.source_id import (
+    EPUB_INDEX_SCHEMA_VERSION,
+    EPUB_UNIT_MODEL_VERSION,
+    parse_source_id,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -175,7 +179,7 @@ async def refresh_builtin_reading_source_items(db: AsyncSession) -> int:
 def _fingerprint(item: SourceItem, filename: str) -> str:
     detail = _detail_dict(item)
     source_format = detail.get("source_format")
-    payload = {
+    payload: dict[str, Any] = {
         "checksum": item.checksum,
         "filename": filename,
         "size_bytes": item.size_bytes,
@@ -184,6 +188,8 @@ def _fingerprint(item: SourceItem, filename: str) -> str:
         if source_format == "pdf"
         else EPUB_UNIT_MODEL_VERSION,
     }
+    if source_format != "pdf":
+        payload["index_schema_version"] = EPUB_INDEX_SCHEMA_VERSION
     encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -325,8 +331,10 @@ def _set_index_detail(
     if _source_format(item) == "pdf":
         detail["pdf_unit_model_version"] = PDF_UNIT_MODEL_VERSION
         detail.pop("epub_unit_model_version", None)
+        detail.pop("epub_index_schema_version", None)
     else:
         detail["epub_unit_model_version"] = EPUB_UNIT_MODEL_VERSION
+        detail["epub_index_schema_version"] = EPUB_INDEX_SCHEMA_VERSION
     if fingerprint:
         detail["index_fingerprint"] = fingerprint
     if indexed_units is not None:
