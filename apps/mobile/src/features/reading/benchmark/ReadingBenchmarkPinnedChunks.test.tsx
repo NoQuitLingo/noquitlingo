@@ -279,6 +279,59 @@ describe("ReadingBenchmarkPinnedChunks", () => {
     );
   });
 
+  it("does not chain appends from scroll events with stale content height", async () => {
+    const events: any[] = [];
+    vi.useFakeTimers();
+
+    render(
+      <NativePinnedReadingRenderer
+        nodes={longNormalized.nodes}
+        sentenceToNodeIndex={longNormalized.sentenceToNodeIndex}
+        collocationStore={collocationStore}
+        highlightSet={new Set()}
+        onBenchmarkEvent={(event) => events.push(event)}
+        maxParagraphsPerChunk={4}
+        initialChunkCount={2}
+      />,
+    );
+
+    const renderer = screen.getByTestId("pinned-reading-renderer");
+    act(() => {
+      fireEvent(renderer, "layout", {
+        nativeEvent: { layout: { height: 600 } },
+      });
+      fireEvent(renderer, "contentSizeChange", 360, 1500);
+      fireEvent.scroll(renderer, {
+        nativeEvent: {
+          contentOffset: { y: 900 },
+          contentSize: { height: 1500 },
+          layoutMeasurement: { height: 600 },
+        },
+      });
+    });
+
+    await flushPinnedChunkScheduler();
+    expect(events).toContainEqual(
+      expect.objectContaining({ type: "pinned-chunk-append", chunkIndex: 2 }),
+    );
+
+    act(() => {
+      fireEvent(renderer, "contentSizeChange", 360, 2500);
+      fireEvent.scroll(renderer, {
+        nativeEvent: {
+          contentOffset: { y: 900 },
+          contentSize: { height: 1500 },
+          layoutMeasurement: { height: 600 },
+        },
+      });
+    });
+
+    await flushPinnedChunkScheduler();
+    expect(events).not.toContainEqual(
+      expect.objectContaining({ type: "pinned-chunk-append", chunkIndex: 3 }),
+    );
+  });
+
   it("starts a resumed reader at the target chunk without mounting previous context", () => {
     render(
       <NativePinnedReadingRenderer

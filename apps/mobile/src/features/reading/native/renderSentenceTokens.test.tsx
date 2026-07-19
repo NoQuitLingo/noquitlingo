@@ -6,6 +6,38 @@ const getLookupSpans = (
 ) => spans.filter((span) => span.lookupText);
 
 describe("buildNativeSentenceTokenSpans", () => {
+  it("reuses compiled token patterns across study phrases", () => {
+    const NativeRegExp = globalThis.RegExp;
+    let runtimeCompilationCount = 0;
+    const RegExpProxy = new Proxy(NativeRegExp, {
+      apply(target, thisArg, argumentsList) {
+        runtimeCompilationCount += 1;
+        return Reflect.apply(target, thisArg, argumentsList);
+      },
+      construct(target, argumentsList, newTarget) {
+        runtimeCompilationCount += 1;
+        return Reflect.construct(target, argumentsList, newTarget);
+      },
+    });
+
+    globalThis.RegExp = RegExpProxy as RegExpConstructor;
+    try {
+      buildNativeSentenceTokenSpans({
+        text: "Focus on the big deal today.",
+        studyPhraseSet: new Set([
+          "big deal",
+          "focus on",
+          "take care of",
+          "come to the conclusion",
+        ]),
+      });
+    } finally {
+      globalThis.RegExp = NativeRegExp;
+    }
+
+    expect(runtimeCompilationCount).toBe(0);
+  });
+
   it("keeps Wordbook phrase styling distinct from study phrases", () => {
     const spans = getLookupSpans(
       buildNativeSentenceTokenSpans({

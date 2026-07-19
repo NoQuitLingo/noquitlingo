@@ -846,13 +846,22 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 - 不要恢复 mounted row 内 rich/plain 点击 gate；如果 semantic token tree 仍有性能问题，优先保持 `1/1/100ms` 批量设置、减少 paragraph chunk 句数或进入 native attributed text 方案。
 - 不要只在模拟器或截图上判断 Reading 性能；快速上下滚动、恢复阅读、collocation level 切换和点击查询都要手动过一遍。
 - 新增 native text rendering 前，必须先证明它在虚拟列表 recycling、动态高度测量、prop 批量更新、快速滚动和恢复定位下稳定。
+- 把 memoized renderer 的引用稳定视为性能契约：底层数据没有变化时，传给 paragraph/sentence 的数组、Set、对象和 callback 不应只因为父组件重渲染而换引用。
+- 按源数组 identity 缓存过滤结果时，源数组必须是 immutable/replaced-on-write；如果调用方会原地修改数组，必须改用显式 version 或内容 key 失效缓存。
+- 不要在 sentence/token/collocation 热循环里重复构造 `RegExp`、`Intl` formatter、parser 或其他不可变工具；提升到模块级或按配置缓存，并用结构性测试约束构造次数。
+- `onContentSizeChange`、layout 和 `onScroll` 可能乱序到达。对只增不减的 pinned content，不要让携带旧 `contentSize` 的 scroll event 覆盖较新的已测量高度。
+- lazy/pinned renderer 必须限制单次手势和单次 scheduler turn 的追加规模；一次 near-bottom 判断不能通过过期几何递归挂载大量 rich chunks。
+- 性能回归测试优先断言稳定引用、构造次数、通知范围、批量上限和乱序事件行为，不要用易抖动的毫秒阈值替代真机验收。
+- 通用排障顺序和证据解释见 [Mobile React Profiler Playbook](mobile-react-profiler.md#interaction-stall-sop)。
 
 ### Useful Files
 
 - `apps/mobile/src/features/reading/native/NativeSentence.tsx`
 - `apps/mobile/src/features/reading/native/NativeParagraphBlock.tsx`
 - `apps/mobile/src/features/reading/native/NativeReadingRenderer.tsx`
+- `apps/mobile/src/features/reading/native/NativePinnedReadingRenderer.tsx`
 - `apps/mobile/src/features/reading/native/renderSentenceTokens.tsx`
+- `packages/shared/src/utils/collocationHighlight.ts`
 
 ---
 

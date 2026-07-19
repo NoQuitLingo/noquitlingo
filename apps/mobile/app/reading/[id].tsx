@@ -15,10 +15,11 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import {
   useArticleReader,
   useCollocationLoader,
-  filterCollocationsByLevel,
+  createCollocationLevelFilter,
   buildEnrichedEpubToc,
   countNavigableEpubTocItems,
   getAdjacentNavigableEpubTocItems,
+  type Collocation,
   type EpubTocItem,
   type LookupOrigin,
 } from "@lumoralingo/shared";
@@ -1643,17 +1644,20 @@ function ReadingScreen() {
         }
       : null;
 
+  const filterCollocationsForLevel = useMemo(
+    () => createCollocationLevelFilter<Collocation>(collocationDisplayLevel),
+    [collocationDisplayLevel],
+  );
   const filteredCollocationStore = useMemo(
     () => ({
       getCollocations: (sentence: string) =>
-        filterCollocationsByLevel(
-          collocationStore.getCollocations(sentence) || [],
-          collocationDisplayLevel,
+        filterCollocationsForLevel(
+          collocationStore.getCollocations(sentence),
         ),
       getSentencesSnapshot: collocationStore.getSentencesSnapshot,
       subscribeSentences: collocationStore.subscribeSentences,
     }),
-    [collocationDisplayLevel, collocationStore],
+    [collocationStore, filterCollocationsForLevel],
   );
   const restoreLayoutLockRange =
     !isPageReader && shouldSuppressAnchorReportForRestore(restorePhase)

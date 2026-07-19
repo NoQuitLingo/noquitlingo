@@ -1255,6 +1255,12 @@ export const NativePinnedReadingRenderer = forwardRef<
             event.nativeEvent;
           const nextOffsetY = contentOffset.y;
           const previousOffsetY = scrollOffsetRef.current;
+          // Scroll events can carry geometry from before an appended chunk was
+          // measured. Do not let that stale height trigger another append.
+          const latestContentHeight = Math.max(
+            contentHeightRef.current,
+            contentSize.height,
+          );
           scrollDirectionRef.current =
             nextOffsetY > previousOffsetY + 2
               ? "down"
@@ -1264,9 +1270,9 @@ export const NativePinnedReadingRenderer = forwardRef<
           scrollOffsetRef.current = nextOffsetY;
           lastScrollEventAtRef.current = getNow();
           viewportHeightRef.current = layoutMeasurement.height;
-          contentHeightRef.current = contentSize.height;
+          contentHeightRef.current = latestContentHeight;
           continuation.updateScrollGeometry({
-            contentHeight: contentSize.height,
+            contentHeight: latestContentHeight,
             offsetY: nextOffsetY,
             viewportHeight: layoutMeasurement.height,
           });
@@ -1276,7 +1282,7 @@ export const NativePinnedReadingRenderer = forwardRef<
 
           if (
             nextOffsetY + layoutMeasurement.height >=
-            contentSize.height -
+            latestContentHeight -
               Math.max(
                 appendThresholdMinPx,
                 layoutMeasurement.height * appendThresholdViewportMultiplier,
@@ -1307,7 +1313,7 @@ export const NativePinnedReadingRenderer = forwardRef<
               offsetY: nextOffsetY,
               direction: scrollDirectionRef.current,
               viewportHeight: layoutMeasurement.height,
-              contentHeight: contentSize.height,
+              contentHeight: latestContentHeight,
               activeSentenceIndex: lastVisibleSentenceRef.current,
               eventTimeMs: now,
             });

@@ -20,6 +20,7 @@ interface RenderCollocation extends Collocation {
 
 const WORD_TOKEN_PATTERN = "[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*";
 const WORD_TOKEN_REGEX = new RegExp(`^${WORD_TOKEN_PATTERN}$`, "u");
+const WORD_TOKEN_SCAN_REGEX = new RegExp(WORD_TOKEN_PATTERN, "gu");
 const TOKEN_SPLIT_REGEX = new RegExp(`${WORD_TOKEN_PATTERN}|\\s+|[^\\s]`, "gu");
 
 const canonicalizeApostrophes = (text: string): string =>
@@ -35,7 +36,7 @@ const normalizePhrase = (text: string): string =>
 const tokenizePhrase = (text: string): string[] => {
   const matches = canonicalizeApostrophes(text)
     .toLowerCase()
-    .match(new RegExp(WORD_TOKEN_PATTERN, "gu"));
+    .match(WORD_TOKEN_SCAN_REGEX);
   return matches || [];
 };
 
