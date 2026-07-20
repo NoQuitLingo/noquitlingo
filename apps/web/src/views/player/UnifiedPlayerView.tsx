@@ -19,6 +19,7 @@ import { apiPost, apiPut } from "../../api/auth";
 import { saveAudiobookProgress } from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { useGlobalState } from "../../context/GlobalContext";
+import { usePodcast } from "../../context/PodcastContext";
 import { useAudioPlayer, useCollocationLoader } from "@lumoralingo/shared";
 import type { LookupOrigin, LookupSelectionContext } from "@lumoralingo/shared";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -244,6 +245,23 @@ export default function UnifiedPlayerView() {
   } = useGlobalState();
   const desktopRuntime = useOptionalDesktopRuntime();
   const localOnlyMode = desktopRuntime?.desktopRuntimeMode === "local-only";
+  const {
+    isPlaying: normalPodcastIsPlaying,
+    isLoading: normalPodcastIsLoading,
+    pause: pauseNormalPodcast,
+  } = usePodcast();
+
+  useEffect(() => {
+    if (sourceType === "podcast") {
+      pauseNormalPodcast();
+    }
+  }, [
+    contentId,
+    normalPodcastIsLoading,
+    normalPodcastIsPlaying,
+    pauseNormalPodcast,
+    sourceType,
+  ]);
 
   // Audio Player State Tracking
   const wasPlayingRef = useRef(false);
@@ -633,6 +651,8 @@ export default function UnifiedPlayerView() {
     initialPlaybackRate: settings.podcastSpeed || 1,
     autoPlay: shouldAutoPlay,
     sourcePending: audioSourcePending,
+    onBeforePlay:
+      sourceType === "podcast" ? pauseNormalPodcast : undefined,
   });
 
   const { markPodcastInteraction, podcastSessionId } =

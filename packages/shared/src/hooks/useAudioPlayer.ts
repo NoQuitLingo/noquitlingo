@@ -48,6 +48,9 @@ export interface UseAudioPlayerOptions {
 
   /** Auto-play when audio loads (default: false) */
   autoPlay?: boolean;
+
+  /** Called before this player starts or resumes playback. */
+  onBeforePlay?: () => void;
 }
 
 export interface AudioPlayerState {
@@ -373,6 +376,7 @@ export function useAudioPlayer(
     initialPlaybackRate = DEFAULT_PLAYBACK_RATE,
     autoPlay = false,
     sourcePending = false,
+    onBeforePlay,
   } = options;
 
   // Refs
@@ -490,6 +494,12 @@ export function useAudioPlayer(
         return;
       }
       resumePlaybackAfterSourceSwapRef.current = false;
+      try {
+        onBeforePlay?.();
+      } catch (error) {
+        console.error("[useAudioPlayer] Play handoff failed:", error);
+        return;
+      }
       audio.play().catch((error) => {
         console.error("[useAudioPlayer] Play on source swap failed:", error);
       });
@@ -530,7 +540,7 @@ export function useAudioPlayer(
       audio.removeEventListener("pause", handlePause);
       audio.removeEventListener("error", handleError);
     };
-  }, [audioUrl, autoPlay, sourcePending]);
+  }, [audioUrl, autoPlay, onBeforePlay, sourcePending]);
 
   useEffect(() => {
     if (!audioRef.current) return;
@@ -551,11 +561,13 @@ export function useAudioPlayer(
   const play = useCallback(async () => {
     if (sourcePending || !audioUrl || !audioRef.current) return;
     try {
+      onBeforePlay?.();
+      if (!audioRef.current) return;
       await audioRef.current.play();
     } catch (error) {
       console.error("[useAudioPlayer] Play failed:", error);
     }
-  }, [audioUrl, sourcePending]);
+  }, [audioUrl, onBeforePlay, sourcePending]);
 
   const pause = useCallback(() => {
     if (!audioRef.current) return;

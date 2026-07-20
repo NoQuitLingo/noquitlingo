@@ -35,6 +35,7 @@ function mockPodcast(overrides = {}) {
     storageInfo: null,
     finishedEpisodes: new Set(),
     playEpisode: vi.fn(),
+    pause: vi.fn(),
     togglePlayPause: vi.fn(),
     skip: vi.fn(),
     seek: vi.fn(),

@@ -498,6 +498,37 @@ describe("PodcastProvider playlist completion", () => {
     });
   });
 
+  it("does not auto-play a pending normal episode after playback is handed off", async () => {
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(firstEpisode, feed, 0);
+      latestPodcast?.pause();
+      await flushPromises();
+    });
+
+    await finishMetadataLoad();
+
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(latestPodcast?.isPlaying).toBe(false);
+  });
+
+  it("pauses active normal playback when another player takes ownership", async () => {
+    await startPlaylist();
+
+    await act(async () => {
+      latestPodcast?.pause();
+      await flushPromises();
+    });
+
+    expect(audio.paused).toBe(true);
+    expect(latestPodcast?.isPlaying).toBe(false);
+  });
+
   it("replays a completed source episode from the beginning instead of auto-advancing", async () => {
     render(
       <PodcastProvider>

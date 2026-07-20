@@ -133,6 +133,7 @@ interface PodcastContextValue {
     queue?: PlaybackQueueItem[] | null,
     playbackContext?: PodcastPlaybackContext,
   ) => Promise<void>;
+  pause: () => void;
   togglePlayPause: () => void;
   seek: (seconds: number) => void;
   skip: (seconds: number) => void;
@@ -1259,6 +1260,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           audio.playbackRate = playbackRate;
         }
 
+        if (!intendedPlayingRef.current) {
+          setIsLoading(false);
+          return;
+        }
+
         // Play
         try {
           await audio.play();
@@ -1431,19 +1437,39 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     playNextInQueueRef.current = playNextInQueue;
   }, [playNextInQueue]);
 
+  const pause = useCallback(() => {
+    const audio = audioRef.current;
+    const wasActive = Boolean(
+      audio && (!audio.paused || intendedPlayingRef.current),
+    );
+
+    intendedPlayingRef.current = false;
+    resumePendingRef.current = false;
+    setIsPlaying(false);
+    setIsLoading(false);
+
+    if (audio && !audio.paused) {
+      userPauseInFlightRef.current = true;
+      audio.pause();
+    }
+
+    if (wasActive) {
+      trackEvent(
+        buildPodcastPlayPauseEvent(
+          currentEpisodeRef.current?.id,
+          "pause",
+        ),
+      );
+    }
+  }, []);
+
   // Toggle play/pause
   const togglePlayPause = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
 
     if (!audio.paused || isLoading) {
-      userPauseInFlightRef.current = true;
-      intendedPlayingRef.current = false;
-      resumePendingRef.current = false;
-      audio.pause();
-      setIsPlaying(false);
-      setIsLoading(false);
-      trackEvent(buildPodcastPlayPauseEvent(currentEpisode?.id, "pause"));
+      pause();
     } else {
       intendedPlayingRef.current = true;
       resumePendingRef.current = false;
@@ -1461,7 +1487,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           console.error(error);
         });
     }
-  }, [currentEpisode?.id, isLoading]);
+  }, [currentEpisode?.id, isLoading, pause]);
 
   // Seek to position
   const seek = useCallback(
@@ -1685,6 +1711,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
 
       // Playback Actions
       playEpisode,
+      pause,
       togglePlayPause,
       seek,
       skip,
@@ -1715,6 +1742,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       isPlaying,
       liveCaptions,
       offlineEpisodes,
+      pause,
       playEpisode,
       playbackErrorEpisodeId,
       playbackRate,

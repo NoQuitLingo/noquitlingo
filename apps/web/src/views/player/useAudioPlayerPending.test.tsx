@@ -53,4 +53,36 @@ describe("useAudioPlayer pending source", () => {
     );
     expect(result.current.state.isLoading).toBe(true);
   });
+
+  it("hands off playback before starting its audio element", async () => {
+    const events: string[] = [];
+    const audio = document.createElement("audio");
+    Object.defineProperties(audio, {
+      pause: { configurable: true, value: vi.fn() },
+      play: {
+        configurable: true,
+        value: vi.fn(async () => {
+          events.push("play");
+        }),
+      },
+    });
+    vi.stubGlobal("Audio", vi.fn(() => audio));
+
+    const onBeforePlay = vi.fn(() => {
+      events.push("handoff");
+    });
+    const { result } = renderHook(() =>
+      useAudioPlayer({
+        audioUrl: "https://example.test/intensive.mp3",
+        onBeforePlay,
+      }),
+    );
+
+    await act(async () => {
+      await result.current.actions.play();
+    });
+
+    expect(onBeforePlay).toHaveBeenCalledOnce();
+    expect(events).toEqual(["handoff", "play"]);
+  });
 });

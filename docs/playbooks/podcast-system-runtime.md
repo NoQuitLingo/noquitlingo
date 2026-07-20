@@ -112,6 +112,7 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Shared layout wrapper: `apps/web/src/components/podcast/PodcastLayout.tsx` with global `AppTopNav` + podcast sub-tabs.
 - Top-level tabs (`/podcast`, `/podcast/search`, `/podcast/downloads`, `/podcast/favorites`, `/podcast/playlists`) should hide extra local title/header row.
 - `apps/web/src/context/PodcastContext.tsx` should treat native `audio` events (`play`/`pause`/`waiting`/`stalled`) as source-of-truth for UI state.
+- Normal Podcast playback and Podcast Intensive Listening are mutually exclusive. Entering or starting the unified Podcast player must pause `PodcastContext`, and a pending normal source must not auto-play after that handoff.
 - Normal-mode playback should integrate `navigator.mediaSession` handlers and interruption recovery flags (`intendedPlaying`, `resumePending`), with auto-resume only on foreground return (`visibilitychange`/`pageshow`) and never for explicit pause or near-end completion.
 - Backend proxy playback is client opt-in (`podcastProxyPlaybackEnabled`, default off) and reuses `/api/podcast/episode/{id}/download`; local/offline playback remains first priority. Web and native playback URLs must use the scoped `/api/podcast/episode/{id}/playback-token` `media_token`, not the normal short-lived access token, because browser and native media elements may issue delayed Range requests after background/network interruptions.
 
