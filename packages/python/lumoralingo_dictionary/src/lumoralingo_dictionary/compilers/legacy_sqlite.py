@@ -34,7 +34,10 @@ from lumoralingo_dictionary.compilers.html_artifact import (
 )
 from lumoralingo_dictionary.html import decode_dictionary_definition
 from lumoralingo_dictionary.parsers.collins import CollinsParser
-from lumoralingo_dictionary.parsers.ldoce import LDOCEParser
+from lumoralingo_dictionary.parsers.ldoce import (
+    LDOCE_RUNTIME_PARSER_VERSION,
+    LDOCEParser,
+)
 from lumoralingo_dictionary.schemas.artifact import (
     DictionaryArtifactManifest,
     DictionaryLicense,
@@ -735,7 +738,11 @@ class LegacySQLiteStructuredArtifactCompiler:
             artifact_file="dictionary.db",
             source_hash=_file_fingerprint(self.source_db_path),
             compiler_version=self.compiler_version,
-            parser_version=f"{self.parser_name}.unlimited.v1",
+            parser_version=(
+                LDOCE_RUNTIME_PARSER_VERSION
+                if self.parser_name == "ldoce"
+                else "collins.unlimited.v1"
+            ),
             entry_count=entry_count,
             capabilities=capabilities,
             license=DictionaryLicense(

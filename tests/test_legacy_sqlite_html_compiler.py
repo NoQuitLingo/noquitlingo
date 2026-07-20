@@ -407,6 +407,14 @@ async def test_runtime_artifact_export_rewrites_structured_audio_refs(
             ("humanity", _ldoce_audio_icon_html()),
         ],
     )
+    with sqlite3.connect(source_db) as conn:
+        conn.executemany(
+            "INSERT INTO resources (path, content) VALUES (?, ?)",
+            [
+                ("hwd/bre/4/humanity0205.mp3", b"headword-audio"),
+                ("exa/bre/0/p008-001823562.mp3", b"example-audio"),
+            ],
+        )
     result = LegacySQLiteStructuredArtifactCompiler(
         source_db_path=source_db,
         output_root=tmp_path / "artifacts",

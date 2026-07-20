@@ -414,6 +414,55 @@ the product runtime. It creates unlimited parser instances so common words are
 not truncated during compilation. Runtime source-registry endpoints return those
 standard artifact entries directly.
 
+### Incremental LDOCE Runtime Rematerialization
+
+For a parser-only LDOCE change, do not spend hours rebuilding unchanged audit
+HTML, redirects, and resources. Use the full-differential runtime rebuilder. It
+recomputes every structured LDOCE runtime payload with the current parser and
+asset/link extraction, compares it with the registered lean runtime artifact,
+and writes only changed payloads into a complete staged copy. Redirects,
+lookup indexes, and resources are retained unless a changed payload requires
+updated lookup keys. The source fingerprint and every entry source-record hash
+must still match, so this path cannot hide a changed source database.
+
+```powershell
+uv run python scripts/rebuild_ldoce_runtime_artifact.py `
+  --source-db "resources\dictionaries\LDOCE6++ En-Cn V2-19 V2\LDOCE6++ En-Cn V2-19.db" `
+  --base-artifact-dir "dictionary-artifacts\local_ldoce" `
+  --output-root "tmp\local-ldoce-incremental-release" `
+  --workers 6 `
+  --report-json "tmp\local-ldoce-incremental-build.json"
+
+uv run python scripts/validate_dictionary_artifact.py `
+  --artifact-dir "tmp\local-ldoce-incremental-release" `
+  --source local_ldoce `
+  --word-profile parser-coverage `
+  --resource-integrity-scope all `
+  --fail-on-resource-integrity `
+  --output-json "tmp\local-ldoce-incremental-validation.json"
+```
+
+The output root is a complete deployable artifact root containing
+`registry.json` plus `local_ldoce/{manifest.json,dictionary.db}`. Never point
+`--output-root` at the base artifact root: validation must finish before an
+atomic promotion. The output manifest keeps the source and compiler versions,
+bumps the LDOCE parser version, and records incremental build provenance,
+including source/base SHA-256 values and scanned/changed entry counts. A build
+report records SHA-256 values for every deployable file.
+
+If only the source file mtime changed while its size stayed identical, the
+default remains to stop. `--allow-source-timestamp-drift` may be used only when
+the source file is known to have been copied or touched without semantic
+changes. That mode still verifies every structured entry during the
+differential scan, verifies every redirect source-record hash, verifies every
+existing runtime resource content hash, and records both fingerprints plus the
+attestation counts in the output manifest. Size drift or any content mismatch
+still requires a full rebuild.
+
+This optimization is valid only for a lean runtime artifact generated from the
+same unchanged legacy source DB. Schema, source, compiler, or resource changes
+still require the normal full audit compile, validation, and runtime export.
+
 Use the generic HTML compiler only when a source has no structured parser yet:
 
 ```bash

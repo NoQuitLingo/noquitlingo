@@ -18,6 +18,7 @@ from lumoralingo_dictionary.schemas.entry import DictionaryEntry
 
 
 RuntimeResourcePolicy = Literal["referenced", "all", "skip"]
+RUNTIME_EXPORT_VERSION = "runtime-export.v2"
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,11 @@ def export_runtime_artifact(
     source_conn = sqlite3.connect(f"file:{source_db_path}?mode=ro", uri=True)
     target_conn = sqlite3.connect(target_db_path)
     referenced_resources: set[str] = set()
+    available_resource_paths = (
+        set()
+        if resource_policy == "skip"
+        else {str(row[0]) for row in source_conn.execute("SELECT path FROM resources")}
+    )
     payload_count = 0
     stripped_supplement_rows = 0
     copied_resource_count = 0
@@ -117,6 +123,10 @@ def export_runtime_artifact(
             if _strip_audit_metadata(payload_data):
                 stripped_supplement_rows += 1
             _rewrite_resource_api_urls(payload_data, manifest.source_id)
+            prune_missing_resource_references(
+                payload_data,
+                available_resource_paths=available_resource_paths,
+            )
             entry = DictionaryEntry.model_validate(payload_data)
             payload = dump_entry_payload_json(entry)
             if resource_policy == "referenced":
@@ -240,6 +250,83 @@ def _entry_resource_paths(payload_data: dict[str, Any]) -> set[str]:
         if path:
             paths.add(path)
     return paths
+
+
+def prune_missing_resource_references(
+    payload_data: dict[str, Any],
+    *,
+    available_resource_paths: set[str],
+) -> set[str]:
+    """Remove local resource references that the exported artifact cannot serve."""
+    removed_paths: set[str] = set()
+    pruned = _prune_resource_value(
+        payload_data,
+        available_resource_paths=available_resource_paths,
+        removed_paths=removed_paths,
+    )
+    if not isinstance(pruned, dict):
+        raise ValueError("dictionary entry payload must remain an object")
+    payload_data.clear()
+    payload_data.update(pruned)
+    return removed_paths
+
+
+def _prune_resource_value(
+    value: Any,
+    *,
+    available_resource_paths: set[str],
+    removed_paths: set[str],
+) -> Any:
+    if isinstance(value, list):
+        return [
+            pruned
+            for item in value
+            for pruned in [
+                _prune_resource_value(
+                    item,
+                    available_resource_paths=available_resource_paths,
+                    removed_paths=removed_paths,
+                )
+            ]
+            if pruned not in (None, [], {})
+        ]
+    if not isinstance(value, dict):
+        return value
+
+    pruned: dict[str, Any] = {}
+    missing_direct_reference = False
+    for key, item in value.items():
+        resource_path = None
+        if isinstance(item, str):
+            if key == "original_path":
+                resource_path = _resource_path_from_value(item)
+            elif key in {"api_url", "href"}:
+                resource_path = _resource_path_from_url(item)
+        if resource_path and resource_path not in available_resource_paths:
+            removed_paths.add(resource_path)
+            missing_direct_reference = True
+            continue
+
+        child = _prune_resource_value(
+            item,
+            available_resource_paths=available_resource_paths,
+            removed_paths=removed_paths,
+        )
+        if child not in (None, [], {}):
+            pruned[key] = child
+
+    if missing_direct_reference and (
+        "api_url" in value or "original_path" in value
+    ):
+        has_remaining_location = any(
+            key in pruned for key in ("api_url", "original_path")
+        )
+        if not has_remaining_location:
+            return None
+    if missing_direct_reference and value.get("type") == "resource":
+        if not any(key in pruned for key in ("href", "api_url", "original_path")):
+            return None
+    return pruned
 
 
 def _rewrite_resource_api_urls(value: Any, source_id: str) -> None:
@@ -378,6 +465,7 @@ def _runtime_manifest(
             "html_retained": False,
             "coverage_retained": False,
             "semantic_supplement": False,
+            "runtime_export_version": RUNTIME_EXPORT_VERSION,
             "resource_policy": resource_policy,
             "resource_count": copied_resource_count,
             "referenced_resource_count": referenced_resource_count,

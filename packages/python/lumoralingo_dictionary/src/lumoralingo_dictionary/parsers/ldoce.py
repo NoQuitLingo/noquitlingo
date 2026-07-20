@@ -29,6 +29,8 @@ from lumoralingo_dictionary.schemas.ldoce import (
 
 logger = logging.getLogger(__name__)
 
+LDOCE_RUNTIME_PARSER_VERSION = "ldoce.unlimited.v2"
+
 # ========== PERFORMANCE LIMITS ==========
 # High-frequency words like "on" have 40+ senses and 100+ examples.
 # Truncating to reasonable limits reduces response from 2.1MB to ~100KB.
@@ -482,18 +484,11 @@ class LDOCEParser:
         """Extract example sentences from a container."""
         examples = []
 
-        # Direct examples in .example spans
+        # Examples may be direct children or nested inside grammar example groups.
         for example_elem in self._find_all_by_class(container, "span", "example"):
             example = self._parse_example(example_elem)
             if example:
                 examples.append(example)
-
-        # Also check gramexa spans (grammar examples with patterns)
-        for gramexa in self._find_all_by_class(container, "span", "gramexa"):
-            for example_elem in self._find_all_by_class(gramexa, "span", "example"):
-                example = self._parse_example(example_elem)
-                if example:
-                    examples.append(example)
 
         return self._limit_items(
             examples,
@@ -599,7 +594,7 @@ class LDOCEParser:
         if not hwd_elem:
             return None
 
-        phrase = hwd_elem.get_text(strip=True)
+        phrase = re.sub(r"\s+", " ", hwd_elem.get_text()).strip()
         if not phrase:
             return None
 
