@@ -9,7 +9,7 @@ import {
   TextInput,
   StyleSheet,
 } from "react-native";
-import { LegendList } from "@legendapp/list";
+import { LegendList } from "@legendapp/list/react-native";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import type { TextStyle, ViewStyle } from "react-native";
@@ -1033,8 +1033,9 @@ export const PodcastDetailView = ({
       extraData={listExtraData}
       contentContainerStyle={LIST_CONTENT_CONTAINER_STYLE}
       recycleItems
+      maintainVisibleContentPosition={false}
       drawDistance={900}
-      getEstimatedItemSize={() => 150}
+      estimatedItemSize={150}
       ListEmptyComponent={
         <View className="px-6 py-8">
           <Text className="text-center text-text-muted text-sm">

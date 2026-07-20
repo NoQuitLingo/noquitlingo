@@ -12,7 +12,7 @@ import {
   LegendList,
   type ColumnWrapperStyle,
   type LegendListRef,
-} from "@legendapp/list";
+} from "@legendapp/list/react-native";
 import { memo, type ReactElement, useCallback, useEffect, useRef } from "react";
 import { Image } from "expo-image";
 import type {
@@ -90,7 +90,7 @@ export function SourceShelfGrid({
 
   const restoreScrollOffset = useCallback(() => {
     if (initialScrollOffset <= 0 || items.length === 0) return;
-    listRef.current?.scrollToOffset({
+    void listRef.current?.scrollToOffset({
       animated: false,
       offset: initialScrollOffset,
     });
@@ -176,7 +176,7 @@ export function SourceShelfGrid({
       scrollEventThrottle={16}
       recycleItems
       drawDistance={900}
-      getEstimatedItemSize={() => 250}
+      estimatedItemSize={250}
     />
   );
 }

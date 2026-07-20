@@ -88,7 +88,7 @@ vi.mock("expo-image", async () => {
   };
 });
 
-vi.mock("@legendapp/list", async () => {
+vi.mock("@legendapp/list/react-native", async () => {
   const React = await import("react");
   const renderOptionalComponent = (
     component: React.ComponentType<unknown> | React.ReactElement | null | undefined,

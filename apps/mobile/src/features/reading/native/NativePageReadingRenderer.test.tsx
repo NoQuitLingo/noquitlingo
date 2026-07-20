@@ -266,7 +266,7 @@ describe("NativePageReadingRenderer", () => {
     expect(latestLegendListProps.maintainVisibleContentPosition).toBe(true);
   });
 
-  it("enables LegendList recycling and page item size estimates", () => {
+  it("enables LegendList recycling and a page-sized initial estimate", () => {
     renderTree(
       <NativePageReadingRenderer
         nodes={pageNodes}
@@ -276,20 +276,14 @@ describe("NativePageReadingRenderer", () => {
     );
 
     expect(latestLegendListProps.recycleItems).toBe(true);
-    expect(
-      latestLegendListProps.getEstimatedItemSize(
-        0,
-        latestLegendListProps.data[0],
-        "article-header",
-      ),
-    ).toBeGreaterThan(0);
-    expect(
-      latestLegendListProps.getEstimatedItemSize(
-        1,
-        latestLegendListProps.data[1],
-        "image",
-      ),
-    ).toBeGreaterThan(0);
+    expect(latestLegendListProps.estimatedItemSize).toBe(620);
+    expect(latestLegendListProps.getItemType(latestLegendListProps.data[0])).toBe(
+      "article-header",
+    );
+    expect(latestLegendListProps.getItemType(latestLegendListProps.data[1])).toBe(
+      "image",
+    );
+    expect(latestLegendListProps.getEstimatedItemSize).toBeUndefined();
   });
 
   it("jumps to dense page indexes through its imperative handle", () => {

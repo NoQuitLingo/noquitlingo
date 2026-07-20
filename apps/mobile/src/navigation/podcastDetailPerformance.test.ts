@@ -134,17 +134,20 @@ describe("Podcast detail performance", () => {
       readFileSync(join(rootDir, "package.json"), "utf8"),
     ) as { dependencies?: Record<string, string> };
 
-    expect(packageJson.dependencies).toHaveProperty("@legendapp/list");
+    expect(packageJson.dependencies?.["@legendapp/list"]).toBe("3.3.3");
     expect(packageJson.dependencies).not.toHaveProperty("@shopify/flash-list");
-    expect(source).toContain('import { LegendList } from "@legendapp/list";');
+    expect(source).toContain(
+      'import { LegendList } from "@legendapp/list/react-native";',
+    );
     expect(source).not.toContain("FlatList");
     expect(source).not.toContain("FlashList");
     expect(source).toContain("<LegendList");
     expect(source).toContain("keyExtractor={keyExtractor}");
     expect(source).toContain("renderItem={renderEpisodeItem}");
     expect(source).toContain("recycleItems");
+    expect(source).toContain("maintainVisibleContentPosition={false}");
     expect(source).toContain("drawDistance={900}");
-    expect(source).toContain("getEstimatedItemSize={() => 150}");
+    expect(source).toContain("estimatedItemSize={150}");
     expect(source).not.toContain("initialNumToRender");
     expect(source).not.toContain("maxToRenderPerBatch");
     expect(source).not.toContain("updateCellsBatchingPeriod");

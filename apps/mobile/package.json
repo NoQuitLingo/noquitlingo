@@ -61,7 +61,7 @@
     "@expo-google-fonts/merriweather": "^0.4.2",
     "@expo/metro-runtime": "~56.0.16",
     "@expo/ui": "~56.0.21",
-    "@legendapp/list": "2.0.19",
+    "@legendapp/list": "3.3.3",
     "@lumoralingo/api": "workspace:*",
     "@lumoralingo/shared": "workspace:*",
     "@lumoralingo/store": "workspace:*",

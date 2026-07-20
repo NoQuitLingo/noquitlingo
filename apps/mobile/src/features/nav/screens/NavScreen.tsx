@@ -27,7 +27,7 @@ import Reanimated, {
   withTiming,
 } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
-import { LegendList } from "@legendapp/list";
+import { LegendList } from "@legendapp/list/react-native";
 import { useQueryClient } from "@tanstack/react-query";
 import { authService, readingApi, sourcesApi } from "@lumoralingo/api";
 import { useCurrentUser } from "@lumoralingo/store";
@@ -572,9 +572,9 @@ const HomeCollectionRail = memo(function HomeCollectionRail({
           keyExtractor={getSourceCardKey}
           renderItem={renderSource}
           recycleItems
+          maintainVisibleContentPosition={false}
           drawDistance={HOME_COLLECTION_RAIL_DRAW_DISTANCE}
           estimatedItemSize={railItemWidth + HOME_COLLECTION_RAIL_GAP}
-          initialContainerPoolRatio={1}
           ItemSeparatorComponent={HomeCollectionRailSeparator}
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={navScreenStyles.homeCollectionRailContent}

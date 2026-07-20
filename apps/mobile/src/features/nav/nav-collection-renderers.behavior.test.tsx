@@ -103,7 +103,7 @@ vi.mock("react-native-safe-area-context", async () => {
   return createSafeAreaContextMock(React);
 });
 
-vi.mock("@legendapp/list", async () => {
+vi.mock("@legendapp/list/react-native", async () => {
   const React = await import("react");
   const LegendList = React.forwardRef<unknown, Record<string, any>>(
     (props, ref) => {
@@ -438,10 +438,14 @@ describe("mobile nav collection renderers", () => {
       screen.getByTestId("mobile-home-collection-header-reading").props
         .className ?? "",
     ).not.toContain("px-4");
-    expect(
-      screen.getByTestId("mobile-home-collection-rail-reading").props
-        .contentContainerStyle,
-    ).toEqual(expect.objectContaining({ paddingLeft: 0 }));
+    const readingRail = screen.getByTestId(
+      "mobile-home-collection-rail-reading",
+    );
+    expect(readingRail.props.contentContainerStyle).toEqual(
+      expect.objectContaining({ paddingLeft: 0 }),
+    );
+    expect(readingRail.props.maintainVisibleContentPosition).toBe(false);
+    expect(readingRail.props.initialContainerPoolRatio).toBeUndefined();
     expect(findAncestorWidth(screen.getByLabelText("Open Book One"))).toBe(112);
     expect(
       screen.getByTestId("mobile-home-collection-strip-podcast").props
