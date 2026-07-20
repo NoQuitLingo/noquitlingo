@@ -3,6 +3,7 @@ import {
   createDesktopLocalMediaUrl,
   isDesktopRuntime,
   readDesktopBinaryFile,
+  statDesktopPath,
 } from "../../utils/desktopBridge";
 import { resolveDesktopExportedAudioPathForPlayback } from "../../utils/desktopAudioLibrary";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
@@ -36,6 +37,8 @@ export function canUseRealtimeCaptionsForPodcastAudio(
   return source === "desktop-file" || source === "cache";
 }
 
+// Legacy base64 IPC remains useful for small files, but must stay bounded.
+const MAX_DESKTOP_AUDIO_BLOB_FALLBACK_BYTES = 16 * 1024 * 1024;
 const GENERIC_BINARY_MIME_TYPES = new Set([
   "application/octet-stream",
   "binary/octet-stream",
@@ -207,27 +210,34 @@ export async function resolvePodcastAudioSource(
           };
         }
 
-        const payload = await readDesktopBinaryFile(localPath);
-        const mimeType = resolveDesktopAudioMimeType(
-          payload?.fileName || localPath,
-          payload?.mimeType || "",
-        );
-        const blob = payload?.dataBase64
-          ? base64ToBlob(payload.dataBase64, mimeType)
-          : null;
-        if (blob && blob.size > 0) {
-          const objectUrl = URL.createObjectURL(blob);
-          return {
-            audioUrl: objectUrl,
-            source: "desktop-file",
-            ownedObjectUrl: objectUrl,
-            reason: "desktop-local-file",
-          };
+        const stat = await statDesktopPath(localPath);
+        if (
+          stat?.exists &&
+          !stat.isDirectory &&
+          stat.size > 0 &&
+          stat.size <= MAX_DESKTOP_AUDIO_BLOB_FALLBACK_BYTES
+        ) {
+          const payload = await readDesktopBinaryFile(localPath);
+          const mimeType = resolveDesktopAudioMimeType(
+            payload?.fileName || localPath,
+            payload?.mimeType || "",
+          );
+          const blob = payload?.dataBase64
+            ? base64ToBlob(payload.dataBase64, mimeType)
+            : null;
+          if (blob && blob.size > 0) {
+            const objectUrl = URL.createObjectURL(blob);
+            return {
+              audioUrl: objectUrl,
+              source: "desktop-file",
+              ownedObjectUrl: objectUrl,
+              reason: "desktop-local-file",
+            };
+          }
         }
       }
     } catch {
-      // Fall through to cache/remote resolution when the local desktop file
-      // index is stale or IPC file access fails.
+      // Fall through to cache/remote resolution when local streaming fails.
     }
   }
 

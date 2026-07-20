@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -100,6 +100,54 @@ describe("useUnifiedPlayerBundle", () => {
     resolvePosition?.({ position: 30, isFinished: false });
     await waitFor(() =>
       expect(result.current.bundle?.metadata?.position_seconds).toBe(30),
+    );
+  });
+
+  it("reveals podcast content while the local audio source is still resolving", async () => {
+    let resolveAudioSource:
+      | ((value: { audioUrl: string; source: "desktop-file" }) => void)
+      | undefined;
+    mocks.getContentPlayerBundle.mockResolvedValueOnce({
+      id: "7",
+      source_type: "podcast",
+      title: "Ready transcript",
+      audio_url: "https://example.test/audio.mp3",
+      metadata: { episode_id: 7 },
+      blocks: [],
+    });
+    mocks.getLatestPosition.mockResolvedValueOnce({
+      position: 0,
+      isFinished: false,
+    });
+    mocks.resolvePodcastAudioSource.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveAudioSource = resolve;
+      }),
+    );
+
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "podcast",
+        contentId: "7",
+        audiobookTrackIndex: 0,
+      }),
+    );
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.bundle?.title).toBe("Ready transcript");
+    expect(result.current.audioSourcePending).toBe(true);
+    expect(result.current.audioUrl).toBe("");
+
+    await act(async () => {
+      resolveAudioSource?.({
+        audioUrl: "lumoralingo-media://local-audio/token/audio.mp3",
+        source: "desktop-file",
+      });
+    });
+
+    await waitFor(() => expect(result.current.audioSourcePending).toBe(false));
+    expect(result.current.audioUrl).toBe(
+      "lumoralingo-media://local-audio/token/audio.mp3",
     );
   });
 });

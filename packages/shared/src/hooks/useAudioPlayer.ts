@@ -34,6 +34,9 @@ export interface UseAudioPlayerOptions {
   /** Audio file URL */
   audioUrl: string;
 
+  /** Whether the caller is still resolving the preferred audio source. */
+  sourcePending?: boolean;
+
   /** Subtitle segments for sync */
   segments?: AudioSegment[];
 
@@ -369,6 +372,7 @@ export function useAudioPlayer(
     onSegmentChange,
     initialPlaybackRate = DEFAULT_PLAYBACK_RATE,
     autoPlay = false,
+    sourcePending = false,
   } = options;
 
   // Refs
@@ -425,7 +429,27 @@ export function useAudioPlayer(
 
     const audio = audioRef.current;
 
-    // Set audio source
+    // Keep the player inert while callers resolve an offline or native source.
+    if (sourcePending) {
+      audio.pause();
+      resumePlaybackAfterSourceSwapRef.current = false;
+      setIsPlaying(false);
+      setIsLoading(true);
+      setCurrentTime(0);
+      setDuration(0);
+      return;
+    }
+
+    if (!audioUrl) {
+      audio.pause();
+      resumePlaybackAfterSourceSwapRef.current = false;
+      setIsPlaying(false);
+      setIsLoading(false);
+      setCurrentTime(0);
+      setDuration(0);
+      return;
+    }
+
     if (shouldReloadAudioSource(audio.src, audioUrl)) {
       const wasPlayingBeforeSwap = !audio.paused && !audio.ended;
       resumePlaybackAfterSourceSwapRef.current = shouldResumeAfterSourceSwap(
@@ -435,6 +459,11 @@ export function useAudioPlayer(
       audio.src = audioUrl;
       audio.playbackRate = playbackRate;
       setIsLoading(true);
+    } else {
+      setIsLoading(audio.readyState < 1);
+      if (Number.isFinite(audio.duration)) {
+        setDuration(audio.duration);
+      }
     }
 
     // Event handlers
@@ -501,7 +530,7 @@ export function useAudioPlayer(
       audio.removeEventListener("pause", handlePause);
       audio.removeEventListener("error", handleError);
     };
-  }, [audioUrl, autoPlay]);
+  }, [audioUrl, autoPlay, sourcePending]);
 
   useEffect(() => {
     if (!audioRef.current) return;
@@ -520,13 +549,13 @@ export function useAudioPlayer(
 
   // Actions
   const play = useCallback(async () => {
-    if (!audioRef.current) return;
+    if (sourcePending || !audioUrl || !audioRef.current) return;
     try {
       await audioRef.current.play();
     } catch (error) {
       console.error("[useAudioPlayer] Play failed:", error);
     }
-  }, []);
+  }, [audioUrl, sourcePending]);
 
   const pause = useCallback(() => {
     if (!audioRef.current) return;

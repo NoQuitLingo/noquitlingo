@@ -356,7 +356,13 @@ export default function UnifiedPlayerView() {
     Number(settings.unclearMarkAutoReplayCount ?? 2),
   );
 
-  const { bundle, loading, error } = useUnifiedPlayerBundle({
+  const {
+    bundle,
+    loading,
+    error,
+    audioUrl,
+    audioSourcePending,
+  } = useUnifiedPlayerBundle({
     sourceType,
     contentId,
     audiobookTrackIndex,
@@ -620,12 +626,13 @@ export default function UnifiedPlayerView() {
 
   // Audio Player Hook
   const { state: audioState, actions: audioActions } = useAudioPlayer({
-    audioUrl: resolveBackendResourceUrl(bundle?.audio_url || "", {
+    audioUrl: resolveBackendResourceUrl(audioUrl, {
       accessTokenFallback: "never",
     }),
     segments: subtitleSyncedSegments,
     initialPlaybackRate: settings.podcastSpeed || 1,
     autoPlay: shouldAutoPlay,
+    sourcePending: audioSourcePending,
   });
 
   const { markPodcastInteraction, podcastSessionId } =
