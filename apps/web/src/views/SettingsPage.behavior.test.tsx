@@ -948,7 +948,11 @@ describe("SettingsPage Storybook opener", () => {
     expect(actionRow).toHaveTextContent("Import File");
   });
 
-  it("uses drag handles instead of arrow controls for desktop active dictionaries", async () => {
+  it("uses drag handles and whole-row hover for desktop active dictionaries", async () => {
+    settingsMocks.globalSettings.enabledDictionarySourceIds = [
+      "collins",
+      "ldoce",
+    ];
     settingsMocks.dictionaryListSources.mockResolvedValue({
       items: [
         {
@@ -972,7 +976,16 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByRole("button", { name: /Reorder Collins dictionary source/i })).toBeInTheDocument();
+    const reorderButton = await screen.findByRole("button", {
+      name: /Reorder Collins dictionary source/i,
+    });
+    const sourceCheckbox = screen.getByRole("checkbox", {
+      name: /Collins dictionary source/i,
+    });
+
+    expect(reorderButton).toBeInTheDocument();
+    expect(reorderButton.parentElement).toHaveClass("hover:bg-surface-card");
+    expect(sourceCheckbox).not.toHaveClass("hover:bg-surface-card");
     expect(screen.queryByRole("button", { name: /Move Collins up/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Move Collins down/i })).not.toBeInTheDocument();
   });

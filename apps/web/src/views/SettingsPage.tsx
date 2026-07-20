@@ -992,7 +992,9 @@ const SortableDictionarySourceRow = ({
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex w-full items-center gap-2 bg-surface-raised/30 px-3 py-2.5 ${rowDisabledClass}`}
+      className={`flex w-full items-center gap-2 bg-surface-raised/30 px-3 py-2.5 transition-colors ${
+        queryable && !lockedOn ? "hover:bg-surface-card" : ""
+      } ${rowDisabledClass}`}
     >
       <button
         type="button"
@@ -1024,7 +1026,7 @@ const SortableDictionarySourceRow = ({
         }
         className={`flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/50 ${
           queryable && !lockedOn
-            ? "cursor-pointer hover:bg-surface-card"
+            ? "cursor-pointer"
             : "cursor-not-allowed"
         }`}
       >
