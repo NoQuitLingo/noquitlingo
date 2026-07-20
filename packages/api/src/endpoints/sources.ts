@@ -157,12 +157,14 @@ export const sourcesApi = {
   async getLocalSourceLibrary(options?: {
     sourceId?: string | null;
     collectionKey?: string | null;
+    searchQuery?: string | null;
     itemsLimit?: number;
     itemsOffset?: number;
   }) {
     const params = new URLSearchParams();
     if (options?.sourceId) params.set("source_id", options.sourceId);
     if (options?.collectionKey) params.set("collection_key", options.collectionKey);
+    if (options?.searchQuery) params.set("search_query", options.searchQuery);
     if (typeof options?.itemsLimit === "number") {
       params.set("items_limit", String(options.itemsLimit));
     }

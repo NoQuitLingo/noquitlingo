@@ -41,3 +41,4 @@ export * from "./hooks/useSentenceExplainer";
 export * from "./hooks/useAudioPlayer";
 export * from "./hooks/useCollocationLoader";
 export * from "./hooks/useSyncedPreferences";
+export * from "./hooks/useSourceShelfSearch";

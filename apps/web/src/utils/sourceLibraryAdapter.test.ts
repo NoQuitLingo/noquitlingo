@@ -84,4 +84,19 @@ describe("sourceLibraryAdapter", () => {
     expect("canImportLocalTextContent" in sourceLibraryAdapter).toBe(false);
     expect("importLocalTextContent" in sourceLibraryAdapter).toBe(false);
   });
+
+  it("passes a shelf search query to the shared source API", async () => {
+    authApiMock.apiGet.mockResolvedValue({ schema_version: "1.0", sources: [] });
+
+    await sourceLibraryAdapter.getLocalSourceLibrary({
+      sourceId: "builtin:reading:local",
+      searchQuery: "Course 101",
+      itemsLimit: 36,
+      itemsOffset: 0,
+    });
+
+    expect(authApiMock.apiGet).toHaveBeenCalledWith(
+      "/api/content/local-source-library?source_id=builtin%3Areading%3Alocal&search_query=Course+101&items_limit=36&items_offset=0",
+    );
+  });
 });

@@ -12,6 +12,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Discover source APIs under `/api/discover/sources*` have been removed. Source library surfaces are local-first.
 - Source summary API: `GET /api/content/source-summary` returns nav-facing local-first source previews.
 - Local source library API: `GET /api/content/local-source-library` returns local-first collection and item detail payloads.
+- Local source library search uses `search_query`; matching is normalized, case-insensitive, multi-term AND across item metadata and folder paths, and runs before pagination.
 - Shelf item APIs: `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, `POST /api/shelf/items/{item_db_id}/open`.
 - Download APIs: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, `DELETE /api/downloads/{download_id}`.
 

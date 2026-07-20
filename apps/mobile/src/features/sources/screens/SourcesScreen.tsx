@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
@@ -9,6 +16,7 @@ import {
   type SourceType,
   sourcesApi,
 } from "@lumoralingo/api";
+import { useSourceShelfSearch } from "@lumoralingo/shared";
 import { Image } from "expo-image";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { runOnJS } from "react-native-reanimated";
@@ -17,7 +25,9 @@ import {
   ChevronLeft,
   Headphones,
   Images,
+  Search,
   Target,
+  X,
 } from "lucide-react-native";
 
 import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
@@ -214,6 +224,56 @@ function LibraryCollectionFilter({
           }),
         )}
       </ScrollView>
+    </View>
+  );
+}
+
+function LibraryShelfSearch({
+  onChange,
+  query,
+  sourceType,
+}: {
+  onChange: (query: string) => void;
+  query: string;
+  sourceType?: SourceType;
+}) {
+  const noun =
+    sourceType === "visual-reading"
+      ? "comics"
+      : sourceType === "audiobook"
+        ? "audio"
+        : sourceType === "podcast"
+          ? "podcasts"
+          : "books";
+
+  return (
+    <View style={styles.librarySearchSection}>
+      <View style={styles.librarySearchShell}>
+        <Search color={colorTokens.text.muted} size={17} />
+        <TextInput
+          accessibilityLabel={`Search ${noun}`}
+          autoCapitalize="none"
+          autoCorrect={false}
+          onChangeText={onChange}
+          placeholder={`Search ${noun}...`}
+          placeholderTextColor={colorTokens.text.muted}
+          returnKeyType="search"
+          selectionColor={colorTokens.action.primaryBg}
+          style={styles.librarySearchInput}
+          value={query}
+        />
+        {query.trim() ? (
+          <Pressable
+            accessibilityLabel="Clear library search"
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => onChange("")}
+            style={styles.librarySearchClearButton}
+          >
+            <X color={colorTokens.text.muted} size={14} />
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -569,6 +629,7 @@ export function SourcesScreen({
     string | null
   >(() => initialShelfSessionRef.current?.activeLibraryCollectionKey ?? null);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
+  const [shelfSearchQuery, setShelfSearchQuery] = useState("");
   const [loading, setLoading] = useState(
     () => !initialShelfSessionRef.current?.sources.length,
   );
@@ -784,7 +845,7 @@ export function SourcesScreen({
       ) ?? null)
     : null;
 
-  const filteredItems = useMemo(() => {
+  const collectionFilteredItems = useMemo(() => {
     const items = activeSource?.items ?? [];
     return activeCollection
       ? items.filter((item) =>
@@ -793,9 +854,20 @@ export function SourcesScreen({
       : items;
   }, [activeCollection, activeSource]);
 
+  const shelfSearch = useSourceShelfSearch({
+    collectionKey: activeLibraryCollectionKey,
+    pageSize: LOCAL_LIBRARY_PAGE_SIZE,
+    query: shelfSearchQuery,
+    search: sourcesApi.getLocalSourceLibrary,
+    sourceId: activeSourceId,
+  });
+  const filteredItems = shelfSearch.data.isActive
+    ? shelfSearch.data.items
+    : collectionFilteredItems;
+
   const activeItemCount = activeCollection
     ? activeCollection.count
-    : (activeSource?.item_count ?? filteredItems.length);
+    : (activeSource?.item_count ?? collectionFilteredItems.length);
 
   const hasPendingReadingIndexes = useMemo(
     () =>
@@ -821,12 +893,19 @@ export function SourcesScreen({
   );
 
   useEffect(() => {
+    if (shelfSearch.data.error) {
+      setMessage(shelfSearch.data.error.message);
+    }
+  }, [shelfSearch.data.error]);
+
+  useEffect(() => {
     if (selectedItemId != null && !selectedItem) {
       setSelectedItemId(null);
     }
   }, [selectedItem, selectedItemId]);
 
   useEffect(() => {
+    if (shelfSearch.data.isActive) return;
     if (!activeSourceId || !activeSource || activeSource.items.length > 0 || loadingMoreShelf) return;
     if (!activeSource.has_more_items && (activeSource.item_count ?? 0) <= 0) return;
     void loadSourcePage({
@@ -841,6 +920,7 @@ export function SourcesScreen({
     activeSourceId,
     loadingMoreShelf,
     loadSourcePage,
+    shelfSearch.data.isActive,
   ]);
 
   useEffect(() => {
@@ -916,6 +996,7 @@ export function SourcesScreen({
     setActiveLibraryCollectionKey(null);
     setLoadedLibraryCollectionKey(null);
     setSelectedItemId(null);
+    setShelfSearchQuery("");
   }, []);
 
   const commitSettledSource = useCallback(
@@ -988,6 +1069,10 @@ export function SourcesScreen({
   );
 
   const handleLoadMoreShelfItems = useCallback(() => {
+    if (shelfSearch.data.isActive) {
+      void shelfSearch.actions.loadMore();
+      return;
+    }
     if (!activeSourceId || !activeSource || loadingMoreShelf || !activeSource.has_more_items) return;
     void loadSourcePage({
       collectionKey: activeLibraryCollectionKey,
@@ -1001,6 +1086,8 @@ export function SourcesScreen({
     activeSourceId,
     loadingMoreShelf,
     loadSourcePage,
+    shelfSearch.actions,
+    shelfSearch.data.isActive,
   ]);
 
   const handleShelfScrollOffsetChange = useCallback((offsetY: number) => {
@@ -1150,6 +1237,13 @@ export function SourcesScreen({
           onSelectSource={selectSourceWithMotion}
         />
       ) : null}
+      {activeSource ? (
+        <LibraryShelfSearch
+          onChange={setShelfSearchQuery}
+          query={shelfSearchQuery}
+          sourceType={activeSource.source_type}
+        />
+      ) : null}
       <LibraryCollectionFilter
         activeCollectionKey={activeLibraryCollectionKey}
         itemCount={activeItemCount}
@@ -1194,11 +1288,26 @@ export function SourcesScreen({
                   activeSourceType={activeSource?.source_type}
                   contentContainerStyle={pageContentContainerStyle}
                   downloadByItemId={downloadByItemId}
+                  emptyMessage={
+                    shelfSearchQuery.trim()
+                      ? "No matching items. Try another title, format, or folder name."
+                      : undefined
+                  }
                   imageAuthToken={imageAuthToken}
                   initialScrollOffset={shelfScrollOffsetRef.current}
-                  isLoading={refreshing || loadingMoreShelf}
+                  isLoading={
+                    refreshing ||
+                    (shelfSearch.data.isActive
+                      ? shelfSearch.data.isInitialLoading
+                      : loadingMoreShelf)
+                  }
                   items={filteredItems}
                   ListHeaderComponent={header}
+                  loadingMessage={
+                    shelfSearch.data.isActive
+                      ? "Searching full library..."
+                      : undefined
+                  }
                   onEndReached={handleLoadMoreShelfItems}
                   onScrollOffsetChange={handleShelfScrollOffsetChange}
                   onSelectItem={handleSelectItem}

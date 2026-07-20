@@ -206,7 +206,9 @@ vi.mock("lucide-react-native", () => {
     Images: Icon,
     MoreHorizontal: Icon,
     RefreshCw: Icon,
+    Search: Icon,
     Target: Icon,
+    X: Icon,
   };
 });
 
@@ -437,6 +439,67 @@ describe("SourcesScreen local library", () => {
     expect(sourcesScreenMocks.push).toHaveBeenCalledWith(
       "/player/audiobook/audio-one",
     );
+  });
+
+  it("searches the full shelf and renders one stable result page", async () => {
+    sourcesScreenMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce(localLibrary)
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            ...localLibrary.sources[0],
+            item_count: 5,
+            has_more_items: false,
+            items: Array.from({ length: 5 }, (_, index) => ({
+              ...localLibrary.sources[0].items[0],
+              item_db_id: 501 + index,
+              item_id: `course-101-volume-${index + 1}`,
+              title: `Course 101 Volume ${index + 1}`,
+            })),
+          },
+        ],
+      });
+    await renderSourcesScreen();
+
+    const search = screen.getByLabelText("Search books");
+    expect(screen.getByText("Book One")).toBeTruthy();
+    expect(screen.getAllByText("PDF One").length).toBeGreaterThan(0);
+
+    fireEvent.changeText(search, "101");
+
+    await waitFor(() =>
+      expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenLastCalledWith({
+        collectionKey: null,
+        itemsLimit: 36,
+        itemsOffset: 0,
+        searchQuery: "101",
+        sourceId: "builtin:reading:local",
+      }),
+    );
+    expect(screen.getAllByText(/Course 101 Volume/)).toHaveLength(5);
+    expect(screen.queryByText("Book One")).toBeNull();
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2);
+
+    fireEvent.press(screen.getByLabelText("Clear library search"));
+
+    expect(screen.getByText("Book One")).toBeTruthy();
+    expect(screen.getAllByText("PDF One").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Course 101 Volume/)).toBeNull();
+  });
+
+  it("disables visible-content anchoring while search changes the shelf data", async () => {
+    await renderSourcesScreen();
+
+    fireEvent.changeText(screen.getByLabelText("Search books"), "pdf");
+    fireEvent.press(screen.getByLabelText("Clear library search"));
+
+    expect(
+      screen.getByTestId("source-shelf-grid").props
+        .maintainVisibleContentPosition,
+    ).toBe(false);
+    expect(sourcesScreenMocks.legendListScrollToOffset).not.toHaveBeenCalled();
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
   });
 
   it("replaces protected cover tokens after auth rotation and app resume", async () => {

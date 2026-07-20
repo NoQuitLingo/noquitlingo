@@ -81,6 +81,36 @@ export const styles = StyleSheet.create({
   collectionFilterChipInactive: {
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
   },
+  librarySearchSection: {
+    marginBottom: 14,
+  },
+  librarySearchShell: {
+    alignItems: "center",
+    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
+    borderColor: colorTokens.border.default,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: "row",
+    minHeight: 44,
+    paddingHorizontal: 13,
+    ...shadowTokens.soft,
+  },
+  librarySearchInput: {
+    color: colorTokens.text.primary,
+    flex: 1,
+    fontSize: 14,
+    minHeight: 42,
+    paddingHorizontal: 10,
+    paddingVertical: 0,
+  },
+  librarySearchClearButton: {
+    alignItems: "center",
+    backgroundColor: colorTokens.surface.raised,
+    borderRadius: 999,
+    height: 28,
+    justifyContent: "center",
+    width: 28,
+  },
   sourceSegmentedControl: {
     flexDirection: "row",
     gap: 4,

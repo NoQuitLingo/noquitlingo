@@ -154,6 +154,12 @@
     scrollbar-width: none;
   }
 
+  .no-native-search-cancel::-webkit-search-cancel-button {
+    display: none;
+    appearance: none;
+    -webkit-appearance: none;
+  }
+
   /* Reading Mode */
   .reading-word {
     transition:

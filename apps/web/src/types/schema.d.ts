@@ -12935,6 +12935,7 @@ export interface operations {
             query?: {
                 source_id?: string | null;
                 collection_key?: string | null;
+                search_query?: string | null;
                 items_limit?: number | null;
                 items_offset?: number;
             };

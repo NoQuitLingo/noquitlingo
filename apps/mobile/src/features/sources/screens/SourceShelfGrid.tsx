@@ -58,9 +58,11 @@ type SourceShelfGridProps = {
   activeSourceType?: SourceType;
   contentContainerStyle?: StyleProp<ViewStyle>;
   downloadByItemId: Map<number, SourceDownloadItem>;
+  emptyMessage?: string;
   imageAuthToken: string | null;
   isLoading: boolean;
   items: SourceShelfItem[];
+  loadingMessage?: string;
   initialScrollOffset?: number;
   ListHeaderComponent?: ReactElement | null;
   onEndReached?: () => void;
@@ -72,9 +74,11 @@ export function SourceShelfGrid({
   activeSourceType,
   contentContainerStyle,
   downloadByItemId,
+  emptyMessage = "No items in this source shelf yet.",
   imageAuthToken,
   isLoading,
   items,
+  loadingMessage = "Loading shelf items...",
   initialScrollOffset = 0,
   ListHeaderComponent,
   onEndReached,
@@ -129,17 +133,17 @@ export function SourceShelfGrid({
         <View style={styles.glassCard} className="items-center px-4 py-6">
           <ActivityIndicator size="small" color={colorTokens.text.primary} />
           <Text className="mt-3 text-sm text-text-muted">
-            Loading shelf items...
+            {loadingMessage}
           </Text>
         </View>
       ) : (
         <View style={styles.emptyCard} className="px-4 py-5">
           <Text className="text-sm text-text-muted">
-            No items in this source shelf yet.
+            {emptyMessage}
           </Text>
         </View>
       ),
-    [isLoading],
+    [emptyMessage, isLoading, loadingMessage],
   );
 
   useEffect(() => {
@@ -163,6 +167,8 @@ export function SourceShelfGrid({
       contentContainerStyle={[styles.libraryListContent, contentContainerStyle]}
       initialScrollOffset={initialScrollOffset}
       keyboardShouldPersistTaps="handled"
+      // Search filtering reinserts rows; anchoring them makes the list header jump.
+      maintainVisibleContentPosition={false}
       onEndReached={onEndReached}
       onEndReachedThreshold={0.6}
       onLoad={restoreScrollOffset}

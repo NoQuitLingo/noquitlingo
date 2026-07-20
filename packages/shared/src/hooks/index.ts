@@ -8,6 +8,7 @@ export * from "./usePodcast";
 export * from "./useVoicePracticeSession";
 export * from "./useSentenceStudy";
 export * from "./useSentenceExplainer";
+export * from "./useSourceShelfSearch";
 
 // New (Phase 1)
 export { useWordInteraction } from "./useWordInteraction";

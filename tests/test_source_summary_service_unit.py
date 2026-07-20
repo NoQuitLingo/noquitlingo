@@ -768,6 +768,92 @@ async def test_local_source_library_pages_failed_reading_items_last(db_session):
 
 
 @pytest.mark.asyncio
+async def test_local_source_library_searches_full_shelf_before_paginating(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    base_time = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="unrelated-newest",
+                title="Unrelated Newest",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=4),
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="course-101-alpha",
+                title="Course 101 Alpha",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=3),
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="course-notes",
+                title="Course Notes",
+                summary="Course 101 Beta",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=2),
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="folder-match",
+                title="Folder Match",
+                item_type="book",
+                status="active",
+                created_at=base_time + timedelta(days=1),
+                detail_json={
+                    "library_rel_path": "archive/course-101/folder-match.epub",
+                },
+                capabilities_json={"reading": "native"},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    first_page = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        search_query="course 101",
+        items_limit=2,
+    )
+    second_page = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="default_user",
+        source_id="builtin:reading:local",
+        search_query="course 101",
+        items_limit=2,
+        items_offset=2,
+    )
+
+    assert [item.item_id for item in first_page.sources[0].items] == [
+        "course-101-alpha",
+        "course-notes",
+    ]
+    assert first_page.sources[0].item_count == 3
+    assert first_page.sources[0].has_more_items is True
+    assert [item.item_id for item in second_page.sources[0].items] == [
+        "folder-match",
+    ]
+    assert second_page.sources[0].has_more_items is False
+
+
+@pytest.mark.asyncio
 async def test_local_source_library_pages_by_client_shelf_status_rank(db_session):
     local_source = ContentSource(
         source_id="builtin:reading:local",

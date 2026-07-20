@@ -86,6 +86,66 @@ async def test_local_source_library_route_returns_builtin_local_items_only(
 
 
 @pytest.mark.asyncio
+async def test_local_source_library_route_searches_before_paginating(
+    client,
+    db_session,
+):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="unrelated",
+                title="Unrelated Book",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="course-101-one",
+                title="Course 101 One",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+            ),
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id="course-101-two",
+                title="Course 101 Two",
+                item_type="book",
+                status="active",
+                capabilities_json={"reading": "native"},
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    response = await client.get(
+        "/api/content/local-source-library"
+        "?source_id=builtin%3Areading%3Alocal"
+        "&search_query=101&items_limit=36&items_offset=0"
+    )
+
+    assert response.status_code == 200
+    source = response.json()["sources"][0]
+    assert [item["item_id"] for item in source["items"]] == [
+        "course-101-two",
+        "course-101-one",
+    ]
+    assert source["item_count"] == 2
+    assert source["has_more_items"] is False
+
+
+@pytest.mark.asyncio
 async def test_local_source_library_route_returns_collapsed_library_collections(
     client,
     db_session,

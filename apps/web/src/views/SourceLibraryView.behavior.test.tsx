@@ -377,6 +377,99 @@ describe("SourceLibraryView", () => {
     expect(screen.getAllByText("UX Book").length).toBeGreaterThan(0);
   });
 
+  it("searches the full shelf and renders one stable result page", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            item_count: 126,
+            has_more_items: true,
+            items: [
+              {
+                item_db_id: 21,
+                item_id: "the-long-way-home",
+                title: "The Long Way Home",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+              {
+                item_db_id: 22,
+                item_id: "small-things",
+                title: "Small Things Like These",
+                item_type: "book",
+                mode_capabilities: { reading: "native" },
+              },
+            ],
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        schema_version: "1.0",
+        sources: [
+          {
+            source_id: "builtin:reading:local",
+            source_type: "reading",
+            title: "Local EPUB Library",
+            summary: "Local books",
+            item_count: 5,
+            has_more_items: false,
+            items: Array.from({ length: 5 }, (_, index) => ({
+              item_db_id: 101 + index,
+              item_id: `course-101-volume-${index + 1}`,
+              title: `Course 101 Volume ${index + 1}`,
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+            })),
+          },
+        ],
+      });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    const search = await screen.findByRole("searchbox", {
+      name: "Search books",
+    });
+    expect(screen.getAllByText("The Long Way Home").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Small Things Like These").length).toBeGreaterThan(0);
+
+    await user.type(search, "101");
+
+    await waitFor(() =>
+      expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenLastCalledWith({
+        collectionKey: null,
+        itemsLimit: 36,
+        itemsOffset: 0,
+        searchQuery: "101",
+        sourceId: "builtin:reading:local",
+      }),
+    );
+    expect(
+      screen.getAllByRole("button", {
+        name: /Open Course 101 Volume \d details/,
+      }),
+    ).toHaveLength(5);
+    expect(screen.queryByText("The Long Way Home")).not.toBeInTheDocument();
+    expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2);
+
+    await user.click(
+      screen.getByRole("button", { name: "Clear library search" }),
+    );
+
+    expect(screen.getAllByText("The Long Way Home").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Small Things Like These").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Course 101 Volume/)).not.toBeInTheDocument();
+  });
+
 
   it("loads local shelf items in pages automatically", async () => {
     let triggerIntersection: () => void = () => {
@@ -1354,7 +1447,9 @@ describe("SourceLibraryView", () => {
     await vi.waitFor(() =>
       expect(sourcesApiMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(2),
     );
-    expect(screen.getAllByText("New Book").length).toBeGreaterThan(0);
+    await vi.waitFor(() =>
+      expect(screen.getAllByText("New Book").length).toBeGreaterThan(0),
+    );
   });
 
   it("shows per-book indexing status and disables study actions while indexing", async () => {

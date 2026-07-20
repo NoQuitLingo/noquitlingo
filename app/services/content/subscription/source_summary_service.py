@@ -1,4 +1,5 @@
 import random
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from types import SimpleNamespace
@@ -324,6 +325,38 @@ def _source_item_matches_library_kind(
     return True
 
 
+def _source_item_search_terms(search_query: str | None) -> tuple[str, ...]:
+    if not search_query:
+        return ()
+    normalized = unicodedata.normalize("NFKC", search_query).casefold()
+    return tuple(normalized.split())
+
+
+def _source_item_matches_search(
+    item: SourceItem,
+    search_terms: tuple[str, ...],
+) -> bool:
+    if not search_terms:
+        return True
+
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    parent_dirs = detail.get("original_parent_dirs")
+    searchable_values = [
+        item.title,
+        item.summary,
+        item.item_id,
+        detail.get("source_format"),
+        detail.get("library_folder_key"),
+        detail.get("library_rel_path"),
+        *(parent_dirs if isinstance(parent_dirs, list) else []),
+    ]
+    searchable_text = unicodedata.normalize(
+        "NFKC",
+        " ".join(value for value in searchable_values if isinstance(value, str)),
+    ).casefold()
+    return all(term in searchable_text for term in search_terms)
+
+
 async def _source_item_page(
     db: AsyncSession,
     *,
@@ -332,33 +365,11 @@ async def _source_item_page(
     items_limit: int | None,
     items_offset: int,
     library_kind: str | None = None,
+    search_query: str | None = None,
 ) -> tuple[list[SourceItem], int]:
     offset = max(items_offset, 0)
-    if collection is not None:
-        rules = collection.match_rules.model_dump(exclude_none=True)
-        rows = await _source_items_ordered_for_library(db, source_db_id)
-        matching_items = [
-            item
-            for item in rows
-            if _local_source_detail_matches_collection(item.detail_json, rules)
-            and _source_item_matches_library_kind(item.detail_json, library_kind)
-        ]
-        total = len(matching_items)
-        page_items = matching_items[offset:] if items_limit is None else matching_items[offset : offset + items_limit]
-        return page_items, total
-
-    if library_kind is not None:
-        rows = await _source_items_ordered_for_library(db, source_db_id)
-        matching_items = [
-            item
-            for item in rows
-            if _source_item_matches_library_kind(item.detail_json, library_kind)
-        ]
-        total = len(matching_items)
-        page_items = matching_items[offset:] if items_limit is None else matching_items[offset : offset + items_limit]
-        return page_items, total
-
-    if items_limit == 0:
+    search_terms = _source_item_search_terms(search_query)
+    if items_limit == 0 and collection is None and library_kind is None and not search_terms:
         count_result = await db.execute(
             select(func.count(SourceItem.id))
             .where(SourceItem.source_db_id == source_db_id)
@@ -366,9 +377,21 @@ async def _source_item_page(
         )
         return [], int(count_result.scalar_one() or 0)
 
-    items = await _source_items_ordered_for_library(db, source_db_id)
-    total = len(items)
-    page_items = items[offset:] if items_limit is None else items[offset : offset + items_limit]
+    rules = collection.match_rules.model_dump(exclude_none=True) if collection else None
+    rows = await _source_items_ordered_for_library(db, source_db_id)
+    matching_items = [
+        item
+        for item in rows
+        if (rules is None or _local_source_detail_matches_collection(item.detail_json, rules))
+        and _source_item_matches_library_kind(item.detail_json, library_kind)
+        and _source_item_matches_search(item, search_terms)
+    ]
+    total = len(matching_items)
+    page_items = (
+        matching_items[offset:]
+        if items_limit is None
+        else matching_items[offset : offset + items_limit]
+    )
     return page_items, total
 
 
@@ -400,6 +423,7 @@ async def get_local_source_library(
     user_id: str,
     source_id: str | None = None,
     collection_key: str | None = None,
+    search_query: str | None = None,
     items_limit: int | None = None,
     items_offset: int = 0,
     schedule_collection_generation: (
@@ -482,6 +506,7 @@ async def get_local_source_library(
                     items_limit=limit,
                     items_offset=offset,
                     library_kind=library_kind,
+                    search_query=search_query,
                 )
             for item in paged_source_items:
                 detail = item.detail_json if isinstance(item.detail_json, dict) else {}

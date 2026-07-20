@@ -12,6 +12,7 @@ import type { DesktopSettingsSnapshot } from "./desktopBridge";
 type GetLocalSourceLibraryOptions = {
   sourceId?: string | null;
   collectionKey?: string | null;
+  searchQuery?: string | null;
   itemsLimit?: number;
   itemsOffset?: number;
 };
@@ -34,6 +35,7 @@ function getLocalSourceLibraryUrl(options?: GetLocalSourceLibraryOptions): strin
   const params = new URLSearchParams();
   if (options?.sourceId) params.set("source_id", options.sourceId);
   if (options?.collectionKey) params.set("collection_key", options.collectionKey);
+  if (options?.searchQuery) params.set("search_query", options.searchQuery);
   if (typeof options?.itemsLimit === "number") {
     params.set("items_limit", String(options.itemsLimit));
   }
