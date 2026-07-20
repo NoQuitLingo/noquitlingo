@@ -7,6 +7,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import AppTopNav from "./AppTopNav";
 
+const { mockConfirmAccountRemoval } = vi.hoisted(() => ({
+  mockConfirmAccountRemoval: vi.fn(),
+}));
+
 const renderNav = () =>
   render(
     <MemoryRouter>
@@ -20,12 +24,37 @@ vi.mock("../../context/AuthContext", () => ({
   }),
 }));
 
-vi.mock("./AccountMenu", () => ({
-  AccountMenu: () => <div>Account menu</div>,
-}));
+vi.mock("./AccountMenu", async () => {
+  const React = await import("react");
+  const { ConfirmDialog } = await import("../ui/Dialog");
+
+  return {
+    AccountMenu: () => {
+      const [confirmOpen, setConfirmOpen] = React.useState(false);
+      return (
+        <div>
+          <span>Account menu</span>
+          <button type="button" onClick={() => setConfirmOpen(true)}>
+            Remove saved account
+          </button>
+          <ConfirmDialog
+            isOpen={confirmOpen}
+            onClose={() => setConfirmOpen(false)}
+            onConfirm={mockConfirmAccountRemoval}
+            title="Delete saved account?"
+            message="This removes the saved session on this device."
+            confirmText="Delete"
+            confirmVariant="danger"
+          />
+        </div>
+      );
+    },
+  };
+});
 
 afterEach(() => {
   cleanup();
+  mockConfirmAccountRemoval.mockReset();
   delete (window as { lumoraDesktop?: unknown }).lumoraDesktop;
 });
 
@@ -108,5 +137,18 @@ describe("AppTopNav brand", () => {
     expect(tabRail?.className ?? "").toContain("justify-center");
     expect(accountRail?.className ?? "").toContain("absolute");
     expect(accountRail?.className ?? "").toContain("right-3");
+  });
+
+  it("keeps a portaled account confirmation mounted through its confirm click", async () => {
+    const user = userEvent.setup();
+    renderNav();
+
+    await user.click(screen.getByRole("button", { name: /ada/i }));
+    await user.click(
+      screen.getByRole("button", { name: "Remove saved account" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Delete" }));
+
+    expect(mockConfirmAccountRemoval).toHaveBeenCalledTimes(1);
   });
 });

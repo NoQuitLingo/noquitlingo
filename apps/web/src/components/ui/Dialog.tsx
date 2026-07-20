@@ -113,6 +113,7 @@ export const Dialog = ({
 
   return createPortal(
     <div
+      data-lumoralingo-dialog-root="true"
       className={`fixed inset-0 ${DIALOG_ROOT_Z_CLASS} flex items-center justify-center p-4`}
     >
       {/* Backdrop with blur */}

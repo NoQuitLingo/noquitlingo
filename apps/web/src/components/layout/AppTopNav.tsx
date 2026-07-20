@@ -152,6 +152,14 @@ export default function AppTopNav({
         return;
       }
 
+      const targetElement =
+        target instanceof Element ? target : target.parentElement;
+      if (
+        targetElement?.closest('[data-lumoralingo-dialog-root="true"]')
+      ) {
+        return;
+      }
+
       if (
         desktopUserMenuRef.current &&
         !desktopUserMenuRef.current.contains(target)

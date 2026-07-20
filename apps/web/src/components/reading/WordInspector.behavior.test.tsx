@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -98,6 +98,18 @@ describe("WordInspector behavior", () => {
     await user.click(screen.getByRole("button", { name: /mark known/i }));
 
     expect(onMarkAsKnown).toHaveBeenCalledWith("tenacious");
+  });
+
+  it("closes the lookup dialog with Escape", () => {
+    const onClose = vi.fn();
+
+    render(<WordInspector {...baseProps} onClose={onClose} />);
+
+    fireEvent.keyDown(screen.getByRole("dialog", { name: /lookup tenacious/i }), {
+      key: "Escape",
+    });
+
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("loads usages only after opening the usages tab with current-book scope", async () => {

@@ -234,6 +234,14 @@ const WordInspector = ({
     (event: KeyboardEvent<HTMLDivElement>) => {
       onUserActivity?.();
 
+      if (event.key === "Escape") {
+        if (!event.defaultPrevented) {
+          event.preventDefault();
+          onClose();
+        }
+        return;
+      }
+
       if (event.key !== "Tab") {
         return;
       }
@@ -271,7 +279,7 @@ const WordInspector = ({
         firstFocusable.focus();
       }
     },
-    [onUserActivity],
+    [onClose, onUserActivity],
   );
 
   const sourceBuckets = useMemo(() => {
