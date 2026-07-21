@@ -133,6 +133,8 @@ interface EpisodeBatchItem {
   transcript_status?: string;
 }
 
+const TRANSCRIPTION_STATUS_POLL_INTERVAL_MS = 5000;
+
 function formatStorageUsedLabel(usedMB: string): string {
   const value = usedMB.trim();
   if (!value) {
@@ -339,13 +341,25 @@ export default function PodcastDownloadsView() {
         : sortedEpisodes;
 
       setEpisodes(nextEpisodes);
+      let activeJobStatuses: Record<number, string> = {};
       if (!localOnlyMode && nextEpisodes.length > 0) {
         const jobs = await podcastApi.getPodcastTranscriptionJobsBatch(
           nextEpisodes.map((item) => item.episode.id),
         );
+        activeJobStatuses = mapActiveTranscriptionJobsToTranscriptStatus(jobs);
+      }
+      if (nextEpisodes.length > 0) {
         setTranscriptStatus((prev) => ({
           ...prev,
-          ...mapActiveTranscriptionJobsToTranscriptStatus(jobs),
+          ...Object.fromEntries(
+            nextEpisodes.map((item) => [
+              item.episode.id,
+              activeJobStatuses[item.episode.id] ||
+                item.episode.transcript_status ||
+                item.transcript_status ||
+                "none",
+            ]),
+          ),
         }));
       }
     } catch (e: unknown) {
@@ -359,6 +373,34 @@ export default function PodcastDownloadsView() {
     // Metadata reloads only when the ordered episode ID set changes; progress renders from downloadState.
     void loadEpisodes();
   }, [loadEpisodes]);
+
+  const activeTranscriptEpisodeIdsKey = useMemo(
+    () =>
+      episodes
+        .filter((item) =>
+          isTranscriptActiveStatus(
+            resolveEpisodeTranscriptStatus(
+              item.episode.id,
+              item.episode.transcript_status,
+            ),
+          ),
+        )
+        .map((item) => item.episode.id)
+        .join(","),
+    [episodes, resolveEpisodeTranscriptStatus],
+  );
+
+  useEffect(() => {
+    if (!activeTranscriptEpisodeIdsKey) {
+      return;
+    }
+
+    const interval = window.setInterval(() => {
+      void loadEpisodes();
+    }, TRANSCRIPTION_STATUS_POLL_INTERVAL_MS);
+
+    return () => window.clearInterval(interval);
+  }, [activeTranscriptEpisodeIdsKey, loadEpisodes]);
 
   useEffect(() => {
     if (!desktopRuntime) {

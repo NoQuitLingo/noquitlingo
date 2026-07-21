@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   usePodcast: vi.fn(),
   usePodcastPlaybackProgress: vi.fn(),
   getEpisodesBatch: vi.fn(),
+  getPodcastTranscriptionJobsBatch: vi.fn(),
   getFavoriteEpisodeIds: vi.fn(),
   addFavoriteEpisode: vi.fn(),
   removeFavoriteEpisode: vi.fn(),
@@ -43,7 +44,7 @@ vi.mock("../../context/GlobalContext", () => ({
 
 vi.mock("../../api/podcast", () => ({
   getEpisodesBatch: mocks.getEpisodesBatch,
-  getPodcastTranscriptionJobsBatch: vi.fn(async () => ({ jobs: {} })),
+  getPodcastTranscriptionJobsBatch: mocks.getPodcastTranscriptionJobsBatch,
   getFavoriteEpisodeIds: mocks.getFavoriteEpisodeIds,
   addFavoriteEpisode: mocks.addFavoriteEpisode,
   removeFavoriteEpisode: mocks.removeFavoriteEpisode,
@@ -64,11 +65,13 @@ import PodcastDownloadsView from "./PodcastDownloadsView";
 describe("PodcastDownloadsView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     mocks.usePodcastPlaybackProgress.mockReturnValue({
       currentTime: 0,
       duration: 0,
     });
     mocks.getFavoriteEpisodeIds.mockResolvedValue({ episode_ids: [] });
+    mocks.getPodcastTranscriptionJobsBatch.mockResolvedValue({ jobs: {} });
     mocks.getEpisodesBatch.mockResolvedValue([
       {
         episode: {
@@ -273,5 +276,83 @@ describe("PodcastDownloadsView", () => {
     expect(
       screen.getAllByRole("button", { name: "Retry download" }).length,
     ).toBeGreaterThan(0);
+  });
+
+  it("stops a hydrated transcription spinner after the durable job fails", async () => {
+    vi.useFakeTimers();
+    localStorage.setItem(
+      "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+      JSON.stringify({
+        "job-42": {
+          podcastJobId: "job-42",
+          episodeId: 42,
+          updatedAt: "2026-07-21T00:00:00.000Z",
+        },
+      }),
+    );
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      downloadState: {},
+    });
+    mocks.getEpisodesBatch
+      .mockResolvedValueOnce([
+        {
+          episode: {
+            id: 42,
+            title: "Science Hour",
+            audio_url: "https://example.com/science.mp3",
+            transcript_status: "pending",
+          },
+          feed: { id: 7, title: "Learning Feed" },
+        },
+      ])
+      .mockResolvedValue([
+        {
+          episode: {
+            id: 42,
+            title: "Science Hour",
+            audio_url: "https://example.com/science.mp3",
+            transcript_status: "failed",
+          },
+          feed: { id: 7, title: "Learning Feed" },
+        },
+      ]);
+    mocks.getPodcastTranscriptionJobsBatch
+      .mockResolvedValueOnce({
+        jobs: {
+          42: {
+            id: "job-42",
+            episode_id: 42,
+            status: "queued",
+            trigger: "desktop_local",
+          },
+        },
+      })
+      .mockResolvedValue({ jobs: {} });
+
+    try {
+      render(
+        <MemoryRouter>
+          <PodcastDownloadsView />
+        </MemoryRouter>,
+      );
+      await vi.waitFor(() =>
+        expect(screen.getByText("Transcribing")).toBeInTheDocument(),
+      );
+
+      localStorage.setItem(
+        "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+        "{}",
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+
+      expect(mocks.getEpisodesBatch).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText("Transcribing")).not.toBeInTheDocument();
+      expect(screen.getByText("Transcript Failed")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
