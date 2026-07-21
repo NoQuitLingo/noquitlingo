@@ -12,6 +12,7 @@ import { apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 import {
   createPodcastPlaylist,
   deletePodcastPlaylist,
+  failPodcastTranscriptionJob,
   getEpisodesBatch,
   getFavoriteEpisodeIds,
   getRecentlyPlayed,
@@ -207,7 +208,8 @@ describe("podcast API request dedupe", () => {
     mockedApiPost
       .mockResolvedValueOnce({ status: "pending", job_id: "job-42" })
       .mockResolvedValueOnce(batchResponse)
-      .mockResolvedValueOnce({ status: "completed", job_id: "job-42" });
+      .mockResolvedValueOnce({ status: "completed", job_id: "job-42" })
+      .mockResolvedValueOnce({ status: "failed", job_id: "job-42" });
 
     await expect(
       startPodcastTranscriptionJob(42, {
@@ -226,6 +228,9 @@ describe("podcast API request dedupe", () => {
         segments: [{ start_time: 0, end_time: 1, text: "hello world" }],
       }),
     ).resolves.toEqual({ status: "completed", job_id: "job-42" });
+    await expect(
+      failPodcastTranscriptionJob({ jobId: "job-42" }),
+    ).resolves.toEqual({ status: "failed", job_id: "job-42" });
 
     expect(mockedApiPost).toHaveBeenNthCalledWith(
       1,
@@ -244,6 +249,11 @@ describe("podcast API request dedupe", () => {
         full_text: "hello world",
         segments: [{ start_time: 0, end_time: 1, text: "hello world" }],
       },
+    );
+    expect(mockedApiPost).toHaveBeenNthCalledWith(
+      4,
+      "/api/podcast/transcription-jobs/job-42/failure",
+      {},
     );
   });
 

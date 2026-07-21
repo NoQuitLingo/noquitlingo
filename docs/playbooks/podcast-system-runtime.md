@@ -182,6 +182,7 @@ pnpm --filter @lumoralingo/mobile typecheck
 - Probe API: `POST /api/podcast/transcription/probe`.
 - Remote worker job pattern: `POST /api/transcribe/jobs` + `GET /api/transcribe/jobs/{job_id}`.
 - Remote mode supports `audio_url` so worker can fetch media directly.
+- Desktop local executor failures report through `POST /api/podcast/transcription-jobs/{job_id}/failure`. The backend accepts this transition only for the owning user's `desktop_local` job and updates the episode summary to `failed`, so list surfaces do not rehydrate a permanent active spinner.
 
 ### Data and Frontend Contracts
 

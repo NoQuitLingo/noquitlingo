@@ -104,6 +104,10 @@ class TranscriptionJobNotFoundError(ValueError):
     pass
 
 
+class InvalidTranscriptionJobTransitionError(ValueError):
+    pass
+
+
 def select_current_transcription_job(*, user_id: str, episode_id: int):
     return (
         select(PodcastTranscriptionJob)
@@ -255,6 +259,37 @@ async def save_transcription_job_result(
     job.error_message = None
     job.completed_at = now
     job.updated_at = now
+    await db.commit()
+    await db.refresh(job)
+    return job
+
+
+async def fail_desktop_local_transcription_job(
+    *, db: AsyncSession, user_id: str, job_id: str
+) -> PodcastTranscriptionJob:
+    job = await get_transcription_job(db=db, user_id=user_id, job_id=job_id)
+    if job.trigger != "desktop_local":
+        raise InvalidTranscriptionJobTransitionError(
+            "Only desktop-local transcription jobs accept client failure reports"
+        )
+    if job.status in TERMINAL_JOB_STATUSES:
+        return job
+    if job.status not in ACTIVE_JOB_STATUSES:
+        raise InvalidTranscriptionJobTransitionError(
+            "Transcription job cannot transition to failed"
+        )
+
+    episode = await db.get(PodcastEpisode, job.episode_id)
+    if episode is None:
+        raise EpisodeNotFoundError("Episode not found")
+
+    now = utc_now()
+    job.status = "failed"
+    job.error_code = "desktop_local_executor_failed"
+    job.error_message = "Desktop local transcription failed before saving a result."
+    job.completed_at = now
+    job.updated_at = now
+    episode.transcript_status = "failed"
     await db.commit()
     await db.refresh(job)
     return job

@@ -2,7 +2,10 @@ import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
 } from "../../utils/desktopBridge";
-import { saveTranscriptionResult } from "../../api/podcast";
+import {
+  failPodcastTranscriptionJob,
+  saveTranscriptionResult,
+} from "../../api/podcast";
 import { resolveTranscriptLocalFilePath } from "./resolveTranscriptLocalFilePath";
 import {
   forgetDesktopLocalTranscriptionJob,
@@ -68,6 +71,19 @@ const activeLocalTranscriptionFlowJobIds = new Set<string>();
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function reportDesktopLocalTranscriptionFailure(
+  jobId?: string | null,
+): Promise<void> {
+  if (!jobId) {
+    return;
+  }
+  try {
+    await failPodcastTranscriptionJob({ jobId });
+  } catch {
+    // Preserve the local executor error when the active backend is also unreachable.
+  }
 }
 
 function isLoopbackHost(hostname: string): boolean {
@@ -250,6 +266,7 @@ export async function resumePendingPodcastLocalTranscriptionJobs({
         forgetDesktopLocalTranscriptionJob(record.podcastJobId);
         onCompleted?.(episodeId);
       } catch (error) {
+        await reportDesktopLocalTranscriptionFailure(record.podcastJobId);
         forgetDesktopLocalTranscriptionJob(record.podcastJobId);
         onFailed?.(episodeId, error);
       } finally {
@@ -309,6 +326,9 @@ export async function runPodcastLocalTranscriptionFlow({
     forgetDesktopLocalTranscriptionJob(jobId);
 
     return result;
+  } catch (error) {
+    await reportDesktopLocalTranscriptionFailure(jobId);
+    throw error;
   } finally {
     if (jobId) {
       activeLocalTranscriptionFlowJobIds.delete(jobId);

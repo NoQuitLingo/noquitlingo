@@ -11,6 +11,7 @@ vi.mock("../../api/auth", () => ({
 }));
 
 vi.mock("../../api/podcast", () => ({
+  failPodcastTranscriptionJob: vi.fn(async () => undefined),
   saveTranscriptionResult: vi.fn(async (payload: unknown) => payload),
 }));
 
@@ -30,7 +31,10 @@ import {
   loadDesktopSettingsSnapshot,
 } from "../../utils/desktopBridge";
 import { getAuthBaseUrl } from "../../api/auth";
-import { saveTranscriptionResult } from "../../api/podcast";
+import {
+  failPodcastTranscriptionJob,
+  saveTranscriptionResult,
+} from "../../api/podcast";
 
 describe("runPodcastLocalTranscriptionFlow", () => {
   beforeEach(() => {
@@ -41,6 +45,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       desktopRuntimeMode: "cloud",
     });
     vi.mocked(getAuthBaseUrl).mockReturnValue("");
+    vi.mocked(failPodcastTranscriptionJob).mockResolvedValue(undefined);
     vi.mocked(saveTranscriptionResult).mockResolvedValue(undefined);
     forgetDesktopLocalTranscriptionJob("job-42");
     localStorage.clear();
@@ -139,6 +144,53 @@ describe("runPodcastLocalTranscriptionFlow", () => {
         saveTranscriptionResult: vi.fn(),
       }),
     ).rejects.toThrow("Couldn't find downloaded audio for transcription.");
+  });
+
+  it("reports a desktop local failure so durable job status does not keep spinning", async () => {
+    const localFailure = new Error(
+      "Couldn't generate transcript from local audio.",
+    );
+
+    await expect(
+      runPodcastLocalTranscriptionFlow({
+        episodeId: 42,
+        jobId: "job-42",
+        needsDownload: true,
+        ensureDownloaded: vi.fn(async () => undefined),
+        resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
+        runLocalTranscription: vi.fn(async () => {
+          throw localFailure;
+        }),
+        saveTranscriptionResult: vi.fn(),
+      }),
+    ).rejects.toThrow(localFailure.message);
+
+    expect(failPodcastTranscriptionJob).toHaveBeenCalledWith({
+      jobId: "job-42",
+    });
+  });
+
+  it("preserves the local executor error when an older backend rejects failure reporting", async () => {
+    const localFailure = new Error(
+      "Couldn't generate transcript from local audio.",
+    );
+    vi.mocked(failPodcastTranscriptionJob).mockRejectedValueOnce(
+      new Error("Method Not Allowed"),
+    );
+
+    await expect(
+      runPodcastLocalTranscriptionFlow({
+        episodeId: 42,
+        jobId: "job-42",
+        needsDownload: false,
+        ensureDownloaded: vi.fn(),
+        resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
+        runLocalTranscription: vi.fn(async () => {
+          throw localFailure;
+        }),
+        saveTranscriptionResult: vi.fn(),
+      }),
+    ).rejects.toThrow(localFailure.message);
   });
 
   it("allows desktop Local-Only transcription to persist to the local backend", async () => {
@@ -439,6 +491,9 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     await resumePendingPodcastLocalTranscriptionJobs({ onFailed });
 
     expect(onFailed).toHaveBeenCalledWith(42, expect.any(Error));
+    expect(failPodcastTranscriptionJob).toHaveBeenCalledWith({
+      jobId: "podcast-job-42",
+    });
     expect(getDesktopLocalTranscriptionJobRecords()).toEqual([]);
   });
 });

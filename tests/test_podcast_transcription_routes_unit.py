@@ -101,6 +101,32 @@ async def test_save_transcription_job_result_binds_completion_to_job(monkeypatch
 
 
 @pytest.mark.asyncio
+async def test_fail_desktop_local_transcription_job_binds_failure_to_job(monkeypatch):
+    failed = {}
+
+    async def fake_fail_desktop_local_transcription_job(*, db, user_id, job_id):
+        failed.update({"db": db, "user_id": user_id, "job_id": job_id})
+        return SimpleNamespace(id=job_id, status="failed")
+
+    monkeypatch.setattr(
+        router.podcast_transcription_service,
+        "fail_desktop_local_transcription_job",
+        fake_fail_desktop_local_transcription_job,
+    )
+
+    db = object()
+    response = await router.fail_desktop_local_transcription_job(
+        "job-1",
+        user_id="u1",
+        db=db,
+    )
+
+    assert failed == {"db": db, "user_id": "u1", "job_id": "job-1"}
+    assert response.status == "failed"
+    assert response.message == "Transcription marked as failed."
+
+
+@pytest.mark.asyncio
 async def test_save_transcription_job_result_records_metadata_only_outbox(
     db_session,
     monkeypatch,

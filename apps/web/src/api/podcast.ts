@@ -576,6 +576,13 @@ export async function saveTranscriptionJobResult(payload: {
   );
 }
 
+export async function failPodcastTranscriptionJob(payload: { jobId: string }) {
+  return apiPost(
+    `${BASE_URL}/transcription-jobs/${encodeURIComponent(payload.jobId)}/failure`,
+    {},
+  );
+}
+
 export async function getRecentlyPlayed(limit = 10) {
   const url = `${BASE_URL}/recently-played?limit=${limit}`;
   return dedupeInFlightRead(`GET:${url}`, () => apiGet(url));

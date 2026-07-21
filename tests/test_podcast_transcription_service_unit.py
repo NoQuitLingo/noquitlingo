@@ -209,6 +209,52 @@ async def test_complete_transcription_job_updates_job_and_episode_summary(db_ses
 
 
 @pytest.mark.asyncio
+async def test_fail_desktop_local_job_updates_job_and_episode_summary(db_session):
+    episode = await _create_subscribed_episode(db_session)
+    episode.transcript_status = "pending"
+    job = await transcription_service.create_or_reuse_transcription_job(
+        db=db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        trigger="desktop_local",
+        force=False,
+    )
+
+    failed = await transcription_service.fail_desktop_local_transcription_job(
+        db=db_session,
+        user_id="u1",
+        job_id=job.id,
+    )
+
+    refreshed_episode = await db_session.get(PodcastEpisode, episode.id)
+    refreshed_job = await db_session.get(PodcastTranscriptionJob, job.id)
+    assert failed.status == "failed"
+    assert refreshed_job.status == "failed"
+    assert refreshed_job.error_code == "desktop_local_executor_failed"
+    assert refreshed_job.completed_at is not None
+    assert refreshed_episode.transcript_status == "failed"
+
+
+@pytest.mark.asyncio
+async def test_fail_job_rejects_non_desktop_executor(db_session):
+    episode = await _create_subscribed_episode(db_session)
+    job = await transcription_service.create_or_reuse_transcription_job(
+        db=db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        trigger="web",
+        force=False,
+    )
+
+    with pytest.raises(transcription_service.InvalidTranscriptionJobTransitionError):
+        await transcription_service.fail_desktop_local_transcription_job(
+            db=db_session,
+            user_id="u1",
+            job_id=job.id,
+        )
+
+
+@pytest.mark.asyncio
 async def test_queue_transcription_requeues_completed_episode_when_forced():
     created_tasks = []
 
