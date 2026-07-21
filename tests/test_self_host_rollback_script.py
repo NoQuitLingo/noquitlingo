@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import gzip
 import hashlib
 import os
 from pathlib import Path
@@ -30,7 +31,13 @@ if [[ "${1:-}" == "compose" ]]; then
     *" ps -q dictionary-service "*) echo "dictionary-container" ;;
     *" ps -q gateway "*) echo "gateway-container" ;;
     *"version_num FROM alembic_version"*)
-      if [[ -f "${FAKE_DOCKER_STATE:?}/downgraded" ]]; then echo "r1"; else echo "r2"; fi
+      if [[ -f "${FAKE_DOCKER_STATE:?}/downgraded" ]]; then
+        echo "r1"
+      elif [[ -f "${FAKE_DOCKER_STATE:?}/upgraded" ]]; then
+        echo "r3"
+      else
+        echo "r2"
+      fi
       ;;
     *" postgres --version "*) echo "16.11" ;;
     *" exec -T app curl "*) echo '{"db_connected":true}' ;;
@@ -47,7 +54,13 @@ if [[ "${1:-}" == "compose" ]]; then
         echo '<html>ok</html>'
       fi
       ;;
+    *" dropdb --if-exists "*) ;;
+    *" psql -v ON_ERROR_STOP=1 "*) touch "${FAKE_DOCKER_STATE:?}/downgraded" ;;
     *" alembic downgrade "*) touch "${FAKE_DOCKER_STATE:?}/downgraded" ;;
+    *" alembic upgrade "*)
+      if [[ "${FAKE_MIGRATION_FAIL:-}" == "1" ]]; then exit 88; fi
+      touch "${FAKE_DOCKER_STATE:?}/upgraded"
+      ;;
     *" backup-cron /usr/local/bin/lumoralingo-backup "*)
       backup="${FAKE_BACKUP_ROOT:?}/lumoralingo-20260715T000000Z-pre-rollback-v1.0.0.sql.gz"
       printf 'sql\n' | gzip -c > "$backup"
@@ -71,6 +84,8 @@ if [[ "${1:-}" == "image" && "${2:-}" == "inspect" ]]; then
     exit 0
   fi
   case "$image" in
+    *app:v3.0.0*) echo "sha256:$(printf '6%.0s' {1..64})" ;;
+    *gateway:v3.0.0*) echo "sha256:$(printf '7%.0s' {1..64})" ;;
     *app:v2.0.0*) echo "sha256:$(printf '2%.0s' {1..64})" ;;
     *gateway:v2.0.0*) echo "sha256:$(printf '4%.0s' {1..64})" ;;
     *app:v1.0.0*) echo "sha256:$(printf '1%.0s' {1..64})" ;;
@@ -90,14 +105,22 @@ if [[ "${1:-}" == "inspect" ]]; then
     case "$container" in
       app-container) sed -n 's/^APP_IMAGE_ID=//p' "$current/release-bootstrap.env" ;;
       gateway-container) sed -n 's/^GATEWAY_IMAGE_ID=//p' "$current/release-bootstrap.env" ;;
-      *) echo "sha256:$(printf '5%.0s' {1..64})" ;;
+      *) echo "${FAKE_POSTGRES_CONTAINER_ID:-sha256:$(printf '5%.0s' {1..64})}" ;;
     esac
   fi
   exit 0
 fi
 
 if [[ "${1:-}" == "load" ]]; then exit 0; fi
-if [[ "${1:-}" == "run" ]]; then echo "16.11"; exit 0; fi
+if [[ "${1:-}" == "run" ]]; then
+  case "$joined" in
+    *" backup-field "*" --field release_version "*) echo "v1.0.0" ;;
+    *" backup-field "*" --field alembic_revision "*) echo "r1" ;;
+    *" backup-field "*" --field postgres_major "*) echo "16" ;;
+    *) echo "16.11" ;;
+  esac
+  exit 0
+fi
 echo "Unexpected docker command: $*" >&2
 exit 92
 """
@@ -209,6 +232,58 @@ def _write_runtime(tmp_path: Path) -> tuple[Path, Path, dict[str, str]]:
     return root, state, environment
 
 
+def _write_manifest_release(root: Path, *, revision: str = "r2") -> Path:
+    release = root / "incoming-v3"
+    release.mkdir()
+    app_id = f"sha256:{'6' * 64}"
+    gateway_id = f"sha256:{'7' * 64}"
+    postgres_id = f"sha256:{'5' * 64}"
+    (release / "release-manifest.json").write_text(
+        """{
+  "manifest_version": 2,
+  "runtime_contract": "single-host-v1",
+  "release": {
+    "version": "v3.0.0",
+    "source_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "source_dirty": false,
+    "created_at": "2026-07-20T00:00:00Z",
+    "platform": "linux/amd64"
+  },
+  "runtime": {"minimum_lumora_version": "1.0.0"},
+  "images": {
+    "app": {"ref": "lumoralingo/app:v3.0.0", "image_id": "%s"},
+    "gateway": {"ref": "lumoralingo/gateway:v3.0.0", "image_id": "%s"},
+    "postgres": {"ref": "lumoralingo/postgres:16-test", "image_id": "%s", "major": 16}
+  },
+  "database": {"alembic_revision": "%s"}
+}
+"""
+        % (app_id, gateway_id, postgres_id, revision),
+        encoding="utf-8",
+    )
+    (release / "release-bootstrap.env").write_text(
+        "\n".join(
+            [
+                "RUNTIME_CONTRACT=single-host-v1",
+                "MINIMUM_LUMORA_VERSION=1.0.0",
+                "RELEASE_VERSION=v3.0.0",
+                "RELEASE_PLATFORM=linux/amd64",
+                "APP_IMAGE_REF=lumoralingo/app:v3.0.0",
+                f"APP_IMAGE_ID={app_id}",
+                "GATEWAY_IMAGE_REF=lumoralingo/gateway:v3.0.0",
+                f"GATEWAY_IMAGE_ID={gateway_id}",
+                "DEFAULT_POSTGRES_IMAGE=lumoralingo/postgres:16-test",
+                f"DEFAULT_POSTGRES_IMAGE_ID={postgres_id}",
+                "POSTGRES_MAJOR=16",
+                f"ALEMBIC_REVISION={revision}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    return release / "release-manifest.json"
+
+
 def test_rollback_dry_run_does_not_change_release_or_database(tmp_path: Path) -> None:
     root, state, environment = _write_runtime(tmp_path)
 
@@ -228,11 +303,199 @@ def test_rollback_dry_run_does_not_change_release_or_database(tmp_path: Path) ->
     assert (root / "current").resolve().name == "v2.0.0"
     assert (root / "previous").resolve().name == "v1.0.0"
     assert not (state / "downgraded").exists()
+    assert (root / "shared/runtime.env").read_text(encoding="utf-8") == (
+        "POSTGRES_IMAGE=lumoralingo/postgres:16-test\n"
+    )
     assert "Dry run complete" in result.stdout
     assert not any(
         line.startswith("load ")
         for line in docker_log.read_text(encoding="utf-8").splitlines()
     )
+
+
+def test_manifest_update_without_migration_skips_backup(tmp_path: Path) -> None:
+    root, _, environment = _write_runtime(tmp_path)
+    manifest = _write_manifest_release(tmp_path)
+
+    result = subprocess.run(
+        ["bash", str(CLI), "update", str(manifest), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    docker_log_path = Path(environment["FAKE_DOCKER_LOG"])
+    assert result.returncode == 0, result.stderr + (
+        docker_log_path.read_text(encoding="utf-8") if docker_log_path.exists() else ""
+    )
+    assert (root / "current").resolve().name == "v3.0.0"
+    assert (root / "previous").resolve().name == "v2.0.0"
+    assert not (root / "shared/maintenance/enabled").exists()
+    docker_log = docker_log_path.read_text(encoding="utf-8")
+    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in docker_log
+    assert "alembic upgrade" not in docker_log
+    assert "up -d --no-build postgres" not in docker_log
+
+
+def test_update_refuses_postgres_identity_drift_before_mutation(
+    tmp_path: Path,
+) -> None:
+    root, _, environment = _write_runtime(tmp_path)
+    manifest = _write_manifest_release(tmp_path)
+    environment["FAKE_POSTGRES_CONTAINER_ID"] = f"sha256:{'8' * 64}"
+
+    result = subprocess.run(
+        ["bash", str(CLI), "update", str(manifest), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert "does not match runtime identity" in result.stderr
+    assert (root / "current").resolve().name == "v2.0.0"
+    assert (root / "previous").resolve().name == "v1.0.0"
+    assert not (root / "shared/maintenance/enabled").exists()
+    docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in docker_log
+    assert "alembic upgrade" not in docker_log
+
+
+def test_same_revision_rollback_skips_backup_and_downgrade(tmp_path: Path) -> None:
+    root, _, environment = _write_runtime(tmp_path)
+    previous_bootstrap = root / "previous" / "release-bootstrap.env"
+    previous_bootstrap.write_text(
+        previous_bootstrap.read_text(encoding="utf-8").replace(
+            "ALEMBIC_REVISION=r1", "ALEMBIC_REVISION=r2"
+        ),
+        encoding="utf-8",
+    )
+
+    result = subprocess.run(
+        ["bash", str(CLI), "rollback", "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    docker_log_path = Path(environment["FAKE_DOCKER_LOG"])
+    assert result.returncode == 0, result.stderr + (
+        docker_log_path.read_text(encoding="utf-8") if docker_log_path.exists() else ""
+    )
+    assert (root / "current").resolve().name == "v1.0.0"
+    assert (root / "previous").resolve().name == "v2.0.0"
+    assert not (root / "shared/maintenance/enabled").exists()
+    docker_log = docker_log_path.read_text(encoding="utf-8")
+    assert "backup-cron /usr/local/bin/lumoralingo-backup" not in docker_log
+    assert "alembic downgrade" not in docker_log
+
+
+def test_manifest_update_with_migration_backs_up_and_upgrades(tmp_path: Path) -> None:
+    root, state, environment = _write_runtime(tmp_path)
+    manifest = _write_manifest_release(tmp_path, revision="r3")
+
+    result = subprocess.run(
+        ["bash", str(CLI), "update", str(manifest), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    docker_log_path = Path(environment["FAKE_DOCKER_LOG"])
+    assert result.returncode == 0, result.stderr + (
+        docker_log_path.read_text(encoding="utf-8") if docker_log_path.exists() else ""
+    )
+    assert (root / "current").resolve().name == "v3.0.0"
+    assert (root / "previous").resolve().name == "v2.0.0"
+    assert (state / "upgraded").exists()
+    assert not (root / "shared/maintenance/enabled").exists()
+    assert list((root / "shared/backups").glob("*.sql.gz"))
+    docker_log = docker_log_path.read_text(encoding="utf-8")
+    assert "backup-cron /usr/local/bin/lumoralingo-backup" in docker_log
+    assert "alembic upgrade r3" in docker_log
+    assert "up -d --no-build postgres" not in docker_log
+    assert docker_log.index("backup-cron /usr/local/bin/lumoralingo-backup") < (
+        docker_log.index("alembic upgrade r3")
+    )
+    assert docker_log.index("alembic upgrade r3") < docker_log.index(
+        "up -d --no-build --no-deps dictionary-service app backup-cron gateway"
+    )
+
+
+def test_manifest_migration_failure_keeps_maintenance_and_backup(
+    tmp_path: Path,
+) -> None:
+    root, state, environment = _write_runtime(tmp_path)
+    manifest = _write_manifest_release(tmp_path, revision="r3")
+    environment["FAKE_MIGRATION_FAIL"] = "1"
+
+    result = subprocess.run(
+        ["bash", str(CLI), "update", str(manifest), "--yes"],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert not (state / "upgraded").exists()
+    assert (root / "current").resolve().name == "v3.0.0"
+    assert (root / "previous").resolve().name == "v2.0.0"
+    assert (root / "shared/maintenance/enabled").exists()
+    assert list((root / "shared/backups").glob("*.sql.gz"))
+    assert "LumoraLingo remains in maintenance" in result.stderr
+    assert "Safety backup:" in result.stderr
+    docker_log = Path(environment["FAKE_DOCKER_LOG"]).read_text(encoding="utf-8")
+    assert "backup-cron /usr/local/bin/lumoralingo-backup" in docker_log
+    assert "alembic upgrade r3" in docker_log
+    assert (
+        "up -d --no-build --no-deps dictionary-service app backup-cron gateway"
+        not in docker_log
+    )
+
+
+def test_restore_can_stage_cleaned_legacy_release(tmp_path: Path) -> None:
+    root, _, environment = _write_runtime(tmp_path)
+    removed_previous = (root / "previous").resolve()
+    (root / "previous").unlink()
+    shutil.rmtree(removed_previous)
+
+    legacy_root = tmp_path / "legacy-descriptor"
+    legacy_manifest = _write_release(legacy_root, "v1.0.0", "r1", "1", "3")
+    backup = root / "shared/backups/restore-input.sql.gz"
+    with gzip.open(backup, "wb") as stream:
+        stream.write(b"SELECT 1;\n")
+    (backup.parent / f"{backup.name}.manifest.json").write_text(
+        "{}\n", encoding="utf-8"
+    )
+
+    result = subprocess.run(
+        [
+            "bash",
+            str(CLI),
+            "restore",
+            str(backup),
+            "--release",
+            str(legacy_manifest / "release-manifest.json"),
+            "--yes",
+        ],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    docker_log_path = Path(environment["FAKE_DOCKER_LOG"])
+    assert result.returncode == 0, result.stderr + (
+        docker_log_path.read_text(encoding="utf-8") if docker_log_path.exists() else ""
+    )
+    assert (root / "current").resolve().name == "v1.0.0"
+    assert (root / "previous").resolve().name == "v2.0.0"
+    assert not (root / "shared/maintenance/enabled").exists()
 
 
 def test_rollback_backs_up_downgrades_and_swaps_releases(tmp_path: Path) -> None:
@@ -257,12 +520,16 @@ def test_rollback_backs_up_downgrades_and_swaps_releases(tmp_path: Path) -> None
     assert list((root / "shared/backups").glob("*.sql.gz"))
     assert (root / "shared/runtime.env").read_text(encoding="utf-8") == (
         "POSTGRES_IMAGE=lumoralingo/postgres:16-test\n"
+        f"POSTGRES_IMAGE_ID=sha256:{'5' * 64}\n"
     )
     assert "PostgreSQL image remains:" in result.stdout
     docker_log = (tmp_path / "docker.log").read_text(encoding="utf-8")
     assert "validate-backup" in docker_log
     assert "alembic downgrade r1" in docker_log
-    assert "up -d --no-build --remove-orphans" in docker_log
+    assert (
+        "up -d --no-build --no-deps dictionary-service app backup-cron gateway"
+        in docker_log
+    )
 
 
 def test_rollback_health_failure_keeps_maintenance_and_prints_recovery(

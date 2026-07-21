@@ -12,10 +12,10 @@ def test_postgres_compose_enables_query_observability():
     )
 
 
-def test_postgres_init_creates_pg_stat_statements_extension():
-    init_sql = Path("deploy/self-host/postgres/init.sql").read_text(encoding="utf-8")
+def test_lumora_install_creates_pg_stat_statements_extension():
+    cli = Path("deploy/self-host/lumora").read_text(encoding="utf-8")
 
-    assert "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" in init_sql
+    assert "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" in cli
 
 
 def test_self_host_environment_exposes_mobile_transcription_staging_settings():

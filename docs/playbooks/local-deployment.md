@@ -1,6 +1,6 @@
 ---
 name: Local Deployment
-description: Run LumoraLingo from source for development or install a Self-host Docker Bundle on a local Linux host.
+description: Run LumoraLingo from source for development or install the manifest-driven single-host Docker runtime.
 ---
 
 # Local Deployment
@@ -27,9 +27,9 @@ Keep local application settings in the root `.env`; see
 
 ## Local Docker Installation
 
-For a persistent local or intranet installation, build a source-free Self-host
-Bundle and install it on a Linux Docker host. The host does not need the Git
-repository or a Docker build context.
+For a persistent local or intranet installation, build App/Gateway images and a
+small Release descriptor. The Linux host does not need the Git repository or a
+Docker build context.
 
 ```powershell
 ./scripts/build-self-host-release.ps1 `
@@ -38,25 +38,26 @@ repository or a Docker build context.
   -InitialBaseline
 ```
 
-Transfer the generated `lumora`, `lumora.sha256`, environment template, Bundle,
-and adjacent checksum. On the target host:
+Install the host Runtime, then transfer the generated manifest, bootstrap, and
+single App/Gateway image archive. On the target host:
 
 ```bash
-sha256sum --check lumora.sha256
-cp lumora.env.example lumora.env
+sudo bash ./deploy/self-host/install-runtime.sh ./deploy/self-host
+cp ./deploy/self-host/.env.example lumora.env
 # Configure secrets and absolute protected-data paths in lumora.env.
-sudo bash ./lumora install <bundle.tar.gz> --env-file ./lumora.env
+sudo lumora install <release-manifest.json> \
+  --image-archive <images.tar.gz> \
+  --env-file ./lumora.env
 sudo lumora status
 ```
 
-Use `linux/arm64` when the Docker host is ARM64. Build one Bundle per platform;
-never run an amd64 archive through emulation as the normal installation path.
+Use `linux/arm64` when the Docker host is ARM64. Build images per platform;
+never use emulation as the normal installation path.
 
 ## Operations
 
 ```bash
-sudo lumora update <newer-bundle.tar.gz> --dry-run
-sudo lumora update <newer-bundle.tar.gz>
+sudo lumora update <release-manifest.json> --image-archive <images.tar.gz>
 sudo lumora backup
 sudo lumora rollback --dry-run
 sudo lumora status --json
@@ -84,6 +85,6 @@ Run cache regeneration during a low-traffic window.
 
 ## References
 
-- Full Release contract: [Self-host Release](self-host-release.md)
+- Full Release contract: [Single-host Deployment](self-host-release.md)
 - Offline transfer: [Offline Image Deploy](offline-image-deploy.md)
 - Manual recovery: [Self-host Recovery](self-host-recovery.md)

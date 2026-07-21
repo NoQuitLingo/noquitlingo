@@ -1,230 +1,237 @@
-# LumoraLingo Self-host Release Bundle
+# LumoraLingo Single-host Runtime
 
-LumoraLingo Self-host runs on one Linux Docker Compose host with the bundled
-PostgreSQL service. The server does not need source code, Git, Node.js, Python,
-`uv`, pnpm, or build tools. A Release Bundle carries prebuilt App, Gateway, and
-PostgreSQL images together with its exact runtime files.
+LumoraLingo runs on one Linux Docker Compose host. App Releases are described by
+small manifests; App and Gateway images arrive either through a local Docker
+archive or a registry. PostgreSQL and protected data remain host-owned runtime
+state.
 
-Supported hosts are `linux/amd64` and `linux/arm64` with Bash, Docker Engine,
-Docker Compose v2, `tar`, `gzip`, `sha256sum`, `realpath`, and `flock`.
+Supported hosts are `linux/amd64` and `linux/arm64`. The host needs Bash, Docker
+Engine, Docker Compose v2, `cmp`, `gzip`, `realpath`, `sort`, and `flock`. It
+does not need source code, Git, Node.js, Python, `uv`, or pnpm.
 
-## Published Files
+## Install Runtime
 
-Use files from one Release and one platform:
-
-```text
-lumora
-lumora.sha256
-lumora.env.example
-lumoralingo-self-host-v0.2.0-linux-amd64.tar.gz
-lumoralingo-self-host-v0.2.0-linux-amd64.tar.gz.sha256
-```
-
-The adjacent checksum is mandatory for every Bundle path or HTTPS URL.
-
-## Install
+Copy this Runtime directory to the host and install it:
 
 ```bash
-sha256sum --check lumora.sha256
-cp lumora.env.example lumora.env
-# Edit lumora.env. Replace DB_PASSWORD and SECRET_KEY, then configure paths,
-# ports, allowed origins, HTTPS, and any optional provider keys.
-sudo bash ./lumora install \
-  ./lumoralingo-self-host-v0.2.0-linux-amd64.tar.gz \
+sudo bash ./install-runtime.sh .
+lumora version
+```
+
+The installer stores the versioned Runtime under
+`/opt/lumoralingo/runtimes/`, selects it through `active-runtime`, and installs
+`/usr/local/bin/lumora` as a symlink. App updates do not replace the Runtime.
+Runtime versions are immutable: the installer refuses changed files under an
+existing version and never replaces a newer active Runtime with an older one.
+
+## First Install
+
+Prepare the operator-owned environment:
+
+```bash
+cp .env.example lumora.env
+# Replace DB_PASSWORD and SECRET_KEY and configure absolute data paths.
+```
+
+Install a Release whose images were transferred locally:
+
+```bash
+sudo lumora install ./release-manifest.json \
+  --image-archive ./lumoralingo-images-v0.2.0-linux-amd64.tar.gz \
   --env-file ./lumora.env
 ```
 
-The installer verifies the outer checksum, safe archive layout, every internal
-file checksum, Release metadata, host platform, and loaded image IDs. It then
-installs the Release under `/opt/lumoralingo/releases/`, copies configuration to
-`/opt/lumoralingo/shared/.env` with mode `0600`, initializes PostgreSQL, runs
-Alembic to the exact Release revision, and starts the stack with `--no-build`.
-
-After installation, use `/usr/local/bin/lumora`. The command is a symlink to the
-CLI in the selected immutable Release.
+If all manifest image refs are available from a registry, omit
+`--image-archive`. `lumora` pulls only missing images and verifies their exact
+image IDs and platform.
 
 ## Runtime Layout
 
 ```text
 /opt/lumoralingo/
+  active-runtime -> runtimes/1.0.0
+  runtimes/
   current -> releases/v0.2.0
   previous -> releases/v0.1.0
   releases/
+    v0.2.0/
+      release-manifest.json
+      release-bootstrap.env
   shared/
     .env
     runtime.env
     compose.override.yml
     maintenance/
-    data/
-      app/
-      postgres/
-      resources/
-      dictionary-artifacts/
-      tls/
-      acme/
+    data/{app,postgres,resources,dictionary-artifacts,tls,acme}/
     cache/podcast/
     backups/
 ```
 
-`current` is the selected Release. `previous` is the only rollback target and
-is absent after first install. `runtime.env` is CLI-owned and records only the
-active PostgreSQL image. Do not add Release or image identity to `shared/.env`.
+`shared/.env` is written once at install and remains user-owned.
+`shared/runtime.env` is CLI-owned and stores the active PostgreSQL ref plus its
+expected immutable image ID.
+Release descriptors never contain secrets or persistent data.
 
-Lifecycle commands never replace or delete `shared/.env`, App files,
-dictionaries, resources, TLS files, podcast cache, database files, or backups.
-They retain only current and previous immutable Release directories by default.
+`current` is the selected App Release. `previous` is its only rollback target
+and is absent after first install. Lifecycle commands never replace or delete
+user configuration, App files, dictionaries, resources, TLS files, PostgreSQL
+data, podcast cache, or backups. App updates also leave installed Runtime
+versions in place.
 
 ## Update
 
-Inspect a newer Bundle without loading images or changing runtime state:
+With a local image archive:
 
 ```bash
-sudo lumora update ./lumoralingo-self-host-v0.3.0-linux-amd64.tar.gz --dry-run
+sudo lumora update ./release-manifest.json \
+  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz
 ```
 
-Perform the update:
+With registry images or already loaded images:
 
 ```bash
-sudo lumora update ./lumoralingo-self-host-v0.3.0-linux-amd64.tar.gz
+sudo lumora update ./release-manifest.json
 ```
 
-`update` accepts only a greater SemVer. It verifies and installs the target,
-enters maintenance, stops writers, creates and verifies a safety backup, points
-`previous` to the old current Release, selects the target, applies an allowed
-same-major PostgreSQL image update, runs Alembic upgrade, and performs the full
-health gate. Maintenance returns HTTP 503 with `Retry-After` until the selected
-Release is healthy.
+Use `--yes` for non-interactive automation. Update accepts only a greater
+SemVer.
 
-Use `--yes` only for non-interactive operation. It skips the ordinary prompt,
-not validation or backups.
+When Alembic revision is unchanged, `lumora` updates only App,
+dictionary-service, backup-cron, and Gateway. It does not create a deployment
+backup or restart PostgreSQL. When revision changes, it enters maintenance,
+stops writers, creates a verified backup, upgrades the database, and exits
+maintenance only after health passes.
 
-## Rollback
-
-Preview the local previous rollback:
+## Rollback, Backup, And Restore
 
 ```bash
 sudo lumora rollback --dry-run
-```
-
-Run it:
-
-```bash
 sudo lumora rollback
+sudo lumora backup
+sudo lumora restore <backup.sql.gz>
 ```
 
-Rollback creates a verified safety backup, uses the current App image to run
-Alembic downgrade to the previous Release revision, swaps `current` and
-`previous`, and starts the previous Release. PostgreSQL is never downgraded.
+Rollback targets only local `previous`. A cross-revision rollback creates a
+safety backup and runs Alembic downgrade. A same-revision rollback switches
+App images without changing the database or restarting PostgreSQL. PostgreSQL
+is never downgraded.
 
-Alembic downgrade may remove tables, columns, constraints, and data introduced
-by the newer Release. The pre-rollback backup retains the newer database for
-manual recovery. Rollback has no target argument and is not a general version
-selector. To reactivate the newer version after rollback, run `lumora update`
-with its Bundle again.
-
-## Backup And Restore
-
-Create a manual backup:
+If restore needs a Release that cleanup removed:
 
 ```bash
-sudo lumora backup
+sudo lumora restore <backup.sql.gz> \
+  --release <matching-release-manifest.json> \
+  --image-archive <matching-images.tar.gz>
 ```
 
-Each backup is PostgreSQL plain SQL compressed with gzip and has a validated
-sidecar manifest:
+Each SQL gzip backup has a sidecar manifest containing its hash, size, database,
+Release, Alembic revision, and PostgreSQL version. SQL backup does not include
+App files, resources, dictionaries, TLS files, or cache.
+
+Backup pairs use these names:
 
 ```text
 lumoralingo-<UTC timestamp>-<label>.sql.gz
 lumoralingo-<UTC timestamp>-<label>.sql.gz.manifest.json
 ```
 
-The manifest records SHA-256, size, creation time, database name, exact Release,
-Alembic revision, and PostgreSQL version. The default schedule is 02:00 UTC with
-14-day retention; configure `BACKUP_SCHEDULE` and `BACKUP_RETENTION_DAYS` in
-`shared/.env`.
+The default schedule is 02:00 UTC with 14-day retention. Configure
+`BACKUP_SCHEDULE` and `BACKUP_RETENTION_DAYS` in `shared/.env`. Restore verifies
+the backup pair, requires the same PostgreSQL major, creates a safety backup of
+the current database, imports with stop-on-error semantics, and selects the
+exact Release recorded by the backup. Updating to a newer Release is a separate
+operation after restore.
 
-Restore in place to the exact Release recorded by a backup:
-
-```bash
-sudo lumora restore \
-  /opt/lumoralingo/shared/backups/lumoralingo-<timestamp>-manual.sql.gz
-```
-
-If cleanup removed that Release, provide its matching Bundle:
-
-```bash
-sudo lumora restore <backup.sql.gz> --bundle <matching-bundle.tar.gz>
-```
-
-Restore verifies the backup and Release, refuses a PostgreSQL major mismatch,
-creates a safety backup of the current database, drops and recreates the
-canonical database, imports with stop-on-error semantics, selects the backup's
-Release, and runs the health gate. Restore does not migrate the backup to the
-currently selected Release; update afterward as a separate operation.
-
-## Status, Logs, And Cleanup
+## Status And Compose
 
 ```bash
 sudo lumora status
 sudo lumora status --json
+sudo lumora compose ps
 sudo lumora compose logs --tail=200 app dictionary-service gateway postgres
 sudo lumora cleanup
 ```
 
-Status reports current and previous Releases, source commit, platform,
-maintenance, expected and observed image IDs and Alembic revision, PostgreSQL,
-ingress health, latest complete backup, and Compose service state. JSON output
-does not include secrets.
+Use `lumora compose` rather than bare Compose so the selected Release,
+operator environment, Runtime PostgreSQL image, HTTPS overlay, and optional
+`shared/compose.override.yml` are included consistently.
 
-`cleanup` can remove only incomplete staging directories, expired complete
-backup pairs, and non-current/non-previous LumoraLingo Releases and their
-App/Gateway tags. It never runs global Docker prune, deletes volumes, or touches
-protected data.
+`status` reports current and previous Releases, source commit and dirty state,
+Runtime version, maintenance state, expected and observed image IDs, expected
+and observed Alembic revision, PostgreSQL version, ingress health, latest
+complete backup, and Compose service state. JSON output does not include
+secrets.
 
-Run manual Compose operations through `lumora compose` so Release metadata,
-HTTP/HTTPS files, user configuration, runtime PostgreSQL selection, and
-`shared/compose.override.yml` are always included.
+`cleanup` removes only incomplete descriptor staging directories, expired
+complete backup pairs, and App Releases other than `current` and `previous`
+together with their App/Gateway tags. It does not delete Runtime versions,
+Docker volumes, user configuration, protected data, or globally prune Docker.
+
+Mutating lifecycle commands and `lumora compose` hold the same host lock. A
+concurrent invocation fails or waits before changing state; `lumora status`
+remains available for observation.
 
 ## HTTPS
 
-Configure a DNS name and an existing certificate directory in the installation
-environment before install, or edit `shared/.env` afterward:
+Gateway terminates TLS. Configure the complete certificate tree in
+`shared/.env`:
 
 ```env
 USE_HTTPS=true
 HTTP_PORT=80
 HTTPS_PORT=443
 HTTPS_SERVER_NAME=learn.example.com
-TLS_CERTS_PATH=/opt/lumoralingo/shared/data/tls
-TLS_CERTIFICATE_FILE=fullchain.pem
-TLS_PRIVATE_KEY_FILE=privkey.pem
+TLS_CERTS_PATH=/etc/letsencrypt
+TLS_CERTIFICATE_FILE=live/learn.example.com/fullchain.pem
+TLS_PRIVATE_KEY_FILE=live/learn.example.com/privkey.pem
 CORS_ALLOWED_ORIGINS='["https://learn.example.com"]'
 WS_ALLOWED_ORIGINS='["https://learn.example.com"]'
 ```
 
-For Let's Encrypt, mount the complete certificate tree so relative links remain
-valid:
+Mount the complete certificate tree rather than individual `live/` symlink
+targets so Let's Encrypt relative links remain valid. If the host has no
+certificate yet, install with `USE_HTTPS=false`, issue the certificate through
+the running HTTP Gateway, then enable HTTPS in `shared/.env`.
 
-```env
-TLS_CERTS_PATH=/etc/letsencrypt
-TLS_CERTIFICATE_FILE=live/learn.example.com/fullchain.pem
-TLS_PRIVATE_KEY_FILE=live/learn.example.com/privkey.pem
+Gateway serves HTTP-01 files from `<DATA_ROOT>/acme`, so Certbot can use
+`--webroot` without stopping the application. The command below uses the
+default data root; substitute the configured absolute path when it differs:
+
+```bash
+sudo certbot certonly \
+  --webroot \
+  --webroot-path /opt/lumoralingo/shared/data/acme \
+  -d learn.example.com
 ```
 
-### Public IP Certificate
+After enabling HTTPS or changing allowed origins, apply only the affected
+application services:
 
-Direct IPv4 HTTPS requires a certificate whose subject alternative name
-contains the public IPv4 address. A self-signed certificate may work after a
-browser exception but Android and Java clients do not trust it by default.
-For a first installation without an existing certificate, install with
-`USE_HTTPS=false`, issue the certificate through the running HTTP Gateway, then
-enable HTTPS in `shared/.env`.
+```bash
+sudo lumora compose config --quiet
+sudo lumora compose up -d --no-build --no-deps app gateway
+sudo lumora compose exec -T gateway nginx -t
+sudo lumora status
+```
 
-Let's Encrypt IP certificates require Certbot 5.4 or newer and are valid for
-about six days. Automatic renewal is mandatory, and public TCP ports 80 and 443
-must reach Gateway. Lumora serves HTTP-01 files from `<DATA_ROOT>/acme`, so
-certificate issuance does not stop the application. The commands use the
-default data root; substitute your configured absolute path when it differs:
+After certificate renewal:
+
+```bash
+sudo lumora reload-tls
+sudo lumora status
+```
+
+Direct IPv4 HTTPS requires a trusted certificate whose subject alternative name
+contains that IPv4 address. Certificate issuance and renewal remain
+operator-owned.
+
+### Public IPv4 Certificate
+
+Let's Encrypt IP certificates require Certbot 5.4 or newer and the
+`shortlived` profile. They are valid for about six days, so automatic renewal
+is mandatory. Public TCP ports 80 and 443 must reach Gateway.
+
+Issue a staging certificate first, then the trusted certificate:
 
 ```bash
 sudo certbot certonly \
@@ -236,8 +243,7 @@ sudo certbot certonly \
   --webroot \
   --webroot-path /opt/lumoralingo/shared/data/acme \
   --ip-address <public-ip> \
-  --cert-name lumoralingo-ip-staging \
-  --deploy-hook '/usr/local/bin/lumora reload-tls'
+  --cert-name lumoralingo-ip-staging
 
 sudo certbot certonly \
   --non-interactive \
@@ -265,34 +271,23 @@ CORS_ALLOWED_ORIGINS='["https://<public-ip>"]'
 WS_ALLOWED_ORIGINS='["https://<public-ip>"]'
 ```
 
-Apply the operator configuration:
-
-```bash
-sudo lumora compose config --quiet
-sudo lumora compose up -d --no-build --remove-orphans
-sudo lumora compose exec -T gateway nginx -t
-sudo lumora status
-```
-
-Then prove renewal and the trusted endpoint:
+Verify renewal and the trusted endpoint:
 
 ```bash
 sudo certbot renew --cert-name lumoralingo-ip --dry-run
+sudo lumora reload-tls
 sudo lumora status
 curl --fail --show-error https://<public-ip>/health
 ```
 
 Confirm that the Certbot installation schedules `certbot renew` at least twice
-per day. The scheduler may be a systemd timer, Snap timer, or cron job depending
-on how Certbot was installed.
-
-Gateway terminates TLS, redirects public HTTP to HTTPS, and mounts certificates
-read-only. Certificate issuance and renewal remain operator-owned.
+per day through its systemd timer, Snap timer, or cron integration.
 
 ## Dictionaries
 
-The image does not include compiled dictionaries or import raw MDX/MDD files.
-Supply a complete compiled artifact root under `DICTIONARY_ARTIFACTS_PATH`:
+The App image does not include compiled dictionaries or import raw MDX/MDD
+files. Supply a complete compiled artifact root under
+`DICTIONARY_ARTIFACTS_PATH`:
 
 ```text
 registry.json
@@ -300,8 +295,8 @@ registry.json
 <source-id>/<compiled files>
 ```
 
-The directory is read-only in `dictionary-service`. Empty, invalid, and ready
-dictionary states do not block the App. Inspect details with:
+The directory is mounted read-only in dictionary-service. Empty, invalid, and
+ready dictionary states do not block the main App. Inspect readiness with:
 
 ```bash
 sudo lumora compose exec -T dictionary-service \
@@ -309,28 +304,31 @@ sudo lumora compose exec -T dictionary-service \
 ```
 
 For a configured dictionary deployment, require `dictionary_state=ready` and a
-non-zero `queryable_source_count`; HTTP 200 alone also covers intentionally
-unconfigured and invalid states. The artifact root must contain a
-`registry.json` listing every source manifest, including manifests referenced by
-nested registries such as `public-free/registry.json`.
+non-zero `queryable_source_count`. HTTP 200 alone also covers intentionally
+unconfigured and invalid states. The root `registry.json` must list every
+source manifest. See
+[`docs/playbooks/dictionary-runtime.md`](../../docs/playbooks/dictionary-runtime.md)
+for the artifact contract.
 
 ## Remote Transcription
 
 When `TRANSCRIPTION_REMOTE_URL` or a non-local
 `TRANSCRIPTION_REMOTE_PROVIDER` is configured, set
-`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` explicitly. It must be an HTTPS base URL
-that the remote ASR executor can use to fetch staged mobile-upload audio from
-this installation. Leaving it empty causes remote mobile transcription to be
-rejected instead of exposing an unreachable loopback URL.
+`TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` explicitly. It must be a base URL that
+the remote ASR executor can use to fetch staged mobile-upload audio from this
+installation. Leaving it empty rejects remote mobile transcription instead of
+publishing an unreachable loopback URL. See
+[`docs/playbooks/podcast-transcription-deployment-modes.md`](../../docs/playbooks/podcast-transcription-deployment-modes.md).
 
 ## Filesystem Backups
 
-`lumora backup` protects only PostgreSQL. It does not include App files and
-downloads, dictionaries, resources, TLS files, or cache. Use host snapshots or
-your backup tool for at least:
+`lumora backup` protects only PostgreSQL. Use host snapshots or another backup
+tool for at least:
 
 ```text
 /opt/lumoralingo/shared/.env
+/opt/lumoralingo/shared/runtime.env
+/opt/lumoralingo/shared/compose.override.yml
 /opt/lumoralingo/shared/data/app
 /opt/lumoralingo/shared/data/dictionary-artifacts
 /opt/lumoralingo/shared/data/resources
@@ -338,13 +336,22 @@ your backup tool for at least:
 /opt/lumoralingo/shared/backups
 ```
 
-Coordinate filesystem and SQL backups if database rows refer to uploaded files.
-Podcast cache is disposable.
+Back up an external `TLS_CERTS_PATH`, such as `/etc/letsencrypt`, separately.
+Coordinate filesystem and SQL backups when database rows refer to uploaded
+files. Do not copy a live PostgreSQL data directory as an ordinary filesystem
+backup; use `lumora backup` or a storage snapshot with PostgreSQL-consistent
+quiescing. ACME challenge files and podcast cache are disposable.
 
 ## Failed Operations
 
-An update, rollback, or restore failure leaves maintenance enabled. The CLI
-prints the verified safety backup when one exists and these entry points:
+A failed same-revision update leaves the target as `current` and the old Release
+as `previous`. It does not proactively enter maintenance because no database
+mutation runs, but a failed final ingress check enables maintenance as a
+fail-closed health response. Inspect logs and use `lumora rollback` when
+returning to `previous`.
+
+A failed database-changing operation leaves maintenance enabled and prints its
+verified safety backup. Inspect state before recovery:
 
 ```bash
 sudo lumora status
@@ -352,6 +359,6 @@ sudo lumora compose logs --tail=200 app dictionary-service gateway postgres
 sudo lumora restore <printed-safety-backup.sql.gz> --yes
 ```
 
-Do not delete `shared/maintenance/enabled` merely to hide a failed migration.
-First reconcile the selected Release, database revision, images, and health.
-See the repository Self-host recovery playbook for manual recovery boundaries.
+Do not delete the maintenance marker merely to hide a failed migration. See
+[Self-host Recovery](../../docs/playbooks/self-host-recovery.md) for recovery
+boundaries.

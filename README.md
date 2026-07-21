@@ -155,16 +155,18 @@ More details: `apps/services/dictionary-service/README.md`
 
 ## Self-host Docker
 
-Self-host releases are source-free, platform-specific Bundles containing the
-versioned App, Gateway, and pinned PostgreSQL images. Download the Bundle for
-the target Linux architecture together with `lumora`, the environment template,
-and adjacent checksum files. On the Docker host:
+The current Self-host runtime targets one Linux Docker Compose host. App
+Releases use a small manifest plus versioned App/Gateway images; images can be
+loaded from one locally transferred archive or pulled from a registry.
+Install the host Runtime, configure the environment, and apply a Release:
 
 ```bash
-sha256sum --check lumora.sha256
-cp lumora.env.example lumora.env
+sudo bash ./deploy/self-host/install-runtime.sh ./deploy/self-host
+cp ./deploy/self-host/.env.example lumora.env
 # Configure secrets and absolute protected-data paths in lumora.env.
-sudo bash ./lumora install <bundle.tar.gz> --env-file ./lumora.env
+sudo lumora install <release-manifest.json> \
+  --image-archive <images.tar.gz> \
+  --env-file ./lumora.env
 sudo lumora status
 ```
 
@@ -188,7 +190,7 @@ CPU local OCR for source/server installs:
 uv sync --extra content-ocr-local-cpu
 ```
 
-Self-host Docker Bundles use the standard image. Configure remote OCR in the
+Self-host App Releases use the standard image. Configure remote OCR in the
 operator environment before installation:
 
 ```env

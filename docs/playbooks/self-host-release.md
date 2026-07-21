@@ -1,29 +1,49 @@
 ---
-name: Self-host Release
-description: Build, validate, transfer, install, update, roll back, restore, or operate the source-free Self-host Release Bundle.
+name: Single-host Deployment
+description: Build, transfer, install, update, roll back, restore, or operate the manifest-driven single-host Docker runtime.
 ---
 
-# Self-host Release
+# Single-host Deployment
 
 ## Contract
 
-Self-host v2 targets one Linux Docker Compose host with bundled PostgreSQL.
-Release Bundles are source-free and platform-specific for `linux/amd64` and
-`linux/arm64`. The server needs Bash, Docker Engine, Docker Compose v2, `tar`,
-`gzip`, `sha256sum`, `realpath`, and `flock`; HTTPS URL installs also need
-`curl`.
+The current Self-host flow is an internal single-machine Docker Compose runtime.
+It is not the future public image release pipeline and does not produce an
+offline all-in-one Bundle.
 
-The authoritative runtime template is `deploy/self-host/`. The operator guide
-shipped in every Bundle is `deploy/self-host/README.md`. Manual failure recovery
-is in [Self-host Recovery](self-host-recovery.md).
+Each application Release consists of:
 
-The stable runtime layout is:
+- a small `release-manifest.json` plus `release-bootstrap.env`;
+- versioned App and Gateway images;
+- an optional gzip-compressed Docker image archive used only for SSH transport.
+
+PostgreSQL is host runtime state. It is selected through
+`shared/runtime.env`, which persists both image ref and expected image ID. It is
+not included in normal image archives and is not restarted by ordinary App
+updates.
+
+## Runtime
+
+`deploy/self-host/` is the host Runtime source. It contains `lumora`, Compose
+files, the backup script, environment template, and `runtime-version`.
+Install it independently from an App Release:
+
+```bash
+sudo bash ./deploy/self-host/install-runtime.sh ./deploy/self-host
+lumora version
+```
+
+The installer creates:
 
 ```text
 /opt/lumoralingo/
-  current -> releases/<version>
-  previous -> releases/<version>
-  releases/<version>/
+  active-runtime -> runtimes/<runtime-version>
+  runtimes/<runtime-version>/
+  current -> releases/<app-version>
+  previous -> releases/<app-version>
+  releases/<app-version>/
+    release-manifest.json
+    release-bootstrap.env
   shared/
     .env
     runtime.env
@@ -34,217 +54,254 @@ The stable runtime layout is:
     backups/
 ```
 
-`shared/.env` and protected files are user-owned. `shared/runtime.env` is
-CLI-owned and stores only the active PostgreSQL image. Lifecycle code must not
-source the user environment, rewrite it after install, delete volumes, or run
-global Docker prune.
+`/usr/local/bin/lumora` points to `active-runtime/lumora`. App updates do not
+replace the Runtime. A Release manifest declares its minimum compatible Runtime
+version. Bump `deploy/self-host/runtime-version` whenever installed Runtime
+files or lifecycle behavior change; an existing Runtime version is immutable.
+Runtime versions are stable numeric `MAJOR.MINOR.PATCH` values. The installer
+refuses changed content under an existing version and never activates an older
+Runtime over a newer one.
 
 ## Build
 
-Formal builds require a clean Git worktree, exact SemVer with `v`, one Alembic
-head, and either the latest Release manifest or an explicit first baseline.
-
-First formal Release:
+Build from the current workspace:
 
 ```powershell
 ./scripts/build-self-host-release.ps1 `
   -Version v0.2.0 `
   -Platform linux/amd64 `
-  -InitialBaseline
+  -PreviousManifest previous-release-manifest.json
 ```
 
-Later Release:
-
-```powershell
-./scripts/build-self-host-release.ps1 `
-  -Version v0.3.0 `
-  -Platform linux/amd64 `
-  -PreviousManifest dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/release-manifest.json
-```
-
-Build each platform separately. If Alembic head changed since the previous
-manifest, the builder runs a real PostgreSQL upgrade/downgrade/upgrade gate.
-Official images never include local CPU OCR dependencies.
-
-`-AllowDirty` and `-Force` are for local development candidates only. Never
-distribute a rebuilt version number.
-
-Published assets are:
+The builder does not require a clean worktree. It records the exact `HEAD` and
+`release.source_dirty` in the manifest. It builds App and Gateway, preserves the
+previous PostgreSQL metadata, and writes:
 
 ```text
-lumora
-lumora.sha256
-lumora.env.example
-lumoralingo-self-host-<version>-linux-amd64.tar.gz
-lumoralingo-self-host-<version>-linux-amd64.tar.gz.sha256
-lumoralingo-self-host-<version>-linux-arm64.tar.gz
-lumoralingo-self-host-<version>-linux-arm64.tar.gz.sha256
+dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/
+  release-manifest.json
+  release-bootstrap.env
+  images/lumoralingo-images-v0.2.0-linux-amd64.tar.gz
 ```
 
-The Bundle carries App, Gateway, and digest-pinned PostgreSQL images. App and
-Gateway tags include Release and architecture. The PostgreSQL tag is independent
-of the App Release so App rollback never downgrades the database engine.
+The image archive is one gzip-compressed `docker save` stream containing only
+App and Gateway. It is transport, not the Release identity. Registry-backed
+deployment may omit it.
 
-## Verification
+An existing dirty-worktree version is never auto-reused because `HEAD` alone
+cannot identify uncommitted content. Retain and retry the exact generated
+manifest, bootstrap, and image archive. If the workspace changed, choose a new
+Release version rather than rebuilding the old version number.
 
-Fast contract checks:
+If Alembic head changes from the previous manifest, the builder still runs the
+PostgreSQL migration round-trip gate.
 
-```powershell
-uv run pytest tests/test_self_host_metadata_cli.py tests/test_self_host_release_builder.py tests/test_self_host_release_bundle.py tests/test_self_host_rollback_script.py tests/test_self_host_lifecycle_lock.py -q
-uv run ruff check scripts/self_host_metadata.py scripts/self_host_migration_gate.py tests/test_self_host_metadata_cli.py tests/test_self_host_release_builder.py tests/test_self_host_release_bundle.py tests/test_self_host_rollback_script.py tests/test_self_host_lifecycle_lock.py
-docker run --rm -v "${PWD}:/mnt:ro" -w /mnt koalaman/shellcheck:stable deploy/self-host/lumora deploy/self-host/scripts/backup.sh deploy/self-host/gateway/entrypoint.sh scripts/self_host_bundle_smoke.sh
-```
+## Transfer
 
-Run Linux lifecycle tests on Linux because Windows skips them:
+Transfer the Runtime directory when `runtime-version` changes. Transfer each
+App Release as its manifest/bootstrap pair plus the optional App/Gateway image
+archive. Use an authenticated transport such as SSH; the manifest is trusted
+Release metadata and must remain paired with the bootstrap generated beside it.
+
+On the host, install or confirm the Runtime before applying the App Release:
 
 ```bash
-uv run pytest tests/test_self_host_rollback_script.py tests/test_self_host_lifecycle_lock.py -q
+sudo bash ./install-runtime.sh .
+lumora version
 ```
 
-Full amd64 lifecycle and HTTPS smoke:
+Internal automation may wrap build, transfer, Runtime installation, update, and
+health verification. That automation is not part of the distributed Self-host
+Runtime contract. Ordinary deployment must not implicitly commit or push source
+changes, and source verification belongs before deployment.
 
-```powershell
-./scripts/test-self-host-bundle.ps1 `
-  -BundlePath dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64.tar.gz `
-  -UpdateBundlePath dist/self-host/lumoralingo-self-host-v0.3.0-linux-amd64.tar.gz `
-  -Platform linux/amd64
-```
+## Install And Update
 
-The lifecycle smoke proves install, valid JSON status, maintenance 503, verified
-backup, forward-only update, previous rollback, exact-Release in-place restore,
-database restoration, protected-path sentinels, user configuration preservation,
-and temporary self-signed HTTPS with HTTP redirect.
-
-Arm64 fresh-install smoke under Docker Desktop QEMU or a native ARM host:
-
-```powershell
-./scripts/test-self-host-bundle.ps1 `
-  -BundlePath dist/self-host/lumoralingo-self-host-v0.3.0-linux-arm64.tar.gz `
-  -Platform linux/arm64
-```
-
-The arm64 smoke must start PostgreSQL, App, dictionary-service, and Gateway. Do
-not replace it with image inspection because architecture-specific Python,
-Calibre, 7-Zip, and system binaries must execute.
-
-## Operations
-
-First install:
+Fresh install with locally transferred images:
 
 ```bash
-sha256sum --check lumora.sha256
-cp lumora.env.example lumora.env
-sudo bash ./lumora install <bundle.tar.gz> --env-file ./lumora.env
+sudo lumora install ./release-manifest.json \
+  --image-archive ./lumoralingo-images-v0.2.0-linux-amd64.tar.gz \
+  --env-file ./lumora.env
 ```
 
-Normal lifecycle:
+Update:
 
 ```bash
-sudo lumora update <newer-bundle.tar.gz> --dry-run
-sudo lumora update <newer-bundle.tar.gz>
+sudo lumora update ./release-manifest.json \
+  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz
+```
+
+When exact images already exist or manifest refs are pullable, omit
+`--image-archive`. `lumora` verifies image ID and platform, pulling a missing ref
+when possible.
+
+Updates accept only greater SemVer. When Alembic revision is unchanged, update
+switches the descriptor and recreates only dictionary-service, App, backup-cron,
+and Gateway. It does not enter maintenance, create a deployment backup, or touch
+PostgreSQL.
+
+When Alembic revision changes, update enters maintenance, stops writers, creates
+a verified safety backup, upgrades to the exact target revision, starts the
+application services, and exits maintenance only after health passes.
+
+`install` is only for an empty host. It writes `shared/.env` once, records the
+PostgreSQL ref and image ID in `shared/runtime.env`, initializes PostgreSQL and
+required extensions, migrates to the exact Release revision, and selects the
+first `current` Release. An existing installation must use `update`.
+
+## Rollback And Restore
+
+```bash
 sudo lumora rollback --dry-run
 sudo lumora rollback
 sudo lumora backup
-sudo lumora restore <backup.sql.gz> [--bundle <matching-bundle.tar.gz>]
-sudo lumora status [--json]
-sudo lumora cleanup
+sudo lumora restore <backup.sql.gz>
 ```
 
-Use `lumora compose` for every manual Compose action. It always includes the
-selected Release, `shared/.env`, Release bootstrap, `runtime.env`, optional HTTPS
-overlay, and `shared/compose.override.yml`.
+Rollback uses only local `previous`. If revisions differ, it creates a safety
+backup and runs Alembic downgrade before swapping Releases. PostgreSQL is never
+downgraded.
 
-Mutating lifecycle commands and `lumora compose` hold an exclusive host lock.
-A concurrent invocation fails before touching runtime state; `lumora status`
-remains available for observation.
+When current and previous Releases use the same Alembic revision, rollback
+switches App images directly without a database backup or PostgreSQL restart.
+Cross-revision downgrade may remove data introduced by the newer Release; its
+verified pre-rollback backup preserves the newer state for explicit recovery.
 
-Update only accepts a greater SemVer. It verifies current revision, target
-metadata, images, Compose, platform, same PostgreSQL major, and non-decreasing
-PostgreSQL server version before entering maintenance. It then stops writers,
-creates a verified safety backup, selects target/current and source/previous,
-runs exact Alembic upgrade, and disables maintenance only after health passes.
+If restore needs a cleaned Release, provide its descriptor and optional image
+archive:
 
-Rollback has no target argument. It creates a verified backup and uses the
-current App image to downgrade to the previous Release revision before swapping
-the symlinks. Downgrade may discard newer data. PostgreSQL remains at the active
-same-major image.
+```bash
+sudo lumora restore <backup.sql.gz> \
+  --release <release-manifest.json> \
+  --image-archive <images.tar.gz>
+```
 
-Restore validates the SQL.gz manifest and exact Release, creates a safety backup,
-recreates the canonical database, imports with `ON_ERROR_STOP`, selects the
-backup Release, and verifies its revision and health. Cross-major restore is
-refused.
+Each backup consists of a PostgreSQL plain-SQL gzip and adjacent manifest. The
+manifest records SHA-256, size, database, Release, Alembic revision, and
+PostgreSQL version. Restore validates the pair, requires the same PostgreSQL
+major, creates a pre-restore safety backup, recreates the canonical database,
+imports with stop-on-error semantics, and selects the exact recorded Release.
+It does not automatically migrate the restored database to the newest Release.
+
+The default scheduled backup runs at 02:00 UTC with 14-day retention. Operators
+configure `BACKUP_SCHEDULE` and `BACKUP_RETENTION_DAYS` in `shared/.env`.
 
 ## Health And Maintenance
 
-A successful lifecycle command verifies:
+A successful install, update, rollback, or restore verifies:
 
-- App and Gateway image IDs against Release metadata;
-- PostgreSQL readiness and supported major;
+- PostgreSQL, dictionary-service, App, and Gateway container health;
+- App, Gateway, and PostgreSQL container image IDs against selected metadata;
 - observed Alembic revision against the selected Release;
 - App database readiness and dictionary-service reachability;
-- Gateway `nginx -t`;
-- configured HTTP or HTTPS `/health`;
+- Gateway configuration with `nginx -t`;
+- configured HTTP or HTTPS `/health` through Gateway;
 - the built Web root.
 
-`shared/maintenance/enabled` is mounted into Gateway. During maintenance public
-traffic receives HTTP 503 with `Retry-After`. The directory must be traversable
-by the Nginx worker (`0755`) and the marker readable (`0644`). A failed database
-operation deliberately leaves it enabled.
+`shared/maintenance/enabled` is mounted into Gateway. Database-changing
+operations create it before stopping writers; public traffic receives HTTP 503
+with `Retry-After`. A failed database operation deliberately leaves it enabled.
+Same-revision update and rollback do not proactively enter maintenance because
+they do not mutate the database. If their final ingress or Web-root check fails,
+the health gate enables maintenance as a fail-closed response.
+
+Mutating lifecycle commands and `lumora compose` hold one exclusive host lock.
+A concurrent invocation cannot change lifecycle state; `lumora status` and
+`lumora version` remain available for observation.
+
+`lumora status --json` reports selected Releases, source dirty state, Runtime
+version, maintenance, expected and observed image identities, expected and
+observed Alembic revision, PostgreSQL version, ingress health, latest complete
+backup, and Compose service state without exposing secrets.
+
+## Verification
+
+Focused cross-platform contracts:
+
+```bash
+uv run pytest \
+  tests/test_self_host_metadata_cli.py \
+  tests/test_self_host_postgres_observability_config.py \
+  tests/test_self_host_release_builder.py \
+  tests/test_self_host_release_bundle.py \
+  tests/test_self_host_runtime_installer.py -q
+uv run ruff check \
+  scripts/self_host_metadata.py \
+  tests/test_self_host_metadata_cli.py \
+  tests/test_self_host_postgres_observability_config.py \
+  tests/test_self_host_release_builder.py \
+  tests/test_self_host_release_bundle.py \
+  tests/test_self_host_rollback_script.py \
+  tests/test_self_host_runtime_installer.py
+docker run --rm -v "${PWD}:/mnt:ro" -w /mnt koalaman/shellcheck:stable \
+  deploy/self-host/lumora deploy/self-host/install-runtime.sh \
+  deploy/self-host/scripts/backup.sh
+```
+
+Run lifecycle tests on Linux:
+
+```bash
+python3 -m pytest --noconftest \
+  tests/test_self_host_rollback_script.py \
+  tests/test_self_host_lifecycle_lock.py \
+  tests/test_self_host_runtime_installer.py -q
+```
+
+When the builder or Docker image composition changes, also build a real
+candidate descriptor, validate its manifest/bootstrap pair, decompress and
+`docker load` its final archive, and compare the loaded image IDs with the
+manifest. Verify the final artifact rather than an earlier candidate.
+
+When first install, restore, HTTPS, protected mounts, or host layout changes,
+run a clean disposable Linux-host lifecycle check covering install, update,
+rollback, restore, maintenance HTTP 503, health, and protected-path sentinels.
+Architecture-specific image/runtime changes also require starting every service
+on the target architecture, either natively or through reviewed emulation.
+
+These are pre-release verification gates. Ordinary internal deployment does not
+run a DIND fresh-install smoke or a duplicate remote dry-run.
 
 ## Protected Data
 
-| Data                   | Default path                       | Lifecycle rule                       |
-| ---------------------- | ---------------------------------- | ------------------------------------ |
-| User config            | `shared/.env`                      | written once by install              |
-| Runtime PostgreSQL ref | `shared/runtime.env`               | atomically CLI-managed               |
-| Compose override       | `shared/compose.override.yml`      | always preserved and merged          |
-| App files              | `shared/data/app`                  | never deleted or rolled back         |
-| PostgreSQL files       | `shared/data/postgres`             | PostgreSQL and explicit restore only |
-| Resources              | `shared/data/resources`            | read-only mount                      |
-| Dictionaries           | `shared/data/dictionary-artifacts` | read-only mount                      |
-| TLS                    | configured `TLS_CERTS_PATH`        | read-only mount                      |
-| ACME challenges        | `<DATA_ROOT>/acme`                 | disposable HTTP-01 webroot           |
-| Podcast cache          | `shared/cache/podcast`             | preserved but disposable             |
-| SQL backups            | `shared/backups`                   | pair-based retention only            |
+| Data                | Default path                       | Lifecycle rule                                       |
+| ------------------- | ---------------------------------- | ---------------------------------------------------- |
+| Host Runtime        | `runtimes/<runtime-version>`       | immutable; App cleanup does not remove it            |
+| User config         | `shared/.env`                      | written once by install; never sourced as shell code |
+| PostgreSQL identity | `shared/runtime.env`               | atomically CLI-managed ref and image ID              |
+| Compose override    | `shared/compose.override.yml`      | always preserved and merged                          |
+| App files           | `shared/data/app`                  | never deleted or rolled back                         |
+| PostgreSQL files    | `shared/data/postgres`             | PostgreSQL and explicit restore only                 |
+| Resources           | `shared/data/resources`            | read-only application mount                          |
+| Dictionaries        | `shared/data/dictionary-artifacts` | read-only dictionary-service mount                   |
+| TLS                 | configured `TLS_CERTS_PATH`        | read-only Gateway mount                              |
+| ACME challenges     | `<DATA_ROOT>/acme`                 | disposable HTTP-01 webroot                           |
+| Podcast cache       | `shared/cache/podcast`             | preserved but disposable                             |
+| SQL backups         | `shared/backups`                   | complete gzip/manifest pairs; retention-managed      |
 
-SQL backup does not include filesystem data. Operators need host-level backups
-for App uploads/downloads, dictionaries, resources, TLS, config, and SQL backup
-files. Database rollback or restore can leave unreferenced files or references to
-files that no longer exist.
+Lifecycle code must not source or rewrite user configuration after install,
+delete volumes, run global Docker prune, or remove protected shared data.
+Database backups do not include App files, resources, dictionaries, TLS data, or
+podcast cache. Operators need host-level backups for those paths and must
+coordinate file and SQL snapshots when database rows refer to uploaded files.
+Never copy a live PostgreSQL data directory as an ordinary filesystem backup.
 
-## HTTPS
+`lumora cleanup` removes only incomplete Release staging, expired complete
+backup pairs, and App Releases other than `current` and `previous` with their
+App/Gateway tags. It does not remove installed Runtime versions or protected
+data.
 
-`USE_HTTPS=true` adds `compose.https.yml`. Gateway owns TLS termination and HTTP
-redirect; App remains HTTP-only on the private network. Mount the full Let's
-Encrypt tree rather than individual `live/` symlinks:
+## HTTPS And Services
 
-```env
-USE_HTTPS=true
-HTTPS_SERVER_NAME=learn.example.com
-TLS_CERTS_PATH=/etc/letsencrypt
-TLS_CERTIFICATE_FILE=live/learn.example.com/fullchain.pem
-TLS_PRIVATE_KEY_FILE=live/learn.example.com/privkey.pem
-```
+`USE_HTTPS=true` adds the HTTPS Compose overlay. Gateway owns TLS termination
+and HTTP redirect; App remains HTTP-only on the private network. Mount the full
+certificate tree so Let's Encrypt `live/` symlinks remain valid. Direct IPv4
+HTTPS requires a trusted certificate whose subject alternative name contains
+the IP address and frequent renewal for short-lived certificates.
 
-After renewal:
-
-```bash
-sudo lumora compose exec -T gateway nginx -t
-sudo lumora compose exec -T gateway nginx -s reload
-sudo lumora status
-```
-
-### Public IP Certificates
-
-`server_name` does not establish HTTPS by itself. Direct IPv4 HTTPS also needs
-a published 443 port and a trusted certificate whose subject alternative name
-contains the IPv4 address. A self-signed certificate may work after a browser
-exception but Android and Java clients reject it with `Trust anchor for
-certification path not found`.
-
-Let's Encrypt IP certificates require Certbot 5.4 or newer and the `shortlived`
-profile. They are valid for about six days, so automatic renewal is mandatory.
-The shipped [Self-host operator guide](../../deploy/self-host/README.md#public-ip-certificate)
-is the command-level source of truth. Inspect generated Gateway configuration
-with `nginx -T` or `/etc/nginx/runtime/servers.conf`; never edit files inside
-the container.
+The command-level domain and public-IP certificate procedures live in the
+[Single-host Runtime operator guide](../../deploy/self-host/README.md#https).
+Dictionary artifact rules live in
+[Dictionary Runtime](dictionary-runtime.md), and remote transcription routing
+lives in
+[Podcast Transcription Deployment Modes](podcast-transcription-deployment-modes.md).

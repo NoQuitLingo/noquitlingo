@@ -12,7 +12,7 @@ description: Recover a failed Self-host update, rollback, restore, or interrupte
 - Never copy over a live PostgreSQL data directory.
 - Never delete Docker volumes, protected paths, or the printed safety backup.
 - Never run global `docker system prune` during recovery.
-- Never edit `release-bootstrap.env`, `release-manifest.json`, or `SHA256SUMS`.
+- Never edit `release-bootstrap.env` or `release-manifest.json`.
 - Use `lumora compose`, not a bare Compose command.
 
 ## Capture State
@@ -31,9 +31,9 @@ public issue.
 
 ## Preferred Recovery
 
-Every mutating lifecycle command creates and verifies a safety backup before
-database changes. The failure output prints its path. Restore that backup to
-return the database and selected runtime to its recorded Release:
+Every database-changing lifecycle command creates and verifies a safety backup.
+The failure output prints its path. Restore that backup to return the database
+and selected App Release to the state recorded by the backup:
 
 ```bash
 sudo lumora restore <printed-safety-backup.sql.gz> --yes
@@ -44,7 +44,8 @@ If the recorded Release was cleaned up:
 
 ```bash
 sudo lumora restore <printed-safety-backup.sql.gz> \
-  --bundle <matching-verified-bundle.tar.gz> --yes
+  --release <matching-release-manifest.json> \
+  --image-archive <matching-images.tar.gz> --yes
 ```
 
 Restore is same-PostgreSQL-major and in-place. It creates another safety backup
@@ -52,8 +53,11 @@ before replacing the canonical database.
 
 ## Failed Update
 
-Expected state after failure is target `current`, old Release `previous`, and
-maintenance enabled.
+After a same-revision update failure, expected state is target `current` and old
+Release `previous`. The operation does not proactively enter maintenance, but a
+failed final ingress check enables it as a fail-closed response. Inspect logs
+and rollback directly when appropriate. A migration failure leaves maintenance
+enabled and prints its safety backup.
 
 If the database reached the target revision and the failure was only App or
 Gateway health, inspect logs, correct user-owned configuration or TLS, and start
@@ -61,12 +65,13 @@ the selected Release again:
 
 ```bash
 sudo lumora compose config --quiet
-sudo lumora compose up -d --no-build --remove-orphans
+sudo lumora compose up -d --no-build --no-deps \
+  dictionary-service app backup-cron gateway
 sudo lumora status
 ```
 
-If the migration or PostgreSQL transition failed, prefer restoring the printed
-pre-update backup. `lumora rollback` is also valid when its dry-run recognizes
+If the migration failed, prefer restoring the printed pre-update backup.
+`lumora rollback` is also valid when its dry-run recognizes
 the observed revision as current or previous:
 
 ```bash
@@ -105,7 +110,7 @@ Do not run Alembic against a partial import.
 
 ## Interrupted Before Database Mutation
 
-Temporary extraction directories are named `/opt/lumoralingo/.bundle.*`.
+Temporary descriptor directories are named `/opt/lumoralingo/.release.*`.
 `lumora cleanup` may remove incomplete staging after confirming `current` and
 the database were not changed:
 

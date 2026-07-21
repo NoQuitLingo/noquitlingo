@@ -121,20 +121,30 @@ def test_self_host_dictionary_is_optional_and_read_only() -> None:
     )
 
 
-def test_self_host_cli_uses_verified_preloaded_images_without_source_checkout() -> None:
+def test_self_host_cli_uses_manifest_with_optional_local_image_archive() -> None:
     cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
 
     assert "docker load" in cli
+    assert "--image-archive" in cli
     assert "up -d --no-build" in cli
     assert "docker build" not in cli
     assert "git pull" not in cli
-    assert "sha256sum --check SHA256SUMS" in cli
+    assert "SHA256SUMS" not in cli
+    assert "RESOLVED_BUNDLE" not in cli
     assert "release-manifest.json" in cli
     assert "release-bootstrap.env" in cli
     assert "compose.override.yml" in cli
     assert "source shared/.env" not in cli
     assert 'chmod 0755 "$MAINTENANCE_ROOT"' in cli
     assert 'chmod 0644 "$MAINTENANCE_ROOT/enabled"' in cli
+
+
+def test_postgres_initialization_does_not_bind_release_files() -> None:
+    compose = COMPOSE_PATH.read_text(encoding="utf-8")
+    cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
+
+    assert "./postgres/init.sql" not in compose
+    assert "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" in cli
 
 
 def test_self_host_volume_override_uses_external_volumes() -> None:
@@ -278,11 +288,3 @@ def test_self_host_gateway_serves_baked_web_assets_without_app_proxy() -> None:
         "openapi\\.json",
     ):
         assert backend_path in locations
-
-
-def test_self_host_smoke_creates_root_before_writing_install_environment() -> None:
-    smoke = Path("scripts/self_host_bundle_smoke.sh").read_text(encoding="utf-8")
-
-    assert smoke.index('mkdir -p "$root"') < smoke.index(
-        'cp "$artifact_dir/lumora.env.example" "$env_file"'
-    )

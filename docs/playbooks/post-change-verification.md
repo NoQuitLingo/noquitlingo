@@ -19,25 +19,19 @@ description: Guidelines for automatically verifying code changes before notifyin
 
 ## Self-host Release Changes
 
-For `deploy/self-host/`, `scripts/self_host_*`, or the Bundle builder, run the
-fast contracts and shell checks from
-[Self-host Release](self-host-release.md#verification). Before publishing a
-Bundle, also run:
+For `deploy/self-host/`, `scripts/self_host_*`, the image builder, or production
+deploy tooling, run the focused contracts and shell checks from
+[Single-host Deployment](self-host-release.md#verification). Run the Linux-only
+manifest update, Runtime installer, lifecycle lock, and rollback tests under WSL
+or a Linux host.
 
-```powershell
-./scripts/test-self-host-bundle.ps1 `
-  -BundlePath <previous-amd64-bundle> `
-  -UpdateBundlePath <target-amd64-bundle> `
-  -Platform linux/amd64
-./scripts/test-self-host-bundle.ps1 `
-  -BundlePath <target-arm64-bundle> `
-  -Platform linux/arm64
-```
-
-The amd64 gate covers the complete lifecycle and HTTPS. The arm64 gate must
-start every service under native ARM or QEMU. Verify the actual published
-archives after their final build, not only source templates or an earlier
-candidate.
+If image construction or archive output changed, build and validate a real
+descriptor, load the final gzip archive, and compare loaded image IDs with its
+manifest. If first install, restore, HTTPS, protected mounts, or Runtime layout
+changed, also exercise the lifecycle on a clean disposable Linux host. This
+clean-host check is a pre-release gate, not a step repeated by every ordinary
+internal deployment. Ordinary deployment also does not run a duplicate remote
+update dry-run.
 
 ## Verification Steps
 

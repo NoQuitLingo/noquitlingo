@@ -3,6 +3,9 @@ set -euo pipefail
 
 DEFAULT_ROOT=/opt/lumoralingo
 DEFAULT_BIN=/usr/local/bin/lumora
+SCRIPT_PATH=$(readlink -f -- "${BASH_SOURCE[0]}")
+RUNTIME_ROOT=${LUMORA_RUNTIME_ROOT:-$(dirname "$SCRIPT_PATH")}
+LUMORA_VERSION=$(tr -d '[:space:]' < "$RUNTIME_ROOT/runtime-version")
 LUMORA_ROOT=${LUMORA_ROOT:-$DEFAULT_ROOT}
 LUMORA_BIN_PATH=${LUMORA_BIN_PATH:-$DEFAULT_BIN}
 RELEASES_ROOT="$LUMORA_ROOT/releases"
@@ -12,23 +15,14 @@ RUNTIME_ENV="$SHARED_ROOT/runtime.env"
 MAINTENANCE_ROOT="$SHARED_ROOT/maintenance"
 CURRENT_LINK="$LUMORA_ROOT/current"
 PREVIOUS_LINK="$LUMORA_ROOT/previous"
-ARTIFACT_TEMP=
 STAGE_PARENT=
 STAGED_RELEASE=
 INSTALLED_RELEASE=
-RESOLVED_BUNDLE=
-RESOLVED_CHECKSUM=
+RESOLVED_MANIFEST=
+RESOLVED_BOOTSTRAP=
 LAST_BACKUP=
-POSTGRES_OVERRIDE=
-ACTIVE_POSTGRES_REF=
-ACTIVE_POSTGRES_VERSION=
-TARGET_POSTGRES_REF=
-TARGET_POSTGRES_VERSION=
 
 cleanup_temporary_files() {
-  if [[ -n "$ARTIFACT_TEMP" && -d "$ARTIFACT_TEMP" ]]; then
-    rm -rf -- "$ARTIFACT_TEMP"
-  fi
   if [[ -n "$STAGE_PARENT" && -d "$STAGE_PARENT" ]]; then
     rm -rf -- "$STAGE_PARENT"
   fi
@@ -83,11 +77,12 @@ usage() {
 Usage: lumora <command> [options]
 
 Commands:
-  install <bundle-or-url> --env-file <path>
-  update <bundle-or-url> [--dry-run] [--yes]
+  version
+  install <release-manifest.json> --env-file <path> [--image-archive <tar[.gz]>]
+  update <release-manifest.json> [--image-archive <tar[.gz]>] [--yes]
   rollback [--dry-run] [--yes]
   backup
-  restore <backup.sql.gz> [--bundle <bundle-or-url>] [--yes]
+  restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--yes]
   status [--json]
   cleanup
   reload-tls
@@ -190,79 +185,64 @@ swap_release_links() {
   set_release_link "$CURRENT_LINK" "$old_previous"
 }
 
-resolve_bundle() {
-  local input=$1
-  if [[ "$input" == https://* ]]; then
-    require_command curl
-    ARTIFACT_TEMP=$(mktemp -d "${TMPDIR:-/tmp}/lumora-download.XXXXXX")
-    local filename=${input##*/}
-    [[ -n "$filename" ]] || fail "Bundle URL has no filename."
-    RESOLVED_BUNDLE="$ARTIFACT_TEMP/$filename"
-    RESOLVED_CHECKSUM="$RESOLVED_BUNDLE.sha256"
-    curl --fail --location --proto '=https' --tlsv1.2 --output "$RESOLVED_BUNDLE" "$input"
-    curl --fail --location --proto '=https' --tlsv1.2 --output "$RESOLVED_CHECKSUM" "$input.sha256"
-  elif [[ "$input" == *://* ]]; then
-    fail "Only explicit HTTPS Bundle URLs are supported."
+resolve_release_descriptor() {
+  local input=$1 path
+  [[ "$input" != *://* ]] || fail "Remote manifests are not supported by this runtime yet."
+  path=$(absolute_path "$input")
+  if [[ -d "$path" ]]; then
+    RESOLVED_MANIFEST="$path/release-manifest.json"
+    RESOLVED_BOOTSTRAP="$path/release-bootstrap.env"
   else
-    RESOLVED_BUNDLE=$(absolute_path "$input")
-    RESOLVED_CHECKSUM="$RESOLVED_BUNDLE.sha256"
+    [[ "$(basename "$path")" == "release-manifest.json" ]] || fail \
+      "Release input must be a directory or release-manifest.json."
+    RESOLVED_MANIFEST=$path
+    RESOLVED_BOOTSTRAP="$(dirname "$path")/release-bootstrap.env"
   fi
-  [[ -f "$RESOLVED_BUNDLE" ]] || fail "Bundle does not exist: $RESOLVED_BUNDLE"
-  [[ -f "$RESOLVED_CHECKSUM" ]] || fail "Bundle checksum does not exist: $RESOLVED_CHECKSUM"
+  [[ -f "$RESOLVED_MANIFEST" ]] || fail "Release manifest does not exist: $RESOLVED_MANIFEST"
+  [[ -f "$RESOLVED_BOOTSTRAP" ]] || fail "Release bootstrap does not exist: $RESOLVED_BOOTSTRAP"
 }
 
-verify_outer_checksum() {
-  local expected
-  expected=$(awk 'NR == 1 { print $1 }' "$RESOLVED_CHECKSUM")
-  [[ "$expected" =~ ^[0-9a-fA-F]{64}$ ]] || fail "Bundle checksum file is invalid."
-  local actual
-  actual=$(sha256sum "$RESOLVED_BUNDLE" | awk '{print $1}')
-  [[ "${actual,,}" == "${expected,,}" ]] || fail "Bundle SHA-256 does not match."
+load_image_archive() {
+  local input=$1 archive
+  archive=$(absolute_path "$input")
+  [[ -f "$archive" ]] || fail "Image archive does not exist: $archive"
+  case "$archive" in
+    *.tar.gz|*.tgz) gzip -dc -- "$archive" | docker load ;;
+    *.tar) docker load --input "$archive" ;;
+    *) fail "Image archive must end in .tar, .tar.gz, or .tgz." ;;
+  esac
 }
 
-check_archive_paths() {
-  if tar -tzf "$RESOLVED_BUNDLE" | grep -Eq '(^/|(^|/)\.\.(/|$))'; then
-    fail "Bundle contains an unsafe archive path."
-  fi
-  if tar -tvzf "$RESOLVED_BUNDLE" | grep -Eq '^[lh]'; then
-    fail "Bundle may not contain symbolic or hard links."
-  fi
+runtime_satisfies() {
+  local minimum=$1
+  [[ "$minimum" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  [[ "$(printf '%s\n%s\n' "$minimum" "$LUMORA_VERSION" | sort -V | head -n 1)" == "$minimum" ]]
 }
 
-check_disk_for_bundle() {
-  local bundle_kb available_kb required_kb
-  bundle_kb=$((($(stat -c '%s' "$RESOLVED_BUNDLE") + 1023) / 1024))
-  available_kb=$(df -Pk "$LUMORA_ROOT" | awk 'NR == 2 { print $4 }')
-  required_kb=$((bundle_kb * 4 + 2 * 1024 * 1024))
-  (( available_kb >= required_kb )) || fail \
-    "Insufficient disk space: need at least ${required_kb} KiB, have ${available_kb} KiB."
-}
-
-extract_bundle() {
-  local parent=$1
+stage_release_descriptor() {
+  local input=$1 parent=$2
+  resolve_release_descriptor "$input"
   mkdir -p -- "$parent"
-  STAGE_PARENT=$(mktemp -d "$parent/.bundle.XXXXXX")
-  tar -xzf "$RESOLVED_BUNDLE" -C "$STAGE_PARENT"
-  local -a entries=()
-  while IFS= read -r entry; do entries+=("$entry"); done < <(find "$STAGE_PARENT" -mindepth 1 -maxdepth 1 -print)
-  [[ ${#entries[@]} -eq 1 ]] || fail "Bundle must contain exactly one top-level Release directory."
-  STAGED_RELEASE=${entries[0]}
-  [[ -d "$STAGED_RELEASE" ]] || fail "Bundle top-level entry must be a Release directory."
-  [[ -f "$STAGED_RELEASE/SHA256SUMS" ]] || fail "Bundle SHA256SUMS is missing."
-  (cd "$STAGED_RELEASE" && sha256sum --check SHA256SUMS)
-  chmod 0555 "$STAGED_RELEASE/lumora"
-  find "$STAGED_RELEASE/scripts" -type f -name '*.sh' -exec chmod 0555 {} +
+  STAGE_PARENT=$(mktemp -d "$parent/.release.XXXXXX")
+  STAGED_RELEASE="$STAGE_PARENT/release"
+  mkdir -p -- "$STAGED_RELEASE"
+  cp -- "$RESOLVED_MANIFEST" "$STAGED_RELEASE/release-manifest.json"
+  cp -- "$RESOLVED_BOOTSTRAP" "$STAGED_RELEASE/release-bootstrap.env"
 
-  local contract version platform archive
+  local contract version platform minimum=''
   contract=$(bootstrap_value "$STAGED_RELEASE" RUNTIME_CONTRACT) || fail "Invalid bootstrap runtime contract."
   version=$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION) || fail "Invalid bootstrap Release version."
   platform=$(bootstrap_value "$STAGED_RELEASE" RELEASE_PLATFORM) || fail "Invalid bootstrap platform."
-  archive=$(bootstrap_value "$STAGED_RELEASE" IMAGE_ARCHIVE) || fail "Invalid bootstrap image archive."
-  [[ "$contract" == "self-host-v2" ]] || fail "Unsupported runtime contract: $contract"
   [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail "Invalid Release SemVer: $version"
-  [[ "$platform" == "$(host_platform)" ]] || fail "Bundle platform $platform does not match $(host_platform)."
-  [[ "$archive" == images/* && "$archive" != *..* ]] || fail "Invalid image archive path."
-  [[ -f "$STAGED_RELEASE/$archive" ]] || fail "Image archive is missing: $archive"
+  [[ "$platform" == "$(host_platform)" ]] || fail "Release platform $platform does not match $(host_platform)."
+  case "$contract" in
+    single-host-v1)
+      minimum=$(bootstrap_value "$STAGED_RELEASE" MINIMUM_LUMORA_VERSION) || fail "Invalid minimum Lumora runtime version."
+      runtime_satisfies "$minimum" || fail "Release $version requires lumora >= $minimum; installed: $LUMORA_VERSION."
+      ;;
+    self-host-v2) ;;
+    *) fail "Unsupported runtime contract: $contract" ;;
+  esac
 }
 
 verify_image() {
@@ -337,23 +317,14 @@ metadata_validate_backup() {
     --manifest "/backup/$backup_name.manifest.json" >/dev/null
 }
 
-load_and_verify_release_images() {
-  local release=$1
-  local archive platform
-  archive=$(bootstrap_value "$release" IMAGE_ARCHIVE)
-  platform=$(bootstrap_value "$release" RELEASE_PLATFORM)
-  docker load --input "$release/$archive"
-  local app_ref app_id gateway_ref gateway_id postgres_ref postgres_id
-  app_ref=$(bootstrap_value "$release" APP_IMAGE_REF)
-  app_id=$(bootstrap_value "$release" APP_IMAGE_ID)
-  gateway_ref=$(bootstrap_value "$release" GATEWAY_IMAGE_REF)
-  gateway_id=$(bootstrap_value "$release" GATEWAY_IMAGE_ID)
-  postgres_ref=$(bootstrap_value "$release" DEFAULT_POSTGRES_IMAGE)
-  postgres_id=$(bootstrap_value "$release" DEFAULT_POSTGRES_IMAGE_ID)
-  verify_image "$app_ref" "$app_id" "$platform"
-  verify_image "$gateway_ref" "$gateway_id" "$platform"
-  verify_image "$postgres_ref" "$postgres_id" "$platform"
-  metadata_validate_release "$release"
+ensure_image() {
+  local ref=$1 expected_id=$2 platform=$3
+  if verify_image "$ref" "$expected_id" "$platform"; then
+    return
+  fi
+  echo "Pulling missing image: $ref"
+  docker pull "$ref" || fail "Image is not loaded and could not be pulled: $ref"
+  verify_image "$ref" "$expected_id" "$platform" || fail "Pulled image identity does not match the Release: $ref"
 }
 
 ensure_release_images() {
@@ -364,10 +335,17 @@ ensure_release_images() {
   gateway_ref=$(bootstrap_value "$release" GATEWAY_IMAGE_REF)
   gateway_id=$(bootstrap_value "$release" GATEWAY_IMAGE_ID)
   platform=$(bootstrap_value "$release" RELEASE_PLATFORM)
-  if ! verify_image "$app_ref" "$app_id" "$platform" || \
-     ! verify_image "$gateway_ref" "$gateway_id" "$platform"; then
-    load_and_verify_release_images "$release"
-  fi
+  ensure_image "$app_ref" "$app_id" "$platform"
+  ensure_image "$gateway_ref" "$gateway_id" "$platform"
+  metadata_validate_release "$release"
+}
+
+ensure_postgres_image() {
+  local release=$1 postgres_ref postgres_id platform
+  postgres_ref=$(bootstrap_value "$release" DEFAULT_POSTGRES_IMAGE)
+  postgres_id=$(bootstrap_value "$release" DEFAULT_POSTGRES_IMAGE_ID)
+  platform=$(bootstrap_value "$release" RELEASE_PLATFORM)
+  ensure_image "$postgres_ref" "$postgres_id" "$platform"
 }
 
 verify_release_images_present() {
@@ -389,11 +367,10 @@ install_staged_release() {
   target="$RELEASES_ROOT/$version"
   if [[ -e "$target" ]]; then
     [[ -d "$target" ]] || fail "Installed Release path is not a directory: $target"
-    (cd "$target" && sha256sum --check SHA256SUMS)
-    cmp -s "$target/SHA256SUMS" "$STAGED_RELEASE/SHA256SUMS" \
-      || fail "Installed Release $version differs from the supplied immutable Bundle."
-    [[ "$(bootstrap_value "$target" RELEASE_PLATFORM)" == "$(bootstrap_value "$STAGED_RELEASE" RELEASE_PLATFORM)" ]] \
-      || fail "Installed Release platform does not match Bundle."
+    cmp -s "$target/release-manifest.json" "$STAGED_RELEASE/release-manifest.json" \
+      || fail "Installed Release $version differs from the supplied manifest."
+    cmp -s "$target/release-bootstrap.env" "$STAGED_RELEASE/release-bootstrap.env" \
+      || fail "Installed Release $version differs from the supplied bootstrap."
     rm -rf -- "$STAGE_PARENT"
     STAGE_PARENT=
     INSTALLED_RELEASE="$target"
@@ -410,17 +387,19 @@ install_staged_release() {
 compose_for() {
   local release=$1
   shift
-  [[ -d "$release" && -f "$release/release-bootstrap.env" && -f "$release/compose.yml" ]] \
-    || fail "Compose Release files are incomplete: $release"
+  [[ -d "$release" && -f "$release/release-bootstrap.env" ]] \
+    || fail "Release metadata is incomplete: $release"
+  [[ -f "$RUNTIME_ROOT/compose.yml" && -f "$RUNTIME_ROOT/compose.https.yml" ]] \
+    || fail "Lumora runtime Compose files are incomplete: $RUNTIME_ROOT"
   [[ -f "$USER_ENV" ]] || fail "User configuration is missing: $USER_ENV"
   [[ -f "$RUNTIME_ENV" ]] || fail "Runtime configuration is missing: $RUNTIME_ENV"
   local -a files=(
-    -f "$release/compose.yml"
+    -f "$RUNTIME_ROOT/compose.yml"
   )
   local https
   https=$(env_value "$USER_ENV" USE_HTTPS) || fail "USE_HTTPS is missing from user configuration."
   case "${https,,}" in
-    true) files+=(-f "$release/compose.https.yml") ;;
+    true) files+=(-f "$RUNTIME_ROOT/compose.https.yml") ;;
     false) ;;
     *) fail "USE_HTTPS must be true or false." ;;
   esac
@@ -429,25 +408,17 @@ compose_for() {
   fi
   local -a compose_command=(
     docker compose
-    --project-directory "$release"
+    --project-directory "$RUNTIME_ROOT"
     --env-file "$USER_ENV"
     --env-file "$release/release-bootstrap.env"
     --env-file "$RUNTIME_ENV"
     "${files[@]}"
     "$@"
   )
-  if [[ -n "$POSTGRES_OVERRIDE" ]]; then
-    env \
-      "LUMORA_USER_ENV_PATH=$USER_ENV" \
-      "LUMORA_MAINTENANCE_ROOT=$MAINTENANCE_ROOT" \
-      "POSTGRES_IMAGE=$POSTGRES_OVERRIDE" \
-      "${compose_command[@]}"
-  else
-    env \
-      "LUMORA_USER_ENV_PATH=$USER_ENV" \
-      "LUMORA_MAINTENANCE_ROOT=$MAINTENANCE_ROOT" \
-      "${compose_command[@]}"
-  fi
+  env \
+    "LUMORA_USER_ENV_PATH=$USER_ENV" \
+    "LUMORA_MAINTENANCE_ROOT=$MAINTENANCE_ROOT" \
+    "${compose_command[@]}"
 }
 
 wait_for_service() {
@@ -488,6 +459,15 @@ observed_postgres_version() {
     | awk '{ print $NF }'
 }
 
+initialize_postgres_extensions() {
+  local release=$1
+  # Variables expand inside the PostgreSQL container.
+  # shellcheck disable=SC2016
+  compose_for "$release" exec -T postgres sh -c \
+    'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"' \
+    >/dev/null
+}
+
 release_for_revision() {
   local preferred=$1
   local revision=$2
@@ -525,12 +505,18 @@ health_internal() {
   compose_for "$release" exec -T gateway nginx -t
 
   local app_id gateway_id app_container gateway_container
+  local postgres_ref postgres_id postgres_container
   app_id=$(bootstrap_value "$release" APP_IMAGE_ID)
   gateway_id=$(bootstrap_value "$release" GATEWAY_IMAGE_ID)
   app_container=$(compose_for "$release" ps -q app)
   gateway_container=$(compose_for "$release" ps -q gateway)
+  postgres_ref=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE)
+  postgres_id=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE_ID) || fail \
+    "Runtime PostgreSQL image identity is missing."
+  postgres_container=$(compose_for "$release" ps -q postgres)
   [[ "$(docker inspect --format '{{.Image}}' "$app_container")" == "$app_id" ]] || fail "Running App image ID is incorrect."
   [[ "$(docker inspect --format '{{.Image}}' "$gateway_container")" == "$gateway_id" ]] || fail "Running Gateway image ID is incorrect."
+  [[ "$(docker inspect --format '{{.Image}}' "$postgres_container")" == "$postgres_id" ]] || fail "Running PostgreSQL image ID is incorrect."
 }
 
 enable_maintenance() {
@@ -578,6 +564,12 @@ complete_health() {
 stop_writers() {
   local release=$1
   compose_for "$release" stop app dictionary-service backup-cron >/dev/null 2>&1 || true
+}
+
+start_application_services() {
+  local release=$1
+  compose_for "$release" up -d --no-build --no-deps \
+    dictionary-service app backup-cron gateway
 }
 
 create_shared_directories() {
@@ -629,11 +621,42 @@ create_backup() {
 
 write_runtime_image() {
   local image=$1
+  local image_id=${2:-}
   local temporary="$SHARED_ROOT/.runtime.env.tmp.$$"
+  if [[ -z "$image_id" ]]; then
+    image_id=$(docker image inspect --format '{{.Id}}' "$image") || fail \
+      "Unable to inspect PostgreSQL image identity: $image"
+  fi
+  [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail \
+    "Invalid PostgreSQL image identity: $image_id"
   umask 077
-  printf 'POSTGRES_IMAGE=%s\n' "$image" > "$temporary"
+  printf 'POSTGRES_IMAGE=%s\nPOSTGRES_IMAGE_ID=%s\n' \
+    "$image" "$image_id" > "$temporary"
   chmod 0600 "$temporary"
   mv -f -- "$temporary" "$RUNTIME_ENV"
+}
+
+ensure_runtime_postgres_identity() {
+  [[ -f "$RUNTIME_ENV" ]] || return
+  local image expected_id='' release='' container='' observed_id=''
+  image=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE) || fail \
+    "Runtime PostgreSQL image ref is missing."
+  expected_id=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE_ID || true)
+  if [[ -z "$expected_id" ]]; then
+    expected_id=$(docker image inspect --format '{{.Id}}' "$image") || fail \
+      "Unable to inspect PostgreSQL image identity: $image"
+  fi
+  release=$(current_release || true)
+  if [[ -n "$release" ]]; then
+    container=$(compose_for "$release" ps -q postgres 2>/dev/null || true)
+    [[ -n "$container" ]] || fail "PostgreSQL container is not running."
+    observed_id=$(docker inspect --format '{{.Image}}' "$container")
+    [[ "$observed_id" == "$expected_id" ]] || fail \
+      "Running PostgreSQL image ID $observed_id does not match runtime identity $expected_id."
+  fi
+  if ! env_value "$RUNTIME_ENV" POSTGRES_IMAGE_ID >/dev/null 2>&1; then
+    write_runtime_image "$image" "$expected_id"
+  fi
 }
 
 version_is_greater() {
@@ -641,38 +664,6 @@ version_is_greater() {
   local target=$2
   [[ "$current" != "$target" ]] || return 1
   [[ "$(printf '%s\n%s\n' "$current" "$target" | sort -V | head -n 1)" == "$current" ]]
-}
-
-validate_postgres_target() {
-  local active_release=$1
-  local target_release=$2
-  local active_major target_major
-  ACTIVE_POSTGRES_REF=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE)
-  TARGET_POSTGRES_REF=$(bootstrap_value "$target_release" DEFAULT_POSTGRES_IMAGE)
-  target_major=$(bootstrap_value "$target_release" POSTGRES_MAJOR)
-  ACTIVE_POSTGRES_VERSION=$(observed_postgres_version "$active_release")
-  active_major=${ACTIVE_POSTGRES_VERSION%%.*}
-  [[ "$active_major" == "$target_major" ]] || fail "PostgreSQL major mismatch: $active_major != $target_major"
-  TARGET_POSTGRES_VERSION=$(docker run --rm --entrypoint postgres "$TARGET_POSTGRES_REF" --version | awk '{ print $NF }')
-  [[ "${TARGET_POSTGRES_VERSION%%.*}" == "$active_major" ]] || fail "Target PostgreSQL image changes major version."
-  if [[ "$(printf '%s\n%s\n' "$TARGET_POSTGRES_VERSION" "$ACTIVE_POSTGRES_VERSION" | sort -V | head -n 1)" != "$ACTIVE_POSTGRES_VERSION" ]]; then
-    fail "Target PostgreSQL $TARGET_POSTGRES_VERSION is older than active $ACTIVE_POSTGRES_VERSION."
-  fi
-}
-
-postgres_target_update() {
-  local release=$1
-  validate_postgres_target "$release" "$release"
-  [[ "$ACTIVE_POSTGRES_REF" != "$TARGET_POSTGRES_REF" ]] || return 0
-
-  POSTGRES_OVERRIDE=$TARGET_POSTGRES_REF
-  if ! compose_for "$release" up -d --no-build postgres || ! wait_for_service "$release" postgres 180; then
-    POSTGRES_OVERRIDE=
-    compose_for "$release" up -d --no-build postgres >/dev/null 2>&1 || true
-    fail "Target PostgreSQL image failed to start; active runtime image was not changed."
-  fi
-  POSTGRES_OVERRIDE=
-  write_runtime_image "$TARGET_POSTGRES_REF"
 }
 
 confirm_operation() {
@@ -709,24 +700,13 @@ cleanup_releases() {
 prepare_common_tools() {
   require_command docker
   docker compose version >/dev/null 2>&1 || fail "Docker Compose v2 is required."
-  require_command tar
   require_command gzip
-  require_command sha256sum
   require_command realpath
   require_command sort
 }
 
-prepare_bundle_stage() {
-  local input=$1
-  local parent=$2
-  resolve_bundle "$input"
-  verify_outer_checksum
-  check_archive_paths
-  extract_bundle "$parent"
-}
-
 cmd_install() {
-  local bundle='' env_file=''
+  local manifest='' env_file='' image_archive=''
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --env-file)
@@ -734,15 +714,21 @@ cmd_install() {
         [[ $# -gt 0 ]] || fail "--env-file requires a path."
         env_file=$1
         ;;
+      --image-archive)
+        shift
+        [[ $# -gt 0 ]] || fail "--image-archive requires a path."
+        image_archive=$1
+        ;;
       -*) fail "Unknown install option: $1" ;;
       *)
-        [[ -z "$bundle" ]] || fail "install accepts one Bundle."
-        bundle=$1
+        [[ -z "$manifest" ]] || fail "install accepts one Release manifest."
+        manifest=$1
         ;;
     esac
     shift
   done
-  [[ -n "$bundle" && -n "$env_file" ]] || fail "Usage: lumora install <bundle> --env-file <path>"
+  [[ -n "$manifest" && -n "$env_file" ]] || fail \
+    "Usage: lumora install <release-manifest.json> --env-file <path> [--image-archive <tar[.gz]>]"
   [[ ! -e "$CURRENT_LINK" ]] || fail "LumoraLingo is already installed; use update."
   [[ ! -e "$USER_ENV" && ! -e "$RUNTIME_ENV" ]] || fail \
     "Existing Self-host configuration was found under $SHARED_ROOT; refusing to overwrite it."
@@ -750,12 +736,10 @@ cmd_install() {
   [[ -f "$env_file" ]] || fail "Environment file does not exist: $env_file"
   prepare_common_tools
   mkdir -p -- "$LUMORA_ROOT" "$RELEASES_ROOT"
-  resolve_bundle "$bundle"
-  verify_outer_checksum
-  check_archive_paths
-  check_disk_for_bundle
-  extract_bundle "$LUMORA_ROOT"
-  load_and_verify_release_images "$STAGED_RELEASE"
+  [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
+  stage_release_descriptor "$manifest" "$LUMORA_ROOT"
+  ensure_release_images "$STAGED_RELEASE"
+  ensure_postgres_image "$STAGED_RELEASE"
   metadata_validate_user_env "$STAGED_RELEASE" "$env_file"
   install_staged_release
 
@@ -763,61 +747,57 @@ cmd_install() {
   umask 077
   cp -- "$env_file" "$USER_ENV"
   chmod 0600 "$USER_ENV"
-  write_runtime_image "$(bootstrap_value "$INSTALLED_RELEASE" DEFAULT_POSTGRES_IMAGE)"
+  write_runtime_image \
+    "$(bootstrap_value "$INSTALLED_RELEASE" DEFAULT_POSTGRES_IMAGE)" \
+    "$(bootstrap_value "$INSTALLED_RELEASE" DEFAULT_POSTGRES_IMAGE_ID)"
   create_shared_directories
   set_release_link "$CURRENT_LINK" "$INSTALLED_RELEASE"
   rm -f -- "$PREVIOUS_LINK"
   compose_for "$INSTALLED_RELEASE" config --quiet
   compose_for "$INSTALLED_RELEASE" up -d --no-build postgres
   wait_for_service "$INSTALLED_RELEASE" postgres 180 || fail "PostgreSQL did not start."
+  initialize_postgres_extensions "$INSTALLED_RELEASE"
   compose_for "$INSTALLED_RELEASE" run --rm --no-deps app \
     alembic upgrade "$(bootstrap_value "$INSTALLED_RELEASE" ALEMBIC_REVISION)"
-  compose_for "$INSTALLED_RELEASE" up -d --no-build --remove-orphans
+  start_application_services "$INSTALLED_RELEASE"
   complete_health "$INSTALLED_RELEASE"
-  mkdir -p -- "$(dirname "$LUMORA_BIN_PATH")"
-  ln -sfnT "$CURRENT_LINK/lumora" "$LUMORA_BIN_PATH"
   echo "Installed LumoraLingo $(bootstrap_value "$INSTALLED_RELEASE" RELEASE_VERSION)."
 }
 
 cmd_update() {
-  local bundle='' dry_run=false auto_yes=false
+  local manifest='' image_archive='' auto_yes=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --dry-run) dry_run=true ;;
+      --image-archive)
+        shift
+        [[ $# -gt 0 ]] || fail "--image-archive requires a path."
+        image_archive=$1
+        ;;
       --yes) auto_yes=true ;;
       -*) fail "Unknown update option: $1" ;;
       *)
-        [[ -z "$bundle" ]] || fail "update accepts one Bundle."
-        bundle=$1
+        [[ -z "$manifest" ]] || fail "update accepts one Release manifest."
+        manifest=$1
         ;;
     esac
     shift
   done
-  [[ -n "$bundle" ]] || fail "Usage: lumora update <bundle> [--dry-run] [--yes]"
+  [[ -n "$manifest" ]] || fail \
+    "Usage: lumora update <release-manifest.json> [--image-archive <tar[.gz]>] [--yes]"
   prepare_common_tools
+  ensure_runtime_postgres_identity
   local source
   source=$(current_release) || fail "LumoraLingo is not installed."
   validate_release_path "$source"
-  (cd "$source" && sha256sum --check SHA256SUMS >/dev/null)
   verify_release_images_present "$source"
   metadata_validate_user_env "$source" "$USER_ENV"
-
-  local stage_base
-  if [[ "$dry_run" == true ]]; then
-    stage_base=${TMPDIR:-/tmp}
-    resolve_bundle "$bundle"
-    verify_outer_checksum
-    check_archive_paths
-    extract_bundle "$stage_base"
-  else
-    resolve_bundle "$bundle"
-    verify_outer_checksum
-    check_archive_paths
-    check_disk_for_bundle
-    extract_bundle "$LUMORA_ROOT"
-  fi
+  [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
+  stage_release_descriptor "$manifest" "$LUMORA_ROOT"
+  ensure_release_images "$STAGED_RELEASE"
+  metadata_validate_user_env "$STAGED_RELEASE" "$USER_ENV"
 
   local source_version target_version source_revision target_revision source_pg_major target_pg_major actual_revision
+  local active_postgres_version active_postgres_major
   source_version=$(bootstrap_value "$source" RELEASE_VERSION)
   target_version=$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION)
   source_revision=$(bootstrap_value "$source" ALEMBIC_REVISION)
@@ -826,43 +806,35 @@ cmd_update() {
   target_pg_major=$(bootstrap_value "$STAGED_RELEASE" POSTGRES_MAJOR)
   version_is_greater "$source_version" "$target_version" || fail "update only accepts a higher SemVer: $source_version -> $target_version"
   [[ "$source_pg_major" == "$target_pg_major" ]] || fail "PostgreSQL major changes are not supported by update."
+  active_postgres_version=$(observed_postgres_version "$source")
+  active_postgres_major=${active_postgres_version%%.*}
+  [[ "$active_postgres_major" == "$target_pg_major" ]] || fail \
+    "Active PostgreSQL major $active_postgres_major does not match Release major $target_pg_major."
   actual_revision=$(observed_revision "$source") || fail "Unable to read the active Alembic revision."
   [[ "$actual_revision" == "$source_revision" ]] || fail \
     "Active Alembic revision $actual_revision does not match current Release $source_revision."
-  metadata_validate_release_with_image "$STAGED_RELEASE" "$(bootstrap_value "$source" APP_IMAGE_REF)"
   compose_for "$STAGED_RELEASE" config --quiet
 
   echo "Update: $source_version -> $target_version"
   echo "Alembic: $source_revision -> $target_revision"
   echo "PostgreSQL major: $source_pg_major"
-  if [[ "$dry_run" == true ]]; then
-    echo "Dry run complete; no runtime state was changed."
-    return
-  fi
-
-  load_and_verify_release_images "$STAGED_RELEASE"
-  metadata_validate_user_env "$STAGED_RELEASE" "$USER_ENV"
   install_staged_release
   local target=$INSTALLED_RELEASE
-  validate_postgres_target "$source" "$target"
-  local backup_root postgres_action=unchanged
-  backup_root=$(env_value "$USER_ENV" BACKUP_ROOT)
-  [[ "$ACTIVE_POSTGRES_REF" == "$TARGET_POSTGRES_REF" ]] || postgres_action=update
-  echo "PostgreSQL: $ACTIVE_POSTGRES_VERSION -> $TARGET_POSTGRES_VERSION ($postgres_action)"
-  echo "Safety backup directory: $backup_root"
   confirm_operation "$auto_yes" "Continue with update to $target_version?"
-  enable_maintenance
-  stop_writers "$source"
-  create_backup "$source" "pre-update-$target_version"
-  echo "Safety backup: $LAST_BACKUP"
-  select_target_release "$target"
 
-  postgres_target_update "$target"
-  if [[ "$(observed_revision "$target")" != "$target_revision" ]]; then
+  if [[ "$source_revision" == "$target_revision" ]]; then
+    select_target_release "$target"
+  else
+    echo "Safety backup directory: $(env_value "$USER_ENV" BACKUP_ROOT)"
+    enable_maintenance
+    stop_writers "$source"
+    create_backup "$source" "pre-update-$target_version"
+    echo "Safety backup: $LAST_BACKUP"
+    select_target_release "$target"
     compose_for "$target" run --rm --no-deps app alembic upgrade "$target_revision" \
       || fail "Alembic upgrade failed. Safety backup: $LAST_BACKUP"
   fi
-  compose_for "$target" up -d --no-build --remove-orphans
+  start_application_services "$target"
   complete_health "$target"
   cleanup_releases
   echo "Updated LumoraLingo to $target_version."
@@ -879,13 +851,14 @@ cmd_rollback() {
     shift
   done
   prepare_common_tools
+  if [[ "$dry_run" != true ]]; then
+    ensure_runtime_postgres_identity
+  fi
   local source target source_version target_version source_revision target_revision
   source=$(current_release) || fail "No current Release is selected."
   target=$(previous_release) || fail "No previous Release is available."
   validate_release_path "$source"
   validate_release_path "$target"
-  (cd "$source" && sha256sum --check SHA256SUMS >/dev/null)
-  (cd "$target" && sha256sum --check SHA256SUMS >/dev/null)
   verify_release_images_present "$source"
   metadata_validate_release_with_image "$target" "$(bootstrap_value "$source" APP_IMAGE_REF)"
   metadata_validate_user_env "$source" "$USER_ENV"
@@ -914,16 +887,23 @@ cmd_rollback() {
   ensure_release_images "$source"
   ensure_release_images "$target"
   confirm_operation "$auto_yes" "Continue with rollback to $target_version?"
+
+  if [[ "$actual_revision" == "$target_revision" ]]; then
+    swap_release_links
+    start_application_services "$target"
+    complete_health "$target"
+    echo "Rolled back LumoraLingo to $target_version."
+    return
+  fi
+
   enable_maintenance
   stop_writers "$source"
   create_backup "$source" "pre-rollback-$target_version" "$backup_identity"
   echo "Safety backup: $LAST_BACKUP"
-  if [[ "$actual_revision" != "$target_revision" ]]; then
-    compose_for "$source" run --rm --no-deps app alembic downgrade "$target_revision" \
-      || fail "Alembic downgrade failed. Safety backup: $LAST_BACKUP"
-  fi
+  compose_for "$source" run --rm --no-deps app alembic downgrade "$target_revision" \
+    || fail "Alembic downgrade failed. Safety backup: $LAST_BACKUP"
   swap_release_links
-  compose_for "$target" up -d --no-build --remove-orphans
+  start_application_services "$target"
   complete_health "$target"
   echo "Rolled back LumoraLingo to $target_version."
 }
@@ -931,6 +911,7 @@ cmd_rollback() {
 cmd_backup() {
   [[ $# -eq 0 ]] || fail "backup accepts no arguments."
   prepare_common_tools
+  ensure_runtime_postgres_identity
   local release actual_revision identity_release
   release=$(current_release) || fail "No current Release is selected."
   actual_revision=$(observed_revision "$release") || fail "Unable to read the active Alembic revision."
@@ -961,13 +942,18 @@ backup_field() {
 }
 
 cmd_restore() {
-  local backup='' bundle='' auto_yes=false
+  local backup='' release_manifest='' image_archive='' auto_yes=false
   while [[ $# -gt 0 ]]; do
     case "$1" in
-      --bundle)
+      --release)
         shift
-        [[ $# -gt 0 ]] || fail "--bundle requires a path or URL."
-        bundle=$1
+        [[ $# -gt 0 ]] || fail "--release requires a manifest path."
+        release_manifest=$1
+        ;;
+      --image-archive)
+        shift
+        [[ $# -gt 0 ]] || fail "--image-archive requires a path."
+        image_archive=$1
         ;;
       --yes) auto_yes=true ;;
       -*) fail "Unknown restore option: $1" ;;
@@ -978,14 +964,15 @@ cmd_restore() {
     esac
     shift
   done
-  [[ -n "$backup" ]] || fail "Usage: lumora restore <backup.sql.gz> [--bundle <bundle>] [--yes]"
+  [[ -n "$backup" ]] || fail \
+    "Usage: lumora restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--yes]"
   prepare_common_tools
+  ensure_runtime_postgres_identity
   backup=$(absolute_path "$backup")
   [[ -f "$backup" && -f "$backup.manifest.json" ]] || fail "Backup or manifest is missing."
   local source target_version target_revision backup_major target actual_revision backup_identity
   source=$(current_release) || fail "No current Release is selected."
   validate_release_path "$source"
-  (cd "$source" && sha256sum --check SHA256SUMS >/dev/null)
   ensure_release_images "$source"
   metadata_validate_user_env "$source" "$USER_ENV"
   actual_revision=$(observed_revision "$source") || fail "Unable to read the active Alembic revision."
@@ -996,21 +983,18 @@ cmd_restore() {
   target_revision=$(backup_field "$source" "$backup" alembic_revision)
   backup_major=$(backup_field "$source" "$backup" postgres_major)
   target="$RELEASES_ROOT/$target_version"
+  [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
   if [[ ! -d "$target" ]]; then
-    [[ -n "$bundle" ]] || fail "Release $target_version is not installed; provide --bundle."
-    resolve_bundle "$bundle"
-    verify_outer_checksum
-    check_archive_paths
-    check_disk_for_bundle
-    extract_bundle "$LUMORA_ROOT"
-    [[ "$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION)" == "$target_version" ]] || fail "Bundle does not match backup Release $target_version."
-    metadata_validate_release_with_image "$STAGED_RELEASE" "$(bootstrap_value "$source" APP_IMAGE_REF)"
-    load_and_verify_release_images "$STAGED_RELEASE"
+    [[ -n "$release_manifest" ]] || fail \
+      "Release $target_version is not installed; provide --release."
+    stage_release_descriptor "$release_manifest" "$LUMORA_ROOT"
+    [[ "$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION)" == "$target_version" ]] || fail \
+      "Release manifest does not match backup Release $target_version."
+    ensure_release_images "$STAGED_RELEASE"
     install_staged_release
     target=$INSTALLED_RELEASE
   fi
   validate_release_path "$target"
-  (cd "$target" && sha256sum --check SHA256SUMS >/dev/null)
   ensure_release_images "$target"
   [[ "$(bootstrap_value "$target" ALEMBIC_REVISION)" == "$target_revision" ]] || fail "Backup revision does not match target Release."
   metadata_validate_user_env "$target" "$USER_ENV"
@@ -1040,7 +1024,7 @@ cmd_restore() {
     'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null \
     || fail "Database restore failed. Safety backup: $safety_backup"
   [[ "$(observed_revision "$target")" == "$target_revision" ]] || fail "Restored Alembic revision is incorrect. Safety backup: $safety_backup"
-  compose_for "$target" up -d --no-build --remove-orphans
+  start_application_services "$target"
   complete_health "$target"
   cleanup_releases
   echo "Restored $backup and selected $target_version."
@@ -1106,9 +1090,10 @@ cmd_status() {
     esac
     shift
   done
-  local current previous='' current_version previous_version='' expected_revision source_commit platform
+  local current previous='' current_version previous_version='' expected_revision source_commit source_dirty='' platform
   local observed='' postgres_image='' postgres_version='' postgres_major='' services='[]'
   local expected_app_id expected_gateway_id observed_app_id='' observed_gateway_id=''
+  local expected_postgres_id='' observed_postgres_id=''
   local ingress_healthy=false latest_backup='' backup_root=''
   current=$(current_release) || fail "LumoraLingo is not installed."
   previous=$(previous_release || true)
@@ -1116,15 +1101,18 @@ cmd_status() {
   expected_revision=$(bootstrap_value "$current" ALEMBIC_REVISION)
   platform=$(bootstrap_value "$current" RELEASE_PLATFORM)
   source_commit=$(metadata_release_field "$current" release.source_commit 2>/dev/null || true)
+  source_dirty=$(metadata_release_field "$current" release.source_dirty 2>/dev/null || true)
   expected_app_id=$(bootstrap_value "$current" APP_IMAGE_ID)
   expected_gateway_id=$(bootstrap_value "$current" GATEWAY_IMAGE_ID)
   [[ -z "$previous" ]] || previous_version=$(bootstrap_value "$previous" RELEASE_VERSION)
   postgres_image=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE || true)
+  expected_postgres_id=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE_ID || true)
   observed=$(observed_revision "$current" 2>/dev/null || true)
   postgres_version=$(observed_postgres_version "$current" 2>/dev/null || true)
   [[ -z "$postgres_version" ]] || postgres_major=${postgres_version%%.*}
   observed_app_id=$(observed_service_image_id "$current" app)
   observed_gateway_id=$(observed_service_image_id "$current" gateway)
+  observed_postgres_id=$(observed_service_image_id "$current" postgres)
   if health_ingress "$current" >/dev/null 2>&1; then ingress_healthy=true; fi
   backup_root=$(env_value "$USER_ENV" BACKUP_ROOT || true)
   [[ -z "$backup_root" ]] || latest_backup=$(latest_complete_backup "$backup_root")
@@ -1142,12 +1130,20 @@ cmd_status() {
       printf '  "previous_release": null,\n'
     fi
     printf '  "source_commit": "%s",\n' "$(json_escape "$source_commit")"
+    if [[ -n "$source_dirty" ]]; then
+      printf '  "source_dirty": %s,\n' "$source_dirty"
+    else
+      printf '  "source_dirty": null,\n'
+    fi
+    printf '  "lumora_version": "%s",\n' "$(json_escape "$LUMORA_VERSION")"
     printf '  "platform": "%s",\n' "$(json_escape "$platform")"
     printf '  "maintenance": %s,\n' "$maintenance"
     printf '  "expected_app_image_id": "%s",\n' "$(json_escape "$expected_app_id")"
     printf '  "observed_app_image_id": "%s",\n' "$(json_escape "$observed_app_id")"
     printf '  "expected_gateway_image_id": "%s",\n' "$(json_escape "$expected_gateway_id")"
     printf '  "observed_gateway_image_id": "%s",\n' "$(json_escape "$observed_gateway_id")"
+    printf '  "expected_postgres_image_id": "%s",\n' "$(json_escape "$expected_postgres_id")"
+    printf '  "observed_postgres_image_id": "%s",\n' "$(json_escape "$observed_postgres_id")"
     printf '  "expected_alembic_revision": "%s",\n' "$(json_escape "$expected_revision")"
     printf '  "observed_alembic_revision": "%s",\n' "$(json_escape "$observed")"
     printf '  "postgres_image": "%s",\n' "$(json_escape "$postgres_image")"
@@ -1165,10 +1161,13 @@ cmd_status() {
     echo "Current Release:  $current_version"
     echo "Previous Release: ${previous_version:-none}"
     echo "Source commit:    ${source_commit:-unavailable}"
+    echo "Source dirty:     ${source_dirty:-unknown}"
+    echo "Lumora runtime:   $LUMORA_VERSION"
     echo "Platform:         $platform"
     echo "Maintenance:      $maintenance"
     echo "App image ID:     ${observed_app_id:-unavailable} (expected $expected_app_id)"
     echo "Gateway image ID: ${observed_gateway_id:-unavailable} (expected $expected_gateway_id)"
+    echo "Postgres image ID: ${observed_postgres_id:-unavailable} (expected ${expected_postgres_id:-unavailable})"
     echo "Alembic expected: $expected_revision"
     echo "Alembic observed: ${observed:-unavailable}"
     echo "PostgreSQL image: ${postgres_image:-unavailable}"
@@ -1182,7 +1181,7 @@ cmd_status() {
 cmd_cleanup() {
   [[ $# -eq 0 ]] || fail "cleanup accepts no arguments."
   cleanup_releases
-  rm -rf -- "$LUMORA_ROOT"/.bundle.* 2>/dev/null || true
+  rm -rf -- "$LUMORA_ROOT"/.release.* 2>/dev/null || true
   local backup_root retention
   backup_root=$(env_value "$USER_ENV" BACKUP_ROOT || true)
   retention=$(env_value "$USER_ENV" BACKUP_RETENTION_DAYS || true)
@@ -1195,6 +1194,11 @@ cmd_cleanup() {
       done
   fi
   echo "LumoraLingo cleanup complete."
+}
+
+cmd_version() {
+  [[ $# -eq 0 ]] || fail "version accepts no arguments."
+  echo "$LUMORA_VERSION"
 }
 
 cmd_reload_tls() {
@@ -1222,7 +1226,7 @@ main() {
   fi
   shift
   case "$subcommand" in
-    status) ;;
+    status|version) ;;
     install|update|rollback|backup|restore|cleanup|compose)
       acquire_lifecycle_lock
       ;;
@@ -1232,6 +1236,7 @@ main() {
     *) usage >&2; fail "Unknown command: $subcommand" ;;
   esac
   case "$subcommand" in
+    version) cmd_version "$@" ;;
     install) cmd_install "$@" ;;
     update) cmd_update "$@" ;;
     rollback) cmd_rollback "$@" ;;

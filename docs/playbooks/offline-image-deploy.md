@@ -1,60 +1,77 @@
 ---
 name: offline-image-deploy
-description: Deploy to a server without building or pulling application images on that server.
+description: Deploy locally built App and Gateway images to a single Linux host over SSH without a registry.
 ---
 
 # Offline Image Deploy
 
-Use the source-free Self-host Release Bundle. The local builder packages App,
-Gateway, and digest-pinned PostgreSQL images with exact runtime files and layered
-checksums. The server never receives source or a Docker build context.
+The local-image transport uses one gzip-compressed `docker save` archive plus a
+small Release descriptor. It does not create an all-in-one Bundle and does not
+transfer PostgreSQL on ordinary updates.
 
-See [Self-host Release](self-host-release.md) for the complete build, lifecycle,
-verification, and ownership contract.
+Use an authenticated transport such as SSH. Treat the manifest/bootstrap pair
+as trusted Release metadata and transfer the two files generated together.
 
-## Build And Transfer
+See [Single-host Deployment](self-host-release.md) for lifecycle and data
+ownership contracts.
+
+## Build
 
 ```powershell
 ./scripts/build-self-host-release.ps1 `
   -Version v0.2.0 `
   -Platform linux/amd64 `
-  -InitialBaseline
+  -PreviousManifest previous-release-manifest.json
 ```
 
-Transfer the standalone CLI, environment template, Bundle, and adjacent
-checksums:
+Output:
+
+```text
+dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/
+  release-manifest.json
+  release-bootstrap.env
+  images/lumoralingo-images-v0.2.0-linux-amd64.tar.gz
+```
+
+## Install Runtime
+
+Copy the small host Runtime once, or whenever `runtime-version` changes:
 
 ```bash
-scp dist/self-host/lumora* \
-  dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64.tar.gz* \
+scp -r deploy/self-host root@<server-ip>:/root/lumora-runtime
+ssh root@<server-ip> \
+  'bash /root/lumora-runtime/install-runtime.sh /root/lumora-runtime'
+```
+
+## Transfer And Install
+
+```bash
+scp \
+  dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/release-{manifest.json,bootstrap.env} \
+  dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/images/*.tar.gz \
   root@<server-ip>:/root/lumora-release/
 ```
 
-## Install
+On first install:
 
 ```bash
-cd /root/lumora-release
-sha256sum --check lumora.sha256
-cp lumora.env.example lumora.env
-# Configure real secrets and absolute protected paths.
-sudo bash ./lumora install \
-  ./lumoralingo-self-host-v0.2.0-linux-amd64.tar.gz \
-  --env-file ./lumora.env
+cp /root/lumora-runtime/.env.example /root/lumora.env
+# Configure secrets and absolute protected-data paths.
+sudo lumora install /root/lumora-release/release-manifest.json \
+  --image-archive /root/lumora-release/lumoralingo-images-v0.2.0-linux-amd64.tar.gz \
+  --env-file /root/lumora.env
 sudo lumora status
 ```
 
-Install verifies and loads only the images in the Bundle, then starts Compose
-with `--no-build`.
-
-## Update And Rollback
+For update:
 
 ```bash
-sudo lumora update <newer-bundle.tar.gz> --dry-run
-sudo lumora update <newer-bundle.tar.gz>
-sudo lumora rollback --dry-run
-sudo lumora rollback
+sudo lumora update /root/lumora-release/release-manifest.json \
+  --image-archive /root/lumora-release/lumoralingo-images-v0.2.0-linux-amd64.tar.gz
+sudo lumora status
 ```
 
-Do not extract Bundles over `/opt/lumoralingo`, edit immutable Release files, or
-manually change image tags. `lumora` manages current/previous Releases, safety
-backups, Alembic direction, and the independently active PostgreSQL image.
+`lumora` loads the archive once and verifies the loaded App/Gateway image IDs
+against the manifest. Future registry transport uses the same manifest and
+lifecycle commands while omitting `--image-archive`. `install` is only for an
+empty host; every later App Release uses `update`.

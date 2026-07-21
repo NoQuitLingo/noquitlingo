@@ -162,11 +162,12 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 
 ## Operational Pitfalls
 
-- Self-host production uses the source-free bundle under `deploy/self-host/`: build versioned App/Gateway images locally, verify the final archive, then install or update it only through `lumora`. See `docs/playbooks/self-host-release.md`.
+- Self-host production is an internal manifest-driven single-host runtime: build App/Gateway locally, transfer one optional Docker image archive plus the Release descriptor, and install/update only through `lumora`. Ordinary deployment does not run a DIND smoke or require a clean worktree. See `docs/playbooks/self-host-release.md`.
 - Self-host HTTPS is optional: `USE_HTTPS=true` makes `lumora` include `compose.https.yml`; Gateway terminates TLS and user-owned certificates stay read-only under `TLS_CERTS_PATH`.
-- Self-host `lumora rollback` targets only local `previous`, creates a verified safety backup, runs the current image's Alembic downgrade, and never lowers the active PostgreSQL image.
+- Self-host `lumora rollback` targets only local `previous`; same-revision rollback switches images directly, while cross-revision rollback creates a safety backup and runs Alembic downgrade. It never lowers the active PostgreSQL image.
 - In Self-host env files, keep CORS/WS JSON arrays wrapped in outer single quotes, for example `CORS_ALLOWED_ORIGINS='["http://127.0.0.1:5173"]'`, so Compose preserves valid JSON values.
-- Self-host persistent data defaults under `/opt/lumoralingo/shared/{data,cache,backups}`; configuration and protected files stay outside immutable Releases.
+- Self-host App Releases contain only manifest/bootstrap metadata. The versioned host Runtime is independent, and persistent data defaults under `/opt/lumoralingo/shared/{data,cache,backups}`.
+- Bump `deploy/self-host/runtime-version` whenever installed `lumora`, Compose, environment template, or backup Runtime behavior changes; installed Runtime versions are immutable.
 - Production Docker images use Debian `p7zip-full` for Visual Reading CBR/RAR support; keep final-image probes checking both `Rar` and `Rar5` support.
 - Web fullscreen pages using `AppTopNav` should use `h-safe-viewport + flex` outside and an internal `flex-1 min-h-0 overflow-y-auto overscroll-y-contain` scroll region. See `docs/playbooks/mobile-viewport-pitfalls.md`.
 - On mobile browsers, `min-h-screen` can override `h-dvh`; fullscreen learning pages often need internal scroll isolation or a fixed root container.
@@ -224,7 +225,7 @@ Load these on demand before touching the matching area:
 | Runtime cache diagnostics                | `docs/playbooks/runtime-cache-diagnostics.md`                |
 | SDK debugging                            | `docs/playbooks/sdk-debugging.md`                            |
 | Shared hooks view model                  | `docs/playbooks/shared-hooks-view-model.md`                  |
-| Self-host release                        | `docs/playbooks/self-host-release.md`                        |
+| Single-host deployment                   | `docs/playbooks/self-host-release.md`                        |
 | Self-host recovery                       | `docs/playbooks/self-host-recovery.md`                       |
 | Storybook                                | `docs/playbooks/storybook.md`                                |
 | Unified unfamiliar highlights            | `docs/playbooks/unified-unfamiliar-highlights.md`            |

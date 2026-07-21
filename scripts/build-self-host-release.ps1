@@ -12,8 +12,6 @@ param(
 
     [switch]$InitialBaseline,
 
-    [switch]$AllowDirty,
-
     [switch]$Force
 )
 
@@ -26,28 +24,30 @@ if ($InitialBaseline -and $PreviousManifest) {
     throw "Use either -InitialBaseline or -PreviousManifest, not both."
 }
 if (-not $InitialBaseline -and -not $PreviousManifest) {
-    throw "A formal Release requires -PreviousManifest or -InitialBaseline."
+    throw "A Release requires -PreviousManifest or -InitialBaseline."
 }
 
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
-$templateRoot = Join-Path $repoRoot "deploy/self-host"
 $resolvedOutputRoot = if ([IO.Path]::IsPathRooted($OutputRoot)) {
     [IO.Path]::GetFullPath($OutputRoot)
 } else {
     [IO.Path]::GetFullPath((Join-Path $repoRoot $OutputRoot))
 }
-
-if (-not $AllowDirty) {
-    $dirty = @(git -C $repoRoot status --porcelain --untracked-files=normal)
-    if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Git worktree." }
-    if ($dirty.Count -gt 0) {
-        throw "Formal Self-host Release builds require a clean Git worktree."
-    }
+$runtimeVersionPath = Join-Path $repoRoot "deploy/self-host/runtime-version"
+$minimumLumoraVersion = (Get-Content -LiteralPath $runtimeVersionPath -Raw).Trim()
+if ($minimumLumoraVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+    throw "deploy/self-host/runtime-version is invalid."
 }
 
 $sourceCommit = (git -C $repoRoot rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $sourceCommit -notmatch '^[0-9a-f]{40}$') {
     throw "Unable to resolve an exact Git source commit."
+}
+$dirty = @(git -C $repoRoot status --porcelain --untracked-files=normal)
+if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Git worktree." }
+$sourceDirty = $dirty.Count -gt 0
+if ($sourceDirty) {
+    Write-Warning "Building from a dirty worktree; the manifest will record source_dirty=true."
 }
 
 $headOutput = @(uv run alembic heads)
@@ -56,52 +56,66 @@ $headMatches = @($headOutput | ForEach-Object {
     if ($_ -match '^([0-9A-Za-z_]+)\s+\(head\)') { $Matches[1] }
 })
 if ($headMatches.Count -ne 1) {
-    throw "Self-host Releases require exactly one Alembic head."
+    throw "Single-host Releases require exactly one Alembic head."
 }
 $alembicRevision = $headMatches[0]
+
+$postgresSourceImages = @{
+    "linux/amd64" = "postgres:16-alpine@sha256:6dfa5b099f5fa9290aa16eb857abee8176e4d150156916745fed867335fa93fa"
+    "linux/arm64" = "postgres:16-alpine@sha256:a0e2f138c3483cb0c8a3dab36dce43eadf0224e93d0cf7115f24d8aa305ea33b"
+}
+$postgresRef = ""
+$postgresImageId = ""
+$postgresMajor = 16
 
 if ($PreviousManifest) {
     $resolvedPreviousManifest = (Resolve-Path -LiteralPath $PreviousManifest).Path
     $previous = Get-Content -LiteralPath $resolvedPreviousManifest -Raw | ConvertFrom-Json
-    if ($previous.manifest_version -ne 1 -or $previous.runtime_contract -ne "self-host-v2") {
-        throw "Previous manifest uses an unsupported contract."
+    if ($previous.manifest_version -notin @(1, 2)) {
+        throw "Previous manifest uses an unsupported version."
+    }
+    if ($previous.runtime_contract -notin @("self-host-v2", "single-host-v1")) {
+        throw "Previous manifest uses an unsupported runtime contract."
+    }
+    if ([string]$previous.release.platform -ne $Platform) {
+        throw "Previous manifest platform does not match the target platform."
     }
     $previousRevision = [string]$previous.database.alembic_revision
     if ($previousRevision -ne $alembicRevision) {
         $gate = Join-Path $repoRoot "scripts/self_host_migration_gate.py"
-        if (-not (Test-Path -LiteralPath $gate)) {
-            throw "Migration gate is missing: $gate"
-        }
         uv run python $gate --from-revision $previousRevision --to-revision $alembicRevision
-        if ($LASTEXITCODE -ne 0) { throw "Self-host migration round-trip gate failed." }
+        if ($LASTEXITCODE -ne 0) { throw "Single-host migration round-trip gate failed." }
     }
+    $postgresRef = [string]$previous.images.postgres.ref
+    $postgresImageId = [string]$previous.images.postgres.image_id
+    $postgresMajor = [int]$previous.images.postgres.major
+} else {
+    $postgresRef = $postgresSourceImages[$Platform]
+    Write-Host "Loading the initial PostgreSQL runtime for $Platform..."
+    docker pull --platform $Platform $postgresRef
+    if ($LASTEXITCODE -ne 0) { throw "PostgreSQL image pull failed." }
+    $postgresImageId = (docker image inspect --format '{{.Id}}' $postgresRef).Trim()
+    if ($LASTEXITCODE -ne 0) { throw "Unable to inspect PostgreSQL image identity." }
+}
+if ($postgresRef -notmatch '^[A-Za-z0-9][A-Za-z0-9._/:@-]*$' -or $postgresImageId -notmatch '^sha256:[0-9a-f]{64}$') {
+    throw "Previous PostgreSQL image metadata is invalid."
 }
 
 $arch = if ($Platform -eq "linux/amd64") { "amd64" } else { "arm64" }
 $platformName = $Platform.Replace("/", "-")
 $releaseName = "lumoralingo-self-host-$Version-$platformName"
 $releaseRoot = Join-Path $resolvedOutputRoot $releaseName
-$bundlePath = Join-Path $resolvedOutputRoot "$releaseName.tar.gz"
-$bundleChecksumPath = "$bundlePath.sha256"
 $imagesRoot = Join-Path $releaseRoot "images"
-$imageArchiveName = "lumoralingo-$Version-$platformName.tar"
-$imageArchive = Join-Path $imagesRoot $imageArchiveName
+$imageTar = Join-Path $imagesRoot "lumoralingo-images-$Version-$platformName.tar"
+$imageArchive = "$imageTar.gz"
 $appTag = "lumoralingo/app:$Version-$arch"
 $gatewayTag = "lumoralingo/gateway:$Version-$arch"
-$postgresSourceImage = @{
-    "linux/amd64" = "postgres:16-alpine@sha256:6dfa5b099f5fa9290aa16eb857abee8176e4d150156916745fed867335fa93fa"
-    "linux/arm64" = "postgres:16-alpine@sha256:a0e2f138c3483cb0c8a3dab36dce43eadf0224e93d0cf7115f24d8aa305ea33b"
-}[$Platform]
-$postgresDigest = ($postgresSourceImage -split '@sha256:', 2)[1]
-$postgresTag = "lumoralingo/postgres:16-alpine-sha256-$($postgresDigest.Substring(0, 16))-$arch"
 
-foreach ($path in @($releaseRoot, $bundlePath, $bundleChecksumPath)) {
-    if (Test-Path -LiteralPath $path) {
-        if (-not $Force) {
-            throw "Release output already exists: $path"
-        }
-        Remove-Item -LiteralPath $path -Recurse -Force
+if (Test-Path -LiteralPath $releaseRoot) {
+    if (-not $Force) {
+        throw "Release output already exists: $releaseRoot"
     }
+    Remove-Item -LiteralPath $releaseRoot -Recurse -Force
 }
 New-Item -ItemType Directory -Force -Path $imagesRoot | Out-Null
 
@@ -130,46 +144,52 @@ docker buildx build `
     $repoRoot
 if ($LASTEXITCODE -ne 0) { throw "Gateway image build failed." }
 
-Write-Host "Loading the pinned PostgreSQL runtime for $Platform..."
-docker pull --platform $Platform $postgresSourceImage
-if ($LASTEXITCODE -ne 0) { throw "PostgreSQL image pull failed." }
-docker tag $postgresSourceImage $postgresTag
-if ($LASTEXITCODE -ne 0) { throw "PostgreSQL image tagging failed." }
-
 $appImageId = (docker image inspect --format '{{.Id}}' $appTag).Trim()
 if ($LASTEXITCODE -ne 0) { throw "Unable to inspect App image identity." }
 $gatewayImageId = (docker image inspect --format '{{.Id}}' $gatewayTag).Trim()
 if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Gateway image identity." }
-$postgresImageId = (docker image inspect --format '{{.Id}}' $postgresTag).Trim()
-if ($LASTEXITCODE -ne 0) { throw "Unable to inspect PostgreSQL image identity." }
 
-Write-Host "Writing offline image archive..."
-docker save --output $imageArchive $appTag $gatewayTag $postgresTag
+Write-Host "Writing the App/Gateway image archive..."
+docker save --output $imageTar $appTag $gatewayTag
 if ($LASTEXITCODE -ne 0) { throw "Image archive creation failed." }
-
-foreach ($name in @("compose.yml", "compose.https.yml", "compose.override.yml.example", "README.md", "lumora")) {
-    Copy-Item -LiteralPath (Join-Path $templateRoot $name) -Destination $releaseRoot
+$sourceStream = [IO.File]::OpenRead($imageTar)
+$destinationStream = [IO.File]::Create($imageArchive)
+$gzipStream = [IO.Compression.GZipStream]::new(
+    $destinationStream,
+    [IO.Compression.CompressionLevel]::SmallestSize
+)
+try {
+    $sourceStream.CopyTo($gzipStream)
+} finally {
+    $gzipStream.Dispose()
+    $destinationStream.Dispose()
+    $sourceStream.Dispose()
 }
-foreach ($name in @("scripts", "gateway", "postgres")) {
-    Copy-Item -LiteralPath (Join-Path $templateRoot $name) -Destination $releaseRoot -Recurse
-}
-Copy-Item -LiteralPath (Join-Path $repoRoot "LICENSE") -Destination $releaseRoot
+Remove-Item -LiteralPath $imageTar
 
 $utf8NoBom = [Text.UTF8Encoding]::new($false)
 $createdAt = [DateTime]::UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ")
 $manifest = [ordered]@{
-    manifest_version = 1
-    runtime_contract = "self-host-v2"
+    manifest_version = 2
+    runtime_contract = "single-host-v1"
     release = [ordered]@{
         version = $Version
         source_commit = $sourceCommit
+        source_dirty = $sourceDirty
         created_at = $createdAt
         platform = $Platform
+    }
+    runtime = [ordered]@{
+        minimum_lumora_version = $minimumLumoraVersion
     }
     images = [ordered]@{
         app = [ordered]@{ ref = $appTag; image_id = $appImageId }
         gateway = [ordered]@{ ref = $gatewayTag; image_id = $gatewayImageId }
-        postgres = [ordered]@{ ref = $postgresTag; image_id = $postgresImageId; major = 16 }
+        postgres = [ordered]@{
+            ref = $postgresRef
+            image_id = $postgresImageId
+            major = $postgresMajor
+        }
     }
     database = [ordered]@{ alembic_revision = $alembicRevision }
 }
@@ -180,18 +200,18 @@ $manifest = [ordered]@{
 )
 
 $bootstrap = @(
-    "RUNTIME_CONTRACT=self-host-v2"
+    "RUNTIME_CONTRACT=single-host-v1"
+    "MINIMUM_LUMORA_VERSION=$minimumLumoraVersion"
     "RELEASE_VERSION=$Version"
     "RELEASE_PLATFORM=$Platform"
     "APP_IMAGE_REF=$appTag"
     "APP_IMAGE_ID=$appImageId"
     "GATEWAY_IMAGE_REF=$gatewayTag"
     "GATEWAY_IMAGE_ID=$gatewayImageId"
-    "DEFAULT_POSTGRES_IMAGE=$postgresTag"
+    "DEFAULT_POSTGRES_IMAGE=$postgresRef"
     "DEFAULT_POSTGRES_IMAGE_ID=$postgresImageId"
-    "POSTGRES_MAJOR=16"
+    "POSTGRES_MAJOR=$postgresMajor"
     "ALEMBIC_REVISION=$alembicRevision"
-    "IMAGE_ARCHIVE=images/$imageArchiveName"
 ) -join "`n"
 [IO.File]::WriteAllText(
     (Join-Path $releaseRoot "release-bootstrap.env"),
@@ -199,49 +219,5 @@ $bootstrap = @(
     $utf8NoBom
 )
 
-Get-ChildItem -LiteralPath $releaseRoot -Recurse -File | Where-Object {
-    $_.Extension -eq ".sh" -or $_.Name -eq "lumora"
-} | ForEach-Object {
-    $content = [IO.File]::ReadAllText($_.FullName).Replace("`r`n", "`n")
-    [IO.File]::WriteAllText($_.FullName, $content, $utf8NoBom)
-}
-
-$checksumLines = Get-ChildItem -LiteralPath $releaseRoot -Recurse -File | Where-Object {
-    $_.Name -ne "SHA256SUMS"
-} | Sort-Object FullName | ForEach-Object {
-    $relative = [IO.Path]::GetRelativePath($releaseRoot, $_.FullName).Replace("\", "/")
-    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash.ToLowerInvariant()
-    "$hash  $relative"
-}
-[IO.File]::WriteAllText(
-    (Join-Path $releaseRoot "SHA256SUMS"),
-    (($checksumLines -join "`n") + "`n"),
-    $utf8NoBom
-)
-
-New-Item -ItemType Directory -Force -Path $resolvedOutputRoot | Out-Null
-Write-Host "Creating $bundlePath..."
-tar -C $resolvedOutputRoot -czf $bundlePath $releaseName
-if ($LASTEXITCODE -ne 0) { throw "Release archive creation failed." }
-$bundleHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $bundlePath).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText(
-    $bundleChecksumPath,
-    "$bundleHash  $([IO.Path]::GetFileName($bundlePath))`n",
-    $utf8NoBom
-)
-
-$standaloneCli = Join-Path $resolvedOutputRoot "lumora"
-Copy-Item -LiteralPath (Join-Path $templateRoot "lumora") -Destination $standaloneCli -Force
-$standaloneContent = [IO.File]::ReadAllText($standaloneCli).Replace("`r`n", "`n")
-[IO.File]::WriteAllText($standaloneCli, $standaloneContent, $utf8NoBom)
-$cliHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $standaloneCli).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText(
-    (Join-Path $resolvedOutputRoot "lumora.sha256"),
-    "$cliHash  lumora`n",
-    $utf8NoBom
-)
-Copy-Item -LiteralPath (Join-Path $templateRoot ".env.example") `
-    -Destination (Join-Path $resolvedOutputRoot "lumora.env.example") -Force
-
-Write-Host "Release Bundle: $bundlePath"
-Write-Host "SHA256: $bundleHash"
+Write-Host "Release Descriptor: $releaseRoot"
+Write-Host "Image Archive: $imageArchive"

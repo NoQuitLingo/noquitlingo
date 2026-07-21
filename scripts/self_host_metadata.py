@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate and query source-free Self-host release metadata."""
+"""Validate and query single-host Release metadata."""
 
 from __future__ import annotations
 
@@ -18,11 +18,12 @@ SEMVER_RE = re.compile(
     r"^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)"
     r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$"
 )
+TOOL_VERSION_RE = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 IMAGE_ID_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{7,64}$")
 REVISION_RE = re.compile(r"^[0-9A-Za-z_]+$")
 SAFE_REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]*$")
-BOOTSTRAP_KEYS = {
+COMMON_BOOTSTRAP_KEYS = {
     "RUNTIME_CONTRACT",
     "RELEASE_VERSION",
     "RELEASE_PLATFORM",
@@ -34,15 +35,20 @@ BOOTSTRAP_KEYS = {
     "DEFAULT_POSTGRES_IMAGE_ID",
     "POSTGRES_MAJOR",
     "ALEMBIC_REVISION",
+}
+LEGACY_BOOTSTRAP_KEYS = COMMON_BOOTSTRAP_KEYS | {
     "IMAGE_ARCHIVE",
 }
+MANIFEST_BOOTSTRAP_KEYS = COMMON_BOOTSTRAP_KEYS | {"MINIMUM_LUMORA_VERSION"}
 RELEASE_FIELDS = {
     "manifest_version",
     "runtime_contract",
     "release.version",
     "release.source_commit",
+    "release.source_dirty",
     "release.created_at",
     "release.platform",
+    "runtime.minimum_lumora_version",
     "images.app.ref",
     "images.app.image_id",
     "images.gateway.ref",
@@ -97,6 +103,12 @@ def _require_int(value: Any, name: str, *, minimum: int = 0) -> int:
     return value
 
 
+def _require_bool(value: Any, name: str) -> bool:
+    if not isinstance(value, bool):
+        raise MetadataError(f"{name} must be a boolean")
+    return value
+
+
 def _require_exact_keys(value: dict[str, Any], expected: set[str], name: str) -> None:
     actual = set(value)
     missing = sorted(expected - actual)
@@ -130,27 +142,64 @@ def _validate_timestamp(value: Any, name: str) -> str:
 
 def validate_release_manifest(path: Path) -> dict[str, Any]:
     data = _load_json(path)
-    _require_exact_keys(
-        data,
-        {"manifest_version", "runtime_contract", "release", "images", "database"},
-        "release manifest",
+    manifest_version = _require_int(
+        data.get("manifest_version"), "manifest_version", minimum=1
     )
-    if _require_int(data["manifest_version"], "manifest_version", minimum=1) != 1:
+    if manifest_version == 1:
+        _require_exact_keys(
+            data,
+            {
+                "manifest_version",
+                "runtime_contract",
+                "release",
+                "images",
+                "database",
+            },
+            "release manifest",
+        )
+        if data["runtime_contract"] != "self-host-v2":
+            raise MetadataError("unsupported runtime_contract")
+    elif manifest_version == 2:
+        _require_exact_keys(
+            data,
+            {
+                "manifest_version",
+                "runtime_contract",
+                "release",
+                "runtime",
+                "images",
+                "database",
+            },
+            "release manifest",
+        )
+        if data["runtime_contract"] != "single-host-v1":
+            raise MetadataError("unsupported runtime_contract")
+    else:
         raise MetadataError("unsupported release manifest_version")
-    if data["runtime_contract"] != "self-host-v2":
-        raise MetadataError("unsupported runtime_contract")
 
     release = _require_object(data["release"], "release")
-    _require_exact_keys(
-        release, {"version", "source_commit", "created_at", "platform"}, "release"
-    )
+    release_keys = {"version", "source_commit", "created_at", "platform"}
+    if manifest_version == 2:
+        release_keys.add("source_dirty")
+    _require_exact_keys(release, release_keys, "release")
     _require_string(release["version"], "release.version", pattern=SEMVER_RE)
     _require_string(
         release["source_commit"], "release.source_commit", pattern=COMMIT_RE
     )
     _validate_timestamp(release["created_at"], "release.created_at")
+    if manifest_version == 2:
+        _require_bool(release["source_dirty"], "release.source_dirty")
     if release["platform"] not in {"linux/amd64", "linux/arm64"}:
         raise MetadataError("release.platform must be linux/amd64 or linux/arm64")
+
+    if manifest_version == 2:
+        runtime = _require_object(data["runtime"], "runtime")
+        _require_exact_keys(runtime, {"minimum_lumora_version"}, "runtime")
+        _require_string(
+            runtime["minimum_lumora_version"],
+            "runtime.minimum_lumora_version",
+            pattern=TOOL_VERSION_RE,
+        )
 
     images = _require_object(data["images"], "images")
     _require_exact_keys(images, {"app", "gateway", "postgres"}, "images")
@@ -212,8 +261,12 @@ def _parse_env(path: Path, *, allowed_keys: set[str] | None = None) -> dict[str,
 
 
 def validate_bootstrap(path: Path, manifest: dict[str, Any]) -> dict[str, str]:
-    values = _parse_env(path, allowed_keys=BOOTSTRAP_KEYS)
-    missing = sorted(BOOTSTRAP_KEYS - set(values))
+    manifest_version = manifest["manifest_version"]
+    bootstrap_keys = (
+        LEGACY_BOOTSTRAP_KEYS if manifest_version == 1 else MANIFEST_BOOTSTRAP_KEYS
+    )
+    values = _parse_env(path, allowed_keys=bootstrap_keys)
+    missing = sorted(bootstrap_keys - set(values))
     if missing:
         raise MetadataError(f"release bootstrap is missing keys: {', '.join(missing)}")
     release = manifest["release"]
@@ -232,19 +285,24 @@ def validate_bootstrap(path: Path, manifest: dict[str, Any]) -> dict[str, str]:
         "POSTGRES_MAJOR": str(images["postgres"]["major"]),
         "ALEMBIC_REVISION": database["alembic_revision"],
     }
+    if manifest_version == 2:
+        expected["MINIMUM_LUMORA_VERSION"] = manifest["runtime"][
+            "minimum_lumora_version"
+        ]
     for key, expected_value in expected.items():
         if values[key] != expected_value:
             raise MetadataError(
                 f"{key} does not match release manifest: "
                 f"{values[key]!r} != {expected_value!r}"
             )
-    archive = values["IMAGE_ARCHIVE"]
-    if (
-        not archive.startswith("images/")
-        or archive.startswith("/")
-        or ".." in Path(archive).parts
-    ):
-        raise MetadataError("IMAGE_ARCHIVE must stay under images/")
+    if manifest_version == 1:
+        archive = values["IMAGE_ARCHIVE"]
+        if (
+            not archive.startswith("images/")
+            or archive.startswith("/")
+            or ".." in Path(archive).parts
+        ):
+            raise MetadataError("IMAGE_ARCHIVE must stay under images/")
     return values
 
 

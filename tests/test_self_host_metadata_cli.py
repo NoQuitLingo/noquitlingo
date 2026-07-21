@@ -24,14 +24,16 @@ def _run(*args: str) -> subprocess.CompletedProcess[str]:
 
 def _release_manifest() -> dict[str, object]:
     return {
-        "manifest_version": 1,
-        "runtime_contract": "self-host-v2",
+        "manifest_version": 2,
+        "runtime_contract": "single-host-v1",
         "release": {
             "version": "v0.2.0",
             "source_commit": "a" * 40,
+            "source_dirty": True,
             "created_at": "2026-07-15T00:00:00Z",
             "platform": "linux/amd64",
         },
+        "runtime": {"minimum_lumora_version": "1.0.0"},
         "images": {
             "app": {
                 "ref": "lumoralingo/app:v0.2.0-amd64",
@@ -58,7 +60,8 @@ def _write_release(tmp_path: Path) -> tuple[Path, Path]:
     bootstrap.write_text(
         "\n".join(
             [
-                "RUNTIME_CONTRACT=self-host-v2",
+                "RUNTIME_CONTRACT=single-host-v1",
+                "MINIMUM_LUMORA_VERSION=1.0.0",
                 "RELEASE_VERSION=v0.2.0",
                 "RELEASE_PLATFORM=linux/amd64",
                 "APP_IMAGE_REF=lumoralingo/app:v0.2.0-amd64",
@@ -69,7 +72,6 @@ def _write_release(tmp_path: Path) -> tuple[Path, Path]:
                 f"DEFAULT_POSTGRES_IMAGE_ID=sha256:{'3' * 64}",
                 "POSTGRES_MAJOR=16",
                 "ALEMBIC_REVISION=e3b7c1d9a5f2",
-                "IMAGE_ARCHIVE=images/lumoralingo-v0.2.0-linux-amd64.tar",
                 "",
             ]
         ),
@@ -128,6 +130,21 @@ def test_release_field_returns_a_validated_scalar(tmp_path: Path) -> None:
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "e3b7c1d9a5f2"
+
+
+def test_release_field_returns_source_dirty_boolean(tmp_path: Path) -> None:
+    manifest, _ = _write_release(tmp_path)
+
+    result = _run(
+        "release-field",
+        "--manifest",
+        str(manifest),
+        "--field",
+        "release.source_dirty",
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == "true"
 
 
 def _write_backup_manifest(backup: Path) -> Path:

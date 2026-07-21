@@ -117,7 +117,6 @@ services:
       - log_min_duration_statement=${POSTGRES_LOG_MIN_DURATION_STATEMENT:-500}
     volumes:
       - ${DATA_ROOT:?DATA_ROOT must be configured}/postgres:/var/lib/postgresql/data
-      - ./postgres/init.sql:/docker-entrypoint-initdb.d/10-lumoralingo.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s

@@ -54,10 +54,10 @@ CONTENT_OCR_PROVIDER=official_api
 BAIDU_AISTUDIO_ACCESS_TOKEN=<token>
 ```
 
-Official Self-host Bundles do not include local CPU OCR dependencies. Self-host
-operators should use `official_api` or keep OCR disabled. A source-based backend
+Standard Self-host App images do not include local CPU OCR dependencies.
+Operators should use `official_api` or keep OCR disabled. A source-based backend
 may build a custom image with `INSTALL_CONTENT_OCR_LOCAL_CPU=true`, but that
-image is outside the supported Release Bundle and rollback contract. Do not
+image is outside the standard manifest and rollback contract. Do not
 install PaddleOCR inside a running container.
 
 ## PaddleOCR-VL Facts
@@ -119,8 +119,8 @@ GPU Docker/vLLM should be user-managed, not app-managed, unless a separate OCR r
 Recommended v1 service paths:
 
 - Docker standard/official OCR: use the standard image, set `CONTENT_OCR_PROVIDER=official_api`, and set `BAIDU_AISTUDIO_ACCESS_TOKEN`.
-- Docker local CPU OCR: custom source-built image only; official Self-host
-  Bundles intentionally exclude the dependency.
+- Docker local CPU OCR: custom source-built image only; standard Self-host App
+  images intentionally exclude the dependency.
 - Source/server local OCR outside Docker: install CPU extra or manual GPU dependencies, set `CONTENT_OCR_PROVIDER=local`.
 - Advanced GPU acceleration: install PaddleOCR client dependencies, run a user-managed vLLM Docker service, then use local Python provider or future CLI provider configured with the VLM server URL.
 - Official remote OCR: set `CONTENT_OCR_PROVIDER=official_api` and `BAIDU_AISTUDIO_ACCESS_TOKEN` after privacy/cost review.
