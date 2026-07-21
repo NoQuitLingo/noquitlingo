@@ -168,10 +168,14 @@ app/
 |   |-- core/
 |   |   |-- __init__.py
 |   |   |-- auth.py
+|   |   |-- bounded_memory_cache.py
+|   |   |-- cache_service.py
 |   |   |-- llm.py
 |   |   |-- log_collector.py
 |   |   |-- prompt_manager.py
-|   |   `-- source_id.py
+|   |   |-- runtime_diagnostics.py
+|   |   |-- source_id.py
+|   |   `-- swr_cache.py
 |   |-- dictionary/
 |   |   |-- __init__.py
 |   |   |-- collins_parser.py
@@ -347,10 +351,14 @@ app/
 - `app/services/content_providers/rss_provider.py`: 抓取并解析 RSS 订阅源。
 - `app/services/core/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/core/auth.py`: 处理认证相关业务。
+- `app/services/core/bounded_memory_cache.py`: 提供按条目数与估算字节数双重有界的进程内 TTL/LRU 存储。
+- `app/services/core/cache_service.py`: 提供通用进程内缓存、命名空间版本与清理统计。
 - `app/services/core/llm.py`: 封装 LLM 客户端与调用入口。
 - `app/services/core/log_collector.py`: 实现统一日志采集与输出。
 - `app/services/core/prompt_manager.py`: 加载并分发 Prompt 模板。
+- `app/services/core/runtime_diagnostics.py`: 记录进程内存、页错误、缓存 census 与事件循环延迟。
 - `app/services/core/source_id.py`: 解析和构造统一 source_id。
+- `app/services/core/swr_cache.py`: 提供有界 stale-while-revalidate 缓存与 single-flight 刷新。
 - `app/services/dictionary/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/dictionary/collins_parser.py`: 解析 Collins 词典条目。
 - `app/services/dictionary/dictionary.py`: 处理词典查询与聚合逻辑。

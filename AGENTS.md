@@ -221,6 +221,7 @@ Load these on demand before touching the matching area:
 | Podcast transcription deployment         | `docs/playbooks/podcast-transcription-deployment-modes.md`   |
 | Post-change verification                 | `docs/playbooks/post-change-verification.md`                 |
 | Review debugging                         | `docs/playbooks/review-debugging.md`                         |
+| Runtime cache diagnostics                | `docs/playbooks/runtime-cache-diagnostics.md`                |
 | SDK debugging                            | `docs/playbooks/sdk-debugging.md`                            |
 | Shared hooks view model                  | `docs/playbooks/shared-hooks-view-model.md`                  |
 | Self-host release                        | `docs/playbooks/self-host-release.md`                        |

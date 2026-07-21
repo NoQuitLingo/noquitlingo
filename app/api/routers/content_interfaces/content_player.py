@@ -1,15 +1,18 @@
+import logging
+import time
+
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import load_only
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.services.content.core.content_service import content_service
-from app.services.core.cache_service import cache_service
 
 router = APIRouter()
-
-PODCAST_PLAYER_STATIC_CACHE_TTL_SECONDS = 120
+logger = logging.getLogger("app.content_player")
 
 
 @router.get("/api/content/player/{source_type}/{content_id}")
@@ -53,10 +56,7 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
         PodcastFeed,
     )
 
-    cached_bundle = await _get_cached_podcast_player_bundle(episode_id)
-    if cached_bundle is not None:
-        return await _attach_podcast_user_state(cached_bundle, user_id, episode_id, db)
-
+    started_at = time.perf_counter()
     stmt = (
         select(PodcastEpisode, PodcastFeed, PodcastEpisodeProgress)
         .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
@@ -68,9 +68,34 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
             ),
         )
         .where(PodcastEpisode.id == episode_id)
+        .options(
+            load_only(
+                PodcastEpisode.id,
+                PodcastEpisode.title,
+                PodcastEpisode.description,
+                PodcastEpisode.audio_url,
+                PodcastEpisode.duration_seconds,
+                PodcastEpisode.image_url,
+                PodcastEpisode.published_at,
+                PodcastEpisode.transcript_status,
+                PodcastEpisode.transcript_segments,
+            ),
+            load_only(
+                PodcastFeed.id,
+                PodcastFeed.title,
+                PodcastFeed.image_url,
+            ),
+            load_only(
+                PodcastEpisodeProgress.position_seconds,
+                PodcastEpisodeProgress.duration_seconds,
+                PodcastEpisodeProgress.is_finished,
+            ),
+        )
     )
+    query_started_at = time.perf_counter()
     result = await db.execute(stmt)
     row = result.first()
+    query_ms = (time.perf_counter() - query_started_at) * 1000
 
     if not row:
         raise HTTPException(status_code=404, detail="Episode not found")
@@ -83,30 +108,19 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
             detail="Transcription not available. Please generate transcription first.",
         )
 
-    bundle = _build_podcast_player_bundle(episode, feed)
-    await _cache_podcast_player_bundle(episode_id, bundle)
-    return _merge_podcast_user_state(bundle, user_state)
-
-
-def _podcast_player_cache_key(episode_id: int) -> str:
-    return cache_service.namespaced("content", "player", "podcast", str(episode_id))
-
-
-async def _get_cached_podcast_player_bundle(episode_id: int):
-    from app.models.content.content_schemas import ContentBundle
-
-    cached = await cache_service.get(_podcast_player_cache_key(episode_id))
-    if cached is None:
-        return None
-    return ContentBundle.model_validate(cached)
-
-
-async def _cache_podcast_player_bundle(episode_id: int, bundle) -> None:
-    await cache_service.set(
-        _podcast_player_cache_key(episode_id),
-        bundle.model_dump(mode="json"),
-        ttl_seconds=PODCAST_PLAYER_STATIC_CACHE_TTL_SECONDS,
+    build_started_at = time.perf_counter()
+    bundle = await run_in_threadpool(_build_podcast_player_bundle, episode, feed)
+    build_ms = (time.perf_counter() - build_started_at) * 1000
+    total_ms = (time.perf_counter() - started_at) * 1000
+    logger.info(
+        "Podcast player bundle built: episode_id=%s segments=%s query_ms=%.1f build_ms=%.1f route_ms=%.1f",
+        episode_id,
+        len(episode.transcript_segments or []),
+        query_ms,
+        build_ms,
+        total_ms,
     )
+    return _merge_podcast_user_state(bundle, user_state)
 
 
 def _is_sorted_segments(segments: list[dict]) -> bool:
@@ -200,20 +214,6 @@ def _merge_podcast_user_state(bundle, user_state):
     metadata["is_finished"] = bool(getattr(user_state, "is_finished", False))
     bundle.metadata = metadata
     return bundle
-
-
-async def _attach_podcast_user_state(
-    bundle, user_id: str, episode_id: int, db: AsyncSession
-):
-    from app.models.content.podcast_orm import PodcastEpisodeProgress
-
-    state_stmt = select(PodcastEpisodeProgress).where(
-        PodcastEpisodeProgress.user_id == user_id,
-        PodcastEpisodeProgress.episode_id == episode_id,
-    )
-    state_result = await db.execute(state_stmt)
-    user_state = state_result.scalar_one_or_none()
-    return _merge_podcast_user_state(bundle, user_state)
 
 
 async def _get_audiobook_player_content(

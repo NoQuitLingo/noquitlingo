@@ -22,8 +22,10 @@ class _ExecResult:
 class _FakeDB:
     def __init__(self, results):
         self._results = list(results)
+        self.execute_count = 0
 
     async def execute(self, _stmt):
+        self.execute_count += 1
         return self._results.pop(0)
 
 
@@ -65,18 +67,6 @@ async def test_get_player_content_dispatch_and_invalid_source(monkeypatch):
 async def test_get_podcast_player_content_not_found_and_missing_transcript(
     monkeypatch,
 ):
-    class _FakeCacheService:
-        async def get(self, _key):
-            return None
-
-        async def set(self, _key, _value, ttl_seconds=None):
-            return None
-
-        def namespaced(self, *parts):
-            return ":".join(parts)
-
-    monkeypatch.setattr(router, "cache_service", _FakeCacheService())
-
     db_not_found = _FakeDB([_ExecResult(first_value=None)])
     with pytest.raises(HTTPException) as exc:
         await router._get_podcast_player_content(1, "u1", db_not_found)
@@ -127,18 +117,6 @@ async def test_get_podcast_player_content_success_sorts_segments_and_capabilitie
     )
     db = _FakeDB([_ExecResult(first_value=(episode, feed, user_state))])
 
-    class _FakeCacheService:
-        async def get(self, _key):
-            return None
-
-        async def set(self, _key, _value, ttl_seconds=None):
-            return None
-
-        def namespaced(self, *parts):
-            return ":".join(parts)
-
-    monkeypatch.setattr(router, "cache_service", _FakeCacheService())
-
     provider = SimpleNamespace(get_capabilities=lambda: {"has_audio": True})
     monkeypatch.setattr(
         router.content_service, "get_provider", lambda _source: provider
@@ -160,7 +138,9 @@ async def test_get_podcast_player_content_success_sorts_segments_and_capabilitie
 
 
 @pytest.mark.asyncio
-async def test_get_podcast_player_content_reuses_cached_static_bundle(monkeypatch):
+async def test_get_podcast_player_content_rebuilds_without_retaining_large_bundle(
+    monkeypatch, caplog
+):
     episode = SimpleNamespace(
         id=21,
         title="Episode 21",
@@ -181,28 +161,15 @@ async def test_get_podcast_player_content_reuses_cached_static_bundle(monkeypatc
     db = _FakeDB(
         [
             _ExecResult(first_value=(episode, feed, first_state)),
-            _ExecResult(scalar_value=second_state),
+            _ExecResult(first_value=(episode, feed, second_state)),
         ]
     )
-
-    class _FakeCacheService:
-        def __init__(self):
-            self.values = {}
-
-        async def get(self, key):
-            return self.values.get(key)
-
-        async def set(self, key, value, ttl_seconds=None):
-            self.values[key] = value
-
-        def namespaced(self, *parts):
-            return ":".join(parts)
 
     provider = SimpleNamespace(get_capabilities=lambda: {"has_audio": True})
     monkeypatch.setattr(
         router.content_service, "get_provider", lambda _source: provider
     )
-    monkeypatch.setattr(router, "cache_service", _FakeCacheService())
+    caplog.set_level("INFO", logger="app.content_player")
 
     first_bundle = await router._get_podcast_player_content(21, "u1", db)
     second_bundle = await router._get_podcast_player_content(21, "u1", db)
@@ -211,6 +178,8 @@ async def test_get_podcast_player_content_reuses_cached_static_bundle(monkeypatc
     assert isinstance(second_bundle, ContentBundle)
     assert second_bundle.metadata["position_seconds"] == 8.5
     assert second_bundle.metadata["is_finished"] is True
+    assert db.execute_count == 2
+    assert "Podcast player bundle built: episode_id=21 segments=2" in caplog.text
 
 
 @pytest.mark.asyncio

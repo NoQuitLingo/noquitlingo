@@ -170,7 +170,13 @@ async def test_run_cache_sweep_once_removes_expired_cache_entries(monkeypatch):
             calls.append("prune_version_store")
             return 1
 
+    class _SwrCache:
+        async def evict_expired(self):
+            calls.append("evict_swr_expired")
+            return 4
+
     monkeypatch.setattr(app_factory, "cache_service", _CacheService())
+    monkeypatch.setattr(app_factory, "swr_cache", _SwrCache(), raising=False)
     monkeypatch.setattr(
         app_factory,
         "sweep_in_memory_caches",
@@ -179,17 +185,62 @@ async def test_run_cache_sweep_once_removes_expired_cache_entries(monkeypatch):
 
     result = await app_factory._run_cache_sweep_once()
 
-    assert calls == ["evict_expired", "prune_version_store"]
+    assert calls == [
+        "evict_expired",
+        "prune_version_store",
+        "evict_swr_expired",
+    ]
     assert result == {
         "api_expired": 2,
         "version_orphans": 1,
+        "swr_expired": 4,
         "llm_expired": 3,
     }
 
 
 @pytest.mark.asyncio
+async def test_run_cache_sweep_periodically_repeats(monkeypatch):
+    sweep_calls = []
+    sleep_calls = []
+
+    async def _sweep_once():
+        sweep_calls.append("sweep")
+        return {
+            "api_expired": 0,
+            "version_orphans": 0,
+            "swr_expired": 0,
+            "llm_expired": 0,
+        }
+
+    async def _sleep(seconds):
+        sleep_calls.append(seconds)
+        if len(sleep_calls) == 3:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr(app_factory, "_run_cache_sweep_once", _sweep_once)
+    monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
+
+    with pytest.raises(asyncio.CancelledError):
+        await app_factory._run_cache_sweep_periodically(interval_seconds=7)
+
+    assert sleep_calls == [7, 7, 7]
+    assert sweep_calls == ["sweep", "sweep"]
+
+
+@pytest.mark.asyncio
 async def test_lifespan_startup_and_shutdown(monkeypatch):
     calls = []
+
+    from app.services.core import runtime_diagnostics
+
+    async def _log_runtime_census(_cache, _swr, *, reason="periodic"):
+        calls.append(f"runtime_census:{reason}")
+
+    monkeypatch.setattr(
+        runtime_diagnostics,
+        "log_runtime_census",
+        _log_runtime_census,
+    )
 
     class _InputService:
         async def start_listener(self):
@@ -291,6 +342,7 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
 
     assert "stop_listener" in calls
     assert "dictionary_resource_shutdown" in calls
+    assert "runtime_census:shutdown" in calls
     assert len(tasks) >= 3
 
 

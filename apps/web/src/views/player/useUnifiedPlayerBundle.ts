@@ -39,6 +39,7 @@ export function useUnifiedPlayerBundle({
 
   useEffect(() => {
     let cancelled = false;
+    const abortController = new AbortController();
 
     async function loadContent() {
       if (!sourceType || !contentId) {
@@ -66,6 +67,7 @@ export function useUnifiedPlayerBundle({
           sourceType,
           contentId,
           params,
+          { signal: abortController.signal },
         )) as ContentBundle;
         if (cancelled) return;
 
@@ -238,6 +240,7 @@ export function useUnifiedPlayerBundle({
 
     return () => {
       cancelled = true;
+      abortController.abort();
     };
   }, [
     sourceType,

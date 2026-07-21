@@ -49,8 +49,10 @@ DIAGNOSTIC_EXPOSE_HEADERS = [
     "ETag",
     "Last-Modified",
 ]
+CACHE_SWEEP_INTERVAL_SECONDS = 60
 
 cache_service = None
+swr_cache = None
 sweep_in_memory_caches = None
 
 
@@ -151,15 +153,25 @@ async def _ensure_startup_local_schema() -> bool:
     return True
 
 
-async def _run_cache_sweep_once() -> dict[str, int]:
-    global cache_service, sweep_in_memory_caches
-
+def _ensure_cache_services():
+    global cache_service, swr_cache
     if cache_service is None:
         from app.services.core.cache_service import (
             cache_service as imported_cache_service,
         )
 
         cache_service = imported_cache_service
+    if swr_cache is None:
+        from app.services.core.swr_cache import swr_cache as imported_swr_cache
+
+        swr_cache = imported_swr_cache
+    return cache_service, swr_cache
+
+
+async def _run_cache_sweep_once() -> dict[str, int]:
+    global sweep_in_memory_caches
+
+    active_cache_service, active_swr_cache = _ensure_cache_services()
     if sweep_in_memory_caches is None:
         from app.services.learning.sentence_study_service import (
             sweep_in_memory_caches as imported_sweep_in_memory_caches,
@@ -167,14 +179,38 @@ async def _run_cache_sweep_once() -> dict[str, int]:
 
         sweep_in_memory_caches = imported_sweep_in_memory_caches
 
-    api_removed = await cache_service.evict_expired()
-    version_removed = await cache_service.prune_version_store()
+    api_removed = await active_cache_service.evict_expired()
+    version_removed = await active_cache_service.prune_version_store()
+    swr_removed = await active_swr_cache.evict_expired()
     llm_counts = sweep_in_memory_caches()
     return {
         "api_expired": api_removed,
         "version_orphans": version_removed,
+        "swr_expired": swr_removed,
         "llm_expired": sum(llm_counts.values()),
     }
+
+
+async def _run_cache_sweep_periodically(
+    *, interval_seconds: int = CACHE_SWEEP_INTERVAL_SECONDS
+) -> None:
+    interval = max(int(interval_seconds), 1)
+    while True:
+        await asyncio.sleep(interval)
+        try:
+            counts = await _run_cache_sweep_once()
+            if any(counts.values()):
+                logger.info(
+                    "Cache sweep: api_expired=%s version_orphans=%s swr_expired=%s llm_expired=%s",
+                    counts["api_expired"],
+                    counts["version_orphans"],
+                    counts["swr_expired"],
+                    counts["llm_expired"],
+                )
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("Cache sweep failed: %s", exc)
 
 
 @asynccontextmanager
@@ -319,24 +355,32 @@ async def lifespan(app: FastAPI):
             "Skipping context explanation cache status because the database was unavailable at startup."
         )
 
-    async def run_cache_sweep():
-        await asyncio.sleep(60)
-        try:
-            counts = await _run_cache_sweep_once()
-            if any(counts.values()):
-                logger.info(
-                    "Cache sweep: api_expired=%s version_orphans=%s llm_expired=%s",
-                    counts["api_expired"],
-                    counts["version_orphans"],
-                    counts["llm_expired"],
-                )
-        except asyncio.CancelledError:
-            raise
-        except Exception as e:
-            logger.warning("Cache sweep failed: %s", e)
-
-    cache_sweep_task = asyncio.create_task(run_cache_sweep())
+    cache_sweep_task = asyncio.create_task(_run_cache_sweep_periodically())
     background_tasks.append(("cache_sweep", cache_sweep_task))
+
+    from app.services.core.runtime_diagnostics import (
+        log_runtime_census,
+        run_event_loop_lag_monitor,
+        run_runtime_census_periodically,
+    )
+
+    active_cache_service, active_swr_cache = _ensure_cache_services()
+
+    runtime_census_task = asyncio.create_task(
+        run_runtime_census_periodically(
+            active_cache_service,
+            active_swr_cache,
+        )
+    )
+    background_tasks.append(("runtime_cache_census", runtime_census_task))
+
+    event_loop_lag_task = asyncio.create_task(
+        run_event_loop_lag_monitor(
+            active_cache_service,
+            active_swr_cache,
+        )
+    )
+    background_tasks.append(("event_loop_lag_monitor", event_loop_lag_task))
 
     comic_page_cache_cleanup_interval = int(
         settings.COMIC_PAGE_CACHE_CLEANUP_INTERVAL_SECONDS or 0
@@ -438,6 +482,15 @@ async def lifespan(app: FastAPI):
             logger.info(f"Background task cancelled during shutdown: {task_name}")
         except Exception as e:
             logger.warning(f"Background task error during shutdown ({task_name}): {e}")
+
+    try:
+        await log_runtime_census(
+            active_cache_service,
+            active_swr_cache,
+            reason="shutdown",
+        )
+    except Exception as exc:
+        logger.warning("Shutdown runtime census failed: %s", exc)
 
     if input_listener_started and aui_input_service is not None:
         await aui_input_service.stop_listener()

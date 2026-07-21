@@ -116,6 +116,13 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Normal-mode playback should integrate `navigator.mediaSession` handlers and interruption recovery flags (`intendedPlaying`, `resumePending`), with auto-resume only on foreground return (`visibilitychange`/`pageshow`) and never for explicit pause or near-end completion.
 - Backend proxy playback is client opt-in (`podcastProxyPlaybackEnabled`, default off) and reuses `/api/podcast/episode/{id}/download`; local/offline playback remains first priority. Web and native playback URLs must use the scoped `/api/podcast/episode/{id}/playback-token` `media_token`, not the normal short-lived access token, because browser and native media elements may issue delayed Range requests after background/network interruptions.
 
+## Intensive Player Bundle Memory Boundary
+
+- `/api/content/player/podcast/{id}` must not retain its large transcript bundle in a process-local cache.
+- The route selects only required database columns and builds the response in a worker thread so row materialization and Python response construction do not monopolize the event loop.
+- User-specific progress is merged after static bundle construction and remains authoritative.
+- Diagnose slow loads with `Podcast player bundle built:`, `Event loop lag:`, and `Runtime census:` logs as described in `docs/playbooks/runtime-cache-diagnostics.md`.
+
 ## Proxy Playback Reliability (Android and Production)
 
 - The public media contract remains `GET|HEAD /api/podcast/episode/{episode_id}/download`. Production Nginx owns the shared L2 cache; direct calls to FastAPI are a development/rollback passthrough, do not maintain a second disk cache, and return `Cache-Control: private, no-store` so downstream caches cannot bypass authentication.
@@ -179,7 +186,9 @@ pnpm --filter @lumoralingo/mobile typecheck
 ### Data and Frontend Contracts
 
 - Transcript storage: `PodcastEpisode.transcript_segments` (JSONB).
+- The static podcast player bundle cache uses a short TTL; the app-wide cache sweep must remain periodic so expired transcript payloads do not accumulate in a long-running Uvicorn process.
 - Web intensive flow: `apps/web/src/views/podcast/PodcastFeedDetailView.tsx` + `apps/web/src/views/player/UnifiedPlayerView.tsx`.
+- Web intensive bundle loads must pass an `AbortSignal` so route disposal and development StrictMode remounts do not leave duplicate transcript responses running.
 - `UnifiedPlayerView` includes server-synced Study Basket (`/api/study-basket/{source_type}/{content_id}`) for staged words/collocations/bookmarked subtitle sentences and one-click batch submit to review queue.
 - Intensive keyboard mode supports `podcastKeymapMode` (`standard` / `vim`), with vim navigation and quick-jump interactions.
 - Study Basket item navigation uses `Shift+ArrowUp` / `Shift+ArrowDown`, with `Shift+K` / `Shift+J` aliases outside Quick Jump; activating an item must match its pointer-click behavior.

@@ -1,0 +1,80 @@
+---
+name: Runtime Cache Diagnostics
+description: Use when backend latency coincides with high RSS, swap use, page faults, or suspected process-local cache growth.
+---
+
+# Runtime Cache And Memory Diagnostics
+
+## Scope
+
+Use this playbook when backend latency coincides with high RSS, swap use, page faults, or suspected in-process cache growth. It covers the bounded runtime caches and the diagnostics emitted by each API process.
+
+## Cache Boundaries
+
+Both process-local caches use `BoundedMemoryCache`, which enforces TTL, least-recently-used eviction, a maximum entry count, and an estimated-byte budget.
+
+| Cache   | Fixed limit    | Purpose                                  |
+| ------- | -------------- | ---------------------------------------- |
+| General | 2,000 / 64 MiB | Shared `CacheService` payloads           |
+| SWR     | 500 / 32 MiB   | Stale-while-revalidate response payloads |
+
+Deep-copying and deep-size estimation run in a worker thread so large cache values do not monopolize the event loop. Cache writes serialize this copy phase to limit temporary allocations. An item larger than the entire byte budget is returned to its caller but rejected before the cache makes a retained copy.
+
+Podcast player bundles are deliberately not stored in either process cache. The route selects only required database columns and builds the response in a worker thread. Keep this boundary unless measurements demonstrate a safe, bounded alternative.
+
+These are intentionally internal defaults rather than deployment settings. Change them only when measurements justify changing the application-wide memory policy.
+
+## Diagnostic Logs
+
+### Runtime Census
+
+Each API process logs `Runtime census:` at startup and every five minutes:
+
+- `rss_mb`, `hwm_mb`, `data_mb`, and `swap_mb` come from `/proc/self/status` on Linux.
+- `minor_faults` and `major_faults` come from `/proc/self/stat`.
+- `cache_*` and `swr_*` fields report entries, estimated bytes, budget, hits, misses, evictions, rejected oversized values, namespace totals, and the three largest entries.
+- `cache_versions` reports retained namespace-version records.
+
+The process also emits a census during shutdown, before clearing the caches.
+
+### Event Loop Lag
+
+`Event loop lag:` is logged when the one-second scheduler wakes at least 500 ms late. The line includes elapsed lag, page-fault deltas since the previous check, current RSS/swap, and cache footprints.
+
+One delayed sample can be caused by process suspension or host contention. Repeated lag with rising `major_fault_delta` and non-zero swap strongly indicates memory paging rather than a slow database query.
+
+### Podcast Bundle Stages
+
+Every Podcast player response logs `Podcast player bundle built:` with:
+
+- `query_ms`: ORM query and row materialization.
+- `build_ms`: response construction in a worker thread.
+- `route_ms`: route work before framework serialization and network transfer.
+- `segments`: transcript size context.
+
+Compare these fields with the request middleware's `HTTP request duration:` line or `X-App-Process-Time-Ms`. A large remainder after `route_ms` points to framework serialization, event-loop starvation, or paging outside the measured route stages.
+
+## Triage Procedure
+
+1. Correlate the slow request by timestamp and endpoint across `HTTP request duration:`, `Podcast player bundle built:`, `Event loop lag:`, and the nearest `Runtime census:` lines.
+2. Compare `query_ms`, `build_ms`, and total request processing time before blaming PostgreSQL or the network.
+3. Check `major_fault_delta` and `swap_mb`. A jump during the request means the process waited for paged-out memory.
+4. Check cache bytes, namespaces, largest entries, and `capacity_evictions`. A cache near its budget with repeated evictions is under pressure but remains bounded.
+5. If RSS or swap continues rising while both cache footprints remain stable, investigate non-cache Python objects, native allocators, model runtimes, and concurrent request working sets.
+6. If cache pressure is confirmed, first reduce payload size or TTL. Increase a byte budget only when the host has measured headroom.
+
+## Container Commands
+
+Run these read-only commands from the deployment host, adapting the Compose project path and time window:
+
+```bash
+docker compose logs --since 30m app | rg "Runtime census:|Event loop lag:|Podcast player bundle built:|HTTP request duration:"
+docker stats --no-stream
+docker exec <app-container> sh -c 'cat /proc/1/status; cat /proc/1/stat'
+```
+
+If `rg` is unavailable on the host, use the deployment's supported log search tooling. Do not expose authorization headers or tokens when sharing request logs.
+
+## Platform Notes
+
+Linux provides the full memory and fault snapshot. Other platforms still log cache statistics and event-loop lag, while unsupported process-memory fields appear as `unknown`.

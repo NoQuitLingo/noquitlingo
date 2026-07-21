@@ -1,40 +1,42 @@
 import asyncio
 import copy
 import time
-from dataclasses import dataclass
 from typing import Any, Awaitable, Callable, Literal
+
+from app.services.core.bounded_memory_cache import BoundedMemoryCache
 
 
 CacheState = Literal["fresh", "stale", "miss"]
-
-
-@dataclass
-class _SwrEntry:
-    value: Any
-    fresh_until: float
-    stale_until: float
+_DEFAULT_MAX_ENTRIES = 500
+_DEFAULT_MAX_BYTES = 32 * 1024 * 1024
 
 
 class SwrCache:
-    """Small in-memory stale-while-revalidate cache."""
+    """Bounded process-local stale-while-revalidate cache."""
 
-    def __init__(self, *, time_fn: Callable[[], float] | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        time_fn: Callable[[], float] | None = None,
+        max_entries: int = _DEFAULT_MAX_ENTRIES,
+        max_bytes: int = _DEFAULT_MAX_BYTES,
+    ) -> None:
         self._time = time_fn or time.time
-        self._store: dict[str, _SwrEntry] = {}
+        self._store = BoundedMemoryCache(
+            max_entries=max_entries,
+            max_bytes=max_bytes,
+            time_fn=self._time,
+        )
         self._refresh_tasks: dict[str, asyncio.Task[Any]] = {}
         self._lock = asyncio.Lock()
 
     async def get(self, key: str) -> tuple[Any | None, CacheState]:
-        now = self._time()
-        async with self._lock:
-            entry = self._store.get(key)
-            if entry is None:
-                return None, "miss"
-            if entry.stale_until <= now:
-                self._store.pop(key, None)
-                return None, "miss"
-            state: CacheState = "fresh" if entry.fresh_until > now else "stale"
-            return copy.deepcopy(entry.value), state
+        cached = await self._store.get(key)
+        if cached is None:
+            return None, "miss"
+        fresh_until, value = cached
+        state: CacheState = "fresh" if fresh_until > self._time() else "stale"
+        return value, state
 
     async def set(
         self,
@@ -47,13 +49,22 @@ class SwrCache:
         now = self._time()
         fresh_ttl = max(int(fresh_seconds), 0)
         stale_ttl = max(int(stale_seconds), fresh_ttl)
-        entry = _SwrEntry(
-            value=copy.deepcopy(value),
-            fresh_until=now + fresh_ttl,
-            stale_until=now + stale_ttl,
+        await self._store.set(
+            key,
+            (now + fresh_ttl, value),
+            ttl_seconds=max(stale_ttl, 1),
         )
+
+    async def evict_expired(self) -> int:
+        return await self._store.evict_expired()
+
+    async def stats(self) -> dict[str, Any]:
+        stats = await self._store.stats()
         async with self._lock:
-            self._store[key] = entry
+            refresh_tasks = sum(
+                1 for task in self._refresh_tasks.values() if not task.done()
+            )
+        return {**stats, "refresh_tasks": refresh_tasks}
 
     async def get_or_refresh(
         self,
@@ -81,7 +92,7 @@ class SwrCache:
             fresh_seconds=fresh_seconds,
             stale_seconds=stale_seconds,
         )
-        return copy.deepcopy(await task)
+        return await asyncio.to_thread(copy.deepcopy, await task)
 
     async def refresh_in_background(
         self,
@@ -119,7 +130,9 @@ class SwrCache:
                 )
             )
             self._refresh_tasks[key] = task
-            task.add_done_callback(lambda done_task: self._clear_refresh_task(key, done_task))
+            task.add_done_callback(
+                lambda done_task: self._clear_refresh_task(key, done_task)
+            )
             return task
 
     def _clear_refresh_task(self, key: str, done_task: asyncio.Task[Any]) -> None:
@@ -147,7 +160,7 @@ class SwrCache:
             fresh_seconds=fresh_seconds,
             stale_seconds=stale_seconds,
         )
-        return copy.deepcopy(value)
+        return await asyncio.to_thread(copy.deepcopy, value)
 
 
 swr_cache = SwrCache()

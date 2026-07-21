@@ -68,7 +68,9 @@ describe("useUnifiedPlayerBundle", () => {
   });
 
   it("reveals podcast content before resume reconciliation completes", async () => {
-    let resolvePosition: ((value: { position: number; isFinished: boolean }) => void) | undefined;
+    let resolvePosition:
+      | ((value: { position: number; isFinished: boolean }) => void)
+      | undefined;
     mocks.getContentPlayerBundle.mockResolvedValueOnce({
       id: "7",
       source_type: "podcast",
@@ -149,5 +151,35 @@ describe("useUnifiedPlayerBundle", () => {
     expect(result.current.audioUrl).toBe(
       "lumoralingo-media://local-audio/token/audio.mp3",
     );
+  });
+
+  it("aborts the bundle request when the loading effect is disposed", async () => {
+    let requestOptions: RequestInit | undefined;
+    mocks.getContentPlayerBundle.mockImplementation(
+      (
+        _sourceType: string,
+        _contentId: string,
+        _params: URLSearchParams,
+        options?: RequestInit,
+      ) => {
+        requestOptions = options;
+        return new Promise(() => undefined);
+      },
+    );
+
+    const { unmount } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "podcast",
+        contentId: "7",
+        audiobookTrackIndex: 0,
+      }),
+    );
+
+    await waitFor(() => expect(requestOptions).toBeDefined());
+    expect(requestOptions?.signal?.aborted).toBe(false);
+
+    unmount();
+
+    expect(requestOptions?.signal?.aborted).toBe(true);
   });
 });
