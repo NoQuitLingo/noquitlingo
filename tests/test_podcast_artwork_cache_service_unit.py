@@ -1,4 +1,5 @@
 import asyncio
+import threading
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -266,6 +267,64 @@ async def test_podcast_artwork_allows_proxy_fake_ip_domain_resolution(
     assert result is not None
     assert result[1] == "image/webp"
     assert service._is_allowed_artwork_url("https://198.18.1.130/art.jpg") is False
+
+
+@pytest.mark.asyncio
+async def test_podcast_artwork_hostname_validation_does_not_block_event_loop(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
+    )
+    lookup_started = threading.Event()
+    release_lookup = threading.Event()
+    heartbeat_ran = threading.Event()
+    heartbeat_seen_before_release: list[bool] = []
+
+    def blocking_getaddrinfo(host, *args, **kwargs):
+        assert host == "slow.example.com"
+        lookup_started.set()
+        if not release_lookup.wait(timeout=1):
+            raise RuntimeError("test DNS lookup was not released")
+        return [(None, None, None, "", ("8.8.8.8", 443))]
+
+    async def fail_download(_url: str) -> tuple[bytes, str]:
+        raise ValueError("remote image unavailable")
+
+    def release_lookup_after_heartbeat():
+        if lookup_started.wait(timeout=1):
+            heartbeat_seen_before_release.append(heartbeat_ran.wait(timeout=0.2))
+            release_lookup.set()
+
+    async def mark_heartbeat():
+        heartbeat_ran.set()
+
+    monkeypatch.setattr(service.socket, "getaddrinfo", blocking_getaddrinfo)
+    monkeypatch.setattr(service, "download_artwork_bytes", fail_download)
+    release_thread = threading.Thread(
+        target=release_lookup_after_heartbeat, daemon=True
+    )
+    release_thread.start()
+
+    artwork_task = asyncio.create_task(
+        service.get_or_create_podcast_artwork_thumbnail(
+            "https://slow.example.com/art.jpg"
+        )
+    )
+    heartbeat_task = asyncio.create_task(mark_heartbeat())
+    try:
+        await asyncio.wait_for(heartbeat_task, timeout=1)
+        assert await asyncio.wait_for(artwork_task, timeout=1) is None
+    finally:
+        release_lookup.set()
+        if not artwork_task.done():
+            artwork_task.cancel()
+        release_thread.join(timeout=1)
+
+    assert lookup_started.is_set()
+    assert heartbeat_seen_before_release == [True]
 
 
 @pytest.mark.asyncio

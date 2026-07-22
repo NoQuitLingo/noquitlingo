@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import ipaddress
 import logging
@@ -68,7 +69,8 @@ async def get_or_create_podcast_artwork_variant(
     max_size = PODCAST_ARTWORK_VARIANT_SIZES.get(variant)
     if max_size is None:
         return None
-    if not _is_allowed_artwork_url(source_url):
+    # SSRF validation resolves DNS synchronously; resolver stalls must not block the API loop.
+    if not await asyncio.to_thread(_is_allowed_artwork_url, source_url):
         return None
     asset_path = _podcast_artwork_cache_path(source_url, variant=variant)
     if asset_path.is_file():
@@ -110,7 +112,9 @@ async def download_artwork_bytes(source_url: str) -> tuple[bytes, str]:
         response = await client.get(source_url)
         response.raise_for_status()
         final_url = str(response.url)
-        if final_url != source_url and not _is_allowed_artwork_url(final_url):
+        if final_url != source_url and not await asyncio.to_thread(
+            _is_allowed_artwork_url, final_url
+        ):
             raise ValueError("Artwork redirect target is not allowed")
         content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
         if content_type and not content_type.startswith("image/"):
