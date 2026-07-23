@@ -1,4 +1,9 @@
+import asyncio
+from datetime import datetime
+import json
 import logging
+import os
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -10,6 +15,10 @@ from app.core.datetime_utils import utc_now
 from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
 
 logger = logging.getLogger(__name__)
+
+_SNAPSHOT_SCHEMA_VERSION = 1
+_MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024
+_DEFAULT_SNAPSHOT_NAME = "podcast-trending-v1.json"
 
 
 def enrich_trending_results_from_lookup(
@@ -31,10 +40,13 @@ def enrich_trending_results_from_lookup(
 
 
 class PodcastTrendingService:
-    def __init__(self) -> None:
+    def __init__(self, snapshot_path: Optional[Path] = None) -> None:
         self._trending_cache: Dict[str, Dict[str, Any]] = {}
         self.cache_ttl = 12 * 3600
         self.cache_size = 100
+        self._snapshot_path = Path(snapshot_path or self._default_snapshot_path())
+        self._snapshot_loaded = False
+        self._snapshot_lock = asyncio.Lock()
         self.category_ids = [
             "1301",
             "1303",
@@ -60,8 +72,168 @@ class PodcastTrendingService:
             "1489",
         ]
 
+    @staticmethod
+    def _default_snapshot_path() -> Path:
+        return settings.USER_HOME / "cache" / _DEFAULT_SNAPSHOT_NAME
+
+    @staticmethod
+    def _read_snapshot(path: Path) -> Dict[str, Dict[str, Any]]:
+        if not path.is_file():
+            return {}
+        if path.stat().st_size > _MAX_SNAPSHOT_BYTES:
+            raise ValueError("Podcast trending snapshot exceeds the size limit")
+
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, dict):
+            raise ValueError("Podcast trending snapshot must be an object")
+        if payload.get("schema_version") != _SNAPSHOT_SCHEMA_VERSION:
+            raise ValueError("Unsupported podcast trending snapshot version")
+
+        raw_entries = payload.get("entries")
+        if not isinstance(raw_entries, dict):
+            raise ValueError("Podcast trending snapshot entries must be an object")
+
+        entries: Dict[str, Dict[str, Any]] = {}
+        for raw_key, raw_entry in raw_entries.items():
+            if not isinstance(raw_key, str) or not isinstance(raw_entry, dict):
+                continue
+
+            raw_timestamp = raw_entry.get("timestamp")
+            raw_data = raw_entry.get("data")
+            raw_limit = raw_entry.get("requested_limit")
+            if (
+                not isinstance(raw_timestamp, str)
+                or not isinstance(raw_data, list)
+                or not raw_data
+                or not isinstance(raw_limit, int)
+                or raw_limit <= 0
+                or raw_limit > 1000
+                or len(raw_data) > raw_limit
+            ):
+                continue
+
+            try:
+                timestamp = datetime.fromisoformat(raw_timestamp)
+            except ValueError:
+                continue
+            if timestamp.tzinfo is None:
+                continue
+
+            data: List[Dict[str, Any]] = []
+            for raw_result in raw_data:
+                if not isinstance(raw_result, dict):
+                    data = []
+                    break
+                rss_url = raw_result.get("rss_url")
+                if not isinstance(rss_url, str) or not rss_url.strip():
+                    data = []
+                    break
+                result = raw_result.copy()
+                result["rss_url"] = rss_url.strip()
+                result["is_subscribed"] = False
+                data.append(result)
+
+            if data:
+                entries[raw_key] = {
+                    "timestamp": timestamp,
+                    "data": data,
+                    "requested_limit": raw_limit,
+                }
+
+        return entries
+
+    @staticmethod
+    def _write_snapshot(path: Path, payload: Dict[str, Any]) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        try:
+            with temp_path.open("w", encoding="utf-8", newline="\n") as handle:
+                json.dump(
+                    payload,
+                    handle,
+                    ensure_ascii=True,
+                    separators=(",", ":"),
+                )
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_path, path)
+        finally:
+            temp_path.unlink(missing_ok=True)
+
+    async def _ensure_snapshot_loaded(self) -> None:
+        if self._snapshot_loaded:
+            return
+
+        async with self._snapshot_lock:
+            if self._snapshot_loaded:
+                return
+            try:
+                entries = await asyncio.to_thread(
+                    self._read_snapshot,
+                    self._snapshot_path,
+                )
+                for cache_key, entry in entries.items():
+                    current = self._trending_cache.get(cache_key)
+                    if current is None or entry["timestamp"] > current["timestamp"]:
+                        self._trending_cache[cache_key] = entry
+                if entries:
+                    logger.info(
+                        "Loaded %s podcast trending snapshots from %s",
+                        len(entries),
+                        self._snapshot_path,
+                    )
+            except Exception as error:
+                logger.warning(
+                    "Failed to load podcast trending snapshot %s: %s",
+                    self._snapshot_path,
+                    error,
+                )
+            finally:
+                self._snapshot_loaded = True
+
+    async def _persist_snapshot(self) -> None:
+        async with self._snapshot_lock:
+            entries: Dict[str, Dict[str, Any]] = {}
+            for cache_key, entry in self._trending_cache.items():
+                data = entry.get("data")
+                timestamp = entry.get("timestamp")
+                if (
+                    not isinstance(data, list)
+                    or not data
+                    or not isinstance(timestamp, datetime)
+                    or timestamp.tzinfo is None
+                    or any(not result.get("rss_url") for result in data)
+                ):
+                    continue
+                entries[cache_key] = {
+                    "timestamp": timestamp.isoformat(),
+                    "requested_limit": entry.get("requested_limit", len(data)),
+                    "data": [{**result, "is_subscribed": False} for result in data],
+                }
+
+            if not entries:
+                return
+
+            payload = {
+                "schema_version": _SNAPSHOT_SCHEMA_VERSION,
+                "saved_at": utc_now().isoformat(),
+                "entries": entries,
+            }
+            try:
+                await asyncio.to_thread(
+                    self._write_snapshot,
+                    self._snapshot_path,
+                    payload,
+                )
+            except Exception as error:
+                logger.warning(
+                    "Failed to persist podcast trending snapshot %s: %s",
+                    self._snapshot_path,
+                    error,
+                )
+
     async def start_cache_refresher(self, initial_delay: int = 0):
-        import asyncio
+        await self._ensure_snapshot_loaded()
 
         if initial_delay > 0:
             logger.info(
@@ -86,8 +258,6 @@ class PodcastTrendingService:
             category_id=None, limit=self.cache_size, force_refresh=True
         )
         for cat_id in self.category_ids:
-            import asyncio
-
             await asyncio.sleep(1.0)
             await self._fetch_trending_upstream(
                 category_id=cat_id, limit=self.cache_size, force_refresh=True
@@ -99,6 +269,7 @@ class PodcastTrendingService:
         limit: int = 20,
         force_refresh: bool = False,
     ) -> List[Dict[str, Any]]:
+        await self._ensure_snapshot_loaded()
         cache_key = str(category_id) if category_id else "global"
         now = utc_now()
 
@@ -300,6 +471,7 @@ class PodcastTrendingService:
                     "data": results,
                     "requested_limit": limit,
                 }
+                await self._persist_snapshot()
 
             return results
 

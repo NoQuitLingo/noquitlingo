@@ -46,9 +46,10 @@ To ensure instant response times and avoid hitting API rate limits:
 2.  **Scope**: It proactively fetches the **Top 100** podcasts for:
     *   Global Top Charts
     *   All 22 supported Categories (Arts, Business, Comedy, etc.)
-3.  **Memory Cache**: Data is stored in `PodcastService._trending_cache` (process-local memory).
-4.  **Fallback**: If the cache is cold (service just started), it fetches from upstream on-demand and caches the result.
-5.  **Completeness**: Reject cache entries containing unresolved RSS URLs. Record the upstream request limit separately from the final actionable result count because Apple can omit RSS URLs for a small number of chart entries.
+3.  **Memory Cache**: Data is stored in `PodcastService._trending_cache` (process-local memory) for fast reads.
+4.  **Last-Known-Good Snapshot**: Complete global/category results are atomically persisted to `USER_HOME/cache/podcast-trending-v1.json`. Startup loads this versioned snapshot before the delayed refresher, and a failed refresh must never overwrite it.
+5.  **Fallback**: A cold service fetches upstream on demand. If upstream refresh fails after a snapshot was loaded, serve the stale complete snapshot indefinitely rather than unresolved chart rows.
+6.  **Completeness**: Reject cache and snapshot entries containing unresolved RSS URLs. Record the upstream request limit separately from the final actionable result count because Apple can omit RSS URLs for a small number of chart entries. Persist only global discovery data with `is_subscribed=false`; user subscription state remains database-derived per request.
 
 ## Development Tips
 
