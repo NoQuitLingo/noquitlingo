@@ -35,6 +35,8 @@ Both Top Charts APIs often **omit the direct RSS Feed URL**, providing only the 
 *   **Solution**: We perform a secondary "Lookup" call.
 *   **Optimization**: We use **Batch Lookup** (comma-separated IDs) to resolve 100+ RSS URLs in a single HTTP request (max ~150 IDs per request safe limit).
 *   **Endpoint**: `https://itunes.apple.com/lookup?id=ID1,ID2,ID3...`
+*   **Actionability Contract**: Trending results must complete lookup enrichment before they are returned or cached. Retry transient lookup failures, discard unresolved entries, and never expose low-resolution cards without an RSS URL because clients cannot open or subscribe to them.
+*   **Artwork Contract**: Prefer `artworkUrl600` from the lookup response over the 100px/170px chart artwork.
 
 ## Caching Strategy
 
@@ -46,6 +48,7 @@ To ensure instant response times and avoid hitting API rate limits:
     *   All 22 supported Categories (Arts, Business, Comedy, etc.)
 3.  **Memory Cache**: Data is stored in `PodcastService._trending_cache` (process-local memory).
 4.  **Fallback**: If the cache is cold (service just started), it fetches from upstream on-demand and caches the result.
+5.  **Completeness**: Reject cache entries containing unresolved RSS URLs. Record the upstream request limit separately from the final actionable result count because Apple can omit RSS URLs for a small number of chart entries.
 
 ## Development Tips
 

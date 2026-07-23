@@ -102,11 +102,19 @@ class PodcastTrendingService:
         cache_key = str(category_id) if category_id else "global"
         now = utc_now()
 
-        if not force_refresh and cache_key in self._trending_cache:
+        if cache_key in self._trending_cache:
             entry = self._trending_cache[cache_key]
-            if (now - entry["timestamp"]).total_seconds() < self.cache_ttl:
-                cached_data = entry["data"]
-                if len(cached_data) >= limit:
+            cached_data = entry["data"]
+            if not cached_data or any(
+                not result.get("rss_url") for result in cached_data
+            ):
+                self._trending_cache.pop(cache_key, None)
+            elif (
+                not force_refresh
+                and (now - entry["timestamp"]).total_seconds() < self.cache_ttl
+            ):
+                cached_limit = entry.get("requested_limit", len(cached_data))
+                if cached_limit >= limit:
                     return cached_data[:limit]
 
         proxies = settings.PROXY_URL if settings.PROXY_URL else None
@@ -236,40 +244,73 @@ class PodcastTrendingService:
                     )
 
             if results:
-                ids = [r["itunes_id"] for r in results if r.get("itunes_id")]
-                if ids:
-                    chunk_size = 150
-                    lookup_items: List[Dict[str, Any]] = []
+                ids = [
+                    str(result["itunes_id"])
+                    for result in results
+                    if result.get("itunes_id")
+                ]
+                if not ids:
+                    raise RuntimeError("Trending podcasts did not include lookup IDs")
 
-                    for i in range(0, len(ids), chunk_size):
-                        chunk = ids[i : i + chunk_size]
-                        ids_str = ",".join(chunk)
-                        lookup_url = f"https://itunes.apple.com/lookup?id={ids_str}"
+                chunk_size = 150
+                lookup_items: List[Dict[str, Any]] = []
+                lookup_complete = True
 
+                for i in range(0, len(ids), chunk_size):
+                    chunk = ids[i : i + chunk_size]
+                    ids_str = ",".join(chunk)
+                    lookup_url = f"https://itunes.apple.com/lookup?id={ids_str}"
+
+                    lookup_succeeded = False
+                    last_lookup_error: Optional[Exception] = None
+                    for _attempt in range(2):
                         try:
                             async with httpx.AsyncClient(
                                 timeout=20.0,
                                 proxy=proxies,
+                                follow_redirects=True,
                                 verify=settings.OUTBOUND_SSL_VERIFY,
                             ) as client:
-                                l_res = await client.get(lookup_url)
-                                if l_res.status_code == 200:
-                                    l_data = l_res.json()
-                                    lookup_items.extend(l_data.get("results", []))
-                        except Exception as e:
-                            logger.warning(f"Failed to lookup feed URLs batch {i}: {e}")
+                                lookup_response = await client.get(lookup_url)
+                                lookup_response.raise_for_status()
+                                lookup_data = lookup_response.json()
+                                lookup_items.extend(lookup_data.get("results", []))
+                            lookup_succeeded = True
+                            break
+                        except Exception as error:
+                            last_lookup_error = error
 
-                    enrich_trending_results_from_lookup(results, lookup_items)
+                    if not lookup_succeeded:
+                        lookup_complete = False
+                        logger.warning(
+                            "Failed to lookup feed URLs batch %s after retry: %s",
+                            i,
+                            last_lookup_error,
+                        )
 
-            if limit >= 20:
-                self._trending_cache[cache_key] = {"timestamp": now, "data": results}
+                if not lookup_complete:
+                    raise RuntimeError("Trending podcast lookup was incomplete")
+
+                enrich_trending_results_from_lookup(results, lookup_items)
+                results = [result for result in results if result.get("rss_url")]
+
+            if results and limit >= 20:
+                self._trending_cache[cache_key] = {
+                    "timestamp": now,
+                    "data": results,
+                    "requested_limit": limit,
+                }
 
             return results
 
         except Exception as e:
             logger.error(f"Trending fetch failed: {e}")
             if cache_key in self._trending_cache:
-                cached = self._trending_cache[cache_key]["data"]
+                cached = [
+                    result
+                    for result in self._trending_cache[cache_key]["data"]
+                    if result.get("rss_url")
+                ]
                 return cached[:limit]
             return []
 
