@@ -6,7 +6,7 @@ import {
   PodcastEpisodeRow,
   PodcastSubscriptionAction,
 } from "./PodcastDetailView";
-import { STYLE_TINT_DANGER, STYLE_TINT_SUCCESS } from "./podcastStyles";
+import { STYLE_TINT_DANGER } from "./podcastStyles";
 
 jest.mock("lucide-react-native", () => {
   const Icon = () => null;
@@ -135,40 +135,32 @@ describe("PodcastDetailView loading playback state", () => {
 });
 
 describe("PodcastDetailView subscription action", () => {
-  it("offers unsubscribe on an already subscribed podcast", () => {
-    const onUnsubscribe = jest.fn();
+  it("hides the action on an already subscribed podcast", () => {
     const view = render(
       <PodcastSubscriptionAction
         title="Daily English"
         isSubscribed
-        onUnsubscribe={onUnsubscribe}
+        onSubscribe={jest.fn()}
       />,
     );
 
-    fireEvent.press(view.getByLabelText("Unsubscribe from Daily English"));
-
-    expect(view.getByText("Subscribed")).toBeTruthy();
-    expect(
-      view.getByLabelText("Unsubscribe from Daily English").props.style,
-    ).toContain(STYLE_TINT_SUCCESS);
-    expect(onUnsubscribe).toHaveBeenCalledTimes(1);
+    expect(view.queryByText("Subscribed")).toBeNull();
+    expect(view.queryByLabelText("Unsubscribe from Daily English")).toBeNull();
   });
 
-  it("disables the unsubscribe action while the request is pending", () => {
+  it("offers subscribe on an unsubscribed podcast", () => {
+    const onSubscribe = jest.fn();
     const view = render(
       <PodcastSubscriptionAction
         title="Daily English"
-        isSubscribed
-        isUnsubscribing
-        onUnsubscribe={jest.fn()}
+        isSubscribed={false}
+        onSubscribe={onSubscribe}
       />,
     );
 
-    const action = view.getByLabelText("Unsubscribe from Daily English");
-    expect(action.props.accessibilityState).toMatchObject({
-      busy: true,
-      disabled: true,
-    });
-    expect(view.UNSAFE_getAllByType(ActivityIndicator)).toHaveLength(1);
+    fireEvent.press(view.getByLabelText("Subscribe to Daily English"));
+
+    expect(view.getByText("Subscribe")).toBeTruthy();
+    expect(onSubscribe).toHaveBeenCalledTimes(1);
   });
 });

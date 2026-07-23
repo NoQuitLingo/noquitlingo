@@ -77,9 +77,7 @@ interface Props {
   isRefreshDisabled?: boolean;
   onRefresh?: () => void;
   onSubscribe?: () => void;
-  onUnsubscribe?: () => void;
   isSubscribing?: boolean;
-  isUnsubscribing?: boolean;
   onPlayEpisode: (episode: PodcastEpisode) => void;
   onIntensiveEpisode?: (episode: PodcastEpisode) => void;
   favoriteEpisodeIds?: Set<number>;
@@ -155,55 +153,38 @@ interface PodcastSubscriptionActionProps {
   title: string;
   isSubscribed: boolean;
   isSubscribing?: boolean;
-  isUnsubscribing?: boolean;
   onSubscribe?: () => void;
-  onUnsubscribe?: () => void;
 }
 
 export function PodcastSubscriptionAction({
   title,
   isSubscribed,
   isSubscribing = false,
-  isUnsubscribing = false,
   onSubscribe,
-  onUnsubscribe,
 }: PodcastSubscriptionActionProps) {
-  const onPress = isSubscribed ? onUnsubscribe : onSubscribe;
-  if (!onPress) {
+  if (isSubscribed || !onSubscribe) {
     return null;
   }
 
-  const isPending = isSubscribed ? isUnsubscribing : isSubscribing;
-  const accessibilityLabel = isSubscribed
-    ? `Unsubscribe from ${title}`
-    : `Subscribe to ${title}`;
-
   return (
     <Pressable
-      onPress={onPress}
-      disabled={isPending}
+      onPress={onSubscribe}
+      disabled={isSubscribing}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ busy: isPending, disabled: isPending }}
+      accessibilityLabel={`Subscribe to ${title}`}
+      accessibilityState={{
+        busy: isSubscribing,
+        disabled: isSubscribing,
+      }}
       className="flex-row items-center"
       style={[
         styles.subscriptionAction,
-        isSubscribed ? STYLE_TINT_SUCCESS : STYLE_TINT_PRIMARY,
-        isPending ? styles.disabledAction : undefined,
+        STYLE_TINT_PRIMARY,
+        isSubscribing ? styles.disabledAction : undefined,
       ]}
     >
-      {isPending ? (
-        <ActivityIndicator
-          size="small"
-          color={isSubscribed ? ICON_SUCCESS : ACCENT_PRIMARY_HEX}
-        />
-      ) : isSubscribed ? (
-        <>
-          <Check size={12} color={ICON_SUCCESS} />
-          <Text className="ml-1 text-status-success-fg text-[10px] font-bold uppercase">
-            Subscribed
-          </Text>
-        </>
+      {isSubscribing ? (
+        <ActivityIndicator size="small" color={ACCENT_PRIMARY_HEX} />
       ) : (
         <>
           <Plus size={12} color={ACCENT_PRIMARY_HEX} />
@@ -677,9 +658,7 @@ export const PodcastDetailView = ({
   isRefreshDisabled,
   onRefresh,
   onSubscribe,
-  onUnsubscribe,
   isSubscribing,
-  isUnsubscribing,
   onPlayEpisode,
   onIntensiveEpisode,
   favoriteEpisodeIds,
@@ -817,9 +796,7 @@ export const PodcastDetailView = ({
                 title={feed.title}
                 isSubscribed={is_subscribed}
                 isSubscribing={isSubscribing}
-                isUnsubscribing={isUnsubscribing}
                 onSubscribe={onSubscribe}
-                onUnsubscribe={onUnsubscribe}
               />
             </View>
           </View>

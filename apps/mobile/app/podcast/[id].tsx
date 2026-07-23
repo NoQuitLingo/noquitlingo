@@ -39,7 +39,6 @@ import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
-import { confirmNativeDialog } from "../../src/components/ui/nativeDialog";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 
 const ICON_PRIMARY = colorTokens.text.primary;
@@ -82,11 +81,9 @@ export default function PodcastDetailScreen() {
 
   const {
     subscribe,
-    unsubscribe,
     addFavorite,
     removeFavorite,
     isSubscribing,
-    isUnsubscribing,
   } = usePodcastMutations(podcastQueryOptions);
   const [favoriteLoading, setFavoriteLoading] = useState<
     Record<number, boolean>
@@ -292,26 +289,6 @@ export default function PodcastDetailScreen() {
     }
   };
 
-  const handleUnsubscribe = async () => {
-    const confirmed = await confirmNativeDialog({
-      title: "Unsubscribe Podcast",
-      message: `Unsubscribe from ${data.feed.title}? You can subscribe again at any time.`,
-      confirmLabel: "Unsubscribe",
-      role: "destructive",
-    });
-    if (!confirmed) return;
-
-    try {
-      await unsubscribe(data.feed.id);
-      router.replace(mobileRoutes.podcastRoot() as never);
-    } catch (error) {
-      void showNativeAlert({
-        title: "Couldn't unsubscribe",
-        message: getPodcastSubscriptionErrorMessage(error, "unsubscribe"),
-      });
-    }
-  };
-
   const handleAddToPlaylist = async (episodeId: number) => {
     setPlaylistTargetEpisodeId(episodeId);
     setPlaylistFeedback(null);
@@ -419,9 +396,7 @@ export default function PodcastDetailScreen() {
           void handleRefreshFeed();
         }}
         onSubscribe={handleSubscribe}
-        onUnsubscribe={handleUnsubscribe}
         isSubscribing={isSubscribing}
-        isUnsubscribing={isUnsubscribing}
         query={query}
         onQueryChange={setQuery}
         progressFilter={progressFilter}
