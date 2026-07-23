@@ -1168,27 +1168,21 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       setCurrentPlaybackContext(effectivePlaybackContext);
 
       // Get resume position (use provided startPosition or fetch from API)
-      let resumePosition = startPosition;
-      if (resumePosition === null) {
+      let resumePosition = startPosition ?? 0;
+      let resumeIsFinished = Boolean(episode.is_finished);
+      if (startPosition === null) {
         try {
           // Use getLatestPosition which checks local and server (with conflict resolution)
           const { position, isFinished } = await getLatestPosition(episode.id, {
             desktopLocal: localOnlyMode,
           });
-          resumePosition = isFinished ? 0 : position || 0;
+          resumePosition = position || 0;
+          resumeIsFinished = Boolean(isFinished || episode.is_finished);
         } catch (e) {
           console.error("Failed to get position:", e);
           resumePosition = 0;
         }
       }
-      if (
-        episode.is_finished &&
-        episode.duration_seconds &&
-        resumePosition >= episode.duration_seconds - 0.5
-      ) {
-        resumePosition = 0;
-      }
-
       const audio = audioRef.current;
       if (!audio) {
         setIsLoading(false);
@@ -1207,6 +1201,19 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       const handleLoaded = async () => {
         if (audioSourceRequestId !== audioSourceRequestIdRef.current) return;
         pendingLoadedMetadataHandlerRef.current = null;
+        // RSS duration can be stale; use media metadata to distinguish an
+        // end-position replay from a completed episode replayed mid-track.
+        const loadedDuration =
+          Number.isFinite(audio.duration) && audio.duration > 0
+            ? audio.duration
+            : Number(episode.duration_seconds || 0);
+        if (
+          resumeIsFinished &&
+          loadedDuration > 0 &&
+          resumePosition >= loadedDuration - 0.5
+        ) {
+          resumePosition = 0;
+        }
         console.log(
           "[Podcast] loadedmetadata fired, resumePosition:",
           resumePosition,

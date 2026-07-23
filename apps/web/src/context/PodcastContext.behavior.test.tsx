@@ -559,6 +559,92 @@ describe("PodcastProvider playlist completion", () => {
     expect(screen.getByTestId("current-episode")).toHaveTextContent("1");
   });
 
+  it("resumes a completed episode from its persisted mid-replay position", async () => {
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+    mocks.getLatestPosition.mockResolvedValueOnce({
+      position: 24,
+      isFinished: true,
+    });
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(firstEpisode, feed, null);
+    });
+    await finishMetadataLoad();
+
+    expect(audio.currentTime).toBe(24);
+    expect(screen.getByTestId("current-time")).toHaveTextContent("24.00");
+  });
+
+  it("uses loaded audio duration when a completed episode has stale list duration", async () => {
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+    mocks.getLatestPosition.mockResolvedValueOnce({
+      position: 24,
+      isFinished: true,
+    });
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(
+        { ...firstEpisode, duration_seconds: 20 },
+        feed,
+        null,
+      );
+    });
+    await finishMetadataLoad();
+
+    expect(audio.currentTime).toBe(24);
+  });
+
+  it("restarts a completed episode saved at the end when list duration is missing", async () => {
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+    mocks.getLatestPosition.mockResolvedValueOnce({
+      position: 60,
+      isFinished: true,
+    });
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(
+        { ...firstEpisode, duration_seconds: undefined },
+        feed,
+        null,
+      );
+    });
+    await finishMetadataLoad();
+
+    expect(audio.currentTime).toBe(0);
+  });
+
+  it("honors an explicit restart instead of resolving saved progress", async () => {
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(
+        { ...firstEpisode, is_finished: true },
+        feed,
+        0,
+      );
+    });
+    await finishMetadataLoad();
+
+    expect(mocks.getLatestPosition).not.toHaveBeenCalled();
+    expect(audio.currentTime).toBe(0);
+  });
+
   it("throttles currentTime state updates from repeated playback timeupdates", async () => {
     await startPlaylist();
 

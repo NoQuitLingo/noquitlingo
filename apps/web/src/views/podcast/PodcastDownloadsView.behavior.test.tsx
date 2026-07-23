@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -123,6 +123,29 @@ describe("PodcastDownloadsView", () => {
     expect(screen.getByText("Downloading")).toBeInTheDocument();
     expect(screen.getByText("64%")).toBeInTheDocument();
     expect(screen.queryByText("Transcript Missing")).not.toBeInTheDocument();
+  });
+
+  it("asks the player to resolve saved progress for a downloaded episode", async () => {
+    const playEpisode = vi.fn();
+    mocks.usePodcast.mockReturnValue({
+      ...mocks.usePodcast(),
+      playEpisode,
+      downloadState: {},
+    });
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    await screen.findByText("Science Hour");
+    fireEvent.click(screen.getByTitle("Play"));
+
+    expect(playEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 42 }),
+      expect.objectContaining({ id: 7 }),
+      null,
+    );
   });
 
   it("uses the shared muted background without a redundant offline badge", async () => {
