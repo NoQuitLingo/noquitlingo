@@ -25,6 +25,10 @@ import {
   XCircle,
 } from "lucide-react-native";
 
+import {
+  STYLE_PODCAST_EPISODE_LIST_ROW,
+  STYLE_PODCAST_EPISODE_LIST_ROW_CURRENT,
+} from "../../components/podcast/podcastStyles";
 import { IconButton, SurfaceCard } from "../../components/ui";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { surfaceStyles } from "../../styles/surfaces";
@@ -83,17 +87,15 @@ const styles = StyleSheet.create({
     backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.1),
   },
   favoriteEpisodeRow: {
+    ...STYLE_PODCAST_EPISODE_LIST_ROW,
     alignItems: "flex-start",
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.4),
-    borderBottomColor: colorTokens.border.subtle,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     minHeight: 96,
     paddingHorizontal: 6,
     paddingVertical: 8,
   },
   favoriteEpisodeRowCurrent: {
-    backgroundColor: rgbaToken(colorTokens.action.primaryBgRgb, 0.1),
+    ...STYLE_PODCAST_EPISODE_LIST_ROW_CURRENT,
   },
   favoriteArtworkShell: {
     backgroundColor: colorTokens.surface.raised,

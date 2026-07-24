@@ -16,10 +16,10 @@ jest.mock("lucide-react-native", () => {
     Download: Icon,
     ExternalLink: Icon,
     Heart: Icon,
+    Headphones: Icon,
     Info: Icon,
     ListPlus: Icon,
     MinusCircle: Icon,
-    Music: Icon,
     Pause: Icon,
     Play: Icon,
     Plus: Icon,
@@ -114,6 +114,6 @@ describe("PodcastDetailView download hydration", () => {
     });
 
     expect(screen.getByText("1 offline")).toBeTruthy();
-    expect(screen.getByText("Offline")).toBeTruthy();
+    expect(screen.getByText(/Offline/)).toBeTruthy();
   });
 });

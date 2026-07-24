@@ -147,7 +147,7 @@ describe("Podcast detail performance", () => {
     expect(source).toContain("recycleItems");
     expect(source).toContain("maintainVisibleContentPosition={false}");
     expect(source).toContain("drawDistance={900}");
-    expect(source).toContain("estimatedItemSize={150}");
+    expect(source).toContain("estimatedItemSize={88}");
     expect(source).not.toContain("initialNumToRender");
     expect(source).not.toContain("maxToRenderPerBatch");
     expect(source).not.toContain("updateCellsBatchingPeriod");
