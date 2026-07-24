@@ -9,6 +9,8 @@ jest.mock("lucide-react-native", () => {
   const ReactRuntime = require("react");
   const { View } = require("react-native");
   const Icon = (props: object) => ReactRuntime.createElement(View, props);
+  const iconWithTestId = (testID: string) => (props: object) =>
+    ReactRuntime.createElement(View, { ...props, testID });
 
   return {
     BookOpen: Icon,
@@ -18,8 +20,8 @@ jest.mock("lucide-react-native", () => {
     Heart: Icon,
     ListMusic: Icon,
     ListPlus: Icon,
-    Pause: Icon,
-    Play: Icon,
+    Pause: iconWithTestId("pause-icon"),
+    Play: iconWithTestId("play-icon"),
     PlayCircle: Icon,
     RefreshCw: Icon,
     Rss: Icon,
@@ -117,6 +119,13 @@ describe("PodcastHomeFavoriteEpisodeRow", () => {
     ).toBeUndefined();
     expect(StyleSheet.flatten(favoriteAction.props.style).borderColor).toBeUndefined();
     expect(screen.queryByLabelText(`Reorder ${title}`)).toBeNull();
+  });
+
+  it("shows a pause state instead of a loading spinner for the playing favorite", () => {
+    renderRow({ isCurrent: true, isCurrentAndPlaying: true });
+
+    expect(screen.getByTestId("pause-icon")).toBeOnTheScreen();
+    expect(screen.queryByTestId("play-icon")).toBeNull();
   });
 
   it("keeps playback and all four favorite actions independent", () => {

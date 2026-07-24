@@ -157,6 +157,25 @@ export const normalizeTopTab = (value: string): PodcastTopTab => {
   }
 };
 
+export type PodcastFavoritePlaybackBadgeState =
+  | "idle"
+  | "playing"
+  | "buffering";
+
+export const resolvePodcastFavoritePlaybackBadgeState = ({
+  isCurrent,
+  isPlaying,
+  isBuffering,
+}: {
+  isCurrent: boolean;
+  isPlaying: boolean;
+  isBuffering: boolean;
+}): PodcastFavoritePlaybackBadgeState => {
+  if (!isCurrent) return "idle";
+  if (isBuffering) return "buffering";
+  return isPlaying ? "playing" : "idle";
+};
+
 export const normalizeDownloadEpisodeMetadata = (
   item: DownloadEpisodeMetadataItem,
   resolver: PodcastArtworkUrlResolver = identityUrlResolver,

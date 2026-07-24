@@ -1042,6 +1042,7 @@ export function PodcastHomeScreen() {
         favoriteBusy={Boolean(removingFavorite[episodeId])}
         feedTitle={showFeedTitle ? item.feed.title : undefined}
         isCurrent={isCurrent}
+        isCurrentAndBuffering={isCurrent && isCurrentPodcastBuffering}
         isCurrentAndPlaying={isCurrent && isCurrentPodcastPlaying}
         isOffline={isOffline}
         onAddToPlaylist={() => void handleAddToPlaylist(episodeId)}

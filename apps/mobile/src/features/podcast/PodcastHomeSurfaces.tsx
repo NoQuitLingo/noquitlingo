@@ -30,6 +30,7 @@ import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { surfaceStyles } from "../../styles/surfaces";
 import { statusToViewStyle } from "../../styles/status";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
+import { resolvePodcastFavoritePlaybackBadgeState } from "./podcastHomeHelpers";
 
 type PressHandler = () => void;
 
@@ -366,6 +367,7 @@ export function PodcastHomeFavoriteEpisodeRow({
   artworkUris,
   isCurrent = false,
   isCurrentAndPlaying = false,
+  isCurrentAndBuffering = false,
   isOffline = false,
   favoriteBusy = false,
   testID,
@@ -380,6 +382,7 @@ export function PodcastHomeFavoriteEpisodeRow({
   artworkUris?: string[];
   isCurrent?: boolean;
   isCurrentAndPlaying?: boolean;
+  isCurrentAndBuffering?: boolean;
   isOffline?: boolean;
   favoriteBusy?: boolean;
   testID?: string;
@@ -389,6 +392,12 @@ export function PodcastHomeFavoriteEpisodeRow({
   onOpenIntensive?: PressHandler;
   onToggleDownload?: PressHandler;
 }) {
+  const playbackBadgeState = resolvePodcastFavoritePlaybackBadgeState({
+    isCurrent,
+    isPlaying: isCurrentAndPlaying,
+    isBuffering: isCurrentAndBuffering,
+  });
+
   return (
     <View
       accessibilityState={{ selected: isCurrent }}
@@ -415,8 +424,10 @@ export function PodcastHomeFavoriteEpisodeRow({
           style={styles.favoritePlayBadge}
           testID={testID ? `${testID}-play-badge` : undefined}
         >
-          {isCurrentAndPlaying ? (
+          {playbackBadgeState === "buffering" ? (
             <ActivityIndicator color={colorTokens.text.inverse} size={12} />
+          ) : playbackBadgeState === "playing" ? (
+            <Pause size={12} color={colorTokens.text.inverse} />
           ) : (
             <Play size={12} color={colorTokens.text.inverse} />
           )}
