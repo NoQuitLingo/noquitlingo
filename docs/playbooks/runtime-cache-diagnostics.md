@@ -54,6 +54,22 @@ Every Podcast player response logs `Podcast player bundle built:` with:
 
 Compare these fields with the request middleware's `HTTP request duration:` line or `X-App-Process-Time-Ms`. A large remainder after `route_ms` points to framework serialization, event-loop starvation, or paging outside the measured route stages.
 
+### Podcast Feed Refresh Stages
+
+Each feed check logs `Podcast feed refresh:` with the feed ID and reason, categorized result/failure, response bytes, parsed and unique-GUID counts, matched/inserted rows, fetch/parse/query/reconcile/commit/total milliseconds, RSS/swap/HWM before/after values and deltas, and page-fault deltas when the operating system exposes them. Logs intentionally omit the full RSS URL and query string; fetch retry logs contain only the origin hostname.
+
+Each scheduled pass logs `Podcast subscribed feed refresh run:` with due/checked/refreshed/skipped/failed counts, new Episodes, total bytes, elapsed time, and largest per-feed response/entry/RSS deltas. If swap or major-fault growth crosses the fixed transitional safety threshold, the runner stops dispatching feeds and leaves the remainder due for the next pass.
+
+Phase 1 still parses in a worker thread inside the API process. A low `parse_ms` does not prove memory reclamation, and the later parser-process/worker phases remain necessary if retained RSS or swap stays high.
+
+The deterministic production-shape benchmark contains 51 feeds and 26,733 historical Episode rows:
+
+```bash
+uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
+```
+
+On Linux it samples process RSS from `/proc` in a separate thread and enforces peak/retained RSS plus event-loop lag budgets. Platforms without `/proc` report RSS fields as `null` but still verify refresh outcomes and event-loop lag.
+
 ## Triage Procedure
 
 1. Correlate the slow request by timestamp and endpoint across `HTTP request duration:`, `Podcast player bundle built:`, `Event loop lag:`, and the nearest `Runtime census:` lines.

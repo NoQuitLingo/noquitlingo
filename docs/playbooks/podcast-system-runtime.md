@@ -34,11 +34,25 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 
 ## Subscribed Feed Auto-Refresh
 
-- Backend startup schedules a subscribed podcast feed refresher when `PODCAST_AUTO_REFRESH_ENABLED=true`.
-- Default cadence is 12 hours via `PODCAST_AUTO_REFRESH_INTERVAL_SECONDS=43200`; first run delay defaults to `PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS=300`.
-- The refresher scans shared `PodcastFeed` rows with at least one `PodcastFeedSubscription` and only refreshes feeds whose `last_fetched_at` is missing or older than the cadence.
-- A failed RSS refresh logs a warning and rolls back that feed's transaction without stopping the rest of the cycle.
-- Manual feed refresh and feed-detail silent refresh remain available for immediate user-triggered updates.
+Phase 1 of the memory-bounded refresh design is active:
+
+- Backend startup still schedules the refresher in the API process when `PODCAST_AUTO_REFRESH_ENABLED=true`. The dedicated worker, distributed schedule, conditional validators, and parser process remain later phases and must not be assumed to exist yet.
+- Default cadence remains 12 hours via `PODCAST_AUTO_REFRESH_INTERVAL_SECONDS=43200`; first run delay defaults to `PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS=300`.
+- These three existing settings are the complete user-facing configuration surface. RSS body, elapsed-time, and database batch guardrails are intentionally internal until production measurements justify exposing them.
+- `PodcastFeedRefreshRunner` discovers scalar IDs for shared feeds that have a subscription and whose `last_fetched_at` is stale. Discovery closes before feed work begins.
+- Every feed gets separate source-read and reconcile sessions. Network fetch and `feedparser` execution happen without an open row transaction; reconciliation locks and rechecks the feed only after parsing.
+- RSS transport streams bounded bytes (currently a fixed internal 32 MiB ceiling) and passes bytes—not `response.text`—to `feedparser` in a worker thread. Phase 1 threads avoid event-loop CPU blocking but are not a memory-reclamation boundary.
+- Reconciliation deduplicates incoming GUIDs and queries them in fixed batches of 400 with `load_only`. It never selects Episode description or transcript columns, preserves existing transcript/description values, and derives `episode_count` with an explicit `COUNT(*)` after inserts.
+- One bounded HTTP client is reused for a scheduled run. Work yields between database batches and feeds; one feed failure or lock contention does not stop later feeds.
+- Manual refresh uses the same bounded one-feed runner. Its subscription check runs in a short runner-owned session that closes before network/parser work; the request-scoped API session does not span the refresh.
+- A cancelled reconcile explicitly rolls back. An oversized, malformed, timed-out, or failed feed preserves its previous successful state.
+
+Focused verification:
+
+```powershell
+uv run pytest tests/test_podcast_feed_fetch_unit.py tests/test_podcast_feed_refresh_runner_unit.py tests/test_podcast_feed_service_unit.py tests/test_podcast_feed_routes_unit.py -q
+uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
+```
 
 ## Progress Authority
 
