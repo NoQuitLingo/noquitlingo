@@ -37,6 +37,9 @@ class VocabularyLogItem(BaseModel):
     word: str
     source_type: str
     source_id: Optional[str] = None
+    source_title: Optional[str] = None
+    chapter_title: Optional[str] = None
+    source_label: Optional[str] = None
     context_sentence: Optional[str] = None
     created_at: datetime
     is_mastered: bool = False

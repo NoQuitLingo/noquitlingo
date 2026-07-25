@@ -355,6 +355,14 @@ async def get_lookup_logs(
             word=row.word,
             source_type=row.source_type,
             source_id=row.source_id,
+            source_title=getattr(row, "source_title_snapshot", None),
+            chapter_title=getattr(row, "chapter_title_snapshot", None),
+            source_label=(
+                getattr(row, "chapter_title_snapshot", None)
+                or getattr(row, "source_title_snapshot", None)
+                or row.source_id
+                or row.source_type
+            ),
             context_sentence=row.context_sentence,
             created_at=row.created_at,
             is_mastered=(row.word or "").strip().lower() in mastered_words,

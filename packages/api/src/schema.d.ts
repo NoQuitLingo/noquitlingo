@@ -8611,6 +8611,12 @@ export interface components {
             source_type: string;
             /** Source Id */
             source_id?: string | null;
+            /** Source Title */
+            source_title?: string | null;
+            /** Chapter Title */
+            chapter_title?: string | null;
+            /** Source Label */
+            source_label?: string | null;
             /** Context Sentence */
             context_sentence?: string | null;
             /**

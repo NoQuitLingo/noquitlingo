@@ -438,6 +438,8 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
             word="apple",
             source_type="epub",
             source_id="epub:book:0",
+            source_title_snapshot="Example Book",
+            chapter_title_snapshot="Chapter One",
             context_sentence="A sentence",
             created_at=datetime.utcnow(),
         )
@@ -454,6 +456,9 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
     assert len(out) == 1
     assert out[0].id == 1
     assert out[0].word == "apple"
+    assert out[0].source_title == "Example Book"
+    assert out[0].chapter_title == "Chapter One"
+    assert out[0].source_label == "Chapter One"
     assert out[0].is_mastered is True
 
 
