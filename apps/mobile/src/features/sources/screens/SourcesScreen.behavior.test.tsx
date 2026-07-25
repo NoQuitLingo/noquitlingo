@@ -610,6 +610,52 @@ describe("SourcesScreen local library", () => {
     expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0);
   });
 
+  it("does not arm LegendList initial-scroll state while an adjacent shelf hydrates", async () => {
+    const pagedLibrary = {
+      ...localLibrary,
+      sources: localLibrary.sources.map((source) => ({
+        ...source,
+        has_more_items: true,
+        item_count: source.items.length,
+        items: [],
+      })),
+    };
+    sourcesScreenMocks.getLocalSourceLibrary
+      .mockResolvedValueOnce(pagedLibrary)
+      .mockResolvedValueOnce({
+        ...localLibrary,
+        sources: [{ ...localLibrary.sources[0], has_more_items: false }],
+      })
+      .mockResolvedValueOnce({
+        ...localLibrary,
+        sources: [{ ...localLibrary.sources[1], has_more_items: false }],
+      });
+
+    await renderSourcesScreen();
+    await waitFor(() => expect(screen.getByText("Book One")).toBeTruthy());
+    expect(
+      screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
+    ).toBeUndefined();
+
+    const pagerGesture = screen.getByTestId("source-shelf-pager").props.gesture;
+    act(() => {
+      pagerGesture.__handlers.onEnd({ translationX: -90, velocityX: -640 });
+    });
+
+    await waitFor(() =>
+      expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0),
+    );
+    expect(
+      screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
+    ).toBeUndefined();
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(3, {
+      collectionKey: null,
+      itemsLimit: 36,
+      itemsOffset: 0,
+      sourceId: "builtin:visual-reading:local",
+    });
+  });
+
   it("does not wrap the shelf header in horizontal motion", async () => {
     await renderSourcesScreen();
 

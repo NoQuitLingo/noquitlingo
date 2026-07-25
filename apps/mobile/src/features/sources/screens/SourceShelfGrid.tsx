@@ -87,14 +87,16 @@ export function SourceShelfGrid({
 }: SourceShelfGridProps) {
   const listRef = useRef<LegendListRef>(null);
   const restoredOffsetRef = useRef<number | null>(null);
+  const legendListInitialScrollOffset =
+    initialScrollOffset > 0 ? initialScrollOffset : undefined;
 
   const restoreScrollOffset = useCallback(() => {
-    if (initialScrollOffset <= 0 || items.length === 0) return;
+    if (legendListInitialScrollOffset == null || items.length === 0) return;
     void listRef.current?.scrollToOffset({
       animated: false,
-      offset: initialScrollOffset,
+      offset: legendListInitialScrollOffset,
     });
-  }, [initialScrollOffset, items.length]);
+  }, [items.length, legendListInitialScrollOffset]);
 
   const handleScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -147,11 +149,11 @@ export function SourceShelfGrid({
   );
 
   useEffect(() => {
-    if (initialScrollOffset <= 0 || items.length === 0) return;
-    if (restoredOffsetRef.current === initialScrollOffset) return;
-    restoredOffsetRef.current = initialScrollOffset;
+    if (legendListInitialScrollOffset == null || items.length === 0) return;
+    if (restoredOffsetRef.current === legendListInitialScrollOffset) return;
+    restoredOffsetRef.current = legendListInitialScrollOffset;
     restoreScrollOffset();
-  }, [initialScrollOffset, items.length, restoreScrollOffset]);
+  }, [items.length, legendListInitialScrollOffset, restoreScrollOffset]);
 
   return (
     <LegendList
@@ -165,7 +167,10 @@ export function SourceShelfGrid({
       numColumns={2}
       columnWrapperStyle={styles.libraryGridRow as ColumnWrapperStyle}
       contentContainerStyle={[styles.libraryListContent, contentContainerStyle]}
-      initialScrollOffset={initialScrollOffset}
+      // LegendList v3 treats even zero as an initial-scroll session. After a
+      // paged shelf transitions through empty data, that session can leave its
+      // recycled item layer at opacity 0 while the rows remain pressable.
+      initialScrollOffset={legendListInitialScrollOffset}
       keyboardShouldPersistTaps="handled"
       // Search filtering reinserts rows; anchoring them makes the list header jump.
       maintainVisibleContentPosition={false}

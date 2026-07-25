@@ -1043,6 +1043,25 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 
 ---
 
+## 25. LegendList v3 分页切源后内容透明但仍可点击
+
+### Symptom
+
+分页列表从已有内容切到尚未加载的 source，再由 loading/empty 状态补入新数据后，卡片会短暂出现并立刻变成空白。列表仍可滚动，空白位置的 `Pressable` 也仍能打开正确详情。
+
+### Root Cause
+
+`LegendList` v3 会把显式的 `initialScrollOffset={0}` 也视为一个 initial-scroll session。列表经历“非空 -> 空 -> 非空”的逻辑数据集切换时，这个无意义的零偏移 session 可能让 recycled containers 的可见层停在 `opacity: 0`；节点和点击区域并未卸载，所以会出现“看不见但点得到”。
+
+### Fix And Guardrail
+
+- 没有真实恢复位置时传 `undefined` 或直接省略 `initialScrollOffset`，不要传 `0`。
+- 只有保存的偏移严格大于 0 时才向 `LegendList` 传该 prop；非零滚动恢复仍按原逻辑执行。
+- 不要用关闭 `recycleItems` 掩盖这个状态问题。
+- Sources 回归覆盖在 `apps/mobile/src/features/sources/screens/SourcesScreen.behavior.test.tsx`，需同时验证相邻 shelf 懒加载和非零详情返回恢复。
+
+---
+
 ## Quick Reference: NativeWind vs Tailwind Web
 
 | 功能            | Tailwind Web | NativeWind v4                                          |
