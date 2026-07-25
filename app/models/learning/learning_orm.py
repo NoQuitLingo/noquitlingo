@@ -30,7 +30,12 @@ class VocabLearningLog(Base):
     __table_args__ = (
         Index("idx_vocab_log_user_word", "user_id", "word"),
         Index("idx_vocab_log_user_word_created", "user_id", "word", "created_at"),
-        Index("idx_vocab_log_user_created", "user_id", "created_at"),
+        Index(
+            "idx_vocab_log_user_created_id",
+            "user_id",
+            "created_at",
+            "id",
+        ),
         Index("idx_vocab_log_source", "source_type", "source_id"),
     )
 

@@ -479,6 +479,118 @@ async def test_get_lookup_logs_supports_offset_param():
 
 
 @pytest.mark.asyncio
+async def test_get_lookup_logs_supports_stable_keyset_cursor_without_offset():
+    cursor_time = datetime(2026, 7, 24, 12, 0)
+    db = _FakeDB([_ExecResult(scalars_all=[])])
+
+    out = await router.get_lookup_logs(
+        source_id="",
+        limit=20,
+        offset=0,
+        before_created_at=cursor_time,
+        before_id=42,
+        db=db,
+        user_id="u1",
+    )
+
+    assert out == []
+    compiled = db.statements[0].compile(dialect=postgresql.dialect())
+    sql = str(compiled)
+    assert "(vocab_learning_logs.created_at, vocab_learning_logs.id) <" in sql
+    assert (
+        "ORDER BY vocab_learning_logs.created_at DESC, vocab_learning_logs.id DESC"
+        in sql
+    )
+    assert " OFFSET " not in sql
+    assert 42 in compiled.params.values()
+
+
+@pytest.mark.asyncio
+async def test_get_lookup_logs_requires_complete_keyset_cursor_pair():
+    with pytest.raises(HTTPException) as exc_info:
+        await router.get_lookup_logs(
+            source_id="",
+            limit=20,
+            offset=0,
+            before_created_at=datetime(2026, 7, 24, 12, 0),
+            before_id=None,
+            db=_FakeDB([]),
+            user_id="u1",
+        )
+
+    assert exc_info.value.status_code == 422
+    assert "must be provided together" in exc_info.value.detail
+
+
+@pytest.mark.asyncio
+async def test_get_lookup_logs_rejects_cursor_with_legacy_offset():
+    with pytest.raises(HTTPException) as exc_info:
+        await router.get_lookup_logs(
+            source_id="",
+            limit=20,
+            offset=20,
+            before_created_at=datetime(2026, 7, 24, 12, 0),
+            before_id=42,
+            db=_FakeDB([]),
+            user_id="u1",
+        )
+
+    assert exc_info.value.status_code == 422
+    assert "offset cannot be combined" in exc_info.value.detail
+
+
+@pytest.mark.asyncio
+async def test_get_lookup_logs_keyset_pages_tied_timestamps_without_gaps(db_session):
+    timestamp = datetime(2026, 7, 24, 12, 0)
+    db_session.add_all(
+        [
+            VocabLearningLog(
+                user_id="u-keyset-history",
+                word=word,
+                source_type="web",
+                source_id="https://example.test/article",
+                created_at=created_at,
+            )
+            for word, created_at in [
+                ("oldest", datetime(2026, 7, 23, 12, 0)),
+                ("tie-one", timestamp),
+                ("tie-two", timestamp),
+                ("tie-three", timestamp),
+            ]
+        ]
+    )
+    await db_session.flush()
+
+    first_page = await router.get_lookup_logs(
+        source_id="",
+        limit=2,
+        offset=0,
+        before_created_at=None,
+        before_id=None,
+        db=db_session,
+        user_id="u-keyset-history",
+    )
+    second_page = await router.get_lookup_logs(
+        source_id="",
+        limit=2,
+        offset=0,
+        before_created_at=first_page[-1].created_at,
+        before_id=first_page[-1].id,
+        db=db_session,
+        user_id="u-keyset-history",
+    )
+
+    combined = first_page + second_page
+    assert [item.word for item in combined] == [
+        "tie-three",
+        "tie-two",
+        "tie-one",
+        "oldest",
+    ]
+    assert len({item.id for item in combined}) == 4
+
+
+@pytest.mark.asyncio
 async def test_get_lookup_logs_current_book_includes_prior_epub_unit_models(
     db_session,
 ):
@@ -579,6 +691,9 @@ async def test_get_lookup_logs_current_book_scans_past_invalid_candidate_batch()
 
     assert [item.word for item in out] == ["legacy"]
     assert len(db.statements) == 3
+    candidate_sql = str(db.statements[1].compile(dialect=postgresql.dialect()))
+    assert "(vocab_learning_logs.created_at, vocab_learning_logs.id) <" in candidate_sql
+    assert " OFFSET " not in candidate_sql
 
 
 @pytest.mark.asyncio

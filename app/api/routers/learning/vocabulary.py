@@ -1,12 +1,12 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, desc
+from sqlalchemy import desc, select, tuple_
 from typing import List, Literal, Optional, Set
-from datetime import timedelta
+from datetime import datetime, timedelta
 import hashlib
 
 from app.core.db import get_db
-from app.core.datetime_utils import utc_now
+from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.models.orm import VocabLearningLog, ReviewItem, WordProficiency
 from app.services.learning.vocabulary_service import (
     fetch_word_contexts,
@@ -49,6 +49,18 @@ def _hash_token(value: Optional[str]) -> str:
     if not normalized:
         return "_"
     return hashlib.sha1(normalized.encode("utf-8")).hexdigest()[:12]
+
+
+def _apply_vocab_log_before_cursor(
+    stmt,
+    *,
+    before_created_at: datetime,
+    before_id: int,
+):
+    return stmt.where(
+        tuple_(VocabLearningLog.created_at, VocabLearningLog.id)
+        < tuple_(before_created_at, before_id)
+    )
 
 
 @router.post("/log", status_code=201)
@@ -281,12 +293,48 @@ async def get_lookup_logs(
     source_id: Optional[str] = Query(default=None),
     scope: Literal["unit", "current_book"] = "unit",
     limit: int = Query(default=100, ge=1, le=500),
-    offset: int = Query(default=0, ge=0),
+    offset: int = Query(
+        default=0,
+        ge=0,
+        description="Legacy offset pagination; prefer the before_* cursor pair.",
+    ),
+    before_created_at: Optional[datetime] = Query(
+        default=None,
+        description="Exclusive created_at cursor from the last item of the prior page.",
+    ),
+    before_id: Optional[int] = Query(
+        default=None,
+        ge=1,
+        description="Exclusive id tie-breaker paired with before_created_at.",
+    ),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
     offset_value = int(getattr(offset, "default", offset))
     limit_value = int(getattr(limit, "default", limit))
+    before_created_at_value = getattr(
+        before_created_at,
+        "default",
+        before_created_at,
+    )
+    before_id_value = getattr(before_id, "default", before_id)
+    has_cursor_time = before_created_at_value is not None
+    has_cursor_id = before_id_value is not None
+    if has_cursor_time != has_cursor_id:
+        raise HTTPException(
+            status_code=422,
+            detail="before_created_at and before_id must be provided together",
+        )
+    if has_cursor_time and offset_value:
+        raise HTTPException(
+            status_code=422,
+            detail="offset cannot be combined with the before_* cursor",
+        )
+
+    cursor_created_at = (
+        ensure_utc_datetime(before_created_at_value) if has_cursor_time else None
+    )
+    cursor_id = int(before_id_value) if has_cursor_id else None
     target_source_id = (source_id or "").strip()
     is_current_book_scope = scope == "current_book"
     stmt = select(VocabLearningLog).where(VocabLearningLog.user_id == user_id)
@@ -298,6 +346,12 @@ async def get_lookup_logs(
         )
     elif target_source_id:
         stmt = stmt.where(VocabLearningLog.source_id == target_source_id)
+    if cursor_created_at is not None and cursor_id is not None:
+        stmt = _apply_vocab_log_before_cursor(
+            stmt,
+            before_created_at=cursor_created_at,
+            before_id=cursor_id,
+        )
     stmt = stmt.order_by(
         desc(VocabLearningLog.created_at),
         desc(VocabLearningLog.id),
@@ -305,16 +359,15 @@ async def get_lookup_logs(
     if is_current_book_scope:
         rows = []
         matching_rows_seen = 0
-        candidate_offset = 0
+        candidate_stmt = stmt
         candidate_batch_size = max(limit_value, 500)
         while len(rows) < limit_value:
             candidate_result = await db.execute(
-                stmt.offset(candidate_offset).limit(candidate_batch_size)
+                candidate_stmt.limit(candidate_batch_size)
             )
             candidates = list(candidate_result.scalars().all())
             if not candidates:
                 break
-            candidate_offset += len(candidates)
             for row in candidates:
                 if not source_ids_share_epub_artifact(
                     row.source_id,
@@ -328,8 +381,17 @@ async def get_lookup_logs(
                 matching_rows_seen += 1
             if len(candidates) < candidate_batch_size:
                 break
+            last_candidate = candidates[-1]
+            candidate_stmt = _apply_vocab_log_before_cursor(
+                stmt,
+                before_created_at=last_candidate.created_at,
+                before_id=last_candidate.id,
+            )
     else:
-        result = await db.execute(stmt.offset(offset_value).limit(limit_value))
+        page_stmt = stmt
+        if cursor_created_at is None:
+            page_stmt = page_stmt.offset(offset_value)
+        result = await db.execute(page_stmt.limit(limit_value))
         rows = list(result.scalars().all())
 
     mastered_words: Set[str] = set()

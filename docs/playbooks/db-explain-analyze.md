@@ -317,7 +317,7 @@ LIMIT 3000;
 Related index expectations:
 
 - `sentence_learning_records`: `idx_slr_user_updated`
-- `vocab_learning_logs`: `idx_vocab_log_user_created`
+- `vocab_learning_logs`: `idx_vocab_log_user_created_id` (`user_id`, `created_at`, `id`), which also supports deterministic keyset pagination
 - `review_items`: `idx_review_user_created`
 - `word_proficiency`: `idx_proficiency_user`
 

@@ -15832,7 +15832,12 @@ export interface operations {
                 source_id?: string | null;
                 scope?: "unit" | "current_book";
                 limit?: number;
+                /** @description Legacy offset pagination; prefer the before_* cursor pair. */
                 offset?: number;
+                /** @description Exclusive created_at cursor from the last item of the prior page. */
+                before_created_at?: string | null;
+                /** @description Exclusive id tie-breaker paired with before_created_at. */
+                before_id?: number | null;
             };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
