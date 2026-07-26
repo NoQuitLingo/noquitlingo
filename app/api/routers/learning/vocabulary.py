@@ -14,6 +14,7 @@ from app.services.learning.vocabulary_service import (
 )
 from app.services.learning.vocabulary_usage_pipeline import (
     apply_epub_artifact_source_filter,
+    enrich_source_titles,
     source_ids_share_epub_artifact,
     source_ids_share_epub_artifact_across_unit_models,
 )
@@ -411,26 +412,60 @@ async def get_lookup_logs(
             if (word or "").strip()
         }
 
-    return [
-        VocabularyLogItem(
-            id=row.id,
-            word=row.word,
-            source_type=row.source_type,
-            source_id=row.source_id,
-            source_title=getattr(row, "source_title_snapshot", None),
-            chapter_title=getattr(row, "chapter_title_snapshot", None),
-            source_label=(
-                getattr(row, "chapter_title_snapshot", None)
-                or getattr(row, "source_title_snapshot", None)
-                or row.source_id
-                or row.source_type
-            ),
-            context_sentence=row.context_sentence,
-            created_at=row.created_at,
-            is_mastered=(row.word or "").strip().lower() in mastered_words,
-        )
+    unresolved_podcast_rows = [
+        {
+            "log_id": row.id,
+            "source_type": "podcast",
+            "source_id": row.source_id,
+            "source_title_hint": getattr(row, "source_title_snapshot", None),
+            "chapter_title_hint": getattr(row, "chapter_title_snapshot", None),
+        }
         for row in rows
+        if (row.source_type or "").strip().lower() == "podcast"
+        and (row.source_id or "").strip()
+        and not _clean_title_snapshot(
+            getattr(row, "source_title_snapshot", None)
+        )
     ]
+    enriched_podcast_rows = await enrich_source_titles(
+        db,
+        user_id,
+        unresolved_podcast_rows,
+    )
+    resolved_podcast_titles = {
+        row["log_id"]: row.get("source_title")
+        for row in enriched_podcast_rows
+        if row.get("source_title")
+    }
+
+    items: List[VocabularyLogItem] = []
+    for row in rows:
+        source_title = _clean_title_snapshot(
+            getattr(row, "source_title_snapshot", None)
+        ) or resolved_podcast_titles.get(row.id)
+        chapter_title = _clean_title_snapshot(
+            getattr(row, "chapter_title_snapshot", None)
+        )
+        items.append(
+            VocabularyLogItem(
+                id=row.id,
+                word=row.word,
+                source_type=row.source_type,
+                source_id=row.source_id,
+                source_title=source_title,
+                chapter_title=chapter_title,
+                source_label=(
+                    chapter_title
+                    or source_title
+                    or row.source_id
+                    or row.source_type
+                ),
+                context_sentence=row.context_sentence,
+                created_at=row.created_at,
+                is_mastered=(row.word or "").strip().lower() in mastered_words,
+            )
+        )
+    return items
 
 
 @router.get("/contexts", response_model=List[VocabularyContext])

@@ -463,6 +463,39 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
 
 
 @pytest.mark.asyncio
+async def test_get_lookup_logs_resolves_missing_podcast_title_snapshot():
+    row = SimpleNamespace(
+        id=2,
+        word="hindsight",
+        source_type="podcast",
+        source_id="podcast:22318:312",
+        source_title_snapshot=None,
+        chapter_title_snapshot=None,
+        context_sentence="It is clearer with the benefit of hindsight.",
+        created_at=datetime.utcnow(),
+    )
+    db = _FakeDB(
+        [
+            _ExecResult(scalars_all=[row]),
+            _ExecResult(rows=[]),
+            _ExecResult(rows=[(22318, "The Knowledge Project")]),
+        ]
+    )
+
+    out = await router.get_lookup_logs(
+        source_id="",
+        limit=20,
+        db=db,
+        user_id="u1",
+    )
+
+    assert len(out) == 1
+    assert out[0].source_title == "The Knowledge Project"
+    assert out[0].source_label == "The Knowledge Project"
+    assert "podcast_episodes" in str(db.statements[-1])
+
+
+@pytest.mark.asyncio
 async def test_get_lookup_logs_supports_offset_param():
     user = SimpleNamespace(user_id_str="u1")
     db = _FakeDB([_ExecResult(scalars_all=[])])

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  buildPlayerLookupSourceMeta,
   getDeferredCollocationLoadDelayMs,
   normalizePlayerLookupKeyWord,
   resolveSentenceNavigationAnchorIndex,
@@ -48,6 +49,22 @@ describe("normalizePlayerLookupKeyWord", () => {
   it("omits empty key words so phrase fallback behavior can apply", () => {
     expect(normalizePlayerLookupKeyWord("   ")).toBeUndefined();
     expect(normalizePlayerLookupKeyWord()).toBeUndefined();
+  });
+});
+
+describe("buildPlayerLookupSourceMeta", () => {
+  it("carries the podcast episode title into vocabulary lookup logging", () => {
+    expect(
+      buildPlayerLookupSourceMeta({
+        sourceType: "podcast",
+        sourceId: "podcast:22318:312",
+        sourceTitle: "  The Knowledge Project  ",
+      }),
+    ).toEqual({
+      sourceType: "podcast",
+      sourceId: "podcast:22318:312",
+      sourceTitle: "The Knowledge Project",
+    });
   });
 });
 

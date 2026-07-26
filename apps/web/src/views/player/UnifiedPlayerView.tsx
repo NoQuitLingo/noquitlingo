@@ -183,6 +183,22 @@ export function normalizePlayerLookupKeyWord(
   return normalized || undefined;
 }
 
+export function buildPlayerLookupSourceMeta({
+  sourceType,
+  sourceId,
+  sourceTitle,
+}: {
+  sourceType: string | undefined;
+  sourceId: string;
+  sourceTitle?: string | null;
+}) {
+  return {
+    sourceType: sourceType === "podcast" ? "podcast" : "audiobook",
+    sourceId,
+    sourceTitle: sourceTitle?.trim() || null,
+  };
+}
+
 export function resolveSentenceNavigationAnchorIndex(
   segments: AudioSegment[],
   timeSeconds: number,
@@ -1158,10 +1174,11 @@ export default function UnifiedPlayerView() {
         cleanWord,
         sentence,
         normalizePlayerLookupKeyWord(keyWord),
-        {
-          sourceType: sourceType === "podcast" ? "podcast" : "audiobook",
+        buildPlayerLookupSourceMeta({
+          sourceType,
           sourceId,
-        },
+          sourceTitle: bundle?.title,
+        }),
         lookupOrigin,
       );
     },
