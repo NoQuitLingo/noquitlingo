@@ -30,6 +30,55 @@ describe("PodcastChannelRanking", () => {
     expect(screen.queryByText("0m")).not.toBeInTheDocument();
   });
 
+  it("uses the compact podcast favorites row language for channel rankings", () => {
+    const title = "Latent Space: The AI Engineer Podcast";
+
+    render(
+      <PodcastChannelRanking
+        channels={[
+          {
+            feed_id: 18,
+            title,
+            total_seconds: 65 * 60,
+            total_minutes: 65,
+          },
+        ]}
+      />,
+    );
+
+    const row = screen.getByTestId("podcast-ranking-row-18");
+    const artwork = screen.getByTestId("podcast-ranking-artwork-18");
+    const badge = screen.getByTestId("podcast-ranking-badge-18");
+
+    expect(
+      screen.getByRole("list", { name: "Podcast channel ranking" }),
+    ).toBeInTheDocument();
+    expect(row).toHaveClass(
+      "rounded-xl",
+      "sm:rounded-lg",
+      "border-border-subtle",
+      "bg-surface-canvas/40",
+      "hover:bg-surface-raised/60",
+    );
+    expect(row).not.toHaveClass("rounded-2xl", "bg-surface-card");
+    expect(artwork).toHaveClass(
+      "h-12",
+      "w-12",
+      "sm:h-14",
+      "sm:w-14",
+      "rounded-xl",
+      "border-border-default",
+    );
+    expect(badge).toHaveTextContent("1");
+    expect(badge).not.toHaveClass("border", "border-data-studyTime-podcast");
+    expect(screen.getByText(title)).toHaveClass("line-clamp-2");
+    expect(screen.getByText("100.0% of total")).toBeInTheDocument();
+    expect(screen.getByTestId("podcast-ranking-summary")).toHaveClass(
+      "border-b",
+      "border-border-subtle",
+    );
+  });
+
   it("uses a compressed scale so mid-ranked channels remain visually distinct", () => {
     const { container } = render(
       <PodcastChannelRanking

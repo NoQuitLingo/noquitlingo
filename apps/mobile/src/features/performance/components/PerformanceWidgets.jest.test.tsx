@@ -1,6 +1,8 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
+import { StyleSheet } from "react-native";
 
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import {
   DailyTrendChart,
   LearningActivityHeatmap,
@@ -11,17 +13,13 @@ import {
 const collectPodcastBarWidths = (node: any): string[] => {
   if (!node || typeof node !== "object") return [];
 
-  const style = node.props?.style;
-  const styleItems = Array.isArray(style) ? style : [style];
-  const widths = styleItems
-    .filter(
-      (item) =>
-        item &&
-        typeof item === "object" &&
-        typeof item.width === "string" &&
-        typeof item.backgroundColor === "string",
-    )
-    .map((item) => item.width as string);
+  const style = StyleSheet.flatten(node.props?.style);
+  const widths =
+    style &&
+    typeof style.width === "string" &&
+    typeof style.backgroundColor === "string"
+      ? [style.width]
+      : [];
 
   const children = Array.isArray(node.children) ? node.children : [];
   return widths.concat(children.flatMap(collectPodcastBarWidths));
@@ -112,9 +110,9 @@ describe("PerformanceWidgets", () => {
     fireEvent.press(screen.getByLabelText("Hide Reading"));
 
     expect(readingSegment.props.style.height).toBe("0%");
-    expect(screen.getByLabelText("Show Reading").props.accessibilityState).toEqual(
-      { selected: true },
-    );
+    expect(
+      screen.getByLabelText("Show Reading").props.accessibilityState,
+    ).toEqual({ selected: true });
     expect(screen.getByText("TOTAL 15m")).toBeTruthy();
   });
 
@@ -142,7 +140,8 @@ describe("PerformanceWidgets", () => {
     ) {
       chartContent = chartContent.parent;
     }
-    const rawScrollableWidth = dailyData.length * 8 + (dailyData.length - 1) * 3;
+    const rawScrollableWidth =
+      dailyData.length * 8 + (dailyData.length - 1) * 3;
 
     expect(chartContent?.props.style).toEqual(
       expect.objectContaining({ paddingRight: 10 }),
@@ -192,6 +191,52 @@ describe("PerformanceWidgets", () => {
     expect(screen.getByText("20s")).toBeTruthy();
     expect(screen.getByText("15s")).toBeTruthy();
     expect(screen.queryByText("0m")).toBeNull();
+  });
+
+  it("uses the compact podcast favorites row language for channel rankings", () => {
+    const title = "Latent Space: The AI Engineer Podcast";
+
+    render(
+      <PodcastRanking
+        channels={[
+          {
+            feed_id: 18,
+            title,
+            total_seconds: 65 * 60,
+            total_minutes: 65,
+          },
+        ]}
+      />,
+    );
+
+    const row = screen.getByTestId("podcast-ranking-row-18");
+    const artwork = screen.getByTestId("podcast-ranking-artwork-18");
+    const badge = screen.getByTestId("podcast-ranking-badge-18");
+
+    expect(StyleSheet.flatten(row.props.style)).toMatchObject({
+      alignItems: "flex-start",
+      backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.4),
+      borderBottomColor: colorTokens.border.subtle,
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      flexDirection: "row",
+      minHeight: 96,
+    });
+    expect(StyleSheet.flatten(artwork.props.style)).toMatchObject({
+      borderRadius: 10,
+      height: 80,
+      width: 80,
+    });
+    const badgeStyle = StyleSheet.flatten(badge.props.style);
+    expect(badgeStyle).toMatchObject({
+      bottom: 5,
+      height: 24,
+      right: 5,
+      width: 24,
+    });
+    expect(badgeStyle.borderColor).toBeUndefined();
+    expect(badgeStyle.borderWidth).toBeUndefined();
+    expect(screen.getByText(title).props.numberOfLines).toBe(2);
+    expect(screen.getByText("100.0% of total")).toBeTruthy();
   });
 
   it("uses a compressed podcast ranking scale so mid-ranked channels remain distinct", () => {
@@ -255,9 +300,7 @@ describe("PerformanceWidgets", () => {
     expect(source.uri).not.toBe(
       "https://images.example.com/direct-mobile-cover.jpg",
     );
-    expect(source.uri).toContain(
-      "/api/podcast/feed/21/artwork?variant=thumb",
-    );
+    expect(source.uri).toContain("/api/podcast/feed/21/artwork?variant=thumb");
     expect(screen.getByText("Cached Mobile Cover")).toBeTruthy();
     expect(screen.queryByTestId("podcast-artwork-fallback")).toBeNull();
   });
@@ -269,7 +312,8 @@ describe("PerformanceWidgets", () => {
           {
             feed_id: 22,
             title: "Unavailable Mobile Cover",
-            image_url: "https://images.example.com/unavailable-mobile-cover.jpg",
+            image_url:
+              "https://images.example.com/unavailable-mobile-cover.jpg",
             total_seconds: 60,
             total_minutes: 1,
           },
