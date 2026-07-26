@@ -948,7 +948,13 @@ function applyPermissionSecurity(win: BrowserWindow): void {
 
 function getRuntimeInfo(): RuntimeInfo {
   const snapshot = readDesktopSettingsSnapshot();
+  const backendMode = managedBackendController.getBackendMode();
   const backendBaseUrl = getEffectiveBackendBaseUrl();
+  const managedBackendBaseUrl = managedBackendController.getBackendBaseUrl();
+  const localContentBaseUrl =
+    backendMode !== "off" && isLoopbackHttpUrl(managedBackendBaseUrl)
+      ? managedBackendBaseUrl
+      : undefined;
   const dictionaryBaseUrl =
     managedDictionaryServiceController.getDictionaryBaseUrl();
   const configuredContentRoot = normalizeContentDownloadDirFromSettings(snapshot);
@@ -961,9 +967,10 @@ function getRuntimeInfo(): RuntimeInfo {
     cloudSyncEnabled: snapshot.cloudSyncEnabled,
     localMergeRequired: snapshot.localMergeRequired,
     recoveryFallback: false,
-    backendMode: managedBackendController.getBackendMode(),
+    backendMode,
     backendBaseUrl,
     backendIsLocal: isLoopbackHttpUrl(backendBaseUrl),
+    localContentBaseUrl,
     contentRoot: configuredContentRoot || inheritedContentRoot || undefined,
     dictionaryMode: managedDictionaryServiceController.getDictionaryMode(),
     dictionaryBaseUrl,

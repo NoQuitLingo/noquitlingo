@@ -1,4 +1,8 @@
 import { apiGet, apiPost, apiPut } from "./auth";
+import {
+  tryGetDesktopLocalAudiobookBundle,
+  tryGetDesktopLocalAudiobookCatalog,
+} from "./audiobookLocalContent";
 
 /**
  * Transcribe an audiobook track.
@@ -25,14 +29,18 @@ export const transcribeAudiobook = async (
  * @param {number} track - The track index.
  */
 export const getAudiobook = async (bookId: string, track = 0) => {
-  return apiGet(`/api/content/audiobook/${bookId}?track=${track}`);
+  const path = `/api/content/audiobook/${encodeURIComponent(bookId)}?track=${track}`;
+  const localBundle = await tryGetDesktopLocalAudiobookBundle(path);
+  return localBundle ?? apiGet(path);
 };
 
 /**
  * List all audiobooks.
  */
 export const listAudiobooks = async () => {
-  return apiGet("/api/content/audiobook/");
+  const path = "/api/content/audiobook/";
+  const localCatalog = await tryGetDesktopLocalAudiobookCatalog(path);
+  return localCatalog ?? apiGet(path);
 };
 
 export interface AudiobookProgressPayload {

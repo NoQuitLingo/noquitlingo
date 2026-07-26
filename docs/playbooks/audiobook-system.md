@@ -28,6 +28,14 @@ Local audiobook playback with synchronized subtitle highlighting.
 - Progress payload includes shared resume position as `track_index + position_seconds`.
 - Progress payload also stores `last_mode` as `casual|timeline`.
 
+## Desktop Local Content Plane
+
+- Device-local audiobooks live under `<CONTENT_ROOT>/library/audiobooks`.
+- Desktop catalog, bundle, cover, and audio reads are local-first through the loopback URL exposed as `RuntimeInfo.localContentBaseUrl`; do not resolve these relative URLs through the active account backend.
+- `apps/web/src/api/audiobookLocalContent.ts` owns the local-first probe, URL localization, timeout, and remote-fallback boundary.
+- The local bundle probe uses unauthenticated `GET /api/content/audiobook/{book_id}`. The authenticated `/api/content/player/...` route remains the remote fallback.
+- Progress reads/writes remain on the active account backend, so cloud sync does not move audiobook media onto the network path. Remote progress reconciliation must not block exposing the local bundle or audio URL.
+
 ## Shared Frontend Pieces
 
 - Shared API client: `packages/api/src/endpoints/audiobook.ts`
@@ -44,7 +52,7 @@ Local audiobook playback with synchronized subtitle highlighting.
 ## Content Format
 
 - Supported subtitle formats: SRT, VTT, LRC
-- Directory structure: `resources/audiobooks/{book_id}/`
+- Runtime directory structure: `<CONTENT_ROOT>/library/audiobooks/{book_id}/`
 
 Expected files:
 

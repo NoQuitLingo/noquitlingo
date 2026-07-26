@@ -153,6 +153,49 @@ describe("useUnifiedPlayerBundle", () => {
     );
   });
 
+  it("starts local audiobook playback before remote progress resolves", async () => {
+    let resolveProgress:
+      | ((value: { track_index: number; position_seconds: number }) => void)
+      | undefined;
+    mocks.getContentPlayerBundle.mockResolvedValueOnce({
+      id: "audiobook:The Corroding:3",
+      source_type: "audiobook",
+      title: "Local audiobook",
+      audio_url:
+        "http://127.0.0.1:8000/api/content/audiobook/The%20Corroding/audio?track=3",
+      metadata: { book_id: "The Corroding", track_index: 3 },
+      blocks: [],
+    });
+    mocks.getAudiobookProgress.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveProgress = resolve;
+      }),
+    );
+
+    const { result } = renderHook(() =>
+      useUnifiedPlayerBundle({
+        sourceType: "audiobook",
+        contentId: "The Corroding",
+        audiobookTrackIndex: 3,
+      }),
+    );
+
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.bundle?.title).toBe("Local audiobook");
+    expect(result.current.audioUrl).toBe(
+      "http://127.0.0.1:8000/api/content/audiobook/The%20Corroding/audio?track=3",
+    );
+    expect(result.current.bundle?.metadata?.current_position).toBeUndefined();
+
+    await act(async () => {
+      resolveProgress?.({ track_index: 3, position_seconds: 91 });
+    });
+
+    await waitFor(() =>
+      expect(result.current.bundle?.metadata?.current_position).toBe(91),
+    );
+  });
+
   it("aborts the bundle request when the loading effect is disposed", async () => {
     let requestOptions: RequestInit | undefined;
     mocks.getContentPlayerBundle.mockImplementation(

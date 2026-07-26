@@ -180,6 +180,7 @@ export type DesktopApi = {
     backendMode: string;
     backendBaseUrl: string;
     backendIsLocal: boolean;
+    localContentBaseUrl?: string;
     contentRoot?: string;
     dictionaryMode: "external" | "managed" | "sidecar" | "off";
     dictionaryBaseUrl: string;

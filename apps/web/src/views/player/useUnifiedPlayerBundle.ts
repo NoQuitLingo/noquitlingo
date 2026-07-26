@@ -76,37 +76,6 @@ export function useUnifiedPlayerBundle({
           metadata: data.metadata ? { ...data.metadata } : undefined,
         };
 
-        if (sourceType === "audiobook") {
-          try {
-            const progress = (await getAudiobookProgress(
-              String(contentId || ""),
-            )) as {
-              track_index?: number;
-              position_seconds?: number;
-            };
-            if (cancelled) return;
-            const storedTrack = Math.max(0, Number(progress.track_index || 0));
-            if (storedTrack === audiobookTrackIndex) {
-              enrichedData = {
-                ...enrichedData,
-                metadata: {
-                  ...(enrichedData.metadata || {}),
-                  current_position: Math.max(
-                    0,
-                    Number(progress.position_seconds || 0),
-                  ),
-                },
-              };
-            }
-          } catch (progressError) {
-            if (cancelled) return;
-            console.warn(
-              "[UnifiedPlayer] Failed to load audiobook progress:",
-              progressError,
-            );
-          }
-        }
-
         if (cancelled) return;
         setBundle((prev) => {
           if (sourceType !== "podcast") {
@@ -141,6 +110,45 @@ export function useUnifiedPlayerBundle({
           };
         });
         setLoading(false);
+
+        if (sourceType === "audiobook") {
+          void getAudiobookProgress(String(contentId || ""))
+            .then((progress) => {
+              if (cancelled) return;
+              const storedTrack = Math.max(
+                0,
+                Number(progress?.track_index || 0),
+              );
+              if (storedTrack !== audiobookTrackIndex) return;
+
+              setBundle((current) => {
+                if (
+                  !current ||
+                  String(current.id || "") !== String(enrichedData.id || "")
+                ) {
+                  return current;
+                }
+                return {
+                  ...current,
+                  metadata: {
+                    ...(current.metadata || {}),
+                    current_position: Math.max(
+                      0,
+                      Number(progress?.position_seconds || 0),
+                    ),
+                  },
+                };
+              });
+            })
+            .catch((progressError) => {
+              if (!cancelled) {
+                console.warn(
+                  "[UnifiedPlayer] Failed to load audiobook progress:",
+                  progressError,
+                );
+              }
+            });
+        }
 
         if (sourceType === "podcast") {
           const episodeId = Number(contentId);

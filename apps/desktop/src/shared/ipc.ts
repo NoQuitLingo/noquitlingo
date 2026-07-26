@@ -109,6 +109,8 @@ export type RuntimeInfo = {
   backendMode: string;
   backendBaseUrl: string;
   backendIsLocal: boolean;
+  /** Loopback backend used only for device-local content discovery and media. */
+  localContentBaseUrl?: string;
   contentRoot?: string;
   dictionaryMode: "external" | "managed" | "sidecar" | "off";
   dictionaryBaseUrl: string;
