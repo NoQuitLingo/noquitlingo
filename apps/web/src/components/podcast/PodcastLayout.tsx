@@ -47,7 +47,7 @@ export default function PodcastLayout({
 }: PodcastLayoutProps) {
   const navigate = useNavigate();
   const location = useLocation();
-  const { offlineEpisodes } = usePodcast();
+  const { currentEpisode, offlineEpisodes } = usePodcast();
 
   const [storageInfo, setStorageInfo] = useState<StorageInfo | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
@@ -161,7 +161,7 @@ export default function PodcastLayout({
   }, [location.pathname, activeTabRef]);
 
   return (
-    <div className="relative h-safe-viewport overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
+    <div className="relative h-safe-viewport-titlebar overflow-hidden bg-surface-canvas font-sans text-text-primary flex flex-col">
       <AppTopNav activeTab="sources" />
       <div
         data-testid="podcast-layout-scroller"
@@ -332,6 +332,12 @@ export default function PodcastLayout({
             isContainedScroll
               ? "flex flex-1 min-h-0 flex-col pb-[calc(1rem+env(safe-area-inset-bottom,0px))] md:pb-6"
               : "pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-12"
+          } ${
+            currentEpisode
+              ? isContainedScroll
+                ? "lg:pb-[calc(7rem+env(safe-area-inset-bottom,0px))]"
+                : "lg:pb-[calc(8.5rem+env(safe-area-inset-bottom,0px))]"
+              : ""
           }`}
         >
           {children}
