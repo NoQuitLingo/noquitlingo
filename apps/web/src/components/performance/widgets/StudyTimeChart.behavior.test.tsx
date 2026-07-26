@@ -7,15 +7,16 @@ import StudyTimeChart from "./StudyTimeChart";
 type DailyStudyItem = ComponentProps<typeof StudyTimeChart>["dailyData"][number];
 
 describe("StudyTimeChart", () => {
-  it("renders normal and intensive podcast study time separately", () => {
+  it("renders YouTube and podcast study time as separate series", () => {
     const { container } = render(
       <StudyTimeChart
         dailyData={[
           {
             date: "2026-05-20",
-            total: 900,
+            total: 960,
             reading: 300,
             visual_reading: 120,
+            youtube: 60,
             sentence_study: 180,
             voice: 60,
             review: 60,
@@ -27,9 +28,11 @@ describe("StudyTimeChart", () => {
       />,
     );
 
+    expect(screen.getAllByText("YouTube").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Podcast Normal").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Podcast Intensive").length).toBeGreaterThan(0);
     expect(screen.queryByText("Podcast")).toBeNull();
+    expect(container.querySelector(".bg-data-studyTime-youtube")).toBeTruthy();
     expect(container.querySelector(".overflow-x-auto")).toHaveClass(
       "no-scrollbar",
     );
@@ -44,6 +47,7 @@ describe("StudyTimeChart", () => {
             total: 333 * 60,
             reading: 0,
             visual_reading: 3 * 60,
+            youtube: 0,
             sentence_study: 0,
             voice: 0,
             review: 0,

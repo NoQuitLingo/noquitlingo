@@ -40,8 +40,18 @@ from app.services.learning.progress_cursor_service import (
 
 
 SUPPORTED_PROGRESS_SOURCE_TYPES = {"epub", "comic", "pdf", "plain_text"}
-SUPPORTED_ACTIVITY_SOURCE_TYPES = {"epub", "comic", "pdf", "plain_text"}
-SUPPORTED_ACTIVITY_MODES = {"reading", "sentence_study"}
+YOUTUBE_ACTIVITY_SOURCE_TYPE = "youtube"
+YOUTUBE_ACTIVITY_SOURCE_ID = "youtube"
+YOUTUBE_ACTIVITY_MODE = "youtube"
+SUPPORTED_ACTIVITY_SOURCE_TYPES = {
+    *SUPPORTED_PROGRESS_SOURCE_TYPES,
+    YOUTUBE_ACTIVITY_SOURCE_TYPE,
+}
+SUPPORTED_ACTIVITY_MODES = {
+    "reading",
+    "sentence_study",
+    YOUTUBE_ACTIVITY_MODE,
+}
 MAX_ACTIVITY_DELTA_SECONDS = 300
 MAX_READING_WORDS_PER_SECOND = 8
 READING_INDEX_PENDING_STATUSES = {"discovered", "queued", "indexing"}
@@ -858,10 +868,42 @@ def _validate_activity_mode(mode: str) -> None:
 
 def _validate_activity_mode_for_source(source_type: str, mode: str) -> None:
     _validate_activity_mode(mode)
+    if source_type == YOUTUBE_ACTIVITY_SOURCE_TYPE:
+        if mode != YOUTUBE_ACTIVITY_MODE:
+            raise HTTPException(
+                status_code=400,
+                detail="YouTube activity supports youtube mode only",
+            )
+        return
+    if mode == YOUTUBE_ACTIVITY_MODE:
+        raise HTTPException(
+            status_code=400,
+            detail="YouTube mode requires youtube source_type",
+        )
     if source_type == SourceType.PDF.value and mode != "reading":
         raise HTTPException(
             status_code=400,
             detail="PDF activity supports reading mode only; Sentence Study is not supported",
+        )
+
+
+def _validate_youtube_activity_identity(
+    *,
+    source_type: str,
+    source_id: str,
+    anchor: ContentAnchor | None,
+) -> None:
+    if source_type != YOUTUBE_ACTIVITY_SOURCE_TYPE:
+        return
+    if source_id != YOUTUBE_ACTIVITY_SOURCE_ID:
+        raise HTTPException(
+            status_code=400,
+            detail="YouTube activity requires the fixed youtube source_id",
+        )
+    if anchor is not None:
+        raise HTTPException(
+            status_code=400,
+            detail="YouTube activity does not accept an anchor",
         )
 
 
@@ -879,25 +921,34 @@ async def record_content_activity(
     _validate_activity_source_type(source_type)
     _validate_activity_mode_for_source(source_type, mode)
     _validate_activity_delta(active_seconds_delta)
-    recorded_source_id = source_id
-    metadata = await resolve_content_unit_progress_metadata(
-        db,
-        user_id=user_id,
+    _validate_youtube_activity_identity(
         source_type=source_type,
         source_id=source_id,
-        anchor_index=anchor.index if anchor is not None else None,
+        anchor=anchor,
     )
-    canonical_anchor_index = (
-        metadata.canonical_anchor_index
-        if metadata.canonical_anchor_index is not None
-        else (anchor.index if anchor is not None else None)
-    )
+    recorded_source_id = source_id
+    metadata: ContentUnitProgressMetadata | None = None
+    canonical_anchor_index: int | None = None
+    if source_type != YOUTUBE_ACTIVITY_SOURCE_TYPE:
+        metadata = await resolve_content_unit_progress_metadata(
+            db,
+            user_id=user_id,
+            source_type=source_type,
+            source_id=source_id,
+            anchor_index=anchor.index if anchor is not None else None,
+        )
+        canonical_anchor_index = (
+            metadata.canonical_anchor_index
+            if metadata.canonical_anchor_index is not None
+            else (anchor.index if anchor is not None else None)
+        )
     now = utc_now()
     word_count_delta = 0
     new_counted_total: int | None = None
     new_counted_anchor_index: int | None = None
     if (
-        source_type in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}
+        metadata is not None
+        and source_type in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}
         and mode == "reading"
         and anchor is not None
         and anchor.kind == "sentence"
@@ -988,6 +1039,9 @@ async def record_content_activity(
     result = await db.execute(stmt)
     activity = result.scalar_one()
     if new_counted_total is not None and new_counted_anchor_index is not None:
+        assert metadata is not None
+        assert anchor is not None
+        assert canonical_anchor_index is not None
         await db.execute(
             update(ContentProgress)
             .where(

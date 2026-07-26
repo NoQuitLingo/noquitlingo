@@ -532,6 +532,7 @@ test("semantic color taxonomy uses V2 namespaces", async () => {
     "color.learning.grammar.past",
     "color.data.series.1",
     "color.data.series.8",
+    "color.data.studyTime.youtube",
     "color.data.heatmap.5",
     "color.category.reading.bg",
     "color.category.voice.bg",
@@ -540,13 +541,14 @@ test("semantic color taxonomy uses V2 namespaces", async () => {
   }
 });
 
-test("study-time colors keep seven activity series visually distinct", async () => {
+test("study-time colors keep eight activity series visually distinct", async () => {
   const model = await loadTokenModel();
   const generatedFiles = buildGeneratedFiles(model);
   const expectedStudyTimeColors = [
     ["reading", "{color.hue.yellow.500}", "#eab308", "studyTimeReading"],
     ["sentence", "{color.hue.okabeIto.green}", "#009e73", "studyTimeSentence"],
     ["visual", "{color.hue.okabeIto.vermillion}", "#d55e00", "studyTimeVisual"],
+    ["youtube", "{color.hue.red.500}", "#ef4444", "studyTimeYoutube"],
     ["voice", "{color.hue.okabeIto.purple}", "#cc79a7", "studyTimeVoice"],
     ["review", "{color.neutral.700}", "#4b5563", "studyTimeReview"],
     ["podcast", "{color.hue.okabeIto.skyBlue}", "#56b4e9", "studyTimePodcast"],
@@ -570,8 +572,10 @@ test("study-time colors keep seven activity series visually distinct", async () 
     );
   }
 
-  assert.equal(new Set(expectedStudyTimeColors.map(([, , hex]) => hex)).size, 7);
+  assert.equal(new Set(expectedStudyTimeColors.map(([, , hex]) => hex)).size, 8);
   assert.ok(rgbDistance("#eab308", "#d55e00") >= 80);
+  const visualYoutubeDistance = rgbDistance("#d55e00", "#ef4444");
+  assert.ok(visualYoutubeDistance >= 60 && visualYoutubeDistance <= 100);
   for (const [series, , hex] of expectedStudyTimeColors) {
     if (series !== "review") {
       assert.ok(rgbDistance("#4b5563", hex) >= 80, series);

@@ -50,14 +50,22 @@ describe("contentProgressApi", () => {
     expect(apiPutMock).toHaveBeenCalledWith("/api/content/progress", payload);
   });
 
-  it("posts activity deltas to the content activity endpoint", async () => {
-    const payload = {
+  it.each([
+    {
       source_type: "epub",
       source_id: "epub:book:2",
       mode: "reading" as const,
       local_date: "2026-04-30",
       active_seconds_delta: 42,
-    };
+    },
+    {
+      source_type: "youtube",
+      source_id: "youtube",
+      mode: "youtube" as const,
+      local_date: "2026-07-25",
+      active_seconds_delta: 60,
+    },
+  ])("posts $mode activity deltas to the content activity endpoint", async (payload) => {
     apiPostMock.mockResolvedValue({ status: "ok" });
 
     await contentProgressApi.postActivity(payload);

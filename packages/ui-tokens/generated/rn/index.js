@@ -106,6 +106,7 @@ export const colorTokens = {
     studyTimeReading: "#eab308",
     studyTimeSentence: "#009e73",
     studyTimeVisual: "#d55e00",
+    studyTimeYoutube: "#ef4444",
     studyTimeVoice: "#cc79a7",
     studyTimeReview: "#4b5563",
     studyTimePodcast: "#56b4e9",

@@ -17,6 +17,7 @@ interface DailyStudyItem {
   total: number;
   reading: number;
   visual_reading?: number;
+  youtube?: number;
   sentence_study: number;
   voice: number;
   review?: number;
@@ -44,6 +45,7 @@ type StudyTimeSeriesKey =
   | "reading"
   | "sentence"
   | "visual"
+  | "youtube"
   | "voice"
   | "review"
   | "podcastNormal"
@@ -87,6 +89,13 @@ const STUDY_TIME_SERIES: Array<{
     className: "bg-data-studyTime-visual",
     textClassName: "text-data-studyTime-visual",
     getSeconds: (day) => day.visual_reading || 0,
+  },
+  {
+    key: "youtube",
+    label: "YouTube",
+    className: "bg-data-studyTime-youtube",
+    textClassName: "text-data-studyTime-youtube",
+    getSeconds: (day) => day.youtube ?? 0,
   },
   {
     key: "voice",

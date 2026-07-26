@@ -287,6 +287,20 @@ def test_pdf_activity_request_accepts_reading_mode():
     assert request.mode == "reading"
 
 
+def test_youtube_activity_request_is_activity_only():
+    request = ContentActivityRequest(
+        source_type="youtube",
+        source_id="youtube",
+        mode="youtube",
+        local_date=date(2026, 7, 25),
+        active_seconds_delta=60,
+    )
+
+    assert request.source_type == "youtube"
+    assert request.mode == "youtube"
+    assert not hasattr(SourceType, "YOUTUBE")
+
+
 @pytest.mark.asyncio
 async def test_resolve_epub_unit_metadata_reads_index_without_provider_scan(
     db_session, monkeypatch
@@ -1531,6 +1545,74 @@ async def test_save_epub_content_progress_keeps_continue_cursor_at_max(monkeypat
     assert cursor_calls[0]["position_seconds"] == 8.0
     assert cursor_calls[0]["locator"]["sentence_index"] == 7
     assert bumped == [("content", "user-1")]
+
+
+@pytest.mark.asyncio
+async def test_record_youtube_activity_skips_content_metadata(monkeypatch):
+    row = SimpleNamespace(
+        source_type="youtube",
+        source_id="youtube",
+        mode="youtube",
+        active_seconds=60,
+        word_count_delta=0,
+    )
+    db = _FakeUpsertDb(row)
+    bumped = []
+
+    async def _resolve(*_args, **_kwargs):
+        raise AssertionError("YouTube activity must not resolve content metadata")
+
+    class _CacheService:
+        async def bump_version_throttled(self, *args, **kwargs):
+            bumped.append((args, kwargs))
+            return 1
+
+    monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
+    monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
+
+    activity = await service.record_content_activity(
+        cast(Any, db),
+        user_id="user-1",
+        source_type="youtube",
+        source_id="youtube",
+        mode="youtube",
+        local_date=date(2026, 7, 25),
+        active_seconds_delta=60,
+    )
+
+    assert activity is row
+    assert row.word_count_delta == 0
+    assert len(db.statements) == 1
+    assert db.commit_calls == 1
+    assert bumped == [(('stats', 'user-1', 30), {})]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("source_type", "source_id", "mode", "anchor"),
+    [
+        ("youtube", "youtube", "reading", None),
+        ("epub", "epub:book:0", "youtube", None),
+        ("youtube", "video-id", "youtube", None),
+        ("youtube", "youtube", "youtube", ContentAnchor(kind="sentence", index=0)),
+    ],
+)
+async def test_record_youtube_activity_rejects_invalid_identity_matrix(
+    source_type, source_id, mode, anchor
+):
+    with pytest.raises(HTTPException) as exc:
+        await service.record_content_activity(
+            cast(Any, _FakeWriteDb()),
+            user_id="user-1",
+            source_type=source_type,
+            source_id=source_id,
+            mode=mode,
+            local_date=date(2026, 7, 25),
+            active_seconds_delta=60,
+            anchor=anchor,
+        )
+
+    assert exc.value.status_code == 400
 
 
 @pytest.mark.asyncio

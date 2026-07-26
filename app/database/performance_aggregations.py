@@ -186,6 +186,18 @@ async def fetch_overall_totals(
         )
         .scalar_subquery()
     )
+    youtube_time_scalar = (
+        select(func.coalesce(func.sum(ContentActivityDaily.active_seconds), 0))
+        .where(
+            and_(
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.source_type == "youtube",
+                ContentActivityDaily.mode == "youtube",
+            )
+        )
+        .scalar_subquery()
+    )
 
     stmt = select(
         sentence_time_scalar.label("s_time"),
@@ -201,12 +213,13 @@ async def fetch_overall_totals(
         visual_reading_seconds_scalar.label("vr_time"),
         visual_reading_pages_scalar.label("vr_pages"),
         visual_reading_sources_scalar.label("vr_sources"),
+        youtube_time_scalar.label("yt_time"),
     )
 
     res = await session.execute(stmt)
     row = res.first()
     if row is None:
-        row = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+        row = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
     def _row_value(index: int) -> int:
         try:
@@ -230,6 +243,7 @@ async def fetch_overall_totals(
         "visual_reading_seconds": _row_value(10),
         "visual_reading_pages": _row_value(11),
         "visual_reading_sources": _row_value(12),
+        "youtube_seconds": _row_value(13),
     }
 
 
@@ -246,6 +260,7 @@ _STUDY_TIME_FIELDS = (
     "sentence_study",
     "reading",
     "visual_reading",
+    "youtube",
     "voice",
     "review",
     "podcast_normal",
@@ -464,6 +479,25 @@ async def fetch_daily_study_data(
     visual_reading_days = {
         row[0].isoformat(): row[1] or 0 for row in visual_reading_res
     }
+
+    youtube_stmt = (
+        select(
+            ContentActivityDaily.local_date.label("day"),
+            func.sum(ContentActivityDaily.active_seconds),
+        )
+        .where(
+            and_(
+                ContentActivityDaily.local_date >= cutoff.date(),
+                ContentActivityDaily.user_id == user_id,
+                ContentActivityDaily.source_type == "youtube",
+                ContentActivityDaily.mode == "youtube",
+            )
+        )
+        .group_by("day")
+        .order_by("day")
+    )
+    youtube_res = await session.execute(youtube_stmt)
+    youtube_days = {row[0].isoformat(): row[1] or 0 for row in youtube_res}
 
     if is_sqlite:
         voice_stmt = (
@@ -758,6 +792,7 @@ async def fetch_daily_study_data(
                 list(sentence_days.keys())
                 + list(reading_days.keys())
                 + list(visual_reading_days.keys())
+                + list(youtube_days.keys())
                 + list(voice_days.keys())
                 + list(review_days.keys())
                 + list(podcast_normal_days.keys())
@@ -771,6 +806,7 @@ async def fetch_daily_study_data(
         s_sec = sentence_days.get(date_str, 0)
         r_sec = reading_days.get(date_str, 0)
         vr_sec = visual_reading_days.get(date_str, 0)
+        yt_sec = youtube_days.get(date_str, 0)
         v_sec = voice_days.get(date_str, 0)
         rv_sec = review_days.get(date_str, 0)
         p_normal_sec = podcast_normal_days.get(date_str, 0)
@@ -782,12 +818,13 @@ async def fetch_daily_study_data(
                 "sentence_study": s_sec,
                 "reading": r_sec,
                 "visual_reading": vr_sec,
+                "youtube": yt_sec,
                 "voice": v_sec,
                 "review": rv_sec,
                 "podcast_normal": p_normal_sec,
                 "podcast_intensive": p_intensive_sec,
                 "podcast": p_sec,
-                "total": s_sec + r_sec + vr_sec + v_sec + rv_sec + p_sec,
+                "total": s_sec + r_sec + vr_sec + yt_sec + v_sec + rv_sec + p_sec,
             }
         )
 

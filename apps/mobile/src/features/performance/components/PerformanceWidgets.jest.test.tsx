@@ -54,15 +54,16 @@ describe("PerformanceWidgets", () => {
     expect(screen.getByText(">> INSUFFICIENT_DATA")).toBeTruthy();
   });
 
-  it("renders normal and intensive podcast study time separately", () => {
+  it("renders YouTube and podcast study time as separate series", () => {
     render(
       <DailyTrendChart
         dailyData={[
           {
             date: "2026-05-20",
-            total: 900,
+            total: 960,
             reading: 300,
             visual_reading: 120,
+            youtube: 60,
             sentence_study: 180,
             voice: 60,
             review: 60,
@@ -74,8 +75,13 @@ describe("PerformanceWidgets", () => {
       />,
     );
 
+    expect(screen.getAllByText("YouTube").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Podcast Normal").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Podcast Intensive").length).toBeGreaterThan(0);
+    expect(screen.getByTestId("daily-trend-segment-youtube").props.style).toMatchObject({
+      backgroundColor: colorTokens.data.studyTimeYoutube,
+      height: "6.25%",
+    });
     expect(screen.queryByText("Podcast")).toBeNull();
   });
 

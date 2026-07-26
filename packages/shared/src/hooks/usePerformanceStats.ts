@@ -4,9 +4,14 @@ import type { PerformanceGranularity } from "../utils/performanceGranularity";
 
 export interface PerformanceData {
   study_time: {
+    total_seconds?: number;
     total_minutes: number;
     daily_avg: number;
     history: Record<string, number>;
+    breakdown?: {
+      youtube?: number;
+      [key: string]: number | undefined;
+    };
   };
   reading_stats: {
     total_words: number;

@@ -210,7 +210,7 @@ class ContentActivityDaily(Base):
         Index("idx_content_activity_daily_user_date", "user_id", "local_date"),
         Index("idx_content_activity_daily_source", "source_type", "source_id"),
         CheckConstraint(
-            "mode IN ('reading', 'sentence_study')",
+            "mode IN ('reading', 'sentence_study', 'youtube')",
             name="ck_content_activity_daily_mode",
         ),
         CheckConstraint(

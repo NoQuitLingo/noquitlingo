@@ -4593,14 +4593,14 @@ export interface components {
              * Source Type
              * @enum {string}
              */
-            source_type: "epub" | "comic" | "pdf" | "plain_text";
+            source_type: "epub" | "comic" | "pdf" | "plain_text" | "youtube";
             /** Source Id */
             source_id: string;
             /**
              * Mode
              * @enum {string}
              */
-            mode: "reading" | "sentence_study";
+            mode: "reading" | "sentence_study" | "youtube";
             /**
              * Local Date
              * Format: date

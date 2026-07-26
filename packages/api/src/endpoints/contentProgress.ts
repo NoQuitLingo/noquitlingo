@@ -22,7 +22,7 @@ export interface ContentProgressRequest {
 export interface ContentActivityRequest {
   source_type: string;
   source_id: string;
-  mode: "reading" | "sentence_study";
+  mode: "reading" | "sentence_study" | "youtube";
   local_date: string;
   active_seconds_delta: number;
   anchor?: ContentAnchor | null;

@@ -70,8 +70,20 @@ async def test_get_performance_data_exposes_visual_reading_page_stats():
 
 
 @pytest.mark.asyncio
+async def test_get_performance_data_includes_youtube_without_changing_reading_stats():
+    row = (5, 120, 2, 60, 80, 3, 1, 90, 3000, 30, 40, 12, 1, 75)
+    session = _FakeSession(results=[_ExecResult(first=row)])
+
+    out = await performance.get_performance_data(days=7, user_id="u1", db=session)
+
+    assert out["study_time"]["breakdown"]["youtube"] == 75
+    assert out["study_time"]["total_seconds"] == 5 + 60 + 90 + 3 + 30 + 40 + 75
+    assert out["reading_stats"]["total_words"] == 200
+
+
+@pytest.mark.asyncio
 async def test_overall_totals_query_uses_daily_reading_word_delta():
-    session = _FakeSession(results=[_ExecResult(first=(0,) * 13)])
+    session = _FakeSession(results=[_ExecResult(first=(0,) * 14)])
 
     await performance_aggregations.fetch_overall_totals(
         session=session,
@@ -101,6 +113,7 @@ async def test_get_daily_study_time_and_channels_success():
             _ExecResult(rows=[(date(2026, 1, 1), 3000), (date(2026, 1, 2), 2000)]),
             _ExecResult(rows=[(date(2026, 1, 1), 60)]),
             _ExecResult(rows=[(date(2026, 1, 2), 45)]),
+            _ExecResult(rows=[(date(2026, 1, 1), 120)]),
             _ExecResult(rows=[(d2, 30)]),
             _ExecResult(rows=[(d1, 2000)]),
             _ExecResult(rows=[(d2, 100)]),
@@ -125,6 +138,7 @@ async def test_get_daily_study_time_and_channels_success():
     assert out["daily"][0]["date"] == "2026-01-01"
     assert out["daily"][0]["sentence_study"] == 3000
     assert out["daily"][0]["review"] == 2
+    assert out["daily"][0]["youtube"] == 120
     assert out["daily"][1]["visual_reading"] == 45
     assert out["daily"][1]["voice"] == 30
     assert out["total_seconds"] == sum(day["total"] for day in out["daily"])
@@ -166,6 +180,7 @@ async def test_daily_study_time_sqlite_buckets_event_rows_by_user_timezone():
             _ExecResult(rows=[]),
             _ExecResult(rows=[]),
             _ExecResult(rows=[]),
+            _ExecResult(rows=[]),
             _ExecResult(rows=[(event_time, 30)]),
             _ExecResult(rows=[(event_time, 1500), (event_time, 700)]),
             _ExecResult(rows=[(event_time, "normal", 40)]),
@@ -187,6 +202,7 @@ async def test_daily_study_time_sqlite_buckets_event_rows_by_user_timezone():
             "sentence_study": 0,
             "reading": 0,
             "visual_reading": 0,
+            "youtube": 0,
             "voice": 30,
             "review": 2,
             "podcast_normal": 40,

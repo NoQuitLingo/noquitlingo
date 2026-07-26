@@ -179,6 +179,7 @@
         "reading": { "$value": "{color.hue.yellow.500}", "$type": "color" },
         "sentence": { "$value": "{color.hue.okabeIto.green}", "$type": "color" },
         "visual": { "$value": "{color.hue.okabeIto.vermillion}", "$type": "color" },
+        "youtube": { "$value": "{color.hue.red.500}", "$type": "color" },
         "voice": { "$value": "{color.hue.okabeIto.purple}", "$type": "color" },
         "review": { "$value": "{color.neutral.700}", "$type": "color" },
         "podcast": { "$value": "{color.hue.okabeIto.skyBlue}", "$type": "color" },

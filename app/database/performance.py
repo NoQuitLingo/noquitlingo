@@ -61,6 +61,7 @@ async def get_performance_data(
             review_seconds = totals["review_seconds"]
             podcast_seconds = totals["podcast_seconds"]
             visual_reading_seconds = totals.get("visual_reading_seconds", 0)
+            youtube_seconds = totals.get("youtube_seconds", 0)
             visual_reading_pages = totals.get("visual_reading_pages", 0)
             visual_reading_sources = totals.get("visual_reading_sources", 0)
 
@@ -71,6 +72,7 @@ async def get_performance_data(
                 + review_seconds
                 + podcast_seconds
                 + visual_reading_seconds
+                + youtube_seconds
             )
 
             return {
@@ -84,6 +86,7 @@ async def get_performance_data(
                         "review": review_seconds,
                         "podcast": podcast_seconds,
                         "visual_reading": visual_reading_seconds,
+                        "youtube": youtube_seconds,
                     },
                 },
                 "reading_stats": {

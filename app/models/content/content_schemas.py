@@ -35,9 +35,9 @@ class ContentProgressResponse(BaseModel):
 
 
 class ContentActivityRequest(BaseModel):
-    source_type: Literal["epub", "comic", "pdf", "plain_text"]
+    source_type: Literal["epub", "comic", "pdf", "plain_text", "youtube"]
     source_id: str
-    mode: Literal["reading", "sentence_study"]
+    mode: Literal["reading", "sentence_study", "youtube"]
     local_date: date
     active_seconds_delta: int = Field(gt=0, le=300)
     anchor: Optional[ContentAnchor] = None

@@ -76,6 +76,7 @@ async def test_get_daily_study_time_merges_v1_and_v2_podcast_days():
             _ExecResult(rows=[]),  # sentence days
             _ExecResult(rows=[]),  # reading days
             _ExecResult(rows=[]),  # visual reading days
+            _ExecResult(rows=[]),  # YouTube days
             _ExecResult(rows=[]),  # voice days
             _ExecResult(rows=[]),  # review days
             _ExecResult(rows=[(d1, 100)]),  # podcast v1
@@ -106,6 +107,7 @@ async def test_get_daily_study_time_splits_podcast_normal_and_intensive_days():
             _ExecResult(rows=[]),  # sentence days
             _ExecResult(rows=[]),  # reading days
             _ExecResult(rows=[]),  # visual reading days
+            _ExecResult(rows=[]),  # YouTube days
             _ExecResult(rows=[]),  # voice days
             _ExecResult(rows=[]),  # review days
             _ExecResult(rows=[_PodcastModeRow(d1, "normal", 100)]),  # podcast v1

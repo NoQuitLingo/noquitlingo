@@ -152,6 +152,45 @@ async def test_post_content_activity_records_delta(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_post_youtube_activity_forwards_fixed_activity_identity(monkeypatch):
+    calls = []
+
+    async def _record(_db, **kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(**kwargs)
+
+    monkeypatch.setattr(
+        router.content_progress_service,
+        "record_content_activity",
+        _record,
+    )
+
+    payload = await router.post_content_activity(
+        ContentActivityRequest(
+            source_type="youtube",
+            source_id="youtube",
+            mode="youtube",
+            local_date=date(2026, 7, 25),
+            active_seconds_delta=60,
+        ),
+        user_id="u1",
+        db=cast(Any, object()),
+    )
+
+    assert payload == {"status": "ok"}
+    assert calls == [
+        {
+            "user_id": "u1",
+            "source_type": "youtube",
+            "source_id": "youtube",
+            "mode": "youtube",
+            "local_date": date(2026, 7, 25),
+            "active_seconds_delta": 60,
+        }
+    ]
+
+
+@pytest.mark.asyncio
 async def test_put_content_progress_bumps_content_cache(monkeypatch):
     row = SimpleNamespace(
         source_type="epub",

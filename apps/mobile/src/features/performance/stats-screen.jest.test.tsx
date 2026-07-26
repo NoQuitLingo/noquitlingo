@@ -317,9 +317,10 @@ describe("StatsScreen", () => {
         {
           date: "2026-05-20",
           label: "Today",
-          total: 720,
+          total: 1080,
           reading: 300,
           visual_reading: 120,
+          youtube: 180,
           sentence_study: 180,
           voice: 60,
           review: 60,
@@ -351,8 +352,8 @@ describe("StatsScreen", () => {
     );
     expect(csv).toBe(
       [
-        "Period,Total (min),Reading (min),Visual Reading (min),Sentence (min),Voice (min),Review (min),Podcast Normal (min),Podcast Intensive (min)",
-        "Today,12,5,2,3,1,1,1,2",
+        "Period,Total (min),Reading (min),Visual Reading (min),YouTube (min),Sentence (min),Voice (min),Review (min),Podcast Normal (min),Podcast Intensive (min)",
+        "Today,18,5,2,3,3,1,1,1,2",
       ].join("\n"),
     );
     expect(options).toEqual({ encoding: "utf8" });

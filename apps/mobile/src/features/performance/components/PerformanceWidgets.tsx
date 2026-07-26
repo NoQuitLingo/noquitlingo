@@ -35,6 +35,7 @@ export interface DailyStudyEntry {
   total: number;
   reading: number;
   visual_reading?: number;
+  youtube?: number;
   sentence_study: number;
   voice: number;
   review?: number;
@@ -55,6 +56,7 @@ type StudyTimeSeriesKey =
   | "reading"
   | "sentence"
   | "visual"
+  | "youtube"
   | "voice"
   | "review"
   | "podcastNormal"
@@ -70,6 +72,7 @@ export const CHART_COLORS = {
   reading: colorTokens.data.studyTimeReading,
   review: colorTokens.data.studyTimeReview,
   sentence: colorTokens.data.studyTimeSentence,
+  youtube: colorTokens.data.studyTimeYoutube,
   voice: colorTokens.data.studyTimeVoice,
   podcast: colorTokens.data.studyTimePodcast,
   podcastIntensive: colorTokens.data.studyTimePodcastIntensive,
@@ -236,6 +239,12 @@ const STUDY_TIME_SERIES: Array<{
     label: "Visual",
     color: CHART_COLORS.visual,
     getSeconds: (day) => day.visual_reading || 0,
+  },
+  {
+    key: "youtube",
+    label: "YouTube",
+    color: CHART_COLORS.youtube,
+    getSeconds: (day) => day.youtube ?? 0,
   },
   {
     key: "voice",

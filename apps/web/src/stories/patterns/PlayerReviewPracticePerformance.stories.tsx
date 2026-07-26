@@ -633,12 +633,14 @@ const studyTimeData = Array.from({ length: 18 }, (_, index) => {
   const review = index % 2 === 0 ? 180 : 60;
   const voice = index % 6 === 0 ? 600 : 120;
   const visual = index % 7 === 0 ? 360 : 0;
+  const youtube = index % 5 === 0 ? 480 : 120;
   return {
     date: `2026-05-${String(day).padStart(2, "0")}`,
     label: `May ${day}`,
-    total: reading + sentence + podcast + review + voice + visual,
+    total: reading + sentence + podcast + review + voice + visual + youtube,
     reading,
     visual_reading: visual,
+    youtube,
     sentence_study: sentence,
     voice,
     review,
@@ -654,6 +656,7 @@ const contributionData = Array.from({ length: 42 }, (_, index) => {
     date: date.toISOString().slice(0, 10),
     total: ((index * 7) % 43) * 60,
     reading: ((index * 3) % 18) * 60,
+    youtube: ((index * 6) % 15) * 60,
     sentence_study: ((index * 5) % 14) * 60,
     voice: ((index * 2) % 8) * 60,
     review: ((index * 4) % 9) * 60,

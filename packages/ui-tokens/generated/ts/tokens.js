@@ -7797,6 +7797,20 @@ export const tokens = [
     extensions: {}
   },
   {
+    name: "color-data-studyTime-youtube",
+    path: [
+      "color",
+      "data",
+      "studyTime",
+      "youtube"
+    ],
+    type: "color",
+    value: "{color.hue.red.500}",
+    resolvedValue: "#ef4444",
+    description: "",
+    extensions: {}
+  },
+  {
     name: "color-data-studyTime-voice",
     path: [
       "color",

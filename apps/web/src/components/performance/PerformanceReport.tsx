@@ -21,13 +21,19 @@ import PodcastChannelRanking from "./widgets/PodcastChannelRanking";
 import StudyContributionGraph from "./widgets/StudyContributionGraph";
 import PerformanceReportSkeleton from "./PerformanceReportSkeleton";
 import { formatDuration, formatWordCount } from "./utils";
-import { selectLearningActivityDailyData } from "./learningActivityData";
+import {
+  buildLearningTrendsCsv,
+  selectLearningActivityDailyData,
+} from "./learningActivityData";
 
 import { apiGet } from "../../api/auth";
 import AppTopNav from "../layout/AppTopNav";
 
 interface StudyTimeSummary {
   total_minutes: number;
+  breakdown?: {
+    youtube?: number;
+  };
 }
 
 interface DailyStudyEntry {
@@ -38,6 +44,7 @@ interface DailyStudyEntry {
   total: number;
   reading: number;
   visual_reading?: number;
+  youtube?: number;
   sentence_study: number;
   voice: number;
   review?: number;
@@ -295,33 +302,9 @@ const PerformanceReport = () => {
                       aria-label="Export Learning Trends"
                       title="Export Learning Trends"
                       onClick={() => {
-                        const data = studyTimeDetail?.daily || [];
-                        const headers = [
-                          "Period",
-                          "Total (min)",
-                          "Reading (min)",
-                          "Visual Reading (min)",
-                          "Sentence (min)",
-                          "Voice (min)",
-                          "Review (min)",
-                          "Podcast Normal (min)",
-                          "Podcast Intensive (min)",
-                        ];
-                        const rows = data.map((d) => [
-                          d.label || d.date,
-                          Math.round(d.total / 60),
-                          Math.round(d.reading / 60),
-                          Math.round((d.visual_reading || 0) / 60),
-                          Math.round(d.sentence_study / 60),
-                          Math.round(d.voice / 60),
-                          Math.round((d.review || 0) / 60),
-                          Math.round(((d.podcast_normal ?? d.podcast) || 0) / 60),
-                          Math.round((d.podcast_intensive || 0) / 60),
-                        ]);
-                        const csv = [
-                          headers.join(","),
-                          ...rows.map((r) => r.join(",")),
-                        ].join("\n");
+                        const csv = buildLearningTrendsCsv(
+                          studyTimeDetail?.daily || [],
+                        );
                         const blob = new Blob([csv], { type: "text/csv" });
                         const url = URL.createObjectURL(blob);
                         const a = document.createElement("a");
