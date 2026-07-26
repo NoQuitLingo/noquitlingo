@@ -29,12 +29,16 @@ const remoteSummary = {
           source_type: "audiobook",
           item_id: "The Corroding",
           title: "The Corroding",
+          canonical_id: "urn:uuid:the-corroding",
+          track_count: 75,
         },
         {
           id: "audiobook:AlicesAdventuresInWonderland",
           source_type: "audiobook",
           item_id: "AlicesAdventuresInWonderland",
           title: "AlicesAdventuresInWonderland",
+          canonical_id: "urn:uuid:alice-in-wonderland",
+          track_count: 13,
         },
       ],
     },
@@ -74,6 +78,7 @@ describe("Desktop source summary with a remote active account", () => {
               {
                 id: "AlicesAdventuresInWonderland",
                 title: "AlicesAdventuresInWonderland",
+                canonical_id: "urn:uuid:alice-in-wonderland",
                 track_count: 13,
               },
               {
@@ -84,6 +89,7 @@ describe("Desktop source summary with a remote active account", () => {
               {
                 id: "The Corroding",
                 title: "The Corroding",
+                canonical_id: "urn:uuid:the-corroding",
                 track_count: 75,
               },
             ]),
@@ -106,22 +112,22 @@ describe("Desktop source summary with a remote active account", () => {
     expect(authMock.apiGet).toHaveBeenCalledWith(
       "/api/content/source-summary?collection=audiobook&preview_limit=5000",
     );
-    expect(result.collections.audiobook.count).toBe(5);
+    expect(result.collections.audiobook.count).toBe(3);
     expect(result.collections.audiobook.previews).toMatchObject([
       {
-        id: "audiobook:local:AlicesAdventuresInWonderland",
-        audiobook_origin: "local",
+        id: "audiobook:AlicesAdventuresInWonderland",
+        audiobook_origin: "auto",
+        audiobook_availability: ["local", "remote"],
       },
       {
         id: "audiobook:local:mobile-e2e-audiobook",
         audiobook_origin: "local",
       },
       {
-        id: "audiobook:local:The Corroding",
-        audiobook_origin: "local",
+        id: "audiobook:The Corroding",
+        audiobook_origin: "auto",
+        audiobook_availability: ["local", "remote"],
       },
-      { id: "audiobook:The Corroding" },
-      { id: "audiobook:AlicesAdventuresInWonderland" },
     ]);
   });
 });

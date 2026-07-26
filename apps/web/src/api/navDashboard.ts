@@ -1,4 +1,5 @@
 import {
+  getAudiobookMirrorKey,
   listDesktopLocalAudiobooks,
   type AudiobookAvailability,
   type AudiobookContentOrigin,
@@ -24,6 +25,8 @@ type SourceSummaryPreviewItem = {
   thumbnail_url?: string | null;
   summary?: string | null;
   stat?: string | null;
+  canonical_id?: string | null;
+  track_count?: number | null;
   audiobook_origin?: AudiobookContentOrigin;
   audiobook_availability?: AudiobookAvailability[];
 };
@@ -152,6 +155,8 @@ function audiobookPreviewFromCatalog(
       typeof item.track_count === "number"
         ? `${item.track_count} ${item.track_count === 1 ? "track" : "tracks"}`
         : "Ready",
+    canonical_id: item.canonical_id,
+    track_count: item.track_count,
     audiobook_origin: item.origin,
     audiobook_availability: item.availability,
   };
@@ -176,7 +181,6 @@ export function mergeDesktopAudiobooksIntoSourceSummary(
     return summary;
   }
 
-  const localOnlyPreviews = catalog.map(audiobookPreviewFromCatalog);
   const remotePreviews = currentCollection.previews.map((preview) => {
     const availability = preview.audiobook_availability ?? ["remote"];
     return {
@@ -186,14 +190,56 @@ export function mergeDesktopAudiobooksIntoSourceSummary(
       audiobook_availability: availability,
     };
   });
+  const remoteByIdentity = new Map<string, SourceSummaryPreviewItem>();
+  for (const preview of remotePreviews) {
+    const key = getAudiobookMirrorKey({
+      id: preview.item_id,
+      canonical_id: preview.canonical_id?.trim() || undefined,
+      track_count: preview.track_count ?? undefined,
+    });
+    if (key) {
+      remoteByIdentity.set(key, preview);
+    }
+  }
+
+  const consumedRemoteKeys = new Set<string>();
+  const localPreviews = catalog.map((item) => {
+    const key = getAudiobookMirrorKey(item);
+    const remotePreview = key ? remoteByIdentity.get(key) : undefined;
+    if (!key || !remotePreview) {
+      return audiobookPreviewFromCatalog(item);
+    }
+
+    consumedRemoteKeys.add(key);
+    const mergedPreview = audiobookPreviewFromCatalog({
+      ...item,
+      availability: ["local", "remote"],
+      origin: "auto",
+    });
+    return {
+      ...remotePreview,
+      ...mergedPreview,
+      cover_url: mergedPreview.cover_url || remotePreview.cover_url,
+      thumbnail_url: mergedPreview.thumbnail_url || remotePreview.thumbnail_url,
+    };
+  });
+  const remainingRemotePreviews = remotePreviews.filter((preview) => {
+    const key = getAudiobookMirrorKey({
+      id: preview.item_id,
+      canonical_id: preview.canonical_id?.trim() || undefined,
+      track_count: preview.track_count ?? undefined,
+    });
+    return !key || !consumedRemoteKeys.has(key);
+  });
 
   return {
     ...summary,
     collections: {
       ...summary.collections,
       audiobook: {
-        count: currentCollection.count + localOnlyPreviews.length,
-        previews: [...localOnlyPreviews, ...remotePreviews].slice(
+        count:
+          currentCollection.count + catalog.length - consumedRemoteKeys.size,
+        previews: [...localPreviews, ...remainingRemotePreviews].slice(
           0,
           previewLimit,
         ),
@@ -226,37 +272,72 @@ export const getSourceSummary = async (options?: {
     (sharesActiveBackend) =>
       sharesActiveBackend ? null : listDesktopLocalAudiobooks(),
   );
-  const [summaryResult, localCatalogResult] = await Promise.all([
-    summaryPromise.then(
-      (summary) => ({ ok: true as const, summary }),
-      (error: unknown) => ({ ok: false as const, error }),
-    ),
-    localCatalogPromise.then(
-      (catalog) => ({ ok: true as const, catalog }),
-      () => ({ ok: false as const, catalog: null }),
-    ),
-  ]);
+  const isFullAudiobookRequest =
+    options?.collection === "audiobook" && options.previewLimit === 5000;
+  const fullAudiobookSummaryPromise = localCatalogPromise.then((catalog) => {
+    if (!catalog) {
+      return null;
+    }
+    if (isFullAudiobookRequest) {
+      return summaryPromise;
+    }
+    return apiGet(
+      "/api/content/source-summary?collection=audiobook&preview_limit=5000",
+    ) as Promise<SourceSummaryResponse>;
+  });
+  const [summaryResult, localCatalogResult, fullAudiobookSummaryResult] =
+    await Promise.all([
+      summaryPromise.then(
+        (summary) => ({ ok: true as const, summary }),
+        (error: unknown) => ({ ok: false as const, error }),
+      ),
+      localCatalogPromise.then(
+        (catalog) => ({ ok: true as const, catalog }),
+        () => ({ ok: false as const, catalog: null }),
+      ),
+      fullAudiobookSummaryPromise.then(
+        (summary) => ({ ok: true as const, summary }),
+        () => ({ ok: false as const, summary: null }),
+      ),
+    ]);
   const localCatalog = localCatalogResult.ok
     ? localCatalogResult.catalog
     : null;
+  const fullAudiobookCollection = fullAudiobookSummaryResult.ok
+    ? fullAudiobookSummaryResult.summary?.collections.audiobook
+    : null;
+  const withFullAudiobookCollection = (
+    summary: SourceSummaryResponse,
+  ): SourceSummaryResponse =>
+    fullAudiobookCollection
+      ? {
+          ...summary,
+          collections: {
+            ...summary.collections,
+            audiobook: fullAudiobookCollection,
+          },
+        }
+      : summary;
+  const previewLimit = options?.previewLimit ?? 3;
+
   if (!summaryResult.ok) {
     if (!localCatalog?.items.length) {
       throw summaryResult.error;
     }
     return mergeDesktopAudiobooksIntoSourceSummary(
-      emptySourceSummary(),
+      withFullAudiobookCollection(emptySourceSummary()),
       localCatalog.items,
-      { previewLimit: options?.previewLimit },
+      { previewLimit },
     );
   }
   if (!localCatalog) {
     return summaryResult.summary;
   }
   return mergeDesktopAudiobooksIntoSourceSummary(
-    summaryResult.summary,
+    withFullAudiobookCollection(summaryResult.summary),
     localCatalog.items,
     {
-      previewLimit: options?.previewLimit,
+      previewLimit,
       sharesActiveBackend: localCatalog.sharesActiveBackend,
     },
   );

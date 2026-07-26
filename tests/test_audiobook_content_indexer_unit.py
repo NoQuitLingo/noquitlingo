@@ -36,6 +36,7 @@ async def test_index_audiobook_content_creates_units_per_track(db_session, monke
                 "title": "Audio Book",
                 "author": "Author",
                 "description": "Description",
+                "canonical_id": "urn:uuid:mirror-audio-book",
                 "track_count": 2,
                 "transcript_status": "has_original",
                 "cover_image_url": "/cover.jpg",
@@ -73,6 +74,8 @@ async def test_index_audiobook_content_creates_units_per_track(db_session, monke
     assert source is not None
     assert source.source_type == "audiobook"
     assert item.item_id == "audio-book"
+    assert item.detail_json["canonical_id"] == "urn:uuid:mirror-audio-book"
+    assert item.detail_json["track_count"] == 2
     assert item.detail_json["index_status"] == "indexed"
     assert [unit.source_id for unit in units] == [
         "audiobook:audio-book:0",

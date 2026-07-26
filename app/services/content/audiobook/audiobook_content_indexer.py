@@ -137,6 +137,7 @@ async def index_audiobook_content(
         tracks = await run_in_threadpool(provider.get_tracks, item_id)
         detail_json = {
             "book_id": item_id,
+            "canonical_id": book.get("canonical_id"),
             "author": book.get("author"),
             "description": book.get("description"),
             "track_count": book.get("track_count") or len(tracks),

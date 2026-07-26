@@ -8057,6 +8057,10 @@ export interface components {
             summary?: string | null;
             /** Stat */
             stat?: string | null;
+            /** Canonical Id */
+            canonical_id?: string | null;
+            /** Track Count */
+            track_count?: number | null;
             /**
              * Is Problem
              * @default false

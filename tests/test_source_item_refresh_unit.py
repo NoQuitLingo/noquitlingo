@@ -664,3 +664,53 @@ async def test_refresh_reading_source_items_clears_stale_index_when_local_source
     assert "epub_unit_aliases" not in existing.detail_json
     assert "epub_unit_reference_migration" not in existing.detail_json
     assert "epub_filename" not in existing.detail_json
+
+
+@pytest.mark.asyncio
+async def test_refresh_audiobook_source_items_persists_mirror_identity(
+    db_session,
+    monkeypatch,
+):
+    source = ContentSource(
+        source_id="builtin:audiobook:local",
+        source_type="audiobook",
+        title="Audiobook Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    provider = source_item_refresh.AudiobookProvider()
+    monkeypatch.setattr(
+        provider,
+        "list_audiobooks",
+        lambda: [
+            {
+                "id": "mirror-book",
+                "title": "Mirror Book",
+                "canonical_id": "urn:uuid:mirror-book",
+                "track_count": 3,
+            }
+        ],
+    )
+    monkeypatch.setattr(
+        source_item_refresh.content_service,
+        "get_provider",
+        lambda _source_type: provider,
+    )
+
+    changed, active_item_ids = (
+        await source_item_refresh.refresh_audiobook_source_items(
+            db=db_session,
+            source=source,
+            existing_items={},
+            builtin_local_provider="builtin_local",
+        )
+    )
+
+    await db_session.flush()
+    item = await db_session.scalar(select(SourceItem))
+    assert changed == 1
+    assert active_item_ids == {"mirror-book"}
+    assert item.detail_json["canonical_id"] == "urn:uuid:mirror-book"
+    assert item.detail_json["track_count"] == 3

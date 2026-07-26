@@ -278,6 +278,10 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
         item_type="audiobook_book",
         status="active",
         cover_url="/audio.jpg",
+        detail_json={
+            "canonical_id": "urn:uuid:summary-audio",
+            "track_count": 2,
+        },
     )
     comic_item = SourceItem(
         source_db_id=visual_source.id,
@@ -305,7 +309,11 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     assert response.collections["reading"].count == 1
     assert response.collections["reading"].previews[0].title == "Summary Reading"
     assert response.collections["audiobook"].count == 1
-    assert response.collections["audiobook"].previews[0].cover_url == "/audio.jpg"
+    audiobook_preview = response.collections["audiobook"].previews[0]
+    assert audiobook_preview.cover_url == "/audio.jpg"
+    assert audiobook_preview.canonical_id == "urn:uuid:summary-audio"
+    assert audiobook_preview.track_count == 2
+    assert audiobook_preview.stat == "2 tracks"
     assert response.collections["visual-reading"].count == 1
     assert response.collections["visual-reading"].previews[0].title == "Summary Comic"
     assert response.collections["visual-reading"].previews[0].stat == "9 pages"

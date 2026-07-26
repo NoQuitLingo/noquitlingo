@@ -7,6 +7,15 @@ const desktopMock = vi.hoisted(() => ({
   isDesktopRuntime: vi.fn(),
 }));
 const audiobookMock = vi.hoisted(() => ({
+  getAudiobookMirrorKey: vi.fn(
+    (item: { id: string; canonical_id?: string; track_count?: number }) =>
+      item.canonical_id &&
+      typeof item.track_count === "number" &&
+      Number.isInteger(item.track_count) &&
+      item.track_count > 0
+        ? `${encodeURIComponent(item.id)}:${encodeURIComponent(item.canonical_id)}:${item.track_count}`
+        : null,
+  ),
   listDesktopLocalAudiobooks: vi.fn(),
 }));
 const localContentMock = vi.hoisted(() => ({
@@ -140,10 +149,86 @@ describe("navDashboard API adapter", () => {
       ],
     });
     expect(audiobookMock.listDesktopLocalAudiobooks).toHaveBeenCalledTimes(1);
-    expect(authMock.apiGet).toHaveBeenCalledTimes(1);
+    expect(authMock.apiGet).toHaveBeenCalledTimes(2);
     expect(authMock.apiGet).toHaveBeenCalledWith(
       "/api/content/source-summary?preview_limit=5",
     );
+    expect(authMock.apiGet).toHaveBeenCalledWith(
+      "/api/content/source-summary?collection=audiobook&preview_limit=5000",
+    );
+  });
+
+  it("uses the full indexed audiobook summary to merge mirrors omitted from home previews", async () => {
+    desktopMock.isDesktopRuntime.mockReturnValue(true);
+    const collections = {
+      reading: { count: 0, previews: [] },
+      podcast: { count: 0, previews: [] },
+      audiobook: {
+        count: 2,
+        previews: [
+          {
+            id: "audiobook:remote-only",
+            source_type: "audiobook",
+            item_id: "remote-only",
+            title: "Remote only",
+          },
+        ],
+      },
+      "visual-reading": { count: 0, previews: [] },
+    };
+    authMock.apiGet.mockImplementation(async (path: string) =>
+      path.includes("collection=audiobook")
+        ? {
+            schema_version: "1",
+            collections: {
+              ...collections,
+              audiobook: {
+                count: 2,
+                previews: [
+                  ...collections.audiobook.previews,
+                  {
+                    id: "audiobook:mirror",
+                    source_type: "audiobook",
+                    item_id: "mirror",
+                    title: "Remote mirror",
+                    canonical_id: "urn:uuid:mirror",
+                    track_count: 1,
+                  },
+                ],
+              },
+            },
+          }
+        : { schema_version: "1", collections },
+    );
+    audiobookMock.listDesktopLocalAudiobooks.mockResolvedValue({
+      items: [
+        {
+          id: "mirror",
+          title: "Device mirror",
+          canonical_id: "urn:uuid:mirror",
+          track_count: 1,
+          catalog_key: "local:mirror",
+          availability: ["local"],
+          origin: "local",
+        },
+      ],
+      sharesActiveBackend: false,
+    });
+
+    const result = await getSourceSummary({ previewLimit: 5 });
+
+    expect(result.collections.audiobook).toMatchObject({
+      count: 2,
+      previews: [
+        {
+          id: "audiobook:mirror",
+          title: "Device mirror",
+          audiobook_origin: "auto",
+          audiobook_availability: ["local", "remote"],
+        },
+        { id: "audiobook:remote-only", audiobook_origin: "remote" },
+      ],
+    });
   });
 
   it("keeps Desktop-local audiobooks visible when remote source-summary fails", async () => {
@@ -196,7 +281,7 @@ describe("navDashboard API adapter", () => {
     expect(audiobookMock.listDesktopLocalAudiobooks).not.toHaveBeenCalled();
   });
 
-  it("adds Desktop-local audiobooks without replacing remote summary entries", () => {
+  it("merges explicitly mirrored Desktop audiobooks in the remote summary", () => {
     const summary = {
       schema_version: "1",
       collections: {
@@ -215,7 +300,9 @@ describe("navDashboard API adapter", () => {
               id: "audiobook:mirrored",
               source_type: "audiobook",
               item_id: "mirrored",
-              title: "Mirrored",
+              title: "Remote mirror",
+              canonical_id: "urn:uuid:mirrored",
+              track_count: 2,
             },
           ],
         },
@@ -240,6 +327,15 @@ describe("navDashboard API adapter", () => {
           availability: ["local"],
           origin: "local",
         },
+        {
+          id: "mirrored",
+          title: "Device mirror",
+          canonical_id: "urn:uuid:mirrored",
+          track_count: 2,
+          catalog_key: "local:mirrored",
+          availability: ["local"],
+          origin: "local",
+        },
       ],
       { previewLimit: 5, sharesActiveBackend: false },
     );
@@ -257,15 +353,15 @@ describe("navDashboard API adapter", () => {
         subtitle: "This computer",
       },
       {
-        id: "audiobook:same-id",
-        title: "Remote edition",
-        subtitle: "Remote server",
-        audiobook_origin: "remote",
-        audiobook_availability: ["remote"],
+        id: "audiobook:mirrored",
+        title: "Device mirror",
+        subtitle: "This computer + remote server",
+        audiobook_origin: "auto",
+        audiobook_availability: ["local", "remote"],
       },
       {
-        id: "audiobook:mirrored",
-        title: "Mirrored",
+        id: "audiobook:same-id",
+        title: "Remote edition",
         subtitle: "Remote server",
         audiobook_origin: "remote",
         audiobook_availability: ["remote"],
@@ -308,9 +404,7 @@ describe("navDashboard API adapter", () => {
       { previewLimit: 5, sharesActiveBackend: true },
     );
 
-    expect(merged.collections.audiobook).toEqual(
-      summary.collections.audiobook,
-    );
+    expect(merged.collections.audiobook).toEqual(summary.collections.audiobook);
   });
 
   it("omits optional source summary params when they are not provided", async () => {

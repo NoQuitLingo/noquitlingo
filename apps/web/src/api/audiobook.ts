@@ -110,7 +110,11 @@ export async function listDesktopLocalAudiobooks(): Promise<DesktopLocalAudioboo
   };
 }
 
-function explicitMergeKey(item: AudiobookLibraryItem): string | null {
+export function getAudiobookMirrorKey(item: {
+  id: string;
+  canonical_id?: string;
+  track_count?: number;
+}): string | null {
   // A matching folder name alone is not proof that two media items are the
   // same book. Merge only when both planes publish an explicit identity and
   // retain the same playable book ID/track contract.
@@ -131,7 +135,7 @@ export function mergeAudiobookCatalogs(
   const remoteByIdentity = new Map<string, AudiobookLibraryItem>();
 
   for (const item of remoteItems) {
-    const key = explicitMergeKey(item);
+    const key = getAudiobookMirrorKey(item);
     if (key) {
       remoteByIdentity.set(key, item);
     }
@@ -139,7 +143,7 @@ export function mergeAudiobookCatalogs(
 
   const consumedRemoteKeys = new Set<string>();
   const mergedItems = localItems.map((localItem) => {
-    const key = explicitMergeKey(localItem);
+    const key = getAudiobookMirrorKey(localItem);
     const remoteItem = key ? remoteByIdentity.get(key) : undefined;
     if (!key || !remoteItem) {
       return localItem;
@@ -158,7 +162,7 @@ export function mergeAudiobookCatalogs(
   });
 
   for (const remoteItem of remoteItems) {
-    const key = explicitMergeKey(remoteItem);
+    const key = getAudiobookMirrorKey(remoteItem);
     if (!key || !consumedRemoteKeys.has(key)) {
       mergedItems.push(remoteItem);
     }

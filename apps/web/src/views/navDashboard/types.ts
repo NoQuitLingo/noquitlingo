@@ -6,7 +6,11 @@ import type {
 } from "../../api/audiobook";
 
 export type DashboardView = "home" | "collection" | "source";
-export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
+export type CollectionId =
+  | "reading"
+  | "podcast"
+  | "audiobook"
+  | "visual-reading";
 export type SourceType = "epub" | "pdf" | "podcast" | "audiobook" | "comic";
 
 export interface DownloadItem {
@@ -85,6 +89,8 @@ export interface SourceSummaryPreviewItem {
   thumbnail_url?: string | null;
   summary?: string | null;
   stat?: string | null;
+  canonical_id?: string | null;
+  track_count?: number | null;
   is_problem?: boolean | null;
   problem_label?: string | null;
   problem_detail?: string | null;

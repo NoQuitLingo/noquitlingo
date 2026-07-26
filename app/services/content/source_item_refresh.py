@@ -798,6 +798,7 @@ async def refresh_audiobook_source_items(
 
         payload_detail = {
             "book_id": item_id,
+            "canonical_id": book.get("canonical_id"),
             "author": book.get("author"),
             "description": description_value,
             "track_count": book.get("track_count"),

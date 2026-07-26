@@ -193,6 +193,12 @@ async def _preview_source_items_by_id(
             SourceItem.detail_json["index_status"]
             .as_string()
             .label("index_status"),
+            SourceItem.detail_json["canonical_id"]
+            .as_string()
+            .label("canonical_id"),
+            SourceItem.detail_json["track_count"]
+            .as_integer()
+            .label("track_count"),
             SourceItem.detail_json["metadata"]["problem_label"]
             .as_string()
             .label("problem_label"),
@@ -215,6 +221,8 @@ async def _preview_source_items_by_id(
                 "page_count": row.page_count,
                 "format": row.format,
                 "index_status": row.index_status,
+                "canonical_id": row.canonical_id,
+                "track_count": row.track_count,
             }.items()
             if value is not None
         }
@@ -924,6 +932,11 @@ async def _build_content_source_summary(
                     )
                 )
             elif source.source_type == "audiobook":
+                detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+                canonical_id = _safe_title(detail.get("canonical_id"), "") or None
+                track_count = detail.get("track_count")
+                if not isinstance(track_count, int) or isinstance(track_count, bool):
+                    track_count = None
                 collections[collection_id].previews.append(
                     SourceCollectionPreviewItem(
                         id=f"audiobook:{item.item_id}",
@@ -933,7 +946,13 @@ async def _build_content_source_summary(
                         subtitle=_safe_title(source.title, "Audiobook"),
                         cover_url=item.cover_url or source.cover_url,
                         summary=item.summary,
-                        stat="Ready",
+                        stat=(
+                            f"{track_count} {'track' if track_count == 1 else 'tracks'}"
+                            if track_count is not None
+                            else "Ready"
+                        ),
+                        canonical_id=canonical_id,
+                        track_count=track_count,
                     )
                 )
             elif source.source_type == "visual-reading":

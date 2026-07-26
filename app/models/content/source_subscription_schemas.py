@@ -108,6 +108,8 @@ class SourceCollectionPreviewItem(BaseModel):
     thumbnail_url: Optional[str] = None
     summary: Optional[str] = None
     stat: Optional[str] = None
+    canonical_id: Optional[str] = None
+    track_count: Optional[int] = None
     is_problem: bool = False
     problem_label: Optional[str] = None
     problem_detail: Optional[str] = None
