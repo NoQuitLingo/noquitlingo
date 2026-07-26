@@ -81,7 +81,7 @@ async def _seed_nav_index(db_session, user_id: str):
     audiobook_source = ContentSource(
         source_id="builtin:audiobook:local",
         source_type="audiobook",
-        title="Local Audiobook Library",
+        title="Audiobook Library",
         detail_json={"provider": "builtin_local"},
         status="active",
     )

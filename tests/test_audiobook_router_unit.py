@@ -2,9 +2,11 @@ from types import SimpleNamespace
 
 import pytest
 from fastapi import BackgroundTasks, HTTPException
+from sqlalchemy import select
 
 from app.api.routers.content_interfaces import audiobook as router
 from app.models.content.content_schemas import ContentBlock, ContentBundle
+from app.models.orm import ContentProgressCursor
 
 
 def _install_provider(monkeypatch, provider):
@@ -111,6 +113,75 @@ async def test_get_audiobook_success_and_not_found(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         await router.get_audiobook("book-1", track=0)
     assert exc.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_audiobook_progress_isolated_by_content_origin(db_session):
+    remote_request = router.AudiobookProgressUpsertRequest(
+        track_index=1,
+        position_seconds=12,
+        duration_seconds=100,
+        last_mode="timeline",
+    )
+    local_request = router.AudiobookProgressUpsertRequest(
+        track_index=2,
+        position_seconds=34,
+        duration_seconds=200,
+        last_mode="casual",
+    )
+
+    await router.upsert_audiobook_progress(
+        "same-book",
+        remote_request,
+        origin="remote",
+        user_id="origin-user",
+        db=db_session,
+    )
+    await router.upsert_audiobook_progress(
+        "same-book",
+        local_request,
+        origin="local",
+        user_id="origin-user",
+        db=db_session,
+    )
+
+    cursors = (
+        (
+            await db_session.execute(
+                select(ContentProgressCursor)
+                .where(ContentProgressCursor.user_id == "origin-user")
+                .order_by(ContentProgressCursor.content_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert [cursor.content_id for cursor in cursors] == [
+        "@device-local/same-book",
+        "same-book",
+    ]
+    assert cursors[0].locator == {
+        "kind": "audio_time",
+        "book_id": "same-book",
+        "content_origin": "local",
+    }
+
+    local_progress = await router.get_audiobook_progress(
+        "same-book",
+        origin="local",
+        user_id="origin-user",
+        db=db_session,
+    )
+    remote_progress = await router.get_audiobook_progress(
+        "same-book",
+        origin="remote",
+        user_id="origin-user",
+        db=db_session,
+    )
+    assert local_progress["position_seconds"] == 34
+    assert local_progress["content_origin"] == "local"
+    assert remote_progress["position_seconds"] == 12
+    assert remote_progress["content_origin"] == "remote"
 
 
 def test_timestamp_and_segments_to_srt():

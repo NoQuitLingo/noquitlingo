@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import pytest
@@ -53,6 +54,26 @@ def test_get_audio_file_supports_common_formats(
     audio_path, mime_type = result
     assert audio_path.name == audio_name
     assert mime_type == expected_mime
+
+
+def test_list_audiobooks_exposes_only_explicit_canonical_identity(tmp_path: Path):
+    provider = AudiobookProvider()
+    provider.AUDIOBOOK_DIR = tmp_path
+    identified = _create_book_with_audio(
+        tmp_path,
+        "identified-book",
+        "audio.mp3",
+    )
+    (identified / "metadata.json").write_text(
+        json.dumps({"canonical_id": " urn:isbn:9780000000001 "}),
+        encoding="utf-8",
+    )
+    _create_book_with_audio(tmp_path, "folder-name-only", "audio.mp3")
+
+    books = {book["id"]: book for book in provider.list_audiobooks()}
+
+    assert books["identified-book"]["canonical_id"] == "urn:isbn:9780000000001"
+    assert books["folder-name-only"]["canonical_id"] is None
 
 
 def test_list_audiobooks_detects_front_webp_cover(tmp_path: Path):

@@ -2,6 +2,7 @@ import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
 } from "../utils/desktopBridge";
+import { getAuthBaseUrl } from "./auth";
 
 const LOCAL_CONTENT_REQUEST_TIMEOUT_MS = 1_500;
 const ABSOLUTE_URL_PATTERN = /^[a-z][a-z\d+.-]*:\/\//i;
@@ -12,29 +13,40 @@ function isRecord(value: unknown): value is JsonRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function normalizeLoopbackBaseUrl(value: unknown): string | null {
+function normalizeUrlOrigin(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) {
     return null;
   }
 
   try {
-    const parsed = new URL(value.trim());
-    const hostname = parsed.hostname.toLowerCase();
-    const isLoopbackHost =
-      hostname === "localhost" ||
-      hostname === "127.0.0.1" ||
-      hostname === "::1" ||
-      hostname === "[::1]";
-    if (parsed.protocol !== "http:" || !isLoopbackHost) {
-      return null;
-    }
-    return parsed.origin;
+    return new URL(value.trim()).origin;
   } catch {
     return null;
   }
 }
 
-async function getDesktopLocalContentBaseUrl(): Promise<string | null> {
+function normalizeLoopbackBaseUrl(value: unknown): string | null {
+  const origin = normalizeUrlOrigin(value);
+  if (!origin) {
+    return null;
+  }
+
+  const parsed = new URL(origin);
+  const hostname = parsed.hostname.toLowerCase();
+  const isLoopbackHost =
+    hostname === "localhost" ||
+    hostname === "127.0.0.1" ||
+    hostname === "::1" ||
+    hostname === "[::1]";
+  return parsed.protocol === "http:" && isLoopbackHost ? origin : null;
+}
+
+interface DesktopLocalContentPlane {
+  baseUrl: string;
+  sharesActiveBackend: boolean;
+}
+
+async function getDesktopLocalContentPlane(): Promise<DesktopLocalContentPlane | null> {
   if (!isDesktopRuntime()) {
     return null;
   }
@@ -45,14 +57,32 @@ async function getDesktopLocalContentBaseUrl(): Promise<string | null> {
       return null;
     }
 
-    return (
+    const baseUrl =
       normalizeLoopbackBaseUrl(runtimeInfo.localContentBaseUrl) ||
       // Backward compatibility for web updates running in an older Desktop shell.
-      normalizeLoopbackBaseUrl(runtimeInfo.backendBaseUrl)
-    );
+      normalizeLoopbackBaseUrl(runtimeInfo.backendBaseUrl);
+    if (!baseUrl) {
+      return null;
+    }
+
+    const activeBackendOrigin =
+      normalizeUrlOrigin(getAuthBaseUrl()) ||
+      normalizeUrlOrigin(runtimeInfo.backendBaseUrl);
+
+    return {
+      baseUrl,
+      // The active account can override the Desktop shell backend. Compare
+      // against the API client's resolved origin first so cloud accounts do
+      // not accidentally classify the independent loopback plane as shared.
+      sharesActiveBackend: activeBackendOrigin === baseUrl,
+    };
   } catch {
     return null;
   }
+}
+
+export async function desktopLocalAudiobookSharesActiveBackend(): Promise<boolean> {
+  return Boolean((await getDesktopLocalContentPlane())?.sharesActiveBackend);
 }
 
 function resolveLocalResourceUrl(value: unknown, baseUrl: string): unknown {
@@ -119,11 +149,16 @@ function localizeCatalog<T>(payload: T, baseUrl: string): T {
 async function tryGetDesktopLocalJson<T>(
   path: string,
   options: RequestInit = {},
-): Promise<{ payload: T; baseUrl: string } | null> {
-  const baseUrl = await getDesktopLocalContentBaseUrl();
-  if (!baseUrl) {
+): Promise<{
+  payload: T;
+  baseUrl: string;
+  sharesActiveBackend: boolean;
+} | null> {
+  const contentPlane = await getDesktopLocalContentPlane();
+  if (!contentPlane) {
     return null;
   }
+  const { baseUrl } = contentPlane;
 
   const controller = new AbortController();
   const callerSignal = options.signal;
@@ -166,6 +201,7 @@ async function tryGetDesktopLocalJson<T>(
     return {
       payload: (await response.json()) as T,
       baseUrl,
+      sharesActiveBackend: contentPlane.sharesActiveBackend,
     };
   } catch (error) {
     if (callerSignal?.aborted) {
@@ -192,4 +228,17 @@ export async function tryGetDesktopLocalAudiobookCatalog<T = unknown>(
 ): Promise<T | null> {
   const result = await tryGetDesktopLocalJson<T>(path, options);
   return result ? localizeCatalog(result.payload, result.baseUrl) : null;
+}
+
+export async function tryGetDesktopLocalAudiobookCatalogSnapshot<T = unknown>(
+  path: string,
+  options?: RequestInit,
+): Promise<{ catalog: T; sharesActiveBackend: boolean } | null> {
+  const result = await tryGetDesktopLocalJson<T>(path, options);
+  return result
+    ? {
+        catalog: localizeCatalog(result.payload, result.baseUrl),
+        sharesActiveBackend: result.sharesActiveBackend,
+      }
+    : null;
 }

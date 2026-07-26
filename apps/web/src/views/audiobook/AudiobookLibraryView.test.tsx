@@ -1,18 +1,29 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   listAudiobooks: vi.fn(),
 }));
 
-vi.mock("../../api/audiobook", () => ({
-  listAudiobooks: mocks.listAudiobooks,
-}));
+vi.mock("../../api/audiobook", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../api/audiobook")>();
+  return {
+    ...actual,
+    listAudiobooks: mocks.listAudiobooks,
+  };
+});
 
 import AudiobookLibraryView from "./AudiobookLibraryView";
+
+function LocationProbe() {
+  const location = useLocation();
+  return (
+    <output aria-label="current location">{`${location.pathname}${location.search}`}</output>
+  );
+}
 
 describe("AudiobookLibraryView card actions", () => {
   afterEach(cleanup);
@@ -27,6 +38,9 @@ describe("AudiobookLibraryView card actions", () => {
         author: "Lewis Carroll",
         track_count: 3,
         transcript_status: "completed",
+        catalog_key: "remote:alice",
+        availability: ["remote"],
+        origin: "remote",
       },
     ]);
   });
@@ -39,13 +53,13 @@ describe("AudiobookLibraryView card actions", () => {
     );
 
     const openButton = await screen.findByRole("button", {
-      name: "Open audiobook Alice's Adventures",
+      name: "Open Remote server audiobook Alice's Adventures",
     });
     const favoriteButton = screen.getByRole("button", {
       name: "Add Alice's Adventures to favorites",
     });
     const playButton = screen.getByRole("button", {
-      name: "Play Alice's Adventures",
+      name: "Play Remote server audiobook Alice's Adventures",
     });
 
     expect(container.querySelector("button button")).toBeNull();
@@ -58,5 +72,51 @@ describe("AudiobookLibraryView card actions", () => {
         name: "Remove Alice's Adventures from favorites",
       }),
     ).not.toBeNull();
+  });
+
+  it("shows colliding local and remote books and retains the selected origin", async () => {
+    mocks.listAudiobooks.mockResolvedValue([
+      {
+        id: "same-id",
+        title: "Device edition",
+        catalog_key: "local:same-id",
+        availability: ["local"],
+        origin: "local",
+      },
+      {
+        id: "same-id",
+        title: "Cloud edition",
+        catalog_key: "remote:same-id",
+        availability: ["remote"],
+        origin: "remote",
+      },
+    ]);
+
+    render(
+      <MemoryRouter>
+        <AudiobookLibraryView />
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+
+    expect(
+      await screen.findByRole("button", {
+        name: "Open This computer audiobook Device edition",
+      }),
+    ).not.toBeNull();
+    expect(
+      screen.getByRole("button", {
+        name: "Open Remote server audiobook Cloud edition",
+      }),
+    ).not.toBeNull();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Open This computer audiobook Device edition",
+      }),
+    );
+    expect(screen.getByLabelText("current location").textContent).toBe(
+      "/audiobook/same-id?origin=local",
+    );
   });
 });

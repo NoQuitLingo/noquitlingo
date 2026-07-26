@@ -177,10 +177,21 @@ describe("useUnifiedPlayerBundle", () => {
         sourceType: "audiobook",
         contentId: "The Corroding",
         audiobookTrackIndex: 3,
+        audiobookOrigin: "local",
       }),
     );
 
     await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(mocks.getContentPlayerBundle).toHaveBeenCalledWith(
+      "audiobook",
+      "The Corroding",
+      expect.any(URLSearchParams),
+      expect.objectContaining({ audiobookOrigin: "local" }),
+    );
+    expect(mocks.getAudiobookProgress).toHaveBeenCalledWith(
+      "The Corroding",
+      "local",
+    );
     expect(result.current.bundle?.title).toBe("Local audiobook");
     expect(result.current.audioUrl).toBe(
       "http://127.0.0.1:8000/api/content/audiobook/The%20Corroding/audio?track=3",

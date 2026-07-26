@@ -249,7 +249,7 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
     audiobook_source = ContentSource(
         source_id="builtin:audiobook:local",
         source_type="audiobook",
-        title="Local Audiobook Library",
+        title="Audiobook Library",
         detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
         status="active",
     )
@@ -511,7 +511,7 @@ async def test_content_source_summary_can_build_one_collection_only(db_session, 
     audiobook_source = ContentSource(
         source_id="builtin:audiobook:local",
         source_type="audiobook",
-        title="Local Audiobook Library",
+        title="Audiobook Library",
         detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
         status="active",
     )
@@ -552,7 +552,7 @@ async def test_content_source_summary_omits_remote_audiobook_sources(db_session)
     local_source = ContentSource(
         source_id="builtin:audiobook:local",
         source_type="audiobook",
-        title="Local Audiobook Library",
+        title="Audiobook Library",
         detail_json={"provider": "builtin_local"},
         status="active",
     )

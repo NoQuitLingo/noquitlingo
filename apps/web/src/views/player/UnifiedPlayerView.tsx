@@ -16,7 +16,12 @@ import {
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Loader2, AlertCircle } from "lucide-react";
 import { apiPost, apiPut } from "../../api/auth";
-import { saveAudiobookProgress } from "../../api/audiobook";
+import {
+  buildAudiobookSourceId,
+  getAudiobookScopedContentId,
+  normalizeAudiobookContentOrigin,
+  saveAudiobookProgress,
+} from "../../api/audiobook";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast } from "../../context/PodcastContext";
@@ -242,6 +247,17 @@ export default function UnifiedPlayerView() {
   const { sourceType, contentId } = useParams();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const audiobookOrigin = useMemo(
+    () => normalizeAudiobookContentOrigin(searchParams.get("origin")),
+    [searchParams],
+  );
+  const scopedContentId = useMemo(
+    () =>
+      sourceType === "audiobook" && contentId
+        ? getAudiobookScopedContentId(contentId, audiobookOrigin)
+        : contentId,
+    [audiobookOrigin, contentId, sourceType],
+  );
   const {
     globalStudyWordSet,
     globalStudyPhraseSet,
@@ -249,7 +265,7 @@ export default function UnifiedPlayerView() {
     globalWordbookPhraseSet,
     setGlobalStudyWordSet,
     setGlobalStudyPhraseSet,
-  } = useStudyHighlightSets(sourceType, contentId);
+  } = useStudyHighlightSets(sourceType, scopedContentId);
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
   );
@@ -325,7 +341,7 @@ export default function UnifiedPlayerView() {
     incrementUnclearMarkJump,
   } = useStudyBasket({
     sourceType,
-    contentId,
+    contentId: scopedContentId,
   });
   const [showStudySidebarDesktop, setShowStudySidebarDesktop] = useState(false);
   const [showStudySidebarMobile, setShowStudySidebarMobile] = useState(false);
@@ -358,7 +374,7 @@ export default function UnifiedPlayerView() {
   const { subtitleOffsetSeconds, adjustSubtitleOffset, resetSubtitleOffset } =
     useSubtitleOffset({
       sourceType,
-      contentId,
+      contentId: scopedContentId,
     });
   const playerShellRef = useRef<HTMLDivElement | null>(null);
   const inspectorAudioRef = useRef<TtsPlaybackHandle | null>(null);
@@ -400,6 +416,7 @@ export default function UnifiedPlayerView() {
     sourceType,
     contentId,
     audiobookTrackIndex,
+    audiobookOrigin,
     podcastProxyPlaybackEnabled: localOnlyMode
       ? false
       : settings.podcastProxyPlaybackEnabled,
@@ -574,7 +591,7 @@ export default function UnifiedPlayerView() {
 
   useEffect(() => {
     setSessionKnownWords(new Set());
-  }, [sourceType, contentId]);
+  }, [sourceType, scopedContentId]);
 
   const getSentenceText = useCallback((segment: AudioSegment) => {
     return segment.sentences[0] || segment.text || "";
@@ -583,13 +600,17 @@ export default function UnifiedPlayerView() {
   const buildSourceId = useCallback(
     (sentenceIndex: number) => {
       const source = sourceType === "podcast" ? "podcast" : "audiobook";
-      const itemId =
-        sourceType === "podcast"
-          ? String(bundle?.metadata?.episode_id || contentId || "")
-          : String(contentId || "");
+      if (sourceType === "audiobook") {
+        return buildAudiobookSourceId(
+          String(contentId || ""),
+          sentenceIndex,
+          audiobookOrigin,
+        );
+      }
+      const itemId = String(bundle?.metadata?.episode_id || contentId || "");
       return `${source}:${itemId}:${sentenceIndex}`;
     },
-    [sourceType, bundle?.metadata?.episode_id, contentId],
+    [sourceType, bundle?.metadata?.episode_id, contentId, audiobookOrigin],
   );
 
   const getSentenceKey = useCallback(
@@ -1036,13 +1057,17 @@ export default function UnifiedPlayerView() {
     const timer = window.setInterval(() => {
       const snapshot = audioSnapshotRef.current;
       const position = Math.max(0, snapshot.currentTime || 0);
-      void saveAudiobookProgress(String(contentId), {
-        track_index: audiobookTrackIndex,
-        position_seconds: position,
-        duration_seconds: Math.max(0, Number(snapshot.duration || 0)),
-        is_finished: false,
-        last_mode: "timeline",
-      }).catch((error: unknown) => {
+      void saveAudiobookProgress(
+        String(contentId),
+        {
+          track_index: audiobookTrackIndex,
+          position_seconds: position,
+          duration_seconds: Math.max(0, Number(snapshot.duration || 0)),
+          is_finished: false,
+          last_mode: "timeline",
+        },
+        audiobookOrigin,
+      ).catch((error: unknown) => {
         console.warn("[UnifiedPlayer] Audiobook progress sync failed:", error);
       });
     }, 5000);
@@ -1050,7 +1075,13 @@ export default function UnifiedPlayerView() {
     return () => {
       window.clearInterval(timer);
     };
-  }, [sourceType, contentId, audiobookTrackIndex, audioState.isPlaying]);
+  }, [
+    sourceType,
+    contentId,
+    audiobookTrackIndex,
+    audiobookOrigin,
+    audioState.isPlaying,
+  ]);
 
   useEffect(() => {
     if (sourceType !== "audiobook" || !contentId) {
@@ -1061,19 +1092,24 @@ export default function UnifiedPlayerView() {
     const position = Math.max(0, audioState.currentTime || 0);
     if (position <= 0) return;
 
-    void saveAudiobookProgress(String(contentId), {
-      track_index: audiobookTrackIndex,
-      position_seconds: position,
-      duration_seconds: Math.max(0, Number(audioState.duration || 0)),
-      is_finished: false,
-      last_mode: "timeline",
-    }).catch((error: unknown) => {
+    void saveAudiobookProgress(
+      String(contentId),
+      {
+        track_index: audiobookTrackIndex,
+        position_seconds: position,
+        duration_seconds: Math.max(0, Number(audioState.duration || 0)),
+        is_finished: false,
+        last_mode: "timeline",
+      },
+      audiobookOrigin,
+    ).catch((error: unknown) => {
       console.warn("[UnifiedPlayer] Audiobook pause sync failed:", error);
     });
   }, [
     sourceType,
     contentId,
     audiobookTrackIndex,
+    audiobookOrigin,
     audioState.isPlaying,
     audioState.currentTime,
     audioState.duration,
@@ -1952,8 +1988,14 @@ export default function UnifiedPlayerView() {
   }, [focusReplayTask, audioState.isPlaying, cancelFocusReplayFlow]);
 
   useEffect(() => {
+    sentenceNavIndexRef.current = null;
+    audiobookInitialSeekAppliedRef.current = null;
+  }, [sourceType, bundle?.id, audiobookOrigin]);
+
+  useEffect(() => {
     if (sourceType !== "audiobook" || !bundle?.id) return;
-    if (audiobookInitialSeekAppliedRef.current === bundle.id) return;
+    const bundleIdentity = `${audiobookOrigin}:${bundle.id}`;
+    if (audiobookInitialSeekAppliedRef.current === bundleIdentity) return;
     if (!audioState.duration || audioState.duration <= 0) return;
 
     const currentPosition = Number(bundle.metadata?.current_position || 0);
@@ -1961,13 +2003,8 @@ export default function UnifiedPlayerView() {
       audioActions.seekTo(currentPosition);
     }
 
-    audiobookInitialSeekAppliedRef.current = bundle.id;
-  }, [audioActions, audioState.duration, bundle, sourceType]);
-
-  useEffect(() => {
-    sentenceNavIndexRef.current = null;
-    audiobookInitialSeekAppliedRef.current = null;
-  }, [sourceType, bundle?.id]);
+    audiobookInitialSeekAppliedRef.current = bundleIdentity;
+  }, [audioActions, audioState.duration, audiobookOrigin, bundle, sourceType]);
 
   useEffect(() => {
     if (audioState.activeSegmentIndex < 0) return;

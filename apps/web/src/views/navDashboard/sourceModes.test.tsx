@@ -24,6 +24,54 @@ describe("buildSourceModes", () => {
     expect(modes).toEqual([]);
   });
 
+  it("retains the selected audiobook content plane in both listening modes", () => {
+    const modes = buildSourceModes({
+      activeSource: {
+        id: "audiobook:local:device-book",
+        sourceType: "audiobook",
+        itemId: "device-book",
+        collectionId: "audiobook",
+        title: "Device Book",
+        subtitle: "This computer",
+        summary: "Local audiobook",
+        stat: "2 tracks",
+        coverGlyph: "DB",
+        coverTone: "nav-card-tone-0",
+        audiobookOrigin: "local",
+        audiobookAvailability: ["local"],
+      },
+      epubDetails: {},
+    });
+
+    expect(modes.map((mode) => mode.path)).toEqual([
+      "/audiobook/device-book?origin=local",
+      "/player/audiobook/device-book?origin=local",
+    ]);
+  });
+
+  it("treats legacy audiobook source-summary cards as remote", () => {
+    const modes = buildSourceModes({
+      activeSource: {
+        id: "audiobook:cloud-book",
+        sourceType: "audiobook",
+        itemId: "cloud-book",
+        collectionId: "audiobook",
+        title: "Cloud Book",
+        subtitle: "Remote library",
+        summary: "Remote audiobook",
+        stat: "Ready",
+        coverGlyph: "CB",
+        coverTone: "nav-card-tone-0",
+      },
+      epubDetails: {},
+    });
+
+    expect(modes.map((mode) => mode.path)).toEqual([
+      "/audiobook/cloud-book?origin=remote",
+      "/player/audiobook/cloud-book?origin=remote",
+    ]);
+  });
+
   it("opens PDF source cards in the fixed-layout PDF reader", () => {
     const modes = buildSourceModes({
       activeSource: {

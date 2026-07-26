@@ -9,6 +9,7 @@ import {
   TextSelect,
 } from "lucide-react";
 
+import { buildAudiobookPlaybackPath } from "../../api/audiobook";
 import type { EpubDetail, LearningMode, SourceCard } from "./types";
 
 export const buildSourceModes = ({
@@ -64,7 +65,8 @@ export const buildSourceModes = ({
           {
             id: "pdf-reading",
             title: "PDF Reading",
-            description: "Open the fixed-layout PDF reader with saved page progress.",
+            description:
+              "Open the fixed-layout PDF reader with saved page progress.",
             path: `/pdf/${encodeURIComponent(activeSource.itemId)}`,
             icon: TextSelect,
           },
@@ -104,19 +106,28 @@ export const buildSourceModes = ({
         ];
   }
 
+  const audiobookOrigin = activeSource.audiobookOrigin ?? "remote";
   return [
     {
       id: "audiobook-player",
       title: "Casual Listening",
       description: "进入有声书播放页，按章节听读。",
-      path: `/audiobook/${encodeURIComponent(activeSource.itemId)}`,
+      path: buildAudiobookPlaybackPath(
+        activeSource.itemId,
+        audiobookOrigin,
+        "casual",
+      ),
       icon: Headphones,
     },
     {
       id: "timeline-study",
       title: "Timeline Subtitle Study",
       description: "时间轴字幕精听；缺字幕可生成转录。",
-      path: `/player/audiobook/${encodeURIComponent(activeSource.itemId)}`,
+      path: buildAudiobookPlaybackPath(
+        activeSource.itemId,
+        audiobookOrigin,
+        "timeline",
+      ),
       icon: Subtitles,
     },
   ];

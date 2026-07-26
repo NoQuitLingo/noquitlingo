@@ -22,8 +22,10 @@ import { useWordExplainer } from "../../hooks/useWordExplainer";
 import type { LookupOrigin } from "@lumoralingo/shared";
 import { useToast } from "../../components/ui/Toast";
 import {
+  buildAudiobookSourceId,
   getAudiobook,
   getAudiobookProgress,
+  normalizeAudiobookContentOrigin,
   saveAudiobookProgress,
   transcribeAudiobook,
 } from "../../api/audiobook";
@@ -91,6 +93,10 @@ export default function AudiobookPlayerView() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   const currentTrack = parseInt(searchParams.get("track") || "0", 10);
+  const contentOrigin = useMemo(
+    () => normalizeAudiobookContentOrigin(searchParams.get("origin")),
+    [searchParams],
+  );
 
   const [bundle, setBundle] = useState<AudiobookBundle | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -142,7 +148,7 @@ export default function AudiobookPlayerView() {
       setIsLoading(true);
       setError(null);
       try {
-        const data = await getAudiobook(bookId, currentTrack);
+        const data = await getAudiobook(bookId, currentTrack, contentOrigin);
         setBundle(data);
       } catch (err: unknown) {
         if (err instanceof Error) {
@@ -158,24 +164,26 @@ export default function AudiobookPlayerView() {
     if (bookId) {
       fetchAudiobook();
     }
-  }, [bookId, currentTrack]);
+  }, [bookId, contentOrigin, currentTrack]);
 
   useEffect(() => {
     setSessionKnownWords(new Set());
-  }, [bookId, currentTrack]);
+  }, [bookId, contentOrigin, currentTrack]);
 
   // Handle word click
   const handleWordClick = useCallback(
     (word: string, sentence: string, lookupOrigin?: LookupOrigin) => {
       const cleanWord = word.toLowerCase().trim();
       if (!cleanWord) return;
-      const sourceId = bookId ? `audiobook:${bookId}:${currentTrack}` : null;
+      const sourceId = bookId
+        ? buildAudiobookSourceId(bookId, currentTrack, contentOrigin)
+        : null;
       hookHandleWordClick(cleanWord, sentence, undefined, {
         sourceType: "audiobook",
         sourceId,
       }, lookupOrigin);
     },
-    [bookId, currentTrack, hookHandleWordClick],
+    [bookId, contentOrigin, currentTrack, hookHandleWordClick],
   );
 
   const handlePlayInspectorAudio = useCallback((text: string) => {
@@ -246,6 +254,7 @@ export default function AudiobookPlayerView() {
         currentTrack,
         true,
         settings.transcriptionRemoteUrl,
+        contentOrigin,
       );
       addToast(
         "Transcription started. This may take a few minutes.",
@@ -261,7 +270,14 @@ export default function AudiobookPlayerView() {
     } finally {
       setIsTranscribing(false);
     }
-  }, [bookId, currentTrack, bundle, addToast, settings.transcriptionRemoteUrl]);
+  }, [
+    bookId,
+    currentTrack,
+    bundle,
+    addToast,
+    settings.transcriptionRemoteUrl,
+    contentOrigin,
+  ]);
 
   useEffect(() => {
     if (!bookId) return;
@@ -269,20 +285,33 @@ export default function AudiobookPlayerView() {
     let cancelled = false;
     const markCasualMode = async () => {
       try {
-        const progress = (await getAudiobookProgress(bookId)) as {
+        const progress = (await getAudiobookProgress(
+          bookId,
+          contentOrigin,
+        )) as {
           position_seconds?: number;
           duration_seconds?: number;
           is_finished?: boolean;
         };
         if (cancelled) return;
 
-        await saveAudiobookProgress(bookId, {
-          track_index: currentTrack,
-          position_seconds: Math.max(0, Number(progress.position_seconds || 0)),
-          duration_seconds: Math.max(0, Number(progress.duration_seconds || 0)),
-          is_finished: Boolean(progress.is_finished),
-          last_mode: "casual",
-        });
+        await saveAudiobookProgress(
+          bookId,
+          {
+            track_index: currentTrack,
+            position_seconds: Math.max(
+              0,
+              Number(progress.position_seconds || 0),
+            ),
+            duration_seconds: Math.max(
+              0,
+              Number(progress.duration_seconds || 0),
+            ),
+            is_finished: Boolean(progress.is_finished),
+            last_mode: "casual",
+          },
+          contentOrigin,
+        );
       } catch (error) {
         console.warn("[AudiobookPlayer] Failed to mark casual mode:", error);
       }
@@ -293,7 +322,7 @@ export default function AudiobookPlayerView() {
     return () => {
       cancelled = true;
     };
-  }, [bookId, currentTrack]);
+  }, [bookId, contentOrigin, currentTrack]);
 
   // Get renderer for the bundle
   const renderer = bundle

@@ -152,6 +152,13 @@ export const buildSourceSummaryPreviewSources = (
         coverGlyph: titleGlyph(item.title),
         coverTone: withTone(index),
         coverImage: resolveListCoverImageUrl(item),
+        ...(item.source_type === "audiobook"
+          ? {
+              audiobookOrigin: item.audiobook_origin ?? "remote",
+              audiobookAvailability:
+                item.audiobook_availability ?? ["remote"],
+            }
+          : {}),
         ...(isProblem
           ? {
               isProblem: true,

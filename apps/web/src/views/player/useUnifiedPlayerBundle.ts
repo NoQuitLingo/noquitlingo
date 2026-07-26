@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 
-import { getAudiobookProgress } from "../../api/audiobook";
+import {
+  getAudiobookProgress,
+  type AudiobookContentOrigin,
+} from "../../api/audiobook";
 import { getContentPlayerBundle } from "../../api/contentPlayer";
 import type { ContentBundle } from "../../components/content/types";
 import { getLatestPosition } from "../../utils/localProgress";
@@ -11,6 +14,7 @@ interface UseUnifiedPlayerBundleParams {
   sourceType: string | undefined;
   contentId: string | undefined;
   audiobookTrackIndex: number;
+  audiobookOrigin?: AudiobookContentOrigin;
   podcastProxyPlaybackEnabled?: boolean;
   desktopLocal?: boolean;
 }
@@ -19,6 +23,7 @@ export function useUnifiedPlayerBundle({
   sourceType,
   contentId,
   audiobookTrackIndex,
+  audiobookOrigin = "auto",
   podcastProxyPlaybackEnabled = false,
   desktopLocal = false,
 }: UseUnifiedPlayerBundleParams) {
@@ -67,7 +72,10 @@ export function useUnifiedPlayerBundle({
           sourceType,
           contentId,
           params,
-          { signal: abortController.signal },
+          {
+            signal: abortController.signal,
+            ...(sourceType === "audiobook" ? { audiobookOrigin } : {}),
+          },
         )) as ContentBundle;
         if (cancelled) return;
 
@@ -112,7 +120,7 @@ export function useUnifiedPlayerBundle({
         setLoading(false);
 
         if (sourceType === "audiobook") {
-          void getAudiobookProgress(String(contentId || ""))
+          void getAudiobookProgress(String(contentId || ""), audiobookOrigin)
             .then((progress) => {
               if (cancelled) return;
               const storedTrack = Math.max(
@@ -254,6 +262,7 @@ export function useUnifiedPlayerBundle({
     sourceType,
     contentId,
     audiobookTrackIndex,
+    audiobookOrigin,
     podcastProxyPlaybackEnabled,
     desktopLocal,
   ]);

@@ -59,8 +59,8 @@ async def test_continue_swr_miss_uses_request_db_session(monkeypatch):
     swr = _MissSwrCache()
     build_calls = []
 
-    async def fake_build_continue_items(*, db, user_id):
-        build_calls.append((db, user_id))
+    async def fake_build_continue_items(*, db, user_id, include_device_local):
+        build_calls.append((db, user_id, include_device_local))
         return [{"id": "item-1", "updated_at": "2026-05-01T00:00:00"}]
 
     monkeypatch.setattr(content_continue, "cache_service", _FakeCacheService())
@@ -73,6 +73,7 @@ async def test_continue_swr_miss_uses_request_db_session(monkeypatch):
 
     response = await content_continue.get_continue_items(
         limit=5,
+        include_device_local=True,
         user_id="u1",
         db="request-db",
     )
@@ -80,10 +81,10 @@ async def test_continue_swr_miss_uses_request_db_session(monkeypatch):
     assert response == {
         "items": [{"id": "item-1", "updated_at": "2026-05-01T00:00:00"}]
     }
-    assert build_calls == [("request-db", "u1")]
+    assert build_calls == [("request-db", "u1", True)]
     assert swr.set_calls == [
         (
-            "content:continue:u:u1:ver:7:lim:5",
+            "content:continue:u:u1:ver:7:lim:5:device_local:1",
             {"items": [{"id": "item-1", "updated_at": "2026-05-01T00:00:00"}]},
             30,
             900,
@@ -96,8 +97,8 @@ async def test_continue_swr_stale_refresh_uses_new_db_session(monkeypatch):
     swr = _StaleSwrCache()
     build_calls = []
 
-    async def fake_build_continue_items(*, db, user_id):
-        build_calls.append((db, user_id))
+    async def fake_build_continue_items(*, db, user_id, include_device_local):
+        build_calls.append((db, user_id, include_device_local))
         return [{"id": "refreshed"}]
 
     monkeypatch.setattr(content_continue, "cache_service", _FakeCacheService())
@@ -121,5 +122,7 @@ async def test_continue_swr_stale_refresh_uses_new_db_session(monkeypatch):
     )
 
     assert response == {"items": [{"id": "cached"}]}
-    assert build_calls == [("refresh-db", "u1")]
-    assert swr.refresh_calls == [("content:continue:u:u1:ver:7:lim:5", 30, 900)]
+    assert build_calls == [("refresh-db", "u1", False)]
+    assert swr.refresh_calls == [
+        ("content:continue:u:u1:ver:7:lim:5:device_local:0", 30, 900)
+    ]

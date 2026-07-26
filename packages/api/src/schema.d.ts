@@ -9949,6 +9949,7 @@ export interface operations {
         parameters: {
             query?: {
                 limit?: number;
+                include_device_local?: boolean;
             };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
@@ -10638,7 +10639,9 @@ export interface operations {
     };
     get_audiobook_progress_api_content_audiobook__book_id__progress_get: {
         parameters: {
-            query?: never;
+            query?: {
+                origin?: "local" | "remote";
+            };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
@@ -10671,7 +10674,9 @@ export interface operations {
     };
     upsert_audiobook_progress_api_content_audiobook__book_id__progress_put: {
         parameters: {
-            query?: never;
+            query?: {
+                origin?: "local" | "remote";
+            };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };

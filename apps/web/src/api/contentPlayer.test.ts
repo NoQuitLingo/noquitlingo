@@ -62,6 +62,40 @@ describe("content player api", () => {
     );
   });
 
+  it("bypasses a same-ID local bundle for an explicit remote audiobook", async () => {
+    mocks.tryGetDesktopLocalAudiobookBundle.mockResolvedValue({
+      id: "audiobook:same-id:0",
+      title: "Local edition",
+    });
+    mocks.apiGet.mockResolvedValue({
+      id: "audiobook:same-id:0",
+      title: "Remote edition",
+    });
+
+    await expect(
+      getContentPlayerBundle("audiobook", "same-id", undefined, {
+        audiobookOrigin: "remote",
+      }),
+    ).resolves.toMatchObject({ title: "Remote edition" });
+
+    expect(mocks.tryGetDesktopLocalAudiobookBundle).not.toHaveBeenCalled();
+    expect(mocks.apiGet).toHaveBeenCalledWith(
+      "/api/content/player/audiobook/same-id",
+      {},
+    );
+  });
+
+  it("rejects an explicit local miss instead of falling through to remote", async () => {
+    mocks.apiGet.mockResolvedValue({ title: "Remote edition" });
+
+    await expect(
+      getContentPlayerBundle("audiobook", "same-id", undefined, {
+        audiobookOrigin: "local",
+      }),
+    ).rejects.toThrow("no longer available on this device");
+    expect(mocks.apiGet).not.toHaveBeenCalled();
+  });
+
   it("does not reroute podcast bundles through the audiobook content plane", async () => {
     mocks.apiGet.mockResolvedValue({ id: "7", source_type: "podcast" });
 

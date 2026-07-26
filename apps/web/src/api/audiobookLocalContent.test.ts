@@ -4,20 +4,27 @@ import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
 } from "../utils/desktopBridge";
+import { getAuthBaseUrl } from "./auth";
 import {
+  desktopLocalAudiobookSharesActiveBackend,
   tryGetDesktopLocalAudiobookBundle,
   tryGetDesktopLocalAudiobookCatalog,
+  tryGetDesktopLocalAudiobookCatalogSnapshot,
 } from "./audiobookLocalContent";
 
 vi.mock("../utils/desktopBridge", () => ({
   getDesktopRuntimeInfo: vi.fn(),
   isDesktopRuntime: vi.fn(),
 }));
+vi.mock("./auth", () => ({
+  getAuthBaseUrl: vi.fn(),
+}));
 
 describe("desktop local audiobook content", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    vi.mocked(getAuthBaseUrl).mockReturnValue("https://cloud.example.test");
     vi.mocked(getDesktopRuntimeInfo).mockResolvedValue({
       platform: "win32",
       appVersion: "0.0.0-test",
@@ -106,6 +113,93 @@ describe("desktop local audiobook content", () => {
         cover_image_url: "https://images.example.test/cover.jpg",
       },
     ]);
+  });
+
+  it("reports whether the local content plane is distinct from the active backend", async () => {
+    await expect(desktopLocalAudiobookSharesActiveBackend()).resolves.toBe(
+      false,
+    );
+
+    vi.mocked(getAuthBaseUrl).mockReturnValue("http://127.0.0.1:8000");
+    vi.mocked(getDesktopRuntimeInfo).mockResolvedValue({
+      platform: "win32",
+      appVersion: "0.0.0-test",
+      desktopRuntimeMode: "local-only",
+      cloudSyncEnabled: false,
+      localMergeRequired: false,
+      recoveryFallback: false,
+      backendMode: "sidecar",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      localContentBaseUrl: "http://127.0.0.1:8000",
+      dictionaryMode: "off",
+      dictionaryBaseUrl: "",
+      dictionaryIsLocal: false,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "D:\\Logs\\desktop.log",
+    });
+
+    await expect(desktopLocalAudiobookSharesActiveBackend()).resolves.toBe(
+      true,
+    );
+  });
+
+  it("uses the active account backend when the shell backend is local", async () => {
+    vi.mocked(getDesktopRuntimeInfo).mockResolvedValue({
+      platform: "win32",
+      appVersion: "0.0.0-test",
+      desktopRuntimeMode: "local-only",
+      cloudSyncEnabled: false,
+      localMergeRequired: false,
+      recoveryFallback: false,
+      backendMode: "external",
+      backendBaseUrl: "http://127.0.0.1:8000",
+      backendIsLocal: true,
+      localContentBaseUrl: "http://127.0.0.1:8000",
+      dictionaryMode: "off",
+      dictionaryBaseUrl: "",
+      dictionaryIsLocal: false,
+      appUrl: "http://127.0.0.1:5173",
+      logPath: "D:\\Logs\\desktop.log",
+    });
+    vi.mocked(getAuthBaseUrl).mockReturnValue("https://cloud.example.test");
+
+    await expect(desktopLocalAudiobookSharesActiveBackend()).resolves.toBe(
+      false,
+    );
+  });
+
+  it("returns catalog provenance with the localized snapshot", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify([
+              {
+                id: "local-book",
+                cover_image_url: "/api/content/audiobook/local-book/cover",
+              },
+            ]),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          ),
+      ),
+    );
+
+    await expect(
+      tryGetDesktopLocalAudiobookCatalogSnapshot<
+        Array<{ id: string; cover_image_url: string }>
+      >("/api/content/audiobook/"),
+    ).resolves.toEqual({
+      catalog: [
+        {
+          id: "local-book",
+          cover_image_url:
+            "http://127.0.0.1:8000/api/content/audiobook/local-book/cover",
+        },
+      ],
+      sharesActiveBackend: false,
+    });
   });
 
   it("uses the legacy loopback backend field for older Desktop shells", async () => {

@@ -80,6 +80,35 @@ describe("buildComicSourceCards", () => {
 });
 
 describe("buildSourceSummaryPreviewSources", () => {
+  it("preserves audiobook media-plane provenance", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      collections: {
+        reading: { count: 0, previews: [] },
+        podcast: { count: 0, previews: [] },
+        audiobook: {
+          count: 1,
+          previews: [
+            {
+              id: "audiobook:local:device-book",
+              source_type: "audiobook",
+              item_id: "device-book",
+              title: "Device Book",
+              audiobook_origin: "local",
+              audiobook_availability: ["local"],
+            },
+          ],
+        },
+        "visual-reading": { count: 0, previews: [] },
+      },
+    });
+
+    expect(sources.audiobook[0]).toMatchObject({
+      id: "audiobook:local:device-book",
+      audiobookOrigin: "local",
+      audiobookAvailability: ["local"],
+    });
+  });
+
   it("builds source cards from lightweight summary previews", () => {
     const sources = buildSourceSummaryPreviewSources({
       collections: {

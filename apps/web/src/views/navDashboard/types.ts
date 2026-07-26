@@ -1,5 +1,10 @@
 import type { ComponentType } from "react";
 
+import type {
+  AudiobookAvailability,
+  AudiobookContentOrigin,
+} from "../../api/audiobook";
+
 export type DashboardView = "home" | "collection" | "source";
 export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
 export type SourceType = "epub" | "pdf" | "podcast" | "audiobook" | "comic";
@@ -83,6 +88,8 @@ export interface SourceSummaryPreviewItem {
   is_problem?: boolean | null;
   problem_label?: string | null;
   problem_detail?: string | null;
+  audiobook_origin?: AudiobookContentOrigin;
+  audiobook_availability?: AudiobookAvailability[];
 }
 
 export interface SourceSummaryCollection {
@@ -144,6 +151,8 @@ export interface SourceCard {
   isProblem?: boolean;
   problemLabel?: string;
   problemDetail?: string;
+  audiobookOrigin?: AudiobookContentOrigin;
+  audiobookAvailability?: AudiobookAvailability[];
 }
 
 export interface ContinueItem {

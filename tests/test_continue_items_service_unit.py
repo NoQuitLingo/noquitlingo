@@ -316,6 +316,49 @@ async def test_audiobook_continue_reads_index_without_provider_scan(db_session, 
     assert item["title"] == "Indexed Audio"
     assert item["source_id"] == "audiobook:audio-book:1"
     assert item["progress_percent"] == 33
+    assert item["path"] == "/player/audiobook/audio-book?track=1&origin=remote"
+
+
+@pytest.mark.asyncio
+async def test_device_local_audiobook_continue_keeps_origin_without_remote_index(
+    db_session,
+):
+    user_id = "device_local_audiobook_continue"
+    db_session.add(
+        ContentProgressCursor(
+            user_id=user_id,
+            source_type="audiobook",
+            content_id="@device-local/desk-book",
+            track_index=2,
+            position_seconds=40,
+            duration_seconds=100,
+            is_finished=False,
+            last_mode="casual",
+            locator={
+                "kind": "audio_time",
+                "book_id": "desk-book",
+                "content_origin": "local",
+            },
+        )
+    )
+    await db_session.flush()
+
+    mobile_item = await continue_items_service._build_audiobook_continue_item(
+        db_session,
+        user_id,
+    )
+    item = await continue_items_service._build_audiobook_continue_item(
+        db_session,
+        user_id,
+        include_device_local=True,
+    )
+
+    assert mobile_item is None
+    assert item is not None
+    assert item["content_id"] == "desk-book"
+    assert item["source_card_id"] == "audiobook:local:desk-book"
+    assert item["path"] == "/audiobook/desk-book?track=2&origin=local"
+    assert item["progress_percent"] == 40
 
 
 @pytest.mark.asyncio

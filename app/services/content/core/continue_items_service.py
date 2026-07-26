@@ -17,6 +17,10 @@ from app.models.content.podcast_orm import (
     PodcastPlaylistItem,
 )
 from app.models.orm import ContentProgress, ContentProgressCursor, ContentSource, SourceItem, SourceItemUnit
+from app.services.content.audiobook.audiobook_identity import (
+    LOCAL_AUDIOBOOK_PROGRESS_PREFIX,
+    resolve_audiobook_progress_identity,
+)
 from app.services.content.core.cover_resource_service import build_list_cover_url
 from app.services.content.podcast.podcast_progress_service import (
     PODCAST_END_EPSILON_SECONDS,
@@ -627,56 +631,66 @@ async def _build_podcast_continue_item(
 async def _build_audiobook_continue_item(
     db: AsyncSession,
     user_id: str,
+    *,
+    include_device_local: bool = False,
 ) -> Optional[dict[str, Any]]:
-    audiobook_result = await db.execute(
-        select(ContentProgressCursor)
-        .where(
-            ContentProgressCursor.user_id == user_id,
-            ContentProgressCursor.source_type == "audiobook",
-            ContentProgressCursor.is_finished.is_(False),
+    audiobook_query = select(ContentProgressCursor).where(
+        ContentProgressCursor.user_id == user_id,
+        ContentProgressCursor.source_type == "audiobook",
+        ContentProgressCursor.is_finished.is_(False),
+    )
+    if not include_device_local:
+        audiobook_query = audiobook_query.where(
+            ~ContentProgressCursor.content_id.startswith(
+                LOCAL_AUDIOBOOK_PROGRESS_PREFIX
+            )
         )
-        .order_by(ContentProgressCursor.updated_at.desc())
-        .limit(1)
+    audiobook_result = await db.execute(
+        audiobook_query.order_by(ContentProgressCursor.updated_at.desc()).limit(1)
     )
     audiobook_cursor = audiobook_result.scalar_one_or_none()
     if not audiobook_cursor or not audiobook_cursor.content_id:
+        return None
+
+    identity = resolve_audiobook_progress_identity(audiobook_cursor)
+    if not identity.book_id:
         return None
 
     source_item = await db.scalar(
         select(SourceItem)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(ContentSource.source_type == "audiobook")
-        .where(SourceItem.item_id == audiobook_cursor.content_id)
+        .where(SourceItem.item_id == identity.book_id)
         .where(SourceItem.status == "active")
         .limit(1)
     )
-    if source_item is None:
+    if source_item is None and identity.origin == "remote":
         return None
 
-    expected_source_id = (
-        f"audiobook:{audiobook_cursor.content_id}:{audiobook_cursor.track_index}"
-    )
-    unit = await db.scalar(
-        select(SourceItemUnit)
-        .where(SourceItemUnit.source_item_id == source_item.id)
-        .where(SourceItemUnit.status == "active")
-        .where(
-            (SourceItemUnit.source_id == expected_source_id)
-            | (SourceItemUnit.unit_index == int(audiobook_cursor.track_index or 0))
+    expected_source_id = f"audiobook:{identity.book_id}:{audiobook_cursor.track_index}"
+    unit = None
+    if source_item is not None:
+        unit = await db.scalar(
+            select(SourceItemUnit)
+            .where(SourceItemUnit.source_item_id == source_item.id)
+            .where(SourceItemUnit.status == "active")
+            .where(
+                (SourceItemUnit.source_id == expected_source_id)
+                | (SourceItemUnit.unit_index == int(audiobook_cursor.track_index or 0))
+            )
+            .order_by(SourceItemUnit.unit_index.asc())
+            .limit(1)
         )
-        .order_by(SourceItemUnit.unit_index.asc())
-        .limit(1)
-    )
 
     mode = (
         "audiobook_timeline"
         if audiobook_cursor.last_mode == "timeline"
         else "audiobook_casual"
     )
+    route_prefix = "/player/audiobook" if mode == "audiobook_timeline" else "/audiobook"
     path = (
-        f"/player/audiobook/{quote(audiobook_cursor.content_id, safe='')}?track={audiobook_cursor.track_index}"
-        if mode == "audiobook_timeline"
-        else f"/audiobook/{quote(audiobook_cursor.content_id, safe='')}?track={audiobook_cursor.track_index}"
+        f"{route_prefix}/{quote(identity.book_id, safe='')}"
+        f"?track={audiobook_cursor.track_index}&origin={identity.origin}"
     )
 
     progress_percent: int | None = None
@@ -687,24 +701,31 @@ async def _build_audiobook_continue_item(
         )
         progress_percent = int(max(0, min(100, round(ratio * 100))))
 
+    item_identity = (
+        f"local:{identity.book_id}" if identity.origin == "local" else identity.book_id
+    )
     return {
-        "id": f"audiobook:{audiobook_cursor.content_id}",
+        "id": f"audiobook:{item_identity}",
         "source_type": "audiobook",
-        "content_id": audiobook_cursor.content_id,
+        "content_id": identity.book_id,
         "source_id": unit.source_id if unit is not None else expected_source_id,
         "mode": mode,
-        "title": source_item.title or f"Audiobook {audiobook_cursor.content_id}",
+        "title": (
+            source_item.title
+            if source_item is not None and source_item.title
+            else f"Audiobook {identity.book_id}"
+        ),
         "subtitle": (
             "Resume in timeline player"
             if mode == "audiobook_timeline"
             else "Resume in audiobook"
         ),
-        "cover_image_url": source_item.cover_url,
+        "cover_image_url": source_item.cover_url if source_item is not None else None,
         "progress_percent": progress_percent,
         "updated_at": _iso(audiobook_cursor.updated_at),
         "path": path,
         "source_collection_id": "audiobook",
-        "source_card_id": f"audiobook:{audiobook_cursor.content_id}",
+        "source_card_id": f"audiobook:{item_identity}",
     }
 
 
@@ -821,6 +842,8 @@ async def _build_pdf_continue_items(
 async def build_continue_items(
     db: AsyncSession,
     user_id: str,
+    *,
+    include_device_local: bool = False,
 ) -> list[dict[str, Any]]:
     items = await _build_epub_continue_items(db=db, user_id=user_id)
 
@@ -828,7 +851,11 @@ async def build_continue_items(
     if podcast_item:
         items.append(podcast_item)
 
-    audiobook_item = await _build_audiobook_continue_item(db=db, user_id=user_id)
+    audiobook_item = await _build_audiobook_continue_item(
+        db=db,
+        user_id=user_id,
+        include_device_local=include_device_local,
+    )
     if audiobook_item:
         items.append(audiobook_item)
 

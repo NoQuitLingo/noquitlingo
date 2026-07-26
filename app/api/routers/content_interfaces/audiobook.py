@@ -16,6 +16,11 @@ from pathlib import Path
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.orm import ContentProgressCursor
+from app.services.content.audiobook.audiobook_identity import (
+    AudiobookContentOrigin,
+    build_audiobook_progress_content_id,
+    build_audiobook_progress_locator,
+)
 from app.services.content.core.content_service import content_service
 from app.services.content_providers.audiobook_provider import AudiobookProvider
 from app.models.content.content_schemas import SourceType
@@ -72,20 +77,23 @@ async def get_audiobook(book_id: str, track: int = Query(0, ge=0)):
 @router.get("/{book_id}/progress")
 async def get_audiobook_progress(
     book_id: str,
+    origin: AudiobookContentOrigin = Query("remote"),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
+    progress_content_id = build_audiobook_progress_content_id(book_id, origin)
     result = await db.execute(
         select(ContentProgressCursor).where(
             ContentProgressCursor.user_id == user_id,
             ContentProgressCursor.source_type == "audiobook",
-            ContentProgressCursor.content_id == book_id,
+            ContentProgressCursor.content_id == progress_content_id,
         )
     )
     cursor = result.scalar_one_or_none()
     if not cursor:
         return {
             "book_id": book_id,
+            "content_origin": origin,
             "track_index": 0,
             "position_seconds": 0.0,
             "duration_seconds": 0.0,
@@ -96,6 +104,7 @@ async def get_audiobook_progress(
 
     return {
         "book_id": book_id,
+        "content_origin": origin,
         "track_index": cursor.track_index,
         "position_seconds": cursor.position_seconds,
         "duration_seconds": cursor.duration_seconds,
@@ -109,18 +118,21 @@ async def get_audiobook_progress(
 async def upsert_audiobook_progress(
     book_id: str,
     req: AudiobookProgressUpsertRequest,
+    origin: AudiobookContentOrigin = Query("remote"),
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     safe_track = max(0, int(req.track_index))
     safe_position = max(0.0, float(req.position_seconds or 0.0))
     safe_duration = max(0.0, float(req.duration_seconds or 0.0))
+    progress_content_id = build_audiobook_progress_content_id(book_id, origin)
+    progress_locator = build_audiobook_progress_locator(book_id, origin)
 
     result = await db.execute(
         select(ContentProgressCursor).where(
             ContentProgressCursor.user_id == user_id,
             ContentProgressCursor.source_type == "audiobook",
-            ContentProgressCursor.content_id == book_id,
+            ContentProgressCursor.content_id == progress_content_id,
         )
     )
     cursor = result.scalar_one_or_none()
@@ -128,12 +140,13 @@ async def upsert_audiobook_progress(
         cursor = ContentProgressCursor(
             user_id=user_id,
             source_type="audiobook",
-            content_id=book_id,
+            content_id=progress_content_id,
             track_index=safe_track,
             position_seconds=safe_position,
             duration_seconds=safe_duration,
             is_finished=bool(req.is_finished),
             last_mode=req.last_mode,
+            locator=progress_locator,
         )
         db.add(cursor)
     else:
@@ -141,6 +154,7 @@ async def upsert_audiobook_progress(
         cursor.position_seconds = safe_position
         cursor.duration_seconds = safe_duration
         cursor.is_finished = bool(req.is_finished)
+        cursor.locator = progress_locator
         if req.last_mode is not None:
             cursor.last_mode = req.last_mode
 
@@ -150,6 +164,7 @@ async def upsert_audiobook_progress(
     return {
         "success": True,
         "book_id": book_id,
+        "content_origin": origin,
         "track_index": cursor.track_index,
         "position_seconds": cursor.position_seconds,
         "duration_seconds": cursor.duration_seconds,

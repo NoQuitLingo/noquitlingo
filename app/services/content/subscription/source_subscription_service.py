@@ -87,8 +87,8 @@ def _builtin_source_definitions() -> List[Dict[str, Any]]:
         {
             "source_id": BUILTIN_AUDIOBOOK_SOURCE_ID,
             "source_type": DiscoverSourceType.AUDIOBOOK,
-            "title": "Local Audiobook Library",
-            "summary": "Auto-managed local audiobook resources.",
+            "title": "Audiobook Library",
+            "summary": "Auto-managed audiobook resources.",
         },
     ]
 

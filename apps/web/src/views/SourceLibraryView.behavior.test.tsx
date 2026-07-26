@@ -181,7 +181,7 @@ describe("SourceLibraryView", () => {
         {
           source_id: "builtin:audiobook:local",
           source_type: "audiobook",
-          title: "Local Audiobook Library",
+          title: "Audiobook Library",
           summary: "Local audiobooks",
           items: [
             {
