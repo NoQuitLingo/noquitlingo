@@ -19,6 +19,7 @@ import {
 import { useGlobalState } from "./GlobalContext";
 import { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import * as podcastApi from "../api/podcast";
+import { getContentPlayerBundle } from "../api/contentPlayer";
 import { useToast } from "../components/ui";
 import {
   savePositionLocal,
@@ -56,6 +57,11 @@ import {
   reduceLiveCaptionState,
   type LiveCaptionState,
 } from "./podcast/realtimeCaptionState";
+import {
+  extractPreparedCaptionSegments,
+  getPreparedCaptionDisplay,
+  type PreparedCaptionSegment,
+} from "./podcast/preparedCaptionSync";
 import { applyTemporaryPageIcons } from "../utils/pageIcon";
 import { useAuth } from "./AuthContext";
 import { resolveListCoverImageUrl } from "../utils/coverResource";
@@ -76,6 +82,12 @@ interface PodcastEpisode {
   position_seconds?: number;
   duration_seconds?: number;
   is_finished?: boolean;
+  transcript_status?: string;
+}
+
+interface PreparedCaptionSession {
+  episodeId: number;
+  segments: PreparedCaptionSegment[];
 }
 
 interface PodcastFeed {
@@ -327,6 +339,7 @@ function PodcastPlaybackSideEffects({
 }
 
 const CURRENT_TIME_STATE_UPDATE_INTERVAL_MS = 250;
+const PREPARED_CAPTION_SYNC_INTERVAL_MS = 200;
 
 function getMonotonicNowMs() {
   return typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -374,6 +387,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   );
   const realtimeCaptionControllerRef =
     useRef<PodcastRealtimeCaptionController | null>(null);
+  const preparedCaptionSessionRef = useRef<PreparedCaptionSession | null>(null);
+  const preparedCaptionCacheRef = useRef<PreparedCaptionSession | null>(null);
+  const preparedCaptionLoadAbortRef = useRef<AbortController | null>(null);
+  const liveCaptionStartRequestIdRef = useRef(0);
+  const liveCaptionStartingRef = useRef(false);
   const currentAudioSourceRef = useRef<PodcastAudioUrlSource | null>(null);
   const currentAudioUrlRef = useRef("");
   const ownedAudioObjectUrlRef = useRef<string | null>(null);
@@ -424,6 +442,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       releaseOwnedAudioObjectUrl();
       sessionTrackerRef.current?.dispose();
       sessionTrackerRef.current = null;
+      liveCaptionStartRequestIdRef.current += 1;
+      liveCaptionStartingRef.current = false;
+      preparedCaptionLoadAbortRef.current?.abort();
+      preparedCaptionLoadAbortRef.current = null;
+      preparedCaptionSessionRef.current = null;
+      preparedCaptionCacheRef.current = null;
       void realtimeCaptionControllerRef.current?.dispose();
       realtimeCaptionControllerRef.current = null;
     };
@@ -559,6 +583,46 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   // Audio element ref
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  const syncPreparedCaptionAtTime = useCallback(
+    (currentTime: number, paused: boolean) => {
+      const session = preparedCaptionSessionRef.current;
+      if (!session || currentEpisodeRef.current?.id !== session.episodeId) {
+        return;
+      }
+
+      const display = getPreparedCaptionDisplay(session.segments, currentTime);
+      setLiveCaptions((state) =>
+        reduceLiveCaptionState(state, {
+          type: "prepared-sync",
+          status: paused ? "paused" : "synced",
+          partialText: display.partialText,
+          recentSegments: display.recentSegments,
+        }),
+      );
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (liveCaptions.source !== "prepared") return;
+
+    const syncFromMediaClock = () => {
+      const audio = audioRef.current;
+      if (!audio) return;
+      syncPreparedCaptionAtTime(audio.currentTime || 0, audio.paused);
+    };
+
+    // Electron desktop-file playback does not always deliver `timeupdate`
+    // events consistently. Sample the authoritative media clock as a fallback
+    // so prepared captions continue advancing while the local file plays.
+    syncFromMediaClock();
+    const intervalId = window.setInterval(
+      syncFromMediaClock,
+      PREPARED_CAPTION_SYNC_INTERVAL_MS,
+    );
+    return () => window.clearInterval(intervalId);
+  }, [liveCaptions.source, syncPreparedCaptionAtTime]);
+
   const finalizeEpisodePlayback = useCallback(
     async (reason: "ended" | "near-end") => {
       const audio = audioRef.current;
@@ -661,7 +725,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         setIsPlaying(true);
         setIsLoading(false);
         setPlaybackErrorEpisodeId(null);
-        realtimeCaptionControllerRef.current?.resume();
+        if (preparedCaptionSessionRef.current && audio) {
+          syncPreparedCaptionAtTime(audio.currentTime || 0, false);
+        } else {
+          realtimeCaptionControllerRef.current?.resume();
+        }
 
         const tracker = sessionTrackerRef.current;
         if (tracker) {
@@ -683,7 +751,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         publishCurrentTimeImmediate(audio.currentTime || 0);
         setIsPlaying(false);
         if (!isFinishingRef.current) {
-          realtimeCaptionControllerRef.current?.pause();
+          if (preparedCaptionSessionRef.current) {
+            syncPreparedCaptionAtTime(audio.currentTime || 0, true);
+          } else {
+            realtimeCaptionControllerRef.current?.pause();
+          }
         }
 
         const userInitiatedPause = userPauseInFlightRef.current;
@@ -738,6 +810,9 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             publishCurrentTimeImmediate(time);
           } else {
             publishCurrentTimeFromPlayback(time);
+          }
+          if (preparedCaptionSessionRef.current) {
+            syncPreparedCaptionAtTime(time, audio.paused);
           }
 
           // Fallback completion detection:
@@ -813,6 +888,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     publishCurrentTimeFromPlayback,
     publishCurrentTimeImmediate,
     releaseOwnedAudioObjectUrl,
+    syncPreparedCaptionAtTime,
   ]);
 
   const tryResumeInterruptedPlayback = useCallback(async () => {
@@ -1118,6 +1194,14 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         mode: "single",
       };
 
+      liveCaptionStartRequestIdRef.current += 1;
+      liveCaptionStartingRef.current = false;
+      preparedCaptionLoadAbortRef.current?.abort();
+      preparedCaptionLoadAbortRef.current = null;
+      preparedCaptionSessionRef.current = null;
+      if (preparedCaptionCacheRef.current?.episodeId !== episode.id) {
+        preparedCaptionCacheRef.current = null;
+      }
       await realtimeCaptionControllerRef.current?.dispose();
       realtimeCaptionControllerRef.current = null;
       currentAudioSourceRef.current = null;
@@ -1502,9 +1586,13 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       if (audioRef.current) {
         audioRef.current.currentTime = seconds;
         publishCurrentTimeImmediate(seconds);
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "clear-partial" }),
-        );
+        if (preparedCaptionSessionRef.current) {
+          syncPreparedCaptionAtTime(seconds, audioRef.current.paused);
+        } else {
+          setLiveCaptions((state) =>
+            reduceLiveCaptionState(state, { type: "clear-partial" }),
+          );
+        }
         trackEvent({
           event_name: "podcast_seek",
           module: "podcast",
@@ -1515,7 +1603,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [currentEpisode, publishCurrentTimeImmediate],
+    [currentEpisode, publishCurrentTimeImmediate, syncPreparedCaptionAtTime],
   );
 
   // Skip forward/backward
@@ -1531,12 +1619,16 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         );
         audioRef.current.currentTime = nextTime;
         publishCurrentTimeImmediate(nextTime);
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "clear-partial" }),
-        );
+        if (preparedCaptionSessionRef.current) {
+          syncPreparedCaptionAtTime(nextTime, audioRef.current.paused);
+        } else {
+          setLiveCaptions((state) =>
+            reduceLiveCaptionState(state, { type: "clear-partial" }),
+          );
+        }
       }
     },
-    [publishCurrentTimeImmediate],
+    [publishCurrentTimeImmediate, syncPreparedCaptionAtTime],
   );
 
   // Set playback rate
@@ -1562,6 +1654,12 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   // Stop and cleanup
   const stop = useCallback(async () => {
     audioSourceRequestIdRef.current += 1;
+    liveCaptionStartRequestIdRef.current += 1;
+    liveCaptionStartingRef.current = false;
+    preparedCaptionLoadAbortRef.current?.abort();
+    preparedCaptionLoadAbortRef.current = null;
+    preparedCaptionSessionRef.current = null;
+    preparedCaptionCacheRef.current = null;
     await realtimeCaptionControllerRef.current?.dispose();
     realtimeCaptionControllerRef.current = null;
     currentAudioSourceRef.current = null;
@@ -1612,22 +1710,34 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const stopLiveCaptions = useCallback(async () => {
+    liveCaptionStartRequestIdRef.current += 1;
+    liveCaptionStartingRef.current = false;
+    preparedCaptionLoadAbortRef.current?.abort();
+    preparedCaptionLoadAbortRef.current = null;
+    preparedCaptionSessionRef.current = null;
+
     const controller = realtimeCaptionControllerRef.current;
     realtimeCaptionControllerRef.current = null;
     if (controller) {
       await controller.stop();
     }
-    setLiveCaptions((state) =>
-      reduceLiveCaptionState(
-        reduceLiveCaptionState(state, { type: "clear" }),
-        { type: "status", status: "idle" },
-      ),
-    );
+    setLiveCaptions((state) => {
+      const cleared = reduceLiveCaptionState(state, { type: "clear" });
+      const withoutSource = reduceLiveCaptionState(cleared, {
+        type: "source",
+        source: null,
+      });
+      return reduceLiveCaptionState(withoutSource, {
+        type: "status",
+        status: "idle",
+      });
+    });
   }, []);
 
   const startLiveCaptions = useCallback(async () => {
     const audio = audioRef.current;
-    if (!audio || !currentEpisodeRef.current) return;
+    const episode = currentEpisodeRef.current;
+    if (!audio || !episode) return;
 
     const isAvailable = canUseRealtimeCaptionsForPodcastAudio(
       currentAudioSourceRef.current,
@@ -1636,65 +1746,167 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     if (!isAvailable) {
       addToast("Download episode first to use live captions.", "info");
       setLiveCaptions((state) =>
-        reduceLiveCaptionState(state, { type: "availability", isAvailable: false }),
+        reduceLiveCaptionState(state, {
+          type: "availability",
+          isAvailable: false,
+        }),
       );
       return;
     }
 
-    if (realtimeCaptionControllerRef.current) return;
+    if (
+      realtimeCaptionControllerRef.current ||
+      preparedCaptionSessionRef.current ||
+      liveCaptionStartingRef.current
+    ) {
+      return;
+    }
 
-    const controller = new PodcastRealtimeCaptionController({
-      audio,
-      wsUrl: appendRealtimeCaptionProxyUpstreamUrl(
-        appendRealtimeCaptionProvider(
-          resolveWsUrl(REALTIME_CAPTION_PROXY_WS_PATH),
-          settings.realtimeCaptionProvider,
-        ),
-        settings.realtimeCaptionWsUrl,
-      ),
-      onStatus: (status) => {
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "status", status }),
-        );
-      },
-      onDelta: (delta) => {
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "delta", delta }),
-        );
-      },
-      onDone: (text) => {
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "done", text }),
-        );
-        realtimeCaptionControllerRef.current = null;
-      },
-      onError: (message) => {
-        setLiveCaptions((state) =>
-          reduceLiveCaptionState(state, { type: "error", message }),
-        );
-        void realtimeCaptionControllerRef.current?.dispose();
-        realtimeCaptionControllerRef.current = null;
-      },
+    const requestId = ++liveCaptionStartRequestIdRef.current;
+    liveCaptionStartingRef.current = true;
+    const isCurrentRequest = () =>
+      liveCaptionStartRequestIdRef.current === requestId &&
+      currentEpisodeRef.current?.id === episode.id;
+
+    setLiveCaptions((state) => {
+      const cleared = reduceLiveCaptionState(state, { type: "clear" });
+      const withoutSource = reduceLiveCaptionState(cleared, {
+        type: "source",
+        source: null,
+      });
+      return reduceLiveCaptionState(withoutSource, {
+        type: "status",
+        status: "connecting",
+      });
     });
 
-    realtimeCaptionControllerRef.current = controller;
     try {
-      await controller.start();
-    } catch (error) {
-      realtimeCaptionControllerRef.current = null;
-      const message =
-        error instanceof Error &&
-        error.message === "Realtime caption server unavailable."
-          ? error.message
-          : "Couldn't capture local playback audio.";
+      const shouldLoadPreparedTranscript =
+        currentAudioSourceRef.current === "desktop-file" &&
+        episode.transcript_status?.trim().toLowerCase() === "completed";
+
+      if (shouldLoadPreparedTranscript) {
+        let preparedSession =
+          preparedCaptionCacheRef.current?.episodeId === episode.id
+            ? preparedCaptionCacheRef.current
+            : null;
+
+        if (!preparedSession) {
+          const abortController = new AbortController();
+          preparedCaptionLoadAbortRef.current = abortController;
+          try {
+            const bundle = await getContentPlayerBundle(
+              "podcast",
+              String(episode.id),
+              undefined,
+              { signal: abortController.signal },
+            );
+            const segments = extractPreparedCaptionSegments(bundle);
+            if (segments.length > 0) {
+              preparedSession = { episodeId: episode.id, segments };
+              preparedCaptionCacheRef.current = preparedSession;
+            }
+          } catch (error) {
+            if (abortController.signal.aborted || !isCurrentRequest()) {
+              return;
+            }
+            const reason =
+              error instanceof Error && error.message
+                ? ` (${error.message})`
+                : "";
+            console.info(
+              `[Podcast] Prepared captions unavailable${reason}; using realtime captions.`,
+            );
+          } finally {
+            if (preparedCaptionLoadAbortRef.current === abortController) {
+              preparedCaptionLoadAbortRef.current = null;
+            }
+          }
+        }
+
+        if (!isCurrentRequest()) return;
+        if (preparedSession) {
+          preparedCaptionSessionRef.current = preparedSession;
+          syncPreparedCaptionAtTime(audio.currentTime || 0, audio.paused);
+          return;
+        }
+      }
+
+      if (!isCurrentRequest()) return;
       setLiveCaptions((state) =>
         reduceLiveCaptionState(state, {
-          type: "error",
-          message,
+          type: "source",
+          source: "realtime",
         }),
       );
+
+      const controller = new PodcastRealtimeCaptionController({
+        audio,
+        wsUrl: appendRealtimeCaptionProxyUpstreamUrl(
+          appendRealtimeCaptionProvider(
+            resolveWsUrl(REALTIME_CAPTION_PROXY_WS_PATH),
+            settings.realtimeCaptionProvider,
+          ),
+          settings.realtimeCaptionWsUrl,
+        ),
+        onStatus: (status) => {
+          if (realtimeCaptionControllerRef.current !== controller) return;
+          setLiveCaptions((state) =>
+            reduceLiveCaptionState(state, { type: "status", status }),
+          );
+        },
+        onDelta: (delta) => {
+          if (realtimeCaptionControllerRef.current !== controller) return;
+          setLiveCaptions((state) =>
+            reduceLiveCaptionState(state, { type: "delta", delta }),
+          );
+        },
+        onDone: (text) => {
+          if (realtimeCaptionControllerRef.current !== controller) return;
+          setLiveCaptions((state) =>
+            reduceLiveCaptionState(state, { type: "done", text }),
+          );
+          realtimeCaptionControllerRef.current = null;
+        },
+        onError: (message) => {
+          if (realtimeCaptionControllerRef.current !== controller) return;
+          setLiveCaptions((state) =>
+            reduceLiveCaptionState(state, { type: "error", message }),
+          );
+          void controller.dispose();
+          realtimeCaptionControllerRef.current = null;
+        },
+      });
+
+      realtimeCaptionControllerRef.current = controller;
+      try {
+        await controller.start();
+      } catch (error) {
+        if (!isCurrentRequest()) return;
+        realtimeCaptionControllerRef.current = null;
+        const message =
+          error instanceof Error &&
+          error.message === "Realtime caption server unavailable."
+            ? error.message
+            : "Couldn't capture local playback audio.";
+        setLiveCaptions((state) =>
+          reduceLiveCaptionState(state, {
+            type: "error",
+            message,
+          }),
+        );
+      }
+    } finally {
+      if (liveCaptionStartRequestIdRef.current === requestId) {
+        liveCaptionStartingRef.current = false;
+      }
     }
-  }, [addToast, settings.realtimeCaptionProvider, settings.realtimeCaptionWsUrl]);
+  }, [
+    addToast,
+    settings.realtimeCaptionProvider,
+    settings.realtimeCaptionWsUrl,
+    syncPreparedCaptionAtTime,
+  ]);
 
   const value = useMemo<PodcastContextValue>(
     () => ({

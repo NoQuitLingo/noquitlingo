@@ -12,6 +12,14 @@ const mocks = vi.hoisted(() => ({
   isDesktopRuntime: vi.fn(() => false),
   useOptionalDesktopRuntime: vi.fn<() => any>(() => null),
   usePodcastDownloadManager: vi.fn(),
+  canUseRealtimeCaptionsForPodcastAudio: vi.fn(() => false),
+  getContentPlayerBundle: vi.fn(),
+  realtimeCaptionControllerConstructed: vi.fn(),
+  realtimeCaptionControllerStart: vi.fn(async () => undefined),
+  realtimeCaptionControllerStop: vi.fn(async () => undefined),
+  realtimeCaptionControllerDispose: vi.fn(async () => undefined),
+  realtimeCaptionControllerPause: vi.fn(),
+  realtimeCaptionControllerResume: vi.fn(),
   trackerInstances: [] as Array<{
     episodeId: number;
     start: ReturnType<typeof vi.fn>;
@@ -58,6 +66,10 @@ vi.mock("../utils/desktopBridge", () => ({
   isDesktopRuntime: mocks.isDesktopRuntime,
 }));
 
+vi.mock("../utils/backendEndpoint", () => ({
+  resolveWsUrl: () => "ws://captions.test/api/realtime-captions/ws",
+}));
+
 vi.mock("./DesktopRuntimeContext", () => ({
   useOptionalDesktopRuntime: mocks.useOptionalDesktopRuntime,
 }));
@@ -66,9 +78,28 @@ vi.mock("./podcast/usePodcastDownloadManager", () => ({
   usePodcastDownloadManager: mocks.usePodcastDownloadManager,
 }));
 
+vi.mock("../api/contentPlayer", () => ({
+  getContentPlayerBundle: mocks.getContentPlayerBundle,
+}));
+
 vi.mock("../views/player/podcastAudioSource", () => ({
-  canUseRealtimeCaptionsForPodcastAudio: () => false,
+  canUseRealtimeCaptionsForPodcastAudio:
+    mocks.canUseRealtimeCaptionsForPodcastAudio,
   resolvePodcastAudioSource: mocks.resolvePodcastAudioSource,
+}));
+
+vi.mock("./podcast/PodcastRealtimeCaptionController", () => ({
+  PodcastRealtimeCaptionController: class {
+    constructor(options: unknown) {
+      mocks.realtimeCaptionControllerConstructed(options);
+    }
+
+    start = mocks.realtimeCaptionControllerStart;
+    stop = mocks.realtimeCaptionControllerStop;
+    dispose = mocks.realtimeCaptionControllerDispose;
+    pause = mocks.realtimeCaptionControllerPause;
+    resume = mocks.realtimeCaptionControllerResume;
+  },
 }));
 
 vi.mock("../utils/localProgress", () => ({
@@ -299,6 +330,10 @@ describe("PodcastProvider playlist completion", () => {
     mocks.syncPosition.mockResolvedValue(undefined);
     mocks.isDesktopRuntime.mockReturnValue(false);
     mocks.useOptionalDesktopRuntime.mockReturnValue(null);
+    mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(false);
+    mocks.getContentPlayerBundle.mockRejectedValue(
+      new Error("Prepared transcript unavailable"),
+    );
     mocks.settings.podcastSpeed = 1;
     mocks.settings.podcastProxyPlaybackEnabled = false;
     mocks.settings.realtimeCaptionProvider = "";
@@ -342,6 +377,201 @@ describe("PodcastProvider playlist completion", () => {
     } else {
       Reflect.deleteProperty(URL, "revokeObjectURL");
     }
+  });
+
+  it("syncs a completed remote transcript to desktop-file playback without realtime ASR", async () => {
+    const transcribedEpisode = {
+      ...firstEpisode,
+      transcript_status: "completed",
+    };
+    mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      source: "desktop-file",
+    });
+    mocks.getContentPlayerBundle.mockResolvedValueOnce({
+      id: "podcast:1",
+      source_type: "podcast",
+      title: "Episode 1",
+      blocks: [
+        {
+          type: "audio_segment",
+          text: "First prepared caption",
+          start_time: 0,
+          end_time: 5,
+        },
+        {
+          type: "audio_segment",
+          text: "Second prepared caption",
+          start_time: 8,
+          end_time: 12,
+        },
+      ],
+    });
+
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(transcribedEpisode, feed, 0);
+    });
+    await finishMetadataLoad();
+
+    await act(async () => {
+      await latestPodcast?.startLiveCaptions();
+      await flushPromises();
+    });
+
+    expect(mocks.getContentPlayerBundle).toHaveBeenCalledTimes(1);
+    expect(mocks.getContentPlayerBundle.mock.calls[0]?.slice(0, 2)).toEqual([
+      "podcast",
+      "1",
+    ]);
+    expect(mocks.realtimeCaptionControllerConstructed).not.toHaveBeenCalled();
+    expect(latestPodcast?.liveCaptions).toMatchObject({
+      source: "prepared",
+      status: "synced",
+      partialText: "First prepared caption",
+      recentSegments: [],
+    });
+
+    // Desktop file playback can advance without delivering a reliable
+    // `timeupdate` event to the renderer. Prepared captions must still follow
+    // the media clock instead of freezing on the first displayed segment.
+    await act(async () => {
+      audio.currentTime = 9;
+      await vi.advanceTimersByTimeAsync(250);
+      await flushPromises();
+    });
+
+    expect(latestPodcast?.liveCaptions).toMatchObject({
+      source: "prepared",
+      status: "synced",
+      partialText: "Second prepared caption",
+      recentSegments: ["First prepared caption"],
+    });
+
+    act(() => {
+      latestPodcast?.pause();
+    });
+    expect(latestPodcast?.liveCaptions.status).toBe("paused");
+
+    await act(async () => {
+      await audio.play();
+    });
+    expect(latestPodcast?.liveCaptions.status).toBe("synced");
+
+    act(() => {
+      latestPodcast?.seek(1);
+    });
+    expect(latestPodcast?.liveCaptions).toMatchObject({
+      partialText: "First prepared caption",
+      recentSegments: [],
+    });
+
+    await act(async () => {
+      await latestPodcast?.stopLiveCaptions();
+    });
+
+    expect(latestPodcast?.liveCaptions).toMatchObject({
+      source: null,
+      status: "idle",
+      partialText: "",
+      recentSegments: [],
+    });
+  });
+
+  it("falls back to realtime ASR when a completed transcript cannot be loaded", async () => {
+    const transcribedEpisode = {
+      ...firstEpisode,
+      transcript_status: "completed",
+    };
+    mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      source: "desktop-file",
+    });
+
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(transcribedEpisode, feed, 0);
+    });
+    await finishMetadataLoad();
+
+    await act(async () => {
+      await latestPodcast?.startLiveCaptions();
+      await flushPromises();
+    });
+
+    expect(mocks.getContentPlayerBundle).toHaveBeenCalledTimes(1);
+    expect(mocks.realtimeCaptionControllerConstructed).toHaveBeenCalledTimes(1);
+    expect(mocks.realtimeCaptionControllerStart).toHaveBeenCalledTimes(1);
+    expect(latestPodcast?.liveCaptions.source).toBe("realtime");
+  });
+
+  it("aborts a prepared transcript load when Live CC is turned off", async () => {
+    const transcribedEpisode = {
+      ...firstEpisode,
+      transcript_status: "completed",
+    };
+    let requestSignal: AbortSignal | undefined;
+    mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      source: "desktop-file",
+    });
+    mocks.getContentPlayerBundle.mockImplementationOnce(
+      (
+        _sourceType: string,
+        _contentId: string,
+        _params: URLSearchParams | undefined,
+        options: RequestInit | undefined,
+      ) =>
+        new Promise((_resolve, reject) => {
+          requestSignal = options?.signal || undefined;
+          requestSignal?.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(transcribedEpisode, feed, 0);
+    });
+    await finishMetadataLoad();
+
+    let startPromise = Promise.resolve();
+    await act(async () => {
+      startPromise = latestPodcast?.startLiveCaptions() || Promise.resolve();
+      await flushPromises();
+    });
+    expect(latestPodcast?.liveCaptions.status).toBe("connecting");
+
+    await act(async () => {
+      await latestPodcast?.stopLiveCaptions();
+      await startPromise;
+    });
+
+    expect(requestSignal?.aborted).toBe(true);
+    expect(mocks.realtimeCaptionControllerConstructed).not.toHaveBeenCalled();
+    expect(latestPodcast?.liveCaptions).toMatchObject({
+      source: null,
+      status: "idle",
+    });
   });
 
   it("does not re-end a completed playlist episode as unfinished before advancing", async () => {

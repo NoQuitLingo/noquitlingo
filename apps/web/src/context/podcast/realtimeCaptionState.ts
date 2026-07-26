@@ -2,12 +2,16 @@ export type LiveCaptionStatus =
   | "idle"
   | "connecting"
   | "listening"
+  | "synced"
   | "paused"
   | "stopping"
   | "error";
 
+export type LiveCaptionSource = "prepared" | "realtime" | null;
+
 export interface LiveCaptionState {
   status: LiveCaptionStatus;
+  source: LiveCaptionSource;
   partialText: string;
   recentSegments: string[];
   error?: string;
@@ -16,7 +20,14 @@ export interface LiveCaptionState {
 
 export type LiveCaptionAction =
   | { type: "availability"; isAvailable: boolean }
+  | { type: "source"; source: LiveCaptionSource }
   | { type: "status"; status: LiveCaptionStatus }
+  | {
+      type: "prepared-sync";
+      status: "synced" | "paused";
+      partialText: string;
+      recentSegments: string[];
+    }
   | { type: "delta"; delta: string }
   | { type: "done"; text?: string }
   | { type: "clear" }
@@ -26,6 +37,7 @@ export type LiveCaptionAction =
 export function createInitialLiveCaptionState(): LiveCaptionState {
   return {
     status: "idle",
+    source: null,
     partialText: "",
     recentSegments: [],
     isAvailable: false,
@@ -44,6 +56,13 @@ function limitRecentSegments(segments: string[]): string[] {
     .map((segment) => segment.trim())
     .filter(Boolean)
     .slice(-MAX_RECENT_CAPTION_SEGMENTS);
+}
+
+function captionSegmentsEqual(left: string[], right: string[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every((segment, index) => segment === right[index])
+  );
 }
 
 function trimPartialCaption(text: string): string {
@@ -82,8 +101,30 @@ export function reduceLiveCaptionState(
   switch (action.type) {
     case "availability":
       return { ...state, isAvailable: action.isAvailable };
+    case "source":
+      return { ...state, source: action.source };
     case "status":
       return { ...state, status: action.status, error: undefined };
+    case "prepared-sync": {
+      const recentSegments = limitRecentSegments(action.recentSegments);
+      if (
+        state.status === action.status &&
+        state.source === "prepared" &&
+        state.partialText === action.partialText &&
+        captionSegmentsEqual(state.recentSegments, recentSegments) &&
+        state.error === undefined
+      ) {
+        return state;
+      }
+      return {
+        ...state,
+        status: action.status,
+        source: "prepared",
+        partialText: action.partialText,
+        recentSegments,
+        error: undefined,
+      };
+    }
     case "delta": {
       const nextCaption = splitCompletedCaptionSegments(
         normalizeCaptionText(`${state.partialText}${action.delta}`),
@@ -91,6 +132,7 @@ export function reduceLiveCaptionState(
       return {
         ...state,
         status: state.status === "paused" ? state.status : "listening",
+        source: "realtime",
         partialText: nextCaption.partialText,
         recentSegments: limitRecentSegments([
           ...state.recentSegments,

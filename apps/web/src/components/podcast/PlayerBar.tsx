@@ -808,7 +808,7 @@ export function PlayerBarSurface({
               }`}
               title={
                 liveCaptions.isAvailable
-                  ? "Toggle realtime captions"
+                  ? "Toggle podcast captions"
                   : "Download episode first to use live captions"
               }
             >
@@ -1026,7 +1026,7 @@ export function PlayerBarSurface({
                       }`}
                       title={
                         liveCaptions.isAvailable
-                          ? "Toggle realtime captions"
+                          ? "Toggle podcast captions"
                           : "Download episode first to use live captions"
                       }
                     >

@@ -47,6 +47,7 @@ function mockPodcast(overrides = {}) {
     clearAllDownloads: vi.fn(),
     liveCaptions: {
       status: "idle",
+      source: null,
       partialText: "",
       recentSegments: [],
       isAvailable: true,
