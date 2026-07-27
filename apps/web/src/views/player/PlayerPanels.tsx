@@ -1278,6 +1278,8 @@ export function HotkeyHelpModal({
             <div className="font-mono">
               {keymapMode === "vim" ? "s" : "Ctrl+Enter"}
             </div>
+            <div className="text-text-muted">Bookmark current sentence</div>
+            <div className="font-mono">B</div>
             <div className="text-text-muted">Lookup selected (Quick Jump)</div>
             <div className="font-mono">Enter / Shift+K</div>
             <div className="text-text-muted">Jump cycle</div>

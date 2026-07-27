@@ -341,6 +341,22 @@ export function usePlayerHotkeys({
       }
 
       if (
+        event.key.toLowerCase() === "b" &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.metaKey
+      ) {
+        if (event.repeat) return;
+        event.preventDefault();
+        suppressFocusedShortcutControlFocusRing();
+        handleSaveCurrentSentence({
+          inputMethod: "keyboard",
+          key: event.key,
+        });
+        return;
+      }
+
+      if (
         (event.key === "m" || event.key === "M") &&
         focusListening &&
         focusQuickMarkEnabled

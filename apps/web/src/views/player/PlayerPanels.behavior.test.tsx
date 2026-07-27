@@ -241,6 +241,8 @@ describe("StudyBasketPanel", () => {
 
     expect(screen.getByText("Prev/Next basket (player)")).toBeInTheDocument();
     expect(screen.getByText("Shift+K / Shift+J")).toBeInTheDocument();
+    expect(screen.getByText("Bookmark current sentence")).toBeInTheDocument();
+    expect(screen.getByText("B")).toBeInTheDocument();
     expect(
       screen.getByText("Lookup selected (Quick Jump)"),
     ).toBeInTheDocument();

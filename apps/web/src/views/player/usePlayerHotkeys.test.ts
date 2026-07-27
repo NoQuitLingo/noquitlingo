@@ -297,6 +297,48 @@ describe("usePlayerHotkeys", () => {
     );
   });
 
+  it.each([true, false])(
+    "uses B to toggle the active sentence in both focusListening=%s modes",
+    (focusListening) => {
+      const handleSaveCurrentSentence = vi.fn();
+      const params = renderHotkeys({
+        focusListening,
+        handleSaveCurrentSentence,
+      });
+
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "b", bubbles: true }),
+      );
+
+      expect(handleSaveCurrentSentence).toHaveBeenCalledWith({
+        inputMethod: "keyboard",
+        key: "b",
+      });
+      expect(params.enterQuickJump).not.toHaveBeenCalled();
+    },
+  );
+
+  it("keeps B available as a label while Quick Jump is active", () => {
+    const handleSaveCurrentSentence = vi.fn();
+    const setQuickJumpInput = vi.fn();
+    renderHotkeys({
+      quickJumpActive: true,
+      quickJumpTargets: [
+        { label: "b", element: document.createElement("span") },
+      ],
+      handleSaveCurrentSentence,
+      setQuickJumpInput,
+      quickJumpInputRef: { current: "" },
+    });
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "b", bubbles: true }),
+    );
+
+    expect(setQuickJumpInput).toHaveBeenCalledWith("b");
+    expect(handleSaveCurrentSentence).not.toHaveBeenCalled();
+  });
+
   it("ignores shortcuts from editable targets", () => {
     const onKeyboardSeek = vi.fn();
     const params = renderHotkeys({ onKeyboardSeek });

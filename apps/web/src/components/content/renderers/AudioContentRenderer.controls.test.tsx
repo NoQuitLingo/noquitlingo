@@ -75,18 +75,17 @@ describe("AudioPlayerUI controls", () => {
       name: "Mark unclear (M)",
     });
     const saveButton = screen.getByRole("button", {
-      name: "Save sentence (S)",
+      name: "Save sentence (B)",
     });
 
     expect(markButton).toHaveTextContent("Mark Unclear");
     expect(markButton).toHaveAttribute("title", "Mark unclear (M)");
     expect(markButton.querySelector("svg")).not.toBeNull();
     expect(saveButton).toHaveTextContent("Save Sentence");
-    expect(saveButton).toHaveAttribute("title", "Save sentence (S)");
+    expect(saveButton).toHaveAttribute("title", "Save sentence (B)");
     expect(saveButton).toHaveAttribute("aria-pressed", "false");
     expect(saveButton.querySelector("svg")).not.toHaveClass("fill-current");
     expect(screen.queryByText(/^M$/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^S$/)).not.toBeInTheDocument();
 
     fireEvent.click(markButton);
     fireEvent.click(saveButton);
@@ -102,10 +101,10 @@ describe("AudioPlayerUI controls", () => {
     );
 
     const savedButton = screen.getByRole("button", {
-      name: "Remove saved sentence (S)",
+      name: "Remove saved sentence (B)",
     });
     expect(savedButton).toHaveTextContent("Saved");
-    expect(savedButton).toHaveAttribute("title", "Remove saved sentence (S)");
+    expect(savedButton).toHaveAttribute("title", "Remove saved sentence (B)");
     expect(savedButton).toHaveAttribute("aria-pressed", "true");
     expect(savedButton.querySelector("svg")).toHaveClass("fill-current");
   });
@@ -130,7 +129,7 @@ describe("AudioPlayerUI controls", () => {
       screen.getByRole("button", { name: "Mark unclear (M)" }),
     ).toBeDisabled();
     expect(
-      screen.getByRole("button", { name: "Save sentence (S)" }),
+      screen.getByRole("button", { name: "Save sentence (B)" }),
     ).toBeDisabled();
   });
 

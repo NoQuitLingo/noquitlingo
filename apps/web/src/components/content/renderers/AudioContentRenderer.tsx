@@ -63,6 +63,7 @@ interface AudioSegmentBlockProps {
   onWordClick?: (word: string, sentence: string, keyWord?: string) => void;
   isBookmarked?: boolean;
   onToggleBookmark?: (segment: AudioSegment) => void;
+  bookmarkShortcut?: string;
 }
 
 const AudioSegmentBlock = memo(function AudioSegmentBlock({
@@ -79,8 +80,13 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
   onWordClick,
   isBookmarked,
   onToggleBookmark,
+  bookmarkShortcut,
 }: AudioSegmentBlockProps) {
   const bookmarked = Boolean(isBookmarked);
+  const bookmarkActionLabel = bookmarked
+    ? "Remove bookmark"
+    : "Bookmark sentence";
+  const bookmarkTooltipLabel = bookmarked ? "Remove" : "Save";
 
   // Handle word click with event delegation
   const handleClick = useCallback(
@@ -134,14 +140,28 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
         </div>
         {onToggleBookmark && (
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               onToggleBookmark(segment);
             }}
             className={getSegmentBookmarkButtonClass(bookmarked)}
-            title={bookmarked ? "Remove bookmark" : "Bookmark sentence"}
+            aria-label={
+              bookmarkShortcut
+                ? `${bookmarkActionLabel} (${bookmarkShortcut})`
+                : bookmarkActionLabel
+            }
+            aria-pressed={bookmarked}
+            title={
+              bookmarkShortcut
+                ? `${bookmarkTooltipLabel} (${bookmarkShortcut})`
+                : bookmarkTooltipLabel
+            }
           >
-            <Bookmark className={getSegmentBookmarkIconClass(bookmarked)} />
+            <Bookmark
+              aria-hidden="true"
+              className={getSegmentBookmarkIconClass(bookmarked)}
+            />
           </button>
         )}
       </div>
@@ -192,6 +212,7 @@ interface TranscriptViewportProps {
   bookmarkedSentenceKeys?: Set<string>;
   getSentenceKey?: (segment: AudioSegment) => string;
   onToggleSentenceBookmark?: (segment: AudioSegment) => void;
+  bookmarkShortcut?: string;
 }
 
 const TranscriptViewport = memo(function TranscriptViewport({
@@ -213,6 +234,7 @@ const TranscriptViewport = memo(function TranscriptViewport({
   bookmarkedSentenceKeys,
   getSentenceKey,
   onToggleSentenceBookmark,
+  bookmarkShortcut,
 }: TranscriptViewportProps) {
   return (
     <Virtuoso
@@ -261,6 +283,7 @@ const TranscriptViewport = memo(function TranscriptViewport({
               onWordClick={onWordClick}
               isBookmarked={isBookmarked}
               onToggleBookmark={onToggleSentenceBookmark}
+              bookmarkShortcut={bookmarkShortcut}
             />
           </div>
         );
@@ -921,14 +944,14 @@ export function AudioPlayerUI({
                       disabled={!activeSegment || !onToggleSentenceBookmark}
                       aria-label={
                         isActiveSegmentBookmarked
-                          ? "Remove saved sentence (S)"
-                          : "Save sentence (S)"
+                          ? "Remove saved sentence (B)"
+                          : "Save sentence (B)"
                       }
                       aria-pressed={isActiveSegmentBookmarked}
                       title={
                         isActiveSegmentBookmarked
-                          ? "Remove saved sentence (S)"
-                          : "Save sentence (S)"
+                          ? "Remove saved sentence (B)"
+                          : "Save sentence (B)"
                       }
                       className="inline-flex h-9 w-full sm:w-auto items-center justify-center gap-2 rounded-full border border-action-primary-bg/35 bg-action-primary-bg/10 px-3 text-[11px] font-mono uppercase tracking-wider text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-45"
                     >
@@ -943,7 +966,7 @@ export function AudioPlayerUI({
                   </div>
                   <p className="text-[11px] text-text-muted sm:text-right">
                     M rewinds {focusMarkLeadSeconds}s and replays x
-                    {focusReplayCount}. S bookmarks the current sentence.
+                    {focusReplayCount}. B bookmarks the current sentence.
                   </p>
                 </div>
               </div>
@@ -969,6 +992,9 @@ export function AudioPlayerUI({
             bookmarkedSentenceKeys={bookmarkedSentenceKeys}
             getSentenceKey={getSentenceKey}
             onToggleSentenceBookmark={onToggleSentenceBookmark}
+            bookmarkShortcut={
+              bundle.source_type === "podcast" ? "B" : undefined
+            }
           />
         ) : (
           <div className="text-center text-text-muted py-12 space-y-4">

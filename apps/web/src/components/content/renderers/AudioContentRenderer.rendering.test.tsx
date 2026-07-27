@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from "react";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
   AudioPlayerActions,
@@ -95,5 +95,66 @@ describe("AudioPlayerUI transcript render isolation", () => {
     rerender(<AudioPlayerUI {...sharedProps} state={state(61)} />);
 
     expect(virtuosoRenderCount).toBe(1);
+  });
+
+  it("uses the playback controls' native tooltip style for bookmarks", () => {
+    const onToggleSentenceBookmark = vi.fn();
+    const segment = {
+      index: 0,
+      text: "Bookmark this transcript line.",
+      sentences: ["Bookmark this transcript line."],
+      startTime: 0,
+      endTime: 10,
+    };
+
+    const { rerender } = render(
+      <AudioPlayerUI
+        bundle={{
+          id: "podcast-bookmark-hint",
+          source_type: "podcast",
+          title: "Bookmark hint",
+          blocks: [],
+        }}
+        segments={[segment]}
+        state={state(1)}
+        actions={actions}
+        getSentenceKey={() => "sentence-0"}
+        onToggleSentenceBookmark={onToggleSentenceBookmark}
+      />,
+    );
+
+    const bookmarkButton = screen.getByRole("button", {
+      name: "Bookmark sentence (B)",
+    });
+
+    expect(bookmarkButton.getAttribute("aria-pressed")).toBe("false");
+    expect(bookmarkButton.getAttribute("title")).toBe("Save (B)");
+    expect(screen.queryByRole("tooltip")).toBeNull();
+
+    fireEvent.click(bookmarkButton);
+    expect(onToggleSentenceBookmark).toHaveBeenCalledWith(segment);
+
+    rerender(
+      <AudioPlayerUI
+        bundle={{
+          id: "podcast-bookmark-hint",
+          source_type: "podcast",
+          title: "Bookmark hint",
+          blocks: [],
+        }}
+        segments={[segment]}
+        state={state(1)}
+        actions={actions}
+        getSentenceKey={() => "sentence-0"}
+        onToggleSentenceBookmark={onToggleSentenceBookmark}
+        bookmarkedSentenceKeys={new Set(["sentence-0"])}
+      />,
+    );
+
+    expect(
+      screen
+        .getByRole("button", { name: "Remove bookmark (B)" })
+        .getAttribute("title"),
+    ).toBe("Remove (B)");
   });
 });

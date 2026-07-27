@@ -272,6 +272,21 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   await page.keyboard.press("Escape");
   await expect(wordInspector).toBeHidden();
 
+  const activeTranscriptSegment = page.locator(
+    '[data-audio-segment-active="true"]',
+  );
+  const bookmarkButton = activeTranscriptSegment.getByRole("button", {
+    name: "Bookmark sentence (B)",
+  });
+  await expect(bookmarkButton).toHaveAttribute("title", "Save (B)");
+  await bookmarkButton.hover();
+  await page.keyboard.press("b");
+  await expect(
+    activeTranscriptSegment.getByRole("button", {
+      name: "Remove bookmark (B)",
+    }),
+  ).toHaveAttribute("aria-pressed", "true");
+
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowUp");
@@ -296,6 +311,7 @@ test("podcast intensive interactions emit normalized analytics events", async ({
     .toEqual(
       expect.arrayContaining([
         "seek_backward",
+        "save_sentence",
         "sentence_prev",
         "pause",
         "quick_jump_lookup",
@@ -311,6 +327,9 @@ test("podcast intensive interactions emit normalized analytics events", async ({
   );
   const quickJumpEvent = controlEvents.find(
     (event) => event.action === "quick_jump_lookup",
+  );
+  const saveSentenceEvent = controlEvents.find(
+    (event) => event.action === "save_sentence",
   );
 
   expect(seekEvent).toMatchObject({
@@ -330,6 +349,13 @@ test("podcast intensive interactions emit normalized analytics events", async ({
       input_method: "keyboard",
       key: "Enter",
       term: "analytics",
+    }),
+  );
+  expect(saveSentenceEvent?.attributes).toEqual(
+    expect.objectContaining({
+      input_method: "keyboard",
+      key: "b",
+      bookmark_action: "add",
     }),
   );
 });

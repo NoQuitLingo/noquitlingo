@@ -3017,7 +3017,11 @@ test("audiobook library opens a book and switches chapters", async ({ page }) =>
   await page.goto("/audiobook");
 
   await expect(page.getByRole("heading", { name: "Audiobooks" })).toBeVisible();
-  await page.getByRole("button", { name: /Critical Audio Book/ }).click();
+  await page
+    .getByRole("button", {
+      name: "Open Remote server audiobook Critical Audio Book",
+    })
+    .click();
 
   await expect(page).toHaveURL(/\/audiobook\/critical-audio/);
   await expect(page.getByText("First chapter audio context")).toBeVisible();
