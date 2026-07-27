@@ -218,9 +218,14 @@ pnpm --filter @lumoralingo/mobile typecheck
 
 - Native (soundfile): WAV, FLAC, OGG, AIFF.
 - faster-whisper uses PyAV for MP3, M4A, M4V, AAC, MP4, WebM, and Opus.
-- A system FFmpeg is optional for healthy compressed audio but required to recover malformed packets that make PyAV stop early.
+- A system FFmpeg is optional for healthy compressed audio but required to repair malformed packets or an inconsistent playback timeline.
 - Resolution order is `TRANSCRIPTION_FFMPEG_PATH`, then `ffmpeg` on `PATH`; Desktop does not bundle or auto-download FFmpeg.
-- When FFmpeg is unavailable, a low-memory PyAV preflight allows healthy files through. A malformed file fails with `ffmpeg_required_for_audio_recovery` instead of saving a partial transcript as `completed`.
+- Desktop `local_file_path` transcription jobs request `repair_playback_audio=true`. The loopback runtime compares declared duration with fully decoded duration (0.5-second tolerance) in addition to detecting decoder errors.
+- When FFmpeg is unavailable, the playback-repair preflight fully decodes through PyAV without buffering. Healthy files continue unchanged; a decoder error or duration mismatch fails with `ffmpeg_required_for_playback_repair` before local or remote ASR runs. The separate faster-whisper truncation guard can return `ffmpeg_required_for_audio_recovery` for jobs that did not request persistent playback repair.
+- When FFmpeg is available, an affected file is transcoded to a staged 128 kbps MP3 and validated before either local or configured remote ASR consumes it.
+- The repaired sibling is committed as `<source-stem>.lumora-repaired.mp3` only after ASR succeeds. The original download is not overwritten; it remains rollback material and is tracked in the scoped Desktop audio record.
+- Completed local ASR results may include `playback_audio_repair`. Before saving the transcript, Web validates and registers that path, scales existing position from the old declared duration to the repaired duration, and clears the episode's stored subtitle offset. Removing the offline episode removes both the repaired asset and its retained source.
+- Playback repair is the primary response to a malformed local media timeline. Automatic subtitle alignment remains a separate future fallback for dynamic-ad or genuinely different audio variants.
 
 Install FFmpeg when recovery is needed, restart the transcription runtime, and retry:
 

@@ -25,6 +25,19 @@ export const formatSubtitleOffset = (seconds: number): string => {
   return `${sign}${Math.abs(seconds).toFixed(1)}s`;
 };
 
+export const clearStoredSubtitleOffset = (
+  sourceType: string | undefined,
+  contentId: string | undefined,
+): void => {
+  const storageKey = getSubtitleOffsetStorageKey(sourceType, contentId);
+  if (!storageKey) return;
+  try {
+    localStorage.removeItem(storageKey);
+  } catch {
+    // Ignore storage failures; repaired audio remains the playback authority.
+  }
+};
+
 interface UseSubtitleOffsetParams {
   sourceType: string | undefined;
   contentId: string | undefined;

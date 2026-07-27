@@ -19,7 +19,8 @@ import {
 } from "./desktopBridge";
 import {
   clearDesktopExportedAudioPaths,
-  getDesktopExportedAudioPathAsync,
+  getDesktopAudioPathsForRemoval,
+  getDesktopExportedAudioRecordAsync,
   getValidatedDesktopExportedAudioPath,
   isDesktopPodcastFileNameCompatibleWithEpisodeTitle,
   listDesktopExportedAudioEpisodeIdsAsync,
@@ -365,9 +366,11 @@ export async function removeOfflineEpisodeForRuntime(
   }
 
   return withEpisodeLock(episodeId, async () => {
-    const localPath = await getDesktopExportedAudioPathAsync(episodeId);
-    if (localPath) {
-      await deleteDesktopPath(localPath);
+    const record = await getDesktopExportedAudioRecordAsync(episodeId);
+    if (record) {
+      for (const localPath of getDesktopAudioPathsForRemoval(record)) {
+        await deleteDesktopPath(localPath);
+      }
     }
     await removeDesktopExportedAudioPath(episodeId);
     console.info(`[Offline] Removed desktop episode ${episodeId}`);
@@ -390,7 +393,9 @@ export async function clearOfflineForRuntime(
   await Promise.all(
     records.map((row) =>
       withEpisodeLock(row.episodeId, async () => {
-        await deleteDesktopPath(row.record.path);
+        for (const localPath of getDesktopAudioPathsForRemoval(row.record)) {
+          await deleteDesktopPath(localPath);
+        }
       }),
     ),
   );

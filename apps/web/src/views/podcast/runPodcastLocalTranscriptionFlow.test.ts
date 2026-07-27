@@ -15,6 +15,10 @@ vi.mock("../../api/podcast", () => ({
   saveTranscriptionResult: vi.fn(async (payload: unknown) => payload),
 }));
 
+vi.mock("./applyPodcastPlaybackAudioRepair", () => ({
+  applyPodcastPlaybackAudioRepair: vi.fn(async () => undefined),
+}));
+
 import {
   resumePendingPodcastLocalTranscriptionJobs,
   runDesktopLocalTranscription,
@@ -35,6 +39,7 @@ import {
   failPodcastTranscriptionJob,
   saveTranscriptionResult,
 } from "../../api/podcast";
+import { applyPodcastPlaybackAudioRepair } from "./applyPodcastPlaybackAudioRepair";
 
 describe("runPodcastLocalTranscriptionFlow", () => {
   beforeEach(() => {
@@ -47,6 +52,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     vi.mocked(getAuthBaseUrl).mockReturnValue("");
     vi.mocked(failPodcastTranscriptionJob).mockResolvedValue(undefined);
     vi.mocked(saveTranscriptionResult).mockResolvedValue(undefined);
+    vi.mocked(applyPodcastPlaybackAudioRepair).mockResolvedValue(undefined);
     forgetDesktopLocalTranscriptionJob("job-42");
     localStorage.clear();
     vi.unstubAllGlobals();
@@ -107,6 +113,51 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       fullText: "hello world",
       segments: [{ start_time: 0, end_time: 1.2, text: "hello world" }],
     });
+  });
+
+  it("registers repaired playback audio before saving its transcript", async () => {
+    const events: string[] = [];
+    vi.mocked(applyPodcastPlaybackAudioRepair).mockImplementationOnce(async () => {
+      events.push("repair");
+    });
+    const persist = vi.fn(async () => {
+      events.push("save");
+    });
+    const repair = {
+      sourcePath: "D:/podcasts/42_episode.mp3",
+      repairedPath: "D:/podcasts/42_episode.lumora-repaired.mp3",
+      sourceDurationSeconds: 7007.5,
+      repairedDurationSeconds: 6997.3,
+      reason: "duration_mismatch" as const,
+      sourceSizeBytes: 83_968_732,
+      repairedSizeBytes: 111_957_000,
+    };
+
+    await runPodcastLocalTranscriptionFlow({
+      episodeId: 42,
+      jobId: "job-42",
+      needsDownload: false,
+      ensureDownloaded: vi.fn(),
+      resolveLocalFilePath: vi.fn(async () => repair.sourcePath),
+      runLocalTranscription: vi.fn(async () => ({
+        fullText: "repaired transcript",
+        segments: [],
+        playbackAudioRepair: repair,
+      })),
+      saveTranscriptionResult: persist,
+      onStage: (stage) => events.push(`stage:${stage}`),
+    });
+
+    expect(applyPodcastPlaybackAudioRepair).toHaveBeenCalledWith({
+      episodeId: 42,
+      repair,
+    });
+    expect(events).toEqual([
+      "stage:transcribing",
+      "repair",
+      "stage:saving",
+      "save",
+    ]);
   });
 
   it("saves desktop local transcription results through the registered job when jobId is provided", async () => {
@@ -281,6 +332,16 @@ describe("runPodcastLocalTranscriptionFlow", () => {
           result: {
             full_text: "hello world",
             segments: [],
+            playback_audio_repair: {
+              source_path: "C:/Downloads/podcasts/42.mp3",
+              repaired_path:
+                "C:/Downloads/podcasts/42.lumora-repaired.mp3",
+              source_duration_seconds: 7007.5,
+              repaired_duration_seconds: 6997.3,
+              reason: "duration_mismatch",
+              source_size_bytes: 83968732,
+              repaired_size_bytes: 111957000,
+            },
           },
         }),
       });
@@ -294,6 +355,15 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     ).resolves.toEqual({
       fullText: "hello world",
       segments: [],
+      playbackAudioRepair: {
+        sourcePath: "C:/Downloads/podcasts/42.mp3",
+        repairedPath: "C:/Downloads/podcasts/42.lumora-repaired.mp3",
+        sourceDurationSeconds: 7007.5,
+        repairedDurationSeconds: 6997.3,
+        reason: "duration_mismatch",
+        sourceSizeBytes: 83968732,
+        repairedSizeBytes: 111957000,
+      },
     });
     expect(getDesktopLocalTranscriptionJobRecords()).toEqual([
       expect.objectContaining({
@@ -316,6 +386,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     expect((firstBody as FormData).get("local_file_path")).toBe(
       "C:/Downloads/podcasts/42.mp3",
     );
+    expect((firstBody as FormData).get("repair_playback_audio")).toBe("true");
     expect(fetchMock.mock.calls[0]?.[1]).not.toEqual(
       expect.objectContaining({
         headers: expect.objectContaining({
@@ -330,45 +401,55 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     );
   });
 
-  it("surfaces FFmpeg recovery guidance and persists the structured failure", async () => {
-    vi.mocked(isDesktopRuntime).mockReturnValue(true);
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({ job_id: "asr-job-42" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: async () => ({
-          status: "failed",
-          error_code: "ffmpeg_required_for_audio_recovery",
-          error: "raw backend recovery message",
-        }),
-      });
-    vi.stubGlobal("fetch", fetchMock);
-
-    await expect(
-      runPodcastLocalTranscriptionFlow({
-        episodeId: 42,
-        jobId: "podcast-job-42",
-        needsDownload: false,
-        ensureDownloaded: vi.fn(),
-        resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
-      }),
-    ).rejects.toThrow(
-      "Install FFmpeg, restart LumoraLingo, and retry transcription",
-    );
-
-    expect(failPodcastTranscriptionJob).toHaveBeenCalledWith({
-      jobId: "podcast-job-42",
+  it.each([
+    {
       errorCode: "ffmpeg_required_for_audio_recovery",
-      errorMessage: expect.stringContaining(
-        "winget install --id Gyan.FFmpeg -e",
-      ),
-    });
-    expect(saveTranscriptionResult).not.toHaveBeenCalled();
-  });
+      expectedMessage: "contains decode errors",
+    },
+    {
+      errorCode: "ffmpeg_required_for_playback_repair",
+      expectedMessage: "inconsistent playback timeline",
+    },
+  ])(
+    "surfaces FFmpeg guidance for $errorCode and persists the structured failure",
+    async ({ errorCode, expectedMessage }) => {
+      vi.mocked(isDesktopRuntime).mockReturnValue(true);
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ job_id: "asr-job-42" }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            status: "failed",
+            error_code: errorCode,
+            error: "raw backend recovery message",
+          }),
+        });
+      vi.stubGlobal("fetch", fetchMock);
+
+      await expect(
+        runPodcastLocalTranscriptionFlow({
+          episodeId: 42,
+          jobId: "podcast-job-42",
+          needsDownload: false,
+          ensureDownloaded: vi.fn(),
+          resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
+        }),
+      ).rejects.toThrow(expectedMessage);
+
+      expect(failPodcastTranscriptionJob).toHaveBeenCalledWith({
+        jobId: "podcast-job-42",
+        errorCode,
+        errorMessage: expect.stringContaining(
+          "winget install --id Gyan.FFmpeg -e",
+        ),
+      });
+      expect(saveTranscriptionResult).not.toHaveBeenCalled();
+    },
+  );
 
   it("resumes queued desktop local jobs by submitting ASR after the download is available", async () => {
     rememberDesktopLocalTranscriptionJob("job-42", { episodeId: 42 });
@@ -480,6 +561,15 @@ describe("runPodcastLocalTranscriptionFlow", () => {
         result: {
           full_text: "resumed transcript",
           segments: [{ text: "resumed transcript" }],
+          playback_audio_repair: {
+            source_path: "D:/podcasts/42.mp3",
+            repaired_path: "D:/podcasts/42.lumora-repaired.mp3",
+            source_duration_seconds: 120,
+            repaired_duration_seconds: 119,
+            reason: "duration_mismatch",
+            source_size_bytes: 1000,
+            repaired_size_bytes: 1500,
+          },
         },
       }),
     });
@@ -494,6 +584,18 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       "http://127.0.0.1:5173/api/transcribe/jobs/asr-job-42",
       expect.any(Object),
     );
+    expect(applyPodcastPlaybackAudioRepair).toHaveBeenCalledWith({
+      episodeId: 42,
+      repair: {
+        sourcePath: "D:/podcasts/42.mp3",
+        repairedPath: "D:/podcasts/42.lumora-repaired.mp3",
+        sourceDurationSeconds: 120,
+        repairedDurationSeconds: 119,
+        reason: "duration_mismatch",
+        sourceSizeBytes: 1000,
+        repairedSizeBytes: 1500,
+      },
+    });
     expect(saveResult).toHaveBeenCalledWith({
       episodeId: 42,
       jobId: "podcast-job-42",

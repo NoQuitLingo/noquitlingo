@@ -4486,6 +4486,11 @@ export interface components {
             local_file_path?: string | null;
             /** Remote Url */
             remote_url?: string | null;
+            /**
+             * Repair Playback Audio
+             * @default false
+             */
+            repair_playback_audio: boolean;
         };
         /** Body_transcribe_audio_api_transcribe_post */
         Body_transcribe_audio_api_transcribe_post: {

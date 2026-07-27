@@ -256,13 +256,17 @@ Expected behavior for a valid token is `200`. Expected behavior after cleanup or
 - Run the local ASR verification command on the worker host/container.
 - Restart the worker after installing `faster-whisper`, `funasr`, GPU libraries, or model dependencies.
 
-### Worker fails with `ffmpeg_required_for_audio_recovery`
+### Desktop/worker requires FFmpeg audio repair
 
-- PyAV detected malformed compressed audio and stopped before the media ended.
-- Install FFmpeg on the machine that executes ASR, not necessarily the main backend or client device.
+Structured error codes are `ffmpeg_required_for_playback_repair` and `ffmpeg_required_for_audio_recovery`.
+
+- `ffmpeg_required_for_playback_repair` means the Desktop loopback runtime had no system FFmpeg, and its full PyAV preflight found decoder errors or more than 0.5 seconds between the declared and decoded durations. It fails before local or remote ASR runs so a misaligned transcript is not saved.
+- `ffmpeg_required_for_audio_recovery` is the faster-whisper safeguard for malformed compressed audio that PyAV cannot completely decode outside the persistent Desktop repair path.
+- Install FFmpeg on the machine that owns the local audio and executes the Desktop loopback transcription job. That runtime repairs the playback asset before delegating to a configured remote ASR worker, so installing FFmpeg only on the remote worker is insufficient for persistent Desktop playback repair.
 - Windows: `winget install --id Gyan.FFmpeg -e`; Ubuntu/Debian: `sudo apt install ffmpeg`; macOS: `brew install ffmpeg`.
 - Restart the worker/Desktop so its environment sees the updated `PATH`, or set `TRANSCRIPTION_FFMPEG_PATH` explicitly, then retry transcription.
-- Healthy compressed audio remains supported without a system FFmpeg; the worker must never save a detected partial decode as `completed`.
+- Healthy compressed audio remains supported without a system FFmpeg. The PyAV preflight streams decoded frames without retaining the full media in memory.
+- A successful Desktop repair returns `playback_audio_repair`, switches the scoped local playback record to `<source-stem>.lumora-repaired.mp3`, retains the original for rollback, migrates saved progress by the duration ratio, and clears any stale manual subtitle offset.
 
 ### Worker fails with TLS or certificate errors while fetching artifacts
 

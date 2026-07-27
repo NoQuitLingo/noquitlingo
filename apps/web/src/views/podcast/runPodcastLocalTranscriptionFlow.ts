@@ -12,12 +12,19 @@ import {
   getDesktopLocalTranscriptionJobRecords,
   rememberDesktopLocalTranscriptionJob,
 } from "./podcastTranscriptionJobs";
+import {
+  applyPodcastPlaybackAudioRepair,
+  type PodcastPlaybackAudioRepair,
+} from "./applyPodcastPlaybackAudioRepair";
 
 const LOCAL_TRANSCRIPTION_POLL_INTERVAL_MS = 1500;
-const FFMPEG_RECOVERY_REQUIRED_CODE =
-  "ffmpeg_required_for_audio_recovery";
-const FFMPEG_RECOVERY_REQUIRED_MESSAGE =
-  "This audio contains decode errors that require FFmpeg. Install FFmpeg, restart LumoraLingo, and retry transcription. Windows: winget install --id Gyan.FFmpeg -e; Ubuntu/Debian: sudo apt install ffmpeg; macOS: brew install ffmpeg.";
+const FFMPEG_RECOVERY_REQUIRED_CODE = "ffmpeg_required_for_audio_recovery";
+const FFMPEG_PLAYBACK_REPAIR_REQUIRED_CODE =
+  "ffmpeg_required_for_playback_repair";
+const FFMPEG_INSTALL_GUIDANCE =
+  "Install FFmpeg on this device, restart LumoraLingo, and retry transcription. Windows: winget install --id Gyan.FFmpeg -e; Ubuntu/Debian: sudo apt install ffmpeg; macOS: brew install ffmpeg.";
+const FFMPEG_RECOVERY_REQUIRED_MESSAGE = `This audio contains decode errors that require FFmpeg. ${FFMPEG_INSTALL_GUIDANCE}`;
+const FFMPEG_PLAYBACK_REPAIR_REQUIRED_MESSAGE = `This audio has an inconsistent playback timeline or decode errors and requires FFmpeg repair. ${FFMPEG_INSTALL_GUIDANCE}`;
 
 class PodcastLocalTranscriptionError extends Error {
   constructor(
@@ -33,10 +40,13 @@ function createPodcastLocalTranscriptionError(
   code: string | undefined,
   fallbackMessage: string | undefined,
 ): PodcastLocalTranscriptionError {
-  const message =
-    code === FFMPEG_RECOVERY_REQUIRED_CODE
-      ? FFMPEG_RECOVERY_REQUIRED_MESSAGE
-      : fallbackMessage || "Couldn't generate transcript from local audio.";
+  let message =
+    fallbackMessage || "Couldn't generate transcript from local audio.";
+  if (code === FFMPEG_RECOVERY_REQUIRED_CODE) {
+    message = FFMPEG_RECOVERY_REQUIRED_MESSAGE;
+  } else if (code === FFMPEG_PLAYBACK_REPAIR_REQUIRED_CODE) {
+    message = FFMPEG_PLAYBACK_REPAIR_REQUIRED_MESSAGE;
+  }
   return new PodcastLocalTranscriptionError(message, code);
 }
 
@@ -48,6 +58,7 @@ export type PodcastLocalTranscriptionStage =
 export interface PodcastLocalTranscriptionResult {
   fullText: string;
   segments: Record<string, unknown>[];
+  playbackAudioRepair?: PodcastPlaybackAudioRepair;
 }
 
 interface RunPodcastLocalTranscriptionFlowInput {
@@ -151,6 +162,58 @@ export async function assertPodcastLocalTranscriptionCanPersist(
   void persistTranscriptionResult;
 }
 
+function parsePlaybackAudioRepair(
+  value: unknown,
+): PodcastPlaybackAudioRepair | undefined {
+  if (value == null) {
+    return undefined;
+  }
+  if (typeof value !== "object") {
+    throw new Error("Local transcription returned invalid repaired audio metadata.");
+  }
+
+  const raw = value as Record<string, unknown>;
+  const sourcePath =
+    typeof raw.source_path === "string" ? raw.source_path.trim() : "";
+  const repairedPath =
+    typeof raw.repaired_path === "string" ? raw.repaired_path.trim() : "";
+  const sourceDurationSeconds = Number(raw.source_duration_seconds);
+  const repairedDurationSeconds = Number(raw.repaired_duration_seconds);
+  const sourceSizeBytes = Number(raw.source_size_bytes);
+  const repairedSizeBytes = Number(raw.repaired_size_bytes);
+  const reason = raw.reason;
+  const validReason =
+    reason === "decode_error" ||
+    reason === "duration_mismatch" ||
+    reason === "decode_error_and_duration_mismatch";
+
+  if (
+    !sourcePath ||
+    !repairedPath ||
+    !Number.isFinite(sourceDurationSeconds) ||
+    sourceDurationSeconds <= 0 ||
+    !Number.isFinite(repairedDurationSeconds) ||
+    repairedDurationSeconds <= 0 ||
+    !Number.isFinite(sourceSizeBytes) ||
+    sourceSizeBytes < 0 ||
+    !Number.isFinite(repairedSizeBytes) ||
+    repairedSizeBytes <= 0 ||
+    !validReason
+  ) {
+    throw new Error("Local transcription returned invalid repaired audio metadata.");
+  }
+
+  return {
+    sourcePath,
+    repairedPath,
+    sourceDurationSeconds,
+    repairedDurationSeconds,
+    reason,
+    sourceSizeBytes: Math.floor(sourceSizeBytes),
+    repairedSizeBytes: Math.floor(repairedSizeBytes),
+  };
+}
+
 async function pollLocalTranscriptionJob(
   runtimeOrigin: string,
   jobId: string,
@@ -176,15 +239,20 @@ async function pollLocalTranscriptionJob(
       result?: {
         full_text?: string;
         segments?: Record<string, unknown>[];
+        playback_audio_repair?: unknown;
       };
     };
 
     if (payload.status === "completed" && payload.result) {
+      const playbackAudioRepair = parsePlaybackAudioRepair(
+        payload.result.playback_audio_repair,
+      );
       return {
         fullText: payload.result.full_text || "",
         segments: Array.isArray(payload.result.segments)
           ? payload.result.segments
           : [],
+        ...(playbackAudioRepair ? { playbackAudioRepair } : {}),
       };
     }
 
@@ -210,6 +278,7 @@ export async function runDesktopLocalTranscription(
 
   const formData = new FormData();
   formData.append("local_file_path", localFilePath);
+  formData.append("repair_playback_audio", "true");
   const remoteUrl = transcriptionRemoteUrl?.trim();
   if (remoteUrl) {
     formData.append("remote_url", remoteUrl);
@@ -289,6 +358,12 @@ export async function resumePendingPodcastLocalTranscriptionJobs({
         if (!result) {
           return;
         }
+        if (result.playbackAudioRepair) {
+          await applyPodcastPlaybackAudioRepair({
+            episodeId,
+            repair: result.playbackAudioRepair,
+          });
+        }
         await persistTranscriptionResult({
           episodeId,
           jobId: record.podcastJobId,
@@ -350,6 +425,13 @@ export async function runPodcastLocalTranscriptionFlow({
         : remoteUrl
           ? await runLocalTranscription(localFilePath, remoteUrl)
           : await runLocalTranscription(localFilePath);
+
+    if (result.playbackAudioRepair) {
+      await applyPodcastPlaybackAudioRepair({
+        episodeId,
+        repair: result.playbackAudioRepair,
+      });
+    }
 
     onStage?.("saving");
     await persistTranscriptionResult({

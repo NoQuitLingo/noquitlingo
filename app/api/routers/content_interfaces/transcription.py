@@ -39,6 +39,9 @@ from app.services.transcription.job_limiter import (
     JobReservation,
     transcription_job_limiter,
 )
+from app.services.transcription.playback_audio_repair import (
+    prepare_persistent_playback_audio,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -170,6 +173,7 @@ async def _run_job(
     audio_input: AudioInput,
     remote_url: str | None = None,
     reservation: JobReservation | None = None,
+    persist_playback_repair: bool = False,
 ) -> None:
     try:
         if reservation is not None:
@@ -185,8 +189,21 @@ async def _run_job(
                     "Transcription service unavailable on this host (missing dependencies?)"
                 )
 
-            result = engine.transcribe(audio_input)
-            return result.to_dict()
+            if not persist_playback_repair:
+                return engine.transcribe(audio_input).to_dict()
+
+            source_path = audio_input.to_local_path()
+            with prepare_persistent_playback_audio(source_path) as prepared:
+                prepared_input = (
+                    audio_input
+                    if prepared.audio_path == source_path
+                    else AudioInput.from_file(prepared.audio_path)
+                )
+                payload = engine.transcribe(prepared_input).to_dict()
+                repair = prepared.commit()
+                if repair is not None:
+                    payload["playback_audio_repair"] = repair.to_dict()
+                return payload
 
         result = await run_in_threadpool(do_transcription)
         await _set_job_state(
@@ -353,6 +370,7 @@ async def submit_transcription_job(
     audio_url: Annotated[Optional[str], Form()] = None,
     local_file_path: Annotated[Optional[str], Form()] = None,
     remote_url: Annotated[Optional[str], Form()] = None,
+    repair_playback_audio: Annotated[bool, Form()] = False,
     api_key: str = Depends(verify_api_key),
 ):
     """
@@ -386,6 +404,11 @@ async def submit_transcription_job(
         raise HTTPException(
             status_code=400,
             detail="local_file_path is only available to the local runtime",
+        )
+    if repair_playback_audio and not requested_local_file_path:
+        raise HTTPException(
+            status_code=400,
+            detail="repair_playback_audio requires local_file_path",
         )
 
     reservation = transcription_job_limiter.try_reserve()
@@ -459,6 +482,7 @@ async def submit_transcription_job(
                 audio_input,
                 remote_url=requested_remote_url,
                 reservation=reservation,
+                persist_playback_repair=repair_playback_audio,
             )
         )
     except BaseException as exc:
