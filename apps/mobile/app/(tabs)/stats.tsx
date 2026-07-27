@@ -55,6 +55,11 @@ interface StudyTimeDetailData {
   podcast_channels: PodcastChannelEntry[];
 }
 
+interface GranularStudyTimeDetail {
+  granularity: PerformanceGranularity;
+  data: StudyTimeDetailData;
+}
+
 const styles = StyleSheet.create({
   surfaceStrong: {
     backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
@@ -119,8 +124,8 @@ export default function StatsScreen() {
     days,
     granularity,
   );
-  const [studyTimeDetail, setStudyTimeDetail] =
-    useState<StudyTimeDetailData | null>(null);
+  const [granularStudyTimeDetail, setGranularStudyTimeDetail] =
+    useState<GranularStudyTimeDetail | null>(null);
   const [yearlyStudyDetail, setYearlyStudyDetail] =
     useState<StudyTimeDetailData | null>(null);
   const [exportingTrends, setExportingTrends] = useState(false);
@@ -146,13 +151,16 @@ export default function StatsScreen() {
         const normalizedDetail = detail as Partial<StudyTimeDetailData>;
         const normalizedYearly = yearly as Partial<StudyTimeDetailData>;
 
-        setStudyTimeDetail({
-          daily: Array.isArray(normalizedDetail.daily)
-            ? normalizedDetail.daily
-            : [],
-          podcast_channels: Array.isArray(normalizedDetail.podcast_channels)
-            ? normalizedDetail.podcast_channels
-            : [],
+        setGranularStudyTimeDetail({
+          granularity: selectedGranularity,
+          data: {
+            daily: Array.isArray(normalizedDetail.daily)
+              ? normalizedDetail.daily
+              : [],
+            podcast_channels: Array.isArray(normalizedDetail.podcast_channels)
+              ? normalizedDetail.podcast_channels
+              : [],
+          },
         });
         setYearlyStudyDetail({
           daily: Array.isArray(normalizedYearly.daily)
@@ -164,7 +172,10 @@ export default function StatsScreen() {
         });
       } catch (error) {
         console.error("Failed to load study-time details:", error);
-        setStudyTimeDetail({ daily: [], podcast_channels: [] });
+        setGranularStudyTimeDetail({
+          granularity: selectedGranularity,
+          data: { daily: [], podcast_channels: [] },
+        });
         setYearlyStudyDetail({ daily: [], podcast_channels: [] });
       }
     },
@@ -203,6 +214,10 @@ export default function StatsScreen() {
   }
 
   const { study_time, reading_stats } = stats;
+  const studyTimeDetail =
+    granularStudyTimeDetail?.granularity === granularity
+      ? granularStudyTimeDetail.data
+      : null;
   const isStudyTimeDetailLoading = studyTimeDetail === null;
   const dayData = studyTimeDetail?.daily || [];
   const yearlyDayData = yearlyStudyDetail?.daily || [];

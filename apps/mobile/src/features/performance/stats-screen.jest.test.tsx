@@ -183,6 +183,45 @@ describe("StatsScreen", () => {
     expect(screen.queryByText("90D")).toBeNull();
   });
 
+  it("selects the latest trend bar after switching from Week back to cached Day data", async () => {
+    const buildDailyData = (count: number, labelPrefix: string) =>
+      Array.from({ length: count }, (_, index) => ({
+        date: `2026-05-${String(index + 1).padStart(2, "0")}`,
+        label: `${labelPrefix} ${index + 1}`,
+        total: 900,
+        reading: 300,
+        sentence_study: 180,
+        voice: 60,
+      }));
+    const dayData = buildDailyData(30, "Day");
+    const weekData = buildDailyData(12, "Week");
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+    jest.mocked(apiGet).mockResolvedValue({
+      daily: dayData,
+      podcast_channels: [],
+    } as never);
+
+    render(<StatsScreen />);
+    await waitFor(() => expect(screen.getByText("Day 30")).toBeTruthy());
+
+    jest.mocked(apiGet).mockResolvedValue({
+      daily: weekData,
+      podcast_channels: [],
+    } as never);
+    fireEvent.press(screen.getByText("Week"));
+    await waitFor(() => expect(screen.getByText("Week 12")).toBeTruthy());
+    fireEvent.press(screen.getByLabelText("View study details for Week 12"));
+
+    jest.mocked(apiGet).mockResolvedValue({
+      daily: dayData,
+      podcast_channels: [],
+    } as never);
+    fireEvent.press(screen.getByText("Day"));
+
+    await waitFor(() => expect(screen.getByText("Day 30")).toBeTruthy());
+    expect(screen.queryByText("Day 12")).toBeNull();
+  });
+
   it("keeps Learning Trends space reserved while study details load", () => {
     mockUsePerformanceStats.mockReturnValue(loadedStats);
 
