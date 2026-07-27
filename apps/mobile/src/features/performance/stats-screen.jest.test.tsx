@@ -1,8 +1,9 @@
 import React from "react";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { Dimensions } from "react-native";
+import { Dimensions, StyleSheet } from "react-native";
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -230,10 +231,83 @@ describe("StatsScreen", () => {
     expect(screen.getByText("Learning Trends")).toBeTruthy();
     expect(screen.queryByText("Export")).toBeNull();
     expect(screen.queryByText("Exporting")).toBeNull();
-    expect(
-      view.UNSAFE_getByProps({ testID: "stats-learning-trends-loading" }),
-    ).toBeTruthy();
+    const loadingBody = view.UNSAFE_getByProps({
+      testID: "stats-learning-trends-loading",
+    });
+    expect(loadingBody).toBeTruthy();
+    const loadingStyle = StyleSheet.flatten(loadingBody.props.style) ?? {};
+    const reservedHeight = Math.max(
+      Number(loadingStyle.height ?? 0),
+      Number(loadingStyle.minHeight ?? 0),
+    );
+    expect(reservedHeight).toBeGreaterThanOrEqual(180);
     expect(screen.queryByText(">> NO_DATA_AVAILABLE")).toBeNull();
+  });
+
+  it("selects the latest trend before committing loaded range data", async () => {
+    const buildDetail = (label: string) => ({
+      daily: [
+        {
+          date: "2026-05-20",
+          label,
+          total: 900,
+          reading: 300,
+          sentence_study: 180,
+          voice: 60,
+        },
+      ],
+      podcast_channels: [],
+    });
+    jest.mocked(apiGet).mockResolvedValue(buildDetail("Day 1") as never);
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+
+    const commits: Array<{
+      hasWeekData: boolean;
+      hasSelectedWeek: boolean;
+    }> = [];
+    let view: ReturnType<typeof render> | undefined;
+    view = render(
+      <React.Profiler
+        id="stats-range-switch"
+        onRender={() => {
+          if (!view) return;
+          commits.push({
+            hasWeekData: Boolean(
+              view.queryByLabelText("View study details for Week 1"),
+            ),
+            hasSelectedWeek: view.queryAllByText("Week 1").length > 0,
+          });
+        }}
+      >
+        <StatsScreen />
+      </React.Profiler>,
+    );
+    await waitFor(() => expect(screen.getByText("Day 1")).toBeTruthy());
+
+    const pendingResolvers: Array<(value: unknown) => void> = [];
+    jest.mocked(apiGet).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pendingResolvers.push(resolve);
+        }) as never,
+    );
+    fireEvent.press(screen.getByText("Week"));
+    await waitFor(() => expect(pendingResolvers).toHaveLength(2));
+    expect(view.queryByTestId("stats-learning-trends-loading")).toBeTruthy();
+
+    commits.length = 0;
+    await act(async () => {
+      pendingResolvers.forEach((resolve) => resolve(buildDetail("Week 1")));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.getByText("Week 1")).toBeTruthy());
+
+    expect(commits.some((commit) => commit.hasWeekData)).toBe(true);
+    expect(commits).toEqual(
+      expect.not.arrayContaining([
+        { hasWeekData: true, hasSelectedWeek: false },
+      ]),
+    );
   });
 
   it("does not render the top analytics heading", () => {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Dimensions,
   ScrollView,
@@ -323,7 +323,7 @@ export const DailyTrendChart = ({
   dailyData: DailyStudyEntry[];
 }) => {
   const scrollRef = useRef<ScrollView | null>(null);
-  const [activeBarIndex, setActiveBarIndex] = useState<number | null>(null);
+  const [selectedBarIndex, setSelectedBarIndex] = useState<number | null>(null);
   const [containerWidth, setContainerWidth] = useState(0);
   const [hiddenSeries, setHiddenSeries] = useState<Set<StudyTimeSeriesKey>>(
     () => new Set(),
@@ -333,17 +333,14 @@ export const DailyTrendChart = ({
     () => [...dailyData].sort((a, b) => a.date.localeCompare(b.date)),
     [dailyData],
   );
-
-  useEffect(() => {
-    if (sortedData.length === 0) {
-      setActiveBarIndex(null);
-      return;
-    }
-    setActiveBarIndex((prev) => {
-      if (prev === null) return sortedData.length - 1;
-      return prev >= sortedData.length ? sortedData.length - 1 : prev;
-    });
-  }, [sortedData]);
+  // Resolve the default during render so the details panel is present on the
+  // first data commit instead of changing the card height in a later effect.
+  const activeBarIndex =
+    sortedData.length === 0
+      ? null
+      : selectedBarIndex === null || selectedBarIndex >= sortedData.length
+        ? sortedData.length - 1
+        : selectedBarIndex;
 
   if (sortedData.length === 0) {
     return (
@@ -437,7 +434,7 @@ export const DailyTrendChart = ({
               return (
                 <TouchableOpacity
                   key={`${d.date}-${idx}`}
-                  onPress={() => setActiveBarIndex(idx)}
+                  onPress={() => setSelectedBarIndex(idx)}
                   activeOpacity={0.85}
                   className="items-center justify-end"
                   style={{

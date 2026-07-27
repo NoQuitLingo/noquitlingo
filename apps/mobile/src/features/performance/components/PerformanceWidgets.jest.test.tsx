@@ -8,6 +8,7 @@ import {
   LearningActivityHeatmap,
   MemoryCurveChart,
   PodcastRanking,
+  type DailyStudyEntry,
 } from "./PerformanceWidgets";
 
 const collectPodcastBarWidths = (node: any): string[] => {
@@ -120,6 +121,52 @@ describe("PerformanceWidgets", () => {
       screen.getByLabelText("Show Reading").props.accessibilityState,
     ).toEqual({ selected: true });
     expect(screen.getByText("TOTAL 15m")).toBeTruthy();
+  });
+
+  it("selects the latest bar in the same commit that introduces trend data", () => {
+    const commits: Array<{
+      hasTrendData: boolean;
+      hasSelectedDetails: boolean;
+    }> = [];
+    let view: ReturnType<typeof render> | undefined;
+    const renderChart = (dailyData: DailyStudyEntry[]) => (
+      <React.Profiler
+        id="daily-trend-selection"
+        onRender={() => {
+          if (!view) return;
+          commits.push({
+            hasTrendData: Boolean(
+              view.queryByLabelText("View study details for Latest"),
+            ),
+            hasSelectedDetails: view.queryAllByText("Latest").length > 0,
+          });
+        }}
+      >
+        <DailyTrendChart dailyData={dailyData} />
+      </React.Profiler>
+    );
+
+    view = render(renderChart([]));
+    commits.length = 0;
+    view.rerender(
+      renderChart([
+        {
+          date: "2026-05-20",
+          label: "Latest",
+          total: 900,
+          reading: 300,
+          sentence_study: 180,
+          voice: 60,
+        },
+      ]),
+    );
+
+    expect(commits.some((commit) => commit.hasTrendData)).toBe(true);
+    expect(commits).toEqual(
+      expect.not.arrayContaining([
+        { hasTrendData: true, hasSelectedDetails: false },
+      ]),
+    );
   });
 
   it("reserves right inset for the default latest selected trend bar", () => {
