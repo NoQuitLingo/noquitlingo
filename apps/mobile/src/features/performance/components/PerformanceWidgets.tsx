@@ -106,6 +106,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
   },
+  heatmapMonthLabel: {
+    minWidth: 28,
+  },
   podcastRankingSummary: {
     alignItems: "center",
     borderBottomColor: colorTokens.border.subtle,
@@ -646,7 +649,13 @@ export const LearningActivityHeatmap = ({
                 key={`month-${index}`}
                 style={{ width: blockSize, marginRight: blockGap }}
               >
-                <Text className="text-[9px] text-text-muted">{label}</Text>
+                <Text
+                  className="text-[9px] text-text-muted"
+                  numberOfLines={1}
+                  style={styles.heatmapMonthLabel}
+                >
+                  {label}
+                </Text>
               </View>
             ))}
           </View>

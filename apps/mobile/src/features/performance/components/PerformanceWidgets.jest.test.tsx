@@ -157,6 +157,18 @@ describe("PerformanceWidgets", () => {
     );
   });
 
+  it("keeps heatmap month labels readable on one line", () => {
+    render(<LearningActivityHeatmap dailyData={[]} />);
+
+    for (const label of ["May", "Jun"]) {
+      const monthLabel = screen.getByText(label);
+      const monthLabelStyle = StyleSheet.flatten(monthLabel.props.style);
+
+      expect(monthLabel.props.numberOfLines).toBe(1);
+      expect(monthLabelStyle.minWidth).toBeGreaterThanOrEqual(28);
+    }
+  });
+
   it("keeps the latest activity cell away from the right clipping edge", () => {
     const view = render(
       <LearningActivityHeatmap
