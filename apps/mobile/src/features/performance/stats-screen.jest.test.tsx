@@ -244,6 +244,51 @@ describe("StatsScreen", () => {
     expect(screen.queryByText(">> NO_DATA_AVAILABLE")).toBeNull();
   });
 
+  it("reuses the loaded Learning Trends height while the next range loads", async () => {
+    const detail = {
+      daily: [
+        {
+          date: "2026-05-20",
+          label: "Day 1",
+          total: 900,
+          reading: 300,
+          sentence_study: 180,
+          voice: 60,
+        },
+      ],
+      podcast_channels: [],
+    };
+    jest.mocked(apiGet).mockResolvedValue(detail as never);
+    mockUsePerformanceStats.mockReturnValue(loadedStats);
+
+    const view = render(<StatsScreen />);
+    await waitFor(() => expect(screen.getByText("Day 1")).toBeTruthy());
+    fireEvent(
+      view.getByTestId("stats-learning-trends-content"),
+      "layout",
+      {
+        nativeEvent: {
+          layout: { height: 332, width: 326, x: 0, y: 0 },
+        },
+      },
+    );
+
+    const pendingResolvers: Array<(value: unknown) => void> = [];
+    jest.mocked(apiGet).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pendingResolvers.push(resolve);
+        }) as never,
+    );
+    fireEvent.press(screen.getByText("Week"));
+    await waitFor(() => expect(pendingResolvers).toHaveLength(2));
+
+    const loadingBody = view.getByTestId("stats-learning-trends-loading");
+    expect(StyleSheet.flatten(loadingBody.props.style)).toMatchObject({
+      minHeight: 332,
+    });
+  });
+
   it("selects the latest trend before committing loaded range data", async () => {
     const buildDetail = (label: string) => ({
       daily: [

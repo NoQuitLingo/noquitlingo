@@ -46,6 +46,7 @@ import {
   type PodcastChannelEntry,
 } from "../../src/features/performance/components/PerformanceWidgets";
 import { StatsLoadingSkeleton } from "../../src/features/performance/components/StatsLoadingSkeleton";
+import { useLargestMeasuredHeight } from "../../src/features/performance/useLargestMeasuredHeight";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken, shadowTokens } from "../../src/styles/tokens";
@@ -129,6 +130,8 @@ export default function StatsScreen() {
   const [yearlyStudyDetail, setYearlyStudyDetail] =
     useState<StudyTimeDetailData | null>(null);
   const [exportingTrends, setExportingTrends] = useState(false);
+  const [trendContentHeight, handleTrendContentLayout] =
+    useLargestMeasuredHeight();
   const hasHandledInitialFocusRef = useRef(false);
 
   const userTimezone = useMemo(
@@ -458,7 +461,12 @@ export default function StatsScreen() {
           {isStudyTimeDetailLoading ? (
             <View
               testID="stats-learning-trends-loading"
-              style={styles.trendLoadingContainer}
+              style={[
+                styles.trendLoadingContainer,
+                trendContentHeight === null
+                  ? null
+                  : { minHeight: trendContentHeight },
+              ]}
             >
               <ActivityIndicator size="small" color={CHART_COLORS.reading} />
               <Text className="mt-3 text-[10px] font-mono font-bold uppercase tracking-widest text-text-muted">
@@ -466,7 +474,12 @@ export default function StatsScreen() {
               </Text>
             </View>
           ) : (
-            <DailyTrendChart dailyData={dayData} />
+            <View
+              testID="stats-learning-trends-content"
+              onLayout={handleTrendContentLayout}
+            >
+              <DailyTrendChart dailyData={dayData} />
+            </View>
           )}
         </SectionCard>
 
