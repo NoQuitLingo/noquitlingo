@@ -96,9 +96,13 @@ jobs:
     runs-on: ubuntu-22.04
     env:
       LUMORALINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
-      LUMORALINGO_ELECTRON_DOWNLOAD_CACHE: ${{ runner.temp }}/electron-cache
-      ELECTRON_BUILDER_CACHE: ${{ runner.temp }}/electron-builder-cache
     steps:
+      - name: Configure Electron caches
+        shell: bash
+        run: |
+          echo "LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=${RUNNER_TEMP}/electron-cache" >> "$GITHUB_ENV"
+          echo "ELECTRON_BUILDER_CACHE=${RUNNER_TEMP}/electron-builder-cache" >> "$GITHUB_ENV"
+
       - name: Checkout
         uses: actions/checkout@v7
 
