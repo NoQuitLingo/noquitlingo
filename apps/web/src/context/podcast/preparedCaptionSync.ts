@@ -10,6 +10,7 @@ export interface PreparedCaptionDisplay {
 }
 
 const ACTIVE_CAPTION_END_GRACE_SECONDS = 0.2;
+const PREPARED_CAPTION_COVERAGE_GRACE_SECONDS = 2;
 const MAX_RECENT_PREPARED_CAPTIONS = 2;
 
 function toFiniteNumber(value: unknown): number | null {
@@ -78,6 +79,22 @@ function findLastStartedSegmentIndex(
   }
 
   return result;
+}
+
+export function hasPreparedCaptionCoverageAtTime(
+  segments: readonly PreparedCaptionSegment[],
+  currentTime: number,
+): boolean {
+  if (segments.length === 0) return false;
+
+  const normalizedTime = Number.isFinite(currentTime)
+    ? Math.max(0, currentTime)
+    : 0;
+  const finalSegment = segments[segments.length - 1];
+  return (
+    normalizedTime <=
+    finalSegment.endTime + PREPARED_CAPTION_COVERAGE_GRACE_SECONDS
+  );
 }
 
 export function getPreparedCaptionDisplay(

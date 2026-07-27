@@ -79,8 +79,15 @@ class BaseTranscriptionEngine(ABC):
 class TranscriptionError(Exception):
     """Exception raised when transcription fails."""
 
-    def __init__(self, message: str, engine: str, cause: Optional[Exception] = None):
+    def __init__(
+        self,
+        message: str,
+        engine: str,
+        cause: Optional[Exception] = None,
+        code: Optional[str] = None,
+    ):
         self.message = message
         self.engine = engine
         self.cause = cause
+        self.code = code
         super().__init__(f"[{engine}] {message}")

@@ -330,6 +330,46 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     );
   });
 
+  it("surfaces FFmpeg recovery guidance and persists the structured failure", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ job_id: "asr-job-42" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: "failed",
+          error_code: "ffmpeg_required_for_audio_recovery",
+          error: "raw backend recovery message",
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      runPodcastLocalTranscriptionFlow({
+        episodeId: 42,
+        jobId: "podcast-job-42",
+        needsDownload: false,
+        ensureDownloaded: vi.fn(),
+        resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
+      }),
+    ).rejects.toThrow(
+      "Install FFmpeg, restart LumoraLingo, and retry transcription",
+    );
+
+    expect(failPodcastTranscriptionJob).toHaveBeenCalledWith({
+      jobId: "podcast-job-42",
+      errorCode: "ffmpeg_required_for_audio_recovery",
+      errorMessage: expect.stringContaining(
+        "winget install --id Gyan.FFmpeg -e",
+      ),
+    });
+    expect(saveTranscriptionResult).not.toHaveBeenCalled();
+  });
+
   it("resumes queued desktop local jobs by submitting ASR after the download is available", async () => {
     rememberDesktopLocalTranscriptionJob("job-42", { episodeId: 42 });
     const runLocalTranscription = vi.fn(async () => ({

@@ -10,6 +10,11 @@ from __future__ import annotations
 import logging
 import math
 import re
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -17,12 +22,217 @@ from app.config import settings
 
 from .base import BaseTranscriptionEngine, TranscriptionError
 from .schemas import AudioInput, TranscriptionResult, TranscriptionSegment
+from .utils import FFMPEG_FORMATS
 
 logger = logging.getLogger(__name__)
 
 _SENTENCE_END_RE = re.compile(r"[.!?][\"')\]]?$")
 _SPACE_BEFORE_PUNCT_RE = re.compile(r"\s+([,.;:!?%])")
 _SPACE_AFTER_OPEN_RE = re.compile(r"([([{])\s+")
+_FFMPEG_RECOVERY_REQUIRED_CODE = "ffmpeg_required_for_audio_recovery"
+_AUDIO_RECOVERY_FAILED_CODE = "audio_recovery_failed"
+_DECODE_DURATION_ABSOLUTE_TOLERANCE_SECONDS = 30.0
+_DECODE_DURATION_RELATIVE_TOLERANCE = 0.05
+_FFMPEG_RECOVERY_REQUIRED_MESSAGE = (
+    "This audio contains decode errors that PyAV cannot recover from. "
+    "Install FFmpeg, restart LumoraLingo, and retry transcription "
+    "(Windows: winget install --id Gyan.FFmpeg -e; "
+    "Ubuntu/Debian: sudo apt install ffmpeg; macOS: brew install ffmpeg)."
+)
+
+
+def _resolve_ffmpeg_executable() -> str | None:
+    configured = settings.TRANSCRIPTION_FFMPEG_PATH.strip().strip('"')
+    if configured:
+        expanded = str(Path(configured).expanduser())
+        resolved = shutil.which(expanded)
+        if resolved:
+            return resolved
+        if Path(expanded).is_file():
+            return expanded
+        logger.warning(
+            "Configured TRANSCRIPTION_FFMPEG_PATH is unavailable: %s", configured
+        )
+
+    return shutil.which("ffmpeg")
+
+
+def _ffmpeg_reports_decode_errors(audio_path: Path, ffmpeg: str) -> bool:
+    """Scan compressed audio so recoverable packet errors cannot truncate PyAV."""
+
+    result = subprocess.run(
+        [
+            ffmpeg,
+            "-hide_banner",
+            "-nostdin",
+            "-v",
+            "error",
+            "-xerror",
+            "-i",
+            str(audio_path),
+            "-map",
+            "0:a:0",
+            "-vn",
+            "-f",
+            "null",
+            "-",
+        ],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+        check=False,
+    )
+    return result.returncode != 0
+
+
+def _pyav_reports_decode_errors(audio_path: Path) -> bool:
+    """Decode without buffering so missing system FFmpeg cannot hide truncation."""
+
+    try:
+        import av
+    except ImportError as exc:
+        raise TranscriptionError(
+            "PyAV is unavailable. Install the local ASR dependencies.",
+            engine="faster-whisper",
+            cause=exc,
+            code="audio_decoder_unavailable",
+        ) from exc
+
+    decoded_duration = 0.0
+    expected_duration: float | None = None
+    try:
+        with av.open(str(audio_path), mode="r", metadata_errors="ignore") as container:
+            if container.duration is not None:
+                expected_duration = float(container.duration / av.time_base)
+            for frame in container.decode(audio=0):
+                sample_rate = int(frame.sample_rate or 0)
+                if sample_rate > 0:
+                    decoded_duration += float(frame.samples) / sample_rate
+    except av.error.FFmpegError as exc:
+        logger.warning(
+            "PyAV cannot continue decoding compressed audio: %s (%s)",
+            audio_path,
+            exc,
+        )
+        return True
+
+    if expected_duration is None or expected_duration <= 0:
+        return False
+
+    tolerance = max(
+        _DECODE_DURATION_ABSOLUTE_TOLERANCE_SECONDS,
+        expected_duration * _DECODE_DURATION_RELATIVE_TOLERANCE,
+    )
+    if decoded_duration + tolerance < expected_duration:
+        logger.warning(
+            "PyAV decoded audio ended early: path=%s decoded_seconds=%.3f expected_seconds=%.3f",
+            audio_path,
+            decoded_duration,
+            expected_duration,
+        )
+        return True
+
+    return False
+
+
+def _raise_ffmpeg_recovery_required() -> None:
+    raise TranscriptionError(
+        _FFMPEG_RECOVERY_REQUIRED_MESSAGE,
+        engine="faster-whisper",
+        code=_FFMPEG_RECOVERY_REQUIRED_CODE,
+    )
+
+
+@contextmanager
+def _prepare_faster_whisper_input(audio_path: Path) -> Iterator[Path]:
+    """Validate compressed audio and recover malformed packets when possible.
+
+    A system FFmpeg validates and normalizes only affected media. Without it,
+    a low-memory PyAV preflight lets healthy files continue while malformed
+    files fail explicitly instead of producing a silently truncated transcript.
+    """
+
+    if audio_path.suffix.lower() not in FFMPEG_FORMATS:
+        yield audio_path
+        return
+
+    ffmpeg = _resolve_ffmpeg_executable()
+    if not ffmpeg:
+        if _pyav_reports_decode_errors(audio_path):
+            _raise_ffmpeg_recovery_required()
+        yield audio_path
+        return
+
+    try:
+        has_decode_errors = _ffmpeg_reports_decode_errors(audio_path, ffmpeg)
+    except OSError as exc:
+        logger.warning("Could not validate compressed audio with ffmpeg: %s", exc)
+        if _pyav_reports_decode_errors(audio_path):
+            _raise_ffmpeg_recovery_required()
+        yield audio_path
+        return
+
+    if not has_decode_errors:
+        yield audio_path
+        return
+
+    logger.warning(
+        "Compressed audio contains recoverable decode errors; normalizing before faster-whisper: %s",
+        audio_path,
+    )
+    with tempfile.TemporaryDirectory(prefix="lumoralingo-faster-whisper-") as temp_dir:
+        normalized_path = Path(temp_dir) / "normalized.wav"
+        try:
+            result = subprocess.run(
+                [
+                    ffmpeg,
+                    "-hide_banner",
+                    "-nostdin",
+                    "-v",
+                    "error",
+                    "-y",
+                    "-err_detect",
+                    "ignore_err",
+                    "-i",
+                    str(audio_path),
+                    "-map",
+                    "0:a:0",
+                    "-vn",
+                    "-ac",
+                    "1",
+                    "-ar",
+                    "16000",
+                    "-c:a",
+                    "pcm_s16le",
+                    str(normalized_path),
+                ],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+        except OSError as exc:
+            raise TranscriptionError(
+                f"Failed to normalize damaged audio: {exc}",
+                engine="faster-whisper",
+                cause=exc,
+                code=_AUDIO_RECOVERY_FAILED_CODE,
+            ) from exc
+
+        if (
+            result.returncode != 0
+            or not normalized_path.is_file()
+            or normalized_path.stat().st_size <= 44
+        ):
+            detail = (result.stderr or "").strip().splitlines()
+            message = detail[-1] if detail else "ffmpeg did not produce audio"
+            raise TranscriptionError(
+                f"Failed to normalize damaged audio: {message}",
+                engine="faster-whisper",
+                code=_AUDIO_RECOVERY_FAILED_CODE,
+            )
+
+        yield normalized_path
 
 
 class FasterWhisperEngine(BaseTranscriptionEngine):
@@ -77,15 +287,15 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
             return False
 
     def transcribe(self, audio: AudioInput) -> TranscriptionResult:
-        self._load_model()
-
         audio_path = audio.to_local_path()
         logger.info(
             "Transcribing with faster-whisper: %s",
             audio_path,
         )
 
-        segments, language = self._transcribe_single(audio_path)
+        with _prepare_faster_whisper_input(audio_path) as prepared_audio_path:
+            self._load_model()
+            segments, language = self._transcribe_single(prepared_audio_path)
         total_duration = segments[-1].end_time if segments else 0.0
 
         full_text = " ".join(seg.text for seg in segments).strip()

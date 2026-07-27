@@ -60,6 +60,7 @@ import {
 import {
   extractPreparedCaptionSegments,
   getPreparedCaptionDisplay,
+  hasPreparedCaptionCoverageAtTime,
   type PreparedCaptionSegment,
 } from "./podcast/preparedCaptionSync";
 import { applyTemporaryPageIcons } from "../utils/pageIcon";
@@ -1416,6 +1417,15 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           }),
         );
 
+        // MediaElementAudioSourceNode silences cross-origin media unless the
+        // element entered CORS mode before src was assigned. Desktop streams
+        // opt into CORS so the Live CC Web Audio fallback cannot mute playback.
+        audio.crossOrigin =
+          resolvedSource.source === "desktop-file" &&
+          !audioSrc.startsWith("blob:")
+            ? "anonymous"
+            : null;
+
         // Now set the source - this triggers loading
         replaceOwnedAudioObjectUrl(ownedObjectUrl);
         userPauseInFlightRef.current = true;
@@ -1781,9 +1791,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     });
 
     try {
+      // Download metadata and the current player episode can predate a newly
+      // completed retranscription. Probe the authoritative bundle instead of
+      // using transcript_status as a freshness gate.
       const shouldLoadPreparedTranscript =
-        currentAudioSourceRef.current === "desktop-file" &&
-        episode.transcript_status?.trim().toLowerCase() === "completed";
+        currentAudioSourceRef.current === "desktop-file";
 
       if (shouldLoadPreparedTranscript) {
         let preparedSession =
@@ -1825,10 +1837,21 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
 
         if (!isCurrentRequest()) return;
-        if (preparedSession) {
+        if (
+          preparedSession &&
+          hasPreparedCaptionCoverageAtTime(
+            preparedSession.segments,
+            audio.currentTime || 0,
+          )
+        ) {
           preparedCaptionSessionRef.current = preparedSession;
           syncPreparedCaptionAtTime(audio.currentTime || 0, audio.paused);
           return;
+        }
+        if (preparedSession) {
+          console.info(
+            "[Podcast] Prepared captions end before the current playhead; using realtime captions.",
+          );
         }
       }
 

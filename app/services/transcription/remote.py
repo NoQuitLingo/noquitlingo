@@ -122,6 +122,8 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
                 engine=self.name,
                 cause=e,
             )
+        except TranscriptionError:
+            raise
         except Exception as e:
             raise TranscriptionError(
                 f"Remote transcription failed: {e}", engine=self.name, cause=e
@@ -210,6 +212,7 @@ class RemoteTranscriptionEngine(BaseTranscriptionEngine):
                 raise TranscriptionError(
                     f"Remote job failed: {poll_data.get('error', 'unknown error')}",
                     engine=self.name,
+                    code=poll_data.get("error_code"),
                 )
 
             time.sleep(self._poll_interval_seconds)

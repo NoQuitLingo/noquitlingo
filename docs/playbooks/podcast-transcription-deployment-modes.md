@@ -27,6 +27,7 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 | Variable | Meaning |
 | --- | --- |
 | `TRANSCRIPTION_LOCAL_ENGINE` | Local ASR engine for the process that actually transcribes. Use `faster_whisper` or `sensevoice`. |
+| `TRANSCRIPTION_FFMPEG_PATH` | Optional explicit system FFmpeg executable used by faster-whisper workers to recover malformed compressed audio; otherwise resolve `ffmpeg` from `PATH`. |
 | `TRANSCRIPTION_REMOTE_URL` | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`. |
 | `TRANSCRIPTION_REMOTE_API_KEY` | Secret used by the main backend when calling the self-hosted worker. Must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`. |
 | `TRANSCRIPTION_REMOTE_PROVIDER` | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL. |
@@ -54,6 +55,8 @@ TRANSCRIPTION_LOCAL_ENGINE=faster_whisper
 FASTER_WHISPER_MODEL=distil-large-v3
 FASTER_WHISPER_DEVICE=auto
 FASTER_WHISPER_COMPUTE_TYPE=float16
+# Optional when ffmpeg is not on PATH.
+TRANSCRIPTION_FFMPEG_PATH=
 
 TRANSCRIPTION_REMOTE_URL=
 TRANSCRIPTION_REMOTE_PROVIDER=
@@ -106,6 +109,8 @@ TRANSCRIPTION_LOCAL_ENGINE=faster_whisper
 FASTER_WHISPER_MODEL=distil-large-v3
 FASTER_WHISPER_DEVICE=auto
 FASTER_WHISPER_COMPUTE_TYPE=float16
+# Optional when ffmpeg is not on PATH.
+TRANSCRIPTION_FFMPEG_PATH=
 ```
 
 If the production public domain is temporarily pointed at the local tunnel, do not use that same domain for `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`. The local worker would fetch itself instead of production. Use another production-reachable domain or IP for the staged artifact URL.
@@ -149,6 +154,8 @@ TRANSCRIPTION_LOCAL_ENGINE=faster_whisper
 FASTER_WHISPER_MODEL=distil-large-v3
 FASTER_WHISPER_DEVICE=auto
 FASTER_WHISPER_COMPUTE_TYPE=float16
+# Optional when ffmpeg is not on PATH.
+TRANSCRIPTION_FFMPEG_PATH=
 ```
 
 Choose URLs by reachability:
@@ -248,6 +255,14 @@ Expected behavior for a valid token is `200`. Expected behavior after cleanup or
 - The worker accepted the request, but local ASR is not available in that worker process.
 - Run the local ASR verification command on the worker host/container.
 - Restart the worker after installing `faster-whisper`, `funasr`, GPU libraries, or model dependencies.
+
+### Worker fails with `ffmpeg_required_for_audio_recovery`
+
+- PyAV detected malformed compressed audio and stopped before the media ended.
+- Install FFmpeg on the machine that executes ASR, not necessarily the main backend or client device.
+- Windows: `winget install --id Gyan.FFmpeg -e`; Ubuntu/Debian: `sudo apt install ffmpeg`; macOS: `brew install ffmpeg`.
+- Restart the worker/Desktop so its environment sees the updated `PATH`, or set `TRANSCRIPTION_FFMPEG_PATH` explicitly, then retry transcription.
+- Healthy compressed audio remains supported without a system FFmpeg; the worker must never save a detected partial decode as `completed`.
 
 ### Worker fails with TLS or certificate errors while fetching artifacts
 

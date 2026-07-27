@@ -354,6 +354,11 @@ class SaveTranscriptionResultRequest(BaseModel):
     segments: List[Dict[str, Any]]
 
 
+class FailTranscriptionJobRequest(BaseModel):
+    error_code: Optional[str] = Field(default=None, max_length=80)
+    error_message: Optional[str] = Field(default=None, max_length=1000)
+
+
 class PodcastTranscriptionJobResponse(BaseModel):
     id: str
     episode_id: int

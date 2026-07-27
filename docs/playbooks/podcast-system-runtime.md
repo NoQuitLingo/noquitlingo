@@ -217,13 +217,16 @@ pnpm --filter @lumoralingo/mobile typecheck
 ## Audio Format Support
 
 - Native (soundfile): WAV, FLAC, OGG, AIFF.
-- Requires ffmpeg: MP3, M4A, M4V, AAC, MP4, WebM, Opus.
+- faster-whisper uses PyAV for MP3, M4A, M4V, AAC, MP4, WebM, and Opus.
+- A system FFmpeg is optional for healthy compressed audio but required to recover malformed packets that make PyAV stop early.
+- Resolution order is `TRANSCRIPTION_FFMPEG_PATH`, then `ffmpeg` on `PATH`; Desktop does not bundle or auto-download FFmpeg.
+- When FFmpeg is unavailable, a low-memory PyAV preflight allows healthy files through. A malformed file fails with `ffmpeg_required_for_audio_recovery` instead of saving a partial transcript as `completed`.
 
-Install ffmpeg when needed:
+Install FFmpeg when recovery is needed, restart the transcription runtime, and retry:
 
 ```bash
 # Windows
-winget install ffmpeg
+winget install --id Gyan.FFmpeg -e
 
 # Ubuntu/Debian
 sudo apt install ffmpeg

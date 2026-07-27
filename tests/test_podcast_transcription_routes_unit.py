@@ -104,8 +104,18 @@ async def test_save_transcription_job_result_binds_completion_to_job(monkeypatch
 async def test_fail_desktop_local_transcription_job_binds_failure_to_job(monkeypatch):
     failed = {}
 
-    async def fake_fail_desktop_local_transcription_job(*, db, user_id, job_id):
-        failed.update({"db": db, "user_id": user_id, "job_id": job_id})
+    async def fake_fail_desktop_local_transcription_job(
+        *, db, user_id, job_id, error_code, error_message
+    ):
+        failed.update(
+            {
+                "db": db,
+                "user_id": user_id,
+                "job_id": job_id,
+                "error_code": error_code,
+                "error_message": error_message,
+            }
+        )
         return SimpleNamespace(id=job_id, status="failed")
 
     monkeypatch.setattr(
@@ -117,11 +127,21 @@ async def test_fail_desktop_local_transcription_job_binds_failure_to_job(monkeyp
     db = object()
     response = await router.fail_desktop_local_transcription_job(
         "job-1",
+        req=router.FailTranscriptionJobRequest(
+            error_code="ffmpeg_required_for_audio_recovery",
+            error_message="Install FFmpeg and retry transcription.",
+        ),
         user_id="u1",
         db=db,
     )
 
-    assert failed == {"db": db, "user_id": "u1", "job_id": "job-1"}
+    assert failed == {
+        "db": db,
+        "user_id": "u1",
+        "job_id": "job-1",
+        "error_code": "ffmpeg_required_for_audio_recovery",
+        "error_message": "Install FFmpeg and retry transcription.",
+    }
     assert response.status == "failed"
     assert response.message == "Transcription marked as failed."
 

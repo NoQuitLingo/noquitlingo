@@ -9,6 +9,7 @@ from app.api.deps.auth import get_current_user_id
 from app.config import settings
 from app.core.db import get_db
 from app.models.content.podcast_schemas import (
+    FailTranscriptionJobRequest,
     PodcastTranscriptionJobBatchRequest,
     PodcastTranscriptionJobBatchResponse,
     PodcastTranscriptionJobResponse,
@@ -499,6 +500,7 @@ async def save_transcription_job_result(
 )
 async def fail_desktop_local_transcription_job(
     job_id: str,
+    req: FailTranscriptionJobRequest | None = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
@@ -507,6 +509,8 @@ async def fail_desktop_local_transcription_job(
             db=db,
             user_id=user_id,
             job_id=job_id,
+            error_code=req.error_code if req else None,
+            error_message=req.error_message if req else None,
         )
     except (
         podcast_transcription_service.TranscriptionJobNotFoundError,

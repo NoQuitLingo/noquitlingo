@@ -6164,6 +6164,13 @@ export interface components {
              */
             style: string;
         };
+        /** FailTranscriptionJobRequest */
+        FailTranscriptionJobRequest: {
+            /** Error Code */
+            error_code?: string | null;
+            /** Error Message */
+            error_message?: string | null;
+        };
         /** FavoriteEpisodeIdsResponse */
         FavoriteEpisodeIdsResponse: {
             /** Episode Ids */
@@ -12917,7 +12924,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["FailTranscriptionJobRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

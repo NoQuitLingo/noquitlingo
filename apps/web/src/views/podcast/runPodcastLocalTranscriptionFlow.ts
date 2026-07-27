@@ -14,6 +14,31 @@ import {
 } from "./podcastTranscriptionJobs";
 
 const LOCAL_TRANSCRIPTION_POLL_INTERVAL_MS = 1500;
+const FFMPEG_RECOVERY_REQUIRED_CODE =
+  "ffmpeg_required_for_audio_recovery";
+const FFMPEG_RECOVERY_REQUIRED_MESSAGE =
+  "This audio contains decode errors that require FFmpeg. Install FFmpeg, restart LumoraLingo, and retry transcription. Windows: winget install --id Gyan.FFmpeg -e; Ubuntu/Debian: sudo apt install ffmpeg; macOS: brew install ffmpeg.";
+
+class PodcastLocalTranscriptionError extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+    this.name = "PodcastLocalTranscriptionError";
+  }
+}
+
+function createPodcastLocalTranscriptionError(
+  code: string | undefined,
+  fallbackMessage: string | undefined,
+): PodcastLocalTranscriptionError {
+  const message =
+    code === FFMPEG_RECOVERY_REQUIRED_CODE
+      ? FFMPEG_RECOVERY_REQUIRED_MESSAGE
+      : fallbackMessage || "Couldn't generate transcript from local audio.";
+  return new PodcastLocalTranscriptionError(message, code);
+}
 
 export type PodcastLocalTranscriptionStage =
   | "downloading"
@@ -74,13 +99,18 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function reportDesktopLocalTranscriptionFailure(
-  jobId?: string | null,
+  jobId: string | null | undefined,
+  error?: unknown,
 ): Promise<void> {
   if (!jobId) {
     return;
   }
+  const structuredError =
+    error instanceof PodcastLocalTranscriptionError && error.code
+      ? { errorCode: error.code, errorMessage: error.message }
+      : {};
   try {
-    await failPodcastTranscriptionJob({ jobId });
+    await failPodcastTranscriptionJob({ jobId, ...structuredError });
   } catch {
     // Preserve the local executor error when the active backend is also unreachable.
   }
@@ -142,6 +172,7 @@ async function pollLocalTranscriptionJob(
     const payload = (await response.json()) as {
       status?: string;
       error?: string;
+      error_code?: string;
       result?: {
         full_text?: string;
         segments?: Record<string, unknown>[];
@@ -158,8 +189,9 @@ async function pollLocalTranscriptionJob(
     }
 
     if (payload.status === "failed") {
-      throw new Error(
-        payload.error || "Couldn't generate transcript from local audio.",
+      throw createPodcastLocalTranscriptionError(
+        payload.error_code,
+        payload.error,
       );
     }
 
@@ -266,7 +298,10 @@ export async function resumePendingPodcastLocalTranscriptionJobs({
         forgetDesktopLocalTranscriptionJob(record.podcastJobId);
         onCompleted?.(episodeId);
       } catch (error) {
-        await reportDesktopLocalTranscriptionFailure(record.podcastJobId);
+        await reportDesktopLocalTranscriptionFailure(
+          record.podcastJobId,
+          error,
+        );
         forgetDesktopLocalTranscriptionJob(record.podcastJobId);
         onFailed?.(episodeId, error);
       } finally {
@@ -327,7 +362,7 @@ export async function runPodcastLocalTranscriptionFlow({
 
     return result;
   } catch (error) {
-    await reportDesktopLocalTranscriptionFailure(jobId);
+    await reportDesktopLocalTranscriptionFailure(jobId, error);
     throw error;
   } finally {
     if (jobId) {

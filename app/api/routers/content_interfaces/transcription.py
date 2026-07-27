@@ -32,6 +32,7 @@ from fastapi.concurrency import run_in_threadpool
 from app.config import settings
 from app.services.transcription import (
     AudioInput,
+    TranscriptionError,
     get_default_engine,
 )
 from app.services.transcription.job_limiter import (
@@ -193,11 +194,14 @@ async def _run_job(
         )
     except Exception as e:
         logger.error("Remote transcription job failed (%s): %s", job_id, e)
+        error_code = e.code if isinstance(e, TranscriptionError) else None
+        error_message = e.message if isinstance(e, TranscriptionError) else str(e)
         await _set_job_state(
             job_id,
             status=_JobStatus.FAILED,
             result=None,
-            error=str(e),
+            error=error_message,
+            error_code=error_code,
         )
     finally:
         audio_input.cleanup()
@@ -437,6 +441,7 @@ async def submit_transcription_job(
                 "status": _JobStatus.PENDING,
                 "result": None,
                 "error": None,
+                "error_code": None,
                 "created_at": now,
                 "updated_at": now,
             }
@@ -500,5 +505,7 @@ async def get_transcription_job_status(
         response["result"] = payload["result"]
     elif payload["status"] == _JobStatus.FAILED:
         response["error"] = payload["error"] or "Transcription failed"
+        if payload.get("error_code"):
+            response["error_code"] = payload["error_code"]
 
     return response

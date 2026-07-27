@@ -576,10 +576,17 @@ export async function saveTranscriptionJobResult(payload: {
   );
 }
 
-export async function failPodcastTranscriptionJob(payload: { jobId: string }) {
+export async function failPodcastTranscriptionJob(payload: {
+  jobId: string;
+  errorCode?: string;
+  errorMessage?: string;
+}) {
+  const failure: { error_code?: string; error_message?: string } = {};
+  if (payload.errorCode) failure.error_code = payload.errorCode;
+  if (payload.errorMessage) failure.error_message = payload.errorMessage;
   return apiPost(
     `${BASE_URL}/transcription-jobs/${encodeURIComponent(payload.jobId)}/failure`,
-    {},
+    failure,
   );
 }
 

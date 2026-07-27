@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from starlette.datastructures import UploadFile
 
 from app.api.routers.content_interfaces import transcription as router
+from app.services.transcription.base import TranscriptionError
 from app.services.transcription.job_limiter import BoundedJobLimiter
 
 
@@ -179,7 +180,40 @@ async def test_run_job_success_and_failure(monkeypatch):
     await router._run_job("j2", cast(Any, audio2))
     assert router._jobs["j2"]["status"] == router._JobStatus.FAILED
     assert "boom" in router._jobs["j2"]["error"]
+    assert router._jobs["j2"]["error_code"] is None
     assert audio2.cleaned is True
+
+
+@pytest.mark.asyncio
+async def test_run_job_preserves_structured_transcription_error(monkeypatch):
+    async def fail_with_recovery_error(func):
+        del func
+        raise TranscriptionError(
+            "Install FFmpeg and retry transcription.",
+            engine="faster-whisper",
+            code="ffmpeg_required_for_audio_recovery",
+        )
+
+    monkeypatch.setattr(router, "run_in_threadpool", fail_with_recovery_error)
+    router._jobs.clear()
+    router._jobs["j-recovery"] = {
+        "job_id": "j-recovery",
+        "status": router._JobStatus.PENDING,
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc),
+    }
+
+    audio = _DummyAudioInput()
+    await router._run_job("j-recovery", cast(Any, audio))
+
+    assert router._jobs["j-recovery"]["status"] == router._JobStatus.FAILED
+    assert router._jobs["j-recovery"]["error_code"] == (
+        "ffmpeg_required_for_audio_recovery"
+    )
+    assert router._jobs["j-recovery"]["error"] == (
+        "Install FFmpeg and retry transcription."
+    )
+    assert audio.cleaned is True
 
 
 @pytest.mark.asyncio
@@ -630,8 +664,12 @@ async def test_submit_job_validation_file_paths_and_status_fallback(
 
     router._jobs["job-file"]["status"] = router._JobStatus.FAILED
     router._jobs["job-file"]["error"] = None
+    router._jobs["job-file"]["error_code"] = (
+        "ffmpeg_required_for_audio_recovery"
+    )
     failed = await router.get_transcription_job_status("job-file", api_key="k1")
     assert failed["error"] == "Transcription failed"
+    assert failed["error_code"] == "ffmpeg_required_for_audio_recovery"
 
     def boom_copy(_src, _dst):
         raise OSError("copy failed")

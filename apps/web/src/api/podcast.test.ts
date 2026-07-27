@@ -257,6 +257,24 @@ describe("podcast API request dedupe", () => {
     );
   });
 
+  it("reports structured desktop transcription failures", async () => {
+    mockedApiPost.mockResolvedValueOnce({ status: "failed", job_id: "job-42" });
+
+    await failPodcastTranscriptionJob({
+      jobId: "job-42",
+      errorCode: "ffmpeg_required_for_audio_recovery",
+      errorMessage: "Install FFmpeg and retry transcription.",
+    });
+
+    expect(mockedApiPost).toHaveBeenCalledWith(
+      "/api/podcast/transcription-jobs/job-42/failure",
+      {
+        error_code: "ffmpeg_required_for_audio_recovery",
+        error_message: "Install FFmpeg and retry transcription.",
+      },
+    );
+  });
+
   it("serializes channel playback source order", async () => {
     const response = {
       session_id: 1,

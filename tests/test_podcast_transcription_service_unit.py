@@ -236,6 +236,31 @@ async def test_fail_desktop_local_job_updates_job_and_episode_summary(db_session
 
 
 @pytest.mark.asyncio
+async def test_fail_desktop_local_job_preserves_safe_executor_error(db_session):
+    episode = await _create_subscribed_episode(db_session)
+    episode.transcript_status = "pending"
+    job = await transcription_service.create_or_reuse_transcription_job(
+        db=db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        trigger="desktop_local",
+        force=False,
+    )
+
+    await transcription_service.fail_desktop_local_transcription_job(
+        db=db_session,
+        user_id="u1",
+        job_id=job.id,
+        error_code="ffmpeg_required_for_audio_recovery",
+        error_message="Install FFmpeg and retry transcription.",
+    )
+
+    refreshed_job = await db_session.get(PodcastTranscriptionJob, job.id)
+    assert refreshed_job.error_code == "ffmpeg_required_for_audio_recovery"
+    assert refreshed_job.error_message == "Install FFmpeg and retry transcription."
+
+
+@pytest.mark.asyncio
 async def test_fail_job_rejects_non_desktop_executor(db_session):
     episode = await _create_subscribed_episode(db_session)
     job = await transcription_service.create_or_reuse_transcription_job(

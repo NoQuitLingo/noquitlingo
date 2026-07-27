@@ -265,7 +265,12 @@ async def save_transcription_job_result(
 
 
 async def fail_desktop_local_transcription_job(
-    *, db: AsyncSession, user_id: str, job_id: str
+    *,
+    db: AsyncSession,
+    user_id: str,
+    job_id: str,
+    error_code: str | None = None,
+    error_message: str | None = None,
 ) -> PodcastTranscriptionJob:
     job = await get_transcription_job(db=db, user_id=user_id, job_id=job_id)
     if job.trigger != "desktop_local":
@@ -284,9 +289,13 @@ async def fail_desktop_local_transcription_job(
         raise EpisodeNotFoundError("Episode not found")
 
     now = utc_now()
+    normalized_error_code = (error_code or "").strip()
+    normalized_error_message = (error_message or "").strip()
     job.status = "failed"
-    job.error_code = "desktop_local_executor_failed"
-    job.error_message = "Desktop local transcription failed before saving a result."
+    job.error_code = normalized_error_code or "desktop_local_executor_failed"
+    job.error_message = normalized_error_message or (
+        "Desktop local transcription failed before saving a result."
+    )
     job.completed_at = now
     job.updated_at = now
     episode.transcript_status = "failed"

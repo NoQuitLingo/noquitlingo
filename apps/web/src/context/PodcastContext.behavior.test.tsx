@@ -158,6 +158,8 @@ class MockAudio {
   paused = true;
   playbackRate = 1;
   preload = "";
+  crossOrigin: string | null = null;
+  crossOriginWhenSrcSet: string | null = null;
   private _src = "";
 
   get src() {
@@ -167,6 +169,9 @@ class MockAudio {
   set src(value: string) {
     this._src = value;
     this.currentTime = 0;
+    if (value) {
+      this.crossOriginWhenSrcSet = this.crossOrigin;
+    }
   }
 
   private listeners = new Map<string, Listener[]>();
@@ -377,6 +382,124 @@ describe("PodcastProvider playlist completion", () => {
     } else {
       Reflect.deleteProperty(URL, "revokeObjectURL");
     }
+  });
+
+  it("loads a newly completed transcript when downloaded episode metadata is stale", async () => {
+    mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      source: "desktop-file",
+    });
+    mocks.getContentPlayerBundle.mockResolvedValueOnce({
+      id: "podcast:1",
+      source_type: "podcast",
+      title: "Episode 1",
+      blocks: [
+        {
+          type: "audio_segment",
+          text: "Freshly transcribed caption",
+          start_time: 0,
+          end_time: 5,
+        },
+      ],
+    });
+
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      // A download made before retranscription does not carry the newly updated
+      // transcript_status, even though the backend player bundle is ready.
+      await latestPodcast?.playEpisode(firstEpisode, feed, 0);
+    });
+    await finishMetadataLoad();
+
+    await act(async () => {
+      await latestPodcast?.startLiveCaptions();
+      await flushPromises();
+    });
+
+    expect(mocks.getContentPlayerBundle).toHaveBeenCalledWith(
+      "podcast",
+      "1",
+      undefined,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    expect(mocks.realtimeCaptionControllerConstructed).not.toHaveBeenCalled();
+    expect(latestPodcast?.liveCaptions).toMatchObject({
+      source: "prepared",
+      status: "synced",
+      partialText: "Freshly transcribed caption",
+    });
+  });
+
+  it("enables CORS before assigning a desktop stream used by Web Audio", async () => {
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      source: "desktop-file",
+    });
+
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(firstEpisode, feed, 0);
+    });
+
+    expect(audio.crossOriginWhenSrcSet).toBe("anonymous");
+  });
+
+  it("falls back to realtime captions when prepared captions end before the playhead", async () => {
+    const transcribedEpisode = {
+      ...firstEpisode,
+      transcript_status: "completed",
+    };
+    mocks.canUseRealtimeCaptionsForPodcastAudio.mockReturnValue(true);
+    mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
+      audioUrl: "lumoralingo-media://local-audio/episode-1.mp3",
+      source: "desktop-file",
+    });
+    mocks.getContentPlayerBundle.mockResolvedValueOnce({
+      id: "podcast:1",
+      source_type: "podcast",
+      title: "Episode 1",
+      blocks: [
+        {
+          type: "audio_segment",
+          text: "Truncated prepared caption",
+          start_time: 0,
+          end_time: 5,
+        },
+      ],
+    });
+
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+
+    await act(async () => {
+      await latestPodcast?.playEpisode(transcribedEpisode, feed, 0);
+    });
+    await finishMetadataLoad();
+    audio.currentTime = 30;
+
+    await act(async () => {
+      await latestPodcast?.startLiveCaptions();
+      await flushPromises();
+    });
+
+    expect(mocks.getContentPlayerBundle).toHaveBeenCalledTimes(1);
+    expect(mocks.realtimeCaptionControllerConstructed).toHaveBeenCalledTimes(1);
+    expect(mocks.realtimeCaptionControllerStart).toHaveBeenCalledTimes(1);
+    expect(latestPodcast?.liveCaptions.source).toBe("realtime");
   });
 
   it("syncs a completed remote transcript to desktop-file playback without realtime ASR", async () => {

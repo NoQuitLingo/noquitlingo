@@ -1,5 +1,12 @@
+import subprocess
+import sys
+from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
+from app.services.transcription import faster_whisper_engine
+from app.services.transcription.base import TranscriptionError
 from app.services.transcription.faster_whisper_engine import FasterWhisperEngine
 
 
@@ -15,6 +22,152 @@ def _segment(start: float, end: float, text: str, words: list[object]):
         avg_logprob=-0.1,
         words=words,
     )
+
+
+def test_faster_whisper_allows_healthy_compressed_audio_without_system_ffmpeg(
+    monkeypatch, tmp_path
+):
+    source_path = tmp_path / "healthy.mp3"
+    source_path.write_bytes(b"healthy mp3")
+    probed_paths: list[Path] = []
+    monkeypatch.setattr(
+        faster_whisper_engine,
+        "_pyav_reports_decode_errors",
+        lambda path: probed_paths.append(path) or False,
+    )
+    monkeypatch.setattr(faster_whisper_engine.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(faster_whisper_engine.settings, "TRANSCRIPTION_FFMPEG_PATH", "")
+
+    with faster_whisper_engine._prepare_faster_whisper_input(source_path) as prepared:
+        assert prepared == source_path
+
+    assert probed_paths == [source_path]
+
+
+def test_faster_whisper_requires_ffmpeg_for_unrecoverable_pyav_audio(
+    monkeypatch, tmp_path
+):
+    source_path = tmp_path / "damaged.mp3"
+    source_path.write_bytes(b"damaged mp3")
+    monkeypatch.setattr(faster_whisper_engine.shutil, "which", lambda _name: None)
+    monkeypatch.setattr(faster_whisper_engine.settings, "TRANSCRIPTION_FFMPEG_PATH", "")
+    monkeypatch.setattr(
+        faster_whisper_engine,
+        "_pyav_reports_decode_errors",
+        lambda path: path == source_path,
+    )
+
+    with pytest.raises(TranscriptionError) as exc_info:
+        with faster_whisper_engine._prepare_faster_whisper_input(source_path):
+            pass
+
+    assert exc_info.value.code == "ffmpeg_required_for_audio_recovery"
+    assert "winget install --id Gyan.FFmpeg -e" in exc_info.value.message
+    assert "restart LumoraLingo" in exc_info.value.message
+
+
+def test_pyav_preflight_detects_decoder_errors_without_buffering(monkeypatch, tmp_path):
+    class FakeFFmpegError(Exception):
+        pass
+
+    class FakeContainer:
+        duration = 120_000_000
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def decode(self, *, audio):
+            assert audio == 0
+            yield SimpleNamespace(samples=16_000, sample_rate=16_000)
+            raise FakeFFmpegError("invalid packet")
+
+    fake_av = SimpleNamespace(
+        time_base=1_000_000,
+        error=SimpleNamespace(FFmpegError=FakeFFmpegError),
+        open=lambda *_args, **_kwargs: FakeContainer(),
+    )
+    monkeypatch.setitem(sys.modules, "av", fake_av)
+    source_path = tmp_path / "damaged.mp3"
+
+    assert faster_whisper_engine._pyav_reports_decode_errors(source_path) is True
+
+
+def test_pyav_preflight_detects_large_early_eof(monkeypatch, tmp_path):
+    class FakeFFmpegError(Exception):
+        pass
+
+    class FakeContainer:
+        duration = 120_000_000
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def decode(self, *, audio):
+            assert audio == 0
+            for _ in range(10):
+                yield SimpleNamespace(samples=16_000, sample_rate=16_000)
+
+    fake_av = SimpleNamespace(
+        time_base=1_000_000,
+        error=SimpleNamespace(FFmpegError=FakeFFmpegError),
+        open=lambda *_args, **_kwargs: FakeContainer(),
+    )
+    monkeypatch.setitem(sys.modules, "av", fake_av)
+    source_path = tmp_path / "truncated.mp3"
+
+    assert faster_whisper_engine._pyav_reports_decode_errors(source_path) is True
+
+
+def test_faster_whisper_uses_configured_ffmpeg_path(monkeypatch, tmp_path):
+    configured_path = tmp_path / "custom-ffmpeg.exe"
+    configured_path.write_bytes(b"executable")
+    monkeypatch.setattr(
+        faster_whisper_engine.settings,
+        "TRANSCRIPTION_FFMPEG_PATH",
+        str(configured_path),
+    )
+    monkeypatch.setattr(faster_whisper_engine.shutil, "which", lambda _name: None)
+
+    assert faster_whisper_engine._resolve_ffmpeg_executable() == str(configured_path)
+
+
+def test_faster_whisper_normalizes_compressed_audio_after_decode_errors(
+    monkeypatch, tmp_path
+):
+    source_path = tmp_path / "recoverable.mp3"
+    source_path.write_bytes(b"damaged mp3")
+    commands: list[list[str]] = []
+
+    def fake_run(command: list[str], **_kwargs):
+        commands.append(command)
+        if "-xerror" in command:
+            return subprocess.CompletedProcess(command, 1, stderr="invalid packet")
+
+        normalized_path = Path(command[-1])
+        normalized_path.write_bytes(b"RIFF" + bytes(64))
+        return subprocess.CompletedProcess(command, 0, stderr="")
+
+    monkeypatch.setattr(faster_whisper_engine.shutil, "which", lambda _name: "ffmpeg")
+    monkeypatch.setattr(faster_whisper_engine.subprocess, "run", fake_run)
+
+    normalized_path: Path | None = None
+    with faster_whisper_engine._prepare_faster_whisper_input(source_path) as prepared:
+        normalized_path = prepared
+        assert prepared != source_path
+        assert prepared.suffix == ".wav"
+        assert prepared.is_file()
+
+    assert normalized_path is not None
+    assert not normalized_path.exists()
+    assert len(commands) == 2
+    assert "-xerror" in commands[0]
+    assert "ignore_err" in commands[1]
 
 
 def test_faster_whisper_regroups_word_timestamps_into_sentence_segments():

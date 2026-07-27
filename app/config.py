@@ -85,6 +85,8 @@ class Settings(BaseSettings):
     FASTER_WHISPER_COMPUTE_TYPE: str = "default"
     FASTER_WHISPER_BEAM_SIZE: int = 5
     FASTER_WHISPER_VAD_FILTER: bool = True
+    # Optional explicit executable. Falls back to ffmpeg on PATH when empty.
+    TRANSCRIPTION_FFMPEG_PATH: str = ""
 
     # Transcription Service Settings (For acting as a Remote Server)
     # If set, this instance can accept /api/transcribe requests protected by any of these keys

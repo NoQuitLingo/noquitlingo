@@ -366,11 +366,12 @@ export default function PodcastFeedDetailView() {
           ),
         );
       },
-      onFailed: (episodeId) => {
+      onFailed: (episodeId, error) => {
         setTranscriptStatus((prev) => ({ ...prev, [episodeId]: "failed" }));
+        addToast(getErrorMessage(error), "error");
       },
     });
-  }, [desktopRuntime, offlineEpisodes]);
+  }, [addToast, desktopRuntime, offlineEpisodes]);
 
   useEffect(() => {
     if (!runtimeReady) return;
