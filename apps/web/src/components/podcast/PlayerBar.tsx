@@ -129,7 +129,7 @@ function LiveCaptionPanel({
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden h-[9.5rem] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:flex lg:flex-col">
+    <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden min-h-[9.5rem] max-h-[calc(100dvh-7rem-var(--lumoralingo-titlebar-height,0px))] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:flex lg:flex-col">
       <div className="mb-2 flex items-center justify-between gap-3">
         <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-action-primary-bg">
           Live captions · {status}
@@ -145,22 +145,24 @@ function LiveCaptionPanel({
       {error ? (
         <p className="text-sm text-status-error-fg">{error}</p>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col justify-end gap-1">
-          {recentSegments.map((segment, index) => (
-            <p
-              key={`${segment}-${index}`}
-              className={`line-clamp-1 whitespace-pre-wrap text-xs leading-5 ${
-                index === recentSegments.length - 1
-                  ? "text-text-muted"
-                  : "text-text-muted/70"
-              }`}
-            >
-              {segment}
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain pr-1">
+          <div className="flex min-h-full flex-col justify-end gap-1">
+            {recentSegments.map((segment, index) => (
+              <p
+                key={`${segment}-${index}`}
+                className={`whitespace-pre-wrap text-xs leading-5 ${
+                  index === recentSegments.length - 1
+                    ? "text-text-muted"
+                    : "text-text-muted/70"
+                }`}
+              >
+                {segment}
+              </p>
+            ))}
+            <p className="min-h-6 whitespace-pre-wrap text-base font-medium leading-7 text-text-primary">
+              {partialText || "Listening for speech..."}
             </p>
-          ))}
-          <p className="line-clamp-2 min-h-6 whitespace-pre-wrap text-base font-medium leading-7 text-text-primary">
-            {partialText || "Listening for speech..."}
-          </p>
+          </div>
         </div>
       )}
     </div>

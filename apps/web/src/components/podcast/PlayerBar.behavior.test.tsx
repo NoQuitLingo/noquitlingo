@@ -72,6 +72,12 @@ function makeCurrentList(): PodcastCurrentListResponse {
 function renderSurface(
   loadCurrentList: () => Promise<PodcastCurrentListResponse>,
   playEpisode = vi.fn(),
+  liveCaptions = {
+    status: "idle",
+    partialText: "",
+    recentSegments: [] as string[],
+    isAvailable: true,
+  },
 ) {
   return render(
     <PlayerBarSurface
@@ -83,12 +89,7 @@ function renderSurface(
       currentTime={12}
       duration={120}
       playbackRate={1}
-      liveCaptions={{
-        status: "idle",
-        partialText: "",
-        recentSegments: [],
-        isAvailable: true,
-      }}
+      liveCaptions={liveCaptions}
       togglePlayPause={vi.fn()}
       skip={vi.fn()}
       seek={vi.fn()}
@@ -102,7 +103,7 @@ function renderSurface(
   );
 }
 
-describe("PlayerBar current list behavior", () => {
+describe("PlayerBar behavior", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     playerBarMocks.useOptionalDesktopRuntime.mockReturnValue(null);
@@ -217,6 +218,35 @@ describe("PlayerBar current list behavior", () => {
         sourceOrder,
       }),
     );
+  });
+
+  it("keeps long desktop live captions readable without clipping", () => {
+    const completedCaption =
+      "This completed caption is intentionally long enough to wrap across several lines in the desktop Live CC popup without being truncated.";
+    const partialCaption =
+      "This current caption is also intentionally long so the popup must grow and provide scrolling rather than hiding everything after two lines.";
+
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      vi.fn(),
+      {
+        status: "listening",
+        partialText: partialCaption,
+        recentSegments: [completedCaption],
+        isAvailable: true,
+      },
+    );
+
+    const completedCaptionElement = screen.getByText(completedCaption);
+    const partialCaptionElement = screen.getByText(partialCaption);
+    const captionRegion = partialCaptionElement.parentElement?.parentElement;
+    const panel = screen.getByText(/Live captions · listening/i).parentElement
+      ?.parentElement;
+
+    expect(completedCaptionElement.className).not.toContain("line-clamp");
+    expect(partialCaptionElement.className).not.toContain("line-clamp");
+    expect(captionRegion?.className).toContain("overflow-y-auto");
+    expect(panel?.className.split(" ")).not.toContain("h-[9.5rem]");
   });
 
   it("opens the current list from the local playback queue in Local-Only mode", async () => {
