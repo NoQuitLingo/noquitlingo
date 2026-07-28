@@ -6,10 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import { AccountMenu } from "./AccountMenu";
 import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 import { APP_TOP_NAV_TABS, type TopNavTabId } from "./appTopNavConfig";
-import {
-  AppTitlebarBrand,
-  DesktopWindowControls,
-} from "./AppTitlebarChrome";
+import { AppTitlebarBrand, DesktopWindowControls } from "./AppTitlebarChrome";
 import {
   desktopDragRegionStyle,
   desktopNoDragRegionStyle,
@@ -64,7 +61,7 @@ export function AppTopNavTabList({
 
   return (
     <div
-      className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-raised/90 p-1 lg:flex"
+      className="hidden items-center gap-1 rounded-full border border-border-default bg-surface-card p-1 lg:flex"
       style={desktopNoDragRegionStyle}
     >
       {APP_TOP_NAV_TABS.map((tab) => {
@@ -74,11 +71,12 @@ export function AppTopNavTabList({
           <button
             key={tab.id}
             type="button"
+            aria-current={active ? "page" : undefined}
             onClick={() => onTabClick(tab.id, tab.path)}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-all ${
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors ${
               active
-                ? "bg-action-primary-bg text-text-inverse"
-                : "text-text-muted hover:bg-surface-raised hover:text-text-primary"
+                ? "text-action-primary-bg"
+                : "text-text-muted hover:text-text-primary"
             }`}
           >
             <Icon className="h-4 w-4" />
@@ -97,13 +95,19 @@ export default function AppTopNav({
 }: AppTopNavProps) {
   const navigate = useNavigate();
   const { user } = useAuth() as {
-    user?: { username?: string; email?: string; avatar_url?: string | null } | null;
+    user?: {
+      username?: string;
+      email?: string;
+      avatar_url?: string | null;
+    } | null;
   };
   const [isDesktopUserMenuOpen, setIsDesktopUserMenuOpen] = useState(false);
   const desktopUserMenuRef = useRef<HTMLDivElement | null>(null);
   const userName = user?.username || user?.email?.split("@")[0] || "Learner";
   const avatarUrl = user?.avatar_url
-    ? resolveBackendResourceUrl(user.avatar_url, { accessTokenFallback: "never" })
+    ? resolveBackendResourceUrl(user.avatar_url, {
+        accessTokenFallback: "never",
+      })
     : "";
   const desktopShell = getDesktopWindowControls();
 
@@ -154,9 +158,7 @@ export default function AppTopNav({
 
       const targetElement =
         target instanceof Element ? target : target.parentElement;
-      if (
-        targetElement?.closest('[data-lumoralingo-dialog-root="true"]')
-      ) {
+      if (targetElement?.closest('[data-lumoralingo-dialog-root="true"]')) {
         return;
       }
 
@@ -220,11 +222,15 @@ export default function AppTopNav({
                 aria-haspopup="menu"
                 aria-expanded={isDesktopUserMenuOpen}
                 onClick={() => setIsDesktopUserMenuOpen((open) => !open)}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-default bg-surface-raised px-3 py-1.5 transition-colors duration-200 hover:bg-surface-card"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-full border border-border-default bg-surface-card px-3 py-1.5 transition-colors duration-200 hover:bg-surface-raised"
               >
                 <div className="flex h-8 w-8 items-center justify-center overflow-hidden rounded-full bg-action-primary-bg text-text-inverse">
                   {avatarUrl ? (
-                    <img alt="" src={avatarUrl} className="h-full w-full object-cover" />
+                    <img
+                      alt=""
+                      src={avatarUrl}
+                      className="h-full w-full object-cover"
+                    />
                   ) : (
                     <User className="h-4 w-4" />
                   )}

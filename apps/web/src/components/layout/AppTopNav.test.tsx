@@ -58,6 +58,71 @@ afterEach(() => {
   delete (window as { lumoraDesktop?: unknown }).lumoraDesktop;
 });
 
+describe("AppTopNav desktop contrast styling", () => {
+  it("renders account button with dark surface-card background by default", () => {
+    renderNav();
+
+    const accountButton = screen.getByRole("button", { name: /ada/i });
+    expect(accountButton.className).toContain("bg-surface-card");
+    // Should not have bg-surface-raised as the static default (only in hover)
+    const classArray = accountButton.className.split(" ");
+    const hasStaticBgRaised = classArray.some(
+      (cls) => cls === "bg-surface-raised",
+    );
+    expect(hasStaticBgRaised).toBe(false);
+  });
+
+  it("applies lighter surface-raised hover style to account button", () => {
+    renderNav();
+
+    const accountButton = screen.getByRole("button", { name: /ada/i });
+    expect(accountButton.className).toContain("hover:bg-surface-raised");
+  });
+
+  it("uses one account-colored rail without per-tab backgrounds", () => {
+    renderNav();
+
+    const tabRegion = document.querySelector("[data-lumoralingo-top-nav-tabs]");
+    const navButtons = Array.from(tabRegion?.querySelectorAll("button") ?? []);
+    const tabList = navButtons[0]?.parentElement;
+
+    expect(navButtons).toHaveLength(5);
+    expect(tabList?.className).toContain("bg-surface-card");
+
+    navButtons.forEach((button) => {
+      const backgroundClasses = button.className
+        .split(" ")
+        .filter((className) => /^(?:hover:)?bg-/.test(className));
+      expect(backgroundClasses).toEqual([]);
+    });
+  });
+
+  it("preserves mobile nav button styling independently", () => {
+    render(
+      <MemoryRouter>
+        <AppTopNav activeTab="home" />
+      </MemoryRouter>,
+    );
+
+    const mobileNav = screen.getAllByRole("navigation")[1];
+    const mobileButtons = mobileNav.querySelectorAll("button");
+
+    // Mobile buttons should have their own independent styling
+    expect(mobileButtons.length).toBeGreaterThan(0);
+    mobileButtons.forEach((button) => {
+      // Mobile inactive buttons should show secondary text color with hover changes
+      const className = button.className;
+      const isActive = className.includes("bg-action-primary-bg");
+      if (!isActive) {
+        expect(
+          className.includes("text-text-muted") ||
+            className.includes("text-text-secondary"),
+        ).toBe(true);
+      }
+    });
+  });
+});
+
 describe("AppTopNav brand", () => {
   it("uses the product icon as the desktop-only home brand mark", () => {
     renderNav();
@@ -66,9 +131,7 @@ describe("AppTopNav brand", () => {
     const brandIcon = homeButton.querySelector("img");
 
     expect(homeButton.textContent).toBe("");
-    expect(brandIcon?.getAttribute("src")).toBe(
-      "/lumoralingo-icon-bubble.svg",
-    );
+    expect(brandIcon?.getAttribute("src")).toBe("/lumoralingo-icon-bubble.svg");
     expect(homeButton.querySelector("svg")).toBeNull();
     expect(homeButton.closest("nav")?.className).toContain("hidden");
     expect(homeButton.closest("nav")?.className).toContain("lg:block");
@@ -78,8 +141,12 @@ describe("AppTopNav brand", () => {
   it("keeps desktop window controls out of the regular web header", () => {
     renderNav();
 
-    expect(screen.queryByRole("button", { name: "Minimize window" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Maximize window" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Minimize window" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Maximize window" }),
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Close window" })).toBeNull();
   });
 
