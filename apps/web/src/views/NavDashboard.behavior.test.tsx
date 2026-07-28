@@ -217,7 +217,9 @@ describe("NavDashboard behavior", () => {
       expect(navMocks.getContinueItems).toHaveBeenCalled();
     });
 
-    expect(await screen.findByText("Pick up where you left off.")).toBeVisible();
+    expect(
+      await screen.findByText("Pick up where you left off."),
+    ).toBeVisible();
     expect(
       screen.queryByRole("button", { name: /^source$/i }),
     ).not.toBeInTheDocument();
@@ -232,6 +234,63 @@ describe("NavDashboard behavior", () => {
         "/reading?source_id=epub%3Atime-machine%3A0",
       );
     });
+  });
+
+  it("reserves scrollport and slot space for a fanned continue card", async () => {
+    navMocks.getContinueItems.mockResolvedValue({
+      items: [
+        {
+          id: "continue-reading-2",
+          source_type: "epub",
+          content_id: "time-machine",
+          source_id: "epub:time-machine:1",
+          source_collection_id: "reading",
+          source_card_id: "epub:time-machine",
+          mode: "reading",
+          title: "The Time Machine",
+          chapter_title: "Chapter 2",
+          progress_percent: 42,
+          updated_at: "2026-07-28T12:00:00Z",
+          path: "/reading?source_id=epub%3Atime-machine%3A1",
+        },
+        {
+          id: "continue-reading-1",
+          source_type: "epub",
+          content_id: "time-machine",
+          source_id: "epub:time-machine:0",
+          source_collection_id: "reading",
+          source_card_id: "epub:time-machine",
+          mode: "reading",
+          title: "The Time Machine",
+          chapter_title: "Chapter 1",
+          progress_percent: 21,
+          updated_at: "2026-07-28T11:00:00Z",
+          path: "/reading?source_id=epub%3Atime-machine%3A0",
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    const rail = await screen.findByTestId("continue-items-rail");
+    expect(rail).toHaveClass("pt-5");
+
+    const stackedSlot = rail.querySelector<HTMLElement>(
+      '[data-continue-card-layout="stacked"]',
+    );
+    expect(stackedSlot).toHaveClass(
+      "min-w-[180px]",
+      "max-w-[180px]",
+      "sm:min-w-[224px]",
+      "sm:max-w-[224px]",
+    );
+    expect(
+      stackedSlot?.querySelector('[data-continue-card-copy="true"]'),
+    ).toHaveClass("w-[132px]", "self-center", "sm:w-[170px]");
   });
 
   it("does not load or render Today Practice on the dashboard", async () => {

@@ -8,7 +8,11 @@ import {
 } from "lucide-react-native";
 
 export type DashboardView = "home" | "collection" | "source";
-export type CollectionId = "reading" | "podcast" | "audiobook" | "visual-reading";
+export type CollectionId =
+  | "reading"
+  | "podcast"
+  | "audiobook"
+  | "visual-reading";
 export type SourceType = "epub" | "podcast" | "audiobook" | "comic" | "pdf";
 
 export type ContinueApiItem = {
@@ -131,6 +135,8 @@ export type ContinueItem = {
   icon: ComponentType<{ size?: number; color?: string }>;
   sourceCollectionId?: CollectionId;
   sourceId?: string;
+  stackedItems?: ContinueItem[];
+  stackCount?: number;
 };
 
 export type LearningMode = {

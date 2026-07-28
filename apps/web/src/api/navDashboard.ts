@@ -115,7 +115,11 @@ function retainAudiobookContinueOrigin(item: ContinueItem): ContinueItem {
 }
 
 export const getContinueItems = async () => {
-  const suffix = isDesktopRuntime() ? "?include_device_local=true" : "";
+  const params = new URLSearchParams({ limit: "20" });
+  if (isDesktopRuntime()) {
+    params.set("include_device_local", "true");
+  }
+  const suffix = `?${params.toString()}`;
   const response = (await apiGet(`/api/content/continue${suffix}`)) as {
     items: ContinueItem[];
   };

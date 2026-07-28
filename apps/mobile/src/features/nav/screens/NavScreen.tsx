@@ -59,6 +59,7 @@ import {
   NoHistoryTaskHero,
   type NoHistoryTaskHeroAction,
 } from "../../../components/nav/NavCards";
+import { StackedContinueCardMobile } from "../stackedContinueCard";
 import { NavSourceDetail } from "../components/NavSourceDetail";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { mobileCollectionRenderers } from "../collectionRenderers";
@@ -1624,7 +1625,7 @@ export default function NavScreen() {
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={{ paddingRight: 8 }}
                   >
-                    {continueItems.map((item, index) => {
+                    {continueItems.slice(0, 5).map((item, index) => {
                       const path = mapBackendRouteToMobile(item.path);
                       return (
                         <View
@@ -1651,20 +1652,12 @@ export default function NavScreen() {
                               });
                             }}
                           >
-                            <CoverCard
-                              title={item.title}
-                              subtitle={item.subtitle}
-                              coverGlyph={item.coverGlyph}
-                              coverImage={resolveRenderCoverUri(
-                                item.coverImage,
-                              )}
+                            <StackedContinueCardMobile
+                              item={item}
                               imageAuthToken={imageAuthToken}
-                              toneIndex={index + 1}
-                              typeLabel={item.type}
-                              modeBadge={item.modeBadge}
-                              chapterBadge={item.chapterBadge}
-                              progress={item.progress}
                               recyclingKey={item.id}
+                              resolveCoverUri={resolveRenderCoverUri}
+                              toneIndex={index + 1}
                             />
                             <View className="mt-2 min-h-[40px]">
                               <Text

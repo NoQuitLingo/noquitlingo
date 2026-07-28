@@ -67,7 +67,7 @@ describe("mobile nav query keys", () => {
       path: "/podcast/player?id=42",
     };
     apiMocks.apiGet.mockImplementation((path: string) => {
-      if (path === "/api/content/continue") {
+      if (path === "/api/content/continue?limit=20") {
         return Promise.resolve({ items: [continueItem] });
       }
       return new Promise(() => undefined);
@@ -78,7 +78,9 @@ describe("mobile nav query keys", () => {
 
     await expect(fetchContinue!()).resolves.toEqual([continueItem]);
     expect(apiMocks.apiGet).toHaveBeenCalledTimes(1);
-    expect(apiMocks.apiGet).toHaveBeenCalledWith("/api/content/continue");
+    expect(apiMocks.apiGet).toHaveBeenCalledWith(
+      "/api/content/continue?limit=20",
+    );
     expect(apiMocks.podcastApi.getSubscriptions).not.toHaveBeenCalled();
   });
 
@@ -241,5 +243,4 @@ describe("mobile nav query keys", () => {
       "/api/content/catalog/pdf",
     );
   });
-
 });

@@ -88,7 +88,10 @@ export const mobileNavQueryKeys = {
     [...mobileNavQueryKeys.base(cacheScopeKey), "continue"] as const,
   sourceSummary: (cacheScopeKey: string) =>
     [...mobileNavQueryKeys.base(cacheScopeKey), "source-summary"] as const,
-  collectionSources: (cacheScopeKey: string, collectionId: CollectionId | null) =>
+  collectionSources: (
+    cacheScopeKey: string,
+    collectionId: CollectionId | null,
+  ) =>
     [
       ...mobileNavQueryKeys.base(cacheScopeKey),
       "collection-sources",
@@ -156,7 +159,7 @@ export async function fetchMobileNavContinueRecords(): Promise<
   ContinueApiItem[]
 > {
   const continueResp = (await apiGet(
-    "/api/content/continue",
+    "/api/content/continue?limit=20",
   )) as ContinueResponse;
 
   return Array.isArray(continueResp?.items) ? continueResp.items : [];
@@ -207,7 +210,9 @@ export async function fetchMobileNavCollectionSourceData(
     summaryPromise,
     apiGet("/api/content/catalog/epub") as Promise<EpubCatalogResponse>,
   ]);
-  const catalogItems = Array.isArray(catalogResp?.items) ? catalogResp.items : [];
+  const catalogItems = Array.isArray(catalogResp?.items)
+    ? catalogResp.items
+    : [];
   const { epubCoverByItemId, epubCatalogMetaByItemId } =
     buildEpubCatalogMaps(catalogItems);
 
@@ -254,7 +259,8 @@ export function useMobileNavCollectionSourcesQuery(
       collectionId,
     ),
     enabled: Boolean(cacheScopeKey && collectionId && enabled),
-    queryFn: () => fetchMobileNavCollectionSourceData(collectionId as CollectionId),
+    queryFn: () =>
+      fetchMobileNavCollectionSourceData(collectionId as CollectionId),
     staleTime: 60_000,
   });
 }

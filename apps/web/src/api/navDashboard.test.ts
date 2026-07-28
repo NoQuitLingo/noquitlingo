@@ -59,7 +59,9 @@ describe("navDashboard API adapter", () => {
 
     expect(authMock.apiGet).toHaveBeenCalledWith("/api/downloads");
     expect(authMock.apiGet).toHaveBeenCalledWith("/api/content/catalog/epub");
-    expect(authMock.apiGet).toHaveBeenCalledWith("/api/content/continue");
+    expect(authMock.apiGet).toHaveBeenCalledWith(
+      "/api/content/continue?limit=20",
+    );
     expect(authMock.apiGet).toHaveBeenCalledWith(
       "/api/content/source-summary?collection=reading&preview_limit=2",
     );
@@ -76,7 +78,7 @@ describe("navDashboard API adapter", () => {
     await getContinueItems();
 
     expect(authMock.apiGet).toHaveBeenCalledWith(
-      "/api/content/continue?include_device_local=true",
+      "/api/content/continue?limit=20&include_device_local=true",
     );
   });
 

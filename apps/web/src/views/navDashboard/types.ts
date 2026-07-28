@@ -177,6 +177,8 @@ export interface ContinueItem {
   icon: ComponentType<{ className?: string }>;
   sourceCollectionId?: CollectionId;
   sourceId?: string;
+  stackedItems?: ContinueItem[];
+  stackCount?: number;
 }
 
 export interface LearningMode {

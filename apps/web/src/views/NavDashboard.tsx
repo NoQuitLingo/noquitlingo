@@ -45,11 +45,12 @@ import { PodcastCollectionPanel } from "./navDashboard/PodcastCollectionPanel";
 import { ReadingCollectionPanel } from "./navDashboard/ReadingCollectionPanel";
 import { VisualReadingCollectionPanel } from "./navDashboard/VisualReadingCollectionPanel";
 import { CoverCard, elevatedCardClass } from "./navDashboard/coverCard";
+import { StackedContinueCard } from "./navDashboard/stackedContinueCard";
 import {
   NavCollectionsLoadingSkeleton,
   NavDashboardLoadingSkeleton,
 } from "./navDashboard/NavDashboardSkeleton";
-import { buildContinueItems } from "./navDashboard/continueItems";
+import { groupContinueItems } from "./navDashboard/continueItems";
 import { buildSourceSummaryPreviewSources } from "./navDashboard/sourceCards";
 import { buildNavLearningContextSurface } from "../learningContext/buildNavLearningContextSurface";
 import { useLearningContextSource } from "../utils/learningContext";
@@ -66,6 +67,19 @@ const HOME_COLLECTION_PREVIEW_LIMIT = 12;
 const COLLECTION_PULL_ENTER_THRESHOLD = 56;
 const COLLECTION_PULL_MAX_OFFSET = 72;
 const COLLECTION_DESKTOP_PAGE_RATIO = 0.8;
+
+const isStackedContinueItem = (item: ContinueItem) =>
+  (item.stackCount ?? 1) > 1 && (item.stackedItems?.length ?? 0) > 1;
+
+const continueItemSlotClass = (item: ContinueItem) => {
+  if (!isStackedContinueItem(item)) {
+    return "min-w-[132px] max-w-[132px] sm:min-w-[170px] sm:max-w-[170px]";
+  }
+
+  return (item.stackedItems?.length ?? 0) >= 3
+    ? "min-w-[208px] max-w-[208px] sm:min-w-[264px] sm:max-w-[264px]"
+    : "min-w-[180px] max-w-[180px] sm:min-w-[224px] sm:max-w-[224px]";
+};
 
 const COLLECTION_META: Record<
   CollectionId,
@@ -144,7 +158,8 @@ const COLLECTION_EMPTY_META: Record<
     heroLabel: "Choose Audiobook",
   },
   "visual-reading": {
-    setupDescription: "Add PDFs, comics, or image-page EPUBs for visual reading.",
+    setupDescription:
+      "Add PDFs, comics, or image-page EPUBs for visual reading.",
     setupActionLabel: "Open Visual Reading",
     setupPath: "/comic",
     browseActionLabel: "Open Visual Reading",
@@ -416,11 +431,11 @@ export default function NavDashboard() {
         ) || null;
 
   const continueItems = useMemo<ContinueItem[]>(() => {
-    return buildContinueItems(continueRecords);
+    return groupContinueItems(continueRecords);
   }, [continueRecords]);
-  const priorityContinueCoverIndex = continueItems.findIndex((item) =>
-    Boolean(item.coverImage),
-  );
+  const priorityContinueCoverIndex = continueItems
+    .slice(0, 5)
+    .findIndex((item) => Boolean(item.coverImage));
   const activeSourceCard = useMemo(() => {
     if (!activeSourceId) return null;
     const sources = activeCollectionId
@@ -514,8 +529,7 @@ export default function NavDashboard() {
       continueItemsCount: continueItems.length,
       collectionCounts,
     });
-  const isNoHistoryHomeState =
-    hasSourceData && continueItems.length === 0;
+  const isNoHistoryHomeState = hasSourceData && continueItems.length === 0;
 
   const scrollToTop = useCallback(() => {
     const scrollContainer = contentScrollRef.current;
@@ -878,7 +892,7 @@ export default function NavDashboard() {
           >
             <>
               <section className="mb-7 sm:mb-10">
-                <div className="mb-4 flex items-center justify-between gap-4 sm:mb-5">
+                <div className="flex items-center justify-between gap-4">
                   <div>
                     <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl">
                       Pick up where you left off.
@@ -887,37 +901,53 @@ export default function NavDashboard() {
                 </div>
 
                 {continueItems.length > 0 ? (
-                  <div className="-mx-1 flex items-stretch gap-3 overflow-x-auto px-1 pb-1 no-scrollbar sm:gap-4 sm:pb-2">
-                    {continueItems.map((item, index) => (
-                      <div
-                        key={item.id}
-                        className="group flex min-w-[132px] max-w-[132px] flex-col sm:min-w-[170px] sm:max-w-[170px]"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => navigate(item.path)}
-                          className="flex w-full flex-1 flex-col text-left"
+                  <div
+                    className="-mx-1 flex items-stretch gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-5 no-scrollbar sm:gap-4 sm:pb-2"
+                    data-testid="continue-items-rail"
+                  >
+                    {continueItems.slice(0, 5).map((item, index) => {
+                      const isStacked = isStackedContinueItem(item);
+
+                      return (
+                        <div
+                          key={item.id}
+                          className={`group flex shrink-0 flex-col ${continueItemSlotClass(item)}`}
+                          data-continue-card-layout={
+                            isStacked ? "stacked" : "single"
+                          }
                         >
-                          <CoverCard
-                            item={item}
-                            forceAspectClass="aspect-[2/3]"
-                            imagePriority={
-                              index === priorityContinueCoverIndex
-                                ? "high"
-                                : undefined
-                            }
-                          />
-                          <div className="mt-2 min-h-[38px] sm:mt-3 sm:min-h-[44px]">
-                            <p className="truncate text-xs font-bold text-text-primary sm:text-sm">
-                              {item.title}
-                            </p>
-                            <p className="truncate text-[11px] text-text-muted sm:text-xs">
-                              {item.subtitle}
-                            </p>
-                          </div>
-                        </button>
-                      </div>
-                    ))}
+                          <button
+                            type="button"
+                            onClick={() => navigate(item.path)}
+                            className="flex w-full flex-1 flex-col text-left"
+                          >
+                            <StackedContinueCard
+                              item={item}
+                              imagePriority={
+                                index === priorityContinueCoverIndex
+                                  ? "high"
+                                  : undefined
+                              }
+                            />
+                            <div
+                              className={`mt-2 min-h-[38px] sm:mt-3 sm:min-h-[44px] ${
+                                isStacked
+                                  ? "w-[132px] self-center sm:w-[170px]"
+                                  : ""
+                              }`}
+                              data-continue-card-copy="true"
+                            >
+                              <p className="truncate text-xs font-bold text-text-primary sm:text-sm">
+                                {item.title}
+                              </p>
+                              <p className="truncate text-[11px] text-text-muted sm:text-xs">
+                                {item.subtitle}
+                              </p>
+                            </div>
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
                 ) : (
                   <NavNoHistoryTaskHero
@@ -1146,7 +1176,9 @@ export default function NavDashboard() {
                                     </span>
                                   </span>
                                   <span className="text-[11px] font-semibold uppercase tracking-wider text-action-primary-bg">
-                                    {collection.count > 0 ? "Browse" : "Start setup"}
+                                    {collection.count > 0
+                                      ? "Browse"
+                                      : "Start setup"}
                                   </span>
                                 </button>
                               )}

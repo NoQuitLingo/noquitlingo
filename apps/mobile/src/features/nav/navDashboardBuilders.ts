@@ -1,6 +1,7 @@
 import {
   canOpenSentenceStudySourceMode,
   getContinueDisplayText,
+  groupEpubContinueItems,
 } from "@lumoralingo/shared";
 import {
   type PodcastFeed,
@@ -79,7 +80,8 @@ export function buildCollectionSources({
         ? `${feed.episode_count} episodes`
         : "Subscribed",
     coverGlyph: titleGlyph(feed.title),
-    coverImage: assetUrlResolver(resolvePodcastArtworkImageUrl(feed)) || undefined,
+    coverImage:
+      assetUrlResolver(resolvePodcastArtworkImageUrl(feed)) || undefined,
     toneIndex: index + 1,
   }));
 
@@ -90,19 +92,21 @@ export function buildCollectionSources({
 
       const pageCount = Number(item.page_count || 0);
       const format = safeTitle(item.format, "zip").toUpperCase();
-      const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+      const metadata =
+        item.metadata && typeof item.metadata === "object" ? item.metadata : {};
       const problemLabel =
-        typeof metadata.problem_label === "string" && metadata.problem_label.trim()
+        typeof metadata.problem_label === "string" &&
+        metadata.problem_label.trim()
           ? metadata.problem_label.trim()
           : "Unreadable archive";
       const problemDetail =
-        typeof metadata.problem_detail === "string" && metadata.problem_detail.trim()
+        typeof metadata.problem_detail === "string" &&
+        metadata.problem_detail.trim()
           ? metadata.problem_detail.trim()
           : undefined;
       const problemText =
-        problemDetail || (typeof metadata.error === "string"
-          ? metadata.error
-          : undefined);
+        problemDetail ||
+        (typeof metadata.error === "string" ? metadata.error : undefined);
       const isProblem = pageCount <= 0 || Boolean(problemText);
 
       return {
@@ -113,7 +117,8 @@ export function buildCollectionSources({
         title: safeTitle(item.title || item.filename, "Untitled comic"),
         subtitle: isProblem ? problemLabel : `${format} comic`,
         summary: isProblem
-          ? problemText || "LumoraLingo found this archive, but it has no readable image pages."
+          ? problemText ||
+            "LumoraLingo found this archive, but it has no readable image pages."
           : "Image-based stories and comics with saved page progress.",
         stat: isProblem
           ? problemLabel
@@ -134,19 +139,21 @@ export function buildCollectionSources({
       if (!itemId) return null;
 
       const pageCount = Number(item.page_count || 0);
-      const metadata = item.metadata && typeof item.metadata === "object" ? item.metadata : {};
+      const metadata =
+        item.metadata && typeof item.metadata === "object" ? item.metadata : {};
       const problemLabel =
-        typeof metadata.problem_label === "string" && metadata.problem_label.trim()
+        typeof metadata.problem_label === "string" &&
+        metadata.problem_label.trim()
           ? metadata.problem_label.trim()
           : "Unreadable PDF";
       const problemDetail =
-        typeof metadata.problem_detail === "string" && metadata.problem_detail.trim()
+        typeof metadata.problem_detail === "string" &&
+        metadata.problem_detail.trim()
           ? metadata.problem_detail.trim()
           : undefined;
       const problemText =
-        problemDetail || (typeof metadata.error === "string"
-          ? metadata.error
-          : undefined);
+        problemDetail ||
+        (typeof metadata.error === "string" ? metadata.error : undefined);
       const isProblem = pageCount <= 0 || Boolean(problemText);
 
       return {
@@ -157,7 +164,8 @@ export function buildCollectionSources({
         title: safeTitle(item.title || item.filename, "Untitled PDF"),
         subtitle: isProblem ? problemLabel : "PDF document",
         summary: isProblem
-          ? problemText || "LumoraLingo found this PDF, but it has no readable pages."
+          ? problemText ||
+            "LumoraLingo found this PDF, but it has no readable pages."
           : "PDF pages with saved reading progress and OCR lookup.",
         stat: isProblem
           ? problemLabel
@@ -273,7 +281,9 @@ export function shouldShowSourceLoadingState({
   );
 }
 
-export function shouldRefreshContinueForProgressSource(sourceType?: string | null) {
+export function shouldRefreshContinueForProgressSource(
+  sourceType?: string | null,
+) {
   return (
     sourceType === "epub" ||
     sourceType === "podcast" ||
@@ -289,7 +299,7 @@ export function buildContinueItems({
   continueRecords: ContinueApiItem[];
   assetUrlResolver: AssetUrlResolver;
 }): ContinueItem[] {
-  return continueRecords.map((record) => {
+  const items = continueRecords.map((record) => {
     let icon = Target;
     if (record.mode === "podcast_normal") icon = Radio;
     else if (record.mode === "podcast_intensive") icon = Subtitles;
@@ -320,7 +330,8 @@ export function buildContinueItems({
             ? "Timeline"
             : record.mode === "audiobook_casual"
               ? "Casual"
-              : record.source_type === "comic" && record.mode === "visual_reading"
+              : record.source_type === "comic" &&
+                  record.mode === "visual_reading"
                 ? "Comic"
                 : undefined;
 
@@ -331,9 +342,9 @@ export function buildContinueItems({
         ? "PLAYLIST"
         : record.playback_mode === "channel"
           ? "CHANNEL"
-        : record.playback_mode === "single"
-          ? "SINGLE"
-          : defaultModeBadge
+          : record.playback_mode === "single"
+            ? "SINGLE"
+            : defaultModeBadge
       : defaultModeBadge;
 
     let chapterBadge: string | undefined;
@@ -350,7 +361,8 @@ export function buildContinueItems({
     const displayText = getContinueDisplayText(record);
     const subtitle =
       isNormalPodcast &&
-      (record.playback_mode === "playlist" || record.playback_mode === "channel") &&
+      (record.playback_mode === "playlist" ||
+        record.playback_mode === "channel") &&
       record.next_episode_title
         ? `Next: ${record.next_episode_title}`
         : displayText.subtitle;
@@ -375,6 +387,8 @@ export function buildContinueItems({
       sourceId: record.source_card_id,
     };
   });
+
+  return groupEpubContinueItems(continueRecords, items);
 }
 
 export type BuildSourceModesInput = {
@@ -450,7 +464,8 @@ export function buildSourceModes({
       {
         id: "visual-reader",
         title: "Visual Reader",
-        description: "Open the native image-page reader and keep page progress synced.",
+        description:
+          "Open the native image-page reader and keep page progress synced.",
         path: `/comic/${encodeURIComponent(activeSource.itemId)}`,
         icon: BookOpen,
       },
@@ -463,7 +478,8 @@ export function buildSourceModes({
       {
         id: "pdf-reader",
         title: "PDF Reader",
-        description: "Open the native page reader and keep PDF page progress synced.",
+        description:
+          "Open the native page reader and keep PDF page progress synced.",
         path: `/pdf/${encodeURIComponent(activeSource.itemId)}`,
         icon: FileText,
       },

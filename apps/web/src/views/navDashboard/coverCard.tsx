@@ -95,7 +95,11 @@ export const CoverArtwork = ({
     className,
   };
 
-  return queued ? <PodcastArtworkImage {...imageProps} /> : <img {...imageProps} />;
+  return queued ? (
+    <PodcastArtworkImage {...imageProps} />
+  ) : (
+    <img {...imageProps} />
+  );
 };
 
 export const CoverCard = ({
@@ -166,9 +170,7 @@ export const CoverCard = ({
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/35 via-transparent to-surface-raised/35" />
       <div className="absolute inset-x-2 top-2 flex items-start justify-between gap-2">
-        <div className={normalCoverBadgeClass}>
-          {label}
-        </div>
+        <div className={normalCoverBadgeClass}>{label}</div>
         {problemLabel || item.modeBadge || item.chapterBadge ? (
           <div className="flex flex-wrap items-center justify-end gap-1">
             {problemLabel ? (
@@ -177,14 +179,10 @@ export const CoverCard = ({
               </span>
             ) : null}
             {item.modeBadge ? (
-              <span className={normalCoverBadgeClass}>
-                {item.modeBadge}
-              </span>
+              <span className={normalCoverBadgeClass}>{item.modeBadge}</span>
             ) : null}
             {item.chapterBadge ? (
-              <span className={normalCoverBadgeClass}>
-                {item.chapterBadge}
-              </span>
+              <span className={normalCoverBadgeClass}>{item.chapterBadge}</span>
             ) : null}
           </div>
         ) : null}

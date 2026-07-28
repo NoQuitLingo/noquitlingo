@@ -119,7 +119,8 @@ describe("mobile nav visual reading builders", () => {
               title: "Design Patterns",
               subtitle: "Local PDF Library",
               stat: "395 pages",
-              thumbnail_url: "/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0",
+              thumbnail_url:
+                "/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0",
             },
           ],
         },
@@ -182,7 +183,8 @@ describe("mobile nav visual reading builders", () => {
           title: "bobby_make_believe",
           format: "zip",
           page_count: 4,
-          thumbnail_url: "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+          thumbnail_url:
+            "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
           metadata: {},
         },
       ],
@@ -198,7 +200,8 @@ describe("mobile nav visual reading builders", () => {
         subtitle: "ZIP comic",
         summary: "Image-based stories and comics with saved page progress.",
         stat: "4 pages",
-        coverImage: "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+        coverImage:
+          "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
       }),
     ]);
   });
@@ -213,7 +216,8 @@ describe("mobile nav visual reading builders", () => {
           title: "Design Patterns",
           format: "pdf",
           page_count: 12,
-          thumbnail_url: "/api/content/asset?source_id=pdf:pdf-id:0&path=pages/0",
+          thumbnail_url:
+            "/api/content/asset?source_id=pdf:pdf-id:0&path=pages/0",
           metadata: {},
         },
       ],
@@ -269,7 +273,8 @@ describe("mobile nav visual reading builders", () => {
           mode: "visual_reading",
           title: "bobby_make_believe",
           subtitle: "Resume Visual Reading - Page 2/4",
-          cover_image_url: "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
+          cover_image_url:
+            "/api/content/asset?source_id=comic:comic-id:0&path=pages/0",
           progress_percent: 50,
           native_progress_label: "Page 2/4",
           path: "/comic/comic-id",
@@ -287,6 +292,60 @@ describe("mobile nav visual reading builders", () => {
       path: "/comic/comic-id",
       sourceCollectionId: "visual-reading",
       sourceId: "comic:comic-id",
+    });
+  });
+
+  it("groups unfinished EPUB chapters into one newest-first continue slot", () => {
+    const items = buildContinueItems({
+      assetUrlResolver: (value?: string | null) => value || undefined,
+      continueRecords: [
+        {
+          id: "epub:book-one@u5:1:reading",
+          source_type: "epub",
+          content_id: "book-one",
+          source_id: "epub:book-one@u5:1",
+          mode: "reading",
+          title: "A Test Book",
+          subtitle: "Continue in Reading - Chapter 2",
+          updated_at: "2026-07-28T09:00:00Z",
+          path: "/reading?source_id=chapter-2",
+          source_card_id: "epub:book-one",
+        },
+        {
+          id: "podcast:42",
+          source_type: "podcast",
+          content_id: "42",
+          mode: "podcast_normal",
+          title: "Latest Podcast",
+          updated_at: "2026-07-28T12:00:00Z",
+          path: "/podcast/feed/7?resume_episode=42",
+          source_card_id: "podcast:7",
+        },
+        {
+          id: "epub:book-one@u5:3:reading",
+          source_type: "epub",
+          content_id: "book-one",
+          source_id: "epub:book-one@u5:3",
+          mode: "reading",
+          title: "A Test Book",
+          subtitle: "Continue in Reading - Chapter 4",
+          updated_at: "2026-07-28T11:00:00Z",
+          path: "/reading?source_id=chapter-4",
+          source_card_id: "epub:book-one",
+        },
+      ],
+    });
+
+    expect(items).toHaveLength(2);
+    expect(items[0].id).toBe("podcast:42");
+    expect(items[1]).toMatchObject({
+      id: "epub:book-one@u5:3:reading",
+      chapterBadge: "Ch 4",
+      stackCount: 2,
+      stackedItems: [
+        expect.objectContaining({ chapterBadge: "Ch 4" }),
+        expect.objectContaining({ chapterBadge: "Ch 2" }),
+      ],
     });
   });
 
@@ -310,7 +369,8 @@ describe("mobile nav visual reading builders", () => {
           mode: "visual_reading",
           title: "Design Patterns",
           subtitle: "Resume PDF - Page 10/395",
-          cover_image_url: "/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0",
+          cover_image_url:
+            "/api/content/asset?source_id=pdf:design-patterns:0&path=pages/0",
           progress_percent: 3,
           native_progress_label: "Page 10/395",
           path: "/pdf/design-patterns",
@@ -568,7 +628,8 @@ describe("mobile source summary preview builders", () => {
                 item_id: "local-book-drm",
                 title: "DRM Book",
                 subtitle: "Local EPUB Library",
-                summary: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
+                summary:
+                  "AZW3 conversion failed. Import a DRM-free EPUB instead.",
                 stat: "Conversion failed",
                 is_problem: true,
                 problem_label: "Conversion failed",

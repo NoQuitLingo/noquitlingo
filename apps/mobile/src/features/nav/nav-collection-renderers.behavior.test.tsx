@@ -183,6 +183,8 @@ vi.mock("@tanstack/react-query", () => ({
 vi.mock("@lumoralingo/shared", () => ({
   canOpenSentenceStudySourceMode: () => false,
   hasSentenceStudyCapableUnits: () => false,
+  groupEpubContinueItems: <T extends object>(_records: unknown[], items: T[]) =>
+    items,
   pickRandomPreviewSources: <T,>(items: T[], count: number) =>
     items.slice(0, count),
   releaseQueuedProtectedCovers: vi.fn(),

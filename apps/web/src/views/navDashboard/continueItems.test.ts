@@ -1,6 +1,161 @@
 import { describe, expect, it } from "vitest";
 
-import { buildContinueItems } from "./continueItems";
+import { buildContinueItems, groupContinueItems } from "./continueItems";
+
+describe("groupContinueItems", () => {
+  it("groups EPUB items by source_card_id and mode, preserving newest-first order", () => {
+    const records = [
+      {
+        id: "epub:book:ch3",
+        source_type: "epub" as const,
+        content_id: "book",
+        source_id: "epub:book@u5:2",
+        source_card_id: "epub:book",
+        mode: "reading" as const,
+        title: "Book Chapter 3",
+        subtitle: "Resume reading",
+        cover_image_url: null,
+        progress_percent: 50,
+        updated_at: "2026-07-29T10:00:00Z",
+        path: "/reading?book_id=book&unit_id=2",
+        source_collection_id: "reading" as const,
+      },
+      {
+        id: "epub:book:ch4",
+        source_type: "epub" as const,
+        content_id: "book",
+        source_id: "epub:book@u5:3",
+        source_card_id: "epub:book",
+        mode: "reading" as const,
+        title: "Book Chapter 4",
+        subtitle: "Resume reading",
+        cover_image_url: null,
+        progress_percent: 30,
+        updated_at: "2026-07-29T11:00:00Z",
+        path: "/reading?book_id=book&unit_id=3",
+        source_collection_id: "reading" as const,
+      },
+    ];
+
+    const grouped = groupContinueItems(records);
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]).toMatchObject({
+      stackCount: 2,
+      stackedItems: expect.arrayContaining([
+        expect.objectContaining({ id: "epub:book:ch4" }),
+        expect.objectContaining({ id: "epub:book:ch3" }),
+      ]),
+    });
+    // newest first in stack
+    expect(grouped[0].stackedItems?.[0]?.id).toBe("epub:book:ch4");
+  });
+
+  it("separates items with different modes even for the same EPUB", () => {
+    const records = [
+      {
+        id: "epub:book:reading",
+        source_type: "epub" as const,
+        content_id: "book",
+        source_id: "epub:book@u5:2",
+        source_card_id: "epub:book",
+        mode: "reading" as const,
+        title: "Book Reading",
+        subtitle: "Resume",
+        path: "/reading?book_id=book",
+        source_collection_id: "reading" as const,
+      },
+      {
+        id: "epub:book:sentence",
+        source_type: "epub" as const,
+        content_id: "book",
+        source_id: "epub:book@u5:2",
+        source_card_id: "epub:book",
+        mode: "sentence_study" as const,
+        title: "Book Sentence Study",
+        subtitle: "Resume",
+        path: "/sentence-study?book_id=book",
+        source_collection_id: "reading" as const,
+      },
+    ];
+
+    const grouped = groupContinueItems(records);
+    expect(grouped).toHaveLength(2);
+  });
+
+  it("does not group non-EPUB items", () => {
+    const records = [
+      {
+        id: "podcast:feed1",
+        source_type: "podcast" as const,
+        content_id: "feed1",
+        source_card_id: "podcast:feed1",
+        mode: "podcast_normal" as const,
+        title: "Podcast Episode 1",
+        subtitle: "Resume",
+        path: "/podcast/feed/1",
+        source_collection_id: "podcast" as const,
+      },
+      {
+        id: "podcast:feed2",
+        source_type: "podcast" as const,
+        content_id: "feed2",
+        source_card_id: "podcast:feed2",
+        mode: "podcast_normal" as const,
+        title: "Podcast Episode 2",
+        subtitle: "Resume",
+        path: "/podcast/feed/2",
+        source_collection_id: "podcast" as const,
+      },
+    ];
+
+    const grouped = groupContinueItems(records);
+    expect(grouped).toHaveLength(2);
+    grouped.forEach((item) => {
+      expect(item.stackedItems).toBeUndefined();
+      expect(item.stackCount).toBeUndefined();
+    });
+  });
+
+  it("preserves primary item with newest progress and path", () => {
+    const records = [
+      {
+        id: "epub:book:ch2",
+        source_type: "epub" as const,
+        content_id: "book",
+        source_id: "epub:book@u5:1",
+        source_card_id: "epub:book",
+        mode: "reading" as const,
+        title: "Book Chapter 2",
+        cover_image_url: "http://example.com/img2.jpg",
+        progress_percent: 20,
+        updated_at: "2026-07-29T09:00:00Z",
+        path: "/reading?book_id=book&unit_id=1",
+        source_collection_id: "reading" as const,
+      },
+      {
+        id: "epub:book:ch3",
+        source_type: "epub" as const,
+        content_id: "book",
+        source_id: "epub:book@u5:2",
+        source_card_id: "epub:book",
+        mode: "reading" as const,
+        title: "Book Chapter 3",
+        cover_image_url: "http://example.com/img3.jpg",
+        progress_percent: 50,
+        updated_at: "2026-07-29T10:00:00Z",
+        path: "/reading?book_id=book&unit_id=2",
+        source_collection_id: "reading" as const,
+      },
+    ];
+
+    const grouped = groupContinueItems(records);
+    const primary = grouped[0];
+    // Primary is the newest item
+    expect(primary.id).toBe("epub:book:ch3");
+    expect(primary.path).toBe("/reading?book_id=book&unit_id=2");
+    expect(primary.progress).toBe(50);
+  });
+});
 
 describe("buildContinueItems", () => {
   it("maps comic continue records to Visual Reading cards with native progress", () => {
