@@ -37,9 +37,7 @@ class ContextualLookupService:
         started = time.perf_counter()
         response_chars = 0
         error_code: str | None = None
-        turn_count = sum(
-            1 for message in request.history if message.role == "user"
-        ) + 1
+        turn_count = sum(1 for message in request.history if message.role == "user") + 1
 
         try:
             try:
@@ -65,6 +63,9 @@ class ContextualLookupService:
                 max_tokens=800,
                 temperature=0.25,
                 stream=True,
+                # This flow may contain target text, questions, scene snippets,
+                # and licensed evidence; keep only message roles/lengths in logs.
+                log_message_content=False,
             )
 
             async for chunk in stream:

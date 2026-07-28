@@ -1,9 +1,76 @@
 from __future__ import annotations
 
+import json
+import logging
+import re
 from typing import Optional, Dict, Any, List, AsyncGenerator, cast
 from openai import AsyncOpenAI
 from google import genai
 from app.config import settings
+
+logger = logging.getLogger(__name__)
+
+_SENSITIVE_KEY_NAMES = {
+    "apikey",
+    "api_key",
+    "authorization",
+    "bearer",
+    "cookie",
+    "password",
+    "secret",
+    "token",
+}
+
+
+def _normalize_key(key: object) -> str:
+    return re.sub(r"[^a-z0-9]+", "_", str(key).lower()).strip("_")
+
+
+def _is_sensitive_key(key: object) -> bool:
+    """Return whether a request-body key can carry a credential."""
+    normalized = _normalize_key(key)
+    if normalized in _SENSITIVE_KEY_NAMES:
+        return True
+    if normalized.endswith(("_api_key", "_apikey", "_password", "_secret")):
+        return True
+    if normalized.endswith("_token") or normalized.startswith("token_"):
+        return True
+    if normalized.endswith(("_authorization", "_cookie")):
+        return True
+    return False
+
+
+def _redact_sensitive_data(data: Any) -> Any:
+    """Return a recursively redacted copy without mutating the request."""
+    if isinstance(data, dict):
+        return {
+            key: "[REDACTED]"
+            if _is_sensitive_key(key)
+            else _redact_sensitive_data(value)
+            for key, value in data.items()
+        }
+    if isinstance(data, list):
+        return [_redact_sensitive_data(item) for item in data]
+    if isinstance(data, tuple):
+        return tuple(_redact_sensitive_data(item) for item in data)
+    return data
+
+
+def _redact_message_contents(
+    messages: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    redacted_messages: List[Dict[str, Any]] = []
+    for message in messages:
+        safe_message = _redact_sensitive_data(message)
+        if isinstance(safe_message, dict) and "content" in safe_message:
+            content = safe_message["content"]
+            safe_message["content"] = f"[REDACTED:{len(str(content))} chars]"
+        redacted_messages.append(safe_message)
+    return redacted_messages
+
+
+def _request_body_to_json_safe(request_body: Dict[str, Any]) -> str:
+    return json.dumps(request_body, ensure_ascii=False, default=str)
 
 
 class LLMService:
@@ -13,6 +80,7 @@ class LLMService:
         self.api_key = settings.llm_api_key
         self.base_url = settings.llm_base_url
         self.model_name = settings.llm_model_name
+        self.log_request_bodies = settings.LLM_REQUEST_BODY_LOGGING_ENABLED
 
         # Sync Client (Removed)
         self.sync_client = None
@@ -48,6 +116,38 @@ class LLMService:
             )
         else:
             self.dashscope_client = None
+
+    def _log_request_body(
+        self,
+        method_name: str,
+        messages: List[Dict[str, Any]],
+        *,
+        log_message_content: bool = True,
+        **kwargs: Any,
+    ) -> None:
+        """Log a credential-safe copy of an outbound provider request."""
+        if not self.log_request_bodies:
+            return
+
+        try:
+            logged_messages = (
+                messages if log_message_content else _redact_message_contents(messages)
+            )
+            request_body: Dict[str, Any] = {
+                "messages": logged_messages,
+                **kwargs,
+            }
+            if not log_message_content:
+                request_body["message_content_redacted"] = True
+            body_json = _request_body_to_json_safe(_redact_sensitive_data(request_body))
+            logger.info(
+                "llm_request_body method=%s body=%s",
+                method_name,
+                body_json,
+            )
+        except Exception as exc:
+            # Diagnostics must never change provider behavior.
+            logger.debug("Failed to log LLM request body: %s", exc)
 
     # --- Accessors ---
 
@@ -137,6 +237,9 @@ class LLMService:
         if merged_extra:
             kwargs["extra_body"] = merged_extra
 
+        # Log request body before sending
+        self._log_request_body("create_dashscope_chat_completion", messages, **kwargs)
+
         return await self.dashscope_client.chat.completions.create(
             messages=cast(Any, messages),
             **kwargs,
@@ -200,6 +303,7 @@ class LLMService:
         tool_choice: Optional[Any] = None,
         extra_body: Optional[Dict[str, Any]] = None,
         empty_content_retries: int = 0,
+        log_message_content: bool = True,
     ):
         if not self.async_client:
             raise RuntimeError(
@@ -221,6 +325,13 @@ class LLMService:
                 extra_body=extra_body,
             )
 
+            self._log_request_body(
+                "create_primary_chat_completion",
+                messages,
+                log_message_content=log_message_content,
+                **kwargs,
+            )
+
             try:
                 response = await self.async_client.chat.completions.create(
                     messages=cast(Any, messages),
@@ -230,6 +341,12 @@ class LLMService:
                 if response_format is None:
                     raise
                 kwargs.pop("response_format", None)
+                self._log_request_body(
+                    "create_primary_chat_completion_fallback",
+                    messages,
+                    log_message_content=log_message_content,
+                    **kwargs,
+                )
                 response = await self.async_client.chat.completions.create(
                     messages=cast(Any, messages),
                     **kwargs,
@@ -354,11 +471,17 @@ class LLMService:
         model = model or self.dashscope_model
 
         # Qwen-DeepThinking requires extra_body={"enable_thinking": True}
+        request_kwargs = {
+            "model": model,
+            "extra_body": {"enable_thinking": False},
+            "stream": True,
+        }
+
+        self._log_request_body("stream_chat_with_reasoning", messages, **request_kwargs)
+
         stream = await self.dashscope_client.chat.completions.create(
-            model=model,
             messages=cast(Any, messages),
-            extra_body={"enable_thinking": False},
-            stream=True,
+            **request_kwargs,
         )
 
         is_answering = False

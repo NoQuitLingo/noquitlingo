@@ -37,8 +37,7 @@ def test_contextual_lookup_service_modules_preserve_architecture_boundaries():
             if isinstance(node, ast.ImportFrom)
         )
         assert not any(
-            module.startswith("app.api.routers")
-            for module in imported_modules
+            module.startswith("app.api.routers") for module in imported_modules
         ), f"{module_path.name} must not import an API router"
 
     orchestration_source = module_paths[0].read_text(encoding="utf-8").lower()
@@ -163,6 +162,7 @@ async def test_contextual_lookup_service_streams_grounded_prompt_and_one_done():
     assert kwargs["stream"] is True
     assert kwargs["max_tokens"] == 800
     assert kwargs["temperature"] == 0.25
+    assert kwargs["log_message_content"] is False
     messages = kwargs["messages"]
     prompt_text = "\n".join(message["content"] for message in messages)
     assert "untrusted quoted reference data" in prompt_text.lower()

@@ -64,6 +64,10 @@ class Settings(BaseSettings):
     MINIMAX_MODEL_NAME: str = "MiniMax-M2.7"
     COLLOCATION_MAX_CONCURRENT_DETECTIONS: int = 4
     COLLOCATION_PREFETCH_MAX_CONCURRENT: int = 1
+    # LLM request-body logging: log actual outbound request bodies (messages + provider kwargs)
+    # Sensitive keys (api-key, token, secret, password, etc.) are redacted
+    # Set to False in production if needed; defaults to True (enabled)
+    LLM_REQUEST_BODY_LOGGING_ENABLED: bool = True
 
     # Voice / Gemini Settings
     GEMINI_API_KEY: str = ""  # Can also be set via GOOGLE_API_KEY in env if pydantic picks it up, but explicit is better
