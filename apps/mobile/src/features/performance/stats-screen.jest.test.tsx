@@ -86,6 +86,7 @@ jest.mock("../../components/ui/nativeNotice", () => ({
 
 jest.mock("@lumoralingo/shared", () => ({
   formatDuration: (minutes: number) => `${minutes}m`,
+  formatSeconds: (seconds: number) => `${Math.round(seconds / 60)}m`,
   formatWordCount: (count: number) => String(count),
   getPerformanceWindowDays: (granularity: "day" | "week" | "month") =>
     granularity === "day" ? 30 : granularity === "week" ? 84 : 365,
@@ -263,15 +264,11 @@ describe("StatsScreen", () => {
 
     const view = render(<StatsScreen />);
     await waitFor(() => expect(screen.getByText("Day 1")).toBeTruthy());
-    fireEvent(
-      view.getByTestId("stats-learning-trends-content"),
-      "layout",
-      {
-        nativeEvent: {
-          layout: { height: 332, width: 326, x: 0, y: 0 },
-        },
+    fireEvent(view.getByTestId("stats-learning-trends-content"), "layout", {
+      nativeEvent: {
+        layout: { height: 332, width: 326, x: 0, y: 0 },
       },
-    );
+    });
 
     const pendingResolvers: Array<(value: unknown) => void> = [];
     jest.mocked(apiGet).mockImplementation(

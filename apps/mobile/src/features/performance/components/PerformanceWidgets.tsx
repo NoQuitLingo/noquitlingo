@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
 import { Circle, Path, Svg } from "react-native-svg";
+import { formatSeconds } from "@lumoralingo/shared";
 
 import { PodcastArtworkImage } from "../../podcast/PodcastArtworkImage";
 import { STYLE_PODCAST_EPISODE_LIST_ROW } from "../../../components/podcast/podcastStyles";
@@ -204,15 +205,6 @@ const addDays = (date: Date, days: number): Date => {
   return new Date(date.getTime() + days * DAY_MS);
 };
 
-const formatSeconds = (seconds: number): string => {
-  const safeSeconds = Math.max(0, Math.round(seconds));
-  const hours = Math.floor(safeSeconds / 3600);
-  const minutes = Math.floor((safeSeconds % 3600) / 60);
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  if (minutes === 0 && safeSeconds > 0) return `${safeSeconds}s`;
-  return `${minutes}m`;
-};
-
 const getPodcastNormalSeconds = (day: DailyStudyEntry) =>
   day.podcast_normal ?? day.podcast ?? 0;
 
@@ -397,7 +389,7 @@ export const DailyTrendChart = ({
         }}
       >
         <Text className="absolute left-0 top-0 text-[10px] font-mono text-text-muted">
-          {Math.round(maxTotal / 60)}m
+          {formatSeconds(maxTotal)}
         </Text>
         <Text className="absolute left-0 bottom-0 text-[10px] font-mono text-text-muted">
           0m
@@ -486,7 +478,7 @@ export const DailyTrendChart = ({
               {activeDay.label || activeDay.date}
             </Text>
             <Text className="text-text-primary text-xs font-mono font-bold">
-              TOTAL {Math.round(activeDay.total / 60)}m
+              TOTAL {formatSeconds(activeDay.total)}
             </Text>
           </View>
           <View className="flex-row flex-wrap justify-between">
@@ -501,7 +493,7 @@ export const DailyTrendChart = ({
                   {series.label}
                 </Text>
                 <Text className="text-[11px]" style={{ color: series.color }}>
-                  {Math.round(series.getSeconds(activeDay) / 60)}m
+                  {formatSeconds(series.getSeconds(activeDay))}
                 </Text>
               </View>
             ))}

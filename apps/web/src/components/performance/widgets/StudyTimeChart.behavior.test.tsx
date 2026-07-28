@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 
 import StudyTimeChart from "./StudyTimeChart";
 
-type DailyStudyItem = ComponentProps<typeof StudyTimeChart>["dailyData"][number];
+type DailyStudyItem = ComponentProps<
+  typeof StudyTimeChart
+>["dailyData"][number];
 
 describe("StudyTimeChart", () => {
   it("renders YouTube and podcast study time as separate series", () => {
@@ -93,19 +95,45 @@ describe("StudyTimeChart", () => {
       />,
     );
 
-    const readingSegment = container.querySelector(".bg-data-studyTime-reading");
+    const readingSegment = container.querySelector(
+      ".bg-data-studyTime-reading",
+    );
     expect(readingSegment).toHaveStyle({ height: "33.33333333333333%" });
 
     fireEvent.click(screen.getByRole("button", { name: "Hide Reading" }));
 
     expect(readingSegment).toHaveStyle({ height: "0%" });
-    expect(screen.getByRole("button", { name: "Show Reading" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(
+      screen.getByRole("button", { name: "Show Reading" }),
+    ).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByText("TOTAL 15m")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Show Reading" })).toHaveClass(
       "opacity-45",
     );
+  });
+
+  it("switches Week and Month scale values from thousands of minutes to hours", () => {
+    render(
+      <StudyTimeChart
+        dailyData={[
+          {
+            date: "2026-07-28",
+            label: "Jul 2026",
+            total: 3000 * 60,
+            reading: 1500 * 60,
+            sentence_study: 1000 * 60,
+            voice: 500 * 60,
+          } satisfies DailyStudyItem,
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("TOTAL 50h 0m")).toBeInTheDocument();
+    expect(screen.queryByText("3000m")).not.toBeInTheDocument();
+
+    fireEvent.mouseEnter(
+      screen.getByRole("button", { name: /view study details/i }),
+    );
+    expect(screen.getAllByText("50h 0m").length).toBeGreaterThanOrEqual(2);
   });
 });
