@@ -1,5 +1,11 @@
 import type { ReactNode } from "react";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   getFavoriteEpisodeIds: vi.fn(),
   addFavoriteEpisode: vi.fn(),
   removeFavoriteEpisode: vi.fn(),
+  saveTranscriptionResult: vi.fn(),
+  isDesktopRuntime: vi.fn(),
 }));
 
 vi.mock("../../components/podcast/PodcastLayout", () => ({
@@ -48,12 +56,13 @@ vi.mock("../../api/podcast", () => ({
   getFavoriteEpisodeIds: mocks.getFavoriteEpisodeIds,
   addFavoriteEpisode: mocks.addFavoriteEpisode,
   removeFavoriteEpisode: mocks.removeFavoriteEpisode,
+  saveTranscriptionResult: mocks.saveTranscriptionResult,
 }));
 
 vi.mock("../../utils/desktopBridge", () => ({
   getDesktopLocalPodcastEpisodesBatch: vi.fn(async () => []),
   getDesktopLocalPodcastFeedDetail: vi.fn(async () => null),
-  isDesktopRuntime: () => false,
+  isDesktopRuntime: mocks.isDesktopRuntime,
   listDesktopTasks: vi.fn(async () => []),
   removeDesktopTask: vi.fn(async () => undefined),
   upsertDesktopLocalPodcastEpisode: vi.fn(async () => null),
@@ -65,6 +74,7 @@ import PodcastDownloadsView from "./PodcastDownloadsView";
 describe("PodcastDownloadsView", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.isDesktopRuntime.mockReturnValue(false);
     localStorage.clear();
     mocks.usePodcastPlaybackProgress.mockReturnValue({
       currentTime: 0,
@@ -72,6 +82,7 @@ describe("PodcastDownloadsView", () => {
     });
     mocks.getFavoriteEpisodeIds.mockResolvedValue({ episode_ids: [] });
     mocks.getPodcastTranscriptionJobsBatch.mockResolvedValue({ jobs: {} });
+    mocks.saveTranscriptionResult.mockResolvedValue(undefined);
     mocks.getEpisodesBatch.mockResolvedValue([
       {
         episode: {
@@ -377,5 +388,71 @@ describe("PodcastDownloadsView", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("PodcastDownloadsView desktop transcript badge visibility", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.isDesktopRuntime.mockReturnValue(false);
+    localStorage.clear();
+    mocks.usePodcastPlaybackProgress.mockReturnValue({
+      currentTime: 0,
+      duration: 0,
+    });
+    mocks.getFavoriteEpisodeIds.mockResolvedValue({ episode_ids: [] });
+    mocks.getPodcastTranscriptionJobsBatch.mockResolvedValue({ jobs: {} });
+    mocks.saveTranscriptionResult.mockResolvedValue(undefined);
+  });
+
+  it("hides 'Transcript Ready' badge on desktop runtime for completed transcripts", async () => {
+    mocks.isDesktopRuntime.mockReturnValue(true);
+
+    mocks.getEpisodesBatch.mockResolvedValue([
+      {
+        episode: {
+          id: 42,
+          title: "Science Hour",
+          audio_url: "https://example.com/science.mp3",
+          transcript_status: "completed",
+        },
+        feed: { id: 7, title: "Learning Feed" },
+      },
+    ]);
+    mocks.usePodcast.mockReturnValue({
+      currentEpisode: null,
+      playbackErrorEpisodeId: null,
+      isPlaying: false,
+      playEpisode: vi.fn(),
+      togglePlayPause: vi.fn(),
+      offlineEpisodes: new Set([42]),
+      storageInfo: {
+        used: 1048576,
+        quota: 10485760,
+        usedMB: "1.0",
+      },
+      downloadState: {},
+      finishedEpisodes: new Set(),
+      startDownload: vi.fn(),
+      removeDownload: vi.fn(),
+      cancelDownload: vi.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <PodcastDownloadsView />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Science Hour")).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText("Transcript Ready")).not.toBeInTheDocument();
+    expect(
+      screen.getAllByTitle(
+        "Click to enter intensive listening. Press and hold to retranscribe.",
+      ).length,
+    ).toBeGreaterThan(0);
   });
 });

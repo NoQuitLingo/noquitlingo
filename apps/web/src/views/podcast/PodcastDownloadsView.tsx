@@ -1240,22 +1240,24 @@ export default function PodcastDownloadsView() {
                           </span>
                         ) : null}
 
-                        {shouldRenderTranscriptBadge(
-                          mobileTranscriptStatus,
-                        ) && (
-                          <span
-                            className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
-                          >
-                            {transcriptStatusIconKind === "loader" ? (
-                              <Loader2 className="w-3 h-3 animate-spin" />
-                            ) : transcriptStatusIconKind === "alert" ? (
-                              <AlertCircle className="w-3 h-3" />
-                            ) : (
-                              <CheckCircle2 className="w-3 h-3" />
-                            )}
-                            {transcriptBadgeMeta.label}
-                          </span>
-                        )}
+                        {shouldRenderTranscriptBadge(mobileTranscriptStatus) &&
+                          !(
+                            desktopRuntime &&
+                            mobileTranscriptStatus === "completed"
+                          ) && (
+                            <span
+                              className={`flex items-center gap-1.5 px-2 py-0.5 rounded-md border ${transcriptBadgeMeta.className}`}
+                            >
+                              {transcriptStatusIconKind === "loader" ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : transcriptStatusIconKind === "alert" ? (
+                                <AlertCircle className="w-3 h-3" />
+                              ) : (
+                                <CheckCircle2 className="w-3 h-3" />
+                              )}
+                              {transcriptBadgeMeta.label}
+                            </span>
+                          )}
                         {showTranscriptActionHint &&
                           transcriptHintEpisodeId === ep.id &&
                           mobileTranscriptStatus === "completed" && (
