@@ -13,11 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import {
-  useFocusEffect,
-  useLocalSearchParams,
-  useRouter,
-} from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Reanimated, {
   useAnimatedProps,
@@ -62,8 +58,8 @@ import {
   CoverCard,
   NoHistoryTaskHero,
   type NoHistoryTaskHeroAction,
-  SectionHeader,
 } from "../../../components/nav/NavCards";
+import { NavSourceDetail } from "../components/NavSourceDetail";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { mobileCollectionRenderers } from "../collectionRenderers";
 import {
@@ -371,8 +367,7 @@ const HomeCollectionRail = memo(function HomeCollectionRail({
       navScreenStyles.homeCollectionRailList,
       {
         height:
-          Math.ceil(railItemWidth / (2 / 3)) +
-          HOME_COLLECTION_RAIL_TEXT_HEIGHT,
+          Math.ceil(railItemWidth / (2 / 3)) + HOME_COLLECTION_RAIL_TEXT_HEIGHT,
       },
     ],
     [railItemWidth],
@@ -447,12 +442,7 @@ const HomeCollectionRail = memo(function HomeCollectionRail({
         </TouchableOpacity>
       </View>
     ),
-    [
-      imageAuthToken,
-      onOpenSource,
-      railItemStyle,
-      resolveRenderCoverUri,
-    ],
+    [imageAuthToken, onOpenSource, railItemStyle, resolveRenderCoverUri],
   );
 
   const railGesture = useMemo(
@@ -644,9 +634,6 @@ export default function NavScreen() {
     120,
     (contentWidth - NAV_SOURCE_GRID_COLUMN_GAP) / 2,
   );
-  const modeCardWidth =
-    viewportWidth >= 420 ? Math.max(120, (contentWidth - 8) / 2) : contentWidth;
-
   const [view, setView] = useState<DashboardView>("home");
   const [activeCollectionId, setActiveCollectionId] =
     useState<CollectionId | null>(null);
@@ -2047,139 +2034,28 @@ export default function NavScreen() {
                 </Text>
               </TouchableOpacity>
 
-              <View
-                className="bg-surface-card border border-border-default rounded-2xl p-4 mb-6"
-                style={nativeWindFallbacks.borderDefault}
-              >
-                <View className="w-[108px] self-center">
-                  <CoverCard
-                    title={activeSource.title}
-                    subtitle={activeSource.subtitle}
-                    coverGlyph={activeSource.coverGlyph}
-                    coverImage={resolveRenderCoverUri(activeSource.coverImage)}
-                    imageAuthToken={imageAuthToken}
-                    toneIndex={activeSource.toneIndex}
-                    typeLabel={
-                      activeSource.sourceType === "epub"
-                        ? "EPUB"
-                        : activeSource.sourceType.toUpperCase()
-                    }
-                    problemLabel={activeSource.isProblem ? "FAILED" : undefined}
-                    recyclingKey={activeSource.id}
-                    showBorder={false}
-                  />
-                </View>
-
-                <View className="mt-4">
-                  <View
-                    className="self-start rounded-full border border-border-default bg-surface-raised px-2.5 py-1"
-                    style={nativeWindFallbacks.borderDefault}
-                  >
-                    <Text className="text-text-muted text-[10px] uppercase font-bold">
-                      {COLLECTION_META[activeCollectionId].title}
-                    </Text>
-                  </View>
-                  <Text
-                    className="text-text-primary text-[30px] font-bold mt-3 tracking-tight"
-                    numberOfLines={2}
-                  >
-                    {activeSource.title}
-                  </Text>
-                  <Text
-                    className="text-text-secondary text-sm mt-1"
-                    numberOfLines={1}
-                  >
-                    {activeSource.subtitle}
-                  </Text>
-                  <Text className="text-text-muted text-sm mt-3 leading-6">
-                    {activeSource.summary}
-                  </Text>
-                </View>
-              </View>
-
-              <SectionHeader
-                title="Study Modes"
-                subtitle="Select to start"
-                rightLabel={`${sourceModes.length} modes`}
+              <NavSourceDetail
+                collectionTitle={COLLECTION_META[activeCollectionId].title}
+                epubDetailLoading={Boolean(
+                  activeSource.sourceType === "epub" &&
+                  epubDetails[activeSource.itemId]?.loading,
+                )}
+                imageAuthToken={imageAuthToken}
+                onOpenMode={(mode) => {
+                  trackEvent({
+                    event_name: "nav_open_source_mode",
+                    module: "nav",
+                    action: "open_source_mode",
+                    source_type: activeSource.sourceType,
+                    content_id: activeSource.itemId,
+                    attributes: { mode_id: mode.id, path: mode.path },
+                  });
+                  openPath(mode.path, "source_mode");
+                }}
+                resolveCoverUri={resolveRenderCoverUri}
+                source={activeSource}
+                sourceModes={sourceModes}
               />
-
-              {activeSource.isProblem ? (
-                <View
-                  className="mb-4 rounded-2xl border border-border-default bg-surface-card p-4"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-primary text-sm font-bold">
-                    {activeSource.problemTitle ||
-                      (activeSource.sourceType === "comic"
-                        ? "Unreadable archive"
-                        : "Source unavailable")}
-                  </Text>
-                  <Text className="text-text-muted mt-1 text-xs leading-5">
-                    {activeSource.problemText ||
-                      (activeSource.sourceType === "comic"
-                        ? "LumoraLingo found this comic, but it does not contain readable image pages."
-                        : "This source cannot be opened right now.")}
-                  </Text>
-                </View>
-              ) : null}
-
-              <View className="flex-row flex-wrap -mx-1">
-                {sourceModes.map((mode) => {
-                  const Icon = mode.icon;
-                  return (
-                    <View
-                      key={mode.id}
-                      className="px-1 mb-2.5"
-                      style={{ width: modeCardWidth + 8 }}
-                    >
-                      <TouchableOpacity
-                        className="bg-surface-card border border-border-default rounded-2xl px-4 py-4"
-                        style={nativeWindFallbacks.borderDefault}
-                        onPress={() => {
-                          trackEvent({
-                            event_name: "nav_open_source_mode",
-                            module: "nav",
-                            action: "open_source_mode",
-                            source_type: activeSource.sourceType,
-                            content_id: activeSource.itemId,
-                            attributes: { mode_id: mode.id, path: mode.path },
-                          });
-                          openPath(mode.path, "source_mode");
-                        }}
-                      >
-                        <View className="w-9 h-9 rounded-full bg-surface-raised items-center justify-center mb-3">
-                          <Icon size={16} color={COLOR_ICON_MUTED} />
-                        </View>
-                        <Text
-                          className="text-text-primary text-sm font-bold"
-                          numberOfLines={1}
-                        >
-                          {mode.title}
-                        </Text>
-                        <Text
-                          className="text-text-muted text-xs mt-1 leading-5"
-                          numberOfLines={2}
-                        >
-                          {mode.description}
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })}
-
-                {activeSource.sourceType === "epub" &&
-                epubDetails[activeSource.itemId]?.loading ? (
-                  <View className="self-start mt-1 flex-row items-center">
-                    <ActivityIndicator
-                      size="small"
-                      color={COLOR_ICON_PRIMARY}
-                    />
-                    <Text className="text-text-muted text-xs ml-2">
-                      Loading chapter status...
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
             </>
           ) : null}
         </ScrollView>
