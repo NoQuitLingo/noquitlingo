@@ -10,6 +10,10 @@ from fastapi.testclient import TestClient
 from app import app_factory
 
 
+async def _no_stale_podcast_jobs() -> int:
+    return 0
+
+
 def test_is_debug_enabled(monkeypatch):
     monkeypatch.setenv("DEBUG", "true")
     assert app_factory._is_debug_enabled() is True
@@ -62,6 +66,41 @@ async def test_check_startup_database_ready_logs_redacted_target(monkeypatch, ca
     )
     assert "secret" not in caplog.text
     assert "postgres:secret" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_reconcile_stale_podcast_transcription_jobs_uses_isolated_session(
+    monkeypatch,
+):
+    from app.core import db as db_module
+    from app.services.content.podcast import podcast_transcription_service
+
+    session = object()
+
+    class _SessionCtx:
+        async def __aenter__(self):
+            return session
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+    calls = []
+
+    async def reconcile(*, db):
+        calls.append(db)
+        return 2
+
+    monkeypatch.setattr(db_module, "AsyncSessionLocal", lambda: _SessionCtx())
+    monkeypatch.setattr(
+        podcast_transcription_service,
+        "mark_stale_transcription_jobs_interrupted",
+        reconcile,
+    )
+
+    count = await app_factory._reconcile_stale_podcast_transcription_jobs()
+
+    assert count == 2
+    assert calls == [session]
 
 
 def test_exception_handlers_and_remote_log_route(monkeypatch):
@@ -335,11 +374,21 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
     async def _db_ready():
         return True
 
+    async def _reconcile_stale_jobs():
+        calls.append("reconcile_stale_jobs")
+        return 2
+
     monkeypatch.setattr(app_factory, "_check_startup_database_ready", _db_ready)
+    monkeypatch.setattr(
+        app_factory,
+        "_reconcile_stale_podcast_transcription_jobs",
+        _reconcile_stale_jobs,
+    )
 
     async with app_factory.lifespan(FastAPI()):
         assert "start_listener" in calls
 
+    assert "reconcile_stale_jobs" in calls
     assert "stop_listener" in calls
     assert "dictionary_resource_shutdown" in calls
     assert "runtime_census:shutdown" in calls
@@ -526,6 +575,11 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
         return None
 
     monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
+    monkeypatch.setattr(
+        app_factory,
+        "_reconcile_stale_podcast_transcription_jobs",
+        _no_stale_podcast_jobs,
+    )
 
     async with app_factory.lifespan(FastAPI()):
         pass
@@ -601,6 +655,11 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
         return None
 
     monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
+    monkeypatch.setattr(
+        app_factory,
+        "_reconcile_stale_podcast_transcription_jobs",
+        _no_stale_podcast_jobs,
+    )
 
     async with app_factory.lifespan(FastAPI()):
         pass
@@ -670,6 +729,11 @@ async def test_lifespan_skips_aui_listener_when_disabled(monkeypatch, caplog):
 
     monkeypatch.setattr(app_factory.asyncio, "sleep", _sleep)
     monkeypatch.setattr(app_factory, "_check_startup_database_ready", _db_ready)
+    monkeypatch.setattr(
+        app_factory,
+        "_reconcile_stale_podcast_transcription_jobs",
+        _no_stale_podcast_jobs,
+    )
     caplog.set_level(logging.INFO, logger="app.app_factory")
 
     async with app_factory.lifespan(FastAPI()):

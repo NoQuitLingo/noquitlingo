@@ -482,6 +482,104 @@ async def test_materialize_local_book_epub_persists_failed_source_fingerprint(
 
 
 @pytest.mark.asyncio
+async def test_prepare_podcast_intensive_registers_job_for_authenticated_user(
+    monkeypatch,
+):
+    item = SimpleNamespace(id=9, detail_json={"episode_id": 42})
+    episode = SimpleNamespace(id=42, transcript_status="none")
+
+    class _DB:
+        async def get(self, _model, episode_id):
+            assert episode_id == 42
+            return episode
+
+    prepared = []
+
+    async def upsert(_db, *, user_id, item, mode, status, last_error=None):
+        prepared.append((user_id, item.id, mode.value, status, last_error))
+
+    queued = {}
+
+    async def queue(**kwargs):
+        queued.update(kwargs)
+        return "pending"
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "_upsert_derived_download_record",
+        upsert,
+    )
+    monkeypatch.setattr(source_subscription_service, "queue_episode_transcription", queue)
+
+    response = await source_subscription_service.prepare_mode_for_item(
+        _DB(),
+        user_id="account-a",
+        item=item,
+        mode=LearningMode.PODCAST_INTENSIVE,
+    )
+
+    assert response.status == "pending"
+    assert queued["user_id"] == "account-a"
+    assert queued["episode_id"] == 42
+    assert queued["trigger"] == "source_prepare"
+    assert prepared[0][3] == "queued"
+
+
+@pytest.mark.asyncio
+async def test_prepare_podcast_intensive_reconciles_stale_status_before_reuse(
+    monkeypatch,
+):
+    item = SimpleNamespace(id=10, detail_json={"episode_id": 43})
+    episode = SimpleNamespace(id=43, transcript_status="pending")
+
+    class _DB:
+        async def get(self, _model, episode_id):
+            assert episode_id == 43
+            return episode
+
+    reconciled = []
+
+    async def reconcile(*, db, episode_ids):
+        _ = db
+        reconciled.append(tuple(episode_ids))
+        episode.transcript_status = "failed"
+        return 1
+
+    async def upsert(*_args, **_kwargs):
+        return None
+
+    queued = []
+
+    async def queue(**kwargs):
+        queued.append(kwargs)
+        return "pending"
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "mark_stale_transcription_jobs_interrupted",
+        reconcile,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        source_subscription_service,
+        "_upsert_derived_download_record",
+        upsert,
+    )
+    monkeypatch.setattr(source_subscription_service, "queue_episode_transcription", queue)
+
+    response = await source_subscription_service.prepare_mode_for_item(
+        _DB(),
+        user_id="account-a",
+        item=item,
+        mode=LearningMode.PODCAST_INTENSIVE,
+    )
+
+    assert reconciled == [(43,)]
+    assert len(queued) == 1
+    assert response.status == "pending"
+
+
+@pytest.mark.asyncio
 async def test_list_accessible_epub_filenames_repairs_stale_missing_book_path(
     db_session, monkeypatch, tmp_path
 ):

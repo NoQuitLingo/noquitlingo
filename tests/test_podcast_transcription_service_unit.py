@@ -1,4 +1,5 @@
 import asyncio
+from datetime import timedelta
 from types import SimpleNamespace
 from io import BytesIO
 
@@ -175,6 +176,193 @@ async def test_create_or_reuse_transcription_job_reuses_active_job(db_session):
         )
     )
     assert result.scalar_one().id == first.id
+
+
+@pytest.mark.asyncio
+async def test_stale_job_reconciliation_honors_account_filter(db_session):
+    episode = await _create_subscribed_episode(db_session)
+    episode.transcript_status = "processing"
+    stale_at = transcription_service.utc_now() - timedelta(hours=7)
+    stale_target = PodcastTranscriptionJob(
+        id="stale-target",
+        user_id="u1",
+        episode_id=episode.id,
+        status="queued",
+        updated_at=stale_at,
+    )
+    stale_other_account = PodcastTranscriptionJob(
+        id="stale-other-account",
+        user_id="u2",
+        episode_id=episode.id,
+        status="queued",
+        updated_at=stale_at,
+    )
+    db_session.add_all([stale_target, stale_other_account])
+    await db_session.commit()
+
+    count = await transcription_service.mark_stale_transcription_jobs_interrupted(
+        db=db_session,
+        user_id="u1",
+        episode_ids=[episode.id],
+    )
+    await db_session.refresh(stale_target)
+    await db_session.refresh(stale_other_account)
+    await db_session.refresh(episode)
+
+    assert count == 1
+    assert stale_target.status == "interrupted"
+    assert stale_target.error_code == "stale"
+    assert stale_target.completed_at is not None
+    assert stale_other_account.status == "queued"
+    assert episode.transcript_status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_current_job_lookup_interrupts_stale_job_and_repairs_episode_status(
+    db_session,
+):
+    episode = await _create_subscribed_episode(db_session)
+    episode.transcript_status = "pending"
+    stale_job = PodcastTranscriptionJob(
+        id="stale-current-job",
+        user_id="u1",
+        episode_id=episode.id,
+        status="queued",
+        updated_at=transcription_service.utc_now() - timedelta(hours=7),
+    )
+    db_session.add(stale_job)
+    await db_session.commit()
+
+    current = await transcription_service.get_current_transcription_job(
+        db=db_session,
+        user_id="u1",
+        episode_id=episode.id,
+    )
+    await db_session.refresh(stale_job)
+    await db_session.refresh(episode)
+
+    assert current is None
+    assert stale_job.status == "interrupted"
+    assert stale_job.error_code == "stale"
+    assert episode.transcript_status == "failed"
+
+
+@pytest.mark.asyncio
+async def test_current_job_batch_omits_stale_jobs_and_keeps_fresh_jobs(db_session):
+    stale_episode = await _create_subscribed_episode(db_session)
+    fresh_episode = PodcastEpisode(
+        feed_id=stale_episode.feed_id,
+        guid="fresh-batch-episode",
+        title="Fresh Batch Episode",
+        audio_url="https://audio.example.com/fresh-batch.mp3",
+        transcript_status="pending",
+    )
+    stale_episode.transcript_status = "pending"
+    db_session.add(fresh_episode)
+    await db_session.flush()
+    stale_job = PodcastTranscriptionJob(
+        id="stale-batch-job",
+        user_id="u1",
+        episode_id=stale_episode.id,
+        status="running",
+        updated_at=transcription_service.utc_now() - timedelta(hours=7),
+    )
+    fresh_job = PodcastTranscriptionJob(
+        id="fresh-batch-job",
+        user_id="u1",
+        episode_id=fresh_episode.id,
+        status="queued",
+        updated_at=transcription_service.utc_now(),
+    )
+    db_session.add_all([stale_job, fresh_job])
+    await db_session.commit()
+
+    jobs = await transcription_service.list_current_transcription_jobs(
+        db=db_session,
+        user_id="u1",
+        episode_ids=[stale_episode.id, fresh_episode.id],
+    )
+    await db_session.refresh(stale_episode)
+    await db_session.refresh(fresh_episode)
+
+    assert [job.id for job in jobs] == [fresh_job.id]
+    assert stale_episode.transcript_status == "failed"
+    assert fresh_episode.transcript_status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_stale_job_reconciliation_restores_existing_completed_transcript(
+    db_session,
+):
+    episode = await _create_subscribed_episode(db_session)
+    episode.transcript_status = "processing"
+    episode.transcript_text = "existing transcript"
+    episode.transcript_segments = [
+        {"start_time": 0.0, "end_time": 1.0, "text": "existing"}
+    ]
+    stale_job = PodcastTranscriptionJob(
+        id="stale-retranscription-job",
+        user_id="u1",
+        episode_id=episode.id,
+        status="running",
+        updated_at=transcription_service.utc_now() - timedelta(hours=7),
+    )
+    db_session.add(stale_job)
+    await db_session.commit()
+
+    count = await transcription_service.mark_stale_transcription_jobs_interrupted(
+        db=db_session,
+        episode_ids=[episode.id],
+    )
+    await db_session.refresh(episode)
+
+    assert count == 1
+    assert episode.transcript_status == "completed"
+
+
+@pytest.mark.asyncio
+async def test_queue_replaces_stale_job_instead_of_returning_it(db_session):
+    episode = await _create_subscribed_episode(db_session)
+    episode.transcript_status = "pending"
+    stale_job = PodcastTranscriptionJob(
+        id="stale-queued-job",
+        user_id="u1",
+        episode_id=episode.id,
+        status="queued",
+        updated_at=transcription_service.utc_now() - timedelta(hours=7),
+    )
+    db_session.add(stale_job)
+    await db_session.commit()
+    scheduled = []
+
+    def create_task(coro):
+        scheduled.append(coro)
+        coro.close()
+        return SimpleNamespace()
+
+    status = await transcription_service.queue_episode_transcription(
+        db=db_session,
+        user_id="u1",
+        episode_id=episode.id,
+        trigger="web",
+        create_task_fn=create_task,
+    )
+    active_result = await db_session.execute(
+        transcription_service.select_current_transcription_job(
+            user_id="u1",
+            episode_id=episode.id,
+        )
+    )
+    active_job = active_result.scalar_one()
+    await db_session.refresh(stale_job)
+    await db_session.refresh(episode)
+
+    assert status == "pending"
+    assert len(scheduled) == 1
+    assert active_job.id != stale_job.id
+    assert active_job.status == "queued"
+    assert stale_job.status == "interrupted"
+    assert episode.transcript_status == "pending"
 
 
 @pytest.mark.asyncio

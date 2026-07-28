@@ -31,6 +31,7 @@ from app.models.orm import (
     SourceItem,
 )
 from app.services.content.podcast.podcast_transcription_service import (
+    mark_stale_transcription_jobs_interrupted,
     queue_episode_transcription,
 )
 from app.services.content.core.resource_paths import content_paths
@@ -947,6 +948,12 @@ async def prepare_mode_for_item(
     if episode is None:
         raise ValueError("Episode not found")
 
+    if episode.transcript_status in {"pending", "processing"}:
+        await mark_stale_transcription_jobs_interrupted(
+            db=db,
+            episode_ids=[episode_id],
+        )
+
     if episode.transcript_status == "completed":
         await _upsert_derived_download_record(
             db,
@@ -988,8 +995,10 @@ async def prepare_mode_for_item(
     try:
         _ = await queue_episode_transcription(
             db=db,
+            user_id=user_id,
             episode_id=episode_id,
             force=False,
+            trigger="source_prepare",
         )
     except Exception as exc:
         await _upsert_derived_download_record(

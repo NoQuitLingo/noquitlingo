@@ -119,6 +119,16 @@ async def _check_startup_database_ready() -> bool:
     return True
 
 
+async def _reconcile_stale_podcast_transcription_jobs() -> int:
+    from app.core.db import AsyncSessionLocal
+    from app.services.content.podcast.podcast_transcription_service import (
+        mark_stale_transcription_jobs_interrupted,
+    )
+
+    async with AsyncSessionLocal() as db:
+        return await mark_stale_transcription_jobs_interrupted(db=db)
+
+
 async def _ensure_startup_local_schema() -> bool:
     if not settings.DESKTOP_LOCAL_SCHEMA_AUTO_CREATE:
         return True
@@ -234,6 +244,20 @@ async def lifespan(app: FastAPI):
     if database_ready:
         database_ready = await _ensure_startup_local_schema()
     app.state.database_ready = database_ready
+
+    if database_ready:
+        try:
+            interrupted_jobs = await _reconcile_stale_podcast_transcription_jobs()
+            if interrupted_jobs:
+                logger.info(
+                    "Interrupted %s stale Podcast transcription job(s) during startup.",
+                    interrupted_jobs,
+                )
+        except Exception as exc:
+            logger.warning(
+                "Podcast transcription stale-job reconciliation failed: %s",
+                _format_startup_exception(exc),
+            )
 
     if settings.AUI_ENABLED:
         from app.services.aui.aui_input import input_service
