@@ -1,6 +1,12 @@
 /** @vitest-environment jsdom */
 import "@testing-library/jest-dom/vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import PlayerToolbar from "./PlayerToolbar";
@@ -25,39 +31,91 @@ const baseProps = {
 
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
 });
 
 describe("PlayerToolbar", () => {
-  it("keeps the top controls lightweight without wrapper headings or subtitle reset", () => {
+  it("keeps every desktop listening control on the Focus/Intensive row", () => {
     render(<PlayerToolbar {...baseProps} />);
 
+    const desktopRow = screen.getByTestId("desktop-listening-controls");
+    expect(desktopRow).toHaveClass("sm:flex", "overflow-x-auto");
+    expect(desktopRow).not.toHaveClass("flex-wrap");
+    expect(
+      within(desktopRow).getByTitle("Keep transcript visible"),
+    ).toBeTruthy();
+    expect(
+      within(desktopRow).getByTitle("Shift subtitles earlier ([)"),
+    ).toBeTruthy();
+    expect(within(desktopRow).getByTitle("Keyboard help (?)")).toBeTruthy();
+    expect(
+      within(desktopRow).getByTitle("Use standard shortcuts"),
+    ).toBeTruthy();
+    expect(within(desktopRow).getAllByText("Collocations")).toHaveLength(2);
+    expect(
+      screen.queryByTitle("Show additional listening controls"),
+    ).toBeNull();
+    expect(screen.queryByTestId("session-controls-panel")).toBeNull();
     expect(screen.queryByText("Learning Mode")).toBeNull();
     expect(screen.queryByText("Subtitle")).toBeNull();
-    expect(screen.queryByText("Session")).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Reset subtitle offset" }),
     ).toBeNull();
-    expect(screen.queryByTitle("Shift subtitles earlier ([)")).toBeNull();
-    expect(screen.queryByTitle("Shift subtitles later (])")).toBeNull();
   });
 
-  it("moves subtitle offset controls into expanded session controls", () => {
+  it("retains the compact mobile toggle and conditional panel", () => {
     render(<PlayerToolbar {...baseProps} showSessionSettings />);
 
-    expect(screen.getByTestId("session-controls-panel")).toHaveClass("divide-x");
-    expect(screen.getByTitle("Shift subtitles earlier ([)")).toBeVisible();
-    expect(screen.getByTitle("Shift subtitles later (])")).toBeVisible();
-    expect(screen.getByTitle("Subtitle timing offset")).toHaveTextContent("+0.0s");
+    const toggle = screen.getByRole("button", { name: "Session controls" });
+    const panel = screen.getByTestId("session-controls-panel");
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(toggle.parentElement).toHaveClass("sm:hidden");
+    expect(panel).toHaveClass("sm:hidden", "border-t");
+    expect(
+      within(panel).getByTitle("Shift subtitles earlier ([)"),
+    ).toBeTruthy();
+    expect(within(panel).getByTitle("Shift subtitles later (])")).toBeTruthy();
+    expect(
+      within(panel).getByTitle("Subtitle timing offset"),
+    ).toHaveTextContent("+0.0s");
+    expect(within(panel).getByTitle("Keyboard help (?)")).toBeTruthy();
   });
 
-  it("uses explicit focus-visible styling for mode buttons", () => {
+  it("preserves offset and collocation controls for audiobook sources", () => {
+    render(
+      <PlayerToolbar
+        {...baseProps}
+        sourceType="audiobook"
+        showSessionSettings
+      />,
+    );
+
+    const desktopRow = screen.getByTestId("desktop-listening-controls");
+    const mobilePanel = screen.getByTestId("session-controls-panel");
+    expect(
+      within(desktopRow).getByTitle("Shift subtitles earlier ([)"),
+    ).toBeTruthy();
+    expect(within(desktopRow).getAllByText("Collocations")).toHaveLength(2);
+    expect(within(desktopRow).queryByTitle("Keyboard help (?)")).toBeNull();
+    expect(
+      within(mobilePanel).getByTitle("Shift subtitles later (])"),
+    ).toBeTruthy();
+    expect(within(mobilePanel).queryByTitle("Keyboard help (?)")).toBeNull();
+  });
+
+  it("keeps handlers and focus-visible styling intact", () => {
     render(<PlayerToolbar {...baseProps} />);
 
-    expect(screen.getByTitle("Keep transcript visible")).toHaveClass(
-      "focus:outline-none",
+    const desktopRow = screen.getByTestId("desktop-listening-controls");
+    const intensive = within(desktopRow).getByTitle("Keep transcript visible");
+    const earlier = within(desktopRow).getByTitle(
+      "Shift subtitles earlier ([)",
     );
-    expect(screen.getByTitle("Keep transcript visible")).toHaveClass(
-      "focus-visible:ring-2",
-    );
+    expect(intensive).toHaveClass("focus:outline-none", "focus-visible:ring-2");
+
+    fireEvent.click(intensive);
+    fireEvent.click(earlier);
+    expect(baseProps.onSetFocusListening).toHaveBeenCalledWith(false);
+    expect(baseProps.onAdjustSubtitleOffset).toHaveBeenCalledWith(-0.5);
   });
 });
