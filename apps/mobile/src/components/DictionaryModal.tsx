@@ -352,7 +352,6 @@ export const DictionaryExplanationSection = memo(
     onExplainStyle,
     onGenerateImage,
     onScrollToTop,
-    conversation,
   }: {
     contextExplanation: string | null;
     isExplaining: boolean;
@@ -365,7 +364,6 @@ export const DictionaryExplanationSection = memo(
     onExplainStyle: (style: string) => void;
     onGenerateImage: () => void;
     onScrollToTop: () => void;
-    conversation?: ContextualLookupConversationViewModel;
   }) {
     if (!contextExplanation && !isExplaining) {
       return null;
@@ -461,16 +459,11 @@ export const DictionaryExplanationSection = memo(
             className="mt-3 flex-row gap-2 border-t border-action-primary-bg/20 pt-2"
             style={nativeWindFallbacks.primaryTopBorder20}
           >
-            {(conversation || explainStyle !== "simple") && (
+            {explainStyle !== "simple" && (
               <TouchableOpacity
-                disabled={Boolean(conversation && !conversation.data.canSubmit)}
                 onPress={() => {
-                  if (conversation) {
-                    conversation.actions.submit("Explain it more simply.");
-                  } else {
-                    onExplainStyle("simple");
-                    onScrollToTop();
-                  }
+                  onExplainStyle("simple");
+                  onScrollToTop();
                 }}
                 className="flex-1 py-1.5 border border-action-primary-bg/30 rounded flex-row items-center justify-center gap-1"
                 style={nativeWindFallbacks.primarySoft}
@@ -481,18 +474,11 @@ export const DictionaryExplanationSection = memo(
                 </Text>
               </TouchableOpacity>
             )}
-            {(conversation || explainStyle !== "chinese_deep") && (
+            {explainStyle !== "chinese_deep" && (
               <TouchableOpacity
-                disabled={Boolean(conversation && !conversation.data.canSubmit)}
                 onPress={() => {
-                  if (conversation) {
-                    conversation.actions.submit(
-                      "请用中文深入解释它在这里的含义和语气。",
-                    );
-                  } else {
-                    onExplainStyle("chinese_deep");
-                    onScrollToTop();
-                  }
+                  onExplainStyle("chinese_deep");
+                  onScrollToTop();
                 }}
                 className="flex-1 py-1.5 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-1"
                 style={nativeWindFallbacks.warningSoft}
@@ -1197,7 +1183,6 @@ export function DictionaryModal({
               onExplainStyle={onExplainStyle}
               onGenerateImage={onGenerateImage}
               onScrollToTop={scrollToTop}
-              conversation={conversation}
             />
 
             {conversation ? (

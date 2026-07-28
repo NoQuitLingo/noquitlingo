@@ -663,24 +663,15 @@ const WordInspector = ({
                 </div>
               )}
 
-              {/* Preset follow-ups (legacy style fallback for non-contextual consumers). */}
+              {/* Explanation styles rerender this inline result; typed questions alone create chat turns. */}
               {!isExplaining && contextExplanation && (
                 <div className="mt-4 flex gap-2 border-t border-border-default pt-3">
-                  {(conversation || currentStyle !== "simple") && (
+                  {currentStyle !== "simple" && (
                     <button
                       type="button"
-                      disabled={Boolean(
-                        conversation && !conversation.data.canSubmit,
-                      )}
                       onClick={() => {
-                        if (conversation) {
-                          conversation.actions.submit(
-                            "Explain it more simply.",
-                          );
-                        } else {
-                          onExplainStyle("simple");
-                          scrollContentToTop();
-                        }
+                        onExplainStyle("simple");
+                        scrollContentToTop();
                       }}
                       className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-text-secondary/25 py-2 font-mono text-[10px] font-bold uppercase text-text-secondary transition-colors hover:bg-surface-raised/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
                     >
@@ -688,21 +679,12 @@ const WordInspector = ({
                       <span>Simpler</span>
                     </button>
                   )}
-                  {(conversation || currentStyle !== "chinese_deep") && (
+                  {currentStyle !== "chinese_deep" && (
                     <button
                       type="button"
-                      disabled={Boolean(
-                        conversation && !conversation.data.canSubmit,
-                      )}
                       onClick={() => {
-                        if (conversation) {
-                          conversation.actions.submit(
-                            "请用中文深入解释它在这里的含义和语气。",
-                          );
-                        } else {
-                          onExplainStyle("chinese_deep");
-                          scrollContentToTop();
-                        }
+                        onExplainStyle("chinese_deep");
+                        scrollContentToTop();
                       }}
                       className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-status-warning-fg/20 py-2 font-mono text-[10px] font-bold uppercase text-status-warning-fg transition-colors hover:bg-status-warning-fg/10 disabled:cursor-not-allowed disabled:opacity-40"
                     >

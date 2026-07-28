@@ -493,8 +493,8 @@ describe("DictionaryModal contextual conversation", () => {
     expect(screen.queryByLabelText("Send follow-up question")).toBeNull();
   });
 
-  it("submits presets without replacing the original explanation", () => {
-    const conversation = makeConversation();
+  it("streams presets in the original explanation without creating turns", () => {
+    const conversation = makeConversation({ canSubmit: false });
     render(
       <DictionaryModal
         {...contextualModalProps}
@@ -503,17 +503,23 @@ describe("DictionaryModal contextual conversation", () => {
       />,
     );
 
-    fireEvent.press(screen.getByText("Simpler"));
-    fireEvent.press(screen.getByText("Deep Dive (CN)"));
+    const simpler = screen.getByText("Simpler");
+    const deepDive = screen.getByText("Deep Dive (CN)");
+    expect(simpler.parent?.props.disabled).toBeFalsy();
+    expect(deepDive.parent?.props.disabled).toBeFalsy();
+    fireEvent.press(simpler);
+    fireEvent.press(deepDive);
+
     expect(screen.getByText("Original contextual explanation.")).toBeTruthy();
-    expect(conversation.actions.submit).toHaveBeenNthCalledWith(
+    expect(contextualModalProps.onExplainStyle).toHaveBeenNthCalledWith(
       1,
-      "Explain it more simply.",
+      "simple",
     );
-    expect(conversation.actions.submit).toHaveBeenNthCalledWith(
+    expect(contextualModalProps.onExplainStyle).toHaveBeenNthCalledWith(
       2,
-      "请用中文深入解释它在这里的含义和语气。",
+      "chinese_deep",
     );
+    expect(conversation.actions.submit).not.toHaveBeenCalled();
   });
 
   it("alerts once when the configured limit is reached", () => {

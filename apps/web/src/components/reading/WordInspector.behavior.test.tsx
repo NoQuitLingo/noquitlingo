@@ -531,30 +531,32 @@ describe("WordInspector behavior", () => {
 
   it("turns progressive actions into presets without replacing the original explanation", async () => {
     const user = userEvent.setup();
-    const conversation = makeConversation();
+    const conversation = makeConversation({ canSubmit: false });
+    const onExplainStyle = vi.fn();
     render(
       <WordInspector
         {...baseProps}
         contextExplanation="Original contextual explanation."
+        currentStyle="default"
+        onExplainStyle={onExplainStyle}
         contextualLookupSessionKey="session-1"
         conversation={conversation}
       />,
     );
 
-    await user.click(screen.getByRole("button", { name: /simpler/i }));
-    await user.click(screen.getByRole("button", { name: /deep dive/i }));
+    const simpler = screen.getByRole("button", { name: /simpler/i });
+    const deepDive = screen.getByRole("button", { name: /deep dive/i });
+    expect(simpler).toBeEnabled();
+    expect(deepDive).toBeEnabled();
+    await user.click(simpler);
+    await user.click(deepDive);
 
     expect(
       screen.getByText("Original contextual explanation."),
     ).toBeInTheDocument();
-    expect(conversation.actions.submit).toHaveBeenNthCalledWith(
-      1,
-      "Explain it more simply.",
-    );
-    expect(conversation.actions.submit).toHaveBeenNthCalledWith(
-      2,
-      "请用中文深入解释它在这里的含义和语气。",
-    );
+    expect(onExplainStyle).toHaveBeenNthCalledWith(1, "simple");
+    expect(onExplainStyle).toHaveBeenNthCalledWith(2, "chinese_deep");
+    expect(conversation.actions.submit).not.toHaveBeenCalled();
   });
 
   it("keeps dictionary footer actions usable when follow-up AI is unavailable", async () => {
