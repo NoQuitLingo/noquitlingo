@@ -29,11 +29,12 @@ describe("synced preference primitives", () => {
     );
   });
 
-  it("extracts syncable settings and excludes local-only keys", () => {
+  it("extracts syncable settings and excludes local-only or retired keys", () => {
     const extracted = extractSyncableSettings({
       autoPronounce: false,
       backendBaseUrl: "http://localhost:8000",
       podcastProxyPlaybackEnabled: true,
+      podcastSubtitleOffsetSeconds: 1.2,
       enabledDictionarySourceIds: ["b", "a", "b"],
     });
 
@@ -41,6 +42,15 @@ describe("synced preference primitives", () => {
       autoPronounce: false,
       enabledDictionarySourceIds: ["b", "a"],
     });
+  });
+
+  it("ignores the retired Podcast offset in an older pending patch", () => {
+    expect(
+      normalizeSyncedPreferencePatch({
+        podcastSubtitleOffsetSeconds: 1.2,
+        audiobookSubtitleOffsetSeconds: -0.5,
+      }),
+    ).toEqual({ audiobookSubtitleOffsetSeconds: -0.5 });
   });
 
   it("rejects invalid or local-only patch keys", () => {

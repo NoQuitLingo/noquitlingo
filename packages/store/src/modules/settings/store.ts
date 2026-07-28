@@ -3,6 +3,22 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { zustandStorage } from "../../lib/storage";
 import type { SettingsState } from "./types";
 
+const SETTINGS_PERSIST_VERSION = 1;
+
+export function stripDeprecatedPodcastSubtitleOffset(
+  persistedState: unknown,
+): Record<string, unknown> {
+  if (!persistedState || typeof persistedState !== "object") {
+    return {};
+  }
+  const supportedState = {
+    ...(persistedState as Record<string, unknown>),
+  };
+  delete supportedState.podcastSubtitleOffsetSeconds;
+  delete supportedState.setPodcastSubtitleOffsetSeconds;
+  return supportedState;
+}
+
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
@@ -23,7 +39,6 @@ export const useSettingsStore = create<SettingsState>()(
       focusListeningTranscriptRevealOnDemand: true,
       activeWordbookWords: [],
       activeWordbookPhrases: [],
-      podcastSubtitleOffsetSeconds: 0,
       audiobookSubtitleOffsetSeconds: 0,
       unclearMarkAutoReplayCount: 2,
       backendOverrideEnabled: false,
@@ -61,8 +76,6 @@ export const useSettingsStore = create<SettingsState>()(
         set({ activeWordbookWords }),
       setActiveWordbookPhrases: (activeWordbookPhrases) =>
         set({ activeWordbookPhrases }),
-      setPodcastSubtitleOffsetSeconds: (podcastSubtitleOffsetSeconds) =>
-        set({ podcastSubtitleOffsetSeconds }),
       setAudiobookSubtitleOffsetSeconds: (audiobookSubtitleOffsetSeconds) =>
         set({ audiobookSubtitleOffsetSeconds }),
       setUnclearMarkAutoReplayCount: (unclearMarkAutoReplayCount) =>
@@ -80,9 +93,14 @@ export const useSettingsStore = create<SettingsState>()(
     {
       name: "lumoralingo-settings",
       storage: createJSONStorage(() => zustandStorage),
+      version: SETTINGS_PERSIST_VERSION,
+      migrate: (persistedState) =>
+        stripDeprecatedPodcastSubtitleOffset(
+          persistedState,
+        ) as unknown as SettingsState,
       merge: (persisted, current) => ({
         ...current,
-        ...(persisted as Partial<SettingsState>),
+        ...stripDeprecatedPodcastSubtitleOffset(persisted),
         activeWordbookWords: [],
         activeWordbookPhrases: [],
       }),

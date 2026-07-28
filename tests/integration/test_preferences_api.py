@@ -42,6 +42,7 @@ async def test_preferences_defaults(db_only_client, monkeypatch):
     assert data["preferences"]["collocationDisplayLevel"] == "core"
     assert data["preferences"]["learningLanguage"] == "en"
     assert "backendBaseUrl" not in data["preferences"]
+    assert "podcastSubtitleOffsetSeconds" not in data["preferences"]
 
 
 @pytest.mark.asyncio
@@ -68,6 +69,23 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     assert data["preferences"]["collocationDisplayLevel"] == "full"
     assert data["preferences"]["learningLanguage"] == "en"
     assert data["field_updated_at"]["podcastSpeed"]
+
+
+@pytest.mark.asyncio
+async def test_preferences_ignores_retired_podcast_offset(db_only_client, monkeypatch):
+    headers = await _auth_headers(db_only_client, monkeypatch)
+
+    response = await db_only_client.patch(
+        "/api/settings/preferences",
+        json={"changes": {"podcastSubtitleOffsetSeconds": 1.2}},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["revision"] == 0
+    assert "podcastSubtitleOffsetSeconds" not in data["preferences"]
+    assert "podcastSubtitleOffsetSeconds" not in data["field_updated_at"]
 
 
 @pytest.mark.asyncio
@@ -119,9 +137,7 @@ async def test_preferences_reject_unsupported_learning_language(
 
 
 @pytest.mark.asyncio
-async def test_preferences_stale_base_revision_is_advisory(
-    db_only_client, monkeypatch
-):
+async def test_preferences_stale_base_revision_is_advisory(db_only_client, monkeypatch):
     headers = await _auth_headers(db_only_client, monkeypatch)
 
     first = await db_only_client.patch(

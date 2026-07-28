@@ -116,6 +116,8 @@ import {
   refreshActiveWordbookSnapshot,
   subscribeHighlightState,
 } from "../../../src/lib/activeWordbookSnapshot";
+import { useActiveMobilePersistenceScopeKey } from "../../../src/lib/useActiveMobilePersistenceScopeKey";
+import { usePodcastSubtitleOffsetSession } from "../../../src/features/player/podcastSubtitleOffsetSessionStore";
 
 const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
@@ -312,9 +314,22 @@ export default function UnifiedPlayerRoute() {
   const stickyTranscriptContentKeyRef = useRef<string | null>(null);
   const lastLoopJumpAtRef = useRef(0);
 
-  const podcastSubtitleOffsetSeconds = useSettingsStore(
-    (state) => state.podcastSubtitleOffsetSeconds,
-  );
+  const podcastAccountScopeKey = useActiveMobilePersistenceScopeKey();
+  const podcastEpisodeId = Number(contentId);
+  const podcastOffsetScope =
+    sourceType === "podcast" &&
+    podcastAccountScopeKey &&
+    Number.isInteger(podcastEpisodeId) &&
+    podcastEpisodeId > 0
+      ? {
+          accountScopeKey: podcastAccountScopeKey,
+          episodeId: podcastEpisodeId,
+        }
+      : null;
+  const {
+    offsetSeconds: podcastSubtitleOffsetSeconds,
+    setOffsetSeconds: setPodcastSubtitleOffsetSeconds,
+  } = usePodcastSubtitleOffsetSession(podcastOffsetScope);
   const audiobookSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.audiobookSubtitleOffsetSeconds,
   );
@@ -326,9 +341,6 @@ export default function UnifiedPlayerRoute() {
   );
   const focusListeningTranscriptRevealOnDemand = useSettingsStore(
     (state) => state.focusListeningTranscriptRevealOnDemand,
-  );
-  const setPodcastSubtitleOffsetSeconds = useSettingsStore(
-    (state) => state.setPodcastSubtitleOffsetSeconds,
   );
   const setAudiobookSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.setAudiobookSubtitleOffsetSeconds,
@@ -396,6 +408,7 @@ export default function UnifiedPlayerRoute() {
     sourceType,
     contentId,
     subtitleOffsetSeconds,
+    podcastScopeKey: podcastAccountScopeKey,
   });
   const transcriptDurationSeconds = useMemo(
     () =>

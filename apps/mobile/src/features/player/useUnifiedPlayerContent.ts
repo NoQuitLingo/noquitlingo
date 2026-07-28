@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { audiobookApi, podcastApi } from "@lumoralingo/api";
 import { useDownloadStore } from "@lumoralingo/store";
 
-import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import { getScopedPodcastDownload } from "../podcast/downloadScope";
 import type { SegmentItem, UnifiedSourceType } from "./unifiedPlayerTypes";
 import { resolveUnifiedPlayerArtworkUrl } from "./unifiedPlayerArtworkUrl";
@@ -13,14 +12,34 @@ type UseUnifiedPlayerContentOptions = {
   sourceType?: string | null;
   contentId?: string | null;
   subtitleOffsetSeconds: number;
+  podcastScopeKey: string | null;
 };
+
+export function buildPodcastPlayerQueryKey(
+  podcastScopeKey: string | null,
+  contentId?: string | null,
+) {
+  return [
+    "mobile-unified-player",
+    "podcast",
+    podcastScopeKey,
+    contentId,
+  ] as const;
+}
+
+export function isPodcastPlayerScopePending(
+  sourceType: UnifiedSourceType | null,
+  podcastScopeKey: string | null,
+) {
+  return sourceType === "podcast" && podcastScopeKey === null;
+}
 
 export function useUnifiedPlayerContent({
   sourceType,
   contentId,
   subtitleOffsetSeconds,
+  podcastScopeKey,
 }: UseUnifiedPlayerContentOptions) {
-  const podcastScopeKey = useActiveMobilePersistenceScopeKey();
   const downloadMap = useDownloadStore((state) => state.downloads);
   const normalizedSourceType =
     sourceType === "podcast" || sourceType === "audiobook"
@@ -28,10 +47,11 @@ export function useUnifiedPlayerContent({
       : null;
 
   const podcastQuery = useQuery({
-    queryKey: ["mobile-unified-player", "podcast", contentId],
+    queryKey: buildPodcastPlayerQueryKey(podcastScopeKey, contentId),
     queryFn: () => podcastApi.getPlayerContent(Number(contentId)),
     enabled:
       normalizedSourceType === "podcast" &&
+      podcastScopeKey !== null &&
       Number.isFinite(Number(contentId)) &&
       Number(contentId) > 0,
   });
@@ -150,7 +170,9 @@ export function useUnifiedPlayerContent({
 
   return {
     normalizedSourceType,
-    loading: activeQuery?.isLoading ?? false,
+    loading:
+      isPodcastPlayerScopePending(normalizedSourceType, podcastScopeKey) ||
+      (activeQuery?.isLoading ?? false),
     error: activeQuery?.error ?? null,
     title:
       normalizedSourceType === "podcast"

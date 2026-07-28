@@ -16,7 +16,6 @@ export interface SettingsState {
   focusListeningTranscriptRevealOnDemand: boolean;
   activeWordbookWords: string[];
   activeWordbookPhrases: string[];
-  podcastSubtitleOffsetSeconds: number;
   audiobookSubtitleOffsetSeconds: number;
   unclearMarkAutoReplayCount: number;
   backendOverrideEnabled: boolean;
@@ -44,7 +43,6 @@ export interface SettingsState {
   setFocusListeningTranscriptRevealOnDemand: (enabled: boolean) => void;
   setActiveWordbookWords: (words: string[]) => void;
   setActiveWordbookPhrases: (phrases: string[]) => void;
-  setPodcastSubtitleOffsetSeconds: (seconds: number) => void;
   setAudiobookSubtitleOffsetSeconds: (seconds: number) => void;
   setUnclearMarkAutoReplayCount: (count: number) => void;
   setBackendOverrideEnabled: (enabled: boolean) => void;

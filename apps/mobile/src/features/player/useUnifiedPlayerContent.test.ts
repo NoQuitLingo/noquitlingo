@@ -3,6 +3,26 @@ import { describe, expect, it } from "vitest";
 import { setApiBaseUrl } from "../../lib/platform-init";
 import { resolveUnifiedPlayerArtworkUrl } from "./unifiedPlayerArtworkUrl";
 import { resolveUnifiedPlayerPlaybackUrl } from "./unifiedPlayerPlaybackUrl";
+import {
+  buildPodcastPlayerQueryKey,
+  isPodcastPlayerScopePending,
+} from "./useUnifiedPlayerContent";
+
+describe("Podcast unified-player query scope", () => {
+  it("keeps Podcast cache entries separate across active accounts", () => {
+    expect(buildPodcastPlayerQueryKey("account-a", "42")).not.toEqual(
+      buildPodcastPlayerQueryKey("account-b", "42"),
+    );
+  });
+
+  it("keeps Podcast content loading until the active account scope resolves", () => {
+    expect(isPodcastPlayerScopePending("podcast", null)).toBe(true);
+    expect(isPodcastPlayerScopePending("podcast", "account=1|backend=api-a")).toBe(
+      false,
+    );
+    expect(isPodcastPlayerScopePending("audiobook", null)).toBe(false);
+  });
+});
 
 describe("resolveUnifiedPlayerPlaybackUrl", () => {
   it("prefers downloaded podcast audio over the server audio URL", () => {

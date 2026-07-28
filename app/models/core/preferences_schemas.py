@@ -32,7 +32,6 @@ PreferenceKey = Literal[
     "collocationDisplayLevel",
     "focusListeningQuickMarkEnabled",
     "focusListeningTranscriptRevealOnDemand",
-    "podcastSubtitleOffsetSeconds",
     "audiobookSubtitleOffsetSeconds",
     "unclearMarkAutoReplayCount",
     "realtimeCaptionProvider",
@@ -53,13 +52,15 @@ SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "collocationDisplayLevel": "core",
     "focusListeningQuickMarkEnabled": True,
     "focusListeningTranscriptRevealOnDemand": True,
-    "podcastSubtitleOffsetSeconds": 0,
     "audiobookSubtitleOffsetSeconds": 0,
     "unclearMarkAutoReplayCount": 2,
     "realtimeCaptionProvider": "",
     "enabledDictionarySourceIds": [],
     "learningLanguage": DEFAULT_LEARNING_LANGUAGE,
 }
+
+DEPRECATED_SYNCED_PREFERENCE_KEYS = {"podcastSubtitleOffsetSeconds"}
+
 
 LOCAL_ONLY_PREFERENCE_KEYS = {
     "backendOverrideEnabled",
@@ -116,6 +117,8 @@ def _normalize_number(key: str, value: Any) -> int | float:
 def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
     normalized: dict[str, Any] = {}
     for key, value in changes.items():
+        if key in DEPRECATED_SYNCED_PREFERENCE_KEYS:
+            continue
         if key in LOCAL_ONLY_PREFERENCE_KEYS or key not in SYNCABLE_PREFERENCE_DEFAULTS:
             raise ValueError(f"Unsupported synced preference key: {key}")
         if key == "theme":

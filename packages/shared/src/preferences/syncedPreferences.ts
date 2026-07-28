@@ -11,7 +11,6 @@ export type SyncedPreferenceKey =
   | "collocationDisplayLevel"
   | "focusListeningQuickMarkEnabled"
   | "focusListeningTranscriptRevealOnDemand"
-  | "podcastSubtitleOffsetSeconds"
   | "audiobookSubtitleOffsetSeconds"
   | "unclearMarkAutoReplayCount"
   | "realtimeCaptionProvider"
@@ -33,7 +32,6 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> = 
   collocationDisplayLevel: "core",
   focusListeningQuickMarkEnabled: true,
   focusListeningTranscriptRevealOnDemand: true,
-  podcastSubtitleOffsetSeconds: 0,
   audiobookSubtitleOffsetSeconds: 0,
   unclearMarkAutoReplayCount: 2,
   realtimeCaptionProvider: "",
@@ -63,6 +61,9 @@ export const LOCAL_ONLY_SETTING_KEYS = new Set([
 ]);
 
 const syncedKeySet = new Set<string>(SYNCED_PREFERENCE_KEYS);
+const deprecatedSyncedPreferenceKeys = new Set<string>([
+  "podcastSubtitleOffsetSeconds",
+]);
 
 function normalizeStringList(value: unknown): string[] {
   if (!Array.isArray(value)) {
@@ -96,6 +97,9 @@ function normalizeNumber(key: string, value: unknown): number {
 export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
+    if (deprecatedSyncedPreferenceKeys.has(key)) {
+      continue;
+    }
     if (!syncedKeySet.has(key)) {
       throw new Error(`Unsupported synced preference key: ${key}`);
     }
