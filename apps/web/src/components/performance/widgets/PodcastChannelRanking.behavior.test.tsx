@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import PodcastChannelRanking from "./PodcastChannelRanking";
@@ -53,14 +53,19 @@ describe("PodcastChannelRanking", () => {
     expect(
       screen.getByRole("list", { name: "Podcast channel ranking" }),
     ).toBeInTheDocument();
+    // Rows should have subtle canvas background with bottom border separator, no rounded corners
     expect(row).toHaveClass(
-      "rounded-xl",
-      "sm:rounded-lg",
+      "border-b",
       "border-border-subtle",
       "bg-surface-canvas/40",
       "hover:bg-surface-raised/60",
     );
-    expect(row).not.toHaveClass("rounded-2xl", "bg-surface-card");
+    expect(row).not.toHaveClass(
+      "border",
+      "rounded-xl",
+      "rounded-2xl",
+      "rounded-lg",
+    );
     expect(artwork).toHaveClass(
       "h-12",
       "w-12",
@@ -77,6 +82,74 @@ describe("PodcastChannelRanking", () => {
       "border-b",
       "border-border-subtle",
     );
+  });
+
+  it("sorts channels by listening time like the mobile ranking", () => {
+    render(
+      <PodcastChannelRanking
+        channels={[
+          {
+            feed_id: 22,
+            title: "Short Channel",
+            total_seconds: 60,
+            total_minutes: 1,
+          },
+          {
+            feed_id: 23,
+            title: "Long Channel",
+            total_seconds: 600,
+            total_minutes: 10,
+          },
+        ]}
+      />,
+    );
+
+    const rows = screen.getAllByRole("listitem");
+    expect(within(rows[0]).getByText("Long Channel")).toBeVisible();
+    expect(within(rows[1]).getByText("Short Channel")).toBeVisible();
+  });
+
+  it("formats 3000 minutes (50 hours) with hours and minutes", () => {
+    render(
+      <PodcastChannelRanking
+        channels={[
+          {
+            feed_id: 19,
+            title: "Long Running Podcast",
+            total_seconds: 3000 * 60, // 3000 minutes = 180000 seconds
+            total_minutes: 3000,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("50h 0m total")).toBeInTheDocument();
+    expect(screen.getByText("50h 0m")).toBeInTheDocument();
+  });
+
+  it("formats mixed hour+minute durations in ranking", () => {
+    render(
+      <PodcastChannelRanking
+        channels={[
+          {
+            feed_id: 20,
+            title: "Podcast with 1h 30m",
+            total_seconds: 1 * 3600 + 30 * 60,
+            total_minutes: 90,
+          },
+          {
+            feed_id: 21,
+            title: "Podcast with 2h 15m",
+            total_seconds: 2 * 3600 + 15 * 60,
+            total_minutes: 135,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("3h 45m total")).toBeInTheDocument();
+    expect(screen.getByText("1h 30m")).toBeInTheDocument();
+    expect(screen.getByText("2h 15m")).toBeInTheDocument();
   });
 
   it("uses a compressed scale so mid-ranked channels remain visually distinct", () => {

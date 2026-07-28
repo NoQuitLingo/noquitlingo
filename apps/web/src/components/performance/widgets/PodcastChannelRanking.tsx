@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Radio } from "lucide-react";
 import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
+import { formatSeconds } from "@lumoralingo/shared";
 
 import PodcastArtworkImage from "../../podcast/PodcastArtworkImage";
 import {
@@ -74,20 +75,6 @@ function PodcastChannelArtwork({
   );
 }
 
-function formatDuration(seconds: number): string {
-  const safeSeconds = Math.max(0, Math.round(seconds));
-  const hours = Math.floor(safeSeconds / 3600);
-  const minutes = Math.floor((safeSeconds % 3600) / 60);
-
-  if (hours > 0) {
-    return `${hours}h ${minutes}m`;
-  }
-  if (minutes === 0 && safeSeconds > 0) {
-    return `${safeSeconds}s`;
-  }
-  return `${minutes}m`;
-}
-
 const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
   if (!channels || channels.length === 0) {
     return (
@@ -97,8 +84,14 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
     );
   }
 
-  const maxSeconds = Math.max(...channels.map((item) => item.total_seconds), 1);
-  const totalSeconds = channels.reduce(
+  const sortedChannels = [...channels].sort(
+    (left, right) => right.total_seconds - left.total_seconds,
+  );
+  const maxSeconds = Math.max(
+    ...sortedChannels.map((item) => item.total_seconds),
+    1,
+  );
+  const totalSeconds = sortedChannels.reduce(
     (sum, item) => sum + Math.max(0, item.total_seconds),
     0,
   );
@@ -113,12 +106,12 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
           Top Channels
         </span>
         <span className="text-xs font-mono font-bold text-data-studyTime-podcast">
-          {formatDuration(totalSeconds)} total
+          {formatSeconds(totalSeconds)} total
         </span>
       </div>
 
-      <ol aria-label="Podcast channel ranking" className="space-y-2 pt-2">
-        {channels.map((channel, index) => {
+      <ol aria-label="Podcast channel ranking">
+        {sortedChannels.map((channel, index) => {
           const channelSeconds = Math.max(0, channel.total_seconds);
           const relativeSeconds = channelSeconds / maxSeconds;
           const barWidth = Math.max(
@@ -131,7 +124,7 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
           return (
             <li
               key={channel.feed_id}
-              className={`relative flex min-h-20 items-start gap-2.5 overflow-hidden rounded-xl border p-3 transition-colors sm:items-center sm:gap-3.5 sm:rounded-lg ${PODCAST_EPISODE_IDLE_CARD_CLASS}`}
+              className={`relative flex min-h-20 items-start gap-2.5 border-b px-1.5 py-2 transition-colors sm:items-center sm:gap-3.5 ${PODCAST_EPISODE_IDLE_CARD_CLASS}`}
               data-testid={`podcast-ranking-row-${channel.feed_id}`}
             >
               <PodcastChannelArtwork channel={channel} rank={index + 1} />
@@ -144,7 +137,7 @@ const PodcastChannelRanking = ({ channels }: PodcastChannelRankingProps) => {
                 <div className="mt-2">
                   <div className="flex items-center justify-between gap-3">
                     <span className="shrink-0 text-xs font-mono font-bold text-data-studyTime-podcast">
-                      {formatDuration(channelSeconds)}
+                      {formatSeconds(channelSeconds)}
                     </span>
                     <span className="truncate text-[10px] font-mono text-text-muted">
                       {percent.toFixed(1)}% of total
