@@ -249,6 +249,36 @@ describe("DictionaryTabBar layout", () => {
     expect(screen.getByText("History (0)")).toBeTruthy();
   });
 
+  it("shares the tab bar evenly when exactly one dictionary has results", () => {
+    const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
+      <DictionaryTabBar
+        selectedWord="tenacious"
+        dictionaryTabs={[
+          {
+            key: "source:free_ecdict",
+            label: "Free ECDICT",
+            entries: [{}],
+          },
+        ]}
+        effectiveTab="source:free_ecdict"
+        usagesCount={2}
+        historyCount={1}
+        onTabChange={jest.fn()}
+      />,
+    );
+
+    expect(UNSAFE_queryAllByType(ScrollView)).toHaveLength(0);
+
+    const tabs = UNSAFE_getAllByType(TouchableOpacity);
+    expect(tabs).toHaveLength(3);
+    tabs.forEach((tab) => {
+      expect(StyleSheet.flatten(tab.props.style)).toMatchObject({
+        flex: 1,
+        minWidth: 0,
+      });
+    });
+  });
+
   it("splits the tab bar between usages and history when every dictionary misses", () => {
     const { UNSAFE_queryAllByType, UNSAFE_getAllByType } = render(
       <DictionaryTabBar
