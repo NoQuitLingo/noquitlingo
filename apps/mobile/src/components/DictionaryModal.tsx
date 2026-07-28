@@ -857,12 +857,16 @@ export function DictionaryModal({
   const [isPlaying, setIsPlaying] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
   const conversationAnchorYRef = useRef<number | null>(null);
-  const pendingConversationScrollRef = useRef(false);
+  const latestUserRelativeYRef = useRef<number | null>(null);
+  const pendingLatestUserScrollRef = useRef(false);
   const usageFetchKeyRef = useRef<string | null>(null);
+  const latestConversationUserMessageId = conversation?.data.messages
+    .slice()
+    .reverse()
+    .find((message) => message.role === "user")?.id;
   const previousConversationStateRef = useRef({
     sessionKey: contextualLookupSessionKey,
-    messageCount: 0,
-    status: conversation?.data.status,
+    latestUserMessageId: latestConversationUserMessageId,
   });
   const [isAndroidKeyboardVisible, setIsAndroidKeyboardVisible] =
     useState(false);
@@ -893,16 +897,17 @@ export function DictionaryModal({
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   }, []);
 
-  const scrollToConversationAnchor = useCallback(() => {
+  const scrollToLatestUserTurn = useCallback(() => {
     const anchorY = conversationAnchorYRef.current;
-    if (anchorY === null) {
-      pendingConversationScrollRef.current = true;
+    const relativeY = latestUserRelativeYRef.current;
+    if (anchorY === null || relativeY === null) {
+      pendingLatestUserScrollRef.current = true;
       return;
     }
 
-    pendingConversationScrollRef.current = false;
+    pendingLatestUserScrollRef.current = false;
     scrollViewRef.current?.scrollTo({
-      y: Math.max(0, anchorY),
+      y: Math.max(0, anchorY + relativeY),
       animated: true,
     });
   }, []);
@@ -910,40 +915,46 @@ export function DictionaryModal({
   const handleConversationAnchorLayout = useCallback(
     (event: LayoutChangeEvent) => {
       conversationAnchorYRef.current = event.nativeEvent.layout.y;
-      if (pendingConversationScrollRef.current) {
-        scrollToConversationAnchor();
+      if (pendingLatestUserScrollRef.current) {
+        scrollToLatestUserTurn();
       }
     },
-    [scrollToConversationAnchor],
+    [scrollToLatestUserTurn],
   );
 
-  const conversationMessageCount = conversation?.data.messages.length || 0;
-  const conversationStatus = conversation?.data.status;
+  const handleLatestUserLayout = useCallback(
+    (relativeY: number | null) => {
+      latestUserRelativeYRef.current = relativeY;
+      if (relativeY !== null && pendingLatestUserScrollRef.current) {
+        scrollToLatestUserTurn();
+      }
+    },
+    [scrollToLatestUserTurn],
+  );
+
   useEffect(() => {
     const previous = previousConversationStateRef.current;
     const sessionChanged = previous.sessionKey !== contextualLookupSessionKey;
     const shouldScroll =
       !sessionChanged &&
-      (conversationMessageCount > previous.messageCount ||
-        (previous.status === "streaming" &&
-          conversationStatus !== "streaming"));
+      Boolean(latestConversationUserMessageId) &&
+      latestConversationUserMessageId !== previous.latestUserMessageId;
     previousConversationStateRef.current = {
       sessionKey: contextualLookupSessionKey,
-      messageCount: conversationMessageCount,
-      status: conversationStatus,
+      latestUserMessageId: latestConversationUserMessageId,
     };
     if (sessionChanged) {
-      pendingConversationScrollRef.current = false;
+      latestUserRelativeYRef.current = null;
+      pendingLatestUserScrollRef.current = false;
     }
     if (!shouldScroll) return;
 
-    const timer = setTimeout(scrollToConversationAnchor, 0);
+    const timer = setTimeout(scrollToLatestUserTurn, 0);
     return () => clearTimeout(timer);
   }, [
     contextualLookupSessionKey,
-    conversationMessageCount,
-    conversationStatus,
-    scrollToConversationAnchor,
+    latestConversationUserMessageId,
+    scrollToLatestUserTurn,
   ]);
 
   const handleTabChange = useCallback(
@@ -1190,7 +1201,10 @@ export function DictionaryModal({
                 testID="dictionary-conversation-scroll-anchor"
                 onLayout={handleConversationAnchorLayout}
               >
-                <DictionaryConversationSection conversation={conversation} />
+                <DictionaryConversationSection
+                  conversation={conversation}
+                  onLatestUserLayout={handleLatestUserLayout}
+                />
               </View>
             ) : null}
 

@@ -7,6 +7,7 @@ import {
   Text,
   TextInput,
   View,
+  type LayoutChangeEvent,
 } from "react-native";
 import { RefreshCw, Send } from "lucide-react-native";
 import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
@@ -135,9 +136,35 @@ interface ConversationProps {
   conversation: ContextualLookupConversationViewModel;
 }
 
+interface ConversationSectionProps extends ConversationProps {
+  onLatestUserLayout?: (relativeY: number | null) => void;
+}
+
 export const DictionaryConversationSection = memo(
-  function DictionaryConversationSection({ conversation }: ConversationProps) {
+  function DictionaryConversationSection({
+    conversation,
+    onLatestUserLayout,
+  }: ConversationSectionProps) {
     const previousStatusRef = useRef(conversation.data.status);
+    const sectionYRef = useRef<number | null>(null);
+    const latestUserRowYRef = useRef<number | null>(null);
+    const latestUserMessageId = [...conversation.data.messages]
+      .reverse()
+      .find((message) => message.role === "user")?.id;
+
+    const publishLatestLayout = () => {
+      const sectionY = sectionYRef.current;
+      const rowY = latestUserRowYRef.current;
+      onLatestUserLayout?.(
+        sectionY === null || rowY === null ? null : sectionY + rowY,
+      );
+    };
+
+    useEffect(() => {
+      latestUserRowYRef.current = null;
+      onLatestUserLayout?.(null);
+    }, [latestUserMessageId, onLatestUserLayout]);
+
     useEffect(() => {
       if (
         previousStatusRef.current !== "limit_reached" &&
@@ -168,70 +195,92 @@ export const DictionaryConversationSection = memo(
     }
 
     return (
-      <View accessibilityLabel="Follow-up conversation" style={styles.section}>
-        {messages.map((message) => (
-          <View
-            key={message.id}
-            style={[
-              styles.row,
-              message.role === "user" ? styles.userRow : styles.assistantRow,
-            ]}
-          >
+      <View
+        accessibilityLabel="Follow-up conversation"
+        style={styles.section}
+        onLayout={(event: LayoutChangeEvent) => {
+          sectionYRef.current = event.nativeEvent.layout.y;
+          publishLatestLayout();
+        }}
+      >
+        {messages.map((message) => {
+          const isLatestUser = message.id === latestUserMessageId;
+          return (
             <View
+              key={message.id}
+              testID={isLatestUser ? "dictionary-latest-user-turn" : undefined}
+              onLayout={
+                isLatestUser
+                  ? (event: LayoutChangeEvent) => {
+                      latestUserRowYRef.current = event.nativeEvent.layout.y;
+                      publishLatestLayout();
+                    }
+                  : undefined
+              }
               style={[
-                styles.bubble,
-                message.role === "user"
-                  ? styles.userBubble
-                  : styles.assistantBubble,
+                styles.row,
+                message.role === "user" ? styles.userRow : styles.assistantRow,
               ]}
             >
-              {message.role === "user" ? (
-                <Text style={styles.userText}>{message.content}</Text>
-              ) : message.content ? (
-                <SimpleMarkdown compact style={styles.assistantText}>
-                  {message.content}
-                </SimpleMarkdown>
-              ) : message.status === "streaming" ? (
-                <View style={styles.streaming}>
+              <View
+                style={[
+                  styles.bubble,
+                  message.role === "user"
+                    ? styles.userBubble
+                    : styles.assistantBubble,
+                ]}
+              >
+                {message.role === "user" ? (
+                  <Text style={styles.userText}>{message.content}</Text>
+                ) : message.content ? (
+                  <SimpleMarkdown compact style={styles.assistantText}>
+                    {message.content}
+                  </SimpleMarkdown>
+                ) : message.status === "streaming" ? (
+                  <View style={styles.streaming}>
+                    <ActivityIndicator
+                      size="small"
+                      color={colorTokens.action.primaryBg}
+                    />
+                    <Text style={styles.notice}>Thinking…</Text>
+                  </View>
+                ) : null}
+
+                {message.role === "assistant" &&
+                message.status === "streaming" &&
+                message.content ? (
                   <ActivityIndicator
+                    accessibilityLabel="Generating follow-up answer"
                     size="small"
                     color={colorTokens.action.primaryBg}
                   />
-                  <Text style={styles.notice}>Thinking…</Text>
-                </View>
-              ) : null}
+                ) : null}
 
-              {message.role === "assistant" &&
-              message.status === "streaming" &&
-              message.content ? (
-                <ActivityIndicator
-                  accessibilityLabel="Generating follow-up answer"
-                  size="small"
-                  color={colorTokens.action.primaryBg}
-                />
-              ) : null}
-
-              {message.role === "assistant" && message.status === "error" ? (
-                <View style={styles.error}>
-                  <Text style={styles.errorText}>
-                    {message.error?.message || "The follow-up answer failed."}
-                  </Text>
-                  {message.error?.retryable ? (
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel="Retry follow-up answer"
-                      onPress={() => conversation.actions.retry(message.id)}
-                      style={styles.retry}
-                    >
-                      <RefreshCw size={13} color={colorTokens.status.errorFg} />
-                      <Text style={styles.retryText}>Retry</Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-              ) : null}
+                {message.role === "assistant" && message.status === "error" ? (
+                  <View style={styles.error}>
+                    <Text style={styles.errorText}>
+                      {message.error?.message || "The follow-up answer failed."}
+                    </Text>
+                    {message.error?.retryable ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Retry follow-up answer"
+                        onPress={() => conversation.actions.retry(message.id)}
+                        style={styles.retry}
+                      >
+                        <RefreshCw
+                          size={13}
+                          color={colorTokens.status.errorFg}
+                        />
+                        <Text style={styles.retryText}>Retry</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+              </View>
             </View>
-          </View>
-        ))}
+          );
+        })}
         {error && messages.length === 0 ? (
           <Text style={styles.errorText}>{error.message}</Text>
         ) : null}

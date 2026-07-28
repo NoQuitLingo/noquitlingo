@@ -1,5 +1,7 @@
 import {
+  forwardRef,
   useEffect,
+  useImperativeHandle,
   useRef,
   useState,
   type KeyboardEvent,
@@ -39,12 +41,27 @@ interface ConversationProps {
   conversation: ContextualLookupConversationViewModel;
 }
 
-export function ContextualLookupConversation({
-  conversation,
-}: ConversationProps) {
+export interface ContextualLookupConversationHandle {
+  getLatestUserRow: () => HTMLDivElement | null;
+}
+
+export const ContextualLookupConversation = forwardRef<
+  ContextualLookupConversationHandle,
+  ConversationProps
+>(function ContextualLookupConversation({ conversation }, ref) {
   const { messages, status, error, maxTurns } = conversation.data;
   const { addToast } = useToast();
   const previousStatusRef = useRef(status);
+  const latestUserRowRef = useRef<HTMLDivElement | null>(null);
+  const latestUserMessageId = [...messages]
+    .reverse()
+    .find((message) => message.role === "user")?.id;
+
+  useImperativeHandle(
+    ref,
+    () => ({ getLatestUserRow: () => latestUserRowRef.current }),
+    [],
+  );
 
   useEffect(() => {
     if (
@@ -59,75 +76,85 @@ export function ContextualLookupConversation({
     previousStatusRef.current = status;
   }, [addToast, maxTurns, status]);
 
-  if (messages.length === 0 && !error && status !== "limit_reached")
+  if (messages.length === 0 && !error && status !== "limit_reached") {
     return null;
+  }
 
   return (
     <section
       aria-label="Follow-up conversation"
       className="mx-4 mb-4 space-y-3 rounded-xl border border-border-default bg-surface-raised/25 p-3"
     >
-      {messages.map((message) => (
-        <div
-          key={message.id}
-          className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
-        >
+      {messages.map((message) => {
+        const isLatestUser = message.id === latestUserMessageId;
+        return (
           <div
-            className={`max-w-[90%] rounded-2xl px-3 py-2 text-sm leading-relaxed ${
-              message.role === "user"
-                ? "rounded-br-sm bg-action-primary-bg text-text-inverse"
-                : "rounded-bl-sm border border-border-subtle bg-surface-card text-text-secondary"
-            }`}
+            key={message.id}
+            ref={isLatestUser ? latestUserRowRef : undefined}
+            data-testid={
+              isLatestUser ? "contextual-latest-user-turn" : undefined
+            }
+            className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}
           >
-            {message.role === "assistant" ? (
+            <div
+              className={`max-w-[90%] rounded-2xl px-3 py-2 text-sm leading-relaxed ${
+                message.role === "user"
+                  ? "rounded-br-sm bg-action-primary-bg text-text-inverse"
+                  : "rounded-bl-sm border border-border-subtle bg-surface-card text-text-secondary"
+              }`}
+            >
+              {message.role === "assistant" ? (
+                message.content ? (
+                  <ReactMarkdown components={messageMarkdownComponents}>
+                    {message.content}
+                  </ReactMarkdown>
+                ) : message.status === "streaming" ? (
+                  <span className="inline-flex items-center gap-2 text-text-muted">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Thinking…
+                  </span>
+                ) : null
+              ) : (
+                <span className="whitespace-pre-wrap">{message.content}</span>
+              )}
+
+              {message.role === "assistant" &&
+              message.status === "streaming" &&
               message.content ? (
-                <ReactMarkdown components={messageMarkdownComponents}>
-                  {message.content}
-                </ReactMarkdown>
-              ) : message.status === "streaming" ? (
-                <span className="inline-flex items-center gap-2 text-text-muted">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Thinking…
-                </span>
-              ) : null
-            ) : (
-              <span className="whitespace-pre-wrap">{message.content}</span>
-            )}
+                <Loader2
+                  aria-label="Generating follow-up answer"
+                  className="mt-2 h-3.5 w-3.5 animate-spin text-action-primary-bg"
+                />
+              ) : null}
 
-            {message.role === "assistant" &&
-            message.status === "streaming" &&
-            message.content ? (
-              <Loader2
-                aria-label="Generating follow-up answer"
-                className="mt-2 h-3.5 w-3.5 animate-spin text-action-primary-bg"
-              />
-            ) : null}
-
-            {message.role === "assistant" && message.status === "error" ? (
-              <div className="mt-2 border-t border-border-subtle pt-2 text-xs text-status-error-fg">
-                <p>
-                  {message.error?.message || "The follow-up answer failed."}
-                </p>
-                {message.error?.retryable ? (
-                  <button
-                    type="button"
-                    onClick={() => conversation.actions.retry(message.id)}
-                    className="mt-2 inline-flex items-center gap-1 rounded-lg border border-status-error-fg/30 px-2 py-1 font-semibold hover:bg-status-error-fg/10"
-                  >
-                    <RefreshCw className="h-3 w-3" /> Retry
-                  </button>
-                ) : null}
-              </div>
-            ) : null}
+              {message.role === "assistant" && message.status === "error" ? (
+                <div className="mt-2 border-t border-border-subtle pt-2 text-xs text-status-error-fg">
+                  <p>
+                    {message.error?.message || "The follow-up answer failed."}
+                  </p>
+                  {message.error?.retryable ? (
+                    <button
+                      type="button"
+                      onClick={() => conversation.actions.retry(message.id)}
+                      className="mt-2 inline-flex items-center gap-1 rounded-lg border border-status-error-fg/30 px-2 py-1 font-semibold hover:bg-status-error-fg/10"
+                    >
+                      <RefreshCw className="h-3 w-3" /> Retry
+                    </button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
 
       {error && messages.length === 0 ? (
         <p className="text-xs text-status-error-fg">{error.message}</p>
       ) : null}
     </section>
   );
-}
+});
+
+ContextualLookupConversation.displayName = "ContextualLookupConversation";
 
 interface ComposerProps extends ConversationProps {
   sessionKey: string;

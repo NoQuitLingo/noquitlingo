@@ -31,6 +31,7 @@ import {
 import {
   ContextualLookupComposer,
   ContextualLookupConversation,
+  type ContextualLookupConversationHandle,
 } from "./ContextualLookupConversation";
 
 type ActiveTab = string;
@@ -190,12 +191,17 @@ const WordInspector = ({
   const cardRef = useRef<HTMLDivElement>(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
   const conversationAnchorRef = useRef<HTMLDivElement>(null);
+  const conversationHandleRef =
+    useRef<ContextualLookupConversationHandle>(null);
   const backgroundFetchKeyRef = useRef<string | null>(null);
   const usageFetchKeyRef = useRef<string | null>(null);
+  const latestConversationUserMessageId = conversation?.data.messages
+    .slice()
+    .reverse()
+    .find((message) => message.role === "user")?.id;
   const previousConversationStateRef = useRef({
     sessionKey: contextualLookupSessionKey,
-    messageCount: 0,
-    status: conversation?.data.status,
+    latestUserMessageId: latestConversationUserMessageId,
   });
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
   const dictionaryUnavailable = Boolean(
@@ -241,45 +247,55 @@ const WordInspector = ({
     }
   }, []);
 
-  const scrollContentToConversation = useCallback(() => {
+  const scrollContentToLatestUserTurn = useCallback(() => {
     const scroller = contentScrollRef.current;
     const anchor = conversationAnchorRef.current;
     if (!scroller || !anchor || typeof scroller.scrollTo !== "function") {
       return;
     }
 
+    const latestUserRow = conversationHandleRef.current?.getLatestUserRow();
+    let targetTop = anchor.offsetTop;
+    if (latestUserRow) {
+      let relativeTop = 0;
+      let current: HTMLElement | null = latestUserRow;
+      while (current && current !== scroller) {
+        relativeTop += current.offsetTop;
+        current = current.offsetParent as HTMLElement | null;
+      }
+      targetTop =
+        current === scroller
+          ? relativeTop
+          : anchor.offsetTop + latestUserRow.offsetTop;
+    }
+
     scroller.scrollTo({
-      top: Math.max(0, anchor.offsetTop),
+      top: Math.max(0, targetTop),
       behavior: "smooth",
     });
   }, []);
 
-  const conversationMessageCount = conversation?.data.messages.length || 0;
-  const conversationStatus = conversation?.data.status;
   useEffect(() => {
     const previous = previousConversationStateRef.current;
     const sessionChanged = previous.sessionKey !== contextualLookupSessionKey;
     const shouldScroll =
       !sessionChanged &&
-      (conversationMessageCount > previous.messageCount ||
-        (previous.status === "streaming" &&
-          conversationStatus !== "streaming"));
+      Boolean(latestConversationUserMessageId) &&
+      latestConversationUserMessageId !== previous.latestUserMessageId;
     previousConversationStateRef.current = {
       sessionKey: contextualLookupSessionKey,
-      messageCount: conversationMessageCount,
-      status: conversationStatus,
+      latestUserMessageId: latestConversationUserMessageId,
     };
     if (!shouldScroll) return;
 
     const animationFrameId = window.requestAnimationFrame(
-      scrollContentToConversation,
+      scrollContentToLatestUserTurn,
     );
     return () => window.cancelAnimationFrame(animationFrameId);
   }, [
     contextualLookupSessionKey,
-    conversationMessageCount,
-    conversationStatus,
-    scrollContentToConversation,
+    latestConversationUserMessageId,
+    scrollContentToLatestUserTurn,
   ]);
 
   const handleCardKeyDown = useCallback(
@@ -702,7 +718,10 @@ const WordInspector = ({
               ref={conversationAnchorRef}
               data-testid="contextual-conversation-scroll-anchor"
             >
-              <ContextualLookupConversation conversation={conversation} />
+              <ContextualLookupConversation
+                ref={conversationHandleRef}
+                conversation={conversation}
+              />
             </div>
           ) : null}
 

@@ -301,38 +301,41 @@ describe("WordInspector behavior", () => {
     ]);
   });
 
-  it("does not scroll past follow-up answers into Usage and History", () => {
+  it("scrolls each typed follow-up to the newest user turn", () => {
     const requestAnimationFrameSpy = vi
       .spyOn(window, "requestAnimationFrame")
       .mockImplementation((callback) => {
         callback(0);
         return 1;
       });
+    const offsetTopSpy = vi
+      .spyOn(HTMLElement.prototype, "offsetTop", "get")
+      .mockImplementation(function getOffsetTop(this: HTMLElement) {
+        if (this.dataset.testid === "contextual-conversation-scroll-anchor") {
+          return 420;
+        }
+        if (this.dataset.testid === "contextual-latest-user-turn") {
+          return this.textContent?.includes("second question") ? 180 : 40;
+        }
+        return 0;
+      });
 
     try {
-      const conversation = makeConversation();
       const { container, rerender } = render(
         <WordInspector
           {...baseProps}
           contextualLookupSessionKey="session-1"
-          conversation={conversation}
+          conversation={makeConversation()}
         />,
       );
       const scroller = container.querySelector<HTMLDivElement>(
         "[data-word-inspector] .custom-scrollbar",
       );
       expect(scroller).not.toBeNull();
-      const anchor = screen.getByTestId(
-        "contextual-conversation-scroll-anchor",
-      );
       const scrollTo = vi.fn();
-      Object.defineProperties(scroller as HTMLDivElement, {
-        scrollHeight: { configurable: true, value: 1600 },
-        scrollTo: { configurable: true, value: scrollTo },
-      });
-      Object.defineProperty(anchor, "offsetTop", {
+      Object.defineProperty(scroller as HTMLDivElement, "scrollTo", {
         configurable: true,
-        value: 420,
+        value: scrollTo,
       });
 
       rerender(
@@ -344,13 +347,55 @@ describe("WordInspector behavior", () => {
             canSubmit: false,
             messages: [
               {
-                id: "user-follow-up",
+                id: "user-1",
                 role: "user",
-                content: "What does it imply here?",
+                content: "first question",
                 status: "complete",
               },
               {
-                id: "assistant-follow-up",
+                id: "assistant-1",
+                role: "assistant",
+                content: "first answer",
+                status: "complete",
+              },
+            ],
+          })}
+        />,
+      );
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        top: 460,
+        behavior: "smooth",
+      });
+
+      scrollTo.mockClear();
+      rerender(
+        <WordInspector
+          {...baseProps}
+          contextualLookupSessionKey="session-1"
+          conversation={makeConversation({
+            status: "streaming",
+            canSubmit: false,
+            messages: [
+              {
+                id: "user-1",
+                role: "user",
+                content: "first question",
+                status: "complete",
+              },
+              {
+                id: "assistant-1",
+                role: "assistant",
+                content: "first answer",
+                status: "complete",
+              },
+              {
+                id: "user-2",
+                role: "user",
+                content: "second question",
+                status: "complete",
+              },
+              {
+                id: "assistant-2",
                 role: "assistant",
                 content: "",
                 status: "streaming",
@@ -360,15 +405,16 @@ describe("WordInspector behavior", () => {
         />,
       );
 
-      expect(scrollTo).toHaveBeenCalledWith({
-        top: 420,
+      expect(scrollTo).toHaveBeenLastCalledWith({
+        top: 600,
         behavior: "smooth",
       });
       expect(scrollTo).not.toHaveBeenCalledWith({
-        top: 1600,
+        top: 420,
         behavior: "smooth",
       });
     } finally {
+      offsetTopSpy.mockRestore();
       requestAnimationFrameSpy.mockRestore();
     }
   });

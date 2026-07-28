@@ -915,7 +915,8 @@ test("podcast player publishes media context and interaction events", async ({
     });
 
   await page
-    .locator('[data-audio-segment-index="0"] button[title="Bookmark sentence"]')
+    .locator('[data-audio-segment-index="0"]')
+    .getByRole("button", { name: /Bookmark sentence/ })
     .click();
   await page
     .locator('[data-audio-segment-index="0"] [data-word="context"]')

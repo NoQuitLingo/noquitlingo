@@ -422,23 +422,20 @@ describe("DictionaryModal contextual conversation", () => {
     }
   });
 
-  it("scrolls to the follow-up anchor instead of past it into dictionary results", () => {
+  it("scrolls each typed follow-up to the newest user turn", () => {
     jest.useFakeTimers();
     let scrollToSpy: jest.SpyInstance | undefined;
-    let scrollToEndSpy: jest.SpyInstance | undefined;
 
     try {
-      const conversation = makeConversation();
       const { UNSAFE_getByType, rerender } = render(
         <DictionaryModal
           {...contextualModalProps}
           contextualLookupSessionKey="session-1"
-          conversation={conversation}
+          conversation={makeConversation()}
         />,
       );
       const scrollView = UNSAFE_getByType(ScrollView).instance as ScrollView;
       scrollToSpy = jest.spyOn(scrollView, "scrollTo");
-      scrollToEndSpy = jest.spyOn(scrollView, "scrollToEnd");
       fireEvent(
         screen.getByTestId("dictionary-conversation-scroll-anchor"),
         "layout",
@@ -458,13 +455,59 @@ describe("DictionaryModal contextual conversation", () => {
             canSubmit: false,
             messages: [
               {
-                id: "user-follow-up",
+                id: "user-1",
                 role: "user",
-                content: "What does it imply here?",
+                content: "first question",
                 status: "complete",
               },
               {
-                id: "assistant-follow-up",
+                id: "assistant-1",
+                role: "assistant",
+                content: "first answer",
+                status: "complete",
+              },
+            ],
+          })}
+        />,
+      );
+      fireEvent(screen.getByLabelText("Follow-up conversation"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 120 } },
+      });
+      fireEvent(screen.getByTestId("dictionary-latest-user-turn"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 40, width: 320, height: 30 } },
+      });
+      act(() => jest.advanceTimersByTime(0));
+      expect(scrollToSpy).toHaveBeenLastCalledWith({ y: 460, animated: true });
+
+      scrollToSpy.mockClear();
+      rerender(
+        <DictionaryModal
+          {...contextualModalProps}
+          contextualLookupSessionKey="session-1"
+          conversation={makeConversation({
+            status: "streaming",
+            canSubmit: false,
+            messages: [
+              {
+                id: "user-1",
+                role: "user",
+                content: "first question",
+                status: "complete",
+              },
+              {
+                id: "assistant-1",
+                role: "assistant",
+                content: "first answer",
+                status: "complete",
+              },
+              {
+                id: "user-2",
+                role: "user",
+                content: "second question",
+                status: "complete",
+              },
+              {
+                id: "assistant-2",
                 role: "assistant",
                 content: "",
                 status: "streaming",
@@ -473,13 +516,18 @@ describe("DictionaryModal contextual conversation", () => {
           })}
         />,
       );
+      fireEvent(screen.getByLabelText("Follow-up conversation"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 0, width: 360, height: 260 } },
+      });
+      fireEvent(screen.getByTestId("dictionary-latest-user-turn"), "layout", {
+        nativeEvent: { layout: { x: 0, y: 180, width: 320, height: 30 } },
+      });
       act(() => jest.advanceTimersByTime(0));
 
-      expect(scrollToSpy).toHaveBeenCalledWith({ y: 420, animated: true });
-      expect(scrollToEndSpy).not.toHaveBeenCalled();
+      expect(scrollToSpy).toHaveBeenLastCalledWith({ y: 600, animated: true });
+      expect(scrollToSpy).not.toHaveBeenCalledWith({ y: 420, animated: true });
     } finally {
       scrollToSpy?.mockRestore();
-      scrollToEndSpy?.mockRestore();
       jest.useRealTimers();
     }
   });
