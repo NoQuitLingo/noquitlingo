@@ -319,7 +319,9 @@ export default function UnifiedPlayerView() {
     isExplaining,
     explainStyle,
     currentSentenceContext,
-    handleWordClick: hookHandleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup: hookOpenLookup,
     closeInspector,
     changeExplainStyle,
     setExtraContext,
@@ -406,22 +408,17 @@ export default function UnifiedPlayerView() {
     Number(settings.unclearMarkAutoReplayCount ?? 2),
   );
 
-  const {
-    bundle,
-    loading,
-    error,
-    audioUrl,
-    audioSourcePending,
-  } = useUnifiedPlayerBundle({
-    sourceType,
-    contentId,
-    audiobookTrackIndex,
-    audiobookOrigin,
-    podcastProxyPlaybackEnabled: localOnlyMode
-      ? false
-      : settings.podcastProxyPlaybackEnabled,
-    desktopLocal: localOnlyMode,
-  });
+  const { bundle, loading, error, audioUrl, audioSourcePending } =
+    useUnifiedPlayerBundle({
+      sourceType,
+      contentId,
+      audiobookTrackIndex,
+      audiobookOrigin,
+      podcastProxyPlaybackEnabled: localOnlyMode
+        ? false
+        : settings.podcastProxyPlaybackEnabled,
+      desktopLocal: localOnlyMode,
+    });
 
   const sortedUnclearMarks = useMemo(
     () => sortUnclearMarks(unclearMarks),
@@ -688,8 +685,7 @@ export default function UnifiedPlayerView() {
     initialPlaybackRate: settings.podcastSpeed || 1,
     autoPlay: shouldAutoPlay,
     sourcePending: audioSourcePending,
-    onBeforePlay:
-      sourceType === "podcast" ? pauseNormalPodcast : undefined,
+    onBeforePlay: sourceType === "podcast" ? pauseNormalPodcast : undefined,
   });
 
   const { markPodcastInteraction, podcastSessionId } =
@@ -1121,6 +1117,7 @@ export default function UnifiedPlayerView() {
       word: string,
       sentence: string,
       keyWord?: string,
+      directSegmentIndex?: number,
       lookupOrigin?: LookupOrigin,
     ) => {
       markPodcastInteraction();
@@ -1141,7 +1138,11 @@ export default function UnifiedPlayerView() {
 
       const audioSnapshot = audioSnapshotRef.current;
       const activeSegment =
-        segments[Math.max(0, audioSnapshot.activeSegmentIndex)] || null;
+        (typeof directSegmentIndex === "number"
+          ? segments.find((segment) => segment.index === directSegmentIndex)
+          : null) ||
+        segments[Math.max(0, audioSnapshot.activeSegmentIndex)] ||
+        null;
       const sentenceIndex = activeSegment?.index ?? 0;
       const sourceId = buildSourceId(sentenceIndex);
       const adjacentContext = resolveAdjacentSentenceContext(
@@ -1206,22 +1207,46 @@ export default function UnifiedPlayerView() {
         },
       });
 
-      hookHandleWordClick(
-        cleanWord,
-        sentence,
-        normalizePlayerLookupKeyWord(keyWord),
-        buildPlayerLookupSourceMeta({
-          sourceType,
-          sourceId,
-          sourceTitle: bundle?.title,
-        }),
-        lookupOrigin,
+      const syncedSegmentPosition = subtitleSyncedSegments.findIndex(
+        (segment) => segment.index === sentenceIndex,
       );
+      const contextWindow = subtitleSyncedSegments
+        .slice(
+          Math.max(0, syncedSegmentPosition - 3),
+          syncedSegmentPosition + 4,
+        )
+        .map((segment) => ({
+          text: segment.text,
+          index: segment.index,
+          startSeconds: segment.startTime,
+          endSeconds: segment.endTime,
+        }));
+      hookOpenLookup({
+        text: cleanWord,
+        sentence,
+        keyWord: normalizePlayerLookupKeyWord(keyWord),
+        sceneKind: sourceType === "podcast" ? "podcast" : "audiobook",
+        source: {
+          sourceType,
+          resourceId: String(contentId || bundle?.id || ""),
+          sourceId,
+          sourceTitle: bundle?.title || null,
+        },
+        location: {
+          segmentIndex: sentenceIndex,
+          startSeconds: activeSegment?.startTime,
+          endSeconds: activeSegment?.endTime,
+          positionSeconds: audioSnapshot.currentTime,
+        },
+        contextWindow,
+        lookupOrigin,
+      });
     },
     [
-      hookHandleWordClick,
+      hookOpenLookup,
       sourceType,
       segments,
+      subtitleSyncedSegments,
       bundle?.id,
       bundle?.title,
       contentId,
@@ -1728,44 +1753,40 @@ export default function UnifiedPlayerView() {
       if (!targetKey) return;
 
       setStudySidebarDesktopVisible(window.innerWidth >= 1024);
-      runStudyBasketSelection(
-        setSelectedStudyBasketItemKey,
-        targetKey,
-        () => {
-          const scrollRoot = document.querySelector<HTMLElement>(
-            '[data-study-basket-scroll="desktop"]',
-          );
-          scrollStudyBasketItemIntoView(scrollRoot, targetKey);
+      runStudyBasketSelection(setSelectedStudyBasketItemKey, targetKey, () => {
+        const scrollRoot = document.querySelector<HTMLElement>(
+          '[data-study-basket-scroll="desktop"]',
+        );
+        scrollStudyBasketItemIntoView(scrollRoot, targetKey);
 
-          const lookupItem = lookupItems.find(
-            (item) => `lookup:${item.key}` === targetKey,
-          );
-          if (lookupItem) {
-            jumpToSentence(lookupItem.sentenceIndex);
-            return;
-          }
+        const lookupItem = lookupItems.find(
+          (item) => `lookup:${item.key}` === targetKey,
+        );
+        if (lookupItem) {
+          jumpToSentence(lookupItem.sentenceIndex);
+          return;
+        }
 
-          const bookmarkedSentence = bookmarkedSentences.find(
-            (item) => `sentence:${item.key}` === targetKey,
-          );
-          if (bookmarkedSentence) {
-            jumpToSentence(bookmarkedSentence.sentenceIndex);
-            return;
-          }
+        const bookmarkedSentence = bookmarkedSentences.find(
+          (item) => `sentence:${item.key}` === targetKey,
+        );
+        if (bookmarkedSentence) {
+          jumpToSentence(bookmarkedSentence.sentenceIndex);
+          return;
+        }
 
-          const unclearMark = sortedUnclearMarks.find(
-            (item) => `unclear:${item.key}` === targetKey,
-          );
-          if (!unclearMark) return;
-          incrementUnclearMarkJump(unclearMark.key);
-          playUnclearMark({
-            startTime: unclearMark.startTime,
-            markedAtTime: unclearMark.markedAtTime,
-            sentenceIndex: unclearMark.sentenceIndex,
-            sentence: unclearMark.sentence,
-          });
-        },
-      );
+        const unclearMark = sortedUnclearMarks.find(
+          (item) => `unclear:${item.key}` === targetKey,
+        );
+        if (!unclearMark) return;
+        incrementUnclearMarkJump(unclearMark.key);
+        playUnclearMark({
+          startTime: unclearMark.startTime,
+          markedAtTime: unclearMark.markedAtTime,
+          sentenceIndex: unclearMark.sentenceIndex,
+          sentence: unclearMark.sentence,
+        });
+      });
     },
     [
       audioState.activeSegmentIndex,
@@ -2150,8 +2171,7 @@ export default function UnifiedPlayerView() {
     prevSelectedWordRef.current = selectedWord;
   }, [selectedWord, audioState.isPlaying, audioActions]);
 
-  const collocationDisplayLevel =
-    settings.collocationDisplayLevel || "core";
+  const collocationDisplayLevel = settings.collocationDisplayLevel || "core";
   const getFilteredCollocations = useCallback(
     (sentence: string): Collocation[] =>
       filterCollocationsByLevel(
@@ -2456,6 +2476,7 @@ export default function UnifiedPlayerView() {
                 term,
                 currentSentenceContext || "",
                 term,
+                learningContextSelectedLookup?.sentenceIndex,
                 origin,
               )
             }
@@ -2469,6 +2490,8 @@ export default function UnifiedPlayerView() {
             generatedImage={generatedImage}
             isGeneratingImage={isGeneratingImage}
             onGenerateImage={generateImage}
+            contextualLookupSessionKey={contextualLookupSession?.key}
+            conversation={contextualLookupSession ? conversation : undefined}
           />
         )}
 

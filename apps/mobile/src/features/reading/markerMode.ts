@@ -1,25 +1,12 @@
 import type { UpsertLookupInput } from "./lookupItems";
-import type { LookupOrigin } from "@lumoralingo/shared";
+import type { OpenLookupInput } from "@lumoralingo/shared";
 
 export type ReadingMarkerTapMode = {
   markerModeEnabled: boolean;
   isContentReviewMode: boolean;
 };
 
-type ReadingDictionarySourceMeta = {
-  sourceType: "epub";
-  sourceId: string | null;
-  sourceTitle?: string | null;
-  chapterTitle?: string | null;
-};
-
-type ReadingDictionaryWordClick = (
-  word: string,
-  sentence: string,
-  keyWord?: string,
-  sourceMeta?: ReadingDictionarySourceMeta,
-  lookupOrigin?: LookupOrigin,
-) => void;
+type ReadingDictionaryOpenLookup = (input: OpenLookupInput) => void;
 
 export const shouldOpenDictionaryForReadingTap = ({
   markerModeEnabled,
@@ -85,44 +72,20 @@ export const buildMarkerModeLookupInput = ({
 
 export const openReadingDictionaryTap = ({
   accessToken,
-  explainWordClick,
+  openLookup,
   openModal,
   primeSseHeader,
-  sentence,
-  sourceId,
-  sourceTitle,
-  chapterTitle,
-  word,
-  keyWord,
-  lookupOrigin,
+  lookup,
 }: {
   accessToken: string;
-  explainWordClick: ReadingDictionaryWordClick;
+  openLookup: ReadingDictionaryOpenLookup;
   openModal: () => void;
   primeSseHeader: (accessToken: string) => void;
-  sentence: string;
-  sourceId: string;
-  sourceTitle?: string | null;
-  chapterTitle?: string | null;
-  word: string;
-  keyWord?: string;
-  lookupOrigin?: LookupOrigin;
+  lookup: OpenLookupInput;
 }) => {
-  const normalizedSourceId = sourceId.trim();
   openModal();
   if (accessToken) {
     primeSseHeader(accessToken);
   }
-  explainWordClick(
-    word,
-    sentence,
-    keyWord,
-    {
-      sourceType: "epub",
-      sourceId: normalizedSourceId || null,
-      ...(sourceTitle ? { sourceTitle } : {}),
-      ...(chapterTitle ? { chapterTitle } : {}),
-    },
-    lookupOrigin,
-  );
+  openLookup(lookup);
 };

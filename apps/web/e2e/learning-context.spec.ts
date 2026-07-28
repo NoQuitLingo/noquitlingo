@@ -12,8 +12,7 @@ const smokeUser = {
 const readingSourceId = "epub:context-demo:0";
 const readingFirstSentence =
   "The learner noticed a subtle phrase in the paragraph.";
-const readingSecondSentence =
-  "That phrase became useful context for review.";
+const readingSecondSentence = "That phrase became useful context for review.";
 
 const podcastEpisodeId = "42";
 const globalPodcastEpisodeId = "99";
@@ -164,8 +163,18 @@ function buildSourcePreviews(count: number) {
   }));
 }
 
-async function fulfillDictionaryOrExplanationRoute(route: Route, url: URL) {
+async function fulfillDictionaryOrExplanationRoute(
+  route: Route,
+  url: URL,
+  onFollowUp?: (body: Record<string, unknown>) => void,
+) {
   if (url.pathname === "/api/sentence-study/explain-word") {
+    await fulfillSse(route);
+    return true;
+  }
+
+  if (url.pathname === "/api/contextual-lookup/follow-up") {
+    onFollowUp?.(route.request().postDataJSON() as Record<string, unknown>);
     await fulfillSse(route);
     return true;
   }
@@ -284,6 +293,18 @@ async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
     return true;
   }
 
+  if (url.pathname === "/api/learning/highlight-state") {
+    await fulfillJson(route, {
+      schema_version: 1,
+      revision: "contextual-lookup-empty-highlight-state",
+      generated_at: "2026-06-28T00:00:00.000Z",
+      wordbook: { words: [], phrases: [] },
+      unfamiliar: { words: [], phrases: [] },
+      mastered: { words: [], phrases: [] },
+    });
+    return true;
+  }
+
   if (url.pathname === "/api/vocabulary/unfamiliar-items") {
     await fulfillJson(route, { items: [], total: 0, limit: 500, offset: 0 });
     return true;
@@ -324,11 +345,16 @@ async function mockAuthenticatedNavApis(page: Page) {
       return;
     }
 
-    throw new Error(`Unhandled learning context nav API route: ${url.pathname}`);
+    throw new Error(
+      `Unhandled learning context nav API route: ${url.pathname}`,
+    );
   });
 }
 
-async function mockAuthenticatedReadingApis(page: Page) {
+async function mockAuthenticatedReadingApis(
+  page: Page,
+  onFollowUp?: (body: Record<string, unknown>) => void,
+) {
   await installAuth(page);
 
   await page.route("**/api/**", async (route) => {
@@ -341,7 +367,8 @@ async function mockAuthenticatedReadingApis(page: Page) {
 
     if (await fulfillCommonAuthenticatedRoute(route, url)) return;
     if (await fulfillNavBootstrapRoute(route, url)) return;
-    if (await fulfillDictionaryOrExplanationRoute(route, url)) return;
+    if (await fulfillDictionaryOrExplanationRoute(route, url, onFollowUp))
+      return;
 
     switch (url.pathname) {
       case "/api/content/catalog/epub":
@@ -400,7 +427,12 @@ async function mockAuthenticatedReadingApis(page: Page) {
         await fulfillJson(route, []);
         return;
       case "/api/vocabulary/unfamiliar-items":
-        await fulfillJson(route, { items: [], total: 0, limit: 500, offset: 0 });
+        await fulfillJson(route, {
+          items: [],
+          total: 0,
+          limit: 500,
+          offset: 0,
+        });
         return;
       case "/api/sentence-study/detect-collocations-batch": {
         let body: { sentences?: string[] } = {};
@@ -410,13 +442,18 @@ async function mockAuthenticatedReadingApis(page: Page) {
           body = {};
         }
         await fulfillJson(route, {
-          results: Object.fromEntries((body.sentences || []).map((s) => [s, []])),
+          results: Object.fromEntries(
+            (body.sentences || []).map((s) => [s, []]),
+          ),
         });
         return;
       }
       case "/api/sentence-study/prefetch-collocations":
       case "/api/content/activity":
         await fulfillJson(route, {});
+        return;
+      case "/api/review/create":
+        await fulfillJson(route, { id: 9901, status: "created" });
         return;
       case "/api/content/progress":
         await fulfillJson(route, {
@@ -433,7 +470,10 @@ async function mockAuthenticatedReadingApis(page: Page) {
   });
 }
 
-async function mockAuthenticatedPlayerApis(page: Page) {
+async function mockAuthenticatedPlayerApis(
+  page: Page,
+  onFollowUp?: (body: Record<string, unknown>) => void,
+) {
   await installAuth(page);
 
   await page.route("**/api/**", async (route) => {
@@ -446,7 +486,8 @@ async function mockAuthenticatedPlayerApis(page: Page) {
 
     if (await fulfillCommonAuthenticatedRoute(route, url)) return;
     if (await fulfillNavBootstrapRoute(route, url)) return;
-    if (await fulfillDictionaryOrExplanationRoute(route, url)) return;
+    if (await fulfillDictionaryOrExplanationRoute(route, url, onFollowUp))
+      return;
 
     switch (url.pathname) {
       case `/api/content/player/podcast/${podcastEpisodeId}`:
@@ -527,7 +568,9 @@ async function mockAuthenticatedPlayerApis(page: Page) {
           body = {};
         }
         await fulfillJson(route, {
-          results: Object.fromEntries((body.sentences || []).map((s) => [s, []])),
+          results: Object.fromEntries(
+            (body.sentences || []).map((s) => [s, []]),
+          ),
         });
         return;
       }
@@ -622,7 +665,9 @@ async function mockAuthenticatedPodcastLibraryApis(page: Page) {
   });
 }
 
-test("does not expose the learning context probe unless enabled", async ({ page }) => {
+test("does not expose the learning context probe unless enabled", async ({
+  page,
+}) => {
   test.skip(
     Boolean(process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE),
     "Probe is intentionally enabled for learning-context smoke runs.",
@@ -681,7 +726,9 @@ test("nav publishes a bounded learning context snapshot", async ({ page }) => {
   }
 });
 
-test("reading publishes article and visible sentence context", async ({ page }) => {
+test("reading publishes article and visible sentence context", async ({
+  page,
+}) => {
   test.skip(
     !process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE,
     "Run with VITE_ENABLE_LEARNING_CONTEXT_PROBE=1.",
@@ -690,7 +737,9 @@ test("reading publishes article and visible sentence context", async ({ page }) 
   await mockAuthenticatedReadingApis(page);
   await page.goto("/reading?source_id=epub%3Acontext-demo%3A0");
 
-  await expect(page.getByRole("heading", { name: "Context Demo" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Context Demo" }),
+  ).toBeVisible();
 
   await expect
     .poll(async () =>
@@ -719,7 +768,9 @@ test("reading publishes article and visible sentence context", async ({ page }) 
     });
 });
 
-test("reading lookup records selected term and recent event", async ({ page }) => {
+test("reading lookup records selected term and recent event", async ({
+  page,
+}) => {
   test.skip(
     !process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE,
     "Run with VITE_ENABLE_LEARNING_CONTEXT_PROBE=1.",
@@ -728,7 +779,9 @@ test("reading lookup records selected term and recent event", async ({ page }) =
   await mockAuthenticatedReadingApis(page);
   await page.goto("/reading?source_id=epub%3Acontext-demo%3A0");
 
-  await expect(page.getByRole("heading", { name: "Context Demo" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Context Demo" }),
+  ).toBeVisible();
   await page.locator('[data-word="subtle"]').first().click();
 
   await expect
@@ -765,7 +818,57 @@ test("reading lookup records selected term and recent event", async ({ page }) =
     });
 });
 
-test("podcast player publishes media context and interaction events", async ({ page }) => {
+test("reading follow-up sends a frozen bounded reading request", async ({
+  page,
+}) => {
+  let followUpBody: Record<string, unknown> | null = null;
+  await mockAuthenticatedReadingApis(page, (body) => {
+    followUpBody = body;
+  });
+  await page.goto("/reading?source_id=epub%3Acontext-demo%3A0");
+
+  await expect(
+    page.getByRole("heading", { name: "Context Demo" }),
+  ).toBeVisible();
+  await page.locator('[data-word="subtle"]').first().click();
+  const composer = page.getByLabel("Ask a follow-up question");
+  await expect(composer).toBeEnabled();
+  await composer.fill("What tone does this have?");
+  await page.getByLabel("Send follow-up question").click();
+
+  await expect.poll(() => followUpBody).not.toBeNull();
+  const body = followUpBody as {
+    question: string;
+    context: {
+      target: { text: string };
+      source: { id: string; locator_id: string };
+      selection: { sentence: string; sentence_index: number };
+      scene: { kind: string; snippets: Array<{ text: string }> };
+    };
+  };
+  expect(body.question).toBe("What tone does this have?");
+  expect(body.context.target.text).toBe("subtle");
+  expect(body.context.source.id).toBe(readingSourceId);
+  expect(body.context.source.locator_id).toBe(`${readingSourceId}:0`);
+  expect(body.context.selection).toMatchObject({
+    sentence: readingFirstSentence,
+    sentence_index: 0,
+  });
+  expect(body.context.scene.kind).toBe("reading");
+  expect(body.context.scene.snippets.length).toBeLessThanOrEqual(10);
+  expect(
+    body.context.scene.snippets.some(
+      (item) => item.text === readingFirstSentence,
+    ),
+  ).toBe(true);
+  expect(JSON.stringify(body)).not.toMatch(
+    /raw_html|metadata|asset_url|authorization/i,
+  );
+});
+
+test("podcast player publishes media context and interaction events", async ({
+  page,
+}) => {
   test.skip(
     !process.env.VITE_ENABLE_LEARNING_CONTEXT_PROBE,
     "Run with VITE_ENABLE_LEARNING_CONTEXT_PROBE=1.",
@@ -814,7 +917,9 @@ test("podcast player publishes media context and interaction events", async ({ p
   await page
     .locator('[data-audio-segment-index="0"] button[title="Bookmark sentence"]')
     .click();
-  await page.locator('[data-audio-segment-index="0"] [data-word="context"]').click();
+  await page
+    .locator('[data-audio-segment-index="0"] [data-word="context"]')
+    .click();
 
   await expect
     .poll(async () =>
@@ -847,6 +952,63 @@ test("podcast player publishes media context and interaction events", async ({ p
   expect(payload?.active?.kind).toBe("media");
   expect(JSON.stringify(payload).toLowerCase()).not.toContain("access_token");
   expect(JSON.stringify(payload).toLowerCase()).not.toContain("authorization");
+});
+
+test("unified podcast follow-up sends the clicked segment window", async ({
+  page,
+}) => {
+  let followUpBody: Record<string, unknown> | null = null;
+  await mockAuthenticatedPlayerApis(page, (body) => {
+    followUpBody = body;
+  });
+  await page.goto(`/player/podcast/${podcastEpisodeId}`);
+
+  await expect(
+    page.getByRole("heading", { name: "Context Podcast Episode" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Intensive" }).click();
+  await page
+    .locator('[data-audio-segment-index="0"] [data-word="context"]')
+    .click();
+  const composer = page.getByLabel("Ask a follow-up question");
+  await expect(composer).toBeEnabled();
+  await composer.fill("Why is context used here?");
+  await page.getByLabel("Send follow-up question").click();
+
+  await expect.poll(() => followUpBody).not.toBeNull();
+  const body = followUpBody as {
+    context: {
+      target: { text: string };
+      source: { id: string; locator_id: string };
+      selection: {
+        sentence: string;
+        segment_index: number;
+        start_seconds: number;
+      };
+      scene: {
+        kind: string;
+        snippets: Array<{
+          index?: number;
+          start_seconds?: number;
+          text: string;
+        }>;
+      };
+    };
+  };
+  expect(body.context.target.text).toBe("context");
+  expect(body.context.source.id).toBe(podcastEpisodeId);
+  expect(body.context.source.locator_id).toContain(podcastEpisodeId);
+  expect(body.context.selection).toMatchObject({
+    sentence: "Context audio opens with a useful sentence.",
+    segment_index: 0,
+    start_seconds: 0,
+  });
+  expect(body.context.scene.kind).toBe("podcast");
+  expect(body.context.scene.snippets).toHaveLength(3);
+  expect(body.context.scene.snippets[0]).toMatchObject({
+    index: 0,
+    start_seconds: 0,
+  });
 });
 
 test("audiobook player publishes media context", async ({ page }) => {

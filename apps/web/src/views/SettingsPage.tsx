@@ -1,8 +1,4 @@
-import type {
-  ChangeEvent,
-  ComponentType,
-  ReactNode,
-} from "react";
+import type { ChangeEvent, ComponentType, ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -94,7 +90,10 @@ import {
 } from "../api/desktopLocalBackup";
 import AppTopNav from "../components/layout/AppTopNav";
 import { AccountMenu } from "../components/layout/AccountMenu";
-import { readAccountRegistry, type AccountProfile } from "../auth/accountProfiles";
+import {
+  readAccountRegistry,
+  type AccountProfile,
+} from "../auth/accountProfiles";
 import { useAuth } from "../context/AuthContext";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 import { resolveBackendResourceUrl } from "../utils/mediaUrl";
@@ -120,9 +119,7 @@ const SettingsSection = ({
       {title}
     </h2>
 
-    <div className="space-y-5 sm:space-y-6">
-      {children}
-    </div>
+    <div className="space-y-5 sm:space-y-6">{children}</div>
   </section>
 );
 
@@ -143,7 +140,10 @@ const useIsMobileSettingsViewport = () => {
   const [isMobile, setIsMobile] = useState(getSnapshot);
 
   useEffect(() => {
-    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    if (
+      typeof window === "undefined" ||
+      typeof window.matchMedia !== "function"
+    ) {
       return;
     }
 
@@ -188,30 +188,38 @@ const MobileCategoryRow = ({
   </button>
 );
 
-const MobileAccountSummaryRow = ({
-  onClick,
-}: {
-  onClick: () => void;
-}) => {
+const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
   const { user } = useAuth() as {
-    user?: { username?: string; email?: string; avatar_url?: string | null } | null;
+    user?: {
+      username?: string;
+      email?: string;
+      avatar_url?: string | null;
+    } | null;
   };
-  const [activeAccount, setActiveAccount] = useState<AccountProfile | null>(null);
+  const [activeAccount, setActiveAccount] = useState<AccountProfile | null>(
+    null,
+  );
 
   useEffect(() => {
     const registry = readAccountRegistry();
     setActiveAccount(
-      registry.accounts.find((account) => account.id === registry.activeAccountId) ||
-        null,
+      registry.accounts.find(
+        (account) => account.id === registry.activeAccountId,
+      ) || null,
     );
   }, []);
 
   const displayName =
-    user?.username || user?.email || activeAccount?.email || "No active session";
+    user?.username ||
+    user?.email ||
+    activeAccount?.email ||
+    "No active session";
   const backendLabel = activeAccount?.backendBaseUrl || "No backend selected";
   const profileInitial = displayName[0]?.toUpperCase() || "U";
   const avatarUrl = user?.avatar_url
-    ? resolveBackendResourceUrl(user.avatar_url, { accessTokenFallback: "never" })
+    ? resolveBackendResourceUrl(user.avatar_url, {
+        accessTokenFallback: "never",
+      })
     : "";
 
   return (
@@ -350,6 +358,7 @@ interface WebSettings {
   realtimeCaptionWsUrl?: string;
   transcriptionRemoteUrl?: string;
   enabledDictionarySourceIds?: string[];
+  contextualLookupMaxTurns?: number;
   desktopContentDownloadDir?: string;
 }
 
@@ -532,9 +541,7 @@ const buildSafeEnvironmentInfo = (
 const normalizeDesktopProviderConfig = (
   config: Partial<DesktopProviderConfig> = {},
 ): DesktopProviderConfig => {
-  const mode = DESKTOP_PROVIDER_MODE_OPTIONS.includes(
-    config.mode || "disabled",
-  )
+  const mode = DESKTOP_PROVIDER_MODE_OPTIONS.includes(config.mode || "disabled")
     ? config.mode || "disabled"
     : "disabled";
   const provider =
@@ -921,13 +928,14 @@ const SortableDictionarySourceRow = ({
     zIndex: isDragging ? 1 : undefined,
   };
   const handleProps = canReorder ? { ...attributes, ...listeners } : {};
-  const rowDisabledClass = isDragging || draggingSourceId === source.source_id
-    ? "opacity-70"
-    : rowVisuallyDisabled
-      ? rowMode === "desktop"
-        ? "opacity-50"
-        : "opacity-55"
-      : "";
+  const rowDisabledClass =
+    isDragging || draggingSourceId === source.source_id
+      ? "opacity-70"
+      : rowVisuallyDisabled
+        ? rowMode === "desktop"
+          ? "opacity-50"
+          : "opacity-55"
+        : "";
 
   if (rowMode === "mobile") {
     return (
@@ -1025,9 +1033,7 @@ const SortableDictionarySourceRow = ({
               : "Dictionary source is not ready for lookup."
         }
         className={`flex min-w-0 flex-1 items-center gap-3 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg/50 ${
-          queryable && !lockedOn
-            ? "cursor-pointer"
-            : "cursor-not-allowed"
+          queryable && !lockedOn ? "cursor-pointer" : "cursor-not-allowed"
         }`}
       >
         <div className="min-w-0 flex-1 px-1 py-1">
@@ -1140,6 +1146,9 @@ const SettingsPage = () => {
   const KEYMAP_OPTIONS: Array<"standard" | "vim"> = ["standard", "vim"];
   const REALTIME_PROVIDER_OPTIONS = ["", "voxtral", "fun_asr", "xfyun_rtasr"];
   const REPLAY_COUNT_OPTIONS: number[] = [0, 1, 2, 3, 4, 5];
+  const CONTEXTUAL_LOOKUP_TURN_OPTIONS: number[] = [
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+  ];
   useEffect(() => {
     if (profileRevalidationStartedRef.current) {
       return;
@@ -1243,8 +1252,7 @@ const SettingsPage = () => {
   const dictionaryImportAvailable =
     dictionaryImportCapabilities?.available === true;
   const isDesktopApp = Boolean(desktopInfo);
-  const desktopLocalOnlyMode =
-    desktopInfo?.desktopRuntimeMode === "local-only";
+  const desktopLocalOnlyMode = desktopInfo?.desktopRuntimeMode === "local-only";
   const desktopBackendIsLocal = desktopInfo?.backendIsLocal === true;
   const activeApiOrigin = getActiveApiOrigin();
   const activeApiIsLocal = isLoopbackHttpOrigin(activeApiOrigin);
@@ -1267,10 +1275,8 @@ const SettingsPage = () => {
   const shouldProbeLocalDictionaryImportService =
     isDesktopApp && canUseDesktopLocalApi && desktopDictionaryIsLocal;
   const canUseLocalDictionaryImportService =
-    dictionaryImportAvailable &&
-    shouldProbeLocalDictionaryImportService;
-  const canUseDesktopLocalDictionaryImport =
-    canUseLocalDictionaryImportService;
+    dictionaryImportAvailable && shouldProbeLocalDictionaryImportService;
+  const canUseDesktopLocalDictionaryImport = canUseLocalDictionaryImportService;
   const canUseServerDictionaryImport =
     dictionaryImportAvailable && !canUseDesktopLocalDictionaryImport;
   const canShowDictionaryImportBuilder =
@@ -1760,7 +1766,11 @@ const SettingsPage = () => {
     if (environmentCopyResetTimerRef.current) {
       clearTimeout(environmentCopyResetTimerRef.current);
     }
-    const text = JSON.stringify(buildSafeEnvironmentInfo(desktopInfo, settings), null, 2);
+    const text = JSON.stringify(
+      buildSafeEnvironmentInfo(desktopInfo, settings),
+      null,
+      2,
+    );
     try {
       const copiedWithDesktop = await writeDesktopClipboardText(text);
       if (!copiedWithDesktop) {
@@ -1782,7 +1792,8 @@ const SettingsPage = () => {
     patch: Partial<DesktopProviderConfig>,
   ): DesktopSettingsSnapshot => {
     const base =
-      desktopSettingsSnapshot || createDefaultDesktopSettingsSnapshot(desktopInfo);
+      desktopSettingsSnapshot ||
+      createDefaultDesktopSettingsSnapshot(desktopInfo);
     const current = getDesktopProviderConfig(base, domain);
     const nextConfig = normalizeDesktopProviderConfig({
       ...current,
@@ -1802,8 +1813,7 @@ const SettingsPage = () => {
     patch: Partial<DesktopProviderConfig>,
   ) => {
     setDesktopSettingsSnapshot((current) => {
-      const base =
-        current || createDefaultDesktopSettingsSnapshot(desktopInfo);
+      const base = current || createDefaultDesktopSettingsSnapshot(desktopInfo);
       const currentConfig = getDesktopProviderConfig(base, domain);
       return {
         ...base,
@@ -1884,7 +1894,8 @@ const SettingsPage = () => {
     }
 
     const base =
-      desktopSettingsSnapshot || createDefaultDesktopSettingsSnapshot(desktopInfo);
+      desktopSettingsSnapshot ||
+      createDefaultDesktopSettingsSnapshot(desktopInfo);
     const nextSnapshot: DesktopSettingsSnapshot = {
       ...base,
       dictionaryArtifactDir: directory.trim(),
@@ -2193,8 +2204,9 @@ const SettingsPage = () => {
   const isMobileSettingsViewport = useIsMobileSettingsViewport();
   const [mobileSettingsGroup, setMobileSettingsGroup] =
     useState<MobileSettingsGroup | null>(null);
-  const [draggingDictionarySourceId, setDraggingDictionarySourceId] =
-    useState<string | null>(null);
+  const [draggingDictionarySourceId, setDraggingDictionarySourceId] = useState<
+    string | null
+  >(null);
   const isDesktopSettingsLayout = !isMobileSettingsViewport;
   const dictionarySortSensors = useSensors(
     useSensor(PointerSensor, {
@@ -2231,11 +2243,12 @@ const SettingsPage = () => {
       : mobileSettingsGroup === "dictionaries"
         ? "Dictionaries"
         : "Learning & Intensive Player";
-  const learningSectionIcon = mobileSettingsGroup === "wordbooks"
-    ? BookOpen
-    : mobileSettingsGroup === "dictionaries"
-      ? Database
-      : ListChecks;
+  const learningSectionIcon =
+    mobileSettingsGroup === "wordbooks"
+      ? BookOpen
+      : mobileSettingsGroup === "dictionaries"
+        ? Database
+        : ListChecks;
 
   const moveDictionarySourceTo = (sourceId: string, targetSourceId: string) => {
     const current =
@@ -2296,7 +2309,9 @@ const SettingsPage = () => {
                     : "overflow-x-hidden overflow-y-auto"
                 }`
               : `divide-y divide-border ${
-                  draggingDictionarySourceId ? "overflow-hidden" : "overflow-x-hidden"
+                  draggingDictionarySourceId
+                    ? "overflow-hidden"
+                    : "overflow-x-hidden"
                 }`
           }
         >
@@ -2348,7 +2363,9 @@ const SettingsPage = () => {
 
   const renderMobileSettingsIndex = () => (
     <div className="space-y-7 md:hidden">
-      <MobileAccountSummaryRow onClick={() => setMobileSettingsGroup("account")} />
+      <MobileAccountSummaryRow
+        onClick={() => setMobileSettingsGroup("account")}
+      />
 
       <div className="space-y-6">
         <div>
@@ -2463,186 +2480,131 @@ const SettingsPage = () => {
             ) : null}
 
             {showSettingsGroup("preferences") ? (
-            <SettingsSection title={isDesktopSettingsLayout ? "App & UI" : "Preferences"} icon={Volume2}>
-              <SettingsRow
-                title="Auto-Pronunciation"
-                description="Automatically play audio pronunciation when clicking words in Reading Mode or Sentence Study."
-                layout="inline"
+              <SettingsSection
+                title={isDesktopSettingsLayout ? "App & UI" : "Preferences"}
+                icon={Volume2}
               >
-                <Toggle
-                  value={settings.autoPronounce}
-                  onChange={(val) => updateSetting("autoPronounce", val)}
-                />
-              </SettingsRow>
-            </SettingsSection>
+                <SettingsRow
+                  title="Auto-Pronunciation"
+                  description="Automatically play audio pronunciation when clicking words in Reading Mode or Sentence Study."
+                  layout="inline"
+                >
+                  <Toggle
+                    value={settings.autoPronounce}
+                    onChange={(val) => updateSetting("autoPronounce", val)}
+                  />
+                </SettingsRow>
+              </SettingsSection>
             ) : null}
 
             {showLearningSection ? (
-            <SettingsSection title={learningSectionTitle} icon={learningSectionIcon}>
-              {showLearningRows ? (
-              <>
-              <SettingsRow
-                title="Auto Add Lookup to Review"
-                description="When you click query words/phrases in Reading, automatically add them to the review queue by sentence context."
-                layout="inline"
+              <SettingsSection
+                title={learningSectionTitle}
+                icon={learningSectionIcon}
               >
-                <Toggle
-                  value={settings.autoAddLookupToReview}
-                  onChange={(val) =>
-                    updateSetting("autoAddLookupToReview", val)
-                  }
-                />
-              </SettingsRow>
-              <SettingsRow
-                title="Marker Mode Prefetch Explanation"
-                description="In Reading Marker Mode, prefetch stage-1 context explanation for marked words/collocations so later click-to-learn opens faster."
-                layout="inline"
-              >
-                <Toggle
-                  value={settings.markerModePrefetchExplanation}
-                  onChange={(val) =>
-                    updateSetting("markerModePrefetchExplanation", val)
-                  }
-                />
-              </SettingsRow>
-              </>
-              ) : null}
-              {showWordbookRows && !isDesktopSettingsLayout ? (
-              <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
-                <div className="flex gap-2">
-                  <label
-                    className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
-                      wordbookTopActionBusy
-                        ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
-                        : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
-                    }`}
-                  >
-                    <FileUp className="h-4 w-4" />
-                    {wordbookImportBusy ? "Working..." : "Import File"}
-                    <input
-                      type="file"
-                      accept=".txt,.csv,text/plain,text/csv"
-                      onChange={handleImportWordbookFile}
-                      disabled={wordbookTopActionBusy}
-                      className="hidden"
-                    />
-                  </label>
-                  <button
-                    type="button"
-                    aria-label="Refresh wordbooks"
-                    onClick={() => {
-                      void handleRefreshWordbooks();
-                    }}
-                    disabled={wordbookTopActionBusy}
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-text-muted transition hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <RefreshCw className={`h-4 w-4 ${wordbookRefreshBusy ? "animate-spin" : ""}`} />
-                  </button>
-                </div>
-
-                <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">
-                  {wordbooks.length === 0 ? (
-                    <div className="px-3 py-3 text-sm text-text-muted">
-                      No wordbooks yet. Import a file to create one.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-border">
-                      {wordbooks.map((book) => (
-                        <div key={book.id} className="flex items-center gap-3 px-3 py-3">
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-medium text-text-primary">
-                              {book.name}
-                            </div>
-                            <div className="text-xs text-text-muted">
-                              {book.entry_count} entries
-                            </div>
-                          </div>
-                          {renderWordbookActiveCheckbox(book)}
-                          <button
-                            type="button"
-                            aria-label={`Delete ${book.name}`}
-                            onClick={() => {
-                              setWordbookDeleteTarget(book);
-                            }}
-                            disabled={wordbookDeleteActionBusy}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {wordbookMessage ? (
-                  <div className="text-xs text-action-primary-bg">
-                    {wordbookMessage}
-                  </div>
-                ) : null}
-              </div>
-              ) : null}
-              {showWordbookRows && isDesktopSettingsLayout ? (
-              <SettingsRow
-                title="Shared Wordbooks"
-                description=""
-                contentMode="full"
-              >
-                <div className="w-full space-y-3">
-                  <div className="flex gap-2">
-                    <label
-                      className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
-                        wordbookTopActionBusy
-                          ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
-                          : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
-                      }`}
+                {showLearningRows ? (
+                  <>
+                    <SettingsRow
+                      title="Auto Add Lookup to Review"
+                      description="When you click query words/phrases in Reading, automatically add them to the review queue by sentence context."
+                      layout="inline"
                     >
-                      <FileUp className="h-4 w-4" />
-                      {wordbookImportBusy ? "Working..." : "Import File"}
-                      <input
-                        type="file"
-                        accept=".txt,.csv,text/plain,text/csv"
-                        onChange={handleImportWordbookFile}
-                        disabled={wordbookTopActionBusy}
-                        className="hidden"
+                      <Toggle
+                        value={settings.autoAddLookupToReview}
+                        onChange={(val) =>
+                          updateSetting("autoAddLookupToReview", val)
+                        }
                       />
-                    </label>
-
-                    <button
-                      type="button"
-                      aria-label="Refresh wordbooks"
-                      onClick={() => {
-                        void handleRefreshWordbooks();
-                      }}
-                      disabled={wordbookTopActionBusy}
-                      className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-text-primary transition hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
+                    </SettingsRow>
+                    <SettingsRow
+                      title="Marker Mode Prefetch Explanation"
+                      description="In Reading Marker Mode, prefetch stage-1 context explanation for marked words/collocations so later click-to-learn opens faster."
+                      layout="inline"
                     >
-                      <RefreshCw className={`h-4 w-4 ${wordbookRefreshBusy ? "animate-spin" : ""}`} />
-                    </button>
-                  </div>
+                      <Toggle
+                        value={settings.markerModePrefetchExplanation}
+                        onChange={(val) =>
+                          updateSetting("markerModePrefetchExplanation", val)
+                        }
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      title="Lookup Follow-up Limit"
+                      description="Maximum follow-up questions available in each contextual dictionary lookup. Synced across Web and Mobile."
+                    >
+                      <Select
+                        options={CONTEXTUAL_LOOKUP_TURN_OPTIONS}
+                        value={settings.contextualLookupMaxTurns ?? 10}
+                        mode="dropdown"
+                        getOptionLabel={(value) =>
+                          `${value} question${value === 1 ? "" : "s"}`
+                        }
+                        onChange={(value) =>
+                          updateSetting(
+                            "contextualLookupMaxTurns",
+                            typeof value === "number" ? value : 10,
+                          )
+                        }
+                      />
+                    </SettingsRow>
+                  </>
+                ) : null}
+                {showWordbookRows && !isDesktopSettingsLayout ? (
+                  <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
+                    <div className="flex gap-2">
+                      <label
+                        className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
+                          wordbookTopActionBusy
+                            ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
+                            : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
+                        }`}
+                      >
+                        <FileUp className="h-4 w-4" />
+                        {wordbookImportBusy ? "Working..." : "Import File"}
+                        <input
+                          type="file"
+                          accept=".txt,.csv,text/plain,text/csv"
+                          onChange={handleImportWordbookFile}
+                          disabled={wordbookTopActionBusy}
+                          className="hidden"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        aria-label="Refresh wordbooks"
+                        onClick={() => {
+                          void handleRefreshWordbooks();
+                        }}
+                        disabled={wordbookTopActionBusy}
+                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-text-muted transition hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <RefreshCw
+                          className={`h-4 w-4 ${wordbookRefreshBusy ? "animate-spin" : ""}`}
+                        />
+                      </button>
+                    </div>
 
-                  <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
-                    {wordbooks.length === 0 ? (
-                      <div className="px-3 py-3 text-sm text-text-muted">
-                        No wordbooks yet. Import a file to create one.
-                      </div>
-                    ) : (
-                      <div className="max-h-64 overflow-y-auto divide-y divide-border">
-                        {wordbooks.map((book) => (
-                          <div
-                            key={book.id}
-                            className="px-3 py-2.5 flex items-center gap-3"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate text-sm text-text-primary">
-                                {book.name}
+                    <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">
+                      {wordbooks.length === 0 ? (
+                        <div className="px-3 py-3 text-sm text-text-muted">
+                          No wordbooks yet. Import a file to create one.
+                        </div>
+                      ) : (
+                        <div className="divide-y divide-border">
+                          {wordbooks.map((book) => (
+                            <div
+                              key={book.id}
+                              className="flex items-center gap-3 px-3 py-3"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-sm font-medium text-text-primary">
+                                  {book.name}
+                                </div>
+                                <div className="text-xs text-text-muted">
+                                  {book.entry_count} entries
+                                </div>
                               </div>
-                              <div className="text-xs text-text-muted">
-                                {book.entry_count} entries
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                                {renderWordbookActiveCheckbox(book)}
+                              {renderWordbookActiveCheckbox(book)}
                               <button
                                 type="button"
                                 aria-label={`Delete ${book.name}`}
@@ -2655,1027 +2617,1171 @@ const SettingsPage = () => {
                                 <Trash2 className="h-4 w-4" />
                               </button>
                             </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {wordbookMessage ? (
-                    <div className="text-xs text-action-primary-bg">
-                      {wordbookMessage}
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  ) : null}
-                </div>
-              </SettingsRow>
-              ) : null}
-              {showDictionaryRows && !isDesktopSettingsLayout ? (
-              <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
-                <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">
-                  {dictionaryUnavailable ? (
-                    <div className="px-3 py-4">
-                      <div className="font-medium text-text-primary">
-                        {DICTIONARY_UNAVAILABLE_TITLE}
-                      </div>
-                      <div className="mt-1 text-sm leading-5 text-text-muted">
-                        {DICTIONARY_UNAVAILABLE_DESCRIPTION}
-                      </div>
-                    </div>
-                  ) : (
-                    renderDictionarySourceList("mobile")
-                  )}
-                </div>
 
-                {dictionaryMessage && !dictionaryUnavailable ? (
-                  <div className="text-xs text-action-primary-bg">
-                    {dictionaryMessage}
+                    {wordbookMessage ? (
+                      <div className="text-xs text-action-primary-bg">
+                        {wordbookMessage}
+                      </div>
+                    ) : null}
                   </div>
                 ) : null}
-              </div>
-              ) : null}
-              {showDictionaryRows && isDesktopSettingsLayout ? (
-              <>
-              <SettingsRow
-                title="Active Dictionaries"
-                description="Switch ready dictionary sources on or off for lookup. Changes save automatically; at least one ready source stays active."
-                contentMode="full"
-              >
-                <div className="w-full space-y-3">
-                  <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
-                    {dictionaryUnavailable ? (
-                      <div className="px-3 py-4">
-                        <div className="font-medium text-text-primary">
-                          {DICTIONARY_UNAVAILABLE_TITLE}
-                        </div>
-                        <div className="mt-1 text-sm leading-5 text-text-muted">
-                          {DICTIONARY_UNAVAILABLE_DESCRIPTION}
-                        </div>
-                      </div>
-                    ) : (
-                      renderDictionarySourceList("desktop")
-                    )}
-                  </div>
+                {showWordbookRows && isDesktopSettingsLayout ? (
+                  <SettingsRow
+                    title="Shared Wordbooks"
+                    description=""
+                    contentMode="full"
+                  >
+                    <div className="w-full space-y-3">
+                      <div className="flex gap-2">
+                        <label
+                          className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
+                            wordbookTopActionBusy
+                              ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
+                              : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
+                          }`}
+                        >
+                          <FileUp className="h-4 w-4" />
+                          {wordbookImportBusy ? "Working..." : "Import File"}
+                          <input
+                            type="file"
+                            accept=".txt,.csv,text/plain,text/csv"
+                            onChange={handleImportWordbookFile}
+                            disabled={wordbookTopActionBusy}
+                            className="hidden"
+                          />
+                        </label>
 
-                  {dictionaryMessage && !dictionaryUnavailable ? (
-                    <div className="text-xs text-action-primary-bg">
-                      {dictionaryMessage}
-                    </div>
-                  ) : null}
-                </div>
-              </SettingsRow>
-
-              {canConfigureDesktopDictionaryArtifacts ? (
-                <SettingsRow
-                  title="Runtime Artifact Directory"
-                  description="Load normalized LumoraLingo dictionary runtime artifacts from this folder. Raw MDX/MDD files must be converted by a build job before lookup."
-                  contentMode="full"
-                >
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    <div className="min-h-10 flex-1 rounded-lg border border-border bg-surface-raised px-3 py-2 font-mono text-sm text-text-primary">
-                      {desktopDictionaryArtifactDir ||
-                        "Desktop local default artifact folder"}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        void handleChooseDictionaryArtifactDir();
-                      }}
-                      className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-text-primary transition hover:bg-surface-card"
-                    >
-                      <FolderOpen className="h-4 w-4" />
-                      Choose
-                    </button>
-                  </div>
-                </SettingsRow>
-              ) : null}
-
-              <SettingsRow
-                title={dictionaryImportRowTitle}
-                description={dictionaryImportRowDescription}
-                contentMode="full"
-              >
-                <div className="w-full space-y-4">
-                  {!canShowDictionaryImportBuilder ? (
-                    <div className="rounded-lg border border-border bg-surface-raised/30 px-3 py-3 text-sm text-text-muted">
-                      <div className="text-text-primary">
-                        {dictionaryImportCapabilityLoading
-                          ? "Checking dictionary import capability..."
-                          : dictionaryImportUnavailableMessage}
-                      </div>
-                      <div className="mt-2 leading-relaxed">
-                        {isDesktopApp && !desktopBackendIsLocal
-                          ? "This Desktop session is connected to a remote backend. Local paths on this computer are not readable by that backend. Put dictionary files on the server-side allowed roots, or switch Desktop back to local mode."
-                          : "Custom dictionary builds run only in Desktop local mode or on a self-hosted dictionary service with local import enabled. This client can still enable and query registered runtime dictionary sources."}
-                      </div>
-                      {dictionaryImportCapabilities?.reason_code ? (
-                        <div className="mt-2 font-mono text-xs text-text-muted">
-                          {dictionaryImportCapabilities.reason_code}
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-
-                  {canShowDictionaryImportBuilder ? (
-                    <>
-                      {canUseServerDictionaryImport ? (
-                        <div className="rounded-lg border border-border bg-surface-raised/30 px-3 py-3 text-xs text-text-muted">
-                          <div className="text-sm text-text-primary">
-                            Server-side import is enabled
-                          </div>
-                          <div className="mt-1 leading-relaxed">
-                            Paths are resolved on the dictionary service host.
-                            Leave the field empty to scan configured server
-                            roots, or enter a path under an allowed root.
-                          </div>
-                          {dictionaryImportCapabilities?.allowed_roots
-                            .length ? (
-                            <div className="mt-2 flex flex-wrap gap-2">
-                              {dictionaryImportCapabilities.allowed_roots.map(
-                                (root) => (
-                                  <span
-                                    key={root}
-                                    className="rounded-md border border-border bg-surface-raised px-2 py-1 font-mono"
-                                  >
-                                    {root}
-                                  </span>
-                                ),
-                              )}
-                            </div>
-                          ) : null}
-                        </div>
-                      ) : null}
-
-                      <div className="flex flex-col gap-2 sm:flex-row">
-                        <input
-                          type="text"
-                          value={dictionaryImportRoot}
-                          onChange={(event) => {
-                            setDictionaryImportRoot(event.target.value);
-                            setDictionaryImportPlan(null);
-                            setSelectedImportSourceIds([]);
+                        <button
+                          type="button"
+                          aria-label="Refresh wordbooks"
+                          onClick={() => {
+                            void handleRefreshWordbooks();
                           }}
-                          placeholder={dictionaryImportRootPlaceholder}
-                          className="min-h-10 flex-1 rounded-lg border border-border bg-surface-raised px-3 text-sm text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-action-primary-bg/60 focus:ring-2 focus:ring-action-primary-bg/20"
-                        />
-                        <div className="flex gap-2">
-                          {canUseDesktopLocalDictionaryImport ? (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                void handleChooseDictionaryImportRoot();
-                              }}
-                              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-text-primary transition hover:bg-surface-card"
-                            >
-                              <FolderOpen className="h-4 w-4" />
-                              Choose
-                            </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void handlePlanDictionaryImport();
-                            }}
-                            disabled={
-                              dictionaryImportBusy ||
-                              dictionaryImportCapabilityLoading
-                            }
-                            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-action-primary-bg/30 bg-action-primary-bg px-3 text-sm font-medium text-text-inverse transition hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            <FileUp className="h-4 w-4" />
-                            Scan
-                          </button>
-                        </div>
+                          disabled={wordbookTopActionBusy}
+                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-text-primary transition hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          <RefreshCw
+                            className={`h-4 w-4 ${wordbookRefreshBusy ? "animate-spin" : ""}`}
+                          />
+                        </button>
                       </div>
 
-                      {dictionaryImportPlan ? (
-                        <div className="rounded-lg border border-border bg-surface-raised/30">
-                          <div className="flex flex-col gap-3 border-b border-border px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
-                            <div className="text-sm text-text-primary">
-                              {dictionaryImportPlanSources.length} source
-                              {dictionaryImportPlanSources.length === 1
-                                ? ""
-                                : "s"}{" "}
-                              -{" "}
-                              {formatByteSize(
-                                dictionaryImportPlan.summary?.total_size_bytes,
-                              )}
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setSelectedImportSourceIds(
-                                    dictionaryImportPlanSources.map(
-                                      (source) => source.source_id,
-                                    ),
-                                  )
-                                }
-                                disabled={dictionaryImportPlanSources.length === 0}
-                                className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                Select All
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setSelectedImportSourceIds([])}
-                                disabled={selectedImportSourceIds.length === 0}
-                                className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                Clear
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  void handleStartDictionaryImportJob();
-                                }}
-                                disabled={
-                                  dictionaryImportBusy ||
-                                  dictionaryImportCapabilityLoading ||
-                                  hasBlockingDictionaryImportIssues ||
-                                  selectedImportSourceIds.length === 0
-                                }
-                                className="rounded-md border border-action-primary-bg/30 bg-action-primary-bg/10 px-2.5 py-1 text-xs text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-50"
-                              >
-                                Build Selected
-                              </button>
-                            </div>
-                          </div>
-
-                          {dictionaryImportPlanIssues.length > 0 ? (
-                            <div className="space-y-1 border-b border-border px-3 py-2 text-xs text-status-error-fg">
-                              {dictionaryImportPlanIssues
-                                .slice(0, 4)
-                                .map((issue, index) => (
-                                  <div
-                                    key={`${describeImportIssue(issue)}-${index}`}
-                                  >
-                                    {describeImportIssue(issue)}
-                                  </div>
-                                ))}
-                            </div>
-                          ) : null}
-
-                          {dictionaryImportPlanWarnings.length > 0 ? (
-                            <div className="space-y-1 border-b border-border px-3 py-2 text-xs text-status-warning-fg">
-                              {dictionaryImportPlanWarnings
-                                .slice(0, 4)
-                                .map((warning, index) => (
-                                  <div
-                                    key={`${describeImportIssue(warning)}-${index}`}
-                                  >
-                                    {describeImportIssue(warning)}
-                                  </div>
-                                ))}
-                            </div>
-                          ) : null}
-
-                          {dictionaryImportPlanSources.length === 0 ? (
-                            <div className="px-3 py-3 text-sm text-text-muted">
-                              No dictionary sources were discovered.
-                            </div>
-                          ) : (
-                            <div className="max-h-64 overflow-y-auto divide-y divide-border">
-                              {dictionaryImportPlanSources.map(
-                                (source: LocalDictionaryImportPlanSource) => {
-                                  const selected =
-                                    selectedImportSourceIds.includes(
-                                      source.source_id,
-                                    );
-                                  return (
-                                    <label
-                                      key={source.source_id}
-                                      className="flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors hover:bg-surface-card/60"
-                                    >
-                                      <input
-                                        type="checkbox"
-                                        checked={selected}
-                                        onChange={() =>
-                                          toggleImportPlanSource(source.source_id)
-                                        }
-                                        className="mt-1 h-4 w-4 rounded border-border text-action-primary-bg focus:ring-action-primary-bg"
-                                      />
-                                      <span className="min-w-0 flex-1">
-                                        <span className="block truncate text-sm text-text-primary">
-                                          {source.display_name}
-                                        </span>
-                                        <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-text-muted">
-                                          <span>{source.source_id}</span>
-                                          <span>
-                                            {formatByteSize(
-                                              source.total_size_bytes,
-                                            )}
-                                          </span>
-                                          {source.mdd_paths?.length ? (
-                                            <span>
-                                              {source.mdd_paths.length} MDD
-                                            </span>
-                                          ) : (
-                                            <span>No MDD</span>
-                                          )}
-                                          {source.warnings?.length ? (
-                                            <span>
-                                              {source.warnings.join(", ")}
-                                            </span>
-                                          ) : null}
-                                        </span>
-                                      </span>
-                                    </label>
-                                  );
-                                },
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      ) : null}
-
-                      <div className="rounded-lg border border-border bg-surface-raised/30">
-                        <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-3">
-                          <div className="text-sm text-text-primary">
-                            Build Jobs
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void refreshDictionaryImportJobs();
-                            }}
-                            disabled={
-                              dictionaryImportBusy ||
-                              dictionaryImportCapabilityLoading
-                            }
-                            className="inline-flex h-8 items-center justify-center gap-2 rounded-md border border-border bg-surface-raised px-2.5 text-xs text-text-primary transition hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
-                          >
-                            <RefreshCw
-                              className={`h-3.5 w-3.5 ${
-                                dictionaryImportBusy ? "animate-spin" : ""
-                              }`}
-                            />
-                            Refresh
-                          </button>
-                        </div>
-
-                        {sortedDictionaryImportJobs.length === 0 ? (
+                      <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
+                        {wordbooks.length === 0 ? (
                           <div className="px-3 py-3 text-sm text-text-muted">
-                            No build jobs yet.
+                            No wordbooks yet. Import a file to create one.
                           </div>
                         ) : (
-                          <div className="max-h-80 overflow-y-auto divide-y divide-border">
-                            {sortedDictionaryImportJobs
-                              .slice(0, 8)
-                              .map((job) => {
-                                const isActive =
-                                  ACTIVE_DICTIONARY_IMPORT_STATUSES.has(
-                                    job.status,
-                                  );
-                                const isTerminal =
-                                  TERMINAL_DICTIONARY_IMPORT_STATUSES.has(
-                                    job.status,
-                                  );
-                                const failureDetails =
-                                  getImportJobFailureDetails(job);
-                                const summary =
-                                  job.report?.summary &&
-                                  typeof job.report.summary === "object"
-                                    ? (job.report.summary as Record<
-                                        string,
-                                        unknown
-                                      >)
-                                    : null;
-                                const compiledCount = Number(
-                                  summary?.compiled_source_count || 0,
-                                );
-                                const selectedCount = Number(
-                                  summary?.selected_source_count || 0,
-                                );
-
-                                return (
-                                  <div key={job.job_id} className="px-3 py-3">
-                                    <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
-                                      <div className="min-w-0">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                          <span
-                                            className={`rounded-full border px-2 py-0.5 text-xs ${getDictionaryImportStatusClass(job.status)}`}
-                                          >
-                                            {getDictionaryImportStatusLabel(
-                                              job.status,
-                                            )}
-                                          </span>
-                                          <span className="font-mono text-xs text-text-muted">
-                                            {job.job_id.slice(0, 8)}
-                                          </span>
-                                          {job.retry_of_job_id ? (
-                                            <span className="text-xs text-text-muted">
-                                              rebuild of{" "}
-                                              {job.retry_of_job_id.slice(0, 8)}
-                                            </span>
-                                          ) : null}
-                                        </div>
-                                        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-text-muted">
-                                          {job.progress.source_id ? (
-                                            <span>
-                                              {job.progress.source_id}
-                                            </span>
-                                          ) : null}
-                                          <span>
-                                            {job.progress.entry_count.toLocaleString()}{" "}
-                                            entries
-                                          </span>
-                                          <span>
-                                            {job.progress.resource_count.toLocaleString()}{" "}
-                                            resources
-                                          </span>
-                                          <span>
-                                            {job.progress.import_error_count.toLocaleString()}{" "}
-                                            errors
-                                          </span>
-                                          {job.progress.entries_per_second >
-                                          0 ? (
-                                            <span>
-                                              {job.progress.entries_per_second.toFixed(
-                                                1,
-                                              )}
-                                              /s
-                                            </span>
-                                          ) : null}
-                                          {selectedCount > 0 ? (
-                                            <span>
-                                              {compiledCount}/{selectedCount}{" "}
-                                              sources
-                                            </span>
-                                          ) : null}
-                                        </div>
-                                      </div>
-                                      <div className="flex shrink-0 gap-2">
-                                        {isActive ? (
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              void handleCancelDictionaryImportJob(
-                                                job.job_id,
-                                              );
-                                            }}
-                                            disabled={dictionaryImportBusy}
-                                            className="rounded-md border border-status-error-fg/30 px-2.5 py-1 text-xs text-status-error-fg transition-colors hover:bg-status-error-fg/10 disabled:cursor-not-allowed disabled:opacity-50"
-                                          >
-                                            Cancel
-                                          </button>
-                                        ) : null}
-                                        {isTerminal ? (
-                                          <button
-                                            type="button"
-                                            onClick={() => {
-                                              void handleRetryDictionaryImportJob(
-                                                job.job_id,
-                                              );
-                                            }}
-                                            disabled={dictionaryImportBusy}
-                                            className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
-                                          >
-                                            Rebuild
-                                          </button>
-                                        ) : null}
-                                      </div>
-                                    </div>
-
-                                    {failureDetails.length > 0 ? (
-                                      <div className="mt-2 space-y-1 rounded-md border border-status-error-fg/20 bg-status-error-fg/5 px-2.5 py-2 text-xs text-status-error-fg">
-                                        {failureDetails
-                                          .slice(0, 4)
-                                          .map((detail) => (
-                                            <div key={detail}>{detail}</div>
-                                          ))}
-                                      </div>
-                                    ) : null}
+                          <div className="max-h-64 overflow-y-auto divide-y divide-border">
+                            {wordbooks.map((book) => (
+                              <div
+                                key={book.id}
+                                className="px-3 py-2.5 flex items-center gap-3"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <div className="truncate text-sm text-text-primary">
+                                    {book.name}
                                   </div>
-                                );
-                              })}
+                                  <div className="text-xs text-text-muted">
+                                    {book.entry_count} entries
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-2 shrink-0">
+                                  {renderWordbookActiveCheckbox(book)}
+                                  <button
+                                    type="button"
+                                    aria-label={`Delete ${book.name}`}
+                                    onClick={() => {
+                                      setWordbookDeleteTarget(book);
+                                    }}
+                                    disabled={wordbookDeleteActionBusy}
+                                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </div>
+                              </div>
+                            ))}
                           </div>
                         )}
                       </div>
-                    </>
-                  ) : null}
 
-                  {dictionaryImportMessage ? (
-                    <div className="text-xs text-action-primary-bg">
-                      {dictionaryImportMessage}
+                      {wordbookMessage ? (
+                        <div className="text-xs text-action-primary-bg">
+                          {wordbookMessage}
+                        </div>
+                      ) : null}
                     </div>
-                  ) : null}
-                </div>
-              </SettingsRow>
-              </>
-              ) : null}
+                  </SettingsRow>
+                ) : null}
+                {showDictionaryRows && !isDesktopSettingsLayout ? (
+                  <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
+                    <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">
+                      {dictionaryUnavailable ? (
+                        <div className="px-3 py-4">
+                          <div className="font-medium text-text-primary">
+                            {DICTIONARY_UNAVAILABLE_TITLE}
+                          </div>
+                          <div className="mt-1 text-sm leading-5 text-text-muted">
+                            {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+                          </div>
+                        </div>
+                      ) : (
+                        renderDictionarySourceList("mobile")
+                      )}
+                    </div>
 
-              {showLearningRows ? (
-              <>
-              <SettingsRow
-                title="Intensive Shortcut Mode"
-                description="Choose keyboard behavior for podcast intensive listening. Standard uses common keys, Vim enables j/k movement and quick jump flow."
-              >
-                <Select
-                  options={KEYMAP_OPTIONS}
-                  value={settings.podcastKeymapMode || "vim"}
-                  onChange={(val) =>
-                    updateSetting(
-                      "podcastKeymapMode",
-                      val === "vim" ? "vim" : "standard",
-                    )
-                  }
-                />
-              </SettingsRow>
+                    {dictionaryMessage && !dictionaryUnavailable ? (
+                      <div className="text-xs text-action-primary-bg">
+                        {dictionaryMessage}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+                {showDictionaryRows && isDesktopSettingsLayout ? (
+                  <>
+                    <SettingsRow
+                      title="Active Dictionaries"
+                      description="Switch ready dictionary sources on or off for lookup. Changes save automatically; at least one ready source stays active."
+                      contentMode="full"
+                    >
+                      <div className="w-full space-y-3">
+                        <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
+                          {dictionaryUnavailable ? (
+                            <div className="px-3 py-4">
+                              <div className="font-medium text-text-primary">
+                                {DICTIONARY_UNAVAILABLE_TITLE}
+                              </div>
+                              <div className="mt-1 text-sm leading-5 text-text-muted">
+                                {DICTIONARY_UNAVAILABLE_DESCRIPTION}
+                              </div>
+                            </div>
+                          ) : (
+                            renderDictionarySourceList("desktop")
+                          )}
+                        </div>
 
-              <SettingsRow
-                title="Focus Listening Quick Mark"
-                description="Enable M shortcut to mark unclear sentences and trigger auto replay in Focus Listening mode."
-                layout="inline"
-              >
-                <Toggle
-                  value={settings.focusListeningQuickMarkEnabled ?? true}
-                  onChange={(val) =>
-                    updateSetting("focusListeningQuickMarkEnabled", val)
-                  }
-                />
-              </SettingsRow>
+                        {dictionaryMessage && !dictionaryUnavailable ? (
+                          <div className="text-xs text-action-primary-bg">
+                            {dictionaryMessage}
+                          </div>
+                        ) : null}
+                      </div>
+                    </SettingsRow>
 
-              <SettingsRow
-                title="Unclear Auto Replay Count"
-                description="How many loops to replay the unclear sentence after pressing M. 0 means mark only."
-              >
-                <Select
-                  options={REPLAY_COUNT_OPTIONS}
-                  value={settings.unclearMarkAutoReplayCount ?? 2}
-                  mode="dropdown"
-                  getOptionLabel={getReplayCountLabel}
-                  onChange={(val) =>
-                    updateSetting(
-                      "unclearMarkAutoReplayCount",
-                      typeof val === "number" ? val : 2,
-                    )
-                  }
-                />
-              </SettingsRow>
+                    {canConfigureDesktopDictionaryArtifacts ? (
+                      <SettingsRow
+                        title="Runtime Artifact Directory"
+                        description="Load normalized LumoraLingo dictionary runtime artifacts from this folder. Raw MDX/MDD files must be converted by a build job before lookup."
+                        contentMode="full"
+                      >
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                          <div className="min-h-10 flex-1 rounded-lg border border-border bg-surface-raised px-3 py-2 font-mono text-sm text-text-primary">
+                            {desktopDictionaryArtifactDir ||
+                              "Desktop local default artifact folder"}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void handleChooseDictionaryArtifactDir();
+                            }}
+                            className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-text-primary transition hover:bg-surface-card"
+                          >
+                            <FolderOpen className="h-4 w-4" />
+                            Choose
+                          </button>
+                        </div>
+                      </SettingsRow>
+                    ) : null}
 
-              <SettingsRow
-                title="Transcript On-Demand In Review"
-                description="Keep transcript hidden by default in unclear-mark review and reveal only when needed."
-                layout="inline"
-              >
-                <Toggle
-                  value={
-                    settings.focusListeningTranscriptRevealOnDemand ?? true
-                  }
-                  onChange={(val) =>
-                    updateSetting("focusListeningTranscriptRevealOnDemand", val)
-                  }
-                />
-              </SettingsRow>
-              </>
-              ) : null}
-            </SettingsSection>
+                    <SettingsRow
+                      title={dictionaryImportRowTitle}
+                      description={dictionaryImportRowDescription}
+                      contentMode="full"
+                    >
+                      <div className="w-full space-y-4">
+                        {!canShowDictionaryImportBuilder ? (
+                          <div className="rounded-lg border border-border bg-surface-raised/30 px-3 py-3 text-sm text-text-muted">
+                            <div className="text-text-primary">
+                              {dictionaryImportCapabilityLoading
+                                ? "Checking dictionary import capability..."
+                                : dictionaryImportUnavailableMessage}
+                            </div>
+                            <div className="mt-2 leading-relaxed">
+                              {isDesktopApp && !desktopBackendIsLocal
+                                ? "This Desktop session is connected to a remote backend. Local paths on this computer are not readable by that backend. Put dictionary files on the server-side allowed roots, or switch Desktop back to local mode."
+                                : "Custom dictionary builds run only in Desktop local mode or on a self-hosted dictionary service with local import enabled. This client can still enable and query registered runtime dictionary sources."}
+                            </div>
+                            {dictionaryImportCapabilities?.reason_code ? (
+                              <div className="mt-2 font-mono text-xs text-text-muted">
+                                {dictionaryImportCapabilities.reason_code}
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
+
+                        {canShowDictionaryImportBuilder ? (
+                          <>
+                            {canUseServerDictionaryImport ? (
+                              <div className="rounded-lg border border-border bg-surface-raised/30 px-3 py-3 text-xs text-text-muted">
+                                <div className="text-sm text-text-primary">
+                                  Server-side import is enabled
+                                </div>
+                                <div className="mt-1 leading-relaxed">
+                                  Paths are resolved on the dictionary service
+                                  host. Leave the field empty to scan configured
+                                  server roots, or enter a path under an allowed
+                                  root.
+                                </div>
+                                {dictionaryImportCapabilities?.allowed_roots
+                                  .length ? (
+                                  <div className="mt-2 flex flex-wrap gap-2">
+                                    {dictionaryImportCapabilities.allowed_roots.map(
+                                      (root) => (
+                                        <span
+                                          key={root}
+                                          className="rounded-md border border-border bg-surface-raised px-2 py-1 font-mono"
+                                        >
+                                          {root}
+                                        </span>
+                                      ),
+                                    )}
+                                  </div>
+                                ) : null}
+                              </div>
+                            ) : null}
+
+                            <div className="flex flex-col gap-2 sm:flex-row">
+                              <input
+                                type="text"
+                                value={dictionaryImportRoot}
+                                onChange={(event) => {
+                                  setDictionaryImportRoot(event.target.value);
+                                  setDictionaryImportPlan(null);
+                                  setSelectedImportSourceIds([]);
+                                }}
+                                placeholder={dictionaryImportRootPlaceholder}
+                                className="min-h-10 flex-1 rounded-lg border border-border bg-surface-raised px-3 text-sm text-text-primary outline-none transition-colors placeholder:text-text-muted focus:border-action-primary-bg/60 focus:ring-2 focus:ring-action-primary-bg/20"
+                              />
+                              <div className="flex gap-2">
+                                {canUseDesktopLocalDictionaryImport ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      void handleChooseDictionaryImportRoot();
+                                    }}
+                                    className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-surface-raised px-3 text-sm font-medium text-text-primary transition hover:bg-surface-card"
+                                  >
+                                    <FolderOpen className="h-4 w-4" />
+                                    Choose
+                                  </button>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void handlePlanDictionaryImport();
+                                  }}
+                                  disabled={
+                                    dictionaryImportBusy ||
+                                    dictionaryImportCapabilityLoading
+                                  }
+                                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-action-primary-bg/30 bg-action-primary-bg px-3 text-sm font-medium text-text-inverse transition hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  <FileUp className="h-4 w-4" />
+                                  Scan
+                                </button>
+                              </div>
+                            </div>
+
+                            {dictionaryImportPlan ? (
+                              <div className="rounded-lg border border-border bg-surface-raised/30">
+                                <div className="flex flex-col gap-3 border-b border-border px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+                                  <div className="text-sm text-text-primary">
+                                    {dictionaryImportPlanSources.length} source
+                                    {dictionaryImportPlanSources.length === 1
+                                      ? ""
+                                      : "s"}{" "}
+                                    -{" "}
+                                    {formatByteSize(
+                                      dictionaryImportPlan.summary
+                                        ?.total_size_bytes,
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedImportSourceIds(
+                                          dictionaryImportPlanSources.map(
+                                            (source) => source.source_id,
+                                          ),
+                                        )
+                                      }
+                                      disabled={
+                                        dictionaryImportPlanSources.length === 0
+                                      }
+                                      className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                      Select All
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSelectedImportSourceIds([])
+                                      }
+                                      disabled={
+                                        selectedImportSourceIds.length === 0
+                                      }
+                                      className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                      Clear
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        void handleStartDictionaryImportJob();
+                                      }}
+                                      disabled={
+                                        dictionaryImportBusy ||
+                                        dictionaryImportCapabilityLoading ||
+                                        hasBlockingDictionaryImportIssues ||
+                                        selectedImportSourceIds.length === 0
+                                      }
+                                      className="rounded-md border border-action-primary-bg/30 bg-action-primary-bg/10 px-2.5 py-1 text-xs text-action-primary-bg transition-colors hover:bg-action-primary-bg/15 disabled:cursor-not-allowed disabled:opacity-50"
+                                    >
+                                      Build Selected
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {dictionaryImportPlanIssues.length > 0 ? (
+                                  <div className="space-y-1 border-b border-border px-3 py-2 text-xs text-status-error-fg">
+                                    {dictionaryImportPlanIssues
+                                      .slice(0, 4)
+                                      .map((issue, index) => (
+                                        <div
+                                          key={`${describeImportIssue(issue)}-${index}`}
+                                        >
+                                          {describeImportIssue(issue)}
+                                        </div>
+                                      ))}
+                                  </div>
+                                ) : null}
+
+                                {dictionaryImportPlanWarnings.length > 0 ? (
+                                  <div className="space-y-1 border-b border-border px-3 py-2 text-xs text-status-warning-fg">
+                                    {dictionaryImportPlanWarnings
+                                      .slice(0, 4)
+                                      .map((warning, index) => (
+                                        <div
+                                          key={`${describeImportIssue(warning)}-${index}`}
+                                        >
+                                          {describeImportIssue(warning)}
+                                        </div>
+                                      ))}
+                                  </div>
+                                ) : null}
+
+                                {dictionaryImportPlanSources.length === 0 ? (
+                                  <div className="px-3 py-3 text-sm text-text-muted">
+                                    No dictionary sources were discovered.
+                                  </div>
+                                ) : (
+                                  <div className="max-h-64 overflow-y-auto divide-y divide-border">
+                                    {dictionaryImportPlanSources.map(
+                                      (
+                                        source: LocalDictionaryImportPlanSource,
+                                      ) => {
+                                        const selected =
+                                          selectedImportSourceIds.includes(
+                                            source.source_id,
+                                          );
+                                        return (
+                                          <label
+                                            key={source.source_id}
+                                            className="flex cursor-pointer items-start gap-3 px-3 py-2.5 transition-colors hover:bg-surface-card/60"
+                                          >
+                                            <input
+                                              type="checkbox"
+                                              checked={selected}
+                                              onChange={() =>
+                                                toggleImportPlanSource(
+                                                  source.source_id,
+                                                )
+                                              }
+                                              className="mt-1 h-4 w-4 rounded border-border text-action-primary-bg focus:ring-action-primary-bg"
+                                            />
+                                            <span className="min-w-0 flex-1">
+                                              <span className="block truncate text-sm text-text-primary">
+                                                {source.display_name}
+                                              </span>
+                                              <span className="mt-0.5 flex flex-wrap gap-x-2 gap-y-1 text-xs text-text-muted">
+                                                <span>{source.source_id}</span>
+                                                <span>
+                                                  {formatByteSize(
+                                                    source.total_size_bytes,
+                                                  )}
+                                                </span>
+                                                {source.mdd_paths?.length ? (
+                                                  <span>
+                                                    {source.mdd_paths.length}{" "}
+                                                    MDD
+                                                  </span>
+                                                ) : (
+                                                  <span>No MDD</span>
+                                                )}
+                                                {source.warnings?.length ? (
+                                                  <span>
+                                                    {source.warnings.join(", ")}
+                                                  </span>
+                                                ) : null}
+                                              </span>
+                                            </span>
+                                          </label>
+                                        );
+                                      },
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            ) : null}
+
+                            <div className="rounded-lg border border-border bg-surface-raised/30">
+                              <div className="flex items-center justify-between gap-3 border-b border-border px-3 py-3">
+                                <div className="text-sm text-text-primary">
+                                  Build Jobs
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    void refreshDictionaryImportJobs();
+                                  }}
+                                  disabled={
+                                    dictionaryImportBusy ||
+                                    dictionaryImportCapabilityLoading
+                                  }
+                                  className="inline-flex h-8 items-center justify-center gap-2 rounded-md border border-border bg-surface-raised px-2.5 text-xs text-text-primary transition hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  <RefreshCw
+                                    className={`h-3.5 w-3.5 ${
+                                      dictionaryImportBusy ? "animate-spin" : ""
+                                    }`}
+                                  />
+                                  Refresh
+                                </button>
+                              </div>
+
+                              {sortedDictionaryImportJobs.length === 0 ? (
+                                <div className="px-3 py-3 text-sm text-text-muted">
+                                  No build jobs yet.
+                                </div>
+                              ) : (
+                                <div className="max-h-80 overflow-y-auto divide-y divide-border">
+                                  {sortedDictionaryImportJobs
+                                    .slice(0, 8)
+                                    .map((job) => {
+                                      const isActive =
+                                        ACTIVE_DICTIONARY_IMPORT_STATUSES.has(
+                                          job.status,
+                                        );
+                                      const isTerminal =
+                                        TERMINAL_DICTIONARY_IMPORT_STATUSES.has(
+                                          job.status,
+                                        );
+                                      const failureDetails =
+                                        getImportJobFailureDetails(job);
+                                      const summary =
+                                        job.report?.summary &&
+                                        typeof job.report.summary === "object"
+                                          ? (job.report.summary as Record<
+                                              string,
+                                              unknown
+                                            >)
+                                          : null;
+                                      const compiledCount = Number(
+                                        summary?.compiled_source_count || 0,
+                                      );
+                                      const selectedCount = Number(
+                                        summary?.selected_source_count || 0,
+                                      );
+
+                                      return (
+                                        <div
+                                          key={job.job_id}
+                                          className="px-3 py-3"
+                                        >
+                                          <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                                            <div className="min-w-0">
+                                              <div className="flex flex-wrap items-center gap-2">
+                                                <span
+                                                  className={`rounded-full border px-2 py-0.5 text-xs ${getDictionaryImportStatusClass(job.status)}`}
+                                                >
+                                                  {getDictionaryImportStatusLabel(
+                                                    job.status,
+                                                  )}
+                                                </span>
+                                                <span className="font-mono text-xs text-text-muted">
+                                                  {job.job_id.slice(0, 8)}
+                                                </span>
+                                                {job.retry_of_job_id ? (
+                                                  <span className="text-xs text-text-muted">
+                                                    rebuild of{" "}
+                                                    {job.retry_of_job_id.slice(
+                                                      0,
+                                                      8,
+                                                    )}
+                                                  </span>
+                                                ) : null}
+                                              </div>
+                                              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-text-muted">
+                                                {job.progress.source_id ? (
+                                                  <span>
+                                                    {job.progress.source_id}
+                                                  </span>
+                                                ) : null}
+                                                <span>
+                                                  {job.progress.entry_count.toLocaleString()}{" "}
+                                                  entries
+                                                </span>
+                                                <span>
+                                                  {job.progress.resource_count.toLocaleString()}{" "}
+                                                  resources
+                                                </span>
+                                                <span>
+                                                  {job.progress.import_error_count.toLocaleString()}{" "}
+                                                  errors
+                                                </span>
+                                                {job.progress
+                                                  .entries_per_second > 0 ? (
+                                                  <span>
+                                                    {job.progress.entries_per_second.toFixed(
+                                                      1,
+                                                    )}
+                                                    /s
+                                                  </span>
+                                                ) : null}
+                                                {selectedCount > 0 ? (
+                                                  <span>
+                                                    {compiledCount}/
+                                                    {selectedCount} sources
+                                                  </span>
+                                                ) : null}
+                                              </div>
+                                            </div>
+                                            <div className="flex shrink-0 gap-2">
+                                              {isActive ? (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    void handleCancelDictionaryImportJob(
+                                                      job.job_id,
+                                                    );
+                                                  }}
+                                                  disabled={
+                                                    dictionaryImportBusy
+                                                  }
+                                                  className="rounded-md border border-status-error-fg/30 px-2.5 py-1 text-xs text-status-error-fg transition-colors hover:bg-status-error-fg/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                                >
+                                                  Cancel
+                                                </button>
+                                              ) : null}
+                                              {isTerminal ? (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => {
+                                                    void handleRetryDictionaryImportJob(
+                                                      job.job_id,
+                                                    );
+                                                  }}
+                                                  disabled={
+                                                    dictionaryImportBusy
+                                                  }
+                                                  className="rounded-md border border-border px-2.5 py-1 text-xs text-text-muted transition-colors hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50"
+                                                >
+                                                  Rebuild
+                                                </button>
+                                              ) : null}
+                                            </div>
+                                          </div>
+
+                                          {failureDetails.length > 0 ? (
+                                            <div className="mt-2 space-y-1 rounded-md border border-status-error-fg/20 bg-status-error-fg/5 px-2.5 py-2 text-xs text-status-error-fg">
+                                              {failureDetails
+                                                .slice(0, 4)
+                                                .map((detail) => (
+                                                  <div key={detail}>
+                                                    {detail}
+                                                  </div>
+                                                ))}
+                                            </div>
+                                          ) : null}
+                                        </div>
+                                      );
+                                    })}
+                                </div>
+                              )}
+                            </div>
+                          </>
+                        ) : null}
+
+                        {dictionaryImportMessage ? (
+                          <div className="text-xs text-action-primary-bg">
+                            {dictionaryImportMessage}
+                          </div>
+                        ) : null}
+                      </div>
+                    </SettingsRow>
+                  </>
+                ) : null}
+
+                {showLearningRows ? (
+                  <>
+                    <SettingsRow
+                      title="Intensive Shortcut Mode"
+                      description="Choose keyboard behavior for podcast intensive listening. Standard uses common keys, Vim enables j/k movement and quick jump flow."
+                    >
+                      <Select
+                        options={KEYMAP_OPTIONS}
+                        value={settings.podcastKeymapMode || "vim"}
+                        onChange={(val) =>
+                          updateSetting(
+                            "podcastKeymapMode",
+                            val === "vim" ? "vim" : "standard",
+                          )
+                        }
+                      />
+                    </SettingsRow>
+
+                    <SettingsRow
+                      title="Focus Listening Quick Mark"
+                      description="Enable M shortcut to mark unclear sentences and trigger auto replay in Focus Listening mode."
+                      layout="inline"
+                    >
+                      <Toggle
+                        value={settings.focusListeningQuickMarkEnabled ?? true}
+                        onChange={(val) =>
+                          updateSetting("focusListeningQuickMarkEnabled", val)
+                        }
+                      />
+                    </SettingsRow>
+
+                    <SettingsRow
+                      title="Unclear Auto Replay Count"
+                      description="How many loops to replay the unclear sentence after pressing M. 0 means mark only."
+                    >
+                      <Select
+                        options={REPLAY_COUNT_OPTIONS}
+                        value={settings.unclearMarkAutoReplayCount ?? 2}
+                        mode="dropdown"
+                        getOptionLabel={getReplayCountLabel}
+                        onChange={(val) =>
+                          updateSetting(
+                            "unclearMarkAutoReplayCount",
+                            typeof val === "number" ? val : 2,
+                          )
+                        }
+                      />
+                    </SettingsRow>
+
+                    <SettingsRow
+                      title="Transcript On-Demand In Review"
+                      description="Keep transcript hidden by default in unclear-mark review and reveal only when needed."
+                      layout="inline"
+                    >
+                      <Toggle
+                        value={
+                          settings.focusListeningTranscriptRevealOnDemand ??
+                          true
+                        }
+                        onChange={(val) =>
+                          updateSetting(
+                            "focusListeningTranscriptRevealOnDemand",
+                            val,
+                          )
+                        }
+                      />
+                    </SettingsRow>
+                  </>
+                ) : null}
+              </SettingsSection>
             ) : null}
 
             {showSettingsGroup("podcast") ? (
-            <SettingsSection title={isDesktopSettingsLayout ? "Content & Playback" : "Podcast"} icon={Gauge}>
-              <SettingsRow
-                title="Default Playback Speed"
-                description="Set the preferred playback speed for all podcast episodes. This will be applied when starting a new episode."
+              <SettingsSection
+                title={
+                  isDesktopSettingsLayout ? "Content & Playback" : "Podcast"
+                }
+                icon={Gauge}
               >
-                <Select
-                  options={SPEED_OPTIONS}
-                  value={settings.podcastSpeed}
-                  mode="dropdown"
-                  onChange={(val) =>
-                    updateSetting(
-                      "podcastSpeed",
-                      typeof val === "number" ? val : 1,
-                    )
-                  }
-                />
-              </SettingsRow>
-
-              <SettingsRow
-                title="Podcast Audio Proxy"
-                description="Route podcast playback and downloads through the current backend. Turn off to connect to podcast audio hosts directly and avoid backend bandwidth."
-                layout="inline"
-              >
-                <Toggle
-                  value={settings.podcastProxyPlaybackEnabled ?? false}
-                  onChange={(val) =>
-                    updateSetting("podcastProxyPlaybackEnabled", val)
-                  }
-                />
-              </SettingsRow>
-
-              <SettingsRow
-                title="Realtime Caption Provider"
-                description="Live CC provider. Backend default follows server configuration; cloud providers require backend credentials and enablement."
-              >
-                <Select
-                  options={REALTIME_PROVIDER_OPTIONS}
-                  value={settings.realtimeCaptionProvider || ""}
-                  onChange={(value) =>
-                    updateSetting("realtimeCaptionProvider", String(value))
-                  }
-                  mode="dropdown"
-                  getOptionLabel={getRealtimeProviderLabel}
-                />
-              </SettingsRow>
-
-              <SettingsRow
-                title="Realtime Caption WS URL"
-                description="Upstream realtime caption service URL. Leave empty to use the backend default."
-              >
-                <input
-                  type="url"
-                  value={settings.realtimeCaptionWsUrl || ""}
-                  onChange={(e) =>
-                    updateSetting("realtimeCaptionWsUrl", e.target.value)
-                  }
-                  placeholder="ws://127.0.0.1:8001/v1/realtime"
-                  className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
-                />
-              </SettingsRow>
-
-              <SettingsRow
-                title="Transcription Remote URL"
-                description="Remote transcription endpoint. Leave empty to use this backend's local/default transcription engine."
-              >
-                <input
-                  type="url"
-                  value={settings.transcriptionRemoteUrl || ""}
-                  onChange={(e) =>
-                    updateSetting("transcriptionRemoteUrl", e.target.value)
-                  }
-                  placeholder="http://127.0.0.1:8000/api/transcribe"
-                  className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
-                />
-              </SettingsRow>
-            </SettingsSection>
-            ) : null}
-
-            {showSettingsGroup("backend") ? (
-            <SettingsSection title={isDesktopSettingsLayout ? "System" : "Backend Connection"} icon={Cloud}>
-              <SettingsRow
-                title="Backend Override"
-                description="When enabled, API and WebSocket calls use a custom backend origin instead of runtime defaults."
-                layout="inline"
-              >
-                <Toggle
-                  value={settings.backendOverrideEnabled ?? false}
-                  onChange={(val) =>
-                    updateSetting("backendOverrideEnabled", val)
-                  }
-                />
-              </SettingsRow>
-
-              {settings.backendOverrideEnabled ? (
                 <SettingsRow
-                  title="Backend Base URL"
-                  description="Ingress origin only (example: https://your-domain.com). Do not include /api path."
+                  title="Default Playback Speed"
+                  description="Set the preferred playback speed for all podcast episodes. This will be applied when starting a new episode."
+                >
+                  <Select
+                    options={SPEED_OPTIONS}
+                    value={settings.podcastSpeed}
+                    mode="dropdown"
+                    onChange={(val) =>
+                      updateSetting(
+                        "podcastSpeed",
+                        typeof val === "number" ? val : 1,
+                      )
+                    }
+                  />
+                </SettingsRow>
+
+                <SettingsRow
+                  title="Podcast Audio Proxy"
+                  description="Route podcast playback and downloads through the current backend. Turn off to connect to podcast audio hosts directly and avoid backend bandwidth."
+                  layout="inline"
+                >
+                  <Toggle
+                    value={settings.podcastProxyPlaybackEnabled ?? false}
+                    onChange={(val) =>
+                      updateSetting("podcastProxyPlaybackEnabled", val)
+                    }
+                  />
+                </SettingsRow>
+
+                <SettingsRow
+                  title="Realtime Caption Provider"
+                  description="Live CC provider. Backend default follows server configuration; cloud providers require backend credentials and enablement."
+                >
+                  <Select
+                    options={REALTIME_PROVIDER_OPTIONS}
+                    value={settings.realtimeCaptionProvider || ""}
+                    onChange={(value) =>
+                      updateSetting("realtimeCaptionProvider", String(value))
+                    }
+                    mode="dropdown"
+                    getOptionLabel={getRealtimeProviderLabel}
+                  />
+                </SettingsRow>
+
+                <SettingsRow
+                  title="Realtime Caption WS URL"
+                  description="Upstream realtime caption service URL. Leave empty to use the backend default."
                 >
                   <input
                     type="url"
-                    value={settings.backendBaseUrl || ""}
+                    value={settings.realtimeCaptionWsUrl || ""}
                     onChange={(e) =>
-                      updateSetting("backendBaseUrl", e.target.value)
+                      updateSetting("realtimeCaptionWsUrl", e.target.value)
                     }
-                    placeholder="https://your-domain.com"
+                    placeholder="ws://127.0.0.1:8001/v1/realtime"
                     className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
                   />
                 </SettingsRow>
-              ) : null}
 
-              {shouldShowStorybookOpener(import.meta.env) ? (
                 <SettingsRow
-                  title="Design System"
-                  description="Open the local Storybook review surface. Run pnpm --filter @lumoralingo/web storybook first."
+                  title="Transcription Remote URL"
+                  description="Remote transcription endpoint. Leave empty to use this backend's local/default transcription engine."
                 >
-                  <button
-                    type="button"
-                    onClick={openDesignSystemStorybook}
-                    className="w-full rounded-xl border border-border bg-surface-raised px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-card"
-                  >
-                    Open Design System
-                  </button>
+                  <input
+                    type="url"
+                    value={settings.transcriptionRemoteUrl || ""}
+                    onChange={(e) =>
+                      updateSetting("transcriptionRemoteUrl", e.target.value)
+                    }
+                    placeholder="http://127.0.0.1:8000/api/transcribe"
+                    className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
+                  />
                 </SettingsRow>
-              ) : null}
-              {(desktopInfoLoading || desktopInfo) ? (
-                <>
-                {desktopInfoLoading && (
-                  <div className="pt-2 text-sm text-text-secondary">
-                    Loading runtime info...
-                  </div>
-                )}
+              </SettingsSection>
+            ) : null}
 
-                {desktopInfo && (
+            {showSettingsGroup("backend") ? (
+              <SettingsSection
+                title={
+                  isDesktopSettingsLayout ? "System" : "Backend Connection"
+                }
+                icon={Cloud}
+              >
+                <SettingsRow
+                  title="Backend Override"
+                  description="When enabled, API and WebSocket calls use a custom backend origin instead of runtime defaults."
+                  layout="inline"
+                >
+                  <Toggle
+                    value={settings.backendOverrideEnabled ?? false}
+                    onChange={(val) =>
+                      updateSetting("backendOverrideEnabled", val)
+                    }
+                  />
+                </SettingsRow>
+
+                {settings.backendOverrideEnabled ? (
+                  <SettingsRow
+                    title="Backend Base URL"
+                    description="Ingress origin only (example: https://your-domain.com). Do not include /api path."
+                  >
+                    <input
+                      type="url"
+                      value={settings.backendBaseUrl || ""}
+                      onChange={(e) =>
+                        updateSetting("backendBaseUrl", e.target.value)
+                      }
+                      placeholder="https://your-domain.com"
+                      className="bg-surface-raised border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full sm:max-w-xs font-mono"
+                    />
+                  </SettingsRow>
+                ) : null}
+
+                {shouldShowStorybookOpener(import.meta.env) ? (
+                  <SettingsRow
+                    title="Design System"
+                    description="Open the local Storybook review surface. Run pnpm --filter @lumoralingo/web storybook first."
+                  >
+                    <button
+                      type="button"
+                      onClick={openDesignSystemStorybook}
+                      className="w-full rounded-xl border border-border bg-surface-raised px-4 py-2.5 text-sm font-semibold text-text-primary transition hover:border-action-primary-bg/40 hover:bg-surface-card"
+                    >
+                      Open Design System
+                    </button>
+                  </SettingsRow>
+                ) : null}
+                {desktopInfoLoading || desktopInfo ? (
                   <>
-                    <SettingsRow
-                      title="App Version"
-                      description="Desktop shell build version currently running."
-                    >
-                      <span className="text-sm font-mono text-text-primary">
-                        {desktopInfo.appVersion}
-                      </span>
-                    </SettingsRow>
-
-                    <SettingsRow
-                      title="Platform"
-                      description="Current operating system detected by desktop runtime."
-                    >
-                      <span className="text-sm font-mono text-text-primary">
-                        {desktopInfo.platform}
-                      </span>
-                    </SettingsRow>
-
-                    <SettingsRow
-                      title="Backend Mode"
-                      description="Desktop backend startup strategy in effect."
-                    >
-                      <span className="text-sm font-mono text-text-primary">
-                        {desktopInfo.backendMode}
-                      </span>
-                    </SettingsRow>
-
-                    <SettingsRow
-                      title="Open Log Folder"
-                      description="Open desktop runtime logs for diagnostics and support."
-                    >
-                      <button
-                        onClick={() => {
-                          void openDesktopLogDirectory();
-                        }}
-                        className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
-                      >
-                        <FolderOpen className="w-4 h-4" />
-                        Open Logs
-                      </button>
-                    </SettingsRow>
-
-                    <SettingsRow
-                      title="Export Diagnostics"
-                      description="Generate a diagnostics bundle with runtime metadata and desktop logs for troubleshooting."
-                    >
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyEnvironmentInfo()}
-                          className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
-                        >
-                          {environmentCopyStatus === "copied" ? (
-                            <Check className="h-4 w-4" />
-                          ) : (
-                            <Copy className="h-4 w-4" />
-                          )}
-                          {environmentCopyStatus === "copied"
-                            ? "Copied"
-                            : environmentCopyStatus === "failed"
-                              ? "Copy Failed"
-                              : "Copy Environment"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const exportedPath =
-                              await exportDesktopDiagnosticsBundle();
-                            if (exportedPath) {
-                              setDesktopActionMessage(
-                                `Diagnostics exported: ${exportedPath}`,
-                              );
-                            } else {
-                              setDesktopActionMessage(
-                                "Diagnostics export cancelled or failed.",
-                              );
-                            }
-                          }}
-                          className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
-                        >
-                          <FolderOpen className="h-4 w-4" />
-                          Export Bundle
-                        </button>
+                    {desktopInfoLoading && (
+                      <div className="pt-2 text-sm text-text-secondary">
+                        Loading runtime info...
                       </div>
-                    </SettingsRow>
+                    )}
 
-                    {canUseDesktopLocalBackup ? (
-                      <SettingsRow
-                        title="Local Backup"
-                        description="Export Local-Only learning data, settings, metadata, offline changes, and conflict state as JSON."
-                        contentMode="full"
-                      >
-                        <div className="space-y-3">
-                          <p className="text-sm text-text-muted">
-                            Media files are not included in this JSON backup.
-                            Imported and downloaded files stay on this device
-                            unless a separate media archive action is added.
-                          </p>
+                    {desktopInfo && (
+                      <>
+                        <SettingsRow
+                          title="App Version"
+                          description="Desktop shell build version currently running."
+                        >
+                          <span className="text-sm font-mono text-text-primary">
+                            {desktopInfo.appVersion}
+                          </span>
+                        </SettingsRow>
 
-                          <div className="flex flex-wrap gap-2 text-xs text-text-secondary">
-                            {localBackupLoading ? (
-                              <span className="font-mono text-text-muted">
-                                Loading preview...
-                              </span>
-                            ) : localBackupSummaryItems.length > 0 ? (
-                              localBackupSummaryItems.map((item) => (
-                                <span
-                                  key={item.label}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-raised px-2.5 py-1"
-                                >
-                                  <span className="text-text-muted">
-                                    {item.label}
-                                  </span>
-                                  <span className="font-mono text-text-primary">
-                                    {typeof item.value === "number"
-                                      ? item.value.toLocaleString()
-                                      : item.value}
-                                  </span>
-                                </span>
-                              ))
-                            ) : (
-                              <span className="font-mono text-text-muted">
-                                No local backup preview available.
-                              </span>
-                            )}
-                          </div>
+                        <SettingsRow
+                          title="Platform"
+                          description="Current operating system detected by desktop runtime."
+                        >
+                          <span className="text-sm font-mono text-text-primary">
+                            {desktopInfo.platform}
+                          </span>
+                        </SettingsRow>
 
+                        <SettingsRow
+                          title="Backend Mode"
+                          description="Desktop backend startup strategy in effect."
+                        >
+                          <span className="text-sm font-mono text-text-primary">
+                            {desktopInfo.backendMode}
+                          </span>
+                        </SettingsRow>
+
+                        <SettingsRow
+                          title="Open Log Folder"
+                          description="Open desktop runtime logs for diagnostics and support."
+                        >
+                          <button
+                            onClick={() => {
+                              void openDesktopLogDirectory();
+                            }}
+                            className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                          >
+                            <FolderOpen className="w-4 h-4" />
+                            Open Logs
+                          </button>
+                        </SettingsRow>
+
+                        <SettingsRow
+                          title="Export Diagnostics"
+                          description="Generate a diagnostics bundle with runtime metadata and desktop logs for troubleshooting."
+                        >
                           <div className="flex flex-wrap gap-2">
                             <button
                               type="button"
-                              onClick={() => void handleExportDesktopLocalBackup()}
-                              disabled={localBackupExportBusy}
-                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                              onClick={() => void handleCopyEnvironmentInfo()}
+                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
                             >
-                              <FileUp className="h-4 w-4" />
-                              {localBackupExportBusy
-                                ? "Exporting..."
-                                : "Export Local Backup"}
+                              {environmentCopyStatus === "copied" ? (
+                                <Check className="h-4 w-4" />
+                              ) : (
+                                <Copy className="h-4 w-4" />
+                              )}
+                              {environmentCopyStatus === "copied"
+                                ? "Copied"
+                                : environmentCopyStatus === "failed"
+                                  ? "Copy Failed"
+                                  : "Copy Environment"}
                             </button>
                             <button
                               type="button"
-                              onClick={() =>
-                                void refreshDesktopLocalBackupPreview()
-                              }
-                              disabled={localBackupLoading}
-                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                              onClick={async () => {
+                                const exportedPath =
+                                  await exportDesktopDiagnosticsBundle();
+                                if (exportedPath) {
+                                  setDesktopActionMessage(
+                                    `Diagnostics exported: ${exportedPath}`,
+                                  );
+                                } else {
+                                  setDesktopActionMessage(
+                                    "Diagnostics export cancelled or failed.",
+                                  );
+                                }
+                              }}
+                              className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised"
                             >
-                              <RefreshCw className="h-4 w-4" />
-                              Refresh Preview
+                              <FolderOpen className="h-4 w-4" />
+                              Export Bundle
                             </button>
                           </div>
-                        </div>
-                      </SettingsRow>
-                    ) : null}
+                        </SettingsRow>
 
-                    {canConfigureDesktopLocalProviders ? (
-                      <SettingsRow
-                        title="Local Providers"
-                        description="These device-local settings apply only to Desktop's managed local backend. Explicit values here override its environment defaults. API keys and other secrets stay in the backend environment or secure runtime; Desktop settings do not store them. Saved changes take effect after restarting Desktop and its managed local backend. Remote endpoints may send selected content outside this device when invoked."
-                        contentMode="full"
-                      >
-                        <div className="space-y-3">
-                          {DESKTOP_PROVIDER_ROWS.map((row) => {
-                            const providerConfig = getDesktopProviderConfig(
-                              desktopSettingsSnapshot,
-                              row.domain,
-                            );
-                            return (
-                              <div
-                                key={row.domain}
-                                className="grid min-w-0 gap-3 overflow-hidden rounded-lg border border-border bg-surface-raised p-3 md:grid-cols-2 md:items-start"
-                              >
-                                <div className="min-w-0 md:col-span-2">
-                                  <div className="text-sm font-medium text-text-primary">
-                                    {row.label}
-                                  </div>
-                                  <div className="mt-1 text-xs leading-relaxed text-text-muted">
-                                    {row.description}
-                                  </div>
-                                </div>
-                                <label className="min-w-0">
-                                  <span className="mb-1 block text-xs font-medium text-text-muted">
-                                    Mode
+                        {canUseDesktopLocalBackup ? (
+                          <SettingsRow
+                            title="Local Backup"
+                            description="Export Local-Only learning data, settings, metadata, offline changes, and conflict state as JSON."
+                            contentMode="full"
+                          >
+                            <div className="space-y-3">
+                              <p className="text-sm text-text-muted">
+                                Media files are not included in this JSON
+                                backup. Imported and downloaded files stay on
+                                this device unless a separate media archive
+                                action is added.
+                              </p>
+
+                              <div className="flex flex-wrap gap-2 text-xs text-text-secondary">
+                                {localBackupLoading ? (
+                                  <span className="font-mono text-text-muted">
+                                    Loading preview...
                                   </span>
-                                  <select
-                                    aria-label={`${row.label} provider mode`}
-                                    value={providerConfig.mode}
-                                    onChange={(event) => {
-                                      void saveDesktopProviderConfig(row.domain, {
-                                        mode: event.target
-                                          .value as DesktopProviderMode,
-                                      });
-                                    }}
-                                    className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"
-                                  >
-                                    {DESKTOP_PROVIDER_MODE_OPTIONS.map(
-                                      (mode) => (
-                                        <option key={mode} value={mode}>
-                                          {getProviderModeLabel(mode)}
-                                        </option>
-                                      ),
-                                    )}
-                                  </select>
-                                </label>
-                                <label className="min-w-0">
-                                  <span className="mb-1 block text-xs font-medium text-text-muted">
-                                    Provider
+                                ) : localBackupSummaryItems.length > 0 ? (
+                                  localBackupSummaryItems.map((item) => (
+                                    <span
+                                      key={item.label}
+                                      className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-raised px-2.5 py-1"
+                                    >
+                                      <span className="text-text-muted">
+                                        {item.label}
+                                      </span>
+                                      <span className="font-mono text-text-primary">
+                                        {typeof item.value === "number"
+                                          ? item.value.toLocaleString()
+                                          : item.value}
+                                      </span>
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="font-mono text-text-muted">
+                                    No local backup preview available.
                                   </span>
-                                  <input
-                                    aria-label={`${row.label} provider name`}
-                                    type="text"
-                                    value={providerConfig.provider || ""}
-                                    onChange={(event) =>
-                                      updateDesktopProviderDraft(row.domain, {
-                                        provider: event.target.value,
-                                      })
-                                    }
-                                    onBlur={(event) =>
-                                      void saveDesktopProviderConfig(
-                                        row.domain,
-                                        { provider: event.currentTarget.value },
-                                        "provider",
-                                      )
-                                    }
-                                    placeholder="optional"
-                                    className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"
-                                  />
-                                </label>
-                                <label className="min-w-0 md:col-span-2">
-                                  <span className="mb-1 block text-xs font-medium text-text-muted">
-                                    Endpoint
-                                  </span>
-                                  <input
-                                    aria-label={`${row.label} provider endpoint`}
-                                    type={
-                                      row.endpointPlaceholder.startsWith("ws")
-                                        ? "text"
-                                        : "url"
-                                    }
-                                    value={providerConfig.endpointUrl || ""}
-                                    onChange={(event) =>
-                                      updateDesktopProviderDraft(row.domain, {
-                                        endpointUrl: event.target.value,
-                                      })
-                                    }
-                                    onBlur={(event) =>
-                                      void saveDesktopProviderConfig(
-                                        row.domain,
-                                        {
-                                          endpointUrl: event.currentTarget.value,
-                                        },
-                                        "endpointUrl",
-                                      )
-                                    }
-                                    placeholder={row.endpointPlaceholder}
-                                    className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 font-mono text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"
-                                  />
-                                </label>
+                                )}
                               </div>
-                            );
-                          })}
 
-                          {providerSettingsSaving ? (
-                            <p className="text-xs font-mono text-text-muted">
-                              Saving local provider settings...
-                            </p>
-                          ) : null}
-                        </div>
-                      </SettingsRow>
-                    ) : null}
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void handleExportDesktopLocalBackup()
+                                  }
+                                  disabled={localBackupExportBusy}
+                                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  <FileUp className="h-4 w-4" />
+                                  {localBackupExportBusy
+                                    ? "Exporting..."
+                                    : "Export Local Backup"}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    void refreshDesktopLocalBackupPreview()
+                                  }
+                                  disabled={localBackupLoading}
+                                  className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-card px-4 py-2 text-sm font-medium text-text-primary transition-colors hover:bg-surface-raised disabled:cursor-not-allowed disabled:opacity-60"
+                                >
+                                  <RefreshCw className="h-4 w-4" />
+                                  Refresh Preview
+                                </button>
+                              </div>
+                            </div>
+                          </SettingsRow>
+                        ) : null}
 
-                    <SettingsRow
-                      title="Content Root Directory"
-                      description={`Unified root for learning content. Current path: ${effectiveContentRoot}. Audiobook files are loaded from: ${audiobookLibraryDir}. The backend organizes library, downloads, cache, and staging subfolders automatically.`}
-                    >
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={async () => {
-                            const selected = await pickDesktopDirectory(
-                              "Choose content root directory",
-                            );
-                            if (selected) {
-                              updateSetting(
-                                "desktopContentDownloadDir",
-                                selected,
-                              );
-                              setDesktopActionMessage(
-                                "Content root directory updated. Applied automatically.",
-                              );
-                            }
-                          }}
-                          className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                        {canConfigureDesktopLocalProviders ? (
+                          <SettingsRow
+                            title="Local Providers"
+                            description="These device-local settings apply only to Desktop's managed local backend. Explicit values here override its environment defaults. API keys and other secrets stay in the backend environment or secure runtime; Desktop settings do not store them. Saved changes take effect after restarting Desktop and its managed local backend. Remote endpoints may send selected content outside this device when invoked."
+                            contentMode="full"
+                          >
+                            <div className="space-y-3">
+                              {DESKTOP_PROVIDER_ROWS.map((row) => {
+                                const providerConfig = getDesktopProviderConfig(
+                                  desktopSettingsSnapshot,
+                                  row.domain,
+                                );
+                                return (
+                                  <div
+                                    key={row.domain}
+                                    className="grid min-w-0 gap-3 overflow-hidden rounded-lg border border-border bg-surface-raised p-3 md:grid-cols-2 md:items-start"
+                                  >
+                                    <div className="min-w-0 md:col-span-2">
+                                      <div className="text-sm font-medium text-text-primary">
+                                        {row.label}
+                                      </div>
+                                      <div className="mt-1 text-xs leading-relaxed text-text-muted">
+                                        {row.description}
+                                      </div>
+                                    </div>
+                                    <label className="min-w-0">
+                                      <span className="mb-1 block text-xs font-medium text-text-muted">
+                                        Mode
+                                      </span>
+                                      <select
+                                        aria-label={`${row.label} provider mode`}
+                                        value={providerConfig.mode}
+                                        onChange={(event) => {
+                                          void saveDesktopProviderConfig(
+                                            row.domain,
+                                            {
+                                              mode: event.target
+                                                .value as DesktopProviderMode,
+                                            },
+                                          );
+                                        }}
+                                        className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"
+                                      >
+                                        {DESKTOP_PROVIDER_MODE_OPTIONS.map(
+                                          (mode) => (
+                                            <option key={mode} value={mode}>
+                                              {getProviderModeLabel(mode)}
+                                            </option>
+                                          ),
+                                        )}
+                                      </select>
+                                    </label>
+                                    <label className="min-w-0">
+                                      <span className="mb-1 block text-xs font-medium text-text-muted">
+                                        Provider
+                                      </span>
+                                      <input
+                                        aria-label={`${row.label} provider name`}
+                                        type="text"
+                                        value={providerConfig.provider || ""}
+                                        onChange={(event) =>
+                                          updateDesktopProviderDraft(
+                                            row.domain,
+                                            {
+                                              provider: event.target.value,
+                                            },
+                                          )
+                                        }
+                                        onBlur={(event) =>
+                                          void saveDesktopProviderConfig(
+                                            row.domain,
+                                            {
+                                              provider:
+                                                event.currentTarget.value,
+                                            },
+                                            "provider",
+                                          )
+                                        }
+                                        placeholder="optional"
+                                        className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"
+                                      />
+                                    </label>
+                                    <label className="min-w-0 md:col-span-2">
+                                      <span className="mb-1 block text-xs font-medium text-text-muted">
+                                        Endpoint
+                                      </span>
+                                      <input
+                                        aria-label={`${row.label} provider endpoint`}
+                                        type={
+                                          row.endpointPlaceholder.startsWith(
+                                            "ws",
+                                          )
+                                            ? "text"
+                                            : "url"
+                                        }
+                                        value={providerConfig.endpointUrl || ""}
+                                        onChange={(event) =>
+                                          updateDesktopProviderDraft(
+                                            row.domain,
+                                            {
+                                              endpointUrl: event.target.value,
+                                            },
+                                          )
+                                        }
+                                        onBlur={(event) =>
+                                          void saveDesktopProviderConfig(
+                                            row.domain,
+                                            {
+                                              endpointUrl:
+                                                event.currentTarget.value,
+                                            },
+                                            "endpointUrl",
+                                          )
+                                        }
+                                        placeholder={row.endpointPlaceholder}
+                                        className="w-full min-w-0 max-w-full rounded-lg border border-border bg-surface-card px-3 py-2 font-mono text-sm text-text-primary focus:border-action-primary-bg focus:outline-none"
+                                      />
+                                    </label>
+                                  </div>
+                                );
+                              })}
+
+                              {providerSettingsSaving ? (
+                                <p className="text-xs font-mono text-text-muted">
+                                  Saving local provider settings...
+                                </p>
+                              ) : null}
+                            </div>
+                          </SettingsRow>
+                        ) : null}
+
+                        <SettingsRow
+                          title="Content Root Directory"
+                          description={`Unified root for learning content. Current path: ${effectiveContentRoot}. Audiobook files are loaded from: ${audiobookLibraryDir}. The backend organizes library, downloads, cache, and staging subfolders automatically.`}
                         >
-                          <FolderOpen className="w-4 h-4" />
-                          Choose Folder
-                        </button>
-                      </div>
-                    </SettingsRow>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={async () => {
+                                const selected = await pickDesktopDirectory(
+                                  "Choose content root directory",
+                                );
+                                if (selected) {
+                                  updateSetting(
+                                    "desktopContentDownloadDir",
+                                    selected,
+                                  );
+                                  setDesktopActionMessage(
+                                    "Content root directory updated. Applied automatically.",
+                                  );
+                                }
+                              }}
+                              className="inline-flex items-center gap-2 bg-surface-card hover:bg-surface-raised border border-border text-text-primary rounded-lg px-4 py-2 text-sm font-medium transition-colors"
+                            >
+                              <FolderOpen className="w-4 h-4" />
+                              Choose Folder
+                            </button>
+                          </div>
+                        </SettingsRow>
 
-                    {desktopActionMessage ? (
-                      <div className="text-xs text-text-secondary font-mono truncate">
-                        {desktopActionMessage}
-                      </div>
-                    ) : null}
+                        {desktopActionMessage ? (
+                          <div className="text-xs text-text-secondary font-mono truncate">
+                            {desktopActionMessage}
+                          </div>
+                        ) : null}
+                      </>
+                    )}
                   </>
-                )}
-                </>
-              ) : null}
-            </SettingsSection>
+                ) : null}
+              </SettingsSection>
             ) : null}
           </div>
         </div>

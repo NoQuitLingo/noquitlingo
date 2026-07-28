@@ -8,6 +8,9 @@ from pydantic import BaseModel, Field
 
 DEFAULT_LEARNING_LANGUAGE = "en"
 SUPPORTED_LEARNING_LANGUAGES = frozenset({DEFAULT_LEARNING_LANGUAGE})
+CONTEXTUAL_LOOKUP_MIN_TURNS = 1
+CONTEXTUAL_LOOKUP_MAX_TURNS = 10
+DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS = 10
 
 
 def normalize_learning_language(value: Any) -> str:
@@ -36,6 +39,7 @@ PreferenceKey = Literal[
     "unclearMarkAutoReplayCount",
     "realtimeCaptionProvider",
     "enabledDictionarySourceIds",
+    "contextualLookupMaxTurns",
     "learningLanguage",
 ]
 
@@ -56,6 +60,7 @@ SYNCABLE_PREFERENCE_DEFAULTS: dict[str, Any] = {
     "unclearMarkAutoReplayCount": 2,
     "realtimeCaptionProvider": "",
     "enabledDictionarySourceIds": [],
+    "contextualLookupMaxTurns": DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
     "learningLanguage": DEFAULT_LEARNING_LANGUAGE,
 }
 
@@ -114,6 +119,19 @@ def _normalize_number(key: str, value: Any) -> int | float:
     return value
 
 
+def _normalize_contextual_lookup_max_turns(value: Any) -> int:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not float(value).is_integer()
+    ):
+        raise ValueError("Invalid value for contextualLookupMaxTurns")
+    normalized = int(value)
+    if not CONTEXTUAL_LOOKUP_MIN_TURNS <= normalized <= CONTEXTUAL_LOOKUP_MAX_TURNS:
+        raise ValueError("contextualLookupMaxTurns must be between 1 and 10")
+    return normalized
+
+
 def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
     normalized: dict[str, Any] = {}
     for key, value in changes.items():
@@ -141,6 +159,8 @@ def normalize_preferences_patch(changes: dict[str, Any]) -> dict[str, Any]:
             normalized[key] = value.strip()
         elif key == "enabledDictionarySourceIds":
             normalized[key] = _normalize_string_list(value)
+        elif key == "contextualLookupMaxTurns":
+            normalized[key] = _normalize_contextual_lookup_max_turns(value)
         elif isinstance(SYNCABLE_PREFERENCE_DEFAULTS[key], bool):
             if not isinstance(value, bool):
                 raise ValueError(f"Invalid value for {key}")

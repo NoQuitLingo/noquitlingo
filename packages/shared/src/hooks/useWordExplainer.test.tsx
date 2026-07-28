@@ -19,6 +19,11 @@ vi.mock("@lumoralingo/api", () => ({
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+import type {
+  ContextualLookupStreamClient,
+  ContextualLookupStreamHandlers,
+  ContextualLookupTurnRequest,
+} from "../contextualLookup";
 import { useWordExplainer } from "./useWordExplainer";
 
 const flushPromises = async () => {
@@ -715,7 +720,9 @@ describe("useWordExplainer lookup logging", () => {
           ],
         };
       }
-      if (url === "/api/dictionary/sources/lookup/hello?source_id=free_ecdict") {
+      if (
+        url === "/api/dictionary/sources/lookup/hello?source_id=free_ecdict"
+      ) {
         return {
           results: [
             {
@@ -833,5 +840,123 @@ describe("useWordExplainer lookup logging", () => {
       }),
       expect.anything(),
     );
+  });
+
+  it("keeps the legacy positional facade while creating a contextual session", async () => {
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({ logLookups: false });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.handleWordClick("Opaque", "The rule was opaque.", undefined, {
+        sourceType: "epub",
+        sourceId: "article-1:2",
+      });
+      await flushPromises();
+    });
+
+    expect(hook.contextualLookupSession?.context).toMatchObject({
+      target: { text: "opaque" },
+      source: {
+        type: "epub",
+        id: "article-1:2",
+        locator_id: "article-1:2",
+      },
+      selection: { sentence: "The rule was opaque." },
+    });
+  });
+
+  it("freezes object input and cancels/reset the conversation on locator switch", async () => {
+    const turns: Array<{
+      request: ContextualLookupTurnRequest;
+      handlers: ContextualLookupStreamHandlers;
+      cleanup: ReturnType<typeof vi.fn>;
+    }> = [];
+    const contextualLookupStreamClient: ContextualLookupStreamClient = {
+      streamTurn(request, handlers) {
+        const cleanup = vi.fn();
+        turns.push({ request, handlers, cleanup });
+        return cleanup;
+      },
+    };
+    const streamExplanation = vi.fn((_payload, handlers) => {
+      handlers.onDone();
+    });
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({
+        contextualLookupStreamClient,
+        streamExplanation,
+        logLookups: false,
+      });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.openLookup({
+        text: "opaque",
+        sentence: "The first rule was opaque.",
+        sceneKind: "reading",
+        source: {
+          sourceType: "epub",
+          resourceId: "article-1",
+          sourceId: "article-1:2",
+        },
+        location: { sentenceIndex: 2 },
+      });
+      await flushPromises();
+    });
+    const firstKey = hook.contextualLookupSession?.key;
+    act(() => hook.conversation.actions.submit("What is the tone?"));
+    expect(turns).toHaveLength(1);
+
+    await act(async () => {
+      hook.openLookup({
+        text: "opaque",
+        sentence: "The next rule was opaque.",
+        sceneKind: "reading",
+        source: {
+          sourceType: "epub",
+          resourceId: "article-1",
+          sourceId: "article-1:3",
+        },
+        location: { sentenceIndex: 3 },
+      });
+      await flushPromises();
+    });
+
+    expect(turns[0].cleanup).toHaveBeenCalledTimes(1);
+    expect(hook.contextualLookupSession?.key).not.toBe(firstKey);
+    expect(hook.conversation.data.messages).toEqual([]);
+  });
+
+  it("does not create a follow-up session for a standalone lookup", async () => {
+    let hook!: ReturnType<typeof useWordExplainer>;
+
+    function Harness() {
+      hook = useWordExplainer({ logLookups: false });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+    });
+    await act(async () => {
+      hook.handleWordClick("dictionary", "");
+      await flushPromises();
+    });
+
+    expect(hook.contextualLookupSession).toBeNull();
+    expect(hook.conversation.data.canSubmit).toBe(false);
   });
 });

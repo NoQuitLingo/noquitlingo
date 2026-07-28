@@ -4,6 +4,14 @@ import { zustandStorage } from "../../lib/storage";
 import type { SettingsState } from "./types";
 
 const SETTINGS_PERSIST_VERSION = 1;
+const DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS = 10;
+
+function normalizeContextualLookupMaxTurns(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS;
+  }
+  return Math.min(10, Math.max(1, Math.floor(value)));
+}
 
 export function stripDeprecatedPodcastSubtitleOffset(
   persistedState: unknown,
@@ -45,6 +53,7 @@ export const useSettingsStore = create<SettingsState>()(
       backendBaseUrl: "",
       realtimeCaptionProvider: "",
       enabledDictionarySourceIds: [],
+      contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
       learningLanguage: "en",
       lastReviewMode: null,
       setTheme: (theme) => set({ theme }),
@@ -87,6 +96,12 @@ export const useSettingsStore = create<SettingsState>()(
         set({ realtimeCaptionProvider }),
       setEnabledDictionarySourceIds: (enabledDictionarySourceIds) =>
         set({ enabledDictionarySourceIds }),
+      setContextualLookupMaxTurns: (contextualLookupMaxTurns) =>
+        set({
+          contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
+            contextualLookupMaxTurns,
+          ),
+        }),
       setLearningLanguage: () => set({ learningLanguage: "en" }),
       setLastReviewMode: (lastReviewMode) => set({ lastReviewMode }),
     }),
@@ -98,12 +113,20 @@ export const useSettingsStore = create<SettingsState>()(
         stripDeprecatedPodcastSubtitleOffset(
           persistedState,
         ) as unknown as SettingsState,
-      merge: (persisted, current) => ({
-        ...current,
-        ...stripDeprecatedPodcastSubtitleOffset(persisted),
-        activeWordbookWords: [],
-        activeWordbookPhrases: [],
-      }),
+      merge: (persisted, current) => {
+        const supportedPersisted =
+          stripDeprecatedPodcastSubtitleOffset(persisted);
+        return {
+          ...current,
+          ...supportedPersisted,
+          contextualLookupMaxTurns: normalizeContextualLookupMaxTurns(
+            supportedPersisted.contextualLookupMaxTurns ??
+              current.contextualLookupMaxTurns,
+          ),
+          activeWordbookWords: [],
+          activeWordbookPhrases: [],
+        };
+      },
     },
   ),
 );

@@ -23,6 +23,10 @@ import {
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
+import {
+  createVisualTextRegionLearningContextSurface,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 
 import AppTopNav from "../../components/layout/AppTopNav";
 import {
@@ -33,9 +37,7 @@ import {
   scanPdfOcrPage,
   type PdfBundle,
 } from "../../api/pdf";
-import {
-  invalidateUnfamiliarItemsCache,
-} from "../../api/client";
+import { invalidateUnfamiliarItemsCache } from "../../api/client";
 import { apiPut } from "../../api/auth";
 import {
   createContentAnnotation,
@@ -48,14 +50,12 @@ import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import WordInspector from "../../components/reading/WordInspector";
 import type { ContentOcrResult } from "../../api/comic";
 import { useHighlightState } from "../../hooks/useHighlightState";
-import {
-  destroyPdfDocument,
-  loadPdfDocument,
-} from "./pdfDocumentLoader";
+import { destroyPdfDocument, loadPdfDocument } from "./pdfDocumentLoader";
 import {
   PDF_HIGHLIGHT_COLORS,
   getPdfHighlightSwatch,
 } from "./pdfHighlightColors";
+import { useLearningContextSource } from "../../utils/learningContext";
 import {
   PdfJsPage,
   type PdfDocumentProxyLike,
@@ -267,7 +267,9 @@ export default function PdfReaderView() {
     isExplaining,
     explainStyle,
     currentSentenceContext,
-    handleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup,
     closeInspector,
     changeExplainStyle,
     generatedImage,
@@ -275,6 +277,56 @@ export default function PdfReaderView() {
     imagePrompt,
     generateImage,
   } = useWordExplainer({ logLookups: true });
+  const pdfLearningContextSurface = useMemo(
+    () =>
+      sourceId
+        ? createVisualTextRegionLearningContextSurface({
+            id: "web:pdf-reader",
+            platform: "web",
+            kind: "pdf",
+            title: bundle?.title || "PDF",
+            priority: 50,
+            resource: {
+              type: "pdf",
+              id: sourceId,
+              title: bundle?.title,
+            },
+            pageIndex,
+            regionText:
+              currentSentenceContext ||
+              textSelection?.context ||
+              textSelection?.text,
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceText: currentSentenceContext,
+                  sourceId,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      bundle?.title,
+      currentSentenceContext,
+      pageIndex,
+      selectedWord,
+      sourceId,
+      textSelection?.context,
+      textSelection?.text,
+    ],
+  );
+
+  useLearningContextSource(
+    "web:pdf-reader",
+    pdfLearningContextSurface
+      ? {
+          surface: pdfLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${sourceId || ""}:${pageIndex}:${selectedWord || ""}:${currentSentenceContext}`,
+        }
+      : null,
+  );
 
   useEffect(() => {
     if (!sourceId) {
@@ -523,15 +575,31 @@ export default function PdfReaderView() {
   }, [clearTextSelection, highlightSelection, textSelection]);
 
   const handlePdfTextLookup = useCallback(
-    (text: string, context: string) => {
+    (
+      text: string,
+      context: string,
+      keyWord?: string,
+      lookupOrigin?: LookupOrigin,
+    ) => {
       if (!sourceId) return;
-      const normalized = normalizeLookupText(text);
-      handleWordClick(text, context, normalized || text, {
-        sourceType: "pdf",
-        sourceId,
+      const normalized = normalizeLookupText(keyWord || text);
+      openLookup({
+        text,
+        sentence: context,
+        keyWord: normalized || text,
+        sceneKind: "pdf",
+        source: {
+          sourceType: "pdf",
+          resourceId: sourceId,
+          sourceId: `${sourceId}:page:${pageIndex}`,
+          sourceTitle: bundle?.title || null,
+        },
+        location: { pageIndex },
+        contextWindow: [{ text: context }],
+        lookupOrigin,
       });
     },
-    [handleWordClick, sourceId],
+    [bundle?.title, openLookup, pageIndex, sourceId],
   );
 
   const savedHighlights = useMemo<PdfSavedHighlight[]>(() => {
@@ -962,11 +1030,7 @@ export default function PdfReaderView() {
 
   useEffect(() => {
     const root = thumbnailNavRef.current;
-    if (
-      !root ||
-      pageCount <= 0 ||
-      typeof IntersectionObserver === "undefined"
-    )
+    if (!root || pageCount <= 0 || typeof IntersectionObserver === "undefined")
       return undefined;
 
     const observer = new IntersectionObserver(
@@ -1800,14 +1864,10 @@ export default function PdfReaderView() {
                               aria-label={region.text}
                               onClick={() => {
                                 if (!sourceId) return;
-                                handleWordClick(
+                                handlePdfTextLookup(
                                   region.text,
                                   region.text,
                                   region.text,
-                                  {
-                                    sourceType: "pdf",
-                                    sourceId,
-                                  },
                                 );
                               }}
                               className="absolute overflow-hidden rounded-sm bg-action-primary-bg/20 text-transparent outline-none transition-colors hover:bg-action-primary-bg/35 focus:ring-2 focus:ring-action-primary-bg/40"
@@ -1874,14 +1934,10 @@ export default function PdfReaderView() {
                                 aria-label={token.text}
                                 onClick={() => {
                                   if (!sourceId) return;
-                                  handleWordClick(
+                                  handlePdfTextLookup(
                                     token.text,
                                     span.text,
                                     normalized || token.text,
-                                    {
-                                      sourceType: "pdf",
-                                      sourceId,
-                                    },
                                   );
                                 }}
                                 className={`absolute overflow-hidden rounded-sm text-transparent outline-none transition-colors focus:ring-2 focus:ring-action-primary-bg/40 ${
@@ -1999,7 +2055,12 @@ export default function PdfReaderView() {
         onClose={closeInspector}
         onPlayAudio={() => undefined}
         onLookupTerm={(term, origin) =>
-          handleWordClick(term, currentSentenceContext || "", term, undefined, origin)
+          handlePdfTextLookup(
+            term,
+            currentSentenceContext || term,
+            term,
+            origin,
+          )
         }
         currentSentenceContext={currentSentenceContext}
         contextExplanation={contextExplanation}
@@ -2013,6 +2074,8 @@ export default function PdfReaderView() {
         onGenerateImage={generateImage}
         onMarkAsKnown={markWordAsKnown}
         lookupSourceMeta={{ sourceType: "pdf", sourceId }}
+        contextualLookupSessionKey={contextualLookupSession?.key}
+        conversation={contextualLookupSession ? conversation : undefined}
       />
     </div>
   );

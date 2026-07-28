@@ -32,6 +32,7 @@ const settingsMocks = vi.hoisted(() => ({
     realtimeCaptionWsUrl: "",
     transcriptionRemoteUrl: "",
     enabledDictionarySourceIds: undefined as string[] | undefined,
+    contextualLookupMaxTurns: 10,
     desktopContentDownloadDir: "",
   },
   updateSetting: vi.fn(),
@@ -273,6 +274,7 @@ describe("SettingsPage Storybook opener", () => {
       realtimeCaptionWsUrl: "",
       transcriptionRemoteUrl: "",
       enabledDictionarySourceIds: undefined,
+      contextualLookupMaxTurns: 10,
       desktopContentDownloadDir: "",
     };
     settingsMocks.updateSetting.mockReset();
@@ -346,7 +348,9 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByRole("button", { name: /Account/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /Account/i }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Ada")).toBeInTheDocument();
     expect(screen.getByText("http://127.0.0.1:8000")).toBeInTheDocument();
     expect(screen.queryByText("Account manager")).not.toBeInTheDocument();
@@ -373,26 +377,63 @@ describe("SettingsPage Storybook opener", () => {
 
     expect(await screen.findByText("App & UI")).toBeInTheDocument();
 
-    expect(sectionNamed("App & UI").getByText("Auto-Pronunciation")).toBeInTheDocument();
-    expect(sectionNamed("App & UI").queryByText("Auto Add Lookup to Review")).not.toBeInTheDocument();
+    expect(
+      sectionNamed("App & UI").getByText("Auto-Pronunciation"),
+    ).toBeInTheDocument();
+    expect(
+      sectionNamed("App & UI").queryByText("Auto Add Lookup to Review"),
+    ).not.toBeInTheDocument();
 
     const learning = sectionNamed("Learning");
     expect(learning.getByText("Auto Add Lookup to Review")).toBeInTheDocument();
-    expect(learning.getByText("Marker Mode Prefetch Explanation")).toBeInTheDocument();
+    expect(
+      learning.getByText("Marker Mode Prefetch Explanation"),
+    ).toBeInTheDocument();
+    expect(learning.getByText("Lookup Follow-up Limit")).toBeInTheDocument();
+    expect(learning.getByText("10 questions")).toBeInTheDocument();
     expect(learning.getByText("Shared Wordbooks")).toBeInTheDocument();
     expect(learning.getByText("Active Dictionaries")).toBeInTheDocument();
-    expect(learning.getByText("Focus Listening Quick Mark")).toBeInTheDocument();
+    expect(
+      learning.getByText("Focus Listening Quick Mark"),
+    ).toBeInTheDocument();
 
     const contentPlayback = sectionNamed("Content & Playback");
-    expect(contentPlayback.getByText("Default Playback Speed")).toBeInTheDocument();
-    expect(contentPlayback.getByText("Podcast Audio Proxy")).toBeInTheDocument();
-    expect(contentPlayback.getByText("Realtime Caption Provider")).toBeInTheDocument();
-    expect(contentPlayback.queryByText("Focus Listening Quick Mark")).not.toBeInTheDocument();
+    expect(
+      contentPlayback.getByText("Default Playback Speed"),
+    ).toBeInTheDocument();
+    expect(
+      contentPlayback.getByText("Podcast Audio Proxy"),
+    ).toBeInTheDocument();
+    expect(
+      contentPlayback.getByText("Realtime Caption Provider"),
+    ).toBeInTheDocument();
+    expect(
+      contentPlayback.queryByText("Focus Listening Quick Mark"),
+    ).not.toBeInTheDocument();
 
     const system = sectionNamed("System");
     expect(system.getByText("Backend Override")).toBeInTheDocument();
     expect(system.getByText("Design System")).toBeInTheDocument();
-    expect(system.queryByText("Realtime Caption Provider")).not.toBeInTheDocument();
+    expect(
+      system.queryByText("Realtime Caption Provider"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("updates the synced contextual lookup follow-up limit", async () => {
+    const user = userEvent.setup();
+    renderSettingsPage();
+
+    await user.click(
+      await screen.findByRole("button", { name: "10 questions" }),
+    );
+    await user.click(
+      await screen.findByRole("button", { name: "4 questions" }),
+    );
+
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "contextualLookupMaxTurns",
+      4,
+    );
   });
 
   it("shows the shared unavailable message when no dictionary can be used", async () => {
@@ -417,7 +458,9 @@ describe("SettingsPage Storybook opener", () => {
     renderSettingsPage();
 
     expect(await screen.findByText("暂无可用词典")).toBeInTheDocument();
-    expect(screen.queryByText("Network request failed")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Network request failed"),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps desktop runtime settings under System", async () => {
@@ -439,7 +482,9 @@ describe("SettingsPage Storybook opener", () => {
     expect(await screen.findByText("App Version")).toBeInTheDocument();
     const system = sectionNamed("System");
     expect(system.getByText("App Version")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Desktop Runtime" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: "Desktop Runtime" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the backend runtime content root without persisting Downloads fallback", async () => {
@@ -457,7 +502,9 @@ describe("SettingsPage Storybook opener", () => {
       appUrl: "http://127.0.0.1:5173",
       logPath: "C:/logs",
     });
-    settingsMocks.getDesktopSystemPath.mockResolvedValue("C:\\Users\\Ada\\Downloads");
+    settingsMocks.getDesktopSystemPath.mockResolvedValue(
+      "C:\\Users\\Ada\\Downloads",
+    );
     settingsMocks.getDesktopLocalRuntimeFromApi.mockResolvedValue({
       content_root: "C:\\tmp\\lumora-local\\content",
     });
@@ -470,7 +517,9 @@ describe("SettingsPage Storybook opener", () => {
       ).toBeInTheDocument();
     });
     await waitFor(() => {
-      expect(settingsMocks.getDesktopSystemPath).toHaveBeenCalledWith("downloads");
+      expect(settingsMocks.getDesktopSystemPath).toHaveBeenCalledWith(
+        "downloads",
+      );
     });
     expect(settingsMocks.updateSetting).not.toHaveBeenCalledWith(
       "desktopContentDownloadDir",
@@ -516,7 +565,9 @@ describe("SettingsPage Storybook opener", () => {
       expect(settingsMocks.saveBlobWithDesktopDialog).toHaveBeenCalledTimes(1);
     });
     expect(
-      await screen.findByText(/Local backup exported\. Media files were not included/i),
+      await screen.findByText(
+        /Local backup exported\. Media files were not included/i,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -548,9 +599,13 @@ describe("SettingsPage Storybook opener", () => {
     expect(await screen.findByText("Local Providers")).toBeInTheDocument();
     expect(
       screen.getByText(/apply only to Desktop's managed local backend/i),
-    ).toHaveTextContent(/explicit values here override its environment defaults/i);
+    ).toHaveTextContent(
+      /explicit values here override its environment defaults/i,
+    );
     expect(
-      screen.getByText(/API keys and other secrets stay in the backend environment or secure runtime/i),
+      screen.getByText(
+        /API keys and other secrets stay in the backend environment or secure runtime/i,
+      ),
     ).toHaveTextContent(/Desktop settings do not store them/i);
     expect(
       screen.getByText(/Saved changes take effect after restarting Desktop/i),
@@ -565,7 +620,9 @@ describe("SettingsPage Storybook opener", () => {
     fireEvent.blur(endpointInput);
 
     await waitFor(() => {
-      expect(settingsMocks.saveDesktopSettingsSnapshot).toHaveBeenLastCalledWith(
+      expect(
+        settingsMocks.saveDesktopSettingsSnapshot,
+      ).toHaveBeenLastCalledWith(
         expect.objectContaining({
           providerSettings: expect.objectContaining({
             ai: expect.objectContaining({
@@ -709,7 +766,9 @@ describe("SettingsPage Storybook opener", () => {
     const title = await screen.findByText("Runtime Artifact Directory");
     const row = title.closest(".pt-4");
     expect(row).not.toBeNull();
-    expect(within(row as HTMLElement).getByText("C:\\Old\\Artifacts")).toBeInTheDocument();
+    expect(
+      within(row as HTMLElement).getByText("C:\\Old\\Artifacts"),
+    ).toBeInTheDocument();
 
     await user.click(
       within(row as HTMLElement).getByRole("button", { name: /choose/i }),
@@ -739,13 +798,27 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByRole("button", { name: /Account/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Preferences/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Learning & Intensive Player/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Shared Wordbooks/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Dictionaries/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Podcast/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Backend Connection/i })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: /Account/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Preferences/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Learning & Intensive Player/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Shared Wordbooks/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Dictionaries/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Podcast/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Backend Connection/i }),
+    ).toBeInTheDocument();
     expect(screen.queryByText("Auto-Pronunciation")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Shared Wordbooks/i }));
@@ -754,7 +827,9 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       screen.getByRole("heading", { level: 2, name: "Shared Wordbooks" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Preferences/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Preferences/i }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText("Active Dictionaries")).not.toBeInTheDocument();
   });
 
@@ -776,22 +851,34 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: /Shared Wordbooks/i }));
+    await user.click(
+      await screen.findByRole("button", { name: /Shared Wordbooks/i }),
+    );
 
-    expect(screen.getByRole("heading", { level: 2, name: "Shared Wordbooks" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Shared Wordbooks" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Import File")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Refresh wordbooks/i })).toBeInTheDocument();
-    expect(screen.queryByText(/File name becomes wordbook name/i)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Refresh wordbooks/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/File name becomes wordbook name/i),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/Active words total/i)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Back/i }));
     await user.click(screen.getByRole("button", { name: /Dictionaries/i }));
 
-    expect(screen.getByRole("heading", { level: 2, name: "Dictionaries" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Dictionaries" }),
+    ).toBeInTheDocument();
     expect(await screen.findByText("Oxford")).toBeInTheDocument();
     expect(screen.queryByText("Active Dictionaries")).not.toBeInTheDocument();
     expect(screen.queryByText(/Custom dictionary/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Scan/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Scan/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("uses native-style wordbook checkboxes and dictionary reorder handles", async () => {
@@ -823,18 +910,34 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("button", { name: /Shared Wordbooks/i }));
+    await user.click(
+      await screen.findByRole("button", { name: /Shared Wordbooks/i }),
+    );
     expect(await screen.findByText("Core")).toBeInTheDocument();
-    expect(screen.getByRole("checkbox", { name: /Core wordbook/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Enabled$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /^Enable$/i })).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("checkbox", { name: /Core wordbook/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Enabled$/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /^Enable$/i }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /Back/i }));
     await user.click(screen.getByRole("button", { name: /Dictionaries/i }));
 
-    expect(await screen.findByRole("button", { name: /Reorder Collins dictionary source/i })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Move Collins up/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Move Collins down/i })).not.toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", {
+        name: /Reorder Collins dictionary source/i,
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Move Collins up/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Move Collins down/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps desktop shared wordbooks concise with icon-only actions", async () => {
@@ -844,13 +947,21 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    expect(await screen.findByRole("heading", { name: "Shared Wordbooks" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "Shared Wordbooks" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Import File")).toBeInTheDocument();
-    expect(screen.queryByText(/File name becomes wordbook name/i)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/File name becomes wordbook name/i),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/Active words total/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/active wordbook/i)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Refresh wordbooks/i })).toHaveTextContent("");
-    expect(screen.getByRole("button", { name: /Delete Core/i })).toHaveTextContent("");
+    expect(
+      screen.getByRole("button", { name: /Refresh wordbooks/i }),
+    ).toHaveTextContent("");
+    expect(
+      screen.getByRole("button", { name: /Delete Core/i }),
+    ).toHaveTextContent("");
   });
 
   it("does not leave a success message below shared wordbooks after deletion", async () => {
@@ -893,12 +1004,16 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("checkbox", { name: /Core wordbook/i }));
+    await user.click(
+      await screen.findByRole("checkbox", { name: /Core wordbook/i }),
+    );
 
     await waitFor(() => {
       expect(settingsMocks.setWordbookActive).toHaveBeenCalledWith(1, false);
     });
-    expect(screen.queryByText("Active wordbooks updated.")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Active wordbooks updated."),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps import and refresh actions visually stable while active wordbooks are updating", async () => {
@@ -919,12 +1034,18 @@ describe("SettingsPage Storybook opener", () => {
 
     renderSettingsPage();
 
-    await user.click(await screen.findByRole("checkbox", { name: /Core wordbook/i }));
+    await user.click(
+      await screen.findByRole("checkbox", { name: /Core wordbook/i }),
+    );
 
     const importLabel = screen.getByText("Import File").closest("label");
-    const refreshButton = screen.getByRole("button", { name: /Refresh wordbooks/i });
+    const refreshButton = screen.getByRole("button", {
+      name: /Refresh wordbooks/i,
+    });
     const deleteButton = screen.getByRole("button", { name: /Delete Core/i });
-    const otherCheckbox = screen.getByRole("checkbox", { name: /Extra wordbook/i });
+    const otherCheckbox = screen.getByRole("checkbox", {
+      name: /Extra wordbook/i,
+    });
 
     expect(importLabel).not.toHaveClass("cursor-not-allowed");
     expect(refreshButton).not.toBeDisabled();
@@ -986,8 +1107,12 @@ describe("SettingsPage Storybook opener", () => {
     expect(reorderButton).toBeInTheDocument();
     expect(reorderButton.parentElement).toHaveClass("hover:bg-surface-card");
     expect(sourceCheckbox).not.toHaveClass("hover:bg-surface-card");
-    expect(screen.queryByRole("button", { name: /Move Collins up/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Move Collins down/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Move Collins up/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /Move Collins down/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("uses dnd-kit sortable handles for desktop dictionary rows", async () => {
@@ -1090,7 +1215,9 @@ describe("SettingsPage Storybook opener", () => {
     });
 
     renderSettingsPage();
-    await user.click(await screen.findByRole("button", { name: /Dictionaries/i }));
+    await user.click(
+      await screen.findByRole("button", { name: /Dictionaries/i }),
+    );
     await screen.findByRole("checkbox", {
       name: /local collins dictionary source/i,
     });
@@ -1442,11 +1569,7 @@ describe("SettingsPage Storybook opener", () => {
   });
 
   it("reactivates a dictionary at its previous custom position", () => {
-    const readySourceIds = [
-      "free_ecdict",
-      "local_collins",
-      "local_ldoce",
-    ];
+    const readySourceIds = ["free_ecdict", "local_collins", "local_ldoce"];
     const preferredOrder = reorderDictionarySourceSelection(
       readySourceIds,
       readySourceIds,

@@ -15,6 +15,10 @@ import {
   ScrollView,
   StyleSheet,
   ActivityIndicator,
+  Keyboard,
+  KeyboardAvoidingView,
+  type LayoutChangeEvent,
+  Platform,
 } from "react-native";
 import {
   Volume2,
@@ -28,13 +32,19 @@ import {
   Calendar,
 } from "lucide-react-native";
 import { vocabularyApi } from "@lumoralingo/api";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   DICTIONARY_UNAVAILABLE_DESCRIPTION,
   DICTIONARY_UNAVAILABLE_TITLE,
+  type ContextualLookupConversationViewModel,
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import DictionaryResults from "./DictionaryResults";
 import { DictionaryGeneratedImage } from "./DictionaryGeneratedImage";
+import {
+  DictionaryConversationComposer,
+  DictionaryConversationSection,
+} from "./DictionaryConversationSection";
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { getDictionaryModalResetToken } from "./dictionaryModalState";
 import {
@@ -121,6 +131,8 @@ interface DictionaryModalProps {
     sourceTitle?: string | null;
     chapterTitle?: string | null;
   };
+  contextualLookupSessionKey?: string | null;
+  conversation?: ContextualLookupConversationViewModel;
 }
 
 const formatContextDate = (value: string) => {
@@ -340,6 +352,7 @@ export const DictionaryExplanationSection = memo(
     onExplainStyle,
     onGenerateImage,
     onScrollToTop,
+    conversation,
   }: {
     contextExplanation: string | null;
     isExplaining: boolean;
@@ -352,6 +365,7 @@ export const DictionaryExplanationSection = memo(
     onExplainStyle: (style: string) => void;
     onGenerateImage: () => void;
     onScrollToTop: () => void;
+    conversation?: ContextualLookupConversationViewModel;
   }) {
     if (!contextExplanation && !isExplaining) {
       return null;
@@ -447,11 +461,16 @@ export const DictionaryExplanationSection = memo(
             className="mt-3 flex-row gap-2 border-t border-action-primary-bg/20 pt-2"
             style={nativeWindFallbacks.primaryTopBorder20}
           >
-            {explainStyle !== "simple" && (
+            {(conversation || explainStyle !== "simple") && (
               <TouchableOpacity
+                disabled={Boolean(conversation && !conversation.data.canSubmit)}
                 onPress={() => {
-                  onExplainStyle("simple");
-                  onScrollToTop();
+                  if (conversation) {
+                    conversation.actions.submit("Explain it more simply.");
+                  } else {
+                    onExplainStyle("simple");
+                    onScrollToTop();
+                  }
                 }}
                 className="flex-1 py-1.5 border border-action-primary-bg/30 rounded flex-row items-center justify-center gap-1"
                 style={nativeWindFallbacks.primarySoft}
@@ -462,11 +481,18 @@ export const DictionaryExplanationSection = memo(
                 </Text>
               </TouchableOpacity>
             )}
-            {explainStyle !== "chinese_deep" && (
+            {(conversation || explainStyle !== "chinese_deep") && (
               <TouchableOpacity
+                disabled={Boolean(conversation && !conversation.data.canSubmit)}
                 onPress={() => {
-                  onExplainStyle("chinese_deep");
-                  onScrollToTop();
+                  if (conversation) {
+                    conversation.actions.submit(
+                      "请用中文深入解释它在这里的含义和语气。",
+                    );
+                  } else {
+                    onExplainStyle("chinese_deep");
+                    onScrollToTop();
+                  }
                 }}
                 className="flex-1 py-1.5 border border-status-warning-fg/30 rounded flex-row items-center justify-center gap-1"
                 style={nativeWindFallbacks.warningSoft}
@@ -762,15 +788,20 @@ export const DictionaryActionFooter = memo(function DictionaryActionFooter({
   selectedWord,
   onMarkAsKnown,
   onAddToReview,
+  bottomInset = 0,
 }: {
   selectedWord: string | null;
   onMarkAsKnown: (word: string) => void;
   onAddToReview?: (word: string) => void;
+  bottomInset?: number;
 }) {
   return (
     <View
       className="flex-row gap-2 p-4 border-t border-border bg-surface-raised"
-      style={nativeWindFallbacks.borderTopDefault}
+      style={[
+        nativeWindFallbacks.borderTopDefault,
+        { paddingBottom: Math.max(16, bottomInset) },
+      ]}
     >
       <TouchableOpacity
         onPress={() => selectedWord && onMarkAsKnown(selectedWord)}
@@ -820,10 +851,40 @@ export function DictionaryModal({
   onUserActivity,
   currentSentenceContext,
   lookupSourceMeta,
+  contextualLookupSessionKey = null,
+  conversation,
 }: DictionaryModalProps) {
+  const insets = useSafeAreaInsets();
   const [isPlaying, setIsPlaying] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
+  const conversationAnchorYRef = useRef<number | null>(null);
+  const pendingConversationScrollRef = useRef(false);
   const usageFetchKeyRef = useRef<string | null>(null);
+  const previousConversationStateRef = useRef({
+    sessionKey: contextualLookupSessionKey,
+    messageCount: 0,
+    status: conversation?.data.status,
+  });
+  const [isAndroidKeyboardVisible, setIsAndroidKeyboardVisible] =
+    useState(false);
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    if (!visible) {
+      setIsAndroidKeyboardVisible(false);
+      return;
+    }
+
+    const showSubscription = Keyboard.addListener("keyboardDidShow", () =>
+      setIsAndroidKeyboardVisible(true),
+    );
+    const hideSubscription = Keyboard.addListener("keyboardDidHide", () =>
+      setIsAndroidKeyboardVisible(false),
+    );
+    return () => {
+      showSubscription.remove();
+      hideSubscription.remove();
+    };
+  }, [visible]);
   const [history, setHistory] = useState<VocabularyContextItem[]>([]);
   const [usages, setUsages] = useState<VocabularyContextItem[]>([]);
   const [isHistoryLoading, setIsHistoryLoading] = useState(false);
@@ -832,6 +893,59 @@ export function DictionaryModal({
   const scrollToTop = useCallback(() => {
     scrollViewRef.current?.scrollTo({ y: 0, animated: true });
   }, []);
+
+  const scrollToConversationAnchor = useCallback(() => {
+    const anchorY = conversationAnchorYRef.current;
+    if (anchorY === null) {
+      pendingConversationScrollRef.current = true;
+      return;
+    }
+
+    pendingConversationScrollRef.current = false;
+    scrollViewRef.current?.scrollTo({
+      y: Math.max(0, anchorY),
+      animated: true,
+    });
+  }, []);
+
+  const handleConversationAnchorLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      conversationAnchorYRef.current = event.nativeEvent.layout.y;
+      if (pendingConversationScrollRef.current) {
+        scrollToConversationAnchor();
+      }
+    },
+    [scrollToConversationAnchor],
+  );
+
+  const conversationMessageCount = conversation?.data.messages.length || 0;
+  const conversationStatus = conversation?.data.status;
+  useEffect(() => {
+    const previous = previousConversationStateRef.current;
+    const sessionChanged = previous.sessionKey !== contextualLookupSessionKey;
+    const shouldScroll =
+      !sessionChanged &&
+      (conversationMessageCount > previous.messageCount ||
+        (previous.status === "streaming" &&
+          conversationStatus !== "streaming"));
+    previousConversationStateRef.current = {
+      sessionKey: contextualLookupSessionKey,
+      messageCount: conversationMessageCount,
+      status: conversationStatus,
+    };
+    if (sessionChanged) {
+      pendingConversationScrollRef.current = false;
+    }
+    if (!shouldScroll) return;
+
+    const timer = setTimeout(scrollToConversationAnchor, 0);
+    return () => clearTimeout(timer);
+  }, [
+    contextualLookupSessionKey,
+    conversationMessageCount,
+    conversationStatus,
+    scrollToConversationAnchor,
+  ]);
 
   const handleTabChange = useCallback(
     (tab: ActiveTab) => {
@@ -1017,7 +1131,15 @@ export function DictionaryModal({
       visible={visible}
       onRequestClose={onClose}
     >
-      <View className="flex-1 justify-end">
+      {/* Android edge-to-edge Modal windows need padding while the IME is
+          visible. After hide, its end frame can stop at the navigation-bar
+          edge, so disabling KAV prevents that gap from becoming stale padding. */}
+      <KeyboardAvoidingView
+        testID="dictionary-modal-keyboard-avoiding"
+        className="flex-1 justify-end"
+        behavior="padding"
+        enabled={Platform.OS !== "android" || isAndroidKeyboardVisible}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Close dictionary popup"
@@ -1045,6 +1167,7 @@ export function DictionaryModal({
             testID="dictionary-modal-scroll"
             className="flex-1"
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingBottom: 20 }}
             onScroll={onUserActivity}
             scrollEventThrottle={500}
@@ -1061,7 +1184,17 @@ export function DictionaryModal({
               onExplainStyle={onExplainStyle}
               onGenerateImage={onGenerateImage}
               onScrollToTop={scrollToTop}
+              conversation={conversation}
             />
+
+            {conversation ? (
+              <View
+                testID="dictionary-conversation-scroll-anchor"
+                onLayout={handleConversationAnchorLayout}
+              >
+                <DictionaryConversationSection conversation={conversation} />
+              </View>
+            ) : null}
 
             <DictionaryLoadingState
               isVisible={isInspecting && !inspectorData}
@@ -1092,13 +1225,21 @@ export function DictionaryModal({
             />
           </ScrollView>
 
+          {conversation && contextualLookupSessionKey ? (
+            <DictionaryConversationComposer
+              conversation={conversation}
+              sessionKey={contextualLookupSessionKey}
+            />
+          ) : null}
+
           <DictionaryActionFooter
             selectedWord={selectedWord}
             onMarkAsKnown={onMarkAsKnown}
             onAddToReview={onAddToReview}
+            bottomInset={insets.bottom}
           />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

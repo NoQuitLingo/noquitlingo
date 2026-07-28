@@ -1,11 +1,4 @@
-import {
-  memo,
-  useState,
-  useMemo,
-  useEffect,
-  useRef,
-  useCallback,
-} from "react";
+import { memo, useState, useMemo, useEffect, useRef, useCallback } from "react";
 import type { KeyboardEvent, ReactElement, ReactNode } from "react";
 import {
   Volume2,
@@ -26,6 +19,7 @@ import DangerousHtml from "../Dictionary/DangerousHtml";
 import {
   DICTIONARY_UNAVAILABLE_DESCRIPTION,
   DICTIONARY_UNAVAILABLE_TITLE,
+  type ContextualLookupConversationViewModel,
   type LookupOrigin,
 } from "@lumoralingo/shared";
 import { getWordContexts, getWordUsages } from "../../api/client";
@@ -34,6 +28,10 @@ import {
   scheduleWordInspectorBackgroundFetch,
   shouldStartWordInspectorBackgroundFetch,
 } from "./wordInspectorBackgroundFetch";
+import {
+  ContextualLookupComposer,
+  ContextualLookupConversation,
+} from "./ContextualLookupConversation";
 
 type ActiveTab = string;
 
@@ -47,18 +45,18 @@ const FOCUSABLE_SELECTOR = [
 ].join(",");
 
 const getFocusableElements = (container: HTMLElement): HTMLElement[] =>
-  Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (element) => {
-      const style = window.getComputedStyle(element);
-      return (
-        !element.hasAttribute("disabled") &&
-        element.getAttribute("aria-hidden") !== "true" &&
-        element.tabIndex >= 0 &&
-        style.display !== "none" &&
-        style.visibility !== "hidden"
-      );
-    },
-  );
+  Array.from(
+    container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+  ).filter((element) => {
+    const style = window.getComputedStyle(element);
+    return (
+      !element.hasAttribute("disabled") &&
+      element.getAttribute("aria-hidden") !== "true" &&
+      element.tabIndex >= 0 &&
+      style.display !== "none" &&
+      style.visibility !== "hidden"
+    );
+  });
 
 interface DictionarySourcePayload {
   found?: boolean;
@@ -112,6 +110,8 @@ interface WordInspectorProps {
     chapterTitle?: string | null;
   };
   reserveReviewSidebarSpace?: boolean;
+  contextualLookupSessionKey?: string | null;
+  conversation?: ContextualLookupConversationViewModel;
 }
 
 const markdownComponents: Record<
@@ -184,15 +184,23 @@ const WordInspector = ({
   onUserActivity,
   lookupSourceMeta,
   reserveReviewSidebarSpace = false,
+  contextualLookupSessionKey = null,
+  conversation,
 }: WordInspectorProps) => {
   const cardRef = useRef<HTMLDivElement>(null);
   const contentScrollRef = useRef<HTMLDivElement>(null);
+  const conversationAnchorRef = useRef<HTMLDivElement>(null);
   const backgroundFetchKeyRef = useRef<string | null>(null);
   const usageFetchKeyRef = useRef<string | null>(null);
+  const previousConversationStateRef = useRef({
+    sessionKey: contextualLookupSessionKey,
+    messageCount: 0,
+    status: conversation?.data.status,
+  });
   const typedInspectorData = (inspectorData || null) as InspectorData | null;
   const dictionaryUnavailable = Boolean(
     typedInspectorData?.dictionaryState &&
-      typedInspectorData.dictionaryState !== "ready",
+    typedInspectorData.dictionaryState !== "ready",
   );
   const dictionaryTabs = useMemo(() => {
     const explicitSources = (typedInspectorData?.sources || [])
@@ -227,8 +235,52 @@ const WordInspector = ({
   const lookupSourceKey = `${lookupSourceMeta?.sourceType || ""}::${lookupSourceMeta?.sourceId || ""}`;
 
   const scrollContentToTop = useCallback(() => {
-    contentScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+    const scroller = contentScrollRef.current;
+    if (scroller && typeof scroller.scrollTo === "function") {
+      scroller.scrollTo({ top: 0, behavior: "smooth" });
+    }
   }, []);
+
+  const scrollContentToConversation = useCallback(() => {
+    const scroller = contentScrollRef.current;
+    const anchor = conversationAnchorRef.current;
+    if (!scroller || !anchor || typeof scroller.scrollTo !== "function") {
+      return;
+    }
+
+    scroller.scrollTo({
+      top: Math.max(0, anchor.offsetTop),
+      behavior: "smooth",
+    });
+  }, []);
+
+  const conversationMessageCount = conversation?.data.messages.length || 0;
+  const conversationStatus = conversation?.data.status;
+  useEffect(() => {
+    const previous = previousConversationStateRef.current;
+    const sessionChanged = previous.sessionKey !== contextualLookupSessionKey;
+    const shouldScroll =
+      !sessionChanged &&
+      (conversationMessageCount > previous.messageCount ||
+        (previous.status === "streaming" &&
+          conversationStatus !== "streaming"));
+    previousConversationStateRef.current = {
+      sessionKey: contextualLookupSessionKey,
+      messageCount: conversationMessageCount,
+      status: conversationStatus,
+    };
+    if (!shouldScroll) return;
+
+    const animationFrameId = window.requestAnimationFrame(
+      scrollContentToConversation,
+    );
+    return () => window.cancelAnimationFrame(animationFrameId);
+  }, [
+    contextualLookupSessionKey,
+    conversationMessageCount,
+    conversationStatus,
+    scrollContentToConversation,
+  ]);
 
   const handleCardKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
@@ -354,7 +406,9 @@ const WordInspector = ({
   }, [activeTab, dictionaryTabs, defaultTab]);
 
   const orderedDictionaryTabs = useMemo(() => {
-    const activeIndex = dictionaryTabs.findIndex((tab) => tab.key === effectiveTab);
+    const activeIndex = dictionaryTabs.findIndex(
+      (tab) => tab.key === effectiveTab,
+    );
     if (activeIndex <= 0) return dictionaryTabs;
 
     return [
@@ -427,7 +481,6 @@ const WordInspector = ({
             setIsHistoryLoading(false);
           }
         });
-
     });
 
     return () => {
@@ -610,28 +663,48 @@ const WordInspector = ({
                 </div>
               )}
 
-              {/* Progressive Actions */}
+              {/* Preset follow-ups (legacy style fallback for non-contextual consumers). */}
               {!isExplaining && contextExplanation && (
                 <div className="mt-4 flex gap-2 border-t border-border-default pt-3">
-                  {currentStyle !== "simple" && (
+                  {(conversation || currentStyle !== "simple") && (
                     <button
+                      type="button"
+                      disabled={Boolean(
+                        conversation && !conversation.data.canSubmit,
+                      )}
                       onClick={() => {
-                        onExplainStyle("simple");
-                        scrollContentToTop();
+                        if (conversation) {
+                          conversation.actions.submit(
+                            "Explain it more simply.",
+                          );
+                        } else {
+                          onExplainStyle("simple");
+                          scrollContentToTop();
+                        }
                       }}
-                      className="flex-1 py-2 text-[10px] font-bold font-mono text-text-secondary border border-text-secondary/25 rounded-lg hover:bg-surface-raised/35 hover:text-text-primary transition-colors uppercase flex items-center justify-center gap-1"
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-text-secondary/25 py-2 font-mono text-[10px] font-bold uppercase text-text-secondary transition-colors hover:bg-surface-raised/35 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <BookOpen className="h-3 w-3" />
                       <span>Simpler</span>
                     </button>
                   )}
-                  {currentStyle !== "chinese_deep" && (
+                  {(conversation || currentStyle !== "chinese_deep") && (
                     <button
+                      type="button"
+                      disabled={Boolean(
+                        conversation && !conversation.data.canSubmit,
+                      )}
                       onClick={() => {
-                        onExplainStyle("chinese_deep");
-                        scrollContentToTop();
+                        if (conversation) {
+                          conversation.actions.submit(
+                            "请用中文深入解释它在这里的含义和语气。",
+                          );
+                        } else {
+                          onExplainStyle("chinese_deep");
+                          scrollContentToTop();
+                        }
                       }}
-                      className="flex-1 py-2 text-[10px] font-bold font-mono text-status-warning-fg border border-status-warning-fg/20 rounded-lg hover:bg-status-warning-fg/10 transition-colors uppercase flex items-center justify-center gap-1"
+                      className="flex flex-1 items-center justify-center gap-1 rounded-lg border border-status-warning-fg/20 py-2 font-mono text-[10px] font-bold uppercase text-status-warning-fg transition-colors hover:bg-status-warning-fg/10 disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <Languages className="h-3 w-3" />
                       <span>Deep Dive (CN)</span>
@@ -641,6 +714,15 @@ const WordInspector = ({
               )}
             </div>
           )}
+
+          {conversation ? (
+            <div
+              ref={conversationAnchorRef}
+              data-testid="contextual-conversation-scroll-anchor"
+            >
+              <ContextualLookupConversation conversation={conversation} />
+            </div>
+          ) : null}
 
           {/* Dictionary section - show for both single words and phrases */}
           <>
@@ -674,7 +756,9 @@ const WordInspector = ({
                             }`}
                             title={tab.label}
                           >
-                            <span className="block truncate px-2">{tab.label}</span>
+                            <span className="block truncate px-2">
+                              {tab.label}
+                            </span>
                           </button>
                         ))}
                       </div>
@@ -773,10 +857,10 @@ const WordInspector = ({
                       {effectiveTab === "USAGES" &&
                         !isUsagesLoading &&
                         usages.length === 0 && (
-                        <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                          No other usages found yet. Keep reading more articles
-                          to build context coverage.
-                        </div>
+                          <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                            No other usages found yet. Keep reading more
+                            articles to build context coverage.
+                          </div>
                         )}
 
                       {effectiveTab === "HISTORY" && isHistoryLoading && (
@@ -788,10 +872,10 @@ const WordInspector = ({
                       {effectiveTab === "HISTORY" &&
                         !isHistoryLoading &&
                         history.length === 0 && (
-                        <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
-                          No history yet. Click words/collocations while
-                          reading, then reopen this tab.
-                        </div>
+                          <div className="rounded-xl border border-border-default bg-surface-raised/20 p-4 text-xs text-text-muted">
+                            No history yet. Click words/collocations while
+                            reading, then reopen this tab.
+                          </div>
                         )}
 
                       <div className="space-y-3">
@@ -968,8 +1052,15 @@ const WordInspector = ({
           </>
         </div>
 
+        {conversation && contextualLookupSessionKey ? (
+          <ContextualLookupComposer
+            conversation={conversation}
+            sessionKey={contextualLookupSessionKey}
+          />
+        ) : null}
+
         {/* Footer Actions */}
-        <div className="flex shrink-0 gap-3 border-t border-border-default bg-surface-raised/60 p-4 backdrop-blur-xl md:bg-surface-raised md:backdrop-blur-none">
+        <div className="flex shrink-0 gap-3 border-t border-border-default bg-surface-canvas/95 p-4 backdrop-blur-xl md:bg-surface-canvas md:backdrop-blur-none">
           <button
             onClick={() => onMarkAsKnown(selectedWord)}
             className="group flex flex-1 items-center justify-center gap-2 rounded-xl border border-border-default py-3.5 text-[10px] font-bold uppercase tracking-widest text-text-muted transition-all hover:border-border-hover hover:bg-surface-card hover:text-text-primary active:scale-95"

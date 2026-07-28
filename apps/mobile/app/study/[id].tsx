@@ -13,7 +13,11 @@ import {
   Stack,
 } from "expo-router";
 import { proficiencyApi } from "@lumoralingo/api";
-import { useSentenceStudy } from "@lumoralingo/shared";
+import {
+  createFocusedSentenceLearningContextSurface,
+  useSentenceStudy,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer"; // Use mobile-specific version
 import {
@@ -42,6 +46,7 @@ import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../../src/styles/tokens";
+import { useFocusedLearningContextSource } from "../../src/learningContext/useFocusedLearningContextSource";
 
 const OverviewView = ({ data, isLoading, onStart }: any) => {
   // data.overview can be:
@@ -83,7 +88,9 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
                     key={i}
                     className="bg-action-primary-bg/10 px-3 py-1 rounded-full"
                   >
-                    <Text className="text-action-primary-bg text-xs">{topic}</Text>
+                    <Text className="text-action-primary-bg text-xs">
+                      {topic}
+                    </Text>
                   </View>
                 ))}
               </View>
@@ -106,7 +113,11 @@ const OverviewView = ({ data, isLoading, onStart }: any) => {
         disabled={isLoading}
         style={{ opacity: isLoading ? 0.5 : 1 }}
       >
-        <Play size={20} color={colorTokens.text.inverse} fill={colorTokens.text.inverse} />
+        <Play
+          size={20}
+          color={colorTokens.text.inverse}
+          fill={colorTokens.text.inverse}
+        />
         <Text className="text-action-primary-fg font-bold ml-2 text-lg">
           START STUDYING
         </Text>
@@ -164,7 +175,10 @@ const MobileExplanationCard = ({
   return (
     <View
       className="mt-6 rounded-xl overflow-hidden border"
-      style={[nativeWindFallbacks.whiteBorder10, nativeWindFallbacks.bgSurface80]}
+      style={[
+        nativeWindFallbacks.whiteBorder10,
+        nativeWindFallbacks.bgSurface80,
+      ]}
     >
       {/* Header */}
       <View
@@ -179,7 +193,9 @@ const MobileExplanationCard = ({
             className={`p-2 rounded-lg border ${config.bgColor}`}
             style={[
               nativeWindFallbacks.whiteBorder05,
-              { backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.05) },
+              {
+                backgroundColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.05),
+              },
             ]}
           >
             <Icon size={16} color={getColorHex(config.color)} />
@@ -206,7 +222,9 @@ const MobileExplanationCard = ({
       {/* Content */}
       <View className="p-4 min-h-[100px]">
         {simplifiedText ? (
-          <SimpleMarkdown style={{ color: colorTokens.text.primary, fontSize: 16 }}>
+          <SimpleMarkdown
+            style={{ color: colorTokens.text.primary, fontSize: 16 }}
+          >
             {simplifiedText}
           </SimpleMarkdown>
         ) : (
@@ -230,13 +248,14 @@ const MobileExplanationCard = ({
             onPress={() => onSimplifiedResponse(false)}
             disabled={simplifyStage >= 4}
             className={`flex-1 py-3 px-4 rounded-lg border flex-row justify-center items-center ${
-              simplifyStage < 4
-                ? ""
-                : "bg-transparent opacity-50"
+              simplifyStage < 4 ? "" : "bg-transparent opacity-50"
             }`}
             style={
               simplifyStage < 4
-                ? [nativeWindFallbacks.whiteBorder10, nativeWindFallbacks.bgBase20]
+                ? [
+                    nativeWindFallbacks.whiteBorder10,
+                    nativeWindFallbacks.bgBase20,
+                  ]
                 : nativeWindFallbacks.whiteBorder05
             }
           >
@@ -262,7 +281,11 @@ const MobileExplanationCard = ({
             onPress={() => onSimplifiedResponse(true)}
             className={`flex-1 py-3 px-4 rounded-lg flex-row justify-center items-center ${config.bgColor}`}
           >
-            <CheckCircle size={16} color={colorTokens.text.primary} style={{ marginRight: 8 }} />
+            <CheckCircle
+              size={16}
+              color={colorTokens.text.primary}
+              style={{ marginRight: 8 }}
+            />
             <Text className="font-bold uppercase text-xs text-action-primary-fg">
               {simplifyStage === 4 ? "Understood" : "Got it"}
             </Text>
@@ -275,10 +298,14 @@ const MobileExplanationCard = ({
 
 // Helper to extract hex color from tailwind class (approximate)
 const getColorHex = (className: string) => {
-  if (className.includes("status-success-fg")) return colorTokens.status.success;
-  if (className.includes("category-sentenceStudy-bg")) return colorTokens.status.info;
-  if (className.includes("category-review-bg")) return colorTokens.action.infoBg;
-  if (className.includes("category-podcast-bg")) return colorTokens.status.error;
+  if (className.includes("status-success-fg"))
+    return colorTokens.status.success;
+  if (className.includes("category-sentenceStudy-bg"))
+    return colorTokens.status.info;
+  if (className.includes("category-review-bg"))
+    return colorTokens.action.infoBg;
+  if (className.includes("category-podcast-bg"))
+    return colorTokens.status.error;
   return colorTokens.text.primary;
 };
 
@@ -415,7 +442,11 @@ const StudyingView = ({
               style={nativeWindFallbacks.borderDefault}
               onPress={onUnclear}
             >
-              <HelpCircle size={20} color={colorTokens.text.primary} className="mr-2" />
+              <HelpCircle
+                size={20}
+                color={colorTokens.text.primary}
+                className="mr-2"
+              />
               <Text className="text-text-primary font-bold uppercase text-sm">
                 Unclear
               </Text>
@@ -424,7 +455,11 @@ const StudyingView = ({
               className="flex-1 bg-action-primary-bg py-4 rounded-xl items-center flex-row justify-center"
               onPress={onClear}
             >
-              <CheckCircle size={20} color={colorTokens.text.primary} className="mr-2" />
+              <CheckCircle
+                size={20}
+                color={colorTokens.text.primary}
+                className="mr-2"
+              />
               <Text className="text-action-primary-fg font-bold uppercase text-sm">
                 Clear
               </Text>
@@ -711,7 +746,10 @@ export default function StudyScreen() {
 
   if (!sourceId) {
     return (
-      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+      <SafeAreaView
+        className="flex-1 bg-surface-canvas"
+        style={surfaceStyles.page}
+      >
         <View className="flex-1 justify-center items-center p-6">
           <Text className="text-status-warning-fg text-center mb-4">
             Missing article ID
@@ -723,10 +761,14 @@ export default function StudyScreen() {
             className="bg-action-primary-bg/10 px-6 py-3 rounded-full border border-action-primary-bg/30"
             style={nativeWindFallbacks.primarySoft}
             onPress={() =>
-              router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
+              router.replace(
+                mobileRoutes.tabSources({ tab: "library" }) as never,
+              )
             }
           >
-            <Text className="text-action-primary-bg font-bold">Go to Sources</Text>
+            <Text className="text-action-primary-bg font-bold">
+              Go to Sources
+            </Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -789,6 +831,67 @@ export default function StudyScreen() {
 
   // Use mobile-specific word explainer
   const explainer = useWordExplainer();
+  const sentenceStudySentences = useMemo(() => {
+    if (Array.isArray(article?.blocks)) {
+      return article.blocks.flatMap((block: any) =>
+        block?.type === "paragraph" && Array.isArray(block.sentences)
+          ? block.sentences
+          : [],
+      );
+    }
+    return Array.isArray(article?.sentences)
+      ? article.sentences.map((sentence: any) =>
+          typeof sentence === "string" ? sentence : sentence?.text || "",
+        )
+      : [];
+  }, [article?.blocks, article?.sentences]);
+  const sentenceStudyLearningContextSurface = useMemo(
+    () =>
+      sourceId && sentenceStudySentences.length > 0
+        ? createFocusedSentenceLearningContextSurface({
+            id: "mobile:sentence-study",
+            platform: "mobile",
+            kind: "sentence_study",
+            title: article?.title || "Sentence Study",
+            priority: 50,
+            resource: {
+              type: "article",
+              id: sourceId,
+              title: article?.title,
+            },
+            sentences: sentenceStudySentences,
+            currentSentenceIndex: currentIndex,
+            selectedLookup: explainer.selectedWord
+              ? {
+                  term: explainer.selectedWord,
+                  sentenceIndex: currentIndex,
+                  sentenceText: currentSentence?.text,
+                  sourceId,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      article?.title,
+      currentIndex,
+      currentSentence?.text,
+      explainer.selectedWord,
+      sentenceStudySentences,
+      sourceId,
+    ],
+  );
+
+  useFocusedLearningContextSource(
+    "mobile:sentence-study",
+    sentenceStudyLearningContextSurface
+      ? {
+          surface: sentenceStudyLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${sourceId}:${currentIndex}:${explainer.selectedWord || ""}`,
+        }
+      : null,
+  );
 
   const {
     simplifiedText,
@@ -831,9 +934,54 @@ export default function StudyScreen() {
     streamOverview,
   ]);
 
+  const openStudyLookup = useCallback(
+    (word: string, keyWord?: string, lookupOrigin?: LookupOrigin) => {
+      const sentence = currentSentence?.text || "";
+      const contextStart = Math.max(0, currentIndex - 1);
+      explainer.setExtraContext({
+        prevSentence:
+          currentIndex > 0
+            ? sentenceStudySentences[currentIndex - 1] || null
+            : null,
+        nextSentence:
+          currentIndex < sentenceStudySentences.length - 1
+            ? sentenceStudySentences[currentIndex + 1] || null
+            : null,
+      });
+      explainer.openLookup({
+        text: word,
+        sentence,
+        keyWord,
+        sceneKind: "sentence_study",
+        source: {
+          sourceType: "sentence_study",
+          resourceId: sourceId || null,
+          sourceId: sourceId ? `${sourceId}:${currentIndex}` : null,
+          sourceTitle: article?.title || null,
+        },
+        location: { sentenceIndex: currentIndex },
+        contextWindow: sentenceStudySentences
+          .slice(contextStart, currentIndex + 2)
+          .map((text, offset) => ({
+            text: String(text),
+            index: contextStart + offset,
+          })),
+        lookupOrigin,
+      });
+      setModalVisible(true);
+    },
+    [
+      article?.title,
+      currentIndex,
+      currentSentence?.text,
+      explainer,
+      sentenceStudySentences,
+      sourceId,
+    ],
+  );
+
   const onWordClickWrapper = (word: string, keyWord?: string) => {
-    explainer.handleWordClick(word, currentSentence?.text || "", keyWord);
-    setModalVisible(true);
+    openStudyLookup(word, keyWord);
   };
 
   const handleCloseModal = () => {
@@ -953,7 +1101,10 @@ export default function StudyScreen() {
   );
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
       <Stack.Screen options={{ headerShown: false }} />
 
       <View
@@ -988,10 +1139,14 @@ export default function StudyScreen() {
               className="bg-action-primary-bg/10 px-6 py-3 rounded-full border border-action-primary-bg/30"
               style={nativeWindFallbacks.primarySoft}
               onPress={() =>
-                router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
+                router.replace(
+                  mobileRoutes.tabSources({ tab: "library" }) as never,
+                )
               }
             >
-              <Text className="text-action-primary-bg font-bold">Go to Sources</Text>
+              <Text className="text-action-primary-bg font-bold">
+                Go to Sources
+              </Text>
             </TouchableOpacity>
           </View>
         )}
@@ -1031,7 +1186,9 @@ export default function StudyScreen() {
           <CompletedView
             stats={studyHighlights}
             onFinish={() =>
-              router.replace(mobileRoutes.tabSources({ tab: "library" }) as never)
+              router.replace(
+                mobileRoutes.tabSources({ tab: "library" }) as never,
+              )
             }
           />
         )}
@@ -1055,10 +1212,12 @@ export default function StudyScreen() {
         onMarkAsKnown={handleMarkAsKnown}
         onAddToReview={handleAddToReview}
         onPlayAudio={() => {}}
-        onLookupTerm={(term) =>
-          explainer.handleWordClick(term, explainer.currentSentenceContext || "", term)
-        }
+        onLookupTerm={(term, origin) => openStudyLookup(term, term, origin)}
         currentSentenceContext={explainer.currentSentenceContext}
+        contextualLookupSessionKey={explainer.contextualLookupSession?.key}
+        conversation={
+          explainer.contextualLookupSession ? explainer.conversation : undefined
+        }
       />
     </SafeAreaView>
   );

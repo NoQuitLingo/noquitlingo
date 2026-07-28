@@ -2338,6 +2338,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/contextual-lookup/follow-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Contextual Lookup Follow Up */
+        post: operations["contextual_lookup_follow_up_api_contextual_lookup_follow_up_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/dict-assets/{file_path}": {
         parameters: {
             query?: never;
@@ -5493,6 +5510,109 @@ export interface components {
          * @enum {string}
          */
         ContextType: "dictionary_example" | "story" | "audio_clip" | "video_clip" | "custom";
+        /** ContextualLookupContext */
+        ContextualLookupContext: {
+            /**
+             * Version
+             * @constant
+             */
+            version: 1;
+            target: components["schemas"]["ContextualLookupTarget"];
+            source?: components["schemas"]["ContextualLookupSource"] | null;
+            selection: components["schemas"]["ContextualLookupSelection"];
+            scene: components["schemas"]["ContextualLookupScene"];
+        };
+        /** ContextualLookupHistoryMessage */
+        ContextualLookupHistoryMessage: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "user" | "assistant";
+            /** Content */
+            content: string;
+        };
+        /** ContextualLookupOrigin */
+        ContextualLookupOrigin: {
+            /** Source Term */
+            source_term: string;
+            /** Relation */
+            relation?: string | null;
+        };
+        /** ContextualLookupScene */
+        ContextualLookupScene: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "reading" | "sentence_study" | "podcast" | "audiobook" | "review" | "pdf" | "comic";
+            /** Snippets */
+            snippets: components["schemas"]["ContextualLookupSnippet"][];
+        };
+        /** ContextualLookupSelection */
+        ContextualLookupSelection: {
+            /** Sentence */
+            sentence: string;
+            /** Sentence Index */
+            sentence_index?: number | null;
+            /** Segment Index */
+            segment_index?: number | null;
+            /** Page Index */
+            page_index?: number | null;
+            /** Start Seconds */
+            start_seconds?: number | null;
+            /** End Seconds */
+            end_seconds?: number | null;
+            /** Position Seconds */
+            position_seconds?: number | null;
+        };
+        /** ContextualLookupSnippet */
+        ContextualLookupSnippet: {
+            /** Text */
+            text: string;
+            /** Index */
+            index?: number | null;
+            /** Start Seconds */
+            start_seconds?: number | null;
+            /** End Seconds */
+            end_seconds?: number | null;
+        };
+        /** ContextualLookupSource */
+        ContextualLookupSource: {
+            /** Type */
+            type: string;
+            /** Id */
+            id?: string | null;
+            /** Locator Id */
+            locator_id?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Chapter Title */
+            chapter_title?: string | null;
+        };
+        /** ContextualLookupTarget */
+        ContextualLookupTarget: {
+            /** Text */
+            text: string;
+            /** Key Word */
+            key_word?: string | null;
+            lookup_origin?: components["schemas"]["ContextualLookupOrigin"] | null;
+        };
+        /** ContextualLookupTurnRequest */
+        ContextualLookupTurnRequest: {
+            context: components["schemas"]["ContextualLookupContext"];
+            /** Dictionary Source Ids */
+            dictionary_source_ids?: string[];
+            /**
+             * Initial Explanation
+             * @default
+             */
+            initial_explanation: string;
+            /** History */
+            history?: components["schemas"]["ContextualLookupHistoryMessage"][];
+            /** Question */
+            question: string;
+        };
         /** CoverResource */
         CoverResource: {
             /** Thumbnail Url */
@@ -13839,6 +13959,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContentReviewSessionResultResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    contextual_lookup_follow_up_api_contextual_lookup_follow_up_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContextualLookupTurnRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

@@ -381,6 +381,9 @@ describe("ReadingMode behavior", () => {
       explainStyle: "default",
       currentSentenceContext: "",
       handleWordClick: sharedMocks.handleWordClick,
+      openLookup: sharedMocks.handleWordClick,
+      contextualLookupSession: null,
+      conversation: undefined,
       closeInspector: vi.fn(),
       changeExplainStyle: vi.fn(),
       generatedImage: null,
@@ -477,9 +480,7 @@ describe("ReadingMode behavior", () => {
       id: "epub:book-one:0",
       title: "Chapter One",
       source_type: "epub",
-      blocks: [
-        { type: "paragraph", sentences: ["The rule was opaque."] },
-      ],
+      blocks: [{ type: "paragraph", sentences: ["The rule was opaque."] }],
       sentences: [],
       metadata: {},
       study_highlights: [],
@@ -727,9 +728,7 @@ describe("ReadingMode behavior", () => {
     );
     expect(previousTracker).toBeDefined();
     readingTrackerMocks.end.mockImplementation((sourceId: string) =>
-      sourceId === "epub:book-one:0"
-        ? previousEnd.promise
-        : Promise.resolve(),
+      sourceId === "epub:book-one:0" ? previousEnd.promise : Promise.resolve(),
     );
 
     await user.click(
@@ -744,12 +743,8 @@ describe("ReadingMode behavior", () => {
       expect(previousTracker?.end).toHaveBeenCalledTimes(1);
     });
 
-    expect(
-      screen.getByRole("heading", { name: "Chapter One" }),
-    ).toBeVisible();
-    expect(
-      screen.queryByRole("heading", { name: "Chapter Two" }),
-    ).toBeNull();
+    expect(screen.getByRole("heading", { name: "Chapter One" })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Chapter Two" })).toBeNull();
 
     await act(async () => {
       previousEnd.resolve();
@@ -858,9 +853,7 @@ describe("ReadingMode behavior", () => {
       expect(chapterTwoTracker?.end).toHaveBeenCalledTimes(1);
     });
 
-    expect(
-      screen.queryByRole("heading", { name: "Chapter Two" }),
-    ).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Chapter Two" })).toBeNull();
     expect(screen.getByTestId("reader-tracker-state")).toHaveTextContent(
       "epub:book-one:2",
     );
@@ -927,9 +920,7 @@ describe("ReadingMode behavior", () => {
     );
 
     expect(failedTracker?.setAnchor).not.toHaveBeenCalled();
-    expect(
-      screen.queryByRole("heading", { name: "Chapter Two" }),
-    ).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Chapter Two" })).toBeNull();
   });
 
   it("hydrates TOC progress while directly opening a chapter", async () => {
@@ -943,8 +934,16 @@ describe("ReadingMode behavior", () => {
       metadata: {
         source_item_id: "book-one",
         toc: [
-          { id: "chapter-1", title: "Chapter One", source_id: "epub:book-one:0" },
-          { id: "chapter-2", title: "Chapter Two", source_id: "epub:book-one:1" },
+          {
+            id: "chapter-1",
+            title: "Chapter One",
+            source_id: "epub:book-one:0",
+          },
+          {
+            id: "chapter-2",
+            title: "Chapter Two",
+            source_id: "epub:book-one:1",
+          },
         ],
       },
       study_highlights: [],
@@ -1022,8 +1021,16 @@ describe("ReadingMode behavior", () => {
     });
     readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({
       units: [
-        { index: 3, title: "WHAT IS ECONOMICS?", source_id: "epub:book-one@u2:3" },
-        { index: 4, title: "STUDYING SCARCITY", source_id: "epub:book-one@u2:4" },
+        {
+          index: 3,
+          title: "WHAT IS ECONOMICS?",
+          source_id: "epub:book-one@u2:3",
+        },
+        {
+          index: 4,
+          title: "STUDYING SCARCITY",
+          source_id: "epub:book-one@u2:4",
+        },
         { index: 5, title: "MICROECONOMICS", source_id: "epub:book-one@u2:5" },
         {
           index: 8,
@@ -1065,8 +1072,16 @@ describe("ReadingMode behavior", () => {
       metadata: {
         source_item_id: "book-one",
         toc: [
-          { id: "chapter-1", title: "Chapter One", source_id: "epub:book-one:0" },
-          { id: "chapter-2", title: "Chapter Two", source_id: "epub:book-one:1" },
+          {
+            id: "chapter-1",
+            title: "Chapter One",
+            source_id: "epub:book-one:0",
+          },
+          {
+            id: "chapter-2",
+            title: "Chapter Two",
+            source_id: "epub:book-one:1",
+          },
         ],
       },
       study_highlights: [],

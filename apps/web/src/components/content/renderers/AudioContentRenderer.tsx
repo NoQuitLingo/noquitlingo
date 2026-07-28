@@ -60,7 +60,12 @@ interface AudioSegmentBlockProps {
   showHighlights?: boolean;
   getCollocations?: (sentence: string) => Collocation[];
   onSelectSegment?: (index: number) => void;
-  onWordClick?: (word: string, sentence: string, keyWord?: string) => void;
+  onWordClick?: (
+    word: string,
+    sentence: string,
+    keyWord?: string,
+    segmentIndex?: number,
+  ) => void;
   isBookmarked?: boolean;
   onToggleBookmark?: (segment: AudioSegment) => void;
   bookmarkShortcut?: string;
@@ -100,7 +105,12 @@ const AudioSegmentBlock = memo(function AudioSegmentBlock({
       // For non-active lines, any click should jump playback to that line.
       if (isActive && word && onWordClick) {
         e.stopPropagation();
-        onWordClick(word.toLowerCase(), sentence || "", keyWord || undefined);
+        onWordClick(
+          word.toLowerCase(),
+          sentence || "",
+          keyWord || undefined,
+          segment.index,
+        );
       } else {
         // Click on segment itself to seek
         onSelectSegment?.(segment.index);
@@ -208,7 +218,12 @@ interface TranscriptViewportProps {
   knownWords?: Set<string>;
   showHighlights?: boolean;
   getCollocations?: (sentence: string) => Collocation[];
-  onWordClick?: (word: string, sentence: string, keyWord?: string) => void;
+  onWordClick?: (
+    word: string,
+    sentence: string,
+    keyWord?: string,
+    segmentIndex?: number,
+  ) => void;
   bookmarkedSentenceKeys?: Set<string>;
   getSentenceKey?: (segment: AudioSegment) => string;
   onToggleSentenceBookmark?: (segment: AudioSegment) => void;

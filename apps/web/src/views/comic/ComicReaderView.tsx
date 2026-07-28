@@ -12,7 +12,11 @@ import {
 } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight, RotateCcw } from "lucide-react";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import {
+  createVisualTextRegionLearningContextSurface,
+  notifyContentProgressChanged,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 
 import { ApiError, apiPut } from "../../api/auth";
 import {
@@ -37,6 +41,7 @@ import {
   stopAndReleaseTts,
   type TtsPlaybackHandle,
 } from "../../utils/ttsAudio";
+import { useLearningContextSource } from "../../utils/learningContext";
 import {
   COMIC_READER_ROOT_CLASS,
   COMIC_SCROLL_IMAGE_FILL_CLASS,
@@ -727,7 +732,9 @@ export default function ComicReaderView() {
     isExplaining,
     explainStyle,
     currentSentenceContext,
-    handleWordClick: handleInspectorWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup,
     closeInspector,
     changeExplainStyle,
     generatedImage,
@@ -735,6 +742,51 @@ export default function ComicReaderView() {
     imagePrompt,
     generateImage,
   } = useWordExplainer();
+  const comicLearningContextSurface = useMemo(
+    () =>
+      sourceId
+        ? createVisualTextRegionLearningContextSurface({
+            id: "web:comic-reader",
+            platform: "web",
+            kind: "comic",
+            title: bundle?.title || "Comic",
+            priority: 50,
+            resource: {
+              type: "comic",
+              id: sourceId,
+              title: bundle?.title,
+            },
+            pageIndex: currentPage,
+            regionText: currentSentenceContext,
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceText: currentSentenceContext,
+                  sourceId,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      bundle?.title,
+      currentPage,
+      currentSentenceContext,
+      selectedWord,
+      sourceId,
+    ],
+  );
+
+  useLearningContextSource(
+    "web:comic-reader",
+    comicLearningContextSurface
+      ? {
+          surface: comicLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${sourceId}:${currentPage}:${selectedWord || ""}:${currentSentenceContext}`,
+        }
+      : null,
+  );
 
   useEffect(() => {
     currentPageRef.current = currentPage;
@@ -1409,6 +1461,35 @@ export default function ComicReaderView() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [goToPage]);
 
+  const openComicLookup = useCallback(
+    (
+      text: string,
+      sentence: string,
+      keyWord?: string,
+      regionId?: string,
+      lookupOrigin?: LookupOrigin,
+    ) => {
+      openLookup({
+        text,
+        sentence,
+        keyWord,
+        sceneKind: "comic",
+        source: {
+          sourceType: "comic",
+          resourceId: sourceId,
+          sourceId: `${sourceId}:page:${currentPage}${
+            regionId ? `:region:${regionId}` : ""
+          }`,
+          sourceTitle: bundle?.title || null,
+        },
+        location: { pageIndex: currentPage },
+        contextWindow: [{ text: sentence }],
+        lookupOrigin,
+      });
+    },
+    [bundle?.title, currentPage, openLookup, sourceId],
+  );
+
   const handleOcrTokenLookup = useCallback(
     (payload: ComicOcrLookupPayload) => {
       const normalized = normalizeOcrStudyToken(payload.word);
@@ -1420,14 +1501,14 @@ export default function ComicReaderView() {
           return next;
         });
       }
-      handleInspectorWordClick(
+      openComicLookup(
         payload.word,
         payload.contextSentence,
         payload.word,
-        payload.sourceMeta,
+        payload.regionId,
       );
     },
-    [handleInspectorWordClick],
+    [openComicLookup],
   );
 
   const handleRequestOcrScan = useCallback(async () => {
@@ -1545,9 +1626,9 @@ export default function ComicReaderView() {
         onPlayAudio={playOcrTtsAudio}
         onMarkAsKnown={handleMarkOcrWordKnown}
         onLookupTerm={(term, origin) =>
-          handleInspectorWordClick(
+          openComicLookup(
             term,
-            currentSentenceContext || "",
+            currentSentenceContext || term,
             term,
             undefined,
             origin,
@@ -1565,6 +1646,8 @@ export default function ComicReaderView() {
         canGenerateImage={!!imagePrompt}
         onGenerateImage={generateImage}
         lookupSourceMeta={{ sourceType: "comic", sourceId }}
+        contextualLookupSessionKey={contextualLookupSession?.key}
+        conversation={contextualLookupSession ? conversation : undefined}
       />
     </>
   );

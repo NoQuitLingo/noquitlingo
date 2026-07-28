@@ -1,5 +1,14 @@
 export type LearningContextPlatform = "web" | "mobile" | "desktop";
 
+export type LearningContextSceneKind =
+  | "reading"
+  | "sentence_study"
+  | "podcast"
+  | "audiobook"
+  | "review"
+  | "pdf"
+  | "comic";
+
 export type LearningContextSurfaceKind =
   | "route"
   | "nav"
@@ -179,6 +188,22 @@ export interface GlobalMediaLearningContextFocus {
   };
 }
 
+export interface FocusedSentenceLearningContextFocus {
+  type: "sentence_study" | "review";
+  sentences: SentenceSnippetContext[];
+  currentSentence?: SentenceSnippetContext;
+  selectedLookup?: LookupSelectionContext;
+}
+
+export interface VisualTextRegionLearningContextFocus {
+  type: "pdf" | "comic";
+  pageIndex?: number;
+  region?: {
+    text: string;
+  };
+  selectedLookup?: LookupSelectionContext;
+}
+
 export interface GenericLearningContextFocus {
   type: string;
   data?: Record<string, unknown>;
@@ -190,6 +215,8 @@ export type LearningContextFocus =
   | ReadingLearningContextFocus
   | MediaLearningContextFocus
   | GlobalMediaLearningContextFocus
+  | FocusedSentenceLearningContextFocus
+  | VisualTextRegionLearningContextFocus
   | GenericLearningContextFocus;
 
 export interface LearningContextSurface {

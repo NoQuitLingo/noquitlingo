@@ -3,21 +3,24 @@ import {
   useEffect,
   useRef,
   useCallback,
+  useMemo,
   type SetStateAction,
 } from "react";
-import { parseJSONSSEStream } from "../utils/sseParser";
-import {
-  apiPost,
-  apiGet,
-  authFetch,
-  type DictionaryRuntimeState,
-} from "@lumoralingo/api";
+import { apiPost, apiGet, type DictionaryRuntimeState } from "@lumoralingo/api";
 import {
   toDictionaryDisplayEntry,
   type DictionaryDisplayEntry,
 } from "../utils/dictionaryDisplay";
 import { getDefaultDictionarySourceIds } from "../utils/dictionarySourceSelection";
 import { normalizeDictionaryRuntimeState } from "../utils/dictionaryAvailability";
+import {
+  freezeContextualLookupSession,
+  useContextualLookupConversation,
+  type ContextualLookupSession,
+  type ContextualLookupStreamClient,
+  type ContextualLookupTelemetryEvent,
+  type OpenLookupInput,
+} from "../contextualLookup";
 
 export interface ExtraContext {
   prevSentence: string | null;
@@ -122,6 +125,9 @@ export interface UseWordExplainerOptions {
   dictionarySourceIds?: string[];
   getDictionarySourceIds?: () => string[] | null | undefined;
   dictionaryLookupClient?: DictionaryLookupClient;
+  contextualLookupStreamClient?: ContextualLookupStreamClient;
+  contextualLookupMaxTurns?: number;
+  onContextualLookupTelemetry?: (event: ContextualLookupTelemetryEvent) => void;
 }
 
 export interface ExplainWordPayload {
@@ -155,55 +161,16 @@ export type WordExplanationPrefetcher = (
   payload: ExplainWordPayload,
 ) => Promise<void> | void;
 
-const defaultStreamExplanation: WordExplanationStreamer = async (
-  payload,
+const platformStreamRequired: WordExplanationStreamer = (
+  _payload,
   handlers,
 ) => {
-  const res = await authFetch("/api/sentence-study/explain-word", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-
-  if (!handlers.isCurrent()) return;
-  if (!res.ok) throw new Error("Failed to fetch");
-
-  await parseJSONSSEStream(res, {
-    onChunk: (text) => {
-      if (handlers.isCurrent()) {
-        handlers.onChunk(text);
-      }
-    },
-    onEvent: (type: string, data: any) => {
-      console.log("[useWordExplainer] SSE Event:", type, data);
-      if (type === "image_check" && handlers.isCurrent()) {
-        if (data.suitable && data.image_prompt) {
-          console.log("[useWordExplainer] Image suitable, prompt received");
-          handlers.onImagePrompt(data.image_prompt);
-        }
-      }
-    },
-    onError: handlers.onError,
-  });
-
+  // Network transport is a platform seam. Raw shared-hook consumers degrade
+  // to dictionary-only behavior instead of assuming a browser fetch runtime.
   handlers.onDone();
 };
 
-const defaultPrefetchExplanation: WordExplanationPrefetcher = async (
-  payload,
-) => {
-  const res = await authFetch("/api/sentence-study/explain-word", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-  });
-
-  if (!res.ok) {
-    return;
-  }
-
-  await parseJSONSSEStream(res);
-};
+const platformPrefetchRequired: WordExplanationPrefetcher = () => undefined;
 
 const getExplanationRequestKey = (payload: ExplainWordPayload) =>
   JSON.stringify([
@@ -335,14 +302,17 @@ const mergePhraseAndKeywordInspectorData = (
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const {
     onLookupLogged,
-    streamExplanation = defaultStreamExplanation,
-    prefetchExplanation = defaultPrefetchExplanation,
+    streamExplanation = platformStreamRequired,
+    prefetchExplanation = platformPrefetchRequired,
     deferDictionaryLookup = false,
     dictionaryLookupDelayMs = 350,
     logLookups = true,
     dictionarySourceIds,
     getDictionarySourceIds,
     dictionaryLookupClient,
+    contextualLookupStreamClient,
+    contextualLookupMaxTurns,
+    onContextualLookupTelemetry,
   } = options;
   // State
   const [selectedWord, setSelectedWord] = useState<string | null>(null);
@@ -359,6 +329,8 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     sourceId: null,
   });
   const [lookupOrigin, setLookupOrigin] = useState<LookupOrigin | null>(null);
+  const [contextualLookupSession, setContextualLookupSession] =
+    useState<ContextualLookupSession | null>(null);
 
   // Extra context for enhanced explanations
   const [extraContext, setExtraContext] = useState<ExtraContext>({
@@ -385,6 +357,23 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
   const prefetchInFlightRef = useRef<Map<string, Promise<void>>>(new Map());
   const dictionarySourceIdsKey =
     normalizeSourceIds(dictionarySourceIds).join("|");
+  const contextualLookupDictionarySourceIds = useMemo(
+    () =>
+      (inspectorData?.sources || [])
+        .filter((source) => source.found && source.sourceId)
+        .map((source) => source.sourceId),
+    [inspectorData?.sources],
+  );
+  const conversation = useContextualLookupConversation({
+    session: contextualLookupSession,
+    streamClient: contextualLookupStreamClient,
+    initialExplanation: contextExplanation,
+    initialExplanationSettled: !isExplaining,
+    dictionarySourceIds: contextualLookupDictionarySourceIds,
+    maxTurns: contextualLookupMaxTurns,
+    onTelemetry: onContextualLookupTelemetry,
+  });
+  const resetConversation = conversation.actions.reset;
 
   const updateExtraContext = useCallback(
     (nextContext: SetStateAction<ExtraContext>) => {
@@ -607,7 +596,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
 
         // Heuristic fallback is only needed when the renderer did not provide
         // a collocation keyword. Collocation taps already queried both terms.
-        if (!explicitKeyWord && !combinedData.found && lookupWord.includes(" ")) {
+        if (
+          !explicitKeyWord &&
+          !combinedData.found &&
+          lookupWord.includes(" ")
+        ) {
           const stopWords = new Set([
             "of",
             "the",
@@ -945,19 +938,31 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     startContextExplanation,
   ]);
 
-  // Handle word/phrase click
-  const handleWordClick = useCallback(
-    (
-      word: string,
-      sentence: string,
-      keyWord?: string,
-      sourceMeta?: LookupSourceMeta,
-      lookupOrigin?: LookupOrigin,
-    ) => {
-      if (!word) return;
-      const cleanWord = normalizeLookupInput(word);
+  // Canonical object-based lookup entry point. The contextual session is
+  // captured synchronously so later playback, scrolling, or focus changes do
+  // not alter the conversation's grounding.
+  const openLookup = useCallback(
+    (input: OpenLookupInput) => {
+      if (!input.text) return;
+      const cleanWord = normalizeLookupInput(input.text);
       if (cleanWord.length < 2) return;
 
+      resetConversation();
+      let frozenSession: ContextualLookupSession | null = null;
+      try {
+        frozenSession = freezeContextualLookupSession({
+          ...input,
+          text: cleanWord,
+        });
+      } catch {
+        // Context collection is best-effort and must never block dictionary
+        // lookup or the existing initial explanation.
+      }
+      setContextualLookupSession(frozenSession);
+
+      const sentence = input.sentence || "";
+      const sourceMeta = input.source;
+      const origin = input.lookupOrigin;
       const hasMultipleWords = cleanWord.includes(" ");
 
       setIsPhrase(hasMultipleWords);
@@ -965,7 +970,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       setIsInspecting(false);
       clearPendingDictionaryLookup();
       setLookupRequest(null);
-      setCurrentSentenceContext(sentence || "");
+      setCurrentSentenceContext(sentence);
       setContextExplanation("");
       setGeneratedImage(null);
       setIsGeneratingImage(false);
@@ -973,12 +978,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       setExplainStyle("default");
       setLookupSource({
         sourceType: sourceMeta?.sourceType || "sentence_study",
-        sourceId: sourceMeta?.sourceId || null,
+        sourceId: sourceMeta?.resourceId || sourceMeta?.sourceId || null,
         sourceTitle: sourceMeta?.sourceTitle || null,
         chapterTitle: sourceMeta?.chapterTitle || null,
       });
-      setLookupOrigin(lookupOrigin || null);
-
+      setLookupOrigin(origin || null);
       setSelectedWord(cleanWord);
 
       if (sentence) {
@@ -988,13 +992,14 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
           sentence,
           prev_sentence: explanationContext.prevSentence,
           next_sentence: explanationContext.nextSentence,
-          lookup_origin: toExplainLookupOrigin(lookupOrigin),
+          lookup_origin: toExplainLookupOrigin(origin),
           style: "default",
         });
       }
 
-      const normalizedKeyWord =
-        keyWord && keyWord.trim() ? normalizeLookupInput(keyWord) : undefined;
+      const normalizedKeyWord = input.keyWord?.trim()
+        ? normalizeLookupInput(input.keyWord)
+        : undefined;
       scheduleDictionaryLookup({
         lookupWord: cleanWord,
         keyWord:
@@ -1005,15 +1010,47 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     },
     [
       clearPendingDictionaryLookup,
+      resetConversation,
       scheduleDictionaryLookup,
       startContextExplanation,
     ],
   );
 
+  // Backward-compatible positional facade. Context-aware call sites migrate to
+  // openLookup so they can provide explicit scene, resource, and locator data.
+  const handleWordClick = useCallback(
+    (
+      word: string,
+      sentence: string,
+      keyWord?: string,
+      sourceMeta?: LookupSourceMeta,
+      origin?: LookupOrigin,
+    ) => {
+      openLookup({
+        text: word,
+        sentence,
+        keyWord,
+        source: sourceMeta
+          ? {
+              sourceType: sourceMeta.sourceType,
+              sourceId: sourceMeta.sourceId,
+              resourceId: sourceMeta.sourceId,
+              sourceTitle: sourceMeta.sourceTitle,
+              chapterTitle: sourceMeta.chapterTitle,
+            }
+          : undefined,
+        lookupOrigin: origin,
+      });
+    },
+    [openLookup],
+  );
+
   // Close inspector
   const closeInspector = useCallback(() => {
     cancelActiveExplanation();
+    resetConversation();
     clearPendingDictionaryLookup();
+    setContextualLookupSession(null);
     setSelectedWord(null);
     setLookupRequest(null);
     setInspectorData(null);
@@ -1030,7 +1067,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       chapterTitle: null,
     });
     setLookupOrigin(null);
-  }, [cancelActiveExplanation]);
+  }, [
+    cancelActiveExplanation,
+    clearPendingDictionaryLookup,
+    resetConversation,
+  ]);
 
   // Change explanation style
   const changeExplainStyle = useCallback((newStyle: string) => {
@@ -1104,6 +1145,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     generatedImage,
     isGeneratingImage,
     imagePrompt,
+    contextualLookupSession,
+    conversation,
+    openLookup,
     handleWordClick,
     closeInspector,
     changeExplainStyle,

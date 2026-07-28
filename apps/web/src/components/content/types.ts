@@ -114,7 +114,11 @@ export interface UnclearSentenceInfo {
 // ============================================================
 
 export interface ReadingTrackerRef {
-  setContentSource?: (sourceId: string, sourceType?: string, title?: string) => void;
+  setContentSource?: (
+    sourceId: string,
+    sourceType?: string,
+    title?: string,
+  ) => void;
   setAnchor: (
     anchor: { kind: "sentence" | "page"; index: number },
     options?: { immediate?: boolean },
@@ -161,8 +165,13 @@ export interface ContentRendererProps {
   /** 不清楚句子映射 */
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
 
-  /** 词汇点击回调 */
-  onWordClick?: (word: string, sentence: string, keyWord?: string) => void;
+  /** 词汇点击回调；音频渲染器会附带权威 segment index。 */
+  onWordClick?: (
+    word: string,
+    sentence: string,
+    keyWord?: string,
+    segmentIndex?: number,
+  ) => void;
 
   /** 句子点击回调 */
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;

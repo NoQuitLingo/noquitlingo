@@ -28,11 +28,13 @@ import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
 import {
   type CollocationDisplayLevel,
   type CollocationStore,
+  createMediaLearningContextSurface,
   filterCollocationsByLevel,
   buildEffectiveHighlightSets,
   mergeLookupItemsIntoStudyHighlights,
   useCollocationLoader,
   WordbookMatcher,
+  type LookupOrigin,
 } from "@lumoralingo/shared";
 import {
   trackEvent,
@@ -118,6 +120,7 @@ import {
 } from "../../../src/lib/activeWordbookSnapshot";
 import { useActiveMobilePersistenceScopeKey } from "../../../src/lib/useActiveMobilePersistenceScopeKey";
 import { usePodcastSubtitleOffsetSession } from "../../../src/features/player/podcastSubtitleOffsetSessionStore";
+import { useFocusedLearningContextSource } from "../../../src/learningContext/useFocusedLearningContextSource";
 
 const EMPTY_WORD_HIGHLIGHTS = new Set<string>();
 const TRANSCRIPT_USER_SCROLL_SUPPRESS_MS = 2500;
@@ -154,7 +157,12 @@ function InteractiveSegmentText({
   setGlobalStudyWordSet: Dispatch<SetStateAction<Set<string>>>;
   setGlobalStudyPhraseSet: Dispatch<SetStateAction<Set<string>>>;
   trackLookupItem: (lookupText: string, segment: SegmentItem) => void;
-  handleWordClick: (word: string, sentence?: string, keyWord?: string) => void;
+  handleWordClick: (
+    word: string,
+    sentence: string,
+    keyWord: string | undefined,
+    segment: SegmentItem,
+  ) => void;
 }) {
   const subscribeCollocations = useCallback(
     (listener: () => void) =>
@@ -226,7 +234,7 @@ function InteractiveSegmentText({
           ) {
             setSelectedSegmentId(segment.id);
           }
-          handleWordClick(lookupText, segment.text, span.keyWord);
+          handleWordClick(lookupText, segment.text, span.keyWord, segment);
           startTransition(() => {
             if (lookupText.includes(" ")) {
               setGlobalStudyPhraseSet((prev) => {
@@ -385,7 +393,10 @@ export default function UnifiedPlayerRoute() {
     generatedImage,
     isGeneratingImage,
     imagePrompt,
-    handleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup,
+    setExtraContext,
     closeInspector,
     changeExplainStyle,
     generateImage,
@@ -636,6 +647,83 @@ export default function UnifiedPlayerRoute() {
     selectedSegmentId ?? activeSegment?.id ?? visualActiveSegment?.id ?? null;
   const activeTranscriptSegmentIndex =
     visualActiveSegment?.segmentIndex ?? null;
+  const roundedLearningContextPositionSeconds = Math.floor(
+    Math.max(0, currentAudioSeconds),
+  );
+  const playerLearningContextSurface = useMemo(
+    () =>
+      normalizedSourceType && contentId
+        ? createMediaLearningContextSurface({
+            id: "mobile:unified-player",
+            platform: "mobile",
+            title: title || "Player",
+            priority: 50,
+            resource: {
+              type:
+                normalizedSourceType === "podcast"
+                  ? "podcast_episode"
+                  : "audiobook_chapter",
+              id: contentId,
+              title: title || undefined,
+            },
+            sourceType: normalizedSourceType,
+            playback: {
+              isPlaying: isAudioPlaying,
+              positionSec: roundedLearningContextPositionSeconds,
+              durationSec: totalAudioSeconds,
+            },
+            activeSegmentIndex:
+              selectedSegment?.segmentIndex ??
+              activeSegment?.segmentIndex ??
+              visualActiveSegment?.segmentIndex ??
+              0,
+            segments: adjustedSegments.map((segment) => ({
+              index: segment.segmentIndex,
+              text: segment.text,
+              startSeconds: segment.startTime,
+              endSeconds: segment.endTime,
+            })),
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceIndex:
+                    selectedSegment?.segmentIndex ??
+                    activeSegment?.segmentIndex ??
+                    undefined,
+                  sentenceText: currentSentenceContext,
+                  sourceId: `${normalizedSourceType}:${contentId}`,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      activeSegment?.segmentIndex,
+      adjustedSegments,
+      contentId,
+      currentSentenceContext,
+      isAudioPlaying,
+      normalizedSourceType,
+      roundedLearningContextPositionSeconds,
+      selectedSegment?.segmentIndex,
+      selectedWord,
+      title,
+      totalAudioSeconds,
+      visualActiveSegment?.segmentIndex,
+    ],
+  );
+
+  useFocusedLearningContextSource(
+    "mobile:unified-player",
+    playerLearningContextSurface
+      ? {
+          surface: playerLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${normalizedSourceType || ""}:${contentId || ""}:${selectedSegment?.segmentIndex ?? activeSegment?.segmentIndex ?? ""}:${roundedLearningContextPositionSeconds}:${isAudioPlaying ? "playing" : "paused"}:${selectedWord || ""}`,
+        }
+      : null,
+  );
+
   const loopModeLabel =
     loopMode === "segment" ? "Line" : loopMode === "ab" ? "A-B" : "Off";
   const loopSegment = loopSegmentId
@@ -1027,6 +1115,74 @@ export default function UnifiedPlayerRoute() {
     [contentId, normalizedSourceType],
   );
 
+  const handleContextualWordClick = useCallback(
+    (
+      word: string,
+      sentence: string,
+      keyWord?: string,
+      directSegment?: SegmentItem,
+      lookupOrigin?: LookupOrigin,
+    ) => {
+      if (!normalizedSourceType || !contentId) return;
+      const segment = directSegment || selectedSegment || activeSegment;
+      const segmentIndex = segment?.segmentIndex ?? 0;
+      const segmentPosition = Math.max(
+        0,
+        adjustedSegments.findIndex(
+          (candidate) => candidate.segmentIndex === segmentIndex,
+        ),
+      );
+      setExtraContext({
+        prevSentence:
+          segmentPosition > 0
+            ? adjustedSegments[segmentPosition - 1]?.text || null
+            : null,
+        nextSentence:
+          segmentPosition < adjustedSegments.length - 1
+            ? adjustedSegments[segmentPosition + 1]?.text || null
+            : null,
+      });
+      openLookup({
+        text: word,
+        sentence,
+        keyWord,
+        sceneKind: normalizedSourceType,
+        source: {
+          sourceType: normalizedSourceType,
+          resourceId: contentId,
+          sourceId: `${normalizedSourceType}:${contentId}:${segmentIndex}`,
+          sourceTitle: title || null,
+        },
+        location: {
+          segmentIndex,
+          startSeconds: segment?.startTime,
+          endSeconds: segment?.endTime,
+          positionSeconds: currentAudioSeconds,
+        },
+        contextWindow: adjustedSegments
+          .slice(Math.max(0, segmentPosition - 3), segmentPosition + 4)
+          .map((candidate) => ({
+            text: candidate.text,
+            index: candidate.segmentIndex,
+            startSeconds: candidate.startTime,
+            endSeconds: candidate.endTime,
+          })),
+        lookupOrigin,
+      });
+    },
+    [
+      activeSegment,
+      adjustedSegments,
+      contentId,
+      currentAudioSeconds,
+      normalizedSourceType,
+      openLookup,
+      selectedSegment,
+      setExtraContext,
+      title,
+    ],
+  );
+
   const renderInteractiveSegmentText = useCallback(
     (
       segment: SegmentItem,
@@ -1062,7 +1218,7 @@ export default function UnifiedPlayerRoute() {
           setGlobalStudyWordSet={setGlobalStudyWordSet}
           setGlobalStudyPhraseSet={setGlobalStudyPhraseSet}
           trackLookupItem={trackLookupItem}
-          handleWordClick={handleWordClick}
+          handleWordClick={handleContextualWordClick}
         />
       );
     },
@@ -1071,7 +1227,7 @@ export default function UnifiedPlayerRoute() {
       activeWordbookPhraseSet,
       collocationStore,
       collocationDisplayLevel,
-      handleWordClick,
+      handleContextualWordClick,
       getVisibleWordbookHighlights,
       mergedStudyHighlights,
       sessionKnownWords,
@@ -2560,11 +2716,19 @@ export default function UnifiedPlayerRoute() {
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddWordToReview}
         onPlayAudio={() => {}}
-        onLookupTerm={(term) =>
-          handleWordClick(term, currentSentenceContext || "", term)
+        onLookupTerm={(term, origin) =>
+          handleContextualWordClick(
+            term,
+            currentSentenceContext || term,
+            term,
+            selectedSegment || activeSegment || undefined,
+            origin,
+          )
         }
         onUserActivity={recordPodcastInteraction}
         currentSentenceContext={currentSentenceContext}
+        contextualLookupSessionKey={contextualLookupSession?.key}
+        conversation={contextualLookupSession ? conversation : undefined}
       />
     </SafeAreaView>
   );

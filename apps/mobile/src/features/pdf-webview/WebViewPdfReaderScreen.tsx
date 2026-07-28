@@ -5,6 +5,10 @@ import type { AudioPlayer } from "expo-audio";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { authService } from "@lumoralingo/api";
+import {
+  createVisualTextRegionLearningContextSurface,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -19,12 +23,16 @@ import {
   type NativePdfReaderMessage,
 } from "./pdfBridge";
 import { resolveMobilePdfWebOrigin } from "./pdfWebOrigin";
+import { useFocusedLearningContextSource } from "../../learningContext/useFocusedLearningContextSource";
 
 type WebViewPdfReaderScreenProps = {
   itemId: string;
 };
 
-const createBootstrapScript = (accessToken: string | null, apiBaseUrl: string) => {
+const createBootstrapScript = (
+  accessToken: string | null,
+  apiBaseUrl: string,
+) => {
   const tokenExpiry = Date.now() + 60 * 60 * 1000;
 
   return `
@@ -53,13 +61,17 @@ async function loadFreshAccessToken(forceRefresh = false) {
   return token;
 }
 
-export function WebViewPdfReaderScreen({ itemId }: WebViewPdfReaderScreenProps) {
+export function WebViewPdfReaderScreen({
+  itemId,
+}: WebViewPdfReaderScreenProps) {
   const webViewRef = useRef<WebView | null>(null);
   const ttsSoundRef = useRef<AudioPlayer | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loadingToken, setLoadingToken] = useState(true);
   const [readerReady, setReaderReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [focusedRegionText, setFocusedRegionText] = useState("");
   const {
     selectedWord,
     inspectorData,
@@ -72,13 +84,58 @@ export function WebViewPdfReaderScreen({ itemId }: WebViewPdfReaderScreenProps) 
     generatedImage,
     isGeneratingImage,
     imagePrompt,
-    handleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup,
     closeInspector,
     changeExplainStyle,
     generateImage,
   } = useWordExplainer();
   const sourceId = useMemo(() => (itemId ? `pdf:${itemId}:0` : ""), [itemId]);
-  const apiBaseUrl = getApiBaseUrl() || authService.getBaseUrl() || "http://localhost:8000";
+  const pdfLearningContextSurface = useMemo(
+    () =>
+      sourceId
+        ? createVisualTextRegionLearningContextSurface({
+            id: "mobile:webview-pdf-reader",
+            platform: "mobile",
+            kind: "pdf",
+            title: "PDF",
+            priority: 50,
+            resource: { type: "pdf", id: sourceId },
+            pageIndex,
+            regionText: currentSentenceContext || focusedRegionText,
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceText: currentSentenceContext || focusedRegionText,
+                  sourceId,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      currentSentenceContext,
+      focusedRegionText,
+      pageIndex,
+      selectedWord,
+      sourceId,
+    ],
+  );
+
+  useFocusedLearningContextSource(
+    "mobile:webview-pdf-reader",
+    pdfLearningContextSurface
+      ? {
+          surface: pdfLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${sourceId}:${pageIndex}:${selectedWord || ""}:${currentSentenceContext || focusedRegionText}`,
+        }
+      : null,
+  );
+
+  const apiBaseUrl =
+    getApiBaseUrl() || authService.getBaseUrl() || "http://localhost:8000";
   const webOrigin = useMemo(
     () =>
       resolveMobilePdfWebOrigin({
@@ -127,47 +184,88 @@ export function WebViewPdfReaderScreen({ itemId }: WebViewPdfReaderScreenProps) 
 
   const playDictionaryAudio = useCallback(async (text: string) => {
     try {
-      ttsSoundRef.current = await playAuthenticatedTts(text, ttsSoundRef.current);
+      ttsSoundRef.current = await playAuthenticatedTts(
+        text,
+        ttsSoundRef.current,
+      );
     } catch (audioError) {
       console.error("Failed to play PDF dictionary audio", audioError);
     }
   }, []);
 
-  const handleMessage = useCallback((event: WebViewMessageEvent) => {
-    const message = parsePdfReaderBridgeMessage(event.nativeEvent.data, sourceId);
-    if (!message) return;
-
-    const lookupRequest = buildPdfLookupRequest(message);
-    if (lookupRequest) {
-      handleWordClick(lookupRequest.lookupText, lookupRequest.contextText, lookupRequest.lookupText, {
-        sourceType: lookupRequest.sourceType,
-        sourceId: lookupRequest.sourceId,
+  const openPdfLookup = useCallback(
+    (
+      text: string,
+      context: string,
+      lookupPageIndex: number,
+      lookupOrigin?: LookupOrigin,
+    ) => {
+      openLookup({
+        text,
+        sentence: context,
+        keyWord: text,
+        sceneKind: "pdf",
+        source: {
+          sourceType: "pdf",
+          resourceId: sourceId,
+          sourceId: `${sourceId}:page:${lookupPageIndex}`,
+        },
+        location: { pageIndex: lookupPageIndex },
+        contextWindow: [{ text: context }],
+        lookupOrigin,
       });
-    }
+    },
+    [openLookup, sourceId],
+  );
 
-    switch (message.type) {
-      case "PDF_READY":
-        setError(null);
-        setReaderReady(true);
-        break;
-      case "PAGE_CHANGED":
-        break;
-      case "PDF_DIAGNOSTICS":
-        break;
-      case "TEXT_SELECTED":
-        break;
-      case "HIGHLIGHT_CREATED":
-        break;
-      case "HIGHLIGHT_DELETED":
-        break;
-      case "PDF_ERROR":
-        setError(message.message || "PDF reader failed.");
-        setReaderReady(true);
-        break;
-      default:
-        break;
-    }
-  }, [handleWordClick, sourceId]);
+  const handleMessage = useCallback(
+    (event: WebViewMessageEvent) => {
+      const message = parsePdfReaderBridgeMessage(
+        event.nativeEvent.data,
+        sourceId,
+      );
+      if (!message) return;
+
+      const lookupRequest = buildPdfLookupRequest(message);
+      if (lookupRequest) {
+        setPageIndex(lookupRequest.pageIndex);
+        setFocusedRegionText(lookupRequest.contextText);
+        openPdfLookup(
+          lookupRequest.lookupText,
+          lookupRequest.contextText,
+          lookupRequest.pageIndex,
+        );
+      }
+
+      switch (message.type) {
+        case "PDF_READY":
+          setError(null);
+          setReaderReady(true);
+          break;
+        case "PAGE_CHANGED":
+          setPageIndex(Math.max(0, Math.floor(message.pageIndex)));
+          setFocusedRegionText("");
+          break;
+        case "PDF_DIAGNOSTICS":
+          break;
+        case "TEXT_SELECTED":
+          setPageIndex(Math.max(0, Math.floor(message.pageIndex)));
+          setFocusedRegionText(message.text);
+          break;
+        case "HIGHLIGHT_CREATED":
+          break;
+        case "HIGHLIGHT_DELETED":
+          break;
+        case "PDF_ERROR":
+          setError(message.message || "PDF reader failed.");
+          setReaderReady(true);
+          break;
+        default:
+          break;
+      }
+    },
+    [openPdfLookup, sourceId],
+  );
 
   if (!itemId) {
     return (
@@ -187,7 +285,9 @@ export function WebViewPdfReaderScreen({ itemId }: WebViewPdfReaderScreenProps) 
           source={{ uri: readerUrl }}
           style={styles.webView}
           originWhitelist={["http://*", "https://*"]}
-          injectedJavaScriptBeforeContentLoaded={injectedJavaScriptBeforeContentLoaded}
+          injectedJavaScriptBeforeContentLoaded={
+            injectedJavaScriptBeforeContentLoaded
+          }
           onMessage={handleMessage}
           onShouldStartLoadWithRequest={(request) => {
             const allowed = isAllowedPdfReaderUrl(request.url, readerUrl);
@@ -195,15 +295,22 @@ export function WebViewPdfReaderScreen({ itemId }: WebViewPdfReaderScreenProps) 
             return allowed;
           }}
           onLoadEnd={(event) => {
-            if (!isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl)) return;
-            sendToReader({ type: "SET_AUTH", accessToken, baseUrl: apiBaseUrl });
+            if (!isAllowedPdfReaderUrl(event.nativeEvent.url, readerUrl))
+              return;
+            sendToReader({
+              type: "SET_AUTH",
+              accessToken,
+              baseUrl: apiBaseUrl,
+            });
           }}
           setSupportMultipleWindows={false}
           allowsBackForwardNavigationGestures={false}
           javaScriptEnabled
           domStorageEnabled
           onError={(event) => {
-            setError(event.nativeEvent.description || "WebView failed to load.");
+            setError(
+              event.nativeEvent.description || "WebView failed to load.",
+            );
             setReaderReady(true);
           }}
           onHttpError={(event) => {
@@ -242,10 +349,12 @@ export function WebViewPdfReaderScreen({ itemId }: WebViewPdfReaderScreenProps) 
         onAddToReview={() => {}}
         onPlayAudio={playDictionaryAudio}
         onLookupTerm={(term, origin) =>
-          handleWordClick(term, currentSentenceContext || "", term, undefined, origin)
+          openPdfLookup(term, currentSentenceContext || term, pageIndex, origin)
         }
         currentSentenceContext={currentSentenceContext}
         lookupSourceMeta={{ sourceType: "pdf", sourceId }}
+        contextualLookupSessionKey={contextualLookupSession?.key}
+        conversation={contextualLookupSession ? conversation : undefined}
       />
     </SafeAreaView>
   );

@@ -22,6 +22,7 @@ import sentenceStudyApi, {
 import { VIEW_STATES, extractSentencesFromBlocks } from "./constants";
 import WordInspector from "../reading/WordInspector";
 import {
+  createFocusedSentenceLearningContextSurface,
   getSentenceStudySentenceCount,
   isSentenceStudyCapableArticle,
   isSentenceStudyCapableBundle,
@@ -34,9 +35,7 @@ import { parseJSONSSEStream, isSSEResponse } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
-import {
-  extractCustomWordbookHighlights,
-} from "../../utils/customWordbook";
+import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import {
   playAuthenticatedTts,
   stopAndReleaseTts,
@@ -48,6 +47,7 @@ import {
   type SentenceStudyContentProgress,
 } from "./progressSync";
 import { getUnifiedArticleActivityTimestamp } from "../shared/articleMetricLabel";
+import { useLearningContextSource } from "../../utils/learningContext";
 
 // View components
 import {
@@ -220,9 +220,9 @@ const SentenceStudy = () => {
   const [overviewStreamContent, setOverviewStreamContent] = useState("");
 
   // Global difficult words (for highlighting)
-  const [sessionDifficultItems, setSessionDifficultItems] = useState<Set<string>>(
-    new Set(),
-  );
+  const [sessionDifficultItems, setSessionDifficultItems] = useState<
+    Set<string>
+  >(new Set());
   // Session known words explicitly remove highlights from the generated study set.
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
     new Set(),
@@ -247,7 +247,9 @@ const SentenceStudy = () => {
     isGeneratingImage,
     imagePrompt,
     generateImage,
-    handleWordClick: baseHandleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup: baseOpenLookup,
     closeInspector,
     changeExplainStyle,
     setExtraContext,
@@ -432,6 +434,59 @@ const SentenceStudy = () => {
     if (!currentArticle?.blocks?.length) return [];
     return extractSentencesFromBlocks(currentArticle.blocks) as FlatSentence[];
   }, [currentArticle]);
+  const sentenceStudyLearningContextSurface = useMemo(
+    () =>
+      currentArticle?.id && flatSentences.length > 0
+        ? createFocusedSentenceLearningContextSurface({
+            id: "web:sentence-study",
+            platform: "web",
+            kind: "sentence_study",
+            title: currentArticle.title,
+            priority: 50,
+            resource: {
+              type: "article",
+              id: currentArticle.id,
+              title: currentArticle.title,
+            },
+            sentences: flatSentences.map((sentence, index) => ({
+              index,
+              text: sentence.text,
+            })),
+            currentSentenceIndex: currentIndex,
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceIndex: currentIndex,
+                  sentenceText: flatSentences[currentIndex]?.text,
+                  sourceId: currentArticle.id,
+                }
+              : undefined,
+          })
+        : null,
+    [currentArticle, currentIndex, flatSentences, selectedWord],
+  );
+  const sentenceStudyLearningContextSignature = useMemo(
+    () =>
+      [
+        currentArticle?.id || "",
+        currentIndex,
+        selectedWord || "",
+        flatSentences.length,
+      ].join(":"),
+    [currentArticle?.id, currentIndex, flatSentences.length, selectedWord],
+  );
+
+  useLearningContextSource(
+    "web:sentence-study",
+    sentenceStudyLearningContextSurface
+      ? {
+          surface: sentenceStudyLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: sentenceStudyLearningContextSignature,
+        }
+      : null,
+  );
 
   const collectArticleSentences = useCallback((article: CurrentArticle) => {
     if (Array.isArray(article.sentences) && article.sentences.length > 0) {
@@ -1082,25 +1137,40 @@ const SentenceStudy = () => {
           setWordClicks((prev) => [...prev, cleanWord]);
       }
 
-      // Delegate to shared hook for inspector logic
-      baseHandleWordClick(
-        cleanWord,
-        sentence || flatSentences[currentIndex]?.text || "",
+      // Delegate with an explicit frozen three-sentence study window.
+      const sentenceText = sentence || flatSentences[currentIndex]?.text || "";
+      const contextWindow = flatSentences
+        .slice(Math.max(0, currentIndex - 1), currentIndex + 2)
+        .map((item, offset) => ({
+          text: item.text,
+          index: Math.max(0, currentIndex - 1) + offset,
+        }));
+      baseOpenLookup({
+        text: cleanWord,
+        sentence: sentenceText,
         keyWord,
-        {
+        sceneKind: "sentence_study",
+        source: {
           sourceType: getSentenceStudySourceType(currentArticle?.id),
-          sourceId: currentArticle?.id || null,
+          resourceId: currentArticle?.id || null,
+          sourceId: currentArticle?.id
+            ? `${currentArticle.id}:${currentIndex}`
+            : null,
+          sourceTitle: currentArticle?.title || null,
         },
+        location: { sentenceIndex: currentIndex },
+        contextWindow,
         lookupOrigin,
-      );
+      });
     },
     [
       wordClicks,
       phraseClicks,
-      baseHandleWordClick,
+      baseOpenLookup,
       flatSentences,
       currentIndex,
       currentArticle?.id,
+      currentArticle?.title,
       playAudio,
       settings.autoPronounce,
     ],
@@ -1507,6 +1577,8 @@ const SentenceStudy = () => {
           isGeneratingImage={isGeneratingImage}
           canGenerateImage={!!imagePrompt}
           onGenerateImage={generateImage}
+          contextualLookupSessionKey={contextualLookupSession?.key}
+          conversation={contextualLookupSession ? conversation : undefined}
         />
       )}
     </>

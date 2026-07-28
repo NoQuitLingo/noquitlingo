@@ -36,7 +36,11 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contentProgressApi } from "@lumoralingo/api";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+import {
+  createVisualTextRegionLearningContextSurface,
+  notifyContentProgressChanged,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 
 import { DictionaryModal } from "../../components/DictionaryModal";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
@@ -94,6 +98,7 @@ import {
 } from "./comicReaderState";
 import { useComicImageAuthToken } from "./useComicImageAuthToken";
 import { useComicZoomGesture } from "./useComicZoomGesture";
+import { useFocusedLearningContextSource } from "../../learningContext/useFocusedLearningContextSource";
 
 const IDLE_THRESHOLD_MS = 30_000;
 const ACTIVITY_FLUSH_INTERVAL_MS = 30_000;
@@ -657,7 +662,11 @@ function ScrollComicPage({
   );
 }
 
-function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) {
+function VisualPageReaderScreen({
+  config,
+}: {
+  config: VisualPageReaderConfig;
+}) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: viewportWidth, height: viewportHeight } =
@@ -680,7 +689,9 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
     generatedImage,
     isGeneratingImage,
     imagePrompt,
-    handleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup,
     closeInspector,
     changeExplainStyle,
     generateImage,
@@ -780,6 +791,61 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
     currentPageData &&
     !imageError &&
     !currentPageImageReady,
+  );
+  const visualLearningContextSurface = useMemo(
+    () =>
+      sourceId
+        ? createVisualTextRegionLearningContextSurface({
+            id: `mobile:visual-${config.sourceType}-reader`,
+            platform: "mobile",
+            kind: config.sourceType,
+            title: bundle?.title || config.fallbackTitle,
+            priority: 50,
+            resource: {
+              type: config.sourceType,
+              id: sourceId,
+              title: bundle?.title || config.fallbackTitle,
+              sourceId: config.contentId,
+            },
+            pageIndex: currentPage,
+            regionText:
+              currentSentenceContext ||
+              (activeOcrRegion
+                ? normalizeComicOcrDisplayText(activeOcrRegion.text) ||
+                  activeOcrRegion.text
+                : ""),
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceText: currentSentenceContext,
+                  sourceId,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      activeOcrRegion,
+      bundle?.title,
+      config.contentId,
+      config.fallbackTitle,
+      config.sourceType,
+      currentPage,
+      currentSentenceContext,
+      selectedWord,
+      sourceId,
+    ],
+  );
+
+  useFocusedLearningContextSource(
+    `mobile:visual-${config.sourceType}-reader`,
+    visualLearningContextSurface
+      ? {
+          surface: visualLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${sourceId}:${currentPage}:${activeOcrRegion?.id || ""}:${selectedWord || ""}`,
+        }
+      : null,
   );
 
   useEffect(() => {
@@ -1037,7 +1103,10 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
       if (ocrResponses[pageIndex] || ocrLoadingPages.has(pageIndex)) return;
       setOcrPageLoading(pageIndex, true);
       try {
-        const pageProtocolIndex = getPageProtocolIndex(pages[pageIndex], pageIndex);
+        const pageProtocolIndex = getPageProtocolIndex(
+          pages[pageIndex],
+          pageIndex,
+        );
         const response = await config.getOcrStatus(sourceId, pageProtocolIndex);
         setOcrResponses((previous) => ({ ...previous, [pageIndex]: response }));
       } catch {
@@ -1106,6 +1175,42 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
     scanCurrentComicOcrPage,
   ]);
 
+  const openVisualLookup = useCallback(
+    (
+      text: string,
+      context: string,
+      keyWord?: string,
+      regionId?: string,
+      lookupOrigin?: LookupOrigin,
+    ) => {
+      openLookup({
+        text,
+        sentence: context,
+        keyWord,
+        sceneKind: config.sourceType,
+        source: {
+          sourceType: config.sourceType,
+          resourceId: sourceId,
+          sourceId: `${sourceId}:page:${currentPage}${
+            regionId ? `:region:${regionId}` : ""
+          }`,
+          sourceTitle: bundle?.title || config.fallbackTitle,
+        },
+        location: { pageIndex: currentPage },
+        contextWindow: [{ text: context }],
+        lookupOrigin,
+      });
+    },
+    [
+      bundle?.title,
+      config.fallbackTitle,
+      config.sourceType,
+      currentPage,
+      openLookup,
+      sourceId,
+    ],
+  );
+
   const handleComicOcrTokenPress = useCallback(
     (token: string) => {
       if (!activeOcrRegion) return;
@@ -1121,18 +1226,9 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
       const contextText =
         normalizeComicOcrDisplayText(activeOcrRegion.text) ||
         activeOcrRegion.text;
-      handleWordClick(token, contextText, token, {
-        sourceType: config.sourceType,
-        sourceId,
-      });
+      openVisualLookup(token, contextText, token, activeOcrRegion.id);
     },
-    [
-      activeOcrRegion,
-      config.sourceType,
-      handleWordClick,
-      highlightState.masteredWordSet,
-      sourceId,
-    ],
+    [activeOcrRegion, highlightState.masteredWordSet, openVisualLookup],
   );
 
   const playDictionaryAudio = useCallback(async (text: string) => {
@@ -2023,11 +2119,19 @@ function VisualPageReaderScreen({ config }: { config: VisualPageReaderConfig }) 
         onAddToReview={() => {}}
         onPlayAudio={playDictionaryAudio}
         onLookupTerm={(term, origin) =>
-          handleWordClick(term, currentSentenceContext || "", term, undefined, origin)
+          openVisualLookup(
+            term,
+            currentSentenceContext || term,
+            term,
+            activeOcrRegion?.id,
+            origin,
+          )
         }
         onUserActivity={recordInteraction}
         currentSentenceContext={currentSentenceContext}
         lookupSourceMeta={{ sourceType: config.sourceType, sourceId }}
+        contextualLookupSessionKey={contextualLookupSession?.key}
+        conversation={contextualLookupSession ? conversation : undefined}
       />
     </View>
   );
@@ -2097,11 +2201,17 @@ const getVisualPageReaderConfig = (
 };
 
 export function PdfReaderScreen({ itemId }: { itemId: string }) {
-  const config = useMemo(() => getVisualPageReaderConfig(itemId, "pdf"), [itemId]);
+  const config = useMemo(
+    () => getVisualPageReaderConfig(itemId, "pdf"),
+    [itemId],
+  );
   return <VisualPageReaderScreen config={config} />;
 }
 
 export default function ComicReaderScreen({ itemId }: { itemId: string }) {
-  const config = useMemo(() => getVisualPageReaderConfig(itemId, "comic"), [itemId]);
+  const config = useMemo(
+    () => getVisualPageReaderConfig(itemId, "comic"),
+    [itemId],
+  );
   return <VisualPageReaderScreen config={config} />;
 }

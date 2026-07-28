@@ -39,10 +39,13 @@ const settingsMocks = vi.hoisted(() => ({
   setTtsRate: vi.fn(),
   setAutoPronounce: vi.fn(),
   setEnabledDictionarySourceIds: vi.fn(),
+  setContextualLookupMaxTurns: vi.fn(),
   setPodcastKeymapMode: vi.fn(),
   dictionarySectionProps: null as null | {
     enabledDictionarySourceIds: string[];
-    onSetEnabledDictionarySourceIds: (sourceIds: string[]) => Promise<void> | void;
+    onSetEnabledDictionarySourceIds: (
+      sourceIds: string[],
+    ) => Promise<void> | void;
   },
   confirmNativeDialog: vi.fn(),
   showNativeAlert: vi.fn(),
@@ -132,6 +135,7 @@ const storeMockState = vi.hoisted(() => ({
     backendBaseUrl: "",
     realtimeCaptionProvider: "backend_default",
     enabledDictionarySourceIds: [] as string[],
+    contextualLookupMaxTurns: 10,
   },
 }));
 
@@ -208,7 +212,12 @@ vi.mock("@expo/ui", async () => {
     onValueChange?: (value: boolean) => void;
     value: boolean;
   }) => {
-    expoUiMockState.switchProps.push({ disabled, modifiers, onValueChange, value });
+    expoUiMockState.switchProps.push({
+      disabled,
+      modifiers,
+      onValueChange,
+      value,
+    });
     return (
       <Text accessibilityRole="switch" onPress={() => onValueChange?.(!value)}>
         {value ? "On" : "Off"}
@@ -229,9 +238,18 @@ vi.mock("@expo/ui", async () => {
     onValueChange?: (value: boolean) => void;
     value: boolean;
   }) => {
-    expoUiMockState.checkboxProps.push({ disabled, label, modifiers, onValueChange, value });
+    expoUiMockState.checkboxProps.push({
+      disabled,
+      label,
+      modifiers,
+      onValueChange,
+      value,
+    });
     return (
-      <Text accessibilityRole="checkbox" onPress={() => onValueChange?.(!value)}>
+      <Text
+        accessibilityRole="checkbox"
+        onPress={() => onValueChange?.(!value)}
+      >
         {label ?? (value ? "Checked" : "Unchecked")}
       </Text>
     );
@@ -243,11 +261,15 @@ vi.mock("@expo/ui", async () => {
 vi.mock("@expo/ui/jetpack-compose", async () => {
   const { Text, View } = await import("react-native");
 
-  const Host = ({ children }: { children?: React.ReactNode }) => <View>{children}</View>;
-
-  const ExposedDropdownMenuBox = ({ children }: { children?: React.ReactNode }) => (
+  const Host = ({ children }: { children?: React.ReactNode }) => (
     <View>{children}</View>
   );
+
+  const ExposedDropdownMenuBox = ({
+    children,
+  }: {
+    children?: React.ReactNode;
+  }) => <View>{children}</View>;
 
   const ExposedDropdownMenu = ({
     children,
@@ -260,7 +282,11 @@ vi.mock("@expo/ui/jetpack-compose", async () => {
     expanded?: boolean;
     modifiers?: unknown[];
   }) => {
-    expoUiMockState.composeDropdownMenuProps.push({ containerColor, expanded, modifiers });
+    expoUiMockState.composeDropdownMenuProps.push({
+      containerColor,
+      expanded,
+      modifiers,
+    });
     return <View>{children}</View>;
   };
 
@@ -300,7 +326,9 @@ vi.mock("@expo/ui/jetpack-compose", async () => {
     </Text>
   );
 
-  DropdownMenuItem.Text = ({ children }: { children?: React.ReactNode }) => <>{children}</>;
+  DropdownMenuItem.Text = ({ children }: { children?: React.ReactNode }) => (
+    <>{children}</>
+  );
 
   const useNativeState = <T,>(initialValue: T) => ({
     set: vi.fn(),
@@ -320,9 +348,18 @@ vi.mock("@expo/ui/jetpack-compose", async () => {
     onCheckedChange?: (value: boolean) => void;
     value: boolean;
   }) => {
-    expoUiMockState.composeCheckboxProps.push({ colors, enabled, modifiers, onCheckedChange, value });
+    expoUiMockState.composeCheckboxProps.push({
+      colors,
+      enabled,
+      modifiers,
+      onCheckedChange,
+      value,
+    });
     return (
-      <Text accessibilityRole="checkbox" onPress={() => onCheckedChange?.(!value)}>
+      <Text
+        accessibilityRole="checkbox"
+        onPress={() => onCheckedChange?.(!value)}
+      >
         {value ? "Compose Checked" : "Compose Unchecked"}
       </Text>
     );
@@ -341,9 +378,18 @@ vi.mock("@expo/ui/jetpack-compose", async () => {
     onCheckedChange?: (value: boolean) => void;
     value: boolean;
   }) => {
-    expoUiMockState.composeSwitchProps.push({ colors, enabled, modifiers, onCheckedChange, value });
+    expoUiMockState.composeSwitchProps.push({
+      colors,
+      enabled,
+      modifiers,
+      onCheckedChange,
+      value,
+    });
     return (
-      <Text accessibilityRole="switch" onPress={() => onCheckedChange?.(!value)}>
+      <Text
+        accessibilityRole="switch"
+        onPress={() => onCheckedChange?.(!value)}
+      >
         {value ? "Compose On" : "Compose Off"}
       </Text>
     );
@@ -369,7 +415,8 @@ vi.mock("@expo/ui/jetpack-compose/modifiers", () => ({
 }));
 
 vi.mock("expo-image-picker", () => ({
-  requestMediaLibraryPermissionsAsync: settingsMocks.requestMediaLibraryPermissionsAsync,
+  requestMediaLibraryPermissionsAsync:
+    settingsMocks.requestMediaLibraryPermissionsAsync,
   launchImageLibraryAsync: settingsMocks.launchImageLibraryAsync,
 }));
 
@@ -511,7 +558,9 @@ vi.mock("@expo/ui/community/menu", async () => {
       >
         {action.title}
       </Text>
-      {action.subactions?.map((subaction) => renderAction(subaction, onPressAction))}
+      {action.subactions?.map((subaction) =>
+        renderAction(subaction, onPressAction),
+      )}
     </ReactModule.Fragment>
   );
 
@@ -538,7 +587,9 @@ vi.mock("@expo/ui/community/menu", async () => {
           {children}
         </TouchableOpacity>
         {open ? (
-          <View>{actions.map((action) => renderAction(action, onPressAction))}</View>
+          <View>
+            {actions.map((action) => renderAction(action, onPressAction))}
+          </View>
         ) : null}
       </View>
     );
@@ -566,8 +617,7 @@ vi.mock("@lumoralingo/api", () => ({
 
 vi.mock("../../lib/activeWordbookSnapshot", () => ({
   detachActiveWordbookSnapshot: vi.fn(),
-  refreshActiveWordbookSnapshot: () =>
-    settingsMocks.getActiveWordbookEntries(),
+  refreshActiveWordbookSnapshot: () => settingsMocks.getActiveWordbookEntries(),
 }));
 
 vi.mock("@lumoralingo/store", async () => {
@@ -603,7 +653,14 @@ vi.mock("@lumoralingo/store", async () => {
     setRealtimeCaptionProvider: vi.fn(),
     setEnabledDictionarySourceIds: (enabledDictionarySourceIds: string[]) => {
       settingsMocks.setEnabledDictionarySourceIds(enabledDictionarySourceIds);
-      storeMockState.settings.enabledDictionarySourceIds = enabledDictionarySourceIds;
+      storeMockState.settings.enabledDictionarySourceIds =
+        enabledDictionarySourceIds;
+      notifySettingsListeners();
+    },
+    setContextualLookupMaxTurns: (contextualLookupMaxTurns: number) => {
+      settingsMocks.setContextualLookupMaxTurns(contextualLookupMaxTurns);
+      storeMockState.settings.contextualLookupMaxTurns =
+        contextualLookupMaxTurns;
       notifySettingsListeners();
     },
   };
@@ -642,15 +699,20 @@ vi.mock("../../../src/services/NotificationService", () => ({
   },
 }));
 
-vi.mock("../../../src/features/settings/DictionarySourceSettingsSection", () => ({
-  DictionarySourceSettingsSection: (props: {
-    enabledDictionarySourceIds: string[];
-    onSetEnabledDictionarySourceIds: (sourceIds: string[]) => Promise<void> | void;
-  }) => {
-    settingsMocks.dictionarySectionProps = props;
-    return null;
-  },
-}));
+vi.mock(
+  "../../../src/features/settings/DictionarySourceSettingsSection",
+  () => ({
+    DictionarySourceSettingsSection: (props: {
+      enabledDictionarySourceIds: string[];
+      onSetEnabledDictionarySourceIds: (
+        sourceIds: string[],
+      ) => Promise<void> | void;
+    }) => {
+      settingsMocks.dictionarySectionProps = props;
+      return null;
+    },
+  }),
+);
 
 vi.mock("../../../src/features/settings/DesignSystemSettingsRow", () => ({
   DesignSystemSettingsRow: () => null,
@@ -708,6 +770,7 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.podcastKeymapMode = "default";
     storeMockState.settings.autoPronounce = false;
     storeMockState.settings.enabledDictionarySourceIds = [];
+    storeMockState.settings.contextualLookupMaxTurns = 10;
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
     settingsMocks.getActiveWordbookEntries.mockResolvedValue({
       notModified: false,
@@ -758,17 +821,19 @@ describe("SettingsScreen saved accounts", () => {
         },
       ],
     });
-    settingsMocks.uploadAvatar.mockImplementationOnce(async (formData: FormData) => {
-      for (const [, part] of formData.entries()) {
-        if (
-          typeof part !== "string" &&
-          !(typeof part === "object" && part !== null && "bytes" in part)
-        ) {
-          throw new Error("Unsupported FormDataPart implementation");
+    settingsMocks.uploadAvatar.mockImplementationOnce(
+      async (formData: FormData) => {
+        for (const [, part] of formData.entries()) {
+          if (
+            typeof part !== "string" &&
+            !(typeof part === "object" && part !== null && "bytes" in part)
+          ) {
+            throw new Error("Unsupported FormDataPart implementation");
+          }
         }
-      }
-      return {};
-    });
+        return {};
+      },
+    );
 
     renderWithProviders(<AccountSettingsScreen />);
     fireEvent.press(await screen.findByLabelText("Choose profile picture"));
@@ -884,10 +949,9 @@ describe("SettingsScreen saved accounts", () => {
     });
 
     await act(async () => {
-      await settingsMocks.dictionarySectionProps?.onSetEnabledDictionarySourceIds([
-        "free_wiktextract_en",
-        "free_ecdict",
-      ]);
+      await settingsMocks.dictionarySectionProps?.onSetEnabledDictionarySourceIds(
+        ["free_wiktextract_en", "free_ecdict"],
+      );
     });
 
     expect(settingsMocks.setEnabledDictionarySourceIds).toHaveBeenCalledWith([
@@ -905,22 +969,25 @@ describe("SettingsScreen saved accounts", () => {
     ["Shared Wordbooks", <WordbooksSettingsScreen />],
     ["Dictionaries", <DictionariesSettingsScreen />],
     ["Podcast", <PodcastSettingsScreen />],
-  ])("does not duplicate the %s second-level menu title", async (title, element) => {
-    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
-      version: 1,
-      activeAccountId: null,
-      migratedLegacy: true,
-      accounts: [],
-      tokensByAccountId: {},
-    });
+  ])(
+    "does not duplicate the %s second-level menu title",
+    async (title, element) => {
+      settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+        version: 1,
+        activeAccountId: null,
+        migratedLegacy: true,
+        accounts: [],
+        tokensByAccountId: {},
+      });
 
-    renderWithProviders(element);
-    await waitFor(() => {
-      expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
-    });
+      renderWithProviders(element);
+      await waitFor(() => {
+        expect(settingsMocks.readMobileAccountRegistry).toHaveBeenCalled();
+      });
 
-    expect(screen.getAllByText(title)).toHaveLength(1);
-  });
+      expect(screen.getAllByText(title)).toHaveLength(1);
+    },
+  );
 
   it("keeps non-duplicate second-level section headings", async () => {
     settingsMocks.readMobileAccountRegistry.mockResolvedValue({
@@ -937,6 +1004,27 @@ describe("SettingsScreen saved accounts", () => {
     });
     expect(screen.getAllByText("Learning")).toHaveLength(1);
     expect(screen.getAllByText("Learning & Intensive Player")).toHaveLength(1);
+  });
+
+  it("updates the synced contextual lookup follow-up limit", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<LearningSettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByText("Lookup Follow-up Limit")).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText("10 questions"));
+    fireEvent.press(screen.getByText("4 questions"));
+
+    expect(settingsMocks.setContextualLookupMaxTurns).toHaveBeenCalledWith(4);
+    expect(storeMockState.settings.contextualLookupMaxTurns).toBe(4);
   });
 
   it("keeps backend detail and section headings distinct", async () => {
@@ -971,7 +1059,9 @@ describe("SettingsScreen saved accounts", () => {
       expect(screen.getByText("Playback Cache")).toBeTruthy();
     });
 
-    expect(rendered.getByTestId("podcast-playback-cache-row").props.className).toBe("py-4");
+    expect(
+      rendered.getByTestId("podcast-playback-cache-row").props.className,
+    ).toBe("py-4");
   });
 
   it("does not show the empty saved accounts state while accounts are loading", async () => {
@@ -1033,7 +1123,11 @@ describe("SettingsScreen saved accounts", () => {
       wordbooks.resolve({ items: [] });
       activeWords.resolve({ words: [] });
       sources.resolve({ items: [] });
-      await Promise.all([wordbooks.promise, activeWords.promise, sources.promise]);
+      await Promise.all([
+        wordbooks.promise,
+        activeWords.promise,
+        sources.promise,
+      ]);
       await flushMicrotasks();
     });
   });
@@ -1265,7 +1359,9 @@ describe("SettingsScreen saved accounts", () => {
     settingsMocks.activateMobileAccountById.mockReturnValue(activation.promise);
     settingsMocks.getWordbooks
       .mockResolvedValueOnce({
-        items: [{ id: 1, name: "Old Account Words", word_count: 3, is_active: true }],
+        items: [
+          { id: 1, name: "Old Account Words", word_count: 3, is_active: true },
+        ],
       })
       .mockReturnValueOnce(refreshedWordbooks.promise);
     settingsMocks.getActiveWordbookEntries
@@ -1320,7 +1416,9 @@ describe("SettingsScreen saved accounts", () => {
       await refreshedRegistry.promise;
       await flushMicrotasks();
       refreshedWordbooks.resolve({
-        items: [{ id: 2, name: "New Account Words", word_count: 7, is_active: true }],
+        items: [
+          { id: 2, name: "New Account Words", word_count: 7, is_active: true },
+        ],
       });
       refreshedActiveWords.resolve({ words: [] });
       await Promise.all([
@@ -1372,7 +1470,9 @@ describe("SettingsScreen saved accounts", () => {
     expect(expoUiMockState.pickerStyles).toContainEqual(
       expect.arrayContaining([
         expect.objectContaining({ maxWidth: "100%" }),
-        expect.objectContaining({ backgroundColor: colorTokens.surface.subtle }),
+        expect.objectContaining({
+          backgroundColor: colorTokens.surface.subtle,
+        }),
       ]),
     );
     expect(expoUiMockState.pickerItemStyles).toContainEqual(
@@ -1415,11 +1515,15 @@ describe("SettingsScreen saved accounts", () => {
           containerColor: colorTokens.surface.subtle,
         }),
       );
-      expect(expoUiMockState.composeTextFieldProps.at(-1)?.modifiers).toContainEqual({
+      expect(
+        expoUiMockState.composeTextFieldProps.at(-1)?.modifiers,
+      ).toContainEqual({
         type: "width",
         value: 156,
       });
-      expect(expoUiMockState.composeDropdownMenuProps.at(-1)?.modifiers).toContainEqual({
+      expect(
+        expoUiMockState.composeDropdownMenuProps.at(-1)?.modifiers,
+      ).toContainEqual({
         type: "width",
         value: 156,
       });
@@ -1440,10 +1544,16 @@ describe("SettingsScreen saved accounts", () => {
     );
 
     expect(expoUiMockState.switchProps.at(-1)?.modifiers).toContainEqual(
-      expect.objectContaining({ color: colorTokens.text.primary, type: "tint" }),
+      expect.objectContaining({
+        color: colorTokens.text.primary,
+        type: "tint",
+      }),
     );
     expect(expoUiMockState.checkboxProps.at(-1)?.modifiers).toContainEqual(
-      expect.objectContaining({ color: colorTokens.text.primary, type: "tint" }),
+      expect.objectContaining({
+        color: colorTokens.text.primary,
+        type: "tint",
+      }),
     );
   });
 

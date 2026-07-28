@@ -14,6 +14,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const desktopRoot = join(__dirname, "..");
 const mainEntry = join(desktopRoot, "out", "main", "index.js");
+const testSandboxArgs = process.platform === "linux" ? ["--no-sandbox"] : [];
 
 function startFixtureServer() {
   const server = http.createServer((_, res) => {
@@ -42,7 +43,7 @@ async function runDesktopSmoke() {
 
     electronApp = await electron.launch({
       args: [
-        "--no-sandbox",
+        ...testSandboxArgs,
         "--disable-gpu",
         "--disable-gpu-compositing",
         "--disable-software-rasterizer",
@@ -83,9 +84,8 @@ async function runDesktopSmoke() {
     assert.equal(runtimeInfo.backendMode, "off");
 
     const localMediaResult = await window.evaluate(async (mediaPath) => {
-      const mediaUrl = await window.lumoraDesktop?.createLocalMediaUrl?.(
-        mediaPath,
-      );
+      const mediaUrl =
+        await window.lumoraDesktop?.createLocalMediaUrl?.(mediaPath);
       if (!mediaUrl) {
         return { ok: false, reason: "no-url" };
       }
@@ -103,7 +103,10 @@ async function runDesktopSmoke() {
     }, localMediaPath);
 
     assert.equal(localMediaResult.ok, true);
-    assert.match(localMediaResult.mediaUrl, /^lumoralingo-media:\/\/local-audio\//);
+    assert.match(
+      localMediaResult.mediaUrl,
+      /^lumoralingo-media:\/\/local-audio\//,
+    );
     assert.equal(localMediaResult.status, 206);
     assert.match(localMediaResult.contentRange || "", /^bytes 0-2\//);
     assert.equal(localMediaResult.body, "ID3");

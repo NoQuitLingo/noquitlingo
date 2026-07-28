@@ -40,6 +40,7 @@ async def test_preferences_defaults(db_only_client, monkeypatch):
     assert data["revision"] == 0
     assert data["preferences"]["autoPronounce"] is True
     assert data["preferences"]["collocationDisplayLevel"] == "core"
+    assert data["preferences"]["contextualLookupMaxTurns"] == 10
     assert data["preferences"]["learningLanguage"] == "en"
     assert "backendBaseUrl" not in data["preferences"]
     assert "podcastSubtitleOffsetSeconds" not in data["preferences"]
@@ -56,6 +57,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
             "changes": {
                 "podcastSpeed": 1.25,
                 "collocationDisplayLevel": "full",
+                "contextualLookupMaxTurns": 7,
                 "learningLanguage": " EN ",
             },
         },
@@ -67,6 +69,7 @@ async def test_preferences_patch_valid_keys(db_only_client, monkeypatch):
     assert data["revision"] == 1
     assert data["preferences"]["podcastSpeed"] == 1.25
     assert data["preferences"]["collocationDisplayLevel"] == "full"
+    assert data["preferences"]["contextualLookupMaxTurns"] == 7
     assert data["preferences"]["learningLanguage"] == "en"
     assert data["field_updated_at"]["podcastSpeed"]
 
@@ -109,12 +112,21 @@ async def test_preferences_reject_unknown_and_local_only_keys(
 
 
 @pytest.mark.asyncio
-async def test_preferences_reject_invalid_value(db_only_client, monkeypatch):
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"collocationDisplayLevel": "expert"},
+        {"contextualLookupMaxTurns": 0},
+        {"contextualLookupMaxTurns": 11},
+        {"contextualLookupMaxTurns": 2.5},
+    ],
+)
+async def test_preferences_reject_invalid_value(db_only_client, monkeypatch, changes):
     headers = await _auth_headers(db_only_client, monkeypatch)
 
     response = await db_only_client.patch(
         "/api/settings/preferences",
-        json={"changes": {"collocationDisplayLevel": "expert"}},
+        json={"changes": changes},
         headers=headers,
     )
 

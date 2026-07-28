@@ -76,9 +76,7 @@ import type { EpubTocItem } from "@lumoralingo/shared";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { createCollocationFilterCache } from "./collocationFilterCache";
-import {
-  extractCustomWordbookHighlights,
-} from "../../utils/customWordbook";
+import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import {
   playAuthenticatedTts,
   stopAndReleaseTts,
@@ -263,7 +261,9 @@ const buildTocProgressBySourceId = (
       Number(article.reading_progress?.current_index) || 0,
     );
     const progressPercent =
-      total > 0 ? Math.round(Math.min(100, Math.max(0, (current / total) * 100))) : null;
+      total > 0
+        ? Math.round(Math.min(100, Math.max(0, (current / total) * 100)))
+        : null;
     progressBySourceId[sourceId] = {
       status: article.status,
       progressPercent,
@@ -335,9 +335,8 @@ const ReadingMode = () => {
     fragment: string;
     depth?: number;
   } | null>(null);
-  const [readerTocProgressBySourceId, setReaderTocProgressBySourceId] = useState<
-    Record<string, ReadingTocProgress>
-  >({});
+  const [readerTocProgressBySourceId, setReaderTocProgressBySourceId] =
+    useState<Record<string, ReadingTocProgress>>({});
   const [readerTocUnits, setReaderTocUnits] = useState<ArticleListItem[]>([]);
   const [articleListToc, setArticleListToc] = useState<EpubTocItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -484,7 +483,9 @@ const ReadingMode = () => {
     isExplaining,
     explainStyle,
     currentSentenceContext,
-    handleWordClick: hookHandleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup: hookOpenLookup,
     closeInspector,
     changeExplainStyle,
     generatedImage,
@@ -710,43 +711,47 @@ const ReadingMode = () => {
   );
 
   // Fetch available books
-  const fetchBooks = useCallback(async (preferredBookId?: string) => {
-    setIsLoading(true);
-    try {
-      const data = await getReadingCatalog(runtimeSettings);
-      const items = (data.items || []) as BookItem[];
-      setBooks(items);
+  const fetchBooks = useCallback(
+    async (preferredBookId?: string) => {
+      setIsLoading(true);
+      try {
+        const data = await getReadingCatalog(runtimeSettings);
+        const items = (data.items || []) as BookItem[];
+        setBooks(items);
 
-      let nextBookId: string | undefined;
-      if (items.length > 0) {
-        if (preferredBookId) {
-          const matched = items.find(
-            (item) =>
-              item.id === preferredBookId || item.filename === preferredBookId,
-          );
-          if (matched) {
-            nextBookId = matched.id || matched.filename;
+        let nextBookId: string | undefined;
+        if (items.length > 0) {
+          if (preferredBookId) {
+            const matched = items.find(
+              (item) =>
+                item.id === preferredBookId ||
+                item.filename === preferredBookId,
+            );
+            if (matched) {
+              nextBookId = matched.id || matched.filename;
+            } else {
+              // Allow opening a directly provided book_id even if not in catalog yet
+              nextBookId = preferredBookId;
+            }
           } else {
-            // Allow opening a directly provided book_id even if not in catalog yet
-            nextBookId = preferredBookId;
+            nextBookId = items[0].id || items[0].filename;
           }
-        } else {
-          nextBookId = items[0].id || items[0].filename;
+        } else if (preferredBookId) {
+          // Catalog may be empty for source-subscription books; still try direct open.
+          nextBookId = preferredBookId;
         }
-      } else if (preferredBookId) {
-        // Catalog may be empty for source-subscription books; still try direct open.
-        nextBookId = preferredBookId;
-      }
 
-      if (nextBookId) {
-        setSelectedBookFilename(nextBookId);
-        return;
+        if (nextBookId) {
+          setSelectedBookFilename(nextBookId);
+          return;
+        }
+      } catch (e) {
+        console.error("Failed to fetch books:", e);
       }
-    } catch (e) {
-      console.error("Failed to fetch books:", e);
-    }
-    setIsLoading(false);
-  }, [runtimeSettings]);
+      setIsLoading(false);
+    },
+    [runtimeSettings],
+  );
 
   // --- Actions ---
   const fetchArticleList = useCallback(
@@ -1206,7 +1211,6 @@ const ReadingMode = () => {
               }
             }
           });
-
       } catch (e) {
         console.error(e);
       } finally {
@@ -1627,18 +1631,14 @@ const ReadingMode = () => {
             context_sentence: sentence,
             source_type: sourceType,
             source_id: sourceId,
-            ...(lookupSourceTitle
-              ? { source_title: lookupSourceTitle }
-              : {}),
+            ...(lookupSourceTitle ? { source_title: lookupSourceTitle } : {}),
             ...(selectedArticle?.title
               ? { chapter_title: selectedArticle.title }
               : {}),
           })
             .then((logRes) => {
               const lookupId =
-                logRes && typeof logRes.id === "number"
-                  ? logRes.id
-                  : undefined;
+                logRes && typeof logRes.id === "number" ? logRes.id : undefined;
               if (!lookupId) {
                 return;
               }
@@ -1662,18 +1662,31 @@ const ReadingMode = () => {
         playTtsAudio(word);
       }
 
-      hookHandleWordClick(
-        word,
+      const articleSentences = collectArticleSentences(selectedArticle);
+      const contextWindow = articleSentences
+        .slice(Math.max(0, sentenceIndex - 4), sentenceIndex + 6)
+        .map((text, offset) => ({
+          text,
+          index: Math.max(0, sentenceIndex - 4) + offset,
+        }));
+      hookOpenLookup({
+        text: word,
         sentence,
         keyWord,
-        {
+        sceneKind: isContentReviewMode ? "review" : "reading",
+        source: {
           sourceType: selectedArticle?.source_type || "epub",
-          sourceId: selectedArticle?.id || null,
+          resourceId: selectedArticle?.id || null,
+          sourceId: selectedArticle?.id
+            ? `${selectedArticle.id}:${sentenceIndex}`
+            : null,
           sourceTitle: lookupSourceTitle,
           chapterTitle: selectedArticle?.title || null,
         },
+        location: { sentenceIndex },
+        contextWindow,
         lookupOrigin,
-      );
+      });
       if (isContentReviewMode && selectedArticle?.id) {
         const normalizedText = normalizeLookupText(word);
         if (!normalizedText) {
@@ -1720,8 +1733,9 @@ const ReadingMode = () => {
       inspectedWordsRef.current.add(word.toLowerCase());
     },
     [
+      collectArticleSentences,
       effectiveMarkerModeEnabled,
-      hookHandleWordClick,
+      hookOpenLookup,
       isDesktopLocalOnly,
       isContentReviewMode,
       lookupSourceTitle,
@@ -2191,9 +2205,7 @@ const ReadingMode = () => {
     )) as ArticleListResponse;
     const units = Array.isArray(data.units) ? data.units : [];
     setReaderTocUnits(units);
-    setReaderTocProgressBySourceId(
-      buildTocProgressBySourceId(units),
-    );
+    setReaderTocProgressBySourceId(buildTocProgressBySourceId(units));
   }, [runtimeSettings, tocProgressSourceItemId]);
 
   useEffect(() => {
@@ -2206,7 +2218,9 @@ const ReadingMode = () => {
         : [];
       const sourceBelongsToReader =
         sourceId === selectedArticle.id ||
-        flattenEpubToc(tocItems).some(({ item }) => item.source_id === sourceId);
+        flattenEpubToc(tocItems).some(
+          ({ item }) => item.source_id === sourceId,
+        );
       if (!sourceBelongsToReader) return;
       void refreshReaderTocProgress();
     });
@@ -2381,6 +2395,8 @@ const ReadingMode = () => {
           chapterTitle: selectedArticle?.title || null,
         }}
         reserveReviewSidebarSpace={isContentReviewMode}
+        contextualLookupSessionKey={contextualLookupSession?.key}
+        conversation={contextualLookupSession ? conversation : undefined}
       />
 
       {lightboxImage && (

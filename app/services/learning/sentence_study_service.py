@@ -202,17 +202,28 @@ class SentenceStudyService:
         style: str,
         model_signature: str,
         prompt_version: int,
+        prev_sentence: Optional[str] = None,
+        next_sentence: Optional[str] = None,
         lookup_origin: Optional[Dict[str, str]] = None,
     ) -> str:
-        # Context-based key is source-agnostic across reading/sentence/podcast/audiobook.
-        origin_key = json.dumps(
-            self._normalize_lookup_origin(lookup_origin) or {},
+        # Include every contextual field that can affect the explanation prompt.
+        payload = {
+            "text": text,
+            "sentence": sentence,
+            "prev_sentence": prev_sentence or "",
+            "next_sentence": next_sentence or "",
+            "style": style,
+            "model_signature": model_signature,
+            "prompt_version": prompt_version,
+            "lookup_origin": self._normalize_lookup_origin(lookup_origin) or {},
+        }
+        encoded = json.dumps(
+            payload,
             sort_keys=True,
             ensure_ascii=False,
-        )
-        return hashlib.md5(
-            f"{text}|{sentence}|{style}|{model_signature}|pv:{prompt_version}|origin:{origin_key}".encode()
-        ).hexdigest()
+            separators=(",", ":"),
+        ).encode()
+        return hashlib.md5(encoded).hexdigest()
 
     def get_overview_cache_key(self, title: str) -> str:
         return hashlib.md5(title.encode()).hexdigest()
@@ -1035,15 +1046,10 @@ class SentenceStudyService:
         lookup_origin: Optional[Dict[str, str]] = None,
         db: Optional[AsyncSession] = None,
     ):
-        """
-        Stream LLM explanation of a word/phrase with caching.
-        Yields JSON chunks: {"type": "chunk", "content": ...} OR {"type": "image_check", ...}
-
-        CRITICAL: Must use LLM stream=True directly, not call sync methods.
-        See AGENTS.md "React Native SSE Streaming" section.
-        """
+        """Stream one cached or generated explanation with one terminal done event."""
         import asyncio
-        import json
+        from contextlib import suppress
+
         from app.config import settings
 
         resolved_style = self._resolve_explain_style(style)
@@ -1055,47 +1061,38 @@ class SentenceStudyService:
             resolved_style,
             model_signature,
             prompt_version,
+            prev_sentence=prev_sentence,
+            next_sentence=next_sentence,
             lookup_origin=lookup_origin,
         )
 
-        # Start parallel image check ONLY if feature is enabled
-        detect_task = None
+        detect_task: asyncio.Task[dict] | None = None
         if settings.ENABLE_IMAGE_GENERATION:
-            context_parts_img = []
-            if prev_sentence:
-                context_parts_img.append(prev_sentence)
-            context_parts_img.append(sentence)
-            if next_sentence:
-                context_parts_img.append(next_sentence)
-            full_context = " ".join(context_parts_img)
-
+            image_context = " ".join(
+                part
+                for part in (prev_sentence, sentence, next_sentence)
+                if part
+            )
             detect_task = asyncio.create_task(
-                self.detect_image_suitability(text, sentence, full_context)
+                self.detect_image_suitability(text, sentence, image_context)
             )
 
-        # Check cache
-        if cache_key in _explain_cache:
-            cached = _explain_cache[cache_key]
-            # Simulate streaming by yielding cached content in chunks (100 chars each)
-            chunk_size = 100
-            for i in range(0, len(cached), chunk_size):
-                yield json.dumps(
-                    {"type": "chunk", "content": cached[i : i + chunk_size]}
-                )
-            yield json.dumps({"type": "done"})
-        else:
-            db_cached: Optional[str] = None
-            if db is not None and hasattr(db, "execute"):
-                db_cached = await self._load_explain_cache_from_db(db, cache_key)
+        try:
+            cached = _explain_cache.get(cache_key)
+            if cached is None and db is not None and hasattr(db, "execute"):
+                cached = await self._load_explain_cache_from_db(db, cache_key)
+                if cached is not None:
+                    _explain_cache[cache_key] = cached
 
-            if db_cached is not None:
-                _explain_cache[cache_key] = db_cached
+            if cached is not None:
                 chunk_size = 100
-                for i in range(0, len(db_cached), chunk_size):
+                for index in range(0, len(cached), chunk_size):
                     yield json.dumps(
-                        {"type": "chunk", "content": db_cached[i : i + chunk_size]}
+                        {
+                            "type": "chunk",
+                            "content": cached[index : index + chunk_size],
+                        }
                     )
-                yield json.dumps({"type": "done"})
             else:
                 context = self._build_sentence_context(
                     sentence=sentence,
@@ -1109,7 +1106,6 @@ class SentenceStudyService:
                     style=resolved_style,
                 )
 
-                # DIRECT STREAM from LLM - CRITICAL for React Native SSE
                 max_attempts = 2
                 for attempt in range(1, max_attempts + 1):
                     full_text = ""
@@ -1120,7 +1116,7 @@ class SentenceStudyService:
                             messages=[{"role": "user", "content": prompt}],
                             max_tokens=max_gen_tokens,
                             temperature=0.3,
-                            stream=True,  # MUST be True for real streaming
+                            stream=True,
                         )
 
                         async for chunk in stream:
@@ -1128,7 +1124,9 @@ class SentenceStudyService:
                                 content = chunk.choices[0].delta.content
                                 full_text += content
                                 yielded_content = True
-                                yield json.dumps({"type": "chunk", "content": content})
+                                yield json.dumps(
+                                    {"type": "chunk", "content": content}
+                                )
 
                         if not full_text.strip():
                             if attempt < max_attempts and not yielded_content:
@@ -1139,7 +1137,6 @@ class SentenceStudyService:
                                     max_attempts,
                                 )
                                 continue
-
                             logger.warning(
                                 "[stream_word_explanation] Empty explanation stream for text=%r",
                                 text,
@@ -1151,7 +1148,6 @@ class SentenceStudyService:
                                 }
                             )
                         else:
-                            # Cache only usable responses; empty upstream streams would poison retries.
                             _explain_cache[cache_key] = full_text
                             if db is not None and hasattr(db, "execute"):
                                 await self._persist_explain_cache_to_db(
@@ -1165,42 +1161,51 @@ class SentenceStudyService:
                                     full_text,
                                 )
                             logger.info(
-                                f"[stream_word_explanation] Cached new explanation, length={len(full_text)}"
+                                "[stream_word_explanation] Cached new explanation, length=%s",
+                                len(full_text),
                             )
                         break
-
-                    except Exception as e:
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
                         if attempt < max_attempts and not yielded_content:
                             logger.warning(
                                 "[stream_word_explanation] Stream error for text=%r; retrying attempt=%s/%s: %s",
                                 text,
                                 attempt + 1,
                                 max_attempts,
-                                e,
+                                exc,
                             )
                             continue
-
-                        logger.error(f"Stream word explanation error: {e}")
-                        yield json.dumps({"type": "error", "message": str(e)})
+                        logger.error("Stream word explanation error: %s", exc)
+                        yield json.dumps(
+                            {"type": "error", "message": str(exc)}
+                        )
                         break
 
-        # Parallel Task Result: Check if image check completed
-        if detect_task:
-            try:
-                result = await detect_task
-                if result and result.get("suitable"):
-                    yield json.dumps(
-                        {
-                            "type": "image_check",
-                            "suitable": True,
-                            "image_prompt": result.get("image_prompt"),
-                        }
-                    )
-            except Exception as e:
-                logger.error(f"Image check task error: {e}")
+            if detect_task is not None:
+                try:
+                    result = await detect_task
+                    if result and result.get("suitable"):
+                        yield json.dumps(
+                            {
+                                "type": "image_check",
+                                "suitable": True,
+                                "image_prompt": result.get("image_prompt"),
+                            }
+                        )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    logger.error("Image check task error: %s", exc)
 
-        # Signal stream completion
-        yield json.dumps({"type": "done"})
+            yield json.dumps({"type": "done"})
+        finally:
+            if detect_task is not None:
+                if not detect_task.done():
+                    detect_task.cancel()
+                with suppress(asyncio.CancelledError, Exception):
+                    await detect_task
 
     async def explain_word_sync(
         self,
@@ -1225,6 +1230,8 @@ class SentenceStudyService:
             resolved_style,
             model_signature,
             prompt_version,
+            prev_sentence=prev_sentence,
+            next_sentence=next_sentence,
             lookup_origin=lookup_origin,
         )
         logger.info(f"[explain_word_sync] cache_key={cache_key}, text={text}")

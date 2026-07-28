@@ -15,3 +15,4 @@ export * from "./study-basket";
 export * from "./contentProgress";
 export * from "./contentOcr";
 export * from "./highlight-state";
+export * from "./contextualLookup";

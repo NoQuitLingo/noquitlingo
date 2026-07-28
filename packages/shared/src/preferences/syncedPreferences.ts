@@ -1,3 +1,9 @@
+import {
+  CONTEXTUAL_LOOKUP_MAX_TURNS,
+  CONTEXTUAL_LOOKUP_MIN_TURNS,
+  DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
+} from "../contextualLookup/limits";
+
 export type SyncedPreferenceKey =
   | "theme"
   | "ttsRate"
@@ -15,29 +21,34 @@ export type SyncedPreferenceKey =
   | "unclearMarkAutoReplayCount"
   | "realtimeCaptionProvider"
   | "enabledDictionarySourceIds"
+  | "contextualLookupMaxTurns"
   | "learningLanguage";
 
-export type SyncedPreferencePatch = Partial<Record<SyncedPreferenceKey, unknown>>;
+export type SyncedPreferencePatch = Partial<
+  Record<SyncedPreferenceKey, unknown>
+>;
 
-export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> = {
-  theme: "dark",
-  ttsRate: 1.0,
-  podcastSpeed: 1.0,
-  podcastLiveCaptionLookaheadSeconds: 4,
-  podcastKeymapMode: "vim",
-  voiceId: "en-US-AndrewMultilingualNeural",
-  autoPronounce: true,
-  autoAddLookupToReview: true,
-  markerModePrefetchExplanation: true,
-  collocationDisplayLevel: "core",
-  focusListeningQuickMarkEnabled: true,
-  focusListeningTranscriptRevealOnDemand: true,
-  audiobookSubtitleOffsetSeconds: 0,
-  unclearMarkAutoReplayCount: 2,
-  realtimeCaptionProvider: "",
-  enabledDictionarySourceIds: [],
-  learningLanguage: "en",
-};
+export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
+  {
+    theme: "dark",
+    ttsRate: 1.0,
+    podcastSpeed: 1.0,
+    podcastLiveCaptionLookaheadSeconds: 4,
+    podcastKeymapMode: "vim",
+    voiceId: "en-US-AndrewMultilingualNeural",
+    autoPronounce: true,
+    autoAddLookupToReview: true,
+    markerModePrefetchExplanation: true,
+    collocationDisplayLevel: "core",
+    focusListeningQuickMarkEnabled: true,
+    focusListeningTranscriptRevealOnDemand: true,
+    audiobookSubtitleOffsetSeconds: 0,
+    unclearMarkAutoReplayCount: 2,
+    realtimeCaptionProvider: "",
+    enabledDictionarySourceIds: [],
+    contextualLookupMaxTurns: DEFAULT_CONTEXTUAL_LOOKUP_MAX_TURNS,
+    learningLanguage: "en",
+  };
 
 export const SYNCED_PREFERENCE_KEYS = Object.keys(
   SYNCED_PREFERENCE_DEFAULTS,
@@ -105,6 +116,16 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
     }
     if (key === "enabledDictionarySourceIds") {
       result[key] = normalizeStringList(value);
+    } else if (key === "contextualLookupMaxTurns") {
+      if (
+        typeof value !== "number" ||
+        !Number.isInteger(value) ||
+        value < CONTEXTUAL_LOOKUP_MIN_TURNS ||
+        value > CONTEXTUAL_LOOKUP_MAX_TURNS
+      ) {
+        throw new Error("Invalid contextualLookupMaxTurns");
+      }
+      result[key] = value;
     } else if (key === "learningLanguage") {
       if (typeof value !== "string" || value.trim().toLowerCase() !== "en") {
         throw new Error("Invalid learningLanguage");
@@ -125,14 +146,21 @@ export function normalizeSyncedPreferencePatch(input: Record<string, unknown>) {
         throw new Error("Invalid theme");
       }
       result[key] = value;
-    } else if (typeof SYNCED_PREFERENCE_DEFAULTS[key as SyncedPreferenceKey] === "boolean") {
+    } else if (
+      typeof SYNCED_PREFERENCE_DEFAULTS[key as SyncedPreferenceKey] ===
+      "boolean"
+    ) {
       if (typeof value !== "boolean") {
         throw new Error(`Invalid ${key}`);
       }
       result[key] = value;
-    } else if (typeof SYNCED_PREFERENCE_DEFAULTS[key as SyncedPreferenceKey] === "number") {
+    } else if (
+      typeof SYNCED_PREFERENCE_DEFAULTS[key as SyncedPreferenceKey] === "number"
+    ) {
       result[key] = normalizeNumber(key, value);
-    } else if (typeof SYNCED_PREFERENCE_DEFAULTS[key as SyncedPreferenceKey] === "string") {
+    } else if (
+      typeof SYNCED_PREFERENCE_DEFAULTS[key as SyncedPreferenceKey] === "string"
+    ) {
       if (typeof value !== "string") {
         throw new Error(`Invalid ${key}`);
       }

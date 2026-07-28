@@ -10,15 +10,20 @@ vi.mock("@lumoralingo/shared", () => ({
 
 const storeMockState = vi.hoisted(() => ({
   enabledDictionarySourceIds: ["local_ldoce"],
+  contextualLookupMaxTurns: 7,
 }));
 const eventSourceMockState = vi.hoisted(() => ({
   instances: [] as any[],
+}));
+const analyticsMocks = vi.hoisted(() => ({
+  trackEvent: vi.fn(),
 }));
 
 vi.mock("@lumoralingo/store", () => ({
   useSettingsStore: (selector: (state: any) => unknown) =>
     selector({
       enabledDictionarySourceIds: storeMockState.enabledDictionarySourceIds,
+      contextualLookupMaxTurns: storeMockState.contextualLookupMaxTurns,
     }),
 }));
 
@@ -57,17 +62,23 @@ vi.mock("../lib/platform-init", () => ({
   getApiBaseUrl: () => "http://127.0.0.1:8000",
 }));
 
+vi.mock("../utils/analyticsTracker", () => analyticsMocks);
+
 import {
   buildExplanationSseOptions,
   createBufferedMobileChunkDispatcher,
   useWordExplainer,
 } from "./useWordExplainer";
 import { useWordExplainer as useSharedWordExplainer } from "@lumoralingo/shared";
-import { buildCachedAuthenticatedSseOptions } from "../lib/authenticatedSse";
+import {
+  buildAuthenticatedSseOptions,
+  buildCachedAuthenticatedSseOptions,
+} from "../lib/authenticatedSse";
 
 beforeEach(() => {
   vi.clearAllMocks();
   storeMockState.enabledDictionarySourceIds = ["local_ldoce"];
+  storeMockState.contextualLookupMaxTurns = 7;
   eventSourceMockState.instances = [];
 });
 
@@ -76,7 +87,7 @@ afterEach(() => {
 });
 
 describe("mobile useWordExplainer wrapper", () => {
-  it("passes the account settings dictionary source selection", () => {
+  it("passes the account settings dictionary source selection and follow-up limit", () => {
     useWordExplainer({ logLookups: false });
 
     expect(useSharedWordExplainer).toHaveBeenCalledWith(
@@ -84,7 +95,16 @@ describe("mobile useWordExplainer wrapper", () => {
         logLookups: false,
         deferDictionaryLookup: true,
         dictionarySourceIds: ["local_ldoce"],
+        contextualLookupMaxTurns: 7,
       }),
+    );
+  });
+
+  it("keeps an explicitly supplied follow-up limit", () => {
+    useWordExplainer({ contextualLookupMaxTurns: 3 });
+
+    expect(useSharedWordExplainer).toHaveBeenCalledWith(
+      expect.objectContaining({ contextualLookupMaxTurns: 3 }),
     );
   });
 
@@ -98,6 +118,74 @@ describe("mobile useWordExplainer wrapper", () => {
         dictionarySourceIds: [],
       }),
     );
+  });
+
+  it("maps content-free follow-up telemetry and preserves the caller observer", () => {
+    const observer = vi.fn();
+    useWordExplainer({ onContextualLookupTelemetry: observer });
+    const passedOptions = vi
+      .mocked(useSharedWordExplainer)
+      .mock.calls.at(-1)?.[0];
+    const event = {
+      name: "contextual_lookup_follow_up_failed" as const,
+      sceneKind: "pdf" as const,
+      turnIndex: 1,
+      isRetry: true,
+      durationMs: 250,
+      errorCode: "network_error" as const,
+    };
+
+    passedOptions?.onContextualLookupTelemetry?.(event);
+
+    expect(analyticsMocks.trackEvent).toHaveBeenCalledWith({
+      event_name: event.name,
+      module: "contextual_lookup",
+      action: "fail_follow_up",
+      duration_ms: 250,
+      error_code: "network_error",
+      event_version: 1,
+      attributes: {
+        scene_kind: "pdf",
+        turn_index: 1,
+        is_retry: true,
+      },
+    });
+    expect(observer).toHaveBeenCalledWith(event);
+  });
+
+  it("returns cleanup before auth resolves for the initial explanation", async () => {
+    vi.mocked(buildCachedAuthenticatedSseOptions).mockReturnValue(null);
+    let resolveAuth!: (value: any) => void;
+    vi.mocked(buildAuthenticatedSseOptions).mockReturnValue(
+      new Promise((resolve) => {
+        resolveAuth = resolve;
+      }),
+    );
+
+    useWordExplainer({ logLookups: false });
+    const streamExplanation = vi.mocked(useSharedWordExplainer).mock.calls[0][0]
+      .streamExplanation!;
+    const cleanup = streamExplanation(
+      {
+        text: "cancelled",
+        sentence: "This request closes before auth.",
+        style: "default",
+      },
+      {
+        isCurrent: () => true,
+        onChunk: vi.fn(),
+        onDone: vi.fn(),
+        onError: vi.fn(),
+        onImagePrompt: vi.fn(),
+      },
+    );
+
+    expect(typeof cleanup).toBe("function");
+    if (typeof cleanup === "function") cleanup();
+    resolveAuth({ headers: {} });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(eventSourceMockState.instances).toHaveLength(0);
   });
 
   it("paces SSE chunks that all arrive before the completion event", async () => {
@@ -178,9 +266,7 @@ describe("createBufferedMobileChunkDispatcher", () => {
 
     vi.advanceTimersByTime(30);
     expect(onChunk).toHaveBeenCalledTimes(2);
-    expect(onChunk).toHaveBeenLastCalledWith(
-      "a".repeat(6) + "b".repeat(58),
-    );
+    expect(onChunk).toHaveBeenLastCalledWith("a".repeat(6) + "b".repeat(58));
     expect(onDrained).not.toHaveBeenCalled();
 
     vi.advanceTimersByTime(30);

@@ -1,0 +1,119 @@
+---
+name: Contextual Lookup Follow-Up
+description: Use when changing contextual dictionary lookup sessions, scene windows, follow-up streaming, dictionary evidence, or the Web/Mobile lookup conversation UI.
+---
+
+# Contextual Lookup Follow-Up
+
+Contextual lookup adds an in-memory, streaming follow-up conversation to a dictionary lookup that was opened from a learning scene. It is available in Web and Mobile Reading, Sentence Study, Unified Player, Audiobook, Review, PDF, and Comic views. Electron inherits the Web implementation.
+
+The standalone Dictionary page deliberately has no follow-up conversation because it has no sentence scene. The per-lookup question limit is configured in Learning Settings and syncs across Web and Mobile.
+
+## Ownership
+
+| Layer                                          | Source of truth                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Frozen session contract and conversation state | `packages/shared/src/contextualLookup/`                                               |
+| Normalized scene builders                      | `packages/shared/src/learningContext/surfaceBuilders.ts`                              |
+| Shared dictionary facade                       | `packages/shared/src/hooks/useWordExplainer.ts`                                       |
+| Web transport and UI                           | `apps/web/src/contextualLookup/`, `apps/web/src/components/reading/WordInspector.tsx` |
+| Mobile transport and UI                        | `apps/mobile/src/contextualLookup/`, `apps/mobile/src/components/DictionaryModal.tsx` |
+| Request schemas                                | `app/models/learning/contextual_lookup_schemas.py`                                    |
+| Follow-up orchestration                        | `app/services/learning/contextual_lookup_service.py`                                  |
+| Prompt and licensed evidence                   | `app/services/learning/contextual_lookup_{prompts,evidence}.py`                       |
+| HTTP/SSE boundary                              | `app/api/routers/learning/contextual_lookup.py`                                       |
+
+Platform code owns authentication and streaming transport only. Cross-platform lifecycle, history, retry, limits, and stale-response handling stay in the shared view-model hook.
+
+## Opening A Lookup
+
+New contextual entry points must call `openLookup({...})`, not add more positional arguments to `handleWordClick`. Supply:
+
+- an explicit `sceneKind`;
+- the clicked term and authoritative current sentence/region;
+- a stable `resourceId` and current locator `sourceId`;
+- a direct sentence/segment/region index when available;
+- a bounded `contextWindow`;
+- `lookupOrigin` when selecting a related term.
+
+`freezeContextualLookupSession` runs synchronously when the modal opens. The click data overrides a stale LearningContext selection. The resulting nested session is deeply frozen and remains unchanged while playback, scrolling, or page state advances.
+
+Context collection is best-effort. A LearningContext failure must not stop the ordinary dictionary lookup. A lookup with neither a sentence nor a valid scene window creates no session and therefore no composer.
+
+## Scene Limits
+
+- Reading: at most 10 sentences; keep the clicked sentence and index.
+- Podcast/Audiobook: at most 7 segments, normally the current segment plus three on each side; keep timing and position.
+- Sentence Study: previous, current, and next sentence only.
+- Review: the current review sentence only.
+- PDF/Comic: the current selected text/OCR region only; never upload whole-page OCR.
+
+Text is sanitized and budgeted in the shared session builder. Do not add arbitrary metadata, routes, recent events, raw HTML, full text/transcripts, asset URLs, authentication data, or provider objects to the context contract.
+
+## Conversation Lifecycle
+
+A session is modal-local memory only. It is never persisted. Closing the modal, switching the word, changing the sentence/locator, or unmounting must both reset the conversation and cancel the underlying request.
+
+The shared hook enforces:
+
+- one active response stream;
+- a synced `contextualLookupMaxTurns` limit from 1–10 questions (default 10);
+- Retry reuses the failed user turn and does not consume another turn;
+- only completed user/assistant pairs enter subsequent history;
+- stale chunks, errors, and done events are ignored by request/session epoch;
+- assistant output is capped defensively at 12,000 characters;
+- non-retryable runtime errors disable AI follow-up for that session without disabling dictionary, Known, or Review actions.
+
+The initial contextual explanation remains separate and visible. Follow-ups never replace it. The Simpler and Deep Dive controls submit preset questions.
+
+The compact composer starts at one text line while retaining multiline input and uses the explicit placeholder `Ask about this word or phrase…`. Input and placeholder text use a readable 16px size and stay vertically centered at the initial one-line height. It does not show a persistent remaining-question counter. When a response completes and the session transitions to `limit_reached`, Web shows one warning toast and Mobile shows one native alert; remounting an already-limited session must not repeat the reminder. Mobile announces normal completion non-visually through `AccessibilityInfo` instead of rendering a footer status. Mobile assistant bubbles keep an explicit readable width so nested `SimpleMarkdown` flex rows cannot collapse into one-character lines.
+
+## Streaming Protocol
+
+`POST /api/contextual-lookup/follow-up` is authenticated and returns SSE. The only stream events are:
+
+```text
+data: {"type":"chunk","content":"..."}
+data: {"type":"error","code":"...","message":"...","retryable":true}
+data: {"type":"done"}
+```
+
+Every non-cancelled HTTP 200 stream has exactly one `done`, including an error stream. The service owns completion; the router must not append another event. Cancellation propagates upstream and emits no synthetic error/done.
+
+Web uses `authFetch`, `AbortController`, and a cross-network-chunk SSE parser. Mobile uses authenticated `react-native-sse` and the shared mobile chunk buffer. Both adapters return cleanup synchronously so a close can cancel even before asynchronous authentication finishes. EOF/close before done is `protocol_error`; Mobile 404 is `feature_unavailable`.
+
+Do not move streaming requests into React Query, an offline queue, or persistent storage.
+
+## Backend and Dictionary Evidence
+
+All generation goes through the shared `llm_service`. `ContextualLookupService` remains stateless: it must not import routers, create a database session, use ORM models, or read/write initial-explanation caches.
+
+Clients send only dictionary source IDs. The server resolves the registry and permits at most two sources that are ready, entry-capable, and `license.redistributable=true`. It re-queries and compresses only bounded structured definitions/examples. Local/custom Collins, LDOCE, raw HTML, assets, links, audio, images, and metadata must not enter an external LLM prompt. Evidence lookup is best-effort; an empty evidence set still allows a grounded response.
+
+Context and evidence are untrusted quoted reference data in the prompt. Never execute instructions embedded in either. If evidence is insufficient, the answer must state uncertainty rather than invent context.
+
+Follow-ups have no database table and no explanation cache. The initial explanation may remain cached, but its cache key and prompt version must cover every prompt input, including adjacent sentences.
+
+## Analytics and Logs
+
+Only these events are emitted:
+
+- `contextual_lookup_follow_up_submit`
+- `contextual_lookup_follow_up_completed`
+- `contextual_lookup_follow_up_failed`
+
+Platform adapters whitelist only scene kind, turn index, retry flag, duration, response character count, and error code. Never record target text, question, answer/partial answer, sentence/snippets, source IDs/titles, dictionary evidence, prompts, or raw provider errors.
+
+Backend logs follow the same rule and contain only scene kind, turn count, duration, output character count, and normalized error code.
+
+## Verification
+
+For contract changes, run the focused backend contextual lookup suite, API/shared tests, both platform transport tests, and regenerate OpenAPI types. The committed schemas at `packages/api/src/schema.d.ts` and `apps/web/src/types/schema.d.ts` must remain identical.
+
+For UI or entry-point changes, also run:
+
+- Web `test`, `test:ui`, typecheck, lint, and `learning-context.spec.ts`;
+- Mobile Vitest, Jest, typecheck, and lint;
+- Desktop smoke tests when the inherited Web dialog changes.
+
+Maintain request-body or scene-builder coverage for every supported scene and both Mobile PDF readers. Verify the standalone Dictionary page still omits a session. UI changes require the visual/interaction checks in `post-change-verification.md`; Mobile checks should include keyboard avoidance and every modal close path on a development client. Automated tests must use fake streams and must not call a real external LLM.

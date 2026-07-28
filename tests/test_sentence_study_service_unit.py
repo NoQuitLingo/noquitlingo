@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import hashlib
 from datetime import datetime
@@ -485,15 +486,21 @@ async def test_stream_word_explanation_and_sync(monkeypatch):
     ]
     assert chunks[0]["type"] == "chunk"
     assert chunks[-1]["type"] == "done"
+    assert sum(event["type"] == "done" for event in chunks) == 1
     assert ss_mod._explain_cache
 
     cached = [
         json.loads(x)
         async for x in service.stream_word_explanation(
-            "run", "I run daily.", style="english_structure"
+            "run",
+            "I run daily.",
+            style="english_structure",
+            prev_sentence="before",
+            next_sentence="after",
         )
     ]
     assert cached[-1]["type"] == "done"
+    assert sum(event["type"] == "done" for event in cached) == 1
 
     text = await service.explain_word_sync(
         "look up", "Please look up this word.", style="brief"
@@ -533,6 +540,102 @@ async def test_stream_word_explanation_includes_lookup_origin(monkeypatch):
     assert "Do not force the target entry into the sentence context" in captured_prompt
 
 
+def test_explain_cache_key_includes_adjacent_prompt_context():
+    service = ss_mod.SentenceStudyService()
+    common = {
+        "text": "run",
+        "sentence": "I run daily.",
+        "style": "default",
+        "model_signature": "m",
+        "prompt_version": ss_mod.EXPLAIN_PROMPT_VERSION,
+    }
+
+    first = service.get_explain_cache_key(
+        **common,
+        prev_sentence="Before one.",
+        next_sentence="After one.",
+    )
+    same = service.get_explain_cache_key(
+        **common,
+        prev_sentence="Before one.",
+        next_sentence="After one.",
+    )
+    changed_prev = service.get_explain_cache_key(
+        **common,
+        prev_sentence="Before two.",
+        next_sentence="After one.",
+    )
+    changed_next = service.get_explain_cache_key(
+        **common,
+        prev_sentence="Before one.",
+        next_sentence="After two.",
+    )
+
+    assert first == same
+    assert first != changed_prev
+    assert first != changed_next
+    assert ss_mod.EXPLAIN_PROMPT_VERSION == 5
+
+
+@pytest.mark.asyncio
+async def test_stream_word_explanation_db_cache_has_exactly_one_done(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
+    service.llm = SimpleNamespace(model_name="m")
+    db = _FakeDB(
+        [_ExecResult(scalar_one_or_none=SimpleNamespace(explanation="from db"))]
+    )
+
+    events = [
+        json.loads(item)
+        async for item in service.stream_word_explanation(
+            "run",
+            "I run daily.",
+            prev_sentence="Before.",
+            next_sentence="After.",
+            db=db,
+        )
+    ]
+
+    assert events[0] == {"type": "chunk", "content": "from db"}
+    assert sum(event["type"] == "done" for event in events) == 1
+
+
+@pytest.mark.asyncio
+async def test_stream_word_explanation_close_cancels_image_task(monkeypatch):
+    service = ss_mod.SentenceStudyService()
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", True)
+    image_started = asyncio.Event()
+    image_finalized = asyncio.Event()
+    never = asyncio.Event()
+
+    async def detect_image(*_args, **_kwargs):
+        try:
+            image_started.set()
+            await never.wait()
+            return {"suitable": False, "image_prompt": None}
+        finally:
+            image_finalized.set()
+
+    async def upstream():
+        yield _chunk("first")
+        await never.wait()
+
+    service.detect_image_suitability = detect_image
+    service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(return_value=upstream()),
+    )
+    stream = service.stream_word_explanation("run", "I run daily.")
+
+    first = json.loads(await anext(stream))
+    await image_started.wait()
+    await stream.aclose()
+    await asyncio.wait_for(image_finalized.wait(), timeout=1)
+
+    assert first == {"type": "chunk", "content": "first"}
+
+
 @pytest.mark.asyncio
 async def test_stream_word_explanation_retries_empty_stream_before_caching(monkeypatch):
     service = ss_mod.SentenceStudyService()
@@ -560,10 +663,50 @@ async def test_stream_word_explanation_retries_empty_stream_before_caching(monke
 
     assert events[0] == {"type": "chunk", "content": "retry ok"}
     assert events[-1]["type"] == "done"
+    assert sum(event["type"] == "done" for event in events) == 1
     assert service.llm.create_primary_chat_completion.await_count == 2
     assert ss_mod._explain_cache
     assert db.added
     assert db.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_stream_word_explanation_terminal_failures_have_exactly_one_done(
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "ENABLE_IMAGE_GENERATION", False)
+
+    error_service = ss_mod.SentenceStudyService()
+    error_service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(
+            side_effect=[RuntimeError("down one"), RuntimeError("down two")]
+        ),
+    )
+    error_events = [
+        json.loads(item)
+        async for item in error_service.stream_word_explanation(
+            "run", "I run daily."
+        )
+    ]
+    assert any(event["type"] == "error" for event in error_events)
+    assert sum(event["type"] == "done" for event in error_events) == 1
+
+    empty_service = ss_mod.SentenceStudyService()
+    empty_service.llm = SimpleNamespace(
+        model_name="m",
+        create_primary_chat_completion=AsyncMock(
+            side_effect=[_AsyncStream([]), _AsyncStream([])]
+        ),
+    )
+    empty_events = [
+        json.loads(item)
+        async for item in empty_service.stream_word_explanation(
+            "jump", "They jump."
+        )
+    ]
+    assert any(event["type"] == "error" for event in empty_events)
+    assert sum(event["type"] == "done" for event in empty_events) == 1
 
 
 @pytest.mark.asyncio
@@ -593,6 +736,7 @@ async def test_stream_word_explanation_retries_upstream_error(monkeypatch):
 
     assert events[0] == {"type": "chunk", "content": "after retry"}
     assert not any(event["type"] == "error" for event in events)
+    assert sum(event["type"] == "done" for event in events) == 1
     assert service.llm.create_primary_chat_completion.await_count == 2
 
 

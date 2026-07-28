@@ -30,9 +30,11 @@ import {
   type AudiobookProgressResponse,
 } from "@lumoralingo/api";
 import {
+  createMediaLearningContextSurface,
   filterCollocationsByLevel,
   notifyContentProgressChanged,
   useCollocationLoader,
+  type LookupOrigin,
 } from "@lumoralingo/shared";
 import { useSettingsStore } from "@lumoralingo/store";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
@@ -47,6 +49,7 @@ import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
+import { useFocusedLearningContextSource } from "../../src/learningContext/useFocusedLearningContextSource";
 import {
   clampAudiobookSeekSeconds,
   getAudiobookResumeSeconds,
@@ -94,9 +97,9 @@ export default function AudiobookPlayerScreen() {
   const [positionMillis, setPositionMillis] = useState(0);
   const [durationMillis, setDurationMillis] = useState(0);
   const soundRef = useRef<AudioPlayer | null>(null);
-  const progressDataRef = useRef<
-    AudiobookProgressResponse | null | undefined
-  >(undefined);
+  const progressDataRef = useRef<AudiobookProgressResponse | null | undefined>(
+    undefined,
+  );
   const latestDurationSecondsRef = useRef(0);
   const latestPositionSecondsRef = useRef(0);
   const soundStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
@@ -147,7 +150,10 @@ export default function AudiobookPlayerScreen() {
     generatedImage,
     isGeneratingImage,
     imagePrompt,
-    handleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup,
+    setExtraContext,
     closeInspector,
     changeExplainStyle,
     generateImage,
@@ -196,6 +202,78 @@ export default function AudiobookPlayerScreen() {
       (seg) => currentTime >= seg.startTime && currentTime <= seg.endTime + 0.2,
     );
   }, [segments, currentTime]);
+  const [learningContextSegmentIndex, setLearningContextSegmentIndex] =
+    useState<number | null>(null);
+  const audiobookResourceId = bookId
+    ? `audiobook:${bookId}:${Math.max(0, track)}`
+    : "";
+  const roundedLearningContextPositionSeconds = Math.floor(
+    Math.max(0, currentTime),
+  );
+  const audiobookLearningContextSurface = useMemo(
+    () =>
+      audiobookResourceId
+        ? createMediaLearningContextSurface({
+            id: "mobile:audiobook-player",
+            platform: "mobile",
+            title: data?.title || "Audiobook",
+            priority: 50,
+            resource: {
+              type: "audiobook_chapter",
+              id: audiobookResourceId,
+              title: data?.title,
+              sourceId: bookId,
+            },
+            sourceType: "audiobook",
+            playback: {
+              isPlaying,
+              positionSec: roundedLearningContextPositionSeconds,
+              durationSec: durationMillis / 1000,
+            },
+            activeSegmentIndex:
+              learningContextSegmentIndex ?? Math.max(0, activeSegmentIndex),
+            segments: segments.map((segment, index) => ({
+              index,
+              text: segment.text,
+              startSeconds: segment.startTime,
+              endSeconds: segment.endTime,
+            })),
+            selectedLookup: selectedWord
+              ? {
+                  term: selectedWord,
+                  sentenceIndex: learningContextSegmentIndex ?? undefined,
+                  sentenceText: currentSentenceContext,
+                  sourceId: audiobookResourceId,
+                }
+              : undefined,
+          })
+        : null,
+    [
+      activeSegmentIndex,
+      audiobookResourceId,
+      bookId,
+      currentSentenceContext,
+      data?.title,
+      durationMillis,
+      isPlaying,
+      learningContextSegmentIndex,
+      roundedLearningContextPositionSeconds,
+      segments,
+      selectedWord,
+    ],
+  );
+
+  useFocusedLearningContextSource(
+    "mobile:audiobook-player",
+    audiobookLearningContextSurface
+      ? {
+          surface: audiobookLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${audiobookResourceId}:${learningContextSegmentIndex ?? Math.max(0, activeSegmentIndex)}:${roundedLearningContextPositionSeconds}:${isPlaying ? "playing" : "paused"}:${selectedWord || ""}`,
+        }
+      : null,
+  );
 
   useEffect(() => {
     if (!segments.length) return;
@@ -218,6 +296,65 @@ export default function AudiobookPlayerScreen() {
     }
   }, [segments, activeSegmentIndex, loadCollocations, prefetchCollocations]);
 
+  const handleAudiobookWordPress = useCallback(
+    (
+      word: string,
+      sentence: string,
+      sentenceIndex: number,
+      keyWord?: string,
+      lookupOrigin?: LookupOrigin,
+    ) => {
+      const resolvedIndex = Math.max(0, sentenceIndex);
+      const segment = segments[resolvedIndex];
+      setLearningContextSegmentIndex(resolvedIndex);
+      setExtraContext({
+        prevSentence:
+          resolvedIndex > 0 ? segments[resolvedIndex - 1]?.text || null : null,
+        nextSentence:
+          resolvedIndex < segments.length - 1
+            ? segments[resolvedIndex + 1]?.text || null
+            : null,
+      });
+      openLookup({
+        text: word,
+        sentence,
+        keyWord,
+        sceneKind: "audiobook",
+        source: {
+          sourceType: "audiobook",
+          resourceId: audiobookResourceId,
+          sourceId: audiobookResourceId
+            ? `${audiobookResourceId}:${resolvedIndex}`
+            : null,
+          sourceTitle: data?.title || null,
+        },
+        location: {
+          segmentIndex: resolvedIndex,
+          startSeconds: segment?.startTime,
+          endSeconds: segment?.endTime,
+          positionSeconds: currentTime,
+        },
+        contextWindow: segments
+          .slice(Math.max(0, resolvedIndex - 3), resolvedIndex + 4)
+          .map((item, index) => ({
+            text: item.text,
+            index: Math.max(0, resolvedIndex - 3) + index,
+            startSeconds: item.startTime,
+            endSeconds: item.endTime,
+          })),
+        lookupOrigin,
+      });
+    },
+    [
+      audiobookResourceId,
+      currentTime,
+      data?.title,
+      openLookup,
+      segments,
+      setExtraContext,
+    ],
+  );
+
   const renderSegmentText = useCallback(
     (segmentText: string, sentenceIndex: number) => {
       const raw = getCollocations(segmentText) || [];
@@ -237,7 +374,7 @@ export default function AudiobookPlayerScreen() {
           knownWords={effectiveKnownWords}
           collocations={collocations}
           onWordPress={(word, sentence, _index, keyWord) =>
-            handleWordClick(word, sentence, keyWord)
+            handleAudiobookWordPress(word, sentence, sentenceIndex, keyWord)
           }
         />
       );
@@ -246,7 +383,7 @@ export default function AudiobookPlayerScreen() {
       collocationDisplayLevel,
       effectiveKnownWords,
       getCollocations,
-      handleWordClick,
+      handleAudiobookWordPress,
       highlightState.studyPhraseSet,
       highlightState.studyWordSet,
       highlightState.wordbookWordSet,
@@ -269,7 +406,10 @@ export default function AudiobookPlayerScreen() {
 
       const audioUrl = resolveAudioUrl(data, bookId, track);
 
-      const sound = createAudioPlayer({ uri: audioUrl }, { updateInterval: 250 });
+      const sound = createAudioPlayer(
+        { uri: audioUrl },
+        { updateInterval: 250 },
+      );
       const subscription = sound.addListener(
         "playbackStatusUpdate",
         (status: AudioStatus) => {
@@ -521,7 +661,10 @@ export default function AudiobookPlayerScreen() {
 
   if (error || !data) {
     return (
-      <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+      <SafeAreaView
+        className="flex-1 bg-surface-canvas"
+        style={surfaceStyles.page}
+      >
         <View className="flex-1 justify-center items-center px-6">
           <Text className="text-action-destructive-bg font-bold mb-2">
             Failed to load audiobook
@@ -538,7 +681,10 @@ export default function AudiobookPlayerScreen() {
   }
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
       <Stack.Screen options={{ headerShown: false }} />
 
       <View
@@ -648,7 +794,10 @@ export default function AudiobookPlayerScreen() {
             disabled={isBuffering}
           >
             {isBuffering ? (
-              <ActivityIndicator size="small" color={colorTokens.text.inverse} />
+              <ActivityIndicator
+                size="small"
+                color={colorTokens.text.inverse}
+              />
             ) : isPlaying ? (
               <Pause size={28} color={colorTokens.text.inverse} />
             ) : (
@@ -716,8 +865,18 @@ export default function AudiobookPlayerScreen() {
         onMarkAsKnown={onMarkAsKnown}
         onAddToReview={onAddToReview}
         onPlayAudio={() => {}}
-        onLookupTerm={(term) => handleWordClick(term, currentSentenceContext || "", term)}
+        onLookupTerm={(term, origin) =>
+          handleAudiobookWordPress(
+            term,
+            currentSentenceContext || term,
+            learningContextSegmentIndex ?? Math.max(0, activeSegmentIndex),
+            term,
+            origin,
+          )
+        }
         currentSentenceContext={currentSentenceContext}
+        contextualLookupSessionKey={contextualLookupSession?.key}
+        conversation={contextualLookupSession ? conversation : undefined}
       />
     </SafeAreaView>
   );

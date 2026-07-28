@@ -9,7 +9,7 @@ const reviewScreenMocks = vi.hoisted(() => ({
   canGoBack: vi.fn(),
   back: vi.fn(),
   replace: vi.fn(),
-  handleWordClick: vi.fn(),
+  openLookup: vi.fn(),
   closeInspector: vi.fn(),
   changeExplainStyle: vi.fn(),
   generateImage: vi.fn(),
@@ -25,6 +25,7 @@ const reviewScreenMocks = vi.hoisted(() => ({
 }));
 
 vi.mock("expo-router", () => ({
+  useFocusEffect: vi.fn(),
   useRouter: () => ({
     canGoBack: reviewScreenMocks.canGoBack,
     back: reviewScreenMocks.back,
@@ -60,28 +61,7 @@ vi.mock("@lumoralingo/store", () => ({
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
-  useWordExplainer: () => ({
-    selectedWord: "big deal",
-    inspectorData: {
-      word: "big deal",
-      found: false,
-      ldoce: { found: false },
-      collins: { found: false },
-    },
-    isInspecting: false,
-    isExplaining: false,
-    contextExplanation: "It means something important in this sentence.",
-    currentSentenceContext: "This is a big deal.",
-    isPhrase: true,
-    explainStyle: "default",
-    generatedImage: null,
-    isGeneratingImage: false,
-    imagePrompt: null,
-    handleWordClick: reviewScreenMocks.handleWordClick,
-    closeInspector: reviewScreenMocks.closeInspector,
-    changeExplainStyle: reviewScreenMocks.changeExplainStyle,
-    generateImage: reviewScreenMocks.generateImage,
-  }),
+  createFocusedSentenceLearningContextSurface: vi.fn((surface) => surface),
 }));
 
 vi.mock("../../../hooks/useWordExplainer", () => ({
@@ -102,7 +82,9 @@ vi.mock("../../../hooks/useWordExplainer", () => ({
     generatedImage: null,
     isGeneratingImage: false,
     imagePrompt: null,
-    handleWordClick: reviewScreenMocks.handleWordClick,
+    contextualLookupSession: null,
+    conversation: undefined,
+    openLookup: reviewScreenMocks.openLookup,
     closeInspector: reviewScreenMocks.closeInspector,
     changeExplainStyle: reviewScreenMocks.changeExplainStyle,
     generateImage: reviewScreenMocks.generateImage,
@@ -177,7 +159,9 @@ describe("ReviewScreen highlight lookup", () => {
   it("keeps the dictionary modal open for a selected phrase after lookup finishes", () => {
     renderWithProviders(<ReviewScreen />);
 
-    expect(screen.getByText("It Doesn't Have to Be Crazy at Work")).toBeTruthy();
+    expect(
+      screen.getByText("It Doesn't Have to Be Crazy at Work"),
+    ).toBeTruthy();
     expect(screen.getByText("It's Crazy at Work")).toBeTruthy();
     expect(
       screen.getByText(
@@ -187,10 +171,20 @@ describe("ReviewScreen highlight lookup", () => {
 
     fireEvent.press(screen.getByText("big deal"));
 
-    expect(reviewScreenMocks.handleWordClick).toHaveBeenCalledWith(
-      "big deal",
-      "This is a big deal.",
-    );
+    expect(reviewScreenMocks.openLookup).toHaveBeenCalledWith({
+      text: "big deal",
+      sentence: "This is a big deal.",
+      sceneKind: "review",
+      source: {
+        sourceType: "review",
+        resourceId: "42",
+        sourceId: "review:42",
+        sourceTitle: "It Doesn't Have to Be Crazy at Work",
+        chapterTitle: "It's Crazy at Work",
+      },
+      location: { sentenceIndex: 0 },
+      contextWindow: [{ text: "This is a big deal.", index: 0 }],
+    });
     expect(
       reviewScreenMocks.DictionaryModal.mock.calls.some(([props]) => {
         return (

@@ -9,6 +9,7 @@ const sharedMocks = vi.hoisted(() => ({
 const globalStateMocks = vi.hoisted(() => ({
   settings: {
     enabledDictionarySourceIds: ["free_ecdict", "free_wiktextract_en"],
+    contextualLookupMaxTurns: 8,
   },
 }));
 
@@ -26,6 +27,10 @@ const dictionaryApiMocks = vi.hoisted(() => ({
 
 const localLearningEventMocks = vi.hoisted(() => ({
   recordDesktopLocalLookupEvent: vi.fn(),
+}));
+
+const analyticsMocks = vi.hoisted(() => ({
+  trackEvent: vi.fn(),
 }));
 
 vi.mock("@lumoralingo/shared", () => ({
@@ -48,6 +53,7 @@ vi.mock("../context/DesktopRuntimeContext", () => ({
   useOptionalDesktopRuntime: () => desktopRuntimeMocks.runtime,
 }));
 
+vi.mock("../utils/analyticsTracker", () => analyticsMocks);
 vi.mock("../utils/localLearningEvents", () => localLearningEventMocks);
 
 import { useWordExplainer } from "./useWordExplainer";
@@ -66,21 +72,32 @@ describe("web useWordExplainer", () => {
     sharedMocks.useWordExplainer.mockClear();
     globalStateMocks.settings = {
       enabledDictionarySourceIds: ["free_ecdict", "free_wiktextract_en"],
+      contextualLookupMaxTurns: 8,
     };
     desktopRuntimeMocks.runtime = null;
     dictionaryApiMocks.listSources.mockReset();
     dictionaryApiMocks.lookupSources.mockReset();
     localLearningEventMocks.recordDesktopLocalLookupEvent.mockReset();
+    analyticsMocks.trackEvent.mockReset();
   });
 
-  it("injects enabled dictionary sources from web settings", () => {
+  it("injects enabled dictionary sources and follow-up limit from web settings", () => {
     render(<Harness options={{ logLookups: false }} />);
 
     expect(sharedMocks.useWordExplainer).toHaveBeenCalledWith(
       expect.objectContaining({
         logLookups: false,
         dictionarySourceIds: ["free_ecdict", "free_wiktextract_en"],
+        contextualLookupMaxTurns: 8,
       }),
+    );
+  });
+
+  it("keeps an explicitly supplied follow-up limit", () => {
+    render(<Harness options={{ contextualLookupMaxTurns: 3 }} />);
+
+    expect(sharedMocks.useWordExplainer).toHaveBeenCalledWith(
+      expect.objectContaining({ contextualLookupMaxTurns: 3 }),
     );
   });
 
@@ -98,6 +115,52 @@ describe("web useWordExplainer", () => {
         dictionarySourceIds: ["custom_dictionary"],
       }),
     );
+  });
+
+  it("maps content-free follow-up telemetry and preserves the caller observer", () => {
+    const observer = vi.fn();
+    render(<Harness options={{ onContextualLookupTelemetry: observer }} />);
+    const passedOptions = (
+      sharedMocks.useWordExplainer as unknown as {
+        mock: { calls: Array<[unknown]> };
+      }
+    ).mock.calls.at(-1)?.[0] as {
+      onContextualLookupTelemetry: (event: {
+        name: "contextual_lookup_follow_up_completed";
+        sceneKind: "reading";
+        turnIndex: number;
+        isRetry: boolean;
+        durationMs: number;
+        responseChars: number;
+      }) => void;
+    };
+    const event = {
+      name: "contextual_lookup_follow_up_completed" as const,
+      sceneKind: "reading" as const,
+      turnIndex: 2,
+      isRetry: false,
+      durationMs: 300,
+      responseChars: 90,
+    };
+
+    passedOptions.onContextualLookupTelemetry(event);
+
+    expect(analyticsMocks.trackEvent).toHaveBeenCalledWith({
+      event_name: event.name,
+      module: "contextual_lookup",
+      action: "complete_follow_up",
+      source: "web",
+      duration_ms: 300,
+      error_code: undefined,
+      event_version: 1,
+      attributes: {
+        scene_kind: "reading",
+        turn_index: 2,
+        is_retry: false,
+        response_chars: 90,
+      },
+    });
+    expect(observer).toHaveBeenCalledWith(event);
   });
 
   it("injects desktop local dictionary client and disables remote lookup logging in Local-Only mode", async () => {
@@ -138,10 +201,7 @@ describe("web useWordExplainer", () => {
     const passedOptions = call as NonNullable<typeof call> & {
       dictionaryLookupClient: {
         listSources: () => Promise<unknown>;
-        lookupSources: (
-          word: string,
-          sourceIds?: string[],
-        ) => Promise<unknown>;
+        lookupSources: (word: string, sourceIds?: string[]) => Promise<unknown>;
       };
       onLookupLogged: (payload: {
         lookupWord: string;

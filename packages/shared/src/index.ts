@@ -23,6 +23,7 @@ export * from "./utils/highlightState";
 export * from "./preferences/syncedPreferences";
 export * from "./language/learningLanguage";
 export * from "./learningContext";
+export * from "./contextualLookup";
 
 // Platform adapter
 export * from "./platform";

@@ -92,6 +92,9 @@ vi.mock("../../hooks/useWordExplainer", () => ({
     explainStyle: "default",
     currentSentenceContext: "The rule was opaque.",
     handleWordClick: sharedMocks.handleWordClick,
+    openLookup: sharedMocks.handleWordClick,
+    contextualLookupSession: null,
+    conversation: undefined,
     closeInspector: sharedMocks.closeInspector,
     changeExplainStyle: vi.fn(),
     generatedImage: null,
@@ -276,7 +279,9 @@ describe("PdfReaderView", () => {
     );
     pdfDocumentLoaderMocks.destroyPdfDocument.mockReset();
     pdfDocumentLoaderMocks.destroyPdfDocument.mockImplementation(
-      async (documentProxy: { destroy?: () => void | Promise<void> } | null) => {
+      async (
+        documentProxy: { destroy?: () => void | Promise<void> } | null,
+      ) => {
         await documentProxy?.destroy?.();
       },
     );
@@ -390,21 +395,29 @@ describe("PdfReaderView", () => {
     ).toBeVisible();
     expect(screen.getByRole("button", { name: "Lookup" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Highlight" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Highlight Yellow" })).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Highlight Yellow" }),
+    ).toBeVisible();
     expect(sharedMocks.handleWordClick).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole("button", { name: "Lookup" }));
 
     await waitFor(() =>
-      expect(sharedMocks.handleWordClick).toHaveBeenCalledWith(
-        "opaque",
-        "opaque",
-        "opaque",
-        {
+      expect(sharedMocks.handleWordClick).toHaveBeenCalledWith({
+        text: "opaque",
+        sentence: "opaque",
+        keyWord: "opaque",
+        sceneKind: "pdf",
+        source: {
           sourceType: "pdf",
-          sourceId: "pdf:sample-pdf:0",
+          resourceId: "pdf:sample-pdf:0",
+          sourceId: "pdf:sample-pdf:0:page:0",
+          sourceTitle: "Sample PDF",
         },
-      ),
+        location: { pageIndex: 0 },
+        contextWindow: [{ text: "opaque" }],
+        lookupOrigin: undefined,
+      }),
     );
   });
 
@@ -1073,7 +1086,9 @@ describe("PdfReaderView", () => {
 
     fireEvent.scroll(viewport);
 
-    await waitFor(() => expect(screen.getByText("Page 11 of 20")).toBeVisible());
+    await waitFor(() =>
+      expect(screen.getByText("Page 11 of 20")).toBeVisible(),
+    );
     expect(await screen.findByLabelText("PDF page 11 canvas")).toBeVisible();
     expect(pdfApiMocks.putPdfProgress).toHaveBeenCalledWith(
       "pdf:sample-pdf:0",
@@ -1445,9 +1460,7 @@ describe("PdfReaderView", () => {
     const thumbnail = screen.getByRole("button", {
       name: "Page thumbnail 50",
     });
-    expect(
-      thumbnail.querySelector('img[alt="Page 50 thumbnail"]'),
-    ).toBeNull();
+    expect(thumbnail.querySelector('img[alt="Page 50 thumbnail"]')).toBeNull();
     const thumbnailObserver = observerInstances.find((instance) =>
       instance.observe.mock.calls.some(([target]) => target === thumbnail),
     );
@@ -1464,10 +1477,7 @@ describe("PdfReaderView", () => {
     await waitFor(() =>
       expect(
         thumbnail.querySelector('img[alt="Page 50 thumbnail"]'),
-      ).toHaveAttribute(
-        "src",
-        "/asset/pdf%3Asample-pdf%3A0/pages%2F49",
-      ),
+      ).toHaveAttribute("src", "/asset/pdf%3Asample-pdf%3A0/pages%2F49"),
     );
   });
 

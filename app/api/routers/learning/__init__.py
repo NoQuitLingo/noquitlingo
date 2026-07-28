@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from .dictionary import router as dictionary_router
 from .analytics import router as analytics_router
 from .content_review import router as content_review_router
+from .contextual_lookup import router as contextual_lookup_router
 from .practice import router as practice_router
 from .highlight_state import router as highlight_state_router
 from .proficiency import router as proficiency_router
@@ -15,6 +16,7 @@ from .vocabulary import router as vocabulary_router
 router = APIRouter()
 router.include_router(analytics_router)
 router.include_router(content_review_router)
+router.include_router(contextual_lookup_router)
 router.include_router(dictionary_router)
 router.include_router(practice_router)
 router.include_router(highlight_state_router)

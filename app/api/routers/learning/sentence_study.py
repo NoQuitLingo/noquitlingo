@@ -409,8 +409,6 @@ async def explain_word_in_context(
         ):
             yield f"data: {chunk}\n\n"
 
-        yield 'data: {"type": "done"}\n\n'
-
     return StreamingResponse(
         generate(),
         media_type="text/event-stream",

@@ -24,10 +24,7 @@ import {
   type DictionarySourceSummary,
   type WordbookSummary,
 } from "@lumoralingo/api";
-import {
-  useAuthStore,
-  useSettingsStore,
-} from "@lumoralingo/store";
+import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
 import { notificationService } from "../../services/NotificationService";
 import {
   ChevronRight,
@@ -50,7 +47,15 @@ import {
   Camera,
 } from "lucide-react-native";
 import { useRouter } from "expo-router";
-import { memo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   getDefaultDictionarySourceIds,
   normalizeDictionaryRuntimeState,
@@ -212,10 +217,17 @@ const podcastSpeedOptions: ExpoSettingsPickerOption<number>[] = [
   0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
 ].map((value) => ({ label: `${value}x`, value }));
 
-const podcastKeymapModeOptions: ExpoSettingsPickerOption<"standard" | "vim">[] = [
-  { label: "Standard", value: "standard" },
-  { label: "Vim", value: "vim" },
-];
+const podcastKeymapModeOptions: ExpoSettingsPickerOption<"standard" | "vim">[] =
+  [
+    { label: "Standard", value: "standard" },
+    { label: "Vim", value: "vim" },
+  ];
+
+const contextualLookupTurnOptions: ExpoSettingsPickerOption<number>[] =
+  Array.from({ length: 10 }, (_, index) => index + 1).map((value) => ({
+    label: `${value} question${value === 1 ? "" : "s"}`,
+    value,
+  }));
 
 const realtimeCaptionProviderOptions: ExpoSettingsPickerOption<string>[] = [
   { label: "Backend default", value: "" },
@@ -283,13 +295,18 @@ const Item = memo(function SettingsItem({
   segmentedOptions,
   onSegmentedChange,
 }: any) {
-  const hasNativeControl = Boolean(pickerOptions || segmentedOptions || isSwitch);
+  const hasNativeControl = Boolean(
+    pickerOptions || segmentedOptions || isSwitch,
+  );
   if (segmentedOptions) {
     return (
       <View className="py-4" style={styles.rowShell}>
         <View className="flex-row items-center pr-3">
           <Icon size={20} color={colorTokens.text.muted} />
-          <Text className="text-text-primary ml-3 font-medium" numberOfLines={1}>
+          <Text
+            className="text-text-primary ml-3 font-medium"
+            numberOfLines={1}
+          >
             {label}
           </Text>
         </View>
@@ -406,7 +423,9 @@ const CategoryGroup = ({
 );
 
 const UntitledSection = ({ children }: { children: ReactNode }) => (
-  <View className="mb-8" style={styles.sectionShell}>{children}</View>
+  <View className="mb-8" style={styles.sectionShell}>
+    {children}
+  </View>
 );
 
 const WordbookRow = memo(function WordbookRow({
@@ -432,7 +451,11 @@ const WordbookRow = memo(function WordbookRow({
           <View className="flex-row items-center">
             <BookOpen
               size={14}
-              color={book.is_active ? colorTokens.text.primary : colorTokens.text.muted}
+              color={
+                book.is_active
+                  ? colorTokens.text.primary
+                  : colorTokens.text.muted
+              }
             />
             <Text className="ml-2 text-text-primary font-medium">
               {book.name}
@@ -462,7 +485,11 @@ const WordbookRow = memo(function WordbookRow({
   );
 });
 
-function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) {
+function SettingsScreen({
+  screen = "index",
+}: {
+  screen?: SettingsRouteScreen;
+}) {
   const { logout, user, changePassword, isLoading, refreshUser } =
     useAuthStore();
   const {
@@ -481,6 +508,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     backendBaseUrl,
     realtimeCaptionProvider,
     enabledDictionarySourceIds,
+    contextualLookupMaxTurns,
     setTtsRate,
     setPodcastSpeed,
     setPodcastProxyPlaybackEnabled,
@@ -498,6 +526,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     setBackendBaseUrl,
     setRealtimeCaptionProvider,
     setEnabledDictionarySourceIds,
+    setContextualLookupMaxTurns,
   } = useSettingsStore();
   const router = useRouter();
 
@@ -582,18 +611,32 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   const avatarUri = resolveAssetUrl(user?.avatar_url);
 
   const renderAvatar = (size: "small" | "large") => {
-    const containerStyle = size === "large" ? styles.avatarLarge : styles.accountHeroAvatar;
+    const containerStyle =
+      size === "large" ? styles.avatarLarge : styles.accountHeroAvatar;
     if (avatarUri) {
       return (
         <View style={containerStyle}>
-          <Image contentFit="cover" source={{ uri: avatarUri }} style={styles.avatarImage} />
+          <Image
+            contentFit="cover"
+            source={{ uri: avatarUri }}
+            style={styles.avatarImage}
+          />
         </View>
       );
     }
     return (
       <View style={containerStyle}>
-        <Text className={size === "large" ? "text-text-inverse font-bold text-2xl" : "text-text-inverse font-bold text-lg"}>
-          {(user?.username || user?.email || activeAccount?.email || "U")[0]?.toUpperCase() || "U"}
+        <Text
+          className={
+            size === "large"
+              ? "text-text-inverse font-bold text-2xl"
+              : "text-text-inverse font-bold text-lg"
+          }
+        >
+          {(user?.username ||
+            user?.email ||
+            activeAccount?.email ||
+            "U")[0]?.toUpperCase() || "U"}
         </Text>
       </View>
     );
@@ -605,7 +648,8 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     if (!permission.granted) {
       const openSettings = await confirmNativeDialog({
         title: "Photo access required",
-        message: "Allow photo access in system settings to choose a profile picture.",
+        message:
+          "Allow photo access in system settings to choose a profile picture.",
         confirmLabel: "Open Settings",
         cancelLabel: "Not now",
       });
@@ -623,8 +667,10 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     if (result.canceled || !result.assets[0]) return;
 
     const asset = result.assets[0];
-    const fileInfo = asset.fileSize == null ? await getInfoAsync(asset.uri) : null;
-    const fileSize = asset.fileSize ?? (fileInfo?.exists ? fileInfo.size : undefined);
+    const fileInfo =
+      asset.fileSize == null ? await getInfoAsync(asset.uri) : null;
+    const fileSize =
+      asset.fileSize ?? (fileInfo?.exists ? fileInfo.size : undefined);
     if (fileSize != null && fileSize > MAX_AVATAR_FILE_BYTES) {
       showNativeNotice({
         message: "Choose an image that is 5 MB or smaller.",
@@ -908,11 +954,10 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
   const realtimeCaptionProviderValues = realtimeCaptionProviderOptions.map(
     (option) => option.value,
   );
-  const normalizedRealtimeCaptionProvider = realtimeCaptionProviderValues.includes(
-    realtimeCaptionProvider || "",
-  )
-    ? realtimeCaptionProvider || ""
-    : "";
+  const normalizedRealtimeCaptionProvider =
+    realtimeCaptionProviderValues.includes(realtimeCaptionProvider || "")
+      ? realtimeCaptionProvider || ""
+      : "";
 
   const handleClearPlaybackCache = async () => {
     const confirmed = await confirmNativeDialog({
@@ -1077,8 +1122,14 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
         <Text className="text-text-muted text-xs font-semibold uppercase mb-1">
           Account
         </Text>
-        <Text className="text-text-primary font-semibold text-base" numberOfLines={1}>
-          {user?.username || user?.email || activeAccount?.email || "No active session"}
+        <Text
+          className="text-text-primary font-semibold text-base"
+          numberOfLines={1}
+        >
+          {user?.username ||
+            user?.email ||
+            activeAccount?.email ||
+            "No active session"}
         </Text>
         <Text className="text-text-muted text-xs mt-1" numberOfLines={1}>
           {activeAccount?.backendBaseUrl || "No backend selected"}
@@ -1106,10 +1157,19 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
           )}
         </View>
       </Pressable>
-      <Text className="text-text-primary font-semibold text-lg mt-4 text-center" numberOfLines={1}>
-        {user?.username || user?.email || activeAccount?.email || "No active session"}
+      <Text
+        className="text-text-primary font-semibold text-lg mt-4 text-center"
+        numberOfLines={1}
+      >
+        {user?.username ||
+          user?.email ||
+          activeAccount?.email ||
+          "No active session"}
       </Text>
-      <Text className="text-text-muted text-sm mt-1 text-center" numberOfLines={1}>
+      <Text
+        className="text-text-muted text-sm mt-1 text-center"
+        numberOfLines={1}
+      >
         {activeAccount?.backendBaseUrl || "No backend selected"}
       </Text>
       {avatarBusy ? (
@@ -1165,7 +1225,11 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
           <CategoryRow
             icon={Cloud}
             label="Backend Connection"
-            summary={backendOverrideEnabled ? backendBaseUrl || "Override enabled" : "Default backend"}
+            summary={
+              backendOverrideEnabled
+                ? backendBaseUrl || "Override enabled"
+                : "Default backend"
+            }
             onPress={() => router.push("/settings/backend" as never)}
           />
         </CategoryGroup>
@@ -1196,58 +1260,91 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     </>
   );
 
-  const renderSavedAccountsList = () => (
+  const renderSavedAccountsList = () =>
     accountsLoaded && otherSavedAccounts.length > 0 ? (
       <Section title="Saved Accounts">
         {otherSavedAccounts.map((account) => {
-            const switching = switchingAccountId === account.id;
-            const disabled = switching || Boolean(removingAccountId);
-            return (
-              <View key={account.id} className="flex-row items-center gap-3 py-4" style={styles.rowShell}>
-                <Pressable
-                  accessibilityLabel={`Switch to ${account.email}`}
-                  accessibilityRole="button"
-                  disabled={disabled}
-                  onPress={() => {
-                    void handleSwitchAccount(account);
-                  }}
-                  className="flex-1"
+          const switching = switchingAccountId === account.id;
+          const disabled = switching || Boolean(removingAccountId);
+          return (
+            <View
+              key={account.id}
+              className="flex-row items-center gap-3 py-4"
+              style={styles.rowShell}
+            >
+              <Pressable
+                accessibilityLabel={`Switch to ${account.email}`}
+                accessibilityRole="button"
+                disabled={disabled}
+                onPress={() => {
+                  void handleSwitchAccount(account);
+                }}
+                className="flex-1"
+              >
+                <Text
+                  className="text-text-primary font-semibold"
+                  numberOfLines={1}
                 >
-                  <Text className="text-text-primary font-semibold" numberOfLines={1}>
-                    {account.email}
-                  </Text>
-                  <Text className="text-text-muted text-xs mt-1" numberOfLines={1}>
-                    {switching ? "Switching..." : account.backendBaseUrl}
-                  </Text>
-                  <Text className="text-text-muted text-xs mt-1" numberOfLines={1}>
-                    Tap to switch account
-                  </Text>
-                </Pressable>
-                <ChevronRight size={16} color={colorTokens.text.muted} />
-                <SettingsActionButton
-                  accessibilityLabel={`Delete ${account.email}`}
-                  disabled={removingAccountId === account.id || Boolean(switchingAccountId)}
-                  icon={<Trash2 size={14} color={colorTokens.status.error} />}
-                  loading={removingAccountId === account.id}
-                  onPress={() => handleRemoveAccount(account)}
-                  size="sm"
-                  style={styles.iconOnlyButton}
-                  variant="danger"
-                />
-              </View>
-            );
-          })}
+                  {account.email}
+                </Text>
+                <Text
+                  className="text-text-muted text-xs mt-1"
+                  numberOfLines={1}
+                >
+                  {switching ? "Switching..." : account.backendBaseUrl}
+                </Text>
+                <Text
+                  className="text-text-muted text-xs mt-1"
+                  numberOfLines={1}
+                >
+                  Tap to switch account
+                </Text>
+              </Pressable>
+              <ChevronRight size={16} color={colorTokens.text.muted} />
+              <SettingsActionButton
+                accessibilityLabel={`Delete ${account.email}`}
+                disabled={
+                  removingAccountId === account.id ||
+                  Boolean(switchingAccountId)
+                }
+                icon={<Trash2 size={14} color={colorTokens.status.error} />}
+                loading={removingAccountId === account.id}
+                onPress={() => handleRemoveAccount(account)}
+                size="sm"
+                style={styles.iconOnlyButton}
+                variant="danger"
+              />
+            </View>
+          );
+        })}
       </Section>
-    ) : null
-  );
+    ) : null;
 
   const renderPreferences = () => (
     <>
       {renderHeader("Preferences")}
       <UntitledSection>
-        <Item icon={Volume2} label="Auto-Pronounce" isSwitch switchValue={autoPronounce} onSwitch={setAutoPronounce} />
-        <Item icon={Clock} label="TTS Speed" pickerValue={ttsRate} pickerOptions={ttsSpeedOptions} onPickerChange={setTtsRate} />
-        <Item icon={Bell} label="Daily Reminder" isSwitch switchValue={notificationsEnabled} onSwitch={toggleNotifications} />
+        <Item
+          icon={Volume2}
+          label="Auto-Pronounce"
+          isSwitch
+          switchValue={autoPronounce}
+          onSwitch={setAutoPronounce}
+        />
+        <Item
+          icon={Clock}
+          label="TTS Speed"
+          pickerValue={ttsRate}
+          pickerOptions={ttsSpeedOptions}
+          onPickerChange={setTtsRate}
+        />
+        <Item
+          icon={Bell}
+          label="Daily Reminder"
+          isSwitch
+          switchValue={notificationsEnabled}
+          onSwitch={toggleNotifications}
+        />
       </UntitledSection>
     </>
   );
@@ -1256,13 +1353,52 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     <>
       {renderHeader("Learning")}
       <Section title="Learning & Intensive Player">
-        <Item icon={Volume2} label="Auto Add Lookup to Review" isSwitch switchValue={autoAddLookupToReview} onSwitch={setAutoAddLookupToReview} />
-        <Item icon={Gauge} label="Marker Prefetch Explanation" isSwitch switchValue={markerModePrefetchExplanation} onSwitch={setMarkerModePrefetchExplanation} />
-        <Item icon={Gauge} label="Podcast Shortcut Mode" segmentedValue={normalizedPodcastKeymapMode} segmentedOptions={podcastKeymapModeOptions} onSegmentedChange={setPodcastKeymapMode} />
-        <Item icon={Gauge} label="Focus Listening Quick Mark" isSwitch switchValue={focusListeningQuickMarkEnabled} onSwitch={setFocusListeningQuickMarkEnabled} />
-        <Item icon={Gauge} label="Transcript On-Demand In Review" isSwitch switchValue={focusListeningTranscriptRevealOnDemand} onSwitch={setFocusListeningTranscriptRevealOnDemand} />
+        <Item
+          icon={Volume2}
+          label="Auto Add Lookup to Review"
+          isSwitch
+          switchValue={autoAddLookupToReview}
+          onSwitch={setAutoAddLookupToReview}
+        />
+        <Item
+          icon={Gauge}
+          label="Marker Prefetch Explanation"
+          isSwitch
+          switchValue={markerModePrefetchExplanation}
+          onSwitch={setMarkerModePrefetchExplanation}
+        />
+        <Item
+          icon={Gauge}
+          label="Lookup Follow-up Limit"
+          pickerValue={contextualLookupMaxTurns}
+          pickerOptions={contextualLookupTurnOptions}
+          onPickerChange={setContextualLookupMaxTurns}
+        />
+        <Item
+          icon={Gauge}
+          label="Podcast Shortcut Mode"
+          segmentedValue={normalizedPodcastKeymapMode}
+          segmentedOptions={podcastKeymapModeOptions}
+          onSegmentedChange={setPodcastKeymapMode}
+        />
+        <Item
+          icon={Gauge}
+          label="Focus Listening Quick Mark"
+          isSwitch
+          switchValue={focusListeningQuickMarkEnabled}
+          onSwitch={setFocusListeningQuickMarkEnabled}
+        />
+        <Item
+          icon={Gauge}
+          label="Transcript On-Demand In Review"
+          isSwitch
+          switchValue={focusListeningTranscriptRevealOnDemand}
+          onSwitch={setFocusListeningTranscriptRevealOnDemand}
+        />
         <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
-          These controls align the mobile learning loop with web defaults for lookup capture, marker prefetch, and intensive listening behavior.
+          These controls align the mobile learning loop with Web for lookup
+          capture, follow-up limits, marker prefetch, and intensive listening
+          behavior.
         </Text>
       </Section>
     </>
@@ -1275,20 +1411,50 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
         <View className="p-4 gap-3">
           <View className="flex-row gap-2">
             <View className="flex-1">
-              <SettingsActionButton disabled={wordbookBusy} icon={<Upload size={14} color={colorTokens.text.primary} />} label={wordbookBusy ? "Working..." : "Import File"} loading={wordbookBusy} onPress={handleImportWordbook} variant="secondary" />
+              <SettingsActionButton
+                disabled={wordbookBusy}
+                icon={<Upload size={14} color={colorTokens.text.primary} />}
+                label={wordbookBusy ? "Working..." : "Import File"}
+                loading={wordbookBusy}
+                onPress={handleImportWordbook}
+                variant="secondary"
+              />
             </View>
-            <SettingsActionButton disabled={wordbookBusy} icon={<RefreshCw size={14} color={colorTokens.text.muted} />} onPress={() => void handleRefreshWordbooks()} variant="secondary" />
+            <SettingsActionButton
+              disabled={wordbookBusy}
+              icon={<RefreshCw size={14} color={colorTokens.text.muted} />}
+              onPress={() => void handleRefreshWordbooks()}
+              variant="secondary"
+            />
           </View>
-          <View className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden" style={nativeWindFallbacks.borderSubtle}>
+          <View
+            className="rounded-xl border border-border-subtle bg-surface-canvas overflow-hidden"
+            style={nativeWindFallbacks.borderSubtle}
+          >
             {wordbooks.length === 0 ? (
-              <View className="px-3 py-3"><Text className="text-text-muted text-sm">No wordbooks yet. Import a file to create one.</Text></View>
+              <View className="px-3 py-3">
+                <Text className="text-text-muted text-sm">
+                  No wordbooks yet. Import a file to create one.
+                </Text>
+              </View>
             ) : (
               wordbooks.map((book, index) => (
-                <WordbookRow key={book.id} book={book} disabled={wordbookBusy} isLast={index >= wordbooks.length - 1} onDelete={handleDeleteWordbook} onToggle={(bookId) => void handleToggleWordbook(bookId)} />
+                <WordbookRow
+                  key={book.id}
+                  book={book}
+                  disabled={wordbookBusy}
+                  isLast={index >= wordbooks.length - 1}
+                  onDelete={handleDeleteWordbook}
+                  onToggle={(bookId) => void handleToggleWordbook(bookId)}
+                />
               ))
             )}
           </View>
-          {wordbookMessage ? <Text className="text-action-primary-bg text-xs leading-5">{wordbookMessage}</Text> : null}
+          {wordbookMessage ? (
+            <Text className="text-action-primary-bg text-xs leading-5">
+              {wordbookMessage}
+            </Text>
+          ) : null}
         </View>
       </UntitledSection>
     </>
@@ -1298,7 +1464,14 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     <>
       {renderHeader("Dictionaries")}
       <UntitledSection>
-        <DictionarySourceSettingsSection dictionaryMessage={dictionaryMessage} dictionaryRuntimeState={dictionaryRuntimeState} dictionarySources={dictionarySources} enabledDictionarySourceIds={selectedDictionarySourceIds} onDragActiveChange={handleDictionaryDragActiveChange} onSetEnabledDictionarySourceIds={setEnabledDictionarySourceIds} />
+        <DictionarySourceSettingsSection
+          dictionaryMessage={dictionaryMessage}
+          dictionaryRuntimeState={dictionaryRuntimeState}
+          dictionarySources={dictionarySources}
+          enabledDictionarySourceIds={selectedDictionarySourceIds}
+          onDragActiveChange={handleDictionaryDragActiveChange}
+          onSetEnabledDictionarySourceIds={setEnabledDictionarySourceIds}
+        />
       </UntitledSection>
     </>
   );
@@ -1307,16 +1480,31 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     <>
       {renderHeader("Backend")}
       <Section title="Backend Connection">
-        <Item icon={Cloud} label="Backend Override" isSwitch switchValue={backendOverrideEnabled} onSwitch={setBackendOverrideEnabled} />
+        <Item
+          icon={Cloud}
+          label="Backend Override"
+          isSwitch
+          switchValue={backendOverrideEnabled}
+          onSwitch={setBackendOverrideEnabled}
+        />
         {backendOverrideEnabled && (
           <View className="p-4 gap-3">
             <View>
-              <SettingsTextField label="Backend Base URL" onChangeText={setBackendBaseUrl} placeholder="https://your-domain.com" value={backendBaseUrl} />
-              <Text className="text-text-muted text-xs mt-2">Use ingress origin only. Do not include /api.</Text>
+              <SettingsTextField
+                label="Backend Base URL"
+                onChangeText={setBackendBaseUrl}
+                placeholder="https://your-domain.com"
+                value={backendBaseUrl}
+              />
+              <Text className="text-text-muted text-xs mt-2">
+                Use ingress origin only. Do not include /api.
+              </Text>
             </View>
           </View>
         )}
-        <DesignSystemSettingsRow onNavigate={(path) => router.push(path as never)} />
+        <DesignSystemSettingsRow
+          onNavigate={(path) => router.push(path as never)}
+        />
       </Section>
     </>
   );
@@ -1325,23 +1513,94 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
     <>
       {renderHeader("Podcast")}
       <UntitledSection>
-        <Item icon={Gauge} label="Default Podcast Speed" pickerValue={podcastSpeed} pickerOptions={podcastSpeedOptions} onPickerChange={setPodcastSpeed} />
-        <Item icon={Cloud} label="Podcast Audio Proxy" isSwitch switchValue={podcastProxyPlaybackEnabled} onSwitch={setPodcastProxyPlaybackEnabled} />
-        <Item icon={Cloud} label="Live CC Provider" pickerValue={normalizedRealtimeCaptionProvider} pickerOptions={realtimeCaptionProviderOptions} onPickerChange={setRealtimeCaptionProvider} />
-        <View className="py-4" style={styles.rowShell} testID="podcast-playback-cache-row">
+        <Item
+          icon={Gauge}
+          label="Default Podcast Speed"
+          pickerValue={podcastSpeed}
+          pickerOptions={podcastSpeedOptions}
+          onPickerChange={setPodcastSpeed}
+        />
+        <Item
+          icon={Cloud}
+          label="Podcast Audio Proxy"
+          isSwitch
+          switchValue={podcastProxyPlaybackEnabled}
+          onSwitch={setPodcastProxyPlaybackEnabled}
+        />
+        <Item
+          icon={Cloud}
+          label="Live CC Provider"
+          pickerValue={normalizedRealtimeCaptionProvider}
+          pickerOptions={realtimeCaptionProviderOptions}
+          onPickerChange={setRealtimeCaptionProvider}
+        />
+        <View
+          className="py-4"
+          style={styles.rowShell}
+          testID="podcast-playback-cache-row"
+        >
           <View className="flex-row items-start justify-between gap-3">
             <View className="flex-1">
-              <View className="flex-row items-center"><Cloud size={20} color={colorTokens.text.muted} /><Text className="text-text-primary ml-3 font-semibold">Playback Cache</Text></View>
-              <Text className="text-text-muted text-xs leading-5 mt-2">Remote podcast audio cached by Android Media3 playback. Downloaded episodes use separate offline storage.</Text>
+              <View className="flex-row items-center">
+                <Cloud size={20} color={colorTokens.text.muted} />
+                <Text className="text-text-primary ml-3 font-semibold">
+                  Playback Cache
+                </Text>
+              </View>
+              <Text className="text-text-muted text-xs leading-5 mt-2">
+                Remote podcast audio cached by Android Media3 playback.
+                Downloaded episodes use separate offline storage.
+              </Text>
             </View>
-            <Text className="text-text-secondary text-xs font-bold text-right mt-1">{playbackCacheBusy ? "Checking..." : getPlaybackCacheSummary(playbackCacheInfo)}</Text>
+            <Text className="text-text-secondary text-xs font-bold text-right mt-1">
+              {playbackCacheBusy
+                ? "Checking..."
+                : getPlaybackCacheSummary(playbackCacheInfo)}
+            </Text>
           </View>
-          <View className="mt-4" style={styles.cacheProgressTrack}><View style={[styles.cacheProgressFill, { width: `${playbackCacheUsagePercent}%` }]} /></View>
+          <View className="mt-4" style={styles.cacheProgressTrack}>
+            <View
+              style={[
+                styles.cacheProgressFill,
+                { width: `${playbackCacheUsagePercent}%` },
+              ]}
+            />
+          </View>
           <View className="flex-row gap-2 mt-4">
-            <View className="flex-1"><SettingsActionButton disabled={playbackCacheBusy} icon={<RefreshCw size={14} color={colorTokens.text.primary} />} label="Refresh" loading={playbackCacheBusy} onPress={() => void refreshPlaybackCacheInfo()} variant="secondary" /></View>
-            <View className="flex-1"><SettingsActionButton disabled={playbackCacheBusy || !playbackCacheAvailable} icon={<Trash2 size={14} color={playbackCacheAvailable ? colorTokens.status.error : colorTokens.text.muted} />} label="Clear" onPress={handleClearPlaybackCache} variant={playbackCacheAvailable ? "danger" : "secondary"} /></View>
+            <View className="flex-1">
+              <SettingsActionButton
+                disabled={playbackCacheBusy}
+                icon={<RefreshCw size={14} color={colorTokens.text.primary} />}
+                label="Refresh"
+                loading={playbackCacheBusy}
+                onPress={() => void refreshPlaybackCacheInfo()}
+                variant="secondary"
+              />
+            </View>
+            <View className="flex-1">
+              <SettingsActionButton
+                disabled={playbackCacheBusy || !playbackCacheAvailable}
+                icon={
+                  <Trash2
+                    size={14}
+                    color={
+                      playbackCacheAvailable
+                        ? colorTokens.status.error
+                        : colorTokens.text.muted
+                    }
+                  />
+                }
+                label="Clear"
+                onPress={handleClearPlaybackCache}
+                variant={playbackCacheAvailable ? "danger" : "secondary"}
+              />
+            </View>
           </View>
-          {playbackCacheMessage ? <Text className="text-text-muted text-xs leading-5 mt-3">{playbackCacheMessage}</Text> : null}
+          {playbackCacheMessage ? (
+            <Text className="text-text-muted text-xs leading-5 mt-3">
+              {playbackCacheMessage}
+            </Text>
+          ) : null}
         </View>
       </UntitledSection>
     </>
@@ -1349,15 +1608,23 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
 
   const renderScreenContent = () => {
     switch (screen) {
-      case "account": return renderAccount();
-      case "preferences": return renderPreferences();
-      case "learning": return renderLearning();
-      case "wordbooks": return renderWordbooks();
-      case "dictionaries": return renderDictionaries();
-      case "backend": return renderBackend();
-      case "podcast": return renderPodcast();
+      case "account":
+        return renderAccount();
+      case "preferences":
+        return renderPreferences();
+      case "learning":
+        return renderLearning();
+      case "wordbooks":
+        return renderWordbooks();
+      case "dictionaries":
+        return renderDictionaries();
+      case "backend":
+        return renderBackend();
+      case "podcast":
+        return renderPodcast();
       case "index":
-      default: return renderIndex();
+      default:
+        return renderIndex();
     }
   };
 
@@ -1367,10 +1634,7 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
       className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
-      <ScrollView
-        ref={settingsScrollViewRef}
-        className="flex-1 px-6 pt-6"
-      >
+      <ScrollView ref={settingsScrollViewRef} className="flex-1 px-6 pt-6">
         {renderScreenContent()}
       </ScrollView>
 
@@ -1429,7 +1693,6 @@ function SettingsScreen({ screen = "index" }: { screen?: SettingsRouteScreen }) 
           </Text>
         ) : null}
       </SettingsPasswordDialog>
-
     </SafeAreaView>
   );
 }

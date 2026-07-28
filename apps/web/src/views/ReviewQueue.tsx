@@ -1,7 +1,11 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { useCollocationLoader, type LookupOrigin } from "@lumoralingo/shared";
+import {
+  createFocusedSentenceLearningContextSurface,
+  useCollocationLoader,
+  type LookupOrigin,
+} from "@lumoralingo/shared";
 import { useWordExplainer } from "../hooks/useWordExplainer";
 import WordInspector from "../components/reading/WordInspector";
 import { filterCollocationsByLevel } from "../components/content/shared/collocationDifficulty";
@@ -26,6 +30,7 @@ import {
   stopAndReleaseTts,
   type TtsPlaybackHandle,
 } from "../utils/ttsAudio";
+import { useLearningContextSource } from "../utils/learningContext";
 
 interface ReviewQueueItem {
   id: number;
@@ -58,29 +63,6 @@ interface UndoState {
   quality: number;
   durationMs: number;
   restoredByInsertion?: boolean;
-}
-
-interface WordExplainerState {
-  selectedWord: string | null;
-  inspectorData: unknown;
-  isInspecting: boolean;
-  contextExplanation: string;
-  isExplaining: boolean;
-  isPhrase: boolean;
-  explainStyle: string;
-  handleWordClick: (
-    word: string,
-    sentence: string,
-    keyWord?: string,
-    sourceMeta?: { sourceType?: string; sourceId?: string | null },
-    lookupOrigin?: LookupOrigin,
-  ) => void;
-  closeInspector: () => void;
-  changeExplainStyle: (style: string) => void;
-  generatedImage: unknown;
-  isGeneratingImage: boolean;
-  imagePrompt: string | null;
-  generateImage: () => void;
 }
 
 // API helpers for SM-2 review system
@@ -176,14 +158,16 @@ const ReviewQueue = () => {
     isExplaining: isExplainingWord,
     isPhrase,
     explainStyle,
-    handleWordClick: baseHandleWordClick,
+    contextualLookupSession,
+    conversation,
+    openLookup,
     closeInspector,
     changeExplainStyle,
     generatedImage,
     isGeneratingImage,
     imagePrompt,
     generateImage,
-  } = useWordExplainer() as WordExplainerState;
+  } = useWordExplainer();
 
   // Audio ref
   const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
@@ -212,6 +196,46 @@ const ReviewQueue = () => {
 
   // Current item
   const currentItem = queue[currentIndex];
+  const reviewLearningContextSurface = useMemo(
+    () =>
+      currentItem?.sentence_text
+        ? createFocusedSentenceLearningContextSurface({
+            id: "web:sentence-review",
+            platform: "web",
+            kind: "review",
+            title: "Sentence Review",
+            priority: 50,
+            resource: {
+              type: "review_set",
+              id: currentItem.source_id || String(currentItem.id),
+              sourceId: String(currentItem.id),
+            },
+            sentences: [{ index: 0, text: currentItem.sentence_text }],
+            currentSentenceIndex: 0,
+            selectedLookup: inspectedWord
+              ? {
+                  term: inspectedWord,
+                  sentenceIndex: 0,
+                  sentenceText: currentItem.sentence_text,
+                  sourceId: currentItem.source_id,
+                }
+              : undefined,
+          })
+        : null,
+    [currentItem, inspectedWord],
+  );
+
+  useLearningContextSource(
+    "web:sentence-review",
+    reviewLearningContextSurface
+      ? {
+          surface: reviewLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${currentItem?.id || ""}:${inspectedWord || ""}`,
+        }
+      : null,
+  );
 
   useEffect(() => {
     activeReviewItemIdRef.current = currentItem?.id ?? null;
@@ -278,9 +302,23 @@ const ReviewQueue = () => {
       if (settings.autoPronounce) {
         playAudio(word);
       }
-      baseHandleWordClick(word, sentence, undefined, undefined, lookupOrigin);
+      const resourceId =
+        currentItem?.source_id || String(currentItem?.id || "");
+      openLookup({
+        text: word,
+        sentence,
+        sceneKind: "review",
+        source: {
+          sourceType: "review",
+          resourceId,
+          sourceId: currentItem ? `review:${currentItem.id}` : null,
+        },
+        location: { sentenceIndex: 0 },
+        contextWindow: [{ text: sentence, index: 0 }],
+        lookupOrigin,
+      });
     },
-    [settings.autoPronounce, playAudio, baseHandleWordClick],
+    [currentItem, openLookup, playAudio, settings.autoPronounce],
   );
 
   // Reset timer when item changes
@@ -675,11 +713,7 @@ const ReviewQueue = () => {
           onPlayAudio={playAudio}
           onMarkAsKnown={() => {}}
           onLookupTerm={(term, origin) =>
-            handleWordClick(
-              term,
-              currentItem?.sentence_text ?? "",
-              origin,
-            )
+            handleWordClick(term, currentItem?.sentence_text ?? "", origin)
           }
           currentSentenceContext={currentItem?.sentence_text ?? ""}
           contextExplanation={wordExplanation}
@@ -687,10 +721,12 @@ const ReviewQueue = () => {
           isPhrase={isPhrase}
           onExplainStyle={changeExplainStyle as unknown as () => void}
           currentStyle={explainStyle}
-          generatedImage={generatedImage as null | undefined}
+          generatedImage={generatedImage}
           isGeneratingImage={isGeneratingImage}
           canGenerateImage={!!imagePrompt}
           onGenerateImage={generateImage}
+          contextualLookupSessionKey={contextualLookupSession?.key}
+          conversation={contextualLookupSession ? conversation : undefined}
         />
       )}
     </>

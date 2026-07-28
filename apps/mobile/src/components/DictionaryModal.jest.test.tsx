@@ -1,6 +1,18 @@
 import React from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity } from "react-native";
 import {
+  AccessibilityInfo,
+  Keyboard,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+} from "react-native";
+import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import {
+  act,
   fireEvent,
   render,
   screen,
@@ -18,6 +30,16 @@ import {
   getLoopedDictionaryTabs,
   getSourceTabScrollX,
 } from "./DictionaryModal";
+import {
+  DictionaryConversationComposer,
+  DictionaryConversationSection,
+} from "./DictionaryConversationSection";
+import { SimpleMarkdown } from "./SimpleMarkdown";
+import { showNativeAlert } from "./ui/nativeDialog";
+
+jest.mock("./ui/nativeDialog", () => ({
+  showNativeAlert: jest.fn().mockResolvedValue(undefined),
+}));
 
 jest.mock("lucide-react-native", () => ({
   BookOpen: () => null,
@@ -27,9 +49,15 @@ jest.mock("lucide-react-native", () => ({
   Languages: () => null,
   Loader2: () => null,
   Mic: () => null,
+  RefreshCw: () => null,
+  Send: () => null,
   Sparkles: () => null,
   Volume2: () => null,
   X: () => null,
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+  useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 24, left: 0 }),
 }));
 
 jest.mock("@lumoralingo/api", () => ({
@@ -38,6 +66,46 @@ jest.mock("@lumoralingo/api", () => ({
     getUsages: jest.fn(),
   },
 }));
+
+const makeConversation = (
+  overrides: Partial<ContextualLookupConversationViewModel["data"]> = {},
+): ContextualLookupConversationViewModel => ({
+  data: {
+    messages: [],
+    status: "idle",
+    error: null,
+    canSubmit: true,
+    remainingTurns: 10,
+    maxTurns: 10,
+    ...overrides,
+  },
+  actions: {
+    submit: jest.fn(),
+    retry: jest.fn(),
+    cancel: jest.fn(),
+    reset: jest.fn(),
+  },
+});
+
+const contextualModalProps = {
+  visible: true,
+  onClose: jest.fn(),
+  inspectorData: { found: false },
+  contextExplanation: "Original contextual explanation.",
+  isInspecting: false,
+  isExplaining: false,
+  selectedWord: "tenacious",
+  isPhrase: false,
+  explainStyle: "default",
+  generatedImage: null,
+  isGeneratingImage: false,
+  imagePrompt: null,
+  onExplainStyle: jest.fn(),
+  onGenerateImage: jest.fn(),
+  onMarkAsKnown: jest.fn(),
+  onPlayAudio: jest.fn(),
+  currentSentenceContext: "She remained tenacious during practice.",
+};
 
 const expectMemoComponent = (component: unknown) => {
   expect((component as { $$typeof?: symbol }).$$typeof).toBe(
@@ -52,6 +120,8 @@ describe("DictionaryModal memo sections", () => {
     expectMemoComponent(DictionaryTabBar);
     expectMemoComponent(DictionaryBodySection);
     expectMemoComponent(DictionaryActionFooter);
+    expectMemoComponent(DictionaryConversationSection);
+    expectMemoComponent(DictionaryConversationComposer);
   });
 });
 
@@ -220,6 +290,364 @@ describe("DictionaryTabBar layout", () => {
     expect(getSourceTabScrollX(0)).toBe(0);
     expect(getSourceTabScrollX(1)).toBe(120);
     expect(getSourceTabScrollX(3)).toBe(360);
+  });
+});
+
+describe("DictionaryModal contextual conversation", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(vocabularyApi.getContexts).mockResolvedValue([]);
+    jest.mocked(vocabularyApi.getUsages).mockResolvedValue([]);
+  });
+
+  it("renders keyboard avoidance, persistent taps, accessible input, and send", () => {
+    const conversation = makeConversation();
+    const { UNSAFE_getByType } = render(
+      <DictionaryModal
+        {...contextualModalProps}
+        contextualLookupSessionKey="session-1"
+        conversation={conversation}
+      />,
+    );
+
+    expect(UNSAFE_getByType(KeyboardAvoidingView).props.behavior).toBe(
+      "padding",
+    );
+    expect(UNSAFE_getByType(ScrollView).props.keyboardShouldPersistTaps).toBe(
+      "handled",
+    );
+    const input = screen.getByLabelText("Ask a follow-up question");
+    const send = screen.getByLabelText("Send follow-up question");
+    expect(input.props.placeholder).toBe("Ask about this word or phrase…");
+    expect(StyleSheet.flatten(input.props.style)).toEqual(
+      expect.objectContaining({
+        minHeight: 24,
+        paddingVertical: 2,
+        fontSize: 16,
+        lineHeight: 22,
+        alignSelf: "center",
+        textAlignVertical: "center",
+      }),
+    );
+    expect(StyleSheet.flatten(send.props.style)).toEqual(
+      expect.objectContaining({ width: 34, height: 34 }),
+    );
+    expect(screen.queryByText("10 questions remaining")).toBeNull();
+    expect(send.props.accessibilityRole).toBe("button");
+
+    fireEvent.changeText(input, "What tone is this?");
+    fireEvent.press(send);
+    expect(conversation.actions.submit).toHaveBeenCalledWith(
+      "What tone is this?",
+    );
+  });
+
+  it("drops Android keyboard padding after Back dismisses the IME", () => {
+    const originalPlatform = Platform.OS;
+    const keyboardListeners = new Map<string, (event: unknown) => void>();
+    Object.defineProperty(Platform, "OS", {
+      configurable: true,
+      value: "android",
+    });
+    const addListenerSpy = jest
+      .spyOn(Keyboard, "addListener")
+      .mockImplementation((eventName, listener) => {
+        keyboardListeners.set(eventName, listener as (event: unknown) => void);
+        return {
+          remove: jest.fn(),
+        } as unknown as ReturnType<typeof Keyboard.addListener>;
+      });
+
+    try {
+      const { UNSAFE_getByType, unmount } = render(
+        <DictionaryModal
+          {...contextualModalProps}
+          contextualLookupSessionKey="session-1"
+          conversation={makeConversation()}
+        />,
+      );
+
+      expect(UNSAFE_getByType(KeyboardAvoidingView).props.enabled).toBe(false);
+
+      act(() => {
+        keyboardListeners.get("keyboardDidShow")?.({
+          endCoordinates: { screenY: 519, height: 269 },
+        });
+      });
+      expect(UNSAFE_getByType(KeyboardAvoidingView).props.enabled).toBe(true);
+
+      act(() => {
+        keyboardListeners.get("keyboardDidHide")?.({
+          endCoordinates: { screenY: 751.33, height: 0 },
+        });
+      });
+      expect(UNSAFE_getByType(KeyboardAvoidingView).props.enabled).toBe(false);
+      unmount();
+    } finally {
+      addListenerSpy.mockRestore();
+      Object.defineProperty(Platform, "OS", {
+        configurable: true,
+        value: originalPlatform,
+      });
+    }
+  });
+
+  it("scrolls to the follow-up anchor instead of past it into dictionary results", () => {
+    jest.useFakeTimers();
+    let scrollToSpy: jest.SpyInstance | undefined;
+    let scrollToEndSpy: jest.SpyInstance | undefined;
+
+    try {
+      const conversation = makeConversation();
+      const { UNSAFE_getByType, rerender } = render(
+        <DictionaryModal
+          {...contextualModalProps}
+          contextualLookupSessionKey="session-1"
+          conversation={conversation}
+        />,
+      );
+      const scrollView = UNSAFE_getByType(ScrollView).instance as ScrollView;
+      scrollToSpy = jest.spyOn(scrollView, "scrollTo");
+      scrollToEndSpy = jest.spyOn(scrollView, "scrollToEnd");
+      fireEvent(
+        screen.getByTestId("dictionary-conversation-scroll-anchor"),
+        "layout",
+        {
+          nativeEvent: {
+            layout: { x: 0, y: 420, width: 360, height: 0 },
+          },
+        },
+      );
+
+      rerender(
+        <DictionaryModal
+          {...contextualModalProps}
+          contextualLookupSessionKey="session-1"
+          conversation={makeConversation({
+            status: "streaming",
+            canSubmit: false,
+            messages: [
+              {
+                id: "user-follow-up",
+                role: "user",
+                content: "What does it imply here?",
+                status: "complete",
+              },
+              {
+                id: "assistant-follow-up",
+                role: "assistant",
+                content: "",
+                status: "streaming",
+              },
+            ],
+          })}
+        />,
+      );
+      act(() => jest.advanceTimersByTime(0));
+
+      expect(scrollToSpy).toHaveBeenCalledWith({ y: 420, animated: true });
+      expect(scrollToEndSpy).not.toHaveBeenCalled();
+    } finally {
+      scrollToSpy?.mockRestore();
+      scrollToEndSpy?.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
+  it("does not show follow-up controls for standalone dictionary lookups", () => {
+    render(
+      <DictionaryModal {...contextualModalProps} contextExplanation={null} />,
+    );
+
+    expect(screen.queryByLabelText("Ask a follow-up question")).toBeNull();
+    expect(screen.queryByLabelText("Send follow-up question")).toBeNull();
+  });
+
+  it("submits presets without replacing the original explanation", () => {
+    const conversation = makeConversation();
+    render(
+      <DictionaryModal
+        {...contextualModalProps}
+        contextualLookupSessionKey="session-1"
+        conversation={conversation}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("Simpler"));
+    fireEvent.press(screen.getByText("Deep Dive (CN)"));
+    expect(screen.getByText("Original contextual explanation.")).toBeTruthy();
+    expect(conversation.actions.submit).toHaveBeenNthCalledWith(
+      1,
+      "Explain it more simply.",
+    );
+    expect(conversation.actions.submit).toHaveBeenNthCalledWith(
+      2,
+      "请用中文深入解释它在这里的含义和语气。",
+    );
+  });
+
+  it("alerts once when the configured limit is reached", () => {
+    const conversation = makeConversation({
+      status: "streaming",
+      canSubmit: false,
+      remainingTurns: 1,
+      maxTurns: 4,
+    });
+    const { rerender, unmount } = render(
+      <DictionaryConversationSection conversation={conversation} />,
+    );
+
+    rerender(
+      <DictionaryConversationSection
+        conversation={makeConversation({
+          status: "limit_reached",
+          canSubmit: false,
+          remainingTurns: 0,
+          maxTurns: 4,
+        })}
+      />,
+    );
+    rerender(
+      <DictionaryConversationSection
+        conversation={makeConversation({
+          status: "limit_reached",
+          canSubmit: false,
+          remainingTurns: 0,
+          maxTurns: 4,
+        })}
+      />,
+    );
+    unmount();
+    render(
+      <DictionaryConversationSection
+        conversation={makeConversation({
+          status: "limit_reached",
+          canSubmit: false,
+          remainingTurns: 0,
+          maxTurns: 4,
+        })}
+      />,
+    );
+
+    expect(showNativeAlert).toHaveBeenCalledTimes(1);
+    expect(showNativeAlert).toHaveBeenCalledWith({
+      title: "Follow-up limit reached",
+      message: "This lookup reached the 4-question limit.",
+      dedupeKey: "contextual-lookup-limit-reached",
+    });
+    expect(
+      screen.queryByText("This lookup reached the 4-question limit."),
+    ).toBeNull();
+  });
+
+  it("gives long assistant answers a stable readable width", () => {
+    const answer =
+      "This longer assistant answer should wrap by words instead of one character per line.";
+    const conversation = makeConversation({
+      messages: [
+        {
+          id: "assistant-long",
+          role: "assistant",
+          content: answer,
+          status: "complete",
+        },
+      ],
+    });
+    const { UNSAFE_getByType } = render(
+      <DictionaryConversationSection conversation={conversation} />,
+    );
+
+    const markdown = UNSAFE_getByType(SimpleMarkdown);
+    expect(StyleSheet.flatten(markdown.parent?.props.style)).toEqual(
+      expect.objectContaining({ width: "90%" }),
+    );
+  });
+
+  it("announces completion without rendering a visible footer status", () => {
+    const announceSpy = jest
+      .spyOn(AccessibilityInfo, "announceForAccessibility")
+      .mockImplementation(() => {});
+    const streamingConversation = makeConversation({
+      status: "streaming",
+      canSubmit: false,
+      messages: [
+        {
+          id: "assistant-completion",
+          role: "assistant",
+          content: "A complete answer.",
+          status: "streaming",
+        },
+      ],
+    });
+    const { rerender } = render(
+      <DictionaryConversationSection conversation={streamingConversation} />,
+    );
+
+    rerender(
+      <DictionaryConversationSection
+        conversation={makeConversation({
+          status: "idle",
+          messages: [
+            {
+              id: "assistant-completion",
+              role: "assistant",
+              content: "A complete answer.",
+              status: "complete",
+            },
+          ],
+        })}
+      />,
+    );
+
+    expect(announceSpy).toHaveBeenCalledWith("Follow-up answer complete.");
+    expect(screen.queryByText("Follow-up answer complete.")).toBeNull();
+    announceSpy.mockRestore();
+  });
+
+  it("keeps partial errors and exposes an accessible retry", () => {
+    const conversation = makeConversation({
+      status: "error",
+      messages: [
+        {
+          id: "user-1",
+          role: "user",
+          content: "Can I replace it?",
+          status: "complete",
+        },
+        {
+          id: "assistant-1",
+          role: "assistant",
+          content: "Only in",
+          status: "error",
+          error: {
+            code: "upstream_error",
+            message: "Please retry.",
+            retryable: true,
+          },
+        },
+      ],
+      error: {
+        code: "upstream_error",
+        message: "Please retry.",
+        retryable: true,
+      },
+    });
+    render(<DictionaryConversationSection conversation={conversation} />);
+
+    expect(screen.getByText("Only in")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("Retry follow-up answer"));
+    expect(conversation.actions.retry).toHaveBeenCalledWith("assistant-1");
+  });
+
+  it("routes backdrop and Android back close through the owner cleanup", () => {
+    const onClose = jest.fn();
+    const { UNSAFE_getByType } = render(
+      <DictionaryModal {...contextualModalProps} onClose={onClose} />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Close dictionary popup"));
+    UNSAFE_getByType(Modal).props.onRequestClose();
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
 

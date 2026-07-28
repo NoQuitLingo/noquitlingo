@@ -36,11 +36,13 @@ describe("synced preference primitives", () => {
       podcastProxyPlaybackEnabled: true,
       podcastSubtitleOffsetSeconds: 1.2,
       enabledDictionarySourceIds: ["b", "a", "b"],
+      contextualLookupMaxTurns: 8,
     });
 
     expect(extracted).toEqual({
       autoPronounce: false,
       enabledDictionarySourceIds: ["b", "a"],
+      contextualLookupMaxTurns: 8,
     });
   });
 
@@ -54,10 +56,25 @@ describe("synced preference primitives", () => {
   });
 
   it("rejects invalid or local-only patch keys", () => {
-    expect(() => normalizeSyncedPreferencePatch({ backendBaseUrl: "x" })).toThrow();
+    expect(() =>
+      normalizeSyncedPreferencePatch({ backendBaseUrl: "x" }),
+    ).toThrow();
     expect(() =>
       normalizeSyncedPreferencePatch({ collocationDisplayLevel: "expert" }),
     ).toThrow();
+  });
+
+  it("accepts only integer contextual lookup limits from 1 through 10", () => {
+    expect(
+      normalizeSyncedPreferencePatch({ contextualLookupMaxTurns: 10 }),
+    ).toEqual({ contextualLookupMaxTurns: 10 });
+    for (const invalid of [0, 11, 2.5, Number.NaN]) {
+      expect(() =>
+        normalizeSyncedPreferencePatch({
+          contextualLookupMaxTurns: invalid,
+        }),
+      ).toThrow("Invalid contextualLookupMaxTurns");
+    }
   });
 
   it("normalizes the single current learning language", () => {

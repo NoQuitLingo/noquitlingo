@@ -18,6 +18,7 @@ import {
   createCollocationLevelFilter,
   buildEnrichedEpubToc,
   countNavigableEpubTocItems,
+  createReadingLearningContextSurface,
   getAdjacentNavigableEpubTocItems,
   type Collocation,
   type EpubTocItem,
@@ -36,9 +37,7 @@ import {
   reviewApi,
 } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
-import {
-  extractCustomWordbookHighlights,
-} from "../../src/utils/customWordbook";
+import { extractCustomWordbookHighlights } from "../../src/utils/customWordbook";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { SentenceInspectorModal } from "../../src/components/SentenceInspectorModal";
 import ImageLightbox from "../../src/components/ImageLightbox";
@@ -146,6 +145,7 @@ import { mobileRoutes } from "../../src/navigation/routes";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens } from "../../src/styles/tokens";
+import { useFocusedLearningContextSource } from "../../src/learningContext/useFocusedLearningContextSource";
 
 type InteractionHandle = {
   cancel?: () => void;
@@ -345,14 +345,14 @@ function ReadingScreen() {
     renderer,
     source_title,
   } = useLocalSearchParams<{
-      id: string;
-      review_item_id?: string;
-      review_mode?: string;
-      resume?: string;
-      resume_nonce?: string;
-      renderer?: string;
-      source_title?: string;
-    }>();
+    id: string;
+    review_item_id?: string;
+    review_mode?: string;
+    resume?: string;
+    resume_nonce?: string;
+    renderer?: string;
+    source_title?: string;
+  }>();
   const router = useRouter();
   const isContentReviewMode =
     review_mode === "content_review" && Boolean(review_item_id);
@@ -950,7 +950,70 @@ function ReadingScreen() {
     onLookupLogged: handleLookupLogged,
     logLookups: !isContentReviewMode,
   });
-  const explainWordClick = explainer.handleWordClick;
+  const readingLearningContextSurface = useMemo(
+    () =>
+      articleSourceId && allSentences.length > 0
+        ? createReadingLearningContextSurface({
+            id: "mobile:reading",
+            platform: "mobile",
+            title: article?.title || "Reading",
+            priority: 50,
+            resource: {
+              type: "article",
+              id: articleSourceId,
+              title: article?.title,
+              sourceId: article?.source_id || articleSourceId,
+              sourceTitle: lookupSourceTitle || undefined,
+            },
+            sentences: allSentences,
+            sentenceCount: allSentences.length,
+            visibleRange:
+              visibleSentenceIndex !== null
+                ? {
+                    start: Math.max(0, visibleSentenceIndex - 1),
+                    end: Math.min(
+                      allSentences.length - 1,
+                      visibleSentenceIndex + 1,
+                    ),
+                  }
+                : undefined,
+            selectedLookup: explainer.selectedWord
+              ? {
+                  term: explainer.selectedWord,
+                  sentenceIndex: visibleSentenceIndex ?? undefined,
+                  sentenceText: explainer.currentSentenceContext,
+                  sourceId: articleSourceId,
+                }
+              : undefined,
+            mode: isContentReviewMode ? "review" : "article",
+          })
+        : null,
+    [
+      allSentences,
+      article?.source_id,
+      article?.title,
+      articleSourceId,
+      explainer.currentSentenceContext,
+      explainer.selectedWord,
+      isContentReviewMode,
+      lookupSourceTitle,
+      visibleSentenceIndex,
+    ],
+  );
+
+  useFocusedLearningContextSource(
+    "mobile:reading",
+    readingLearningContextSurface
+      ? {
+          surface: readingLearningContextSurface,
+          role: "primary",
+          attention: "focused",
+          signature: `${articleSourceId}:${visibleSentenceIndex ?? ""}:${explainer.selectedWord || ""}:${isContentReviewMode ? "review" : "article"}`,
+        }
+      : null,
+  );
+
+  const explainWordClick = explainer.openLookup;
   const prefetchContextExplanation = explainer.prefetchContextExplanation;
   const closeWordInspector = explainer.closeInspector;
 
@@ -1639,9 +1702,7 @@ function ReadingScreen() {
   const filteredCollocationStore = useMemo(
     () => ({
       getCollocations: (sentence: string) =>
-        filterCollocationsForLevel(
-          collocationStore.getCollocations(sentence),
-        ),
+        filterCollocationsForLevel(collocationStore.getCollocations(sentence)),
       getSentencesSnapshot: collocationStore.getSentencesSnapshot,
       subscribeSentences: collocationStore.subscribeSentences,
     }),
@@ -1785,18 +1846,35 @@ function ReadingScreen() {
       const shouldOpenDictionary = shouldOpenDictionaryForReadingTap(tapMode);
 
       if (shouldOpenDictionary) {
+        const contextStart = Math.max(0, sentenceIndex - 4);
         openReadingDictionaryTap({
           accessToken,
-          explainWordClick,
+          openLookup: explainWordClick,
           openModal: () => setModalVisible(true),
           primeSseHeader: primeAuthenticatedSseHeaderFromToken,
-          sentence,
-          sourceId: normalizedSourceId,
-          sourceTitle: lookupSourceTitle,
-          chapterTitle: article?.title || null,
-          word,
-          keyWord,
-          lookupOrigin,
+          lookup: {
+            text: word,
+            sentence,
+            keyWord,
+            sceneKind: tapMode.isContentReviewMode ? "review" : "reading",
+            source: {
+              sourceType: "epub",
+              resourceId: normalizedSourceId || null,
+              sourceId: normalizedSourceId
+                ? `${normalizedSourceId}:${sentenceIndex}`
+                : null,
+              sourceTitle: lookupSourceTitle,
+              chapterTitle: article?.title || null,
+            },
+            location: { sentenceIndex },
+            contextWindow: allSentences
+              .slice(contextStart, sentenceIndex + 6)
+              .map((text, offset) => ({
+                text,
+                index: contextStart + offset,
+              })),
+            lookupOrigin,
+          },
         });
       }
 
@@ -1880,6 +1958,7 @@ function ReadingScreen() {
       }
     },
     [
+      allSentences,
       articleSourceId,
       article?.title,
       accessToken,
@@ -2544,6 +2623,10 @@ function ReadingScreen() {
           sourceTitle: lookupSourceTitle,
           chapterTitle: article?.title || null,
         }}
+        contextualLookupSessionKey={explainer.contextualLookupSession?.key}
+        conversation={
+          explainer.contextualLookupSession ? explainer.conversation : undefined
+        }
       />
 
       {/* Sentence Inspector Modal */}

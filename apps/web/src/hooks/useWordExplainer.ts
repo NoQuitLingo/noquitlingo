@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import {
   useWordExplainer as useSharedWordExplainer,
+  type ContextualLookupTelemetryEvent,
   type DictionaryLookupClient,
   type LookupLoggedPayload,
   type UseWordExplainerOptions,
@@ -9,9 +10,20 @@ import {
 import { useGlobalState } from "../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { dictionaryApi } from "../api/dictionary";
+import { buildContextualLookupAnalyticsPayload } from "../contextualLookup/contextualLookupAnalytics";
+import { webContextualLookupStreamClient } from "../contextualLookup/webContextualLookupStreamClient";
+import {
+  prefetchWebExplanation,
+  streamWebExplanation,
+} from "../contextualLookup/webWordExplanationStream";
+import { trackEvent } from "../utils/analyticsTracker";
 import { recordDesktopLocalLookupEvent } from "../utils/localLearningEvents";
 
 export function useWordExplainer(options: UseWordExplainerOptions = {}) {
+  const {
+    onContextualLookupTelemetry: callerTelemetryObserver,
+    onLookupLogged: callerLookupObserver,
+  } = options;
   const {
     state: { settings },
   } = useGlobalState();
@@ -34,9 +46,22 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     [localOnlyMode],
   );
 
+  const onContextualLookupTelemetry = useMemo(
+    () => (event: ContextualLookupTelemetryEvent) => {
+      trackEvent(
+        buildContextualLookupAnalyticsPayload(
+          event,
+          desktopRuntime?.isDesktop ? "desktop" : "web",
+        ),
+      );
+      callerTelemetryObserver?.(event);
+    },
+    [callerTelemetryObserver, desktopRuntime?.isDesktop],
+  );
+
   const onLookupLogged = useMemo(() => {
     if (!localOnlyMode) {
-      return options.onLookupLogged;
+      return callerLookupObserver;
     }
 
     return (payload: LookupLoggedPayload) => {
@@ -50,9 +75,9 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
       }).catch((error) => {
         console.error("Failed to record local dictionary lookup:", error);
       });
-      options.onLookupLogged?.(payload);
+      callerLookupObserver?.(payload);
     };
-  }, [localOnlyMode, options.onLookupLogged]);
+  }, [callerLookupObserver, localOnlyMode]);
 
   return useSharedWordExplainer({
     ...options,
@@ -60,8 +85,15 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
     onLookupLogged,
     dictionarySourceIds:
       options.dictionarySourceIds ?? settings.enabledDictionarySourceIds,
+    contextualLookupMaxTurns:
+      options.contextualLookupMaxTurns ?? settings.contextualLookupMaxTurns,
     dictionaryLookupClient:
       options.dictionaryLookupClient ?? desktopLocalDictionaryClient,
+    streamExplanation: options.streamExplanation ?? streamWebExplanation,
+    prefetchExplanation: options.prefetchExplanation ?? prefetchWebExplanation,
+    contextualLookupStreamClient:
+      options.contextualLookupStreamClient ?? webContextualLookupStreamClient,
+    onContextualLookupTelemetry,
   });
 }
 

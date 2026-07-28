@@ -487,6 +487,7 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
 
     async def _stream_word_explanation(**kwargs):
         yield '{"type":"explain","text":"detail"}'
+        yield '{"type":"done"}'
 
     async def _detect(db, sentence):
         return [
@@ -539,7 +540,7 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
     explain_chunks = [chunk async for chunk in explain_resp.body_iterator]
     explain_text = "".join(explain_chunks)
     assert "explain" in explain_text
-    assert '"type": "done"' in explain_text
+    assert explain_text.count('"type":"done"') == 1
     assert explain_resp.headers["x-accel-buffering"] == "no"
 
     colloc = await router.detect_collocations(
