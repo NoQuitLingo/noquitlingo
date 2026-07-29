@@ -428,6 +428,9 @@ describe("mobile nav collection renderers", () => {
     expect(screen.queryByText("Explore Collections")).toBeNull();
     expect(screen.getByText("Reading Sources")).toBeTruthy();
     expect(screen.getByText("2 sources")).toBeTruthy();
+    expect(
+      screen.getByTestId("mobile-home-collections").props.className,
+    ).toContain("mt-4");
     expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Book Two").length).toBeGreaterThan(0);
     const readingStrip = screen.getByTestId(

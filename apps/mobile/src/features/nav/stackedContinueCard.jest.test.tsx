@@ -1,7 +1,11 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 
-import { StackedContinueCardMobile } from "./stackedContinueCard";
+import {
+  getContinueCardSlotWidth,
+  StackedContinueCardMobile,
+} from "./stackedContinueCard";
 import type { ContinueItem } from "./navTypes";
 
 const Icon = () => null;
@@ -20,6 +24,52 @@ const continueItem = (chapter: number): ContinueItem => ({
 });
 
 describe("StackedContinueCardMobile", () => {
+  it("fans two full-size cards symmetrically without duplicate chapter pills", () => {
+    const chapters = [continueItem(4), continueItem(3)];
+
+    render(
+      <StackedContinueCardMobile
+        item={{
+          ...chapters[0],
+          stackedItems: chapters,
+          stackCount: chapters.length,
+        }}
+        recyclingKey="two-card-stack"
+        resolveCoverUri={(uri) => uri}
+        toneIndex={2}
+      />,
+    );
+
+    const frontLayer = screen.getByTestId("continue-stack-layer-front");
+    const backLayer = screen.getByTestId("continue-stack-layer-back");
+    expect(StyleSheet.flatten(frontLayer.props.style)).toMatchObject({
+      bottom: 0,
+      left: 0,
+      right: 0,
+      top: 0,
+      transform: [{ translateX: -4 }, { rotate: "-5deg" }],
+      transformOrigin: "bottom",
+    });
+    expect(StyleSheet.flatten(backLayer.props.style)).toMatchObject({
+      bottom: 0,
+      left: 0,
+      right: 0,
+      top: 0,
+      transform: [{ translateX: 4 }, { rotate: "5deg" }],
+      transformOrigin: "bottom",
+    });
+    expect(screen.getAllByText("Ch 4")).toHaveLength(1);
+    expect(screen.getAllByText("Ch 3")).toHaveLength(1);
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("continue-stack-count").props.style,
+      ),
+    ).toMatchObject({
+      left: 6,
+    });
+    expect(screen.getByText("+1")).toBeTruthy();
+  });
+
   it("fans same-book chapters into one card with visible labels", () => {
     const resolveCoverUri = jest.fn((uri?: string) => uri);
     const chapters = [continueItem(4), continueItem(3), continueItem(2)];
@@ -39,11 +89,44 @@ describe("StackedContinueCardMobile", () => {
 
     expect(screen.getByTestId("stacked-continue-card")).toBeTruthy();
     expect(screen.getByLabelText(/3 unfinished chapters/i)).toBeTruthy();
-    expect(screen.getAllByText("Ch 4").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Ch 3").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Ch 2").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Ch 4")).toHaveLength(1);
+    expect(screen.getAllByText("Ch 3")).toHaveLength(1);
+    expect(screen.getAllByText("Ch 2")).toHaveLength(1);
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("continue-stack-layer-front").props.style,
+      ),
+    ).toMatchObject({
+      transform: [{ translateX: -8 }, { rotate: "-8deg" }],
+    });
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("continue-stack-layer-back").props.style,
+      ),
+    ).toMatchObject({
+      transform: [{ translateX: 8 }, { rotate: "8deg" }],
+    });
     expect(screen.getByText("+2")).toBeTruthy();
     expect(resolveCoverUri).toHaveBeenCalledTimes(3);
+  });
+
+  it("allocates enough horizontal space for each visible fan", () => {
+    const twoCards = [continueItem(2), continueItem(1)];
+    const threeCards = [continueItem(3), continueItem(2), continueItem(1)];
+
+    expect(
+      getContinueCardSlotWidth(
+        { ...twoCards[0], stackedItems: twoCards, stackCount: 2 },
+        165,
+      ),
+    ).toBe(221);
+    expect(
+      getContinueCardSlotWidth(
+        { ...threeCards[0], stackedItems: threeCards, stackCount: 3 },
+        165,
+      ),
+    ).toBe(261);
+    expect(getContinueCardSlotWidth(continueItem(1), 165)).toBe(165);
   });
 
   it("uses the normal cover path for a single item", () => {

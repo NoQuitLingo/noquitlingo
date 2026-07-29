@@ -59,7 +59,11 @@ import {
   NoHistoryTaskHero,
   type NoHistoryTaskHeroAction,
 } from "../../../components/nav/NavCards";
-import { StackedContinueCardMobile } from "../stackedContinueCard";
+import {
+  getContinueCardSlotWidth,
+  getVisibleContinueCardCount,
+  StackedContinueCardMobile,
+} from "../stackedContinueCard";
 import { NavSourceDetail } from "../components/NavSourceDetail";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { mobileCollectionRenderers } from "../collectionRenderers";
@@ -195,6 +199,13 @@ const navScreenStyles = StyleSheet.create({
   collectionListContent: {
     paddingHorizontal: 20,
     paddingTop: 28,
+  },
+  continueCardSlot: {
+    marginRight: 12,
+  },
+  continueRailContent: {
+    paddingRight: 8,
+    paddingTop: 12,
   },
   homeCollectionRailContent: {
     paddingLeft: 0,
@@ -1073,6 +1084,18 @@ export default function NavScreen() {
       continueRecords,
     });
   }, [continueRecords]);
+  const continueCardLayoutStyles = useMemo(() => {
+    const slotStyles = new Map<string, { width: number }>();
+    for (const item of continueItems) {
+      slotStyles.set(item.id, {
+        width: getContinueCardSlotWidth(item, continueCardWidth),
+      });
+    }
+    return {
+      content: { alignSelf: "center" as const, width: continueCardWidth },
+      slots: slotStyles,
+    };
+  }, [continueCardWidth, continueItems]);
   const hasSourceData = Boolean(sourceSummary);
   const isNoHistoryAndAllSourcesEmpty =
     hasSourceData &&
@@ -1607,7 +1630,7 @@ export default function NavScreen() {
           {!loading && !error && view === "home" ? (
             <>
               <NavHomeEntrance animate={animateHomeEntrance} index={0}>
-                <View className="mb-5 mt-3">
+                <View className="mb-2 mt-3">
                   <Text className="text-text-primary text-2xl font-bold tracking-tight">
                     Pick up where you left off.
                   </Text>
@@ -1623,15 +1646,26 @@ export default function NavScreen() {
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ paddingRight: 8 }}
+                    contentContainerStyle={navScreenStyles.continueRailContent}
                   >
                     {continueItems.slice(0, 5).map((item, index) => {
                       const path = mapBackendRouteToMobile(item.path);
+                      const visibleCardCount =
+                        getVisibleContinueCardCount(item);
+                      const copySpacingClass =
+                        visibleCardCount >= 3
+                          ? "mt-4"
+                          : visibleCardCount === 2
+                            ? "mt-3"
+                            : "mt-2";
+
                       return (
                         <View
                           key={item.id}
-                          className="mr-3"
-                          style={{ width: continueCardWidth }}
+                          style={[
+                            navScreenStyles.continueCardSlot,
+                            continueCardLayoutStyles.slots.get(item.id),
+                          ]}
                         >
                           <TouchableOpacity
                             activeOpacity={0.72}
@@ -1652,26 +1686,30 @@ export default function NavScreen() {
                               });
                             }}
                           >
-                            <StackedContinueCardMobile
-                              item={item}
-                              imageAuthToken={imageAuthToken}
-                              recyclingKey={item.id}
-                              resolveCoverUri={resolveRenderCoverUri}
-                              toneIndex={index + 1}
-                            />
-                            <View className="mt-2 min-h-[40px]">
-                              <Text
-                                className="text-text-primary text-xs font-bold"
-                                numberOfLines={1}
+                            <View style={continueCardLayoutStyles.content}>
+                              <StackedContinueCardMobile
+                                item={item}
+                                imageAuthToken={imageAuthToken}
+                                recyclingKey={item.id}
+                                resolveCoverUri={resolveRenderCoverUri}
+                                toneIndex={index + 1}
+                              />
+                              <View
+                                className={`${copySpacingClass} min-h-[40px]`}
                               >
-                                {item.title}
-                              </Text>
-                              <Text
-                                className="text-text-muted text-[11px]"
-                                numberOfLines={1}
-                              >
-                                {item.subtitle}
-                              </Text>
+                                <Text
+                                  className="text-text-primary text-xs font-bold"
+                                  numberOfLines={1}
+                                >
+                                  {item.title}
+                                </Text>
+                                <Text
+                                  className="text-text-muted text-[11px]"
+                                  numberOfLines={1}
+                                >
+                                  {item.subtitle}
+                                </Text>
+                              </View>
                             </View>
                           </TouchableOpacity>
                         </View>
@@ -1710,7 +1748,7 @@ export default function NavScreen() {
                     </TouchableOpacity>
                   </View>
                 ) : (
-                  <View className="mt-8">
+                  <View className="mt-4" testID="mobile-home-collections">
                     {collections.map((collection) => {
                       const sourceList = homePreviewSources[collection.id];
                       const emptyMeta = COLLECTION_EMPTY_META[collection.id];

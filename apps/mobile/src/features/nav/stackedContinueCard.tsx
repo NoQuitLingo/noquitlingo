@@ -20,59 +20,43 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   layer: {
-    position: "absolute",
-    width: "92%",
-  },
-  backLayer: {
+    bottom: 0,
     left: 0,
-    top: 5,
-    transform: [{ rotate: "-7deg" }],
-    zIndex: 0,
-  },
-  middleLayer: {
+    position: "absolute",
     right: 0,
-    top: 5,
-    transform: [{ rotate: "7deg" }],
+    top: 0,
+    transformOrigin: "bottom",
+  },
+  twoCardBackLayer: {
+    transform: [{ translateX: 4 }, { rotate: "5deg" }],
     zIndex: 1,
   },
-  frontLayer: {
-    left: "4%",
-    top: 8,
+  twoCardFrontLayer: {
+    transform: [{ translateX: -4 }, { rotate: "-5deg" }],
     zIndex: 2,
   },
-  chapterRail: {
-    alignItems: "flex-end",
-    gap: 3,
-    position: "absolute",
-    right: -4,
-    top: 7,
-    zIndex: 3,
+  threeCardBackLayer: {
+    transform: [{ translateX: 8 }, { rotate: "8deg" }],
+    zIndex: 0,
   },
-  chapterPill: {
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.94),
-    borderColor: rgbaToken(colorTokens.border.defaultRgb, 0.82),
-    borderRadius: 999,
-    borderWidth: 1,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
+  threeCardMiddleLayer: {
+    zIndex: 1,
   },
-  chapterText: {
-    color: colorTokens.text.primary,
-    fontSize: 9,
-    fontWeight: "700",
-    letterSpacing: 0.4,
-    textTransform: "uppercase",
+  threeCardFrontLayer: {
+    transform: [{ translateX: -8 }, { rotate: "-8deg" }],
+    zIndex: 2,
   },
   countPill: {
     backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.82),
     borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.35),
+    borderCurve: "continuous",
     borderRadius: 999,
     borderWidth: 1,
     bottom: 6,
     paddingHorizontal: 7,
     paddingVertical: 3,
+    left: 6,
     position: "absolute",
-    right: 2,
     zIndex: 3,
   },
   countText: {
@@ -84,6 +68,21 @@ const styles = StyleSheet.create({
 
 const layerItems = (item: ContinueItem): ContinueItem[] =>
   item.stackedItems?.length ? item.stackedItems.slice(0, 3) : [item];
+
+export const getVisibleContinueCardCount = (item: ContinueItem) => {
+  if ((item.stackCount ?? 1) <= 1) return 1;
+  return Math.max(1, Math.min(item.stackedItems?.length ?? 1, 3));
+};
+
+export const getContinueCardSlotWidth = (
+  item: ContinueItem,
+  cardWidth: number,
+) => {
+  const layerCount = getVisibleContinueCardCount(item);
+  if (layerCount >= 3) return cardWidth + 96;
+  if (layerCount === 2) return cardWidth + 56;
+  return cardWidth;
+};
 
 export function StackedContinueCardMobile({
   imageAuthToken,
@@ -116,9 +115,6 @@ export function StackedContinueCardMobile({
   }
 
   const [front, middle, back] = items;
-  const visibleChapterBadges = items
-    .map((stackItem) => stackItem.chapterBadge)
-    .filter((badge): badge is string => Boolean(badge));
 
   return (
     <View
@@ -127,30 +123,44 @@ export function StackedContinueCardMobile({
       testID="stacked-continue-card"
     >
       {back ? (
-        <View pointerEvents="none" style={[styles.layer, styles.backLayer]}>
+        <View
+          pointerEvents="none"
+          style={[styles.layer, styles.threeCardBackLayer]}
+          testID="continue-stack-layer-back"
+        >
           {renderCover(back, "back")}
         </View>
       ) : null}
       {middle ? (
-        <View pointerEvents="none" style={[styles.layer, styles.middleLayer]}>
+        <View
+          pointerEvents="none"
+          style={[
+            styles.layer,
+            back ? styles.threeCardMiddleLayer : styles.twoCardBackLayer,
+          ]}
+          testID={
+            back ? "continue-stack-layer-middle" : "continue-stack-layer-back"
+          }
+        >
           {renderCover(middle, "middle")}
         </View>
       ) : null}
-      <View style={[styles.layer, styles.frontLayer]}>
+      <View
+        pointerEvents="none"
+        style={[
+          styles.layer,
+          back ? styles.threeCardFrontLayer : styles.twoCardFrontLayer,
+        ]}
+        testID="continue-stack-layer-front"
+      >
         {renderCover(front, "front")}
       </View>
 
-      {visibleChapterBadges.length > 0 ? (
-        <View pointerEvents="none" style={styles.chapterRail}>
-          {visibleChapterBadges.map((badge, index) => (
-            <View key={`${badge}-${index}`} style={styles.chapterPill}>
-              <Text style={styles.chapterText}>{badge}</Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
-
-      <View pointerEvents="none" style={styles.countPill}>
+      <View
+        pointerEvents="none"
+        style={styles.countPill}
+        testID="continue-stack-count"
+      >
         <Text style={styles.countText}>+{(item.stackCount ?? 1) - 1}</Text>
       </View>
     </View>
