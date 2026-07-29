@@ -5,6 +5,7 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const defaultMainEntry = join(scriptDir, "..", "out", "main", "index.js");
@@ -407,7 +408,7 @@ export async function runDesktopRoutePerformanceProbe(scenario) {
   try {
     electronApp = await electron.launch({
       args: [
-        "--no-sandbox",
+        ...getElectronTestSandboxArgs(),
         "--disable-gpu",
         "--disable-gpu-compositing",
         "--disable-software-rasterizer",

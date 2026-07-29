@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
+import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const HOST = "127.0.0.1";
 const PORT = 4173;
@@ -14,7 +15,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const desktopRoot = join(__dirname, "..");
 const mainEntry = join(desktopRoot, "out", "main", "index.js");
-const testSandboxArgs = process.platform === "linux" ? ["--no-sandbox"] : [];
 
 function startFixtureServer() {
   const server = http.createServer((_, res) => {
@@ -43,7 +43,7 @@ async function runDesktopSmoke() {
 
     electronApp = await electron.launch({
       args: [
-        ...testSandboxArgs,
+        ...getElectronTestSandboxArgs(),
         "--disable-gpu",
         "--disable-gpu-compositing",
         "--disable-software-rasterizer",

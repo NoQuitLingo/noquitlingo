@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import {
   ensureElectronRuntime,
   getElectronPlatformPath,
+  getElectronTestSandboxArgs,
   inspectElectronRuntime,
   runElectronInstaller,
 } from "./electron-runtime-lib.mjs";
@@ -59,6 +60,9 @@ try {
     "Electron.app/Contents/MacOS/Electron",
   );
   assert.throws(() => getElectronPlatformPath("unsupported"), /not available/);
+  assert.deepEqual(getElectronTestSandboxArgs("linux"), ["--no-sandbox"]);
+  assert.deepEqual(getElectronTestSandboxArgs("win32"), []);
+  assert.deepEqual(getElectronTestSandboxArgs("darwin"), []);
 
   const manifestInstallerRoot = createPackageRoot("manifest-installer");
   const manifestInstaller = runElectronInstaller({

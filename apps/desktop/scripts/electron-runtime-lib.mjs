@@ -27,6 +27,12 @@ export function getElectronPlatformPath(platform = process.platform) {
   }
 }
 
+export function getElectronTestSandboxArgs(platform = process.platform) {
+  // Linux fixture hosts may need this test-only escape hatch. Keep Chromium's
+  // sandbox enabled on Windows and macOS, where the switch is unnecessary.
+  return platform === "linux" ? ["--no-sandbox"] : [];
+}
+
 export function resolveElectronPackageRoot() {
   return dirname(
     require.resolve("electron/package.json", {
