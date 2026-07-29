@@ -1,0 +1,509 @@
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const pdfApiMocks = vi.hoisted(() => ({
+  getPdfBundle: vi.fn(),
+  getPdfProgress: vi.fn(),
+  putPdfProgress: vi.fn(),
+  getPdfOcrStatus: vi.fn(),
+  scanPdfOcrPage: vi.fn(),
+}));
+
+const mediaUrlMocks = vi.hoisted(() => ({
+  buildContentAssetUrl: vi.fn(
+    (sourceId: string, assetPath: string) =>
+      `/asset/${encodeURIComponent(sourceId)}/${encodeURIComponent(assetPath)}`,
+  ),
+}));
+
+const sharedMocks = vi.hoisted(() => ({
+  handleWordClick: vi.fn(),
+  closeInspector: vi.fn(),
+}));
+
+const highlightStateMocks = vi.hoisted(() => ({
+  studyWordSet: new Set<string>(),
+  studyPhraseSet: new Set<string>(),
+  wordbookWordSet: new Set<string>(),
+  wordbookPhraseSet: new Set<string>(),
+  masteredWordSet: new Set<string>(),
+  masteredPhraseSet: new Set<string>(),
+}));
+
+const apiClientMocks = vi.hoisted(() => ({
+  invalidateUnfamiliarItemsCache: vi.fn(),
+}));
+
+const authApiMocks = vi.hoisted(() => ({
+  apiPut: vi.fn(),
+}));
+
+const pdfDocumentLoaderMocks = vi.hoisted(() => ({
+  loadPdfDocument: vi.fn(),
+  destroyPdfDocument: vi.fn(),
+}));
+
+const pdfTextLayerMocks = vi.hoisted(() => ({
+  renderPdfTextLayer: vi.fn(),
+}));
+
+const contentAnnotationMocks = vi.hoisted(() => ({
+  getContentAnnotations: vi.fn(),
+  createContentAnnotation: vi.fn(),
+  deleteContentAnnotation: vi.fn(),
+}));
+
+const clipboardMocks = vi.hoisted(() => ({
+  writeText: vi.fn(),
+}));
+
+vi.mock("../../api/pdf", () => pdfApiMocks);
+
+vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
+
+vi.mock("../../api/client", () => apiClientMocks);
+
+vi.mock("../../api/auth", () => authApiMocks);
+
+vi.mock("./pdfDocumentLoader", () => pdfDocumentLoaderMocks);
+
+vi.mock("./pdfTextLayer", () => pdfTextLayerMocks);
+
+vi.mock("../../api/contentAnnotations", () => contentAnnotationMocks);
+
+vi.mock("../../hooks/useWordExplainer", () => ({
+  useWordExplainer: () => ({
+    selectedWord: "opaque",
+    isPhrase: false,
+    inspectorData: { found: true },
+    isInspecting: false,
+    contextExplanation: "",
+    isExplaining: false,
+    explainStyle: "default",
+    currentSentenceContext: "The rule was opaque.",
+    handleWordClick: sharedMocks.handleWordClick,
+    openLookup: sharedMocks.handleWordClick,
+    contextualLookupSession: null,
+    conversation: undefined,
+    closeInspector: sharedMocks.closeInspector,
+    changeExplainStyle: vi.fn(),
+    generatedImage: null,
+    isGeneratingImage: false,
+    imagePrompt: null,
+    generateImage: vi.fn(),
+  }),
+}));
+
+vi.mock("../../hooks/useHighlightState", () => ({
+  useHighlightState: () => highlightStateMocks,
+}));
+
+vi.mock("../../components/reading/WordInspector", () => ({
+  default: (props: {
+    selectedWord: string | null;
+    onMarkAsKnown: (word: string) => void | Promise<void>;
+    lookupSourceMeta?: { sourceType?: string; sourceId?: string | null };
+  }) => (
+    <aside aria-label="Word inspector">
+      <span>{props.selectedWord}</span>
+      <span>{props.lookupSourceMeta?.sourceType}</span>
+      <span>{props.lookupSourceMeta?.sourceId}</span>
+      <button type="button" onClick={() => void props.onMarkAsKnown("opaque")}>
+        Mark known
+      </button>
+    </aside>
+  ),
+}));
+
+vi.mock("../../components/layout/AppTopNav", () => ({
+  default: () => <nav aria-label="Primary navigation" />,
+}));
+
+import {
+  renderReader,
+  createPdfDocumentMock,
+  createPdfBundleMock,
+  findPdfTextLayerText,
+  selectText,
+  mockRangeClientRects,
+  chooseReaderMode,
+} from "./pdfReaderTestHarness";
+
+describe("PdfReaderView selection and annotations", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  beforeEach(() => {
+    highlightStateMocks.studyWordSet = new Set();
+    highlightStateMocks.studyPhraseSet = new Set();
+    highlightStateMocks.wordbookWordSet = new Set();
+    highlightStateMocks.wordbookPhraseSet = new Set();
+    highlightStateMocks.masteredWordSet = new Set();
+    highlightStateMocks.masteredPhraseSet = new Set();
+    window.localStorage.clear();
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value: vi.fn(() => ({ canvas: document.createElement("canvas") })),
+    });
+    window.getSelection()?.removeAllRanges();
+    pdfApiMocks.getPdfBundle.mockReset();
+    pdfApiMocks.getPdfProgress.mockReset();
+    pdfApiMocks.putPdfProgress.mockReset();
+    pdfApiMocks.getPdfOcrStatus.mockReset();
+    pdfApiMocks.scanPdfOcrPage.mockReset();
+    mediaUrlMocks.buildContentAssetUrl.mockClear();
+    sharedMocks.handleWordClick.mockClear();
+    sharedMocks.closeInspector.mockClear();
+    apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
+    authApiMocks.apiPut.mockReset();
+    authApiMocks.apiPut.mockResolvedValue({});
+    pdfDocumentLoaderMocks.loadPdfDocument.mockReset();
+    pdfDocumentLoaderMocks.loadPdfDocument.mockResolvedValue(
+      createPdfDocumentMock(2),
+    );
+    pdfDocumentLoaderMocks.destroyPdfDocument.mockReset();
+    pdfDocumentLoaderMocks.destroyPdfDocument.mockImplementation(
+      async (
+        documentProxy: { destroy?: () => void | Promise<void> } | null,
+      ) => {
+        await documentProxy?.destroy?.();
+      },
+    );
+    pdfTextLayerMocks.renderPdfTextLayer.mockReset();
+    pdfTextLayerMocks.renderPdfTextLayer.mockImplementation(
+      async ({ container, textContentSource }) => {
+        container.replaceChildren();
+        const span = document.createElement("span");
+        span.textContent = textContentSource.items
+          .map((item: { str: string }) => item.str)
+          .join(" ");
+        container.append(span);
+        return { promise: Promise.resolve(), cancel: vi.fn() };
+      },
+    );
+    contentAnnotationMocks.getContentAnnotations.mockReset();
+    contentAnnotationMocks.getContentAnnotations.mockResolvedValue({
+      items: [],
+    });
+    contentAnnotationMocks.createContentAnnotation.mockReset();
+    contentAnnotationMocks.createContentAnnotation.mockImplementation(
+      async (payload) => ({
+        id: 42,
+        user_id: "u1",
+        created_at: "2026-06-21T00:00:00Z",
+        updated_at: "2026-06-21T00:00:00Z",
+        ...payload,
+      }),
+    );
+    contentAnnotationMocks.deleteContentAnnotation.mockReset();
+    contentAnnotationMocks.deleteContentAnnotation.mockResolvedValue({
+      status: "ok",
+    });
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: clipboardMocks.writeText.mockResolvedValue(undefined),
+      },
+    });
+    clipboardMocks.writeText.mockClear();
+
+    pdfApiMocks.getPdfBundle.mockResolvedValue(createPdfBundleMock());
+    pdfApiMocks.getPdfProgress.mockResolvedValue({
+      source_type: "pdf",
+      source_id: "pdf:sample-pdf:0",
+      anchor: { kind: "page", index: 0 },
+      updated_at: null,
+    });
+    pdfApiMocks.putPdfProgress.mockResolvedValue({
+      source_type: "pdf",
+      source_id: "pdf:sample-pdf:0",
+      anchor: { kind: "page", index: 1 },
+      updated_at: null,
+    });
+    pdfApiMocks.getPdfOcrStatus.mockResolvedValue({
+      status: "missing",
+      source_id: "pdf:sample-pdf:0",
+    });
+  });
+
+  it("opens PDF selection actions and only looks up after Lookup is clicked", async () => {
+    const user = userEvent.setup();
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    expect(textNode).toBeTruthy();
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Lookup" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Highlight" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Highlight Yellow" }),
+    ).toBeVisible();
+    expect(sharedMocks.handleWordClick).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Lookup" }));
+
+    await waitFor(() =>
+      expect(sharedMocks.handleWordClick).toHaveBeenCalledWith({
+        text: "opaque",
+        sentence: "opaque",
+        keyWord: "opaque",
+        sceneKind: "pdf",
+        source: {
+          sourceType: "pdf",
+          resourceId: "pdf:sample-pdf:0",
+          sourceId: "pdf:sample-pdf:0:page:0",
+          sourceTitle: "Sample PDF",
+        },
+        location: { pageIndex: 0 },
+        contextWindow: [{ text: "opaque" }],
+        lookupOrigin: undefined,
+      }),
+    );
+  });
+
+  it("creates a persistent colored PDF highlight from the selection menu", async () => {
+    const user = userEvent.setup();
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Highlight Blue" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        contentAnnotationMocks.createContentAnnotation,
+      ).toHaveBeenCalledWith({
+        source_type: "pdf",
+        source_id: "pdf:sample-pdf:0",
+        annotation_type: "highlight",
+        page_index: 0,
+        text: "opaque",
+        rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
+        color: "blue",
+        coordinate_space: "page_normalized_top_left_v1",
+        page_box: "cropBox",
+        page_width: 800,
+        page_height: 1000,
+        page_rotation: 0,
+        selector: { kind: "pdf-text-range", exact: "opaque" },
+      }),
+    );
+    expect(
+      await waitFor(() =>
+        document.querySelector('[data-saved-highlight-id="42"]'),
+      ),
+    ).not.toBeNull();
+  });
+
+  it("creates a default yellow PDF highlight when clicking the Highlight action", async () => {
+    const user = userEvent.setup();
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Highlight Yellow" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        contentAnnotationMocks.createContentAnnotation,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({ color: "yellow", text: "opaque" }),
+      ),
+    );
+  });
+
+  it("copies selected PDF text without lookup", async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: {
+        writeText: clipboardMocks.writeText.mockResolvedValue(undefined),
+      },
+    });
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    await user.click(await screen.findByRole("button", { name: "Copy" }));
+
+    expect(clipboardMocks.writeText).toHaveBeenCalledWith("opaque");
+    expect(sharedMocks.handleWordClick).not.toHaveBeenCalled();
+  });
+
+  it("dismisses PDF selection actions with Escape", async () => {
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("toolbar", { name: "PDF selection actions" }),
+      ).toBeNull(),
+    );
+    expect(window.getSelection()?.toString()).toBe("");
+  });
+
+  it("dismisses PDF selection actions when clicking outside", async () => {
+    mockRangeClientRects();
+    renderReader();
+
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
+    fireEvent.mouseDown(document.body);
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("toolbar", { name: "PDF selection actions" }),
+      ).toBeNull(),
+    );
+  });
+
+  it("removes overlapping saved PDF highlights from the selection menu", async () => {
+    const user = userEvent.setup();
+    mockRangeClientRects();
+    contentAnnotationMocks.getContentAnnotations.mockResolvedValueOnce({
+      items: [
+        {
+          id: 7,
+          user_id: "u1",
+          source_type: "pdf",
+          source_id: "pdf:sample-pdf:0",
+          annotation_type: "highlight",
+          page_index: 0,
+          text: "opaque",
+          rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
+          color: "yellow",
+          created_at: "2026-06-21T00:00:00Z",
+          updated_at: "2026-06-21T00:00:00Z",
+        },
+      ],
+    });
+    renderReader();
+
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-saved-highlight-id="7"]'),
+      ).not.toBeNull(),
+    );
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    const removeHighlightButton = await screen.findByRole("button", {
+      name: "Remove highlight",
+    });
+    expect(
+      removeHighlightButton.querySelector(".lucide-trash-2"),
+    ).not.toBeNull();
+    expect(removeHighlightButton).toHaveTextContent("Remove");
+    expect(removeHighlightButton).not.toHaveTextContent("Remove highlight");
+    await user.click(removeHighlightButton);
+
+    await waitFor(() =>
+      expect(
+        contentAnnotationMocks.deleteContentAnnotation,
+      ).toHaveBeenCalledWith(7),
+    );
+    expect(document.querySelector('[data-saved-highlight-id="7"]')).toBeNull();
+  });
+
+  it("opens remove actions when clicking an existing saved PDF highlight", async () => {
+    const user = userEvent.setup();
+    contentAnnotationMocks.getContentAnnotations.mockResolvedValueOnce({
+      items: [
+        {
+          id: 7,
+          user_id: "u1",
+          source_type: "pdf",
+          source_id: "pdf:sample-pdf:0",
+          annotation_type: "highlight",
+          page_index: 0,
+          text: "opaque",
+          rects: [{ left: 0.125, top: 0.1, width: 0.075, height: 0.02 }],
+          color: "yellow",
+          created_at: "2026-06-21T00:00:00Z",
+          updated_at: "2026-06-21T00:00:00Z",
+        },
+      ],
+    });
+    renderReader();
+
+    const highlight = await waitFor(() => {
+      const node = document.querySelector('[data-saved-highlight-id="7"]');
+      expect(node).not.toBeNull();
+      return node as Element;
+    });
+    fireEvent.click(highlight);
+
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Remove highlight" }));
+
+    await waitFor(() =>
+      expect(
+        contentAnnotationMocks.deleteContentAnnotation,
+      ).toHaveBeenCalledWith(7),
+    );
+  });
+
+  it("keeps PDF text selection actions available in continuous scroll mode", async () => {
+    const user = userEvent.setup();
+    mockRangeClientRects();
+    renderReader();
+
+    await screen.findByLabelText("PDF page 1 canvas");
+    await chooseReaderMode(user, "Scroll");
+    const textLayer = await findPdfTextLayerText("opaque");
+    const textNode = textLayer.firstChild?.firstChild;
+    selectText(textNode!, 0, "opaque".length);
+    fireEvent.mouseUp(textLayer.firstChild as Element);
+
+    expect(
+      await screen.findByRole("toolbar", { name: "PDF selection actions" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Lookup" })).toBeVisible();
+  });
+});
