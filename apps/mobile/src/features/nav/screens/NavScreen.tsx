@@ -33,6 +33,7 @@ import {
 } from "../queries";
 import { useRefreshDashboardOnFocus } from "../useRefreshDashboardOnFocus";
 import { useNavBackHandler } from "../useNavBackHandler";
+import { useComicOcrItemJobs } from "../useComicOcrItemJobs";
 import {
   getNoHistoryPrimaryPath,
   isNavFullyEmpty,
@@ -96,11 +97,6 @@ import {
   ScanText,
   Search,
 } from "lucide-react-native";
-import {
-  getComicOcrItemJob,
-  startComicOcrItemJob,
-  type ContentOcrJobResponse,
-} from "../../visual-reading/comicApi";
 import {
   getOcrJobLabel,
   isActiveOcrJob,
@@ -309,15 +305,8 @@ export default function NavScreen() {
   const [protectedCoverUriMap, setProtectedCoverUriMap] = useState<
     Record<string, string>
   >({});
-  const [ocrJobsBySourceId, setOcrJobsBySourceId] = useState<
-    Record<string, ContentOcrJobResponse | null>
-  >({});
-  const [startingOcrSourceIds, setStartingOcrSourceIds] = useState<
-    Record<string, boolean>
-  >({});
   const failedProtectedCoverUrlsRef = useRef<Set<string>>(new Set());
   const protectedCoverQueuedRef = useRef<Set<string>>(new Set());
-  const ocrJobRequestsInFlightRef = useRef(new Set<string>());
   const shouldAnimateHomeEntranceRef = useRef(true);
   const routeCollectionId = parseRouteCollectionId(routeParams.collection);
 
@@ -651,7 +640,7 @@ export default function NavScreen() {
     ? mobileCollectionRenderers[activeCollectionId]
     : null;
 
-  const visualReadingOcrSourceIdKey = useMemo(
+  const visualReadingOcrSourceIds = useMemo(
     () =>
       activeCollectionId === "visual-reading"
         ? (collectionSources["visual-reading"] || [])
@@ -659,60 +648,16 @@ export default function NavScreen() {
               (source) => source.sourceType === "comic" && !source.isProblem,
             )
             .map(getComicOcrSourceId)
-            .join("\n")
-        : "",
+        : [],
     [activeCollectionId, collectionSources],
   );
-
-  const refreshOcrJob = useCallback(
-    async (sourceId: string, options?: RequestInit) => {
-      if (ocrJobRequestsInFlightRef.current.has(sourceId)) return null;
-      ocrJobRequestsInFlightRef.current.add(sourceId);
-      try {
-        const response = await getComicOcrItemJob(sourceId, options);
-        setOcrJobsBySourceId((current) => ({
-          ...current,
-          [sourceId]: response.job ?? null,
-        }));
-        return response.job ?? null;
-      } finally {
-        ocrJobRequestsInFlightRef.current.delete(sourceId);
-      }
+  const {
+    data: {
+      jobsBySourceId: ocrJobsBySourceId,
+      startingSourceIds: startingOcrSourceIds,
     },
-    [],
-  );
-
-  useEffect(() => {
-    if (!visualReadingOcrSourceIdKey) return;
-
-    const controller = new AbortController();
-    for (const sourceId of visualReadingOcrSourceIdKey.split("\n")) {
-      void refreshOcrJob(sourceId, { signal: controller.signal }).catch(
-        (error) => {
-          if (error instanceof Error && error.name === "AbortError") return;
-        },
-      );
-    }
-    return () => controller.abort();
-  }, [refreshOcrJob, visualReadingOcrSourceIdKey]);
-
-  const hasActiveOcrJob = useMemo(
-    () => Object.values(ocrJobsBySourceId).some(isActiveOcrJob),
-    [ocrJobsBySourceId],
-  );
-
-  useEffect(() => {
-    if (!hasActiveOcrJob) return;
-
-    const timerId = setInterval(() => {
-      for (const [sourceId, job] of Object.entries(ocrJobsBySourceId)) {
-        if (isActiveOcrJob(job)) {
-          void refreshOcrJob(sourceId).catch(() => undefined);
-        }
-      }
-    }, 2_000);
-    return () => clearInterval(timerId);
-  }, [hasActiveOcrJob, ocrJobsBySourceId, refreshOcrJob]);
+    actions: { startJob: startOcrJob },
+  } = useComicOcrItemJobs({ sourceIds: visualReadingOcrSourceIds });
 
   useEffect(() => {
     if (
@@ -941,34 +886,19 @@ export default function NavScreen() {
 
   const startVisualReadingOcrJob = useCallback(
     async (source: SourceCard) => {
-      const sourceId = getComicOcrSourceId(source);
-      if (
-        startingOcrSourceIds[sourceId] ||
-        isActiveOcrJob(ocrJobsBySourceId[sourceId])
-      ) {
-        return;
-      }
+      const job = await startOcrJob(getComicOcrSourceId(source));
+      if (!job) return;
 
-      setStartingOcrSourceIds((current) => ({ ...current, [sourceId]: true }));
-      try {
-        const job = await startComicOcrItemJob(sourceId);
-        setOcrJobsBySourceId((current) => ({ ...current, [sourceId]: job }));
-        trackEvent({
-          event_name: "nav_visual_reading_start_comic_ocr_job",
-          module: "nav",
-          action: "start_comic_ocr_job",
-          source_type: "comic",
-          content_id: source.itemId,
-          attributes: { status: job.status, total_targets: job.total_targets },
-        });
-      } finally {
-        setStartingOcrSourceIds((current) => ({
-          ...current,
-          [sourceId]: false,
-        }));
-      }
+      trackEvent({
+        event_name: "nav_visual_reading_start_comic_ocr_job",
+        module: "nav",
+        action: "start_comic_ocr_job",
+        source_type: "comic",
+        content_id: source.itemId,
+        attributes: { status: job.status, total_targets: job.total_targets },
+      });
     },
-    [ocrJobsBySourceId, startingOcrSourceIds],
+    [startOcrJob],
   );
 
   const renderVisualReadingCoverActions = useCallback(
