@@ -17,6 +17,7 @@ import {
   useCollocationLoader,
   createCollocationLevelFilter,
   buildEnrichedEpubToc,
+  buildReadingTocProgressBySourceId,
   countNavigableEpubTocItems,
   createReadingLearningContextSurface,
   getAdjacentNavigableEpubTocItems,
@@ -195,34 +196,6 @@ type ReadingUnitProgressItem = {
 
 type ReadingTocUnitItem = ReadingUnitProgressItem & {
   title: string;
-};
-
-const buildReadingTocProgressMap = (
-  units: ReadingUnitProgressItem[],
-): Record<string, ReadingTocProgress> => {
-  const progressBySourceId: Record<string, ReadingTocProgress> = {};
-  units.forEach((unit) => {
-    const sourceId = unit.source_id?.trim();
-    if (!sourceId) return;
-    const total = Math.max(
-      Number(unit.content_progress?.total) || 0,
-      Number(unit.reading_progress?.total) || 0,
-      Number(unit.progress_total) || 0,
-      Number(unit.sentence_count) || 0,
-    );
-    const current = Math.max(
-      Number(unit.content_progress?.current_index) || 0,
-      Number(unit.reading_progress?.current_index) || 0,
-    );
-    progressBySourceId[sourceId] = {
-      status: unit.status,
-      progressPercent:
-        total > 0
-          ? Math.round(Math.min(100, Math.max(0, (current / total) * 100)))
-          : null,
-    };
-  });
-  return progressBySourceId;
 };
 
 const buildSentenceRangeAroundIndex = (
@@ -786,7 +759,7 @@ function ReadingScreen() {
               typeof unit.title === "string" && unit.title.trim().length > 0,
           ),
         );
-        setTocProgressBySourceId(buildReadingTocProgressMap(units));
+        setTocProgressBySourceId(buildReadingTocProgressBySourceId(units));
       })
       .catch((error) => {
         console.error("Failed to load reading TOC progress:", error);

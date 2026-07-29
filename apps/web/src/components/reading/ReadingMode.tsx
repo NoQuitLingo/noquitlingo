@@ -68,6 +68,7 @@ import {
 import { getReadingReviewSessionArticleId } from "./reviewState";
 import {
   buildEnrichedEpubToc,
+  buildReadingTocProgressBySourceId,
   flattenEpubToc,
   subscribeContentProgressChanged,
   useCollocationLoader,
@@ -242,35 +243,6 @@ interface SweepRecommendation {
 interface SweepResponse {
   recommendation?: SweepRecommendation;
 }
-
-const buildTocProgressBySourceId = (
-  items: ArticleListItem[],
-): Record<string, ReadingTocProgress> => {
-  const progressBySourceId: Record<string, ReadingTocProgress> = {};
-  items.forEach((article) => {
-    const sourceId = article.source_id?.trim();
-    if (!sourceId) return;
-    const total = Math.max(
-      Number(article.content_progress?.total) || 0,
-      Number(article.reading_progress?.total) || 0,
-      Number(article.progress_total) || 0,
-      Number(article.sentence_count) || 0,
-    );
-    const current = Math.max(
-      Number(article.content_progress?.current_index) || 0,
-      Number(article.reading_progress?.current_index) || 0,
-    );
-    const progressPercent =
-      total > 0
-        ? Math.round(Math.min(100, Math.max(0, (current / total) * 100)))
-        : null;
-    progressBySourceId[sourceId] = {
-      status: article.status,
-      progressPercent,
-    };
-  });
-  return progressBySourceId;
-};
 
 interface ConfirmAction {
   isOpen: boolean;
@@ -2205,7 +2177,7 @@ const ReadingMode = () => {
     )) as ArticleListResponse;
     const units = Array.isArray(data.units) ? data.units : [];
     setReaderTocUnits(units);
-    setReaderTocProgressBySourceId(buildTocProgressBySourceId(units));
+    setReaderTocProgressBySourceId(buildReadingTocProgressBySourceId(units));
   }, [runtimeSettings, tocProgressSourceItemId]);
 
   useEffect(() => {
@@ -2228,7 +2200,7 @@ const ReadingMode = () => {
 
   const tocProgressBySourceId = useMemo<Record<string, ReadingTocProgress>>(
     () => ({
-      ...buildTocProgressBySourceId(articles),
+      ...buildReadingTocProgressBySourceId(articles),
       ...readerTocProgressBySourceId,
     }),
     [articles, readerTocProgressBySourceId],
