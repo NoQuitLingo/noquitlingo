@@ -29,6 +29,9 @@ importers:
       cross-env:
         specifier: ^10.1.0
         version: 10.1.0
+      openapi-typescript:
+        specifier: ^7.10.1
+        version: 7.10.1(typescript@5.9.3)
       prettier:
         specifier: ^3.2.5
         version: 3.8.1
@@ -361,9 +364,6 @@ importers:
       jsdom:
         specifier: ^29.1.1
         version: 29.1.1(@noble/hashes@2.2.0)
-      openapi-typescript:
-        specifier: ^7.10.1
-        version: 7.10.1(typescript@5.9.3)
       postcss:
         specifier: ^8.5.6
         version: 8.5.15
@@ -394,9 +394,6 @@ importers:
 
   packages/api:
     devDependencies:
-      openapi-typescript:
-        specifier: ^7.10.1
-        version: 7.10.1(typescript@5.9.3)
       typescript:
         specifier: ^5.9.3
         version: 5.9.3

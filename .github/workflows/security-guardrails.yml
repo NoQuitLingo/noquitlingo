@@ -36,6 +36,9 @@ jobs:
       - name: Install Python dependencies
         run: uv sync
 
+      - name: Verify generated API schemas are fresh
+        run: pnpm check:api-types
+
       - name: Route auth policy tests
         run: uv run pytest tests/security/test_route_auth_policy.py -v
 
