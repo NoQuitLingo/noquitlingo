@@ -3,6 +3,7 @@ import { URL as NodeURL, fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import type { LumoraMedia3AudioQueueItem } from "../../../modules/lumora-media3-audio";
+import { readNativeMedia3Source } from "./media3NativeSourceTestHelper";
 
 const moduleRoot = new NodeURL(
   "../../../modules/lumora-media3-audio/",
@@ -45,9 +46,7 @@ void queueItemContract;
 
 describe("Lumora Media3 native bridge contract", () => {
   it("declares every Kotlin native function in TypeScript", () => {
-    const kotlinSource = readModuleSource(
-      "android/src/main/java/expo/modules/lumoramedia3audio/LumoraMedia3AudioModule.kt",
-    );
+    const kotlinSource = readNativeMedia3Source();
     const declarationSource = readModuleSource(
       "src/LumoraMedia3Audio.types.ts",
     );
@@ -58,9 +57,7 @@ describe("Lumora Media3 native bridge contract", () => {
   });
 
   it("reads service state on the main thread and detaches without stopping playback", () => {
-    const kotlinSource = readModuleSource(
-      "android/src/main/java/expo/modules/lumoramedia3audio/LumoraMedia3AudioModule.kt",
-    );
+    const kotlinSource = readNativeMedia3Source();
     const getStatsDefinition = kotlinSource.match(
       /Function\("getStats"\) \{([\s\S]*?)\n    \}/,
     )?.[1];
@@ -75,9 +72,7 @@ describe("Lumora Media3 native bridge contract", () => {
   });
 
   it("drops packets captured before a concurrent generation change", () => {
-    const kotlinSource = readModuleSource(
-      "android/src/main/java/expo/modules/lumoramedia3audio/LumoraMedia3AudioModule.kt",
-    );
+    const kotlinSource = readNativeMedia3Source();
     const offerPacket = kotlinSource.match(
       /private fun offerPacket\([\s\S]*?\n  \}/,
     )?.[0];
@@ -88,9 +83,7 @@ describe("Lumora Media3 native bridge contract", () => {
   });
 
   it("persists a durable progress fact before releasing native playback", () => {
-    const kotlinSource = readModuleSource(
-      "android/src/main/java/expo/modules/lumoramedia3audio/LumoraMedia3AudioModule.kt",
-    );
+    const kotlinSource = readNativeMedia3Source();
     const releasePlayback = kotlinSource.match(
       /private fun releasePlayback\([\s\S]*?\n  \}/,
     )?.[0];
