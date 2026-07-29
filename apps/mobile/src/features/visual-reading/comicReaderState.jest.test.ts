@@ -1,5 +1,6 @@
 import {
   buildComicProgressRequest,
+  buildVisualReadingActivityRequest,
   buildPdfProgressRequest,
   formatComicPageLabel,
   getAdjacentComicPageIndexes,
@@ -13,6 +14,7 @@ import {
   getPdfReaderModeStorageKey,
   getPdfSourceId,
   getInitialComicReaderMode,
+  normalizeComicPages,
   shouldFlushComicProgress,
 } from "./comicReaderState";
 
@@ -24,6 +26,60 @@ describe("mobile comic reader state under Jest", () => {
       source_id: "comic:comic-id:0",
       anchor: { kind: "page", index: 12 },
     });
+  });
+
+  it("builds the retained Comic reading-activity contract", () => {
+    expect(
+      buildVisualReadingActivityRequest({
+        sourceType: "comic",
+        sourceId: "comic:comic-id:0",
+        localDate: "2026-04-30",
+        activeSecondsDelta: 30,
+      }),
+    ).toEqual({
+      source_type: "comic",
+      source_id: "comic:comic-id:0",
+      mode: "reading",
+      local_date: "2026-04-30",
+      active_seconds_delta: 30,
+    });
+  });
+
+  it("uses canonical page refs ahead of Comic compatibility blocks", () => {
+    expect(
+      normalizeComicPages({
+        id: "comic:comic-id:0",
+        source_type: "comic",
+        title: "Comic",
+        metadata: {
+          page_refs: [
+            {
+              index: 0,
+              asset_path: "canonical/pages/0",
+              width: 1200,
+              height: 1800,
+            },
+          ],
+        },
+        blocks: [
+          {
+            type: "image",
+            page_index: 0,
+            image_path: "compatibility/pages/0",
+            image_width: 600,
+            image_height: 900,
+          },
+        ],
+      }),
+    ).toEqual([
+      {
+        index: 0,
+        assetPath: "canonical/pages/0",
+        width: 1200,
+        height: 1800,
+        alt: "Page 1",
+      },
+    ]);
   });
 
   it("uses the backend PDF source id and page progress contract", () => {

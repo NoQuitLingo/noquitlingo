@@ -63,14 +63,7 @@ import {
   type PdfSavedHighlight,
   type PdfTextSelection,
 } from "./PdfJsPage";
-
-interface PdfPage {
-  index: number;
-  assetPath: string;
-  width?: number | null;
-  height?: number | null;
-  alt?: string | null;
-}
+import { normalizePdfPages } from "./pdfReaderState";
 
 type PdfReaderMode = "page" | "scroll";
 
@@ -79,40 +72,6 @@ const readStoredPdfReaderMode = (): PdfReaderMode => {
   return window.localStorage.getItem(PDF_READER_MODE_STORAGE_KEY) === "scroll"
     ? "scroll"
     : "page";
-};
-
-const normalizePdfPages = (bundle: PdfBundle): PdfPage[] => {
-  const blockPages = (bundle.blocks || [])
-    .filter((block) => block.type === "image" && block.image_path)
-    .map((block, fallbackIndex) => ({
-      index:
-        typeof block.page_index === "number" &&
-        Number.isFinite(block.page_index)
-          ? block.page_index
-          : fallbackIndex,
-      assetPath: String(block.image_path),
-      width: block.image_width,
-      height: block.image_height,
-      alt: block.alt,
-    }));
-
-  if (blockPages.length > 0) {
-    return blockPages.sort((a, b) => a.index - b.index);
-  }
-
-  return (bundle.metadata?.page_refs || [])
-    .filter((page) => page.asset_path)
-    .map((page, fallbackIndex) => ({
-      index:
-        typeof page.index === "number" && Number.isFinite(page.index)
-          ? page.index
-          : fallbackIndex,
-      assetPath: String(page.asset_path),
-      width: page.width,
-      height: page.height,
-      alt: `Page ${fallbackIndex + 1}`,
-    }))
-    .sort((a, b) => a.index - b.index);
 };
 
 const clampPageIndex = (value: number, pageCount: number) => {

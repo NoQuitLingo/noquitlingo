@@ -73,6 +73,7 @@ import {
 import {
   buildComicProgressRequest,
   buildPdfProgressRequest,
+  buildVisualReadingActivityRequest,
   formatComicPageLabel,
   getAdjacentComicPageIndexes,
   getBoundedComicPageIndex,
@@ -89,6 +90,7 @@ import {
   isComicOcrGeometryInteractive,
   mapContentOcrResultToComicOverlay,
   normalizeComicOcrDisplayText,
+  normalizeComicPages,
   shouldFlushComicProgress,
   type ComicFitMode,
   type ComicOcrOverlayRegion,
@@ -270,40 +272,6 @@ const getLocalDateString = (date = new Date()) => {
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
-};
-
-const normalizeComicPages = (bundle: ComicBundle): ComicPage[] => {
-  const blockPages = (bundle.blocks || [])
-    .filter((block) => block.type === "image" && block.image_path)
-    .map((block, fallbackIndex) => ({
-      index:
-        typeof block.page_index === "number" &&
-        Number.isFinite(block.page_index)
-          ? block.page_index
-          : fallbackIndex,
-      assetPath: String(block.image_path),
-      width: block.image_width,
-      height: block.image_height,
-      alt: block.alt,
-    }));
-
-  if (blockPages.length > 0) {
-    return blockPages.sort((a, b) => a.index - b.index);
-  }
-
-  return (bundle.metadata?.page_refs || [])
-    .filter((page) => page.asset_path)
-    .map((page, fallbackIndex) => ({
-      index:
-        typeof page.index === "number" && Number.isFinite(page.index)
-          ? page.index
-          : fallbackIndex,
-      assetPath: String(page.asset_path),
-      width: page.width,
-      height: page.height,
-      alt: `Page ${fallbackIndex + 1}`,
-    }))
-    .sort((a, b) => a.index - b.index);
 };
 
 const getImageLoadDimensions = (
@@ -970,13 +938,14 @@ function VisualPageReaderScreen({
       pendingActivityMsRef.current - seconds * 1000,
     );
     try {
-      await contentProgressApi.postActivity({
-        source_type: config.sourceType,
-        source_id: sourceId,
-        mode: "reading",
-        local_date: getLocalDateString(),
-        active_seconds_delta: seconds,
-      });
+      await contentProgressApi.postActivity(
+        buildVisualReadingActivityRequest({
+          sourceType: config.sourceType,
+          sourceId,
+          localDate: getLocalDateString(),
+          activeSecondsDelta: seconds,
+        }),
+      );
     } catch {
       pendingActivityMsRef.current += seconds * 1000;
     }

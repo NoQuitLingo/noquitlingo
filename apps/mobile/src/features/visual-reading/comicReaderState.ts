@@ -1,4 +1,14 @@
 import type { ContentOcrResult, ContentProgressRequest } from "@lumoralingo/api";
+import {
+  normalizeVisualPages,
+  type VisualPageBundleLike,
+} from "@lumoralingo/shared";
+
+export { buildVisualReadingActivityRequest } from "@lumoralingo/shared";
+
+export const normalizeComicPages = <T extends VisualPageBundleLike>(
+  bundle: T,
+) => normalizeVisualPages(bundle);
 
 export type ComicReaderMode = "paged" | "scroll";
 export type ComicFitMode = "page" | "width";

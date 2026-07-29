@@ -102,7 +102,8 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@lumoralingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
   createVisualTextRegionLearningContextSurface: vi.fn((surface) => surface),
   notifyContentProgressChanged: vi.fn(),
 }));

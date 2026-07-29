@@ -26,13 +26,7 @@ import {
   type PdfTextSelection,
 } from "./PdfJsPage";
 import { parseNativeToPdfReaderMessage, postPdfReaderMessage, type NativeToPdfReaderMessage } from "./mobilePdfBridge";
-
-type PdfPage = {
-  index: number;
-  assetPath: string;
-  width?: number | null;
-  height?: number | null;
-};
+import { normalizePdfPages, type PdfPage } from "./pdfReaderState";
 
 const PAGE_RENDER_BUFFER = 1;
 const FALLBACK_PAGE_HEIGHT = 900;
@@ -41,37 +35,6 @@ const MOBILE_PDF_TOKEN_TTL_SECONDS = 60 * 60;
 const clampPageIndex = (value: number, pageCount: number) => {
   if (pageCount <= 0) return 0;
   return Math.min(Math.max(0, value), pageCount - 1);
-};
-
-const normalizePdfPages = (bundle: PdfBundle): PdfPage[] => {
-  const blockPages = (bundle.blocks || [])
-    .filter((block) => block.type === "image" && block.image_path)
-    .map((block, fallbackIndex) => ({
-      index:
-        typeof block.page_index === "number" && Number.isFinite(block.page_index)
-          ? block.page_index
-          : fallbackIndex,
-      assetPath: String(block.image_path),
-      width: block.image_width,
-      height: block.image_height,
-    }));
-
-  if (blockPages.length > 0) {
-    return blockPages.sort((a, b) => a.index - b.index);
-  }
-
-  return (bundle.metadata?.page_refs || [])
-    .filter((page) => page.asset_path)
-    .map((page, fallbackIndex) => ({
-      index:
-        typeof page.index === "number" && Number.isFinite(page.index)
-          ? page.index
-          : fallbackIndex,
-      assetPath: String(page.asset_path),
-      width: page.width,
-      height: page.height,
-    }))
-    .sort((a, b) => a.index - b.index);
 };
 
 const getPageSize = (

@@ -60,6 +60,7 @@ import {
   getComicScrollTargetTop,
   getInitialComicReaderMode,
   isComicOcrGeometryInteractive,
+  normalizeComicPages,
   shouldRefreshComicScrollLoadWindow,
   shouldFlushComicProgress,
   type ComicOcrBBox,
@@ -136,40 +137,6 @@ const addRetryParam = (url: string, retryKey: number) => {
     const separator = url.includes("?") ? "&" : "?";
     return `${url}${separator}retry=${retryKey}`;
   }
-};
-
-const normalizeComicPages = (bundle: ComicBundle): ComicPage[] => {
-  const blockPages = (bundle.blocks || [])
-    .filter((block) => block.type === "image" && block.image_path)
-    .map((block, fallbackIndex) => ({
-      index:
-        typeof block.page_index === "number" &&
-        Number.isFinite(block.page_index)
-          ? block.page_index
-          : fallbackIndex,
-      assetPath: String(block.image_path),
-      width: block.image_width,
-      height: block.image_height,
-      alt: block.alt,
-    }));
-
-  if (blockPages.length > 0) {
-    return blockPages.sort((a, b) => a.index - b.index);
-  }
-
-  return (bundle.metadata?.page_refs || [])
-    .filter((page) => page.asset_path)
-    .map((page, fallbackIndex) => ({
-      index:
-        typeof page.index === "number" && Number.isFinite(page.index)
-          ? page.index
-          : fallbackIndex,
-      assetPath: String(page.asset_path),
-      width: page.width,
-      height: page.height,
-      alt: `Page ${fallbackIndex + 1}`,
-    }))
-    .sort((a, b) => a.index - b.index);
 };
 
 interface ComicScrollPagesProps {

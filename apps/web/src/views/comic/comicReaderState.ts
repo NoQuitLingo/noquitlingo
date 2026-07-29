@@ -1,3 +1,12 @@
+import {
+  normalizeVisualPages,
+  type VisualPageBundleLike,
+} from "@lumoralingo/shared";
+
+export const normalizeComicPages = <T extends VisualPageBundleLike>(
+  bundle: T,
+) => normalizeVisualPages(bundle);
+
 export const getComicSourceId = (itemId: string) => `comic:${itemId}:0`;
 
 export type ComicReaderMode = "paged" | "scroll";

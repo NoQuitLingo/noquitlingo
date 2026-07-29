@@ -152,6 +152,45 @@ async def test_post_content_activity_records_delta(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_post_comic_activity_forwards_page_source_contract(monkeypatch):
+    calls = []
+
+    async def _record(_db, **kwargs):
+        calls.append(kwargs)
+        return SimpleNamespace(active_seconds=30)
+
+    monkeypatch.setattr(
+        router.content_progress_service,
+        "record_content_activity",
+        _record,
+    )
+
+    payload = await router.post_content_activity(
+        ContentActivityRequest(
+            source_type="comic",
+            source_id="comic:comic-id:0",
+            mode="reading",
+            local_date=date(2026, 4, 30),
+            active_seconds_delta=30,
+        ),
+        user_id="u1",
+        db=cast(Any, object()),
+    )
+
+    assert payload == {"status": "ok"}
+    assert calls == [
+        {
+            "user_id": "u1",
+            "source_type": "comic",
+            "source_id": "comic:comic-id:0",
+            "mode": "reading",
+            "local_date": date(2026, 4, 30),
+            "active_seconds_delta": 30,
+        }
+    ]
+
+
+@pytest.mark.asyncio
 async def test_post_youtube_activity_forwards_fixed_activity_identity(monkeypatch):
     calls = []
 

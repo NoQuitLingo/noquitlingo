@@ -189,9 +189,10 @@ Identical page normalization exists in:
 
 - `apps/web/src/views/comic/ComicReaderView.tsx:141-173`
 - `apps/web/src/views/pdf/PdfReaderView.tsx:84-116`
+- `apps/web/src/views/pdf/MobilePdfReaderView.tsx:46-76`
 - `apps/mobile/src/features/visual-reading/ComicReaderScreen.tsx:275-307`
 
-All three currently prefer compatibility image blocks over `metadata.page_refs`. For the two Comic readers, this conflicts with the protocol's definition of `metadata.page_refs` as primary and blocks as fallback: `docs/playbooks/comic-content-protocol.md:12-13,168-173`.
+All four currently prefer compatibility image blocks over `metadata.page_refs`. For the two Comic readers, this conflicts with the protocol's definition of `metadata.page_refs` as primary and blocks as fallback: `docs/playbooks/comic-content-protocol.md:12-13,168-173`.
 
 Additional duplication:
 
@@ -208,7 +209,7 @@ Activity contract/documentation mismatch:
 
 Recommendation:
 
-1. Correct page-list precedence in all three normalizers so valid `metadata.page_refs` win and blocks remain fallback-only; add source-specific Comic and PDF characterization tests.
+1. Correct page-list precedence in all four normalizers so valid `metadata.page_refs` win and blocks remain fallback-only; add source-specific Comic and PDF characterization tests.
 2. Make the activity policy an explicit product/protocol decision before changing behavior. If the current stats flow is intended, update the playbook and add contract tests. If activity is intentionally out of scope, remove both client writes; decide separately whether the generic backend endpoint should continue accepting Comic activity, and align its tests and documentation with that server contract.
 3. Add a pure shared visual-page domain for:
    - Page normalization
