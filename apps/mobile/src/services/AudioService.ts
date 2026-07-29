@@ -16,7 +16,6 @@ import {
   podcastApi,
   type ListeningMode,
   type ListeningSnapshotReason,
-  type PodcastCurrentListResponse,
   type PodcastEpisode,
   type PodcastPlaybackContext,
   type PodcastPositionState,
@@ -69,6 +68,8 @@ import {
 } from "./podcastPlaybackBackend";
 import {
   buildPodcastPlaybackPlan,
+  repairMedia3AutoplayPlaybackPlan,
+  type Media3AutoplayQueueUnderSeedReason,
   type PodcastPlaybackPlan,
 } from "./podcastPlaybackPlan";
 import {
@@ -124,16 +125,6 @@ type SessionSyncOptions = {
   episodeId?: number | null;
   isFinished?: boolean;
   syncPosition?: boolean;
-};
-
-type Media3AutoplayQueueUnderSeedReason =
-  | "current_list_missing_current"
-  | "source_exhausted"
-  | "uri_resolution_failed";
-
-type Media3AutoplayQueueRepairResult = {
-  playbackPlan: PodcastPlaybackPlan;
-  underSeedReason?: Media3AutoplayQueueUnderSeedReason;
 };
 
 type PlayEpisodeOptions = {
@@ -772,12 +763,33 @@ class AudioService {
     this.lastApiSyncTimestamp = Date.now();
 
     if (this.shouldUseMedia3PodcastBackend()) {
-      const repairResult = await this.repairMedia3AutoplayPlaybackPlan(
+      const repairResult = await repairMedia3AutoplayPlaybackPlan({
+        currentEpisode: episode,
+        fetchCurrentList: (limit) =>
+          loadPodcastCurrentListWithRetry(
+            (currentListLimit) =>
+              podcastApi.session.getCurrentList(currentListLimit),
+            limit,
+          ),
+        fetchCurrentListNext: (episodeId) =>
+          podcastApi.session.getCurrentListNext(episodeId),
+        maxSeedItems: MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES,
+        onRepairError: (stage, error) => {
+          const source =
+            stage === "current_list" ? "current-list" : "current-list-next";
+          console.warn(
+            `[AudioService] Failed to repair Media3 autoplay queue from ${source}:`,
+            this.describeSyncError(error),
+          );
+        },
         playbackPlan,
-        episode,
-        downloadState,
-        downloadScope.scopeId,
-      );
+        resolveEpisodeUri: (candidateEpisode) =>
+          this.resolveQueuedPodcastPlaybackUri(
+            candidateEpisode,
+            downloadState,
+            downloadScope.scopeId,
+          ),
+      });
       if (playbackGeneration !== this.playerGeneration) return;
       const media3PlaybackPlan = repairResult.playbackPlan;
       this.playbackContext = media3PlaybackPlan.playbackContext;
@@ -867,155 +879,6 @@ class AudioService {
         uri: item.uri,
       }));
     return queueItems.length > 1 ? queueItems : undefined;
-  }
-
-  private async repairMedia3AutoplayPlaybackPlan(
-    playbackPlan: PodcastPlaybackPlan,
-    episode: PodcastEpisode,
-    downloadState: ReturnType<typeof useDownloadStore.getState>,
-    downloadScopeId: string,
-  ): Promise<Media3AutoplayQueueRepairResult> {
-    if (playbackPlan.items.length >= 3) {
-      return { playbackPlan };
-    }
-
-    const repairedItems = [...playbackPlan.items];
-    const seenEpisodeIds = new Set(
-      repairedItems.map((item) => item.episode.id),
-    );
-    let underSeedReason: Media3AutoplayQueueUnderSeedReason = "source_exhausted";
-
-    try {
-      const currentList = await loadPodcastCurrentListWithRetry(
-        (limit) => podcastApi.session.getCurrentList(limit),
-        MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES,
-      );
-      const currentListEpisodes = this.getCurrentListEpisodes(currentList);
-      const currentIndex = currentListEpisodes.findIndex(
-        (item) => item.id === episode.id,
-      );
-      if (currentIndex >= 0) {
-        await this.appendResolvableMedia3QueueEpisodes(
-          repairedItems,
-          currentListEpisodes.slice(currentIndex + 1),
-          seenEpisodeIds,
-          downloadState,
-          downloadScopeId,
-        );
-      } else {
-        underSeedReason = "current_list_missing_current";
-      }
-    } catch (error) {
-      console.warn(
-        "[AudioService] Failed to repair Media3 autoplay queue from current-list:",
-        this.describeSyncError(error),
-      );
-    }
-
-    if (repairedItems.length < 3) {
-      try {
-        const nextReason = await this.appendCurrentListNextMedia3QueueEpisodes(
-          repairedItems,
-          seenEpisodeIds,
-          downloadState,
-          downloadScopeId,
-        );
-        underSeedReason = nextReason ?? underSeedReason;
-      } catch (error) {
-        console.warn(
-          "[AudioService] Failed to repair Media3 autoplay queue from current-list-next:",
-          this.describeSyncError(error),
-        );
-      }
-    }
-
-    const repairedPlaybackPlan =
-      repairedItems.length === playbackPlan.items.length
-        ? playbackPlan
-        : this.createRepairedMedia3PlaybackPlan(playbackPlan, repairedItems);
-
-    return repairedItems.length >= 3
-      ? { playbackPlan: repairedPlaybackPlan }
-      : { playbackPlan: repairedPlaybackPlan, underSeedReason };
-  }
-
-  private getCurrentListEpisodes(list: PodcastCurrentListResponse) {
-    const items = list.items?.length
-      ? list.items
-      : [list.current_episode, ...list.upcoming];
-    return items.map((item) => item.episode);
-  }
-
-  private async appendResolvableMedia3QueueEpisodes(
-    queueItems: PodcastPlaybackQueueItem[],
-    candidateEpisodes: PodcastEpisode[],
-    seenEpisodeIds: Set<number>,
-    downloadState: ReturnType<typeof useDownloadStore.getState>,
-    downloadScopeId: string,
-  ) {
-    for (const candidateEpisode of candidateEpisodes) {
-      if (queueItems.length >= MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES) return;
-      if (seenEpisodeIds.has(candidateEpisode.id)) continue;
-      const uri = await this.resolveQueuedPodcastPlaybackUri(
-        candidateEpisode,
-        downloadState,
-        downloadScopeId,
-      );
-      if (!uri) continue;
-      seenEpisodeIds.add(candidateEpisode.id);
-      queueItems.push({ episode: candidateEpisode, uri });
-    }
-  }
-
-  private async appendCurrentListNextMedia3QueueEpisodes(
-    queueItems: PodcastPlaybackQueueItem[],
-    seenEpisodeIds: Set<number>,
-    downloadState: ReturnType<typeof useDownloadStore.getState>,
-    downloadScopeId: string,
-  ): Promise<Media3AutoplayQueueUnderSeedReason | null> {
-    while (
-      queueItems.length < 3 &&
-      queueItems.length < MEDIA3_NATIVE_QUEUE_MAX_SEED_EPISODES
-    ) {
-      const lastEpisodeId = queueItems.at(-1)?.episode.id;
-      if (!lastEpisodeId) return "source_exhausted";
-      const nextItem = await podcastApi.session.getCurrentListNext(lastEpisodeId);
-      const nextEpisode = nextItem?.episode;
-      if (!nextEpisode) return "source_exhausted";
-      if (seenEpisodeIds.has(nextEpisode.id)) return "source_exhausted";
-      const uri = await this.resolveQueuedPodcastPlaybackUri(
-        nextEpisode,
-        downloadState,
-        downloadScopeId,
-      );
-      if (!uri) return "uri_resolution_failed";
-      seenEpisodeIds.add(nextEpisode.id);
-      queueItems.push({ episode: nextEpisode, uri });
-    }
-
-    return null;
-  }
-
-  private createRepairedMedia3PlaybackPlan(
-    playbackPlan: PodcastPlaybackPlan,
-    items: PodcastPlaybackQueueItem[],
-  ): PodcastPlaybackPlan {
-    const episodes = items.map((item) => item.episode);
-    const playbackContext =
-      playbackPlan.playbackContext.mode === "playlist" ||
-      playbackPlan.playbackContext.mode === "channel"
-        ? { ...playbackPlan.playbackContext, queue: episodes }
-        : playbackPlan.playbackContext;
-    const generatedAtMs = Date.now();
-
-    return {
-      ...playbackPlan,
-      autoplayNext: items.length > 1,
-      generatedAtMs,
-      items,
-      playbackContext,
-      planId: `${playbackPlan.planId}:repaired:${generatedAtMs}`,
-    };
   }
 
   private warnIfMedia3AutoplayQueueUnderSeeded(
