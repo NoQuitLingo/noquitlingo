@@ -76,6 +76,7 @@ import {
 } from "../../src/features/reading/lookupItems";
 import {
   addReadingReviewSignal,
+  removeReadingReviewSignal,
   reviewSignalsToLookupItems,
   type ReadingReviewSignalMap,
 } from "../../src/features/reading/readingReviewSignals";
@@ -2091,14 +2092,7 @@ function ReadingScreen() {
   }, []);
 
   const handleRemoveReviewSignal = useCallback((signalKey: string) => {
-    setReviewSignals((prev) => {
-      if (!prev[signalKey]) {
-        return prev;
-      }
-      const next = { ...prev };
-      delete next[signalKey];
-      return next;
-    });
+    setReviewSignals((prev) => removeReadingReviewSignal(prev, signalKey));
   }, []);
 
   const handleClearReviewSignals = useCallback(() => {
