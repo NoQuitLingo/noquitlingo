@@ -76,6 +76,29 @@ describe("mapReadingLookupLogsToItems", () => {
     expect(items[0].createdAt).toBe("2026-04-21T09:05:00.000Z");
   });
 
+  it("uses the server aggregate count and first lookup time", () => {
+    const items = mapReadingLookupLogsToItems(
+      [
+        makeLog({
+          id: 23,
+          created_at: "2026-04-21T10:10:00.000Z",
+          lookup_count: 4,
+          first_looked_up_at: "2026-04-21T09:00:00.000Z",
+          last_looked_up_at: "2026-04-21T10:10:00.000Z",
+        }),
+      ],
+      () => 8,
+      "epub:book:1",
+    );
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      id: 23,
+      count: 4,
+      createdAt: "2026-04-21T09:00:00.000Z",
+    });
+  });
+
   it("keeps earliest lookup first after deduping repeated clicks", () => {
     const logs = [
       makeLog({

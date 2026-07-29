@@ -5,14 +5,19 @@ This endpoint combines dictionary lookup with learning context recording,
 enabling "Where did I learn this word?" features during review.
 """
 
-from fastapi import APIRouter, Depends, Query
-from sqlalchemy.ext.asyncio import AsyncSession
+from datetime import UTC, datetime
 from typing import Optional
 
-from app.core.db import get_db
-from app.models.orm import VocabLearningLog
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.api.deps.auth import get_current_user_id
+from app.core.db import get_db
+from app.models.orm import ReviewItem, VocabLearningLog
+from app.services.core.cache_invalidation import invalidate_lookup_log_write
 from app.services.dictionary.query_service import dictionary_query_service
+from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
 
 router = APIRouter(prefix="/api", tags=["inspect"])
 
@@ -49,30 +54,27 @@ async def inspect_word(
     source_results = await dictionary_query_service.lookup_sources(word)
 
     # 2. Record learning context (async DB operation)
-    log_entry = VocabLearningLog(
+    lookup_result = await record_vocabulary_lookup(
+        db=db,
         user_id=user_id,
-        word=word.lower().strip(),
+        word=word,
         source_type=source_type or "dictionary",
         source_id=source_id,
         context_sentence=context,
         audio_timestamp=timestamp,
     )
-    db.add(log_entry)
-    await db.commit()
+    if lookup_result.changed:
+        await invalidate_lookup_log_write(user_id)
 
     # 3. Check if this word should be added to review queue (Phase 3: Deep Integration)
     # If user looks up same word 2+ times in EPUB sources, it means they're struggling
     review_item_created = False
-    if source_type == "epub" and source_id:
-        from sqlalchemy import select, func
-        from app.models.orm import ReviewItem
-        from datetime import datetime, UTC
-
+    if lookup_result.source_type == "epub" and lookup_result.source_id:
         # Count previous lookups of this word in any EPUB
         lookup_count_result = await db.execute(
-            select(func.count(VocabLearningLog.id))
+            select(func.coalesce(func.sum(VocabLearningLog.lookup_count), 0))
             .where(VocabLearningLog.user_id == user_id)
-            .where(VocabLearningLog.word == word.lower().strip())
+            .where(VocabLearningLog.word == lookup_result.word)
             .where(VocabLearningLog.source_type == "epub")
         )
         lookup_count = lookup_count_result.scalar() or 0
@@ -82,14 +84,14 @@ async def inspect_word(
             existing_review = await db.execute(
                 select(ReviewItem)
                 .where(ReviewItem.user_id == user_id)
-                .where(ReviewItem.source_id == source_id)
+                .where(ReviewItem.source_id == lookup_result.source_id)
                 .where(ReviewItem.sentence_text.contains(word))  # Approximate match
             )
             if not existing_review.scalar():
                 # Create a new review item for this word
                 review_item = ReviewItem(
                     user_id=user_id,
-                    source_id=source_id,
+                    source_id=lookup_result.source_id,
                     sentence_index=-1,  # -1 indicates word-level review, not sentence
                     sentence_text=context or word,  # Use context if available
                     highlighted_items=[word.lower().strip()],
@@ -108,7 +110,8 @@ async def inspect_word(
     return {
         "word": word,
         "logged": True,
-        "log_id": log_entry.id,
+        "log_id": lookup_result.record_id,
+        "lookup_count": lookup_result.lookup_count,
         "review_item_created": review_item_created,
         "sources": [
             _dump_dictionary_result(result)
@@ -141,15 +144,13 @@ async def get_word_history(
 
     Enables "Where did I learn this word?" feature during review.
     """
-    from sqlalchemy import select
-
     stmt = (
         select(VocabLearningLog)
         .where(
             VocabLearningLog.user_id == user_id,
             VocabLearningLog.word == word.lower().strip(),
         )
-        .order_by(VocabLearningLog.created_at.desc())
+        .order_by(VocabLearningLog.last_looked_up_at.desc())
     )
 
     result = await db.execute(stmt)
@@ -157,7 +158,7 @@ async def get_word_history(
 
     return {
         "word": word,
-        "total_encounters": len(logs),
+        "total_encounters": sum(max(1, int(log.lookup_count or 1)) for log in logs),
         "history": [
             {
                 "id": log.id,
@@ -165,7 +166,10 @@ async def get_word_history(
                 "source_id": log.source_id,
                 "context_sentence": log.context_sentence,
                 "audio_timestamp": log.audio_timestamp,
-                "created_at": log.created_at.isoformat() if log.created_at else None,
+                "lookup_count": max(1, int(log.lookup_count or 1)),
+                "first_looked_up_at": log.first_looked_up_at.isoformat(),
+                "last_looked_up_at": log.last_looked_up_at.isoformat(),
+                "created_at": log.last_looked_up_at.isoformat(),
             }
             for log in logs
         ],

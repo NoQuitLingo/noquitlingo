@@ -83,6 +83,7 @@ async def test_desktop_local_backup_exports_user_metadata_without_local_paths(db
             VocabLearningLog(
                 user_id="local-profile-1",
                 word="opaque",
+                lookup_key="backup-opaque",
                 source_type="epub",
                 source_id="epub:book-1:0",
                 context_sentence="The rule was opaque.",

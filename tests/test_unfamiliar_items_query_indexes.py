@@ -22,3 +22,14 @@ def test_unfamiliar_item_source_tables_have_recent_user_indexes():
         "created_at",
         "id",
     ]
+
+    lookup_index = next(
+        index
+        for index in VocabLearningLog.__table__.indexes
+        if index.name == "idx_vocab_log_user_last_lookup_id"
+    )
+    assert [column.name for column in lookup_index.columns] == [
+        "user_id",
+        "last_looked_up_at",
+        "id",
+    ]

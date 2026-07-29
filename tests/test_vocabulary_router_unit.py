@@ -53,167 +53,99 @@ class _FakeDB:
 
 
 @pytest.mark.asyncio
-async def test_log_vocabulary_lookup_duplicate_and_create(monkeypatch):
-    user = SimpleNamespace(user_id_str="u1")
-    narrow_calls = []
-    broad_calls = []
+async def test_log_vocabulary_lookup_skips_unchanged_duplicate(monkeypatch):
+    recorded_at = datetime(2026, 7, 29, 10, 0)
+    invalidations = []
 
-    async def _invalidate_lookup_log_write(user_id):
-        narrow_calls.append(user_id)
+    async def _record_lookup(**kwargs):
+        assert kwargs["word"] == " Hello "
+        return SimpleNamespace(
+            status="duplicate_skipped",
+            record_id=11,
+            lookup_count=1,
+            first_looked_up_at=recorded_at,
+            last_looked_up_at=recorded_at,
+            changed=False,
+            word="hello",
+            source_type="epub",
+            source_id="epub:a:0",
+            context_sentence="A sentence",
+            source_title=None,
+            chapter_title=None,
+        )
 
-    async def _invalidate_vocab_and_content(user_id):
-        broad_calls.append(user_id)
+    async def _invalidate(user_id):
+        invalidations.append(user_id)
 
-    monkeypatch.setattr(
-        router,
-        "invalidate_lookup_log_write",
-        _invalidate_lookup_log_write,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        router,
-        "invalidate_vocab_and_content",
-        _invalidate_vocab_and_content,
-        raising=False,
-    )
+    monkeypatch.setattr(router, "record_vocabulary_lookup", _record_lookup)
+    monkeypatch.setattr(router, "invalidate_lookup_log_write", _invalidate)
 
-    duplicate = SimpleNamespace(id=11)
-    db_dup = _FakeDB([_ExecResult(scalar_one_or_none=duplicate)])
-    out = await router.log_vocabulary_lookup(
+    response = await router.log_vocabulary_lookup(
         router.VocabularyLogRequest(
             word=" Hello ",
             source_type="epub",
             source_id="epub:a:0",
             context_sentence=" A sentence ",
         ),
-        db=db_dup,
-        user_id=user.user_id_str,
+        db=object(),
+        user_id="u1",
     )
-    assert out == {"status": "duplicate_skipped", "id": 11}
-    assert db_dup.commits == 0
-    assert narrow_calls == []
-    assert broad_calls == []
-    duplicate_sql = str(db_dup.statements[0].compile(dialect=postgresql.dialect()))
-    assert "vocab_learning_logs.source_type =" in duplicate_sql
-    assert "vocab_learning_logs.source_id =" in duplicate_sql
-    assert (
-        "ORDER BY vocab_learning_logs.created_at DESC, vocab_learning_logs.id DESC"
-        in duplicate_sql
-    )
-    assert "LIMIT" in duplicate_sql
 
-    db_new = _FakeDB([_ExecResult(scalar_one_or_none=None)])
-    out2 = await router.log_vocabulary_lookup(
-        router.VocabularyLogRequest(
-            word=" Hello ",
-            source_type="epub",
-            source_id="epub:a:0",
-            context_sentence=" A sentence ",
-            source_title=" Example Book ",
-            chapter_title=" Chapter One ",
-        ),
-        db=db_new,
-        user_id=user.user_id_str,
-    )
-    assert out2["status"] == "logged"
-    assert db_new.commits == 1
-    assert db_new.added[0].word == "hello"
-    assert db_new.added[0].context_sentence == "A sentence"
-    assert db_new.added[0].source_title_snapshot == "Example Book"
-    assert db_new.added[0].chapter_title_snapshot == "Chapter One"
-    assert narrow_calls == ["u1"]
-    assert broad_calls == []
+    assert response.status == "duplicate_skipped"
+    assert response.id == 11
+    assert response.lookup_count == 1
+    assert invalidations == []
 
 
 @pytest.mark.asyncio
-async def test_log_vocabulary_lookup_backfills_duplicate_snapshot(monkeypatch):
+async def test_log_vocabulary_lookup_records_changed_result(monkeypatch):
+    recorded_at = datetime(2026, 7, 29, 10, 1)
     invalidations = []
     mutations = []
 
-    async def _invalidate_lookup_log_write(user_id):
-        invalidations.append(user_id)
-
-    async def _record_mutation(db, **kwargs):
-        _ = db
-        mutations.append(kwargs)
-
-    monkeypatch.setattr(
-        router,
-        "invalidate_lookup_log_write",
-        _invalidate_lookup_log_write,
-    )
-    monkeypatch.setattr(
-        router,
-        "record_desktop_local_mutation_if_enabled",
-        _record_mutation,
-    )
-    duplicate = SimpleNamespace(
-        id=12,
-        source_type="epub",
-        source_id="epub:a:0",
-        source_title_snapshot=None,
-        chapter_title_snapshot=None,
-    )
-    db = _FakeDB([_ExecResult(scalar_one_or_none=duplicate)])
-
-    out = await router.log_vocabulary_lookup(
-        router.VocabularyLogRequest(
+    async def _record_lookup(**_kwargs):
+        return SimpleNamespace(
+            status="repeat_recorded",
+            record_id=12,
+            lookup_count=2,
+            first_looked_up_at=recorded_at - timedelta(minutes=2),
+            last_looked_up_at=recorded_at,
+            changed=True,
             word="hello",
             source_type="epub",
             source_id="epub:a:0",
             context_sentence="A sentence",
             source_title="Example Book",
             chapter_title="Chapter One",
-        ),
-        db=db,
-        user_id="u1",
-    )
+        )
 
-    assert out == {"status": "duplicate_skipped", "id": 12}
-    assert duplicate.source_title_snapshot == "Example Book"
-    assert duplicate.chapter_title_snapshot == "Chapter One"
-    assert db.commits == 1
-    assert invalidations == ["u1"]
-    assert mutations[0]["payload"]["source_title"] == "Example Book"
-    assert mutations[0]["payload"]["chapter_title"] == "Chapter One"
-
-
-@pytest.mark.asyncio
-async def test_log_vocabulary_lookup_allows_identical_context_across_sources(
-    monkeypatch,
-):
-    invalidations = []
-
-    async def _invalidate_lookup_log_write(user_id):
+    async def _invalidate(user_id):
         invalidations.append(user_id)
 
+    async def _record_mutation(db, **kwargs):
+        _ = db
+        mutations.append(kwargs)
+
+    monkeypatch.setattr(router, "record_vocabulary_lookup", _record_lookup)
+    monkeypatch.setattr(router, "invalidate_lookup_log_write", _invalidate)
     monkeypatch.setattr(
         router,
-        "invalidate_lookup_log_write",
-        _invalidate_lookup_log_write,
+        "record_desktop_local_mutation_if_enabled",
+        _record_mutation,
     )
-    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
 
-    out = await router.log_vocabulary_lookup(
-        router.VocabularyLogRequest(
-            word="hello",
-            source_type="epub",
-            source_id="epub:new:0",
-            context_sentence="A sentence",
-            source_title="New Book",
-            chapter_title="New Chapter",
-        ),
-        db=db,
+    response = await router.log_vocabulary_lookup(
+        router.VocabularyLogRequest(word="hello"),
+        db=object(),
         user_id="u1",
     )
 
-    assert out["status"] == "logged"
-    assert db.commits == 1
-    assert db.added[0].source_type == "epub"
-    assert db.added[0].source_id == "epub:new:0"
-    assert db.added[0].source_title_snapshot == "New Book"
-    assert db.added[0].chapter_title_snapshot == "New Chapter"
+    assert response.status == "repeat_recorded"
+    assert response.lookup_count == 2
     assert invalidations == ["u1"]
+    assert mutations[0]["operation"] == "upsert"
+    assert mutations[0]["payload"]["lookup_count"] == 2
+    assert mutations[0]["payload"]["source_title"] == "Example Book"
 
 
 @pytest.mark.asyncio
@@ -441,7 +373,10 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
             source_title_snapshot="Example Book",
             chapter_title_snapshot="Chapter One",
             context_sentence="A sentence",
-            created_at=datetime.utcnow(),
+            lookup_count=2,
+            first_looked_up_at=datetime(2026, 7, 1, 9, 0),
+            last_looked_up_at=datetime(2026, 7, 1, 10, 0),
+            created_at=datetime(2026, 7, 1, 9, 0),
         )
     ]
     db = _FakeDB([_ExecResult(scalars_all=rows), _ExecResult(rows=[("apple",)])])
@@ -459,6 +394,8 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
     assert out[0].source_title == "Example Book"
     assert out[0].chapter_title == "Chapter One"
     assert out[0].source_label == "Chapter One"
+    assert out[0].lookup_count == 2
+    assert out[0].created_at == datetime(2026, 7, 1, 10, 0)
     assert out[0].is_mastered is True
 
 
@@ -472,7 +409,10 @@ async def test_get_lookup_logs_resolves_missing_podcast_title_snapshot():
         source_title_snapshot=None,
         chapter_title_snapshot=None,
         context_sentence="It is clearer with the benefit of hindsight.",
-        created_at=datetime.utcnow(),
+        lookup_count=1,
+        first_looked_up_at=datetime(2026, 7, 1, 9, 0),
+        last_looked_up_at=datetime(2026, 7, 1, 9, 0),
+        created_at=datetime(2026, 7, 1, 9, 0),
     )
     db = _FakeDB(
         [
@@ -529,9 +469,9 @@ async def test_get_lookup_logs_supports_stable_keyset_cursor_without_offset():
     assert out == []
     compiled = db.statements[0].compile(dialect=postgresql.dialect())
     sql = str(compiled)
-    assert "(vocab_learning_logs.created_at, vocab_learning_logs.id) <" in sql
+    assert "(vocab_learning_logs.last_looked_up_at, vocab_learning_logs.id) <" in sql
     assert (
-        "ORDER BY vocab_learning_logs.created_at DESC, vocab_learning_logs.id DESC"
+        "ORDER BY vocab_learning_logs.last_looked_up_at DESC, vocab_learning_logs.id DESC"
         in sql
     )
     assert " OFFSET " not in sql
@@ -580,8 +520,11 @@ async def test_get_lookup_logs_keyset_pages_tied_timestamps_without_gaps(db_sess
             VocabLearningLog(
                 user_id="u-keyset-history",
                 word=word,
+                lookup_key=f"keyset-{word}",
                 source_type="web",
                 source_id="https://example.test/article",
+                first_looked_up_at=created_at,
+                last_looked_up_at=created_at,
                 created_at=created_at,
             )
             for word, created_at in [
@@ -633,25 +576,34 @@ async def test_get_lookup_logs_current_book_includes_prior_epub_unit_models(
             VocabLearningLog(
                 user_id="u-epub-history",
                 word="legacy",
+                lookup_key="epub-history-legacy",
                 source_type="epub",
                 source_id=f"epub:{artifact_id}@u3:2",
                 context_sentence="Legacy lookup remains in this chapter.",
+                first_looked_up_at=datetime(2026, 7, 1, 10, 0),
+                last_looked_up_at=datetime(2026, 7, 1, 10, 0),
                 created_at=datetime(2026, 7, 1, 10, 0),
             ),
             VocabLearningLog(
                 user_id="u-epub-history",
                 word="other",
+                lookup_key="epub-history-other",
                 source_type="epub",
                 source_id="epub:fedcba9876543210@u3:2",
                 context_sentence="Lookup from another book.",
+                first_looked_up_at=datetime(2026, 7, 1, 9, 0),
+                last_looked_up_at=datetime(2026, 7, 1, 9, 0),
                 created_at=datetime(2026, 7, 1, 9, 0),
             ),
             VocabLearningLog(
                 user_id="u-epub-history",
                 word="mismatch",
+                lookup_key="epub-history-mismatch",
                 source_type="reading",
                 source_id=f"epub:{artifact_id}@u3:3",
                 context_sentence="Mismatched source type.",
+                first_looked_up_at=datetime(2026, 7, 1, 11, 0),
+                last_looked_up_at=datetime(2026, 7, 1, 11, 0),
                 created_at=datetime(2026, 7, 1, 11, 0),
             ),
         ]
@@ -693,6 +645,9 @@ async def test_get_lookup_logs_current_book_scans_past_invalid_candidate_batch()
             source_type="epub",
             source_id=f"epub:{artifact_id}@u3:{index}:extra",
             context_sentence="Malformed candidate.",
+            lookup_count=1,
+            first_looked_up_at=datetime(2026, 7, 1, 12, 0),
+            last_looked_up_at=datetime(2026, 7, 1, 12, 0),
             created_at=datetime(2026, 7, 1, 12, 0),
         )
         for index in range(500)
@@ -703,6 +658,9 @@ async def test_get_lookup_logs_current_book_scans_past_invalid_candidate_batch()
         source_type="epub",
         source_id=f"epub:{artifact_id}@u3:2",
         context_sentence="Valid historical lookup.",
+        lookup_count=1,
+        first_looked_up_at=datetime(2026, 7, 1, 10, 0),
+        last_looked_up_at=datetime(2026, 7, 1, 10, 0),
         created_at=datetime(2026, 7, 1, 10, 0),
     )
     db = _FakeDB(
@@ -725,7 +683,10 @@ async def test_get_lookup_logs_current_book_scans_past_invalid_candidate_batch()
     assert [item.word for item in out] == ["legacy"]
     assert len(db.statements) == 3
     candidate_sql = str(db.statements[1].compile(dialect=postgresql.dialect()))
-    assert "(vocab_learning_logs.created_at, vocab_learning_logs.id) <" in candidate_sql
+    assert (
+        "(vocab_learning_logs.last_looked_up_at, vocab_learning_logs.id) <"
+        in candidate_sql
+    )
     assert " OFFSET " not in candidate_sql
 
 
@@ -808,14 +769,16 @@ def _build_unfamiliar_db():
             source_type="epub",
             source_id="epub:book:0",
             context_sentence="Apple context",
-            created_at=now - timedelta(minutes=2),
+            lookup_count=2,
+            last_looked_up_at=now - timedelta(minutes=2),
         ),
         SimpleNamespace(
             word="coming to the conclusion",
             source_type="podcast",
             source_id="podcast:20599:79",
             context_sentence="I am coming to the conclusion that you need to quit.",
-            created_at=now - timedelta(minutes=2, seconds=30),
+            lookup_count=1,
+            last_looked_up_at=now - timedelta(minutes=2, seconds=30),
         ),
     ]
 
@@ -871,6 +834,7 @@ async def test_get_unfamiliar_items_aggregation_and_sorting():
         item for item in recent.items if item.text == "coming to the conclusion"
     )
     assert apple.in_review_queue is True
+    assert apple.encounter_count == 6
     assert apple.huh_count == 2
     assert apple.difficulty_score == 0.7
     assert len(apple.sample_contexts) <= 3

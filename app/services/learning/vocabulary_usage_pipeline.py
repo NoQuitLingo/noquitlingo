@@ -197,14 +197,14 @@ async def collect_usage_rows(
             VocabLearningLog.context_sentence,
             VocabLearningLog.source_title_snapshot,
             VocabLearningLog.chapter_title_snapshot,
-            VocabLearningLog.created_at,
+            VocabLearningLog.last_looked_up_at.label("created_at"),
         )
         .where(
             VocabLearningLog.user_id == user_id,
             VocabLearningLog.word == word_lower,
             VocabLearningLog.context_sentence.isnot(None),
         )
-        .order_by(desc(VocabLearningLog.created_at))
+        .order_by(desc(VocabLearningLog.last_looked_up_at))
     )
     log_stmt = _apply_source_scope(
         log_stmt,

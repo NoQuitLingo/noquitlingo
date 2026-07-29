@@ -97,7 +97,12 @@ async def test_highlight_collector_reads_all_batches_and_isolates_user(
                 word_clicks=["private"],
                 phrase_clicks=[],
             ),
-            VocabLearningLog(user_id="u1", word="Lookup", source_type="podcast"),
+            VocabLearningLog(
+            user_id="u1",
+            word="Lookup",
+            lookup_key="highlight-lookup",
+            source_type="podcast",
+        ),
             ReviewItem(
                 user_id="u1",
                 source_id="podcast:1",

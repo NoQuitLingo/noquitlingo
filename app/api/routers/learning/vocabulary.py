@@ -2,11 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import desc, select, tuple_
 from typing import List, Literal, Optional, Set
-from datetime import datetime, timedelta
+from datetime import datetime
 import hashlib
 
 from app.core.db import get_db
-from app.core.datetime_utils import ensure_utc_datetime, utc_now
+from app.core.datetime_utils import ensure_utc_datetime
 from app.models.orm import VocabLearningLog, ReviewItem, WordProficiency
 from app.services.learning.vocabulary_service import (
     fetch_word_contexts,
@@ -26,6 +26,7 @@ from app.models.learning.vocabulary_schemas import (
     VocabularyContext,
     VocabularyLogItem,
     VocabularyLogRequest,
+    VocabularyLogWriteResponse,
 )
 from app.api.deps.auth import get_current_user_id
 from app.services.core.cache_invalidation import (
@@ -36,6 +37,7 @@ from app.services.core.cache_service import cache_service
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
 )
+from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
 
 router = APIRouter(prefix="/api/vocabulary", tags=["vocabulary"])
 
@@ -59,120 +61,56 @@ def _apply_vocab_log_before_cursor(
     before_id: int,
 ):
     return stmt.where(
-        tuple_(VocabLearningLog.created_at, VocabLearningLog.id)
+        tuple_(VocabLearningLog.last_looked_up_at, VocabLearningLog.id)
         < tuple_(before_created_at, before_id)
     )
 
 
-@router.post("/log", status_code=201)
+@router.post("/log", status_code=201, response_model=VocabularyLogWriteResponse)
 async def log_vocabulary_lookup(
     payload: VocabularyLogRequest,
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
 ):
-    """
-    Log a vocabulary lookup event.
-    Prevents duplicate logs for the same word, sentence, and recorded source
-    within a short window (1 minute).
-    """
-    normalized_word = payload.word.lower().strip()
-    normalized_sentence = (payload.context_sentence or "").strip()
-    source_title_snapshot = _clean_title_snapshot(payload.source_title)
-    chapter_title_snapshot = _clean_title_snapshot(payload.chapter_title)
-
-    # Duplicate suppression is intentionally local to the recorded source.
-    cutoff_time = utc_now() - timedelta(seconds=60)
-
-    existing_stmt = (
-        select(VocabLearningLog)
-        .where(
-            VocabLearningLog.user_id == user_id,
-            VocabLearningLog.word == normalized_word,
-            VocabLearningLog.context_sentence == normalized_sentence,
-            VocabLearningLog.source_type == payload.source_type,
-            VocabLearningLog.source_id == payload.source_id,
-            VocabLearningLog.created_at >= cutoff_time,
-        )
-        .order_by(desc(VocabLearningLog.created_at), desc(VocabLearningLog.id))
-        .limit(1)
-    )
-
-    result = await db.execute(existing_stmt)
-    existing_log = result.scalar_one_or_none()
-
-    if existing_log:
-        snapshot_updated = False
-        if (
-            not getattr(existing_log, "source_title_snapshot", None)
-            and source_title_snapshot
-        ):
-            existing_log.source_title_snapshot = source_title_snapshot
-            snapshot_updated = True
-        if (
-            not getattr(existing_log, "chapter_title_snapshot", None)
-            and chapter_title_snapshot
-        ):
-            existing_log.chapter_title_snapshot = chapter_title_snapshot
-            snapshot_updated = True
-        if snapshot_updated:
-            await db.commit()
-            await invalidate_lookup_log_write(user_id)
-            response = {"status": "duplicate_skipped", "id": existing_log.id}
-            await record_desktop_local_mutation_if_enabled(
-                db,
-                user_id=user_id,
-                mutation_class="append_only_event",
-                domain="learning",
-                entity_type="vocabulary_lookup_log",
-                entity_id=str(existing_log.id),
-                operation="log",
-                payload={
-                    **response,
-                    "word": normalized_word,
-                    "source_type": payload.source_type,
-                    "source_id": payload.source_id,
-                    "context_sentence": normalized_sentence,
-                    "source_title": source_title_snapshot,
-                    "chapter_title": chapter_title_snapshot,
-                },
-            )
-            return response
-        return {"status": "duplicate_skipped", "id": existing_log.id}
-
-    log_entry = VocabLearningLog(
+    """Create or update one vocabulary lookup record per source context."""
+    result = await record_vocabulary_lookup(
+        db=db,
         user_id=user_id,
-        word=normalized_word,
+        word=payload.word,
         source_type=payload.source_type,
         source_id=payload.source_id,
-        context_sentence=normalized_sentence,
-        source_title_snapshot=source_title_snapshot,
-        chapter_title_snapshot=chapter_title_snapshot,
-        created_at=utc_now(),
+        context_sentence=payload.context_sentence,
+        source_title=payload.source_title,
+        chapter_title=payload.chapter_title,
     )
-    db.add(log_entry)
-    await db.commit()
-
-    await invalidate_lookup_log_write(user_id)
-
-    response = {"status": "logged", "id": log_entry.id}
-    await record_desktop_local_mutation_if_enabled(
-        db,
-        user_id=user_id,
-        mutation_class="append_only_event",
-        domain="learning",
-        entity_type="vocabulary_lookup_log",
-        entity_id=str(log_entry.id),
-        operation="log",
-        payload={
-            **response,
-            "word": normalized_word,
-            "source_type": payload.source_type,
-            "source_id": payload.source_id,
-            "context_sentence": normalized_sentence,
-            "source_title": source_title_snapshot,
-            "chapter_title": chapter_title_snapshot,
-        },
+    response = VocabularyLogWriteResponse(
+        status=result.status,
+        id=result.record_id,
+        lookup_count=result.lookup_count,
+        first_looked_up_at=result.first_looked_up_at,
+        last_looked_up_at=result.last_looked_up_at,
     )
+
+    if result.changed:
+        await invalidate_lookup_log_write(user_id)
+        await record_desktop_local_mutation_if_enabled(
+            db,
+            user_id=user_id,
+            mutation_class="versioned_user_authored_record",
+            domain="learning",
+            entity_type="vocabulary_lookup_log",
+            entity_id=str(result.record_id),
+            operation="upsert",
+            payload={
+                **response.model_dump(mode="json"),
+                "word": result.word,
+                "source_type": result.source_type,
+                "source_id": result.source_id,
+                "context_sentence": result.context_sentence,
+                "source_title": result.source_title,
+                "chapter_title": result.chapter_title,
+            },
+        )
     return response
 
 
@@ -354,7 +292,7 @@ async def get_lookup_logs(
             before_id=cursor_id,
         )
     stmt = stmt.order_by(
-        desc(VocabLearningLog.created_at),
+        desc(VocabLearningLog.last_looked_up_at),
         desc(VocabLearningLog.id),
     )
     if is_current_book_scope:
@@ -385,7 +323,7 @@ async def get_lookup_logs(
             last_candidate = candidates[-1]
             candidate_stmt = _apply_vocab_log_before_cursor(
                 stmt,
-                before_created_at=last_candidate.created_at,
+                before_created_at=last_candidate.last_looked_up_at,
                 before_id=last_candidate.id,
             )
     else:
@@ -461,7 +399,10 @@ async def get_lookup_logs(
                     or row.source_type
                 ),
                 context_sentence=row.context_sentence,
-                created_at=row.created_at,
+                created_at=row.last_looked_up_at,
+                lookup_count=max(1, int(row.lookup_count or 1)),
+                first_looked_up_at=row.first_looked_up_at,
+                last_looked_up_at=row.last_looked_up_at,
                 is_mastered=(row.word or "").strip().lower() in mastered_words,
             )
         )

@@ -69,7 +69,23 @@ async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
                 )
             ]
 
+    async def _record_lookup(**kwargs):
+        assert kwargs["word"] == "Pivot"
+        return SimpleNamespace(
+            changed=True,
+            record_id=7,
+            lookup_count=1,
+            word="pivot",
+            source_type="dictionary",
+            source_id=None,
+        )
+
+    async def _invalidate(_user_id):
+        return None
+
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
+    monkeypatch.setattr(router, "record_vocabulary_lookup", _record_lookup)
+    monkeypatch.setattr(router, "invalidate_lookup_log_write", _invalidate)
 
     db = _FakeDB()
     result = await router.inspect_word(
@@ -85,9 +101,10 @@ async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
     assert result["word"] == "Pivot"
     assert result["logged"] is True
     assert result["review_item_created"] is False
+    assert result["log_id"] == 7
+    assert result["lookup_count"] == 1
     assert result["sources"][0]["source_id"] == "free_ecdict"
-    assert db.commit_calls == 1
-    assert isinstance(db.added[0], VocabLearningLog)
+    assert db.commit_calls == 0
 
 
 @pytest.mark.asyncio
@@ -96,7 +113,22 @@ async def test_inspect_word_creates_review_item_for_repeated_epub_lookup(monkeyp
         async def lookup_sources(self, word):
             return [_Parsed(False, {}, source_id="free_ecdict")]
 
+    async def _record_lookup(**_kwargs):
+        return SimpleNamespace(
+            changed=True,
+            record_id=8,
+            lookup_count=2,
+            word="pivot",
+            source_type="epub",
+            source_id="epub:book:1",
+        )
+
+    async def _invalidate(_user_id):
+        return None
+
     monkeypatch.setattr(router, "dictionary_query_service", _Service())
+    monkeypatch.setattr(router, "record_vocabulary_lookup", _record_lookup)
+    monkeypatch.setattr(router, "invalidate_lookup_log_write", _invalidate)
 
     db = _FakeDB(
         execute_results=[
@@ -116,7 +148,8 @@ async def test_inspect_word_creates_review_item_for_repeated_epub_lookup(monkeyp
     )
 
     assert result["review_item_created"] is True
-    assert db.commit_calls == 2
+    assert result["lookup_count"] == 2
+    assert db.commit_calls == 1
     assert any(isinstance(item, ReviewItem) for item in db.added)
 
 
@@ -129,7 +162,9 @@ async def test_get_word_history_returns_serialized_items():
             source_id="epub:a",
             context_sentence="A sentence",
             audio_timestamp=1.2,
-            created_at=datetime(2025, 1, 1, tzinfo=UTC),
+            lookup_count=2,
+            first_looked_up_at=datetime(2025, 1, 1, tzinfo=UTC),
+            last_looked_up_at=datetime(2025, 1, 2, tzinfo=UTC),
         ),
         SimpleNamespace(
             id=2,
@@ -137,7 +172,9 @@ async def test_get_word_history_returns_serialized_items():
             source_id=None,
             context_sentence="Another",
             audio_timestamp=None,
-            created_at=None,
+            lookup_count=1,
+            first_looked_up_at=datetime(2025, 2, 1, tzinfo=UTC),
+            last_looked_up_at=datetime(2025, 2, 1, tzinfo=UTC),
         ),
     ]
     db = _FakeDB(execute_results=[_ExecResult(scalars_values=logs)])
@@ -145,6 +182,7 @@ async def test_get_word_history_returns_serialized_items():
     result = await router.get_word_history("Pivot", user_id="u3", db=db)
 
     assert result["word"] == "Pivot"
-    assert result["total_encounters"] == 2
+    assert result["total_encounters"] == 3
     assert result["history"][0]["source_type"] == "epub"
-    assert result["history"][1]["created_at"] is None
+    assert result["history"][0]["lookup_count"] == 2
+    assert result["history"][1]["created_at"] == "2025-02-01T00:00:00+00:00"

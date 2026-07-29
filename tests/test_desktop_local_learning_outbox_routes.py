@@ -58,11 +58,12 @@ async def test_vocabulary_lookup_and_delete_record_local_mutations(
     assert deleted.status_code == 200
     rows = await _mutation_rows(db_session)
     assert [(row.entity_type, row.operation) for row in rows] == [
-        ("vocabulary_lookup_log", "log"),
+        ("vocabulary_lookup_log", "upsert"),
         ("vocabulary_lookup_log", "delete"),
     ]
-    assert rows[0].mutation_class == "append_only_event"
+    assert rows[0].mutation_class == "versioned_user_authored_record"
     assert rows[0].payload_json["word"] == "example"
+    assert rows[0].payload_json["lookup_count"] == 1
     assert rows[1].mutation_class == "versioned_user_authored_record"
 
 

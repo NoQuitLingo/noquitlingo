@@ -3428,9 +3428,7 @@ export interface paths {
         put?: never;
         /**
          * Log Vocabulary Lookup
-         * @description Log a vocabulary lookup event.
-         *     Prevents duplicate logs for the same word, sentence, and recorded source
-         *     within a short window (1 minute).
+         * @description Create or update one vocabulary lookup record per source context.
          */
         post: operations["log_vocabulary_lookup_api_vocabulary_log_post"];
         delete?: never;
@@ -8761,6 +8759,21 @@ export interface components {
              */
             created_at: string;
             /**
+             * Lookup Count
+             * @default 1
+             */
+            lookup_count: number;
+            /**
+             * First Looked Up At
+             * Format: date-time
+             */
+            first_looked_up_at: string;
+            /**
+             * Last Looked Up At
+             * Format: date-time
+             */
+            last_looked_up_at: string;
+            /**
              * Is Mastered
              * @default false
              */
@@ -8783,6 +8796,28 @@ export interface components {
             source_title?: string | null;
             /** Chapter Title */
             chapter_title?: string | null;
+        };
+        /** VocabularyLogWriteResponse */
+        VocabularyLogWriteResponse: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "logged" | "repeat_recorded" | "duplicate_skipped";
+            /** Id */
+            id: number;
+            /** Lookup Count */
+            lookup_count: number;
+            /**
+             * First Looked Up At
+             * Format: date-time
+             */
+            first_looked_up_at: string;
+            /**
+             * Last Looked Up At
+             * Format: date-time
+             */
+            last_looked_up_at: string;
         };
         /**
          * VoicePracticeContext
@@ -15956,7 +15991,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": unknown;
+                    "application/json": components["schemas"]["VocabularyLogWriteResponse"];
                 };
             };
             /** @description Validation Error */

@@ -25,6 +25,14 @@ class VocabularyLogRequest(BaseModel):
     chapter_title: Optional[str] = Field(default=None, max_length=512)
 
 
+class VocabularyLogWriteResponse(BaseModel):
+    status: Literal["logged", "repeat_recorded", "duplicate_skipped"]
+    id: int
+    lookup_count: int
+    first_looked_up_at: datetime
+    last_looked_up_at: datetime
+
+
 class VocabularyDeleteResponse(BaseModel):
     status: str
     deleted_log_id: int
@@ -42,6 +50,9 @@ class VocabularyLogItem(BaseModel):
     source_label: Optional[str] = None
     context_sentence: Optional[str] = None
     created_at: datetime
+    lookup_count: int = 1
+    first_looked_up_at: datetime
+    last_looked_up_at: datetime
     is_mastered: bool = False
 
 

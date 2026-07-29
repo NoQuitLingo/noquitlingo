@@ -41,7 +41,7 @@ async def build_study_overlay_for_source(
         select(VocabLearningLog.word)
         .where(VocabLearningLog.user_id == user_id)
         .where(VocabLearningLog.source_id == source_id)
-        .order_by(VocabLearningLog.created_at.desc())
+        .order_by(VocabLearningLog.last_looked_up_at.desc())
         .limit(max_scan_rows)
     )
     lookup_result = await db.execute(lookup_stmt)

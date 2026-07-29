@@ -5,6 +5,9 @@ export interface ReadingLookupLogItem {
   source_id?: string | null;
   context_sentence?: string | null;
   created_at: string;
+  lookup_count?: number;
+  first_looked_up_at?: string;
+  last_looked_up_at?: string;
   is_mastered?: boolean;
 }
 
@@ -124,6 +127,7 @@ export const mapReadingLookupLogsToItems = (
   fallbackSourceId: string,
 ): ReadingLookupItem[] => {
   const dedup = new Map<string, ReadingLookupItem>();
+  const latestTimestampByKey = new Map<string, number>();
   const currentSourceId = fallbackSourceId.trim();
 
   logs.forEach((log) => {
@@ -159,22 +163,35 @@ export const mapReadingLookupLogsToItems = (
       sentence ? normalizeSentenceKey(sentence) : "_"
     }`;
 
+    const lookupCount =
+      typeof log.lookup_count === "number" &&
+      Number.isFinite(log.lookup_count) &&
+      log.lookup_count >= 1
+        ? Math.floor(log.lookup_count)
+        : 1;
+    const firstLookedUpAt = log.first_looked_up_at || log.created_at;
+    const lastLookedUpAt = log.last_looked_up_at || log.created_at;
+    const firstTimestamp = new Date(firstLookedUpAt).getTime();
+    const lastTimestamp = new Date(lastLookedUpAt).getTime();
+
     const existing = dedup.get(semanticKey);
     if (existing) {
-      existing.count += 1;
+      existing.count += lookupCount;
       existing.isMastered = existing.isMastered || Boolean(log.is_mastered);
 
-      const existingTs = new Date(existing.createdAt).getTime();
-      const nextTs = new Date(log.created_at).getTime();
-      if (nextTs > existingTs) {
+      const existingLatestTimestamp =
+        latestTimestampByKey.get(semanticKey) ??
+        new Date(existing.createdAt).getTime();
+      if (lastTimestamp > existingLatestTimestamp) {
         existing.id = log.id;
         existing.key = `id:${log.id}`;
+        latestTimestampByKey.set(semanticKey, lastTimestamp);
         if (sentence) {
           existing.sentence = sentence;
         }
       }
-      if (nextTs < existingTs) {
-        existing.createdAt = log.created_at;
+      if (firstTimestamp < new Date(existing.createdAt).getTime()) {
+        existing.createdAt = firstLookedUpAt;
       }
       return;
     }
@@ -186,10 +203,11 @@ export const mapReadingLookupLogsToItems = (
       sentence,
       sentenceIndex,
       sourceId,
-      createdAt: log.created_at,
-      count: 1,
+      createdAt: firstLookedUpAt,
+      count: lookupCount,
       isMastered: Boolean(log.is_mastered),
     });
+    latestTimestampByKey.set(semanticKey, lastTimestamp);
   });
 
   return Array.from(dedup.values()).sort(

@@ -73,7 +73,7 @@ async def fetch_word_contexts(
             VocabLearningLog.user_id == user_id,
             VocabLearningLog.word == word_lower,
         )
-        .order_by(desc(VocabLearningLog.created_at))
+        .order_by(desc(VocabLearningLog.last_looked_up_at))
         .limit(fetch_limit)
     )
     result = await db.execute(stmt)
@@ -159,7 +159,11 @@ async def fetch_word_contexts(
                 chapter_title=chapter_title,
                 source_label=source_label,
                 context_sentence=context_sentence,
-                created_at=log.created_at or utc_now(),
+                created_at=(
+                    getattr(log, "last_looked_up_at", None)
+                    or log.created_at
+                    or utc_now()
+                ),
                 word=log.word or word_lower,
             )
         )

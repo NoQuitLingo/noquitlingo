@@ -151,6 +151,9 @@ export interface VocabularyLookupLogItem {
   source_id?: string | null;
   context_sentence?: string | null;
   created_at: string;
+  lookup_count?: number;
+  first_looked_up_at?: string;
+  last_looked_up_at?: string;
   is_mastered?: boolean;
 }
 

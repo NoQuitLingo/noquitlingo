@@ -28,6 +28,12 @@ class VocabLearningLog(Base):
 
     __tablename__ = "vocab_learning_logs"
     __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "lookup_key",
+            name="uq_vocab_log_user_lookup_key",
+        ),
+        CheckConstraint("lookup_count >= 1", name="ck_vocab_log_lookup_count_positive"),
         Index("idx_vocab_log_user_word", "user_id", "word"),
         Index("idx_vocab_log_user_word_created", "user_id", "word", "created_at"),
         Index(
@@ -36,12 +42,24 @@ class VocabLearningLog(Base):
             "created_at",
             "id",
         ),
+        Index(
+            "idx_vocab_log_user_last_lookup_id",
+            "user_id",
+            "last_looked_up_at",
+            "id",
+        ),
         Index("idx_vocab_log_source", "source_type", "source_id"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, default="default_user", index=True)
     word: Mapped[str] = mapped_column(Text, index=True)
+    lookup_key: Mapped[str] = mapped_column(Text)
+    lookup_count: Mapped[int] = mapped_column(
+        Integer,
+        default=1,
+        server_default=text("1"),
+    )
 
     # Source context
     source_type: Mapped[str] = mapped_column(
@@ -60,6 +78,12 @@ class VocabLearningLog(Base):
     )  # For audio sources (seconds)
 
     # Timestamps
+    first_looked_up_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    last_looked_up_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )

@@ -149,10 +149,11 @@ async def collect_from_sources(
             VocabLearningLog.source_type,
             VocabLearningLog.source_id,
             VocabLearningLog.context_sentence,
-            VocabLearningLog.created_at,
+            VocabLearningLog.lookup_count,
+            VocabLearningLog.last_looked_up_at,
         )
         .where(VocabLearningLog.user_id == user_id)
-        .order_by(desc(VocabLearningLog.created_at))
+        .order_by(desc(VocabLearningLog.last_looked_up_at))
         .limit(max_scan_rows)
     )
     vocab_log_result = await db.execute(vocab_log_stmt)
@@ -161,16 +162,16 @@ async def collect_from_sources(
         entry = acc.ensure_item(row.word, inferred_type)
         if not entry:
             continue
-        entry["encounter_count"] += 1
+        entry["encounter_count"] += max(1, int(row.lookup_count or 1))
         if row.source_type:
             entry["source_types"].add(row.source_type)
-        acc.update_last_seen(entry, row.created_at)
+        acc.update_last_seen(entry, row.last_looked_up_at)
         acc.add_context(
             entry,
             row.context_sentence,
             row.source_type,
             row.source_id,
-            row.created_at,
+            row.last_looked_up_at,
         )
 
     review_stmt = (
