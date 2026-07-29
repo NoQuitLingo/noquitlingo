@@ -148,14 +148,21 @@ export default function PlayerToolbar({
       <div className="mx-auto max-w-6xl space-y-2 px-3 py-2 sm:px-4 sm:py-3">
         <div className="space-y-2">
           <div
+            data-testid="mobile-listening-controls"
             className={`grid items-center gap-1.5 sm:hidden ${
               isPodcast
-                ? "grid-cols-[minmax(0,1fr)_auto]"
+                ? "grid-cols-[2rem_minmax(0,1fr)_2rem]"
                 : "grid-cols-[auto] justify-end"
             }`}
           >
             {isPodcast ? (
+              <span aria-hidden="true" className="h-8 w-8" />
+            ) : null}
+
+            {isPodcast ? (
               <div
+                role="group"
+                aria-label="Listening mode"
                 className={`inline-flex h-8 min-w-0 items-center rounded-md border p-0.5 ${
                   focusListening
                     ? "border-action-primary-bg/35 bg-action-primary-bg/[0.08]"
@@ -207,55 +214,61 @@ export default function PlayerToolbar({
 
           <div
             data-testid="desktop-listening-controls"
-            className="no-scrollbar hidden min-w-0 items-stretch gap-2 overflow-x-auto pb-1 sm:flex"
+            className="no-scrollbar hidden min-w-0 overflow-x-auto pb-1 sm:block"
           >
-            {isPodcast ? (
-              <div className={`${toolbarSegmentClass} w-[320px] shrink-0`}>
-                <button
-                  type="button"
-                  onClick={() => onSetFocusListening(true)}
-                  className={`${toolbarModeSegmentButtonClass} ${
-                    focusListening
-                      ? "bg-action-primary-bg/15 text-action-primary-bg"
-                      : "text-text-secondary hover:text-text-primary"
-                  }`}
-                  title="Hide transcript and mark unclear moments"
-                >
-                  Focus Listening
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSetFocusListening(false)}
-                  className={`${toolbarModeSegmentButtonClass} ${
-                    !focusListening
-                      ? "bg-surface-raised text-text-primary"
-                      : "text-text-secondary hover:text-text-primary"
-                  }`}
-                  title="Keep transcript visible"
-                >
-                  Intensive
-                </button>
-              </div>
-            ) : null}
+            <div
+              role="toolbar"
+              aria-label="Listening controls"
+              className="flex w-max min-w-full items-stretch justify-center gap-2"
+            >
+              {isPodcast ? (
+                <div className={`${toolbarSegmentClass} w-[320px] shrink-0`}>
+                  <button
+                    type="button"
+                    onClick={() => onSetFocusListening(true)}
+                    className={`${toolbarModeSegmentButtonClass} ${
+                      focusListening
+                        ? "bg-action-primary-bg/15 text-action-primary-bg"
+                        : "text-text-secondary hover:text-text-primary"
+                    }`}
+                    title="Hide transcript and mark unclear moments"
+                  >
+                    Focus Listening
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSetFocusListening(false)}
+                    className={`${toolbarModeSegmentButtonClass} ${
+                      !focusListening
+                        ? "bg-surface-raised text-text-primary"
+                        : "text-text-secondary hover:text-text-primary"
+                    }`}
+                    title="Keep transcript visible"
+                  >
+                    Intensive
+                  </button>
+                </div>
+              ) : null}
 
-            <div className="shrink-0 border-l border-border/80 px-2">
-              <SubtitleOffsetControls
-                label={subtitleOffsetLabel}
-                onAdjust={onAdjustSubtitleOffset}
-                stepSeconds={subtitleOffsetStepSeconds}
-              />
-            </div>
-
-            {isPodcast ? (
               <div className="shrink-0 border-l border-border/80 px-2">
-                <PodcastKeyboardControls
-                  keymapMode={keymapMode}
-                  onSetKeymapMode={onSetKeymapMode}
-                  onToggleHotkeyHelp={onToggleHotkeyHelp}
-                  showHotkeyHelp={showHotkeyHelp}
+                <SubtitleOffsetControls
+                  label={subtitleOffsetLabel}
+                  onAdjust={onAdjustSubtitleOffset}
+                  stepSeconds={subtitleOffsetStepSeconds}
                 />
               </div>
-            ) : null}
+
+              {isPodcast ? (
+                <div className="shrink-0 border-l border-border/80 px-2">
+                  <PodcastKeyboardControls
+                    keymapMode={keymapMode}
+                    onSetKeymapMode={onSetKeymapMode}
+                    onToggleHotkeyHelp={onToggleHotkeyHelp}
+                    showHotkeyHelp={showHotkeyHelp}
+                  />
+                </div>
+              ) : null}
+            </div>
           </div>
 
           {showSessionSettings ? (

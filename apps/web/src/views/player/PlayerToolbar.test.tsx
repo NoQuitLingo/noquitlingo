@@ -38,8 +38,16 @@ describe("PlayerToolbar", () => {
     render(<PlayerToolbar {...baseProps} />);
 
     const desktopRow = screen.getByTestId("desktop-listening-controls");
-    expect(desktopRow).toHaveClass("sm:flex", "overflow-x-auto");
-    expect(desktopRow).not.toHaveClass("flex-wrap");
+    const centeredControls = within(desktopRow).getByRole("toolbar", {
+      name: "Listening controls",
+    });
+    expect(desktopRow).toHaveClass("sm:block", "overflow-x-auto");
+    expect(centeredControls).toHaveClass(
+      "w-max",
+      "min-w-full",
+      "justify-center",
+    );
+    expect(centeredControls).not.toHaveClass("flex-wrap");
     expect(
       within(desktopRow).getByTitle("Keep transcript visible"),
     ).toBeTruthy();
@@ -66,9 +74,16 @@ describe("PlayerToolbar", () => {
     render(<PlayerToolbar {...baseProps} showSessionSettings />);
 
     const toggle = screen.getByRole("button", { name: "Session controls" });
+    const mobileRow = screen.getByTestId("mobile-listening-controls");
     const panel = screen.getByTestId("session-controls-panel");
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(toggle.parentElement).toHaveClass("sm:hidden");
+    expect(mobileRow).toHaveClass(
+      "sm:hidden",
+      "grid-cols-[2rem_minmax(0,1fr)_2rem]",
+    );
+    expect(
+      within(mobileRow).getByRole("group", { name: "Listening mode" }),
+    ).toBeTruthy();
     expect(panel).toHaveClass("sm:hidden", "border-t");
     expect(
       within(panel).getByTitle("Shift subtitles earlier ([)"),
