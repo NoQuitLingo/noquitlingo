@@ -11,7 +11,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
-from urllib.parse import unquote
 
 from bs4 import BeautifulSoup
 from cachetools import TTLCache
@@ -30,6 +29,20 @@ from app.services.content_providers.epub.asset_service import (
     get_resource_media_type,
     read_resource_bytes,
     resolve_document_href,
+)
+from app.services.content_providers.epub.logical_units import (
+    _LogicalUnitPlanner,
+    classify_content_profile,
+    is_chapter_heading_candidate,
+    is_filename_like_title,
+    is_generated_file_stem,
+    is_generated_title,
+    is_navigation_title,
+    plan_logical_units,
+    sentence_anchor_digest,
+    split_toc_href,
+    toc_path_aliases,
+    v4_sentence_anchor_map,
 )
 from app.services.content_providers.epub.package_reader import read_epub_package
 from app.services.content_providers.epub.types import (
@@ -576,25 +589,7 @@ class EpubProvider(BaseContentProvider):
     def _split_toc_href(
         self, href: Optional[str]
     ) -> tuple[Optional[str], Optional[str]]:
-        if not href:
-            return None, None
-        path, separator, fragment = href.partition("#")
-        return path or None, fragment if separator else None
-
-    def _iter_toc_items(self, items: List[EpubTocItem]) -> List[EpubTocItem]:
-        flattened: List[EpubTocItem] = []
-        for item in items:
-            flattened.append(item)
-            flattened.extend(self._iter_toc_items(list(item.children)))
-        return flattened
-
-    def _same_epub_path(
-        self, path: Optional[str], document_path: str, package: Optional[EpubPackage]
-    ) -> bool:
-        if not path or not package:
-            return False
-        normalized = posixpath.normpath(path.replace("\\", "/"))
-        return normalized in self._toc_path_aliases(document_path, package)
+        return split_toc_href(href)
 
     def _build_article_title_toc(
         self, book_id: str, articles: Sequence[Mapping[str, Any]]
@@ -814,13 +809,11 @@ class EpubProvider(BaseContentProvider):
         image_count: int,
         fixed_layout: bool = False,
     ) -> str:
-        if fixed_layout:
-            return "fixed_layout"
-        if sentence_count >= 3:
-            return "prose"
-        if image_count > 0:
-            return "image_pages"
-        return "mixed"
+        return classify_content_profile(
+            sentence_count=sentence_count,
+            image_count=image_count,
+            fixed_layout=fixed_layout,
+        )
 
     def _is_fixed_layout_package(self, package: Optional[EpubPackage]) -> bool:
         layout = (package.layout if package else None) or ""
@@ -855,16 +848,7 @@ class EpubProvider(BaseContentProvider):
         return {path: title for path, (_score, title) in candidates.items()}
 
     def _toc_path_aliases(self, path: str, package: EpubPackage) -> set[str]:
-        normalized = posixpath.normpath(path.replace("\\", "/"))
-        aliases = {normalized}
-        opf_dir = (package.opf_dir or "").strip("/")
-        if opf_dir:
-            prefix = f"{opf_dir}/"
-            if normalized.startswith(prefix):
-                aliases.add(normalized[len(prefix) :])
-            else:
-                aliases.add(posixpath.normpath(posixpath.join(opf_dir, normalized)))
-        return aliases
+        return toc_path_aliases(path, package)
 
     def _score_toc_document_title(
         self, title: str, exact_document_href: bool
@@ -877,229 +861,19 @@ class EpubProvider(BaseContentProvider):
         return (exact_score, descriptive_score, len(title))
 
     def _is_filename_like_title(self, title: str) -> bool:
-        normalized = " ".join(str(title or "").strip().replace("\\", "/").split())
-        if not normalized:
-            return False
-        lower = normalized.lower()
-        basename = posixpath.basename(lower)
-        if re.fullmatch(r".+\.(xhtml|html|htm)", lower):
-            return True
-        filename_patterns = (
-            r"index_split_\d+\.(xhtml|html|htm)",
-            r"part\d+\.(xhtml|html|htm)",
-            r"toc\d*\.(xhtml|html|htm)",
-            r"copyright[-_\d]*\.(xhtml|html|htm)",
-        )
-        return any(re.fullmatch(pattern, basename) for pattern in filename_patterns)
+        return is_filename_like_title(title)
 
     def _is_generated_title(self, title: str) -> bool:
-        normalized = " ".join(str(title or "").strip().split())
-        if not normalized:
-            return False
-        lower = normalized.lower().replace("\\", "/")
-        exact_titles = {
-            "cover",
-            "cover page",
-            "contents",
-            "content",
-            "table of contents",
-            "document outline",
-            "toc",
-            "title page",
-            "copyright",
-            "copyright page",
-            "目录",
-            "目錄",
-            "封面",
-            "书名页",
-            "書名頁",
-            "版权信息",
-            "版權信息",
-            "版权页",
-            "版權頁",
-            "优质app推荐",
-            "优质App推荐".lower(),
-        }
-        if lower in exact_titles:
-            return True
-        if re.fullmatch(r"[a-z]*[._-]?\d{4}[._-]\d{2}[._-]\d{2}", lower):
-            return True
-        generated_markers = (
-            "signup_front",
-            "signup_back",
-            "ss_us_adult_signup",
-            "adult_signup",
-        )
-        return any(marker in lower for marker in generated_markers)
+        return is_generated_title(title)
 
     def _is_navigation_title(self, title: str) -> bool:
-        normalized = " ".join(str(title or "").strip().split()).lower()
-        return normalized in {
-            "start",
-            "begin",
-            "beginning",
-            "home",
-            "next",
-            "previous",
-            "prev",
-            "back",
-            "nav",
-            "navigation",
-            "开始",
-            "開始",
-            "上一页",
-            "下一页",
-            "返回",
-        }
+        return is_navigation_title(title)
 
     def _is_chapter_heading_candidate(self, text: str) -> bool:
-        normalized = " ".join(str(text or "").strip().split())
-        if not normalized or len(normalized) > 120:
-            return False
-        if self._is_filename_like_title(normalized):
-            return False
-        if self._is_generated_title(normalized) or self._is_navigation_title(
-            normalized
-        ):
-            return False
-        lower = normalized.lower().rstrip(":：")
-        if re.fullmatch(
-            r"(?:chapter|chap\.?|part|book|section)\s+([0-9]{1,4}|[ivxlcdm]+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty)",
-            lower,
-        ):
-            return True
-        if re.fullmatch(
-            r"第[0-9一二三四五六七八九十百千万零〇两]+[章节回部篇卷]", normalized
-        ):
-            return True
-        if re.fullmatch(r"[0-9]{1,3}", normalized):
-            return True
-        return False
-
-    def _has_generated_path_marker(self, article: Dict[str, Any]) -> bool:
-        path_values = {
-            str(article.get("source_file_title") or ""),
-            str(article.get("source_id") or ""),
-            str(article.get("document_path") or ""),
-            str(article.get("href") or ""),
-        }
-        combined = " ".join(path_values).lower().replace("\\", "/")
-        return any(
-            marker in combined
-            for marker in (
-                "signup_front",
-                "signup_back",
-                "ss_us_adult_signup",
-                "adult_signup",
-                "cover.xhtml",
-                "cover.html",
-            )
-        )
-
-    def _title_matches_source_file_stem(
-        self, title: str, item_name: str, document_path: str
-    ) -> bool:
-        normalized_title = " ".join(str(title or "").strip().split()).lower()
-        if not normalized_title:
-            return False
-        for path in {
-            item_name,
-            document_path,
-            posixpath.basename(item_name),
-            posixpath.basename(document_path),
-        }:
-            normalized_path = str(path or "").replace("\\", "/").strip().lower()
-            if not normalized_path:
-                continue
-            basename = posixpath.basename(normalized_path)
-            stem = re.sub(r"\.(xhtml|html|htm)$", "", basename)
-            if stem and normalized_title == stem and self._is_generated_file_stem(stem):
-                return True
-        return False
+        return is_chapter_heading_candidate(text)
 
     def _is_generated_file_stem(self, stem: str) -> bool:
-        normalized = str(stem or "").strip().lower()
-        if not normalized:
-            return False
-        if re.search(r"\d{4}[._-]\d{2}[._-]\d{2}", normalized):
-            return True
-        return bool(
-            re.fullmatch(
-                r"(index_split_\d+|part\d+|toc\d*|titlepage|cover|contents|copyright[-_\d]*)",
-                normalized,
-            )
-        )
-
-    def _is_front_matter_unit(self, article: Dict[str, Any]) -> bool:
-        title = str(article.get("title") or "")
-        sentence_count = self.get_block_sentence_count(article)
-        content_profile = str(article.get("content_profile") or "")
-        if article.get("is_toc"):
-            return True
-        if self._has_generated_path_marker(article):
-            return True
-        if self._title_matches_source_file_stem(
-            title,
-            str(article.get("source_id") or ""),
-            str(article.get("document_path") or ""),
-        ):
-            return True
-        if self._is_generated_title(title):
-            if title.strip().lower() == "cover":
-                return (
-                    content_profile in {"image_pages", "mixed", "fixed_layout"}
-                    or sentence_count <= 1
-                )
-            return True
-        return False
-
-    def _first_meaningful_short_body_line(
-        self, article: Dict[str, Any]
-    ) -> Optional[str]:
-        blocks = article.get("blocks")
-        if not blocks and article.get("raw_html"):
-            soup = BeautifulSoup(str(article.get("raw_html") or ""), "lxml-xml")
-            blocks = self._extract_structured_blocks(
-                soup, document_base_path=str(article.get("document_base_path") or "")
-            )
-        for block in blocks or []:
-            text = " ".join(str(getattr(block, "text", "") or "").split())
-            if not text and isinstance(block, dict):
-                text = " ".join(str(block.get("text") or "").split())
-            if not text or len(text) > 120:
-                continue
-            if self._is_filename_like_title(text) or self._is_generated_title(text):
-                continue
-            if self._is_navigation_title(text):
-                continue
-            return text
-        return None
-
-    def _select_visible_unit_title(
-        self,
-        article: Dict[str, Any],
-        index: int,
-        *,
-        preferred_title: Optional[str] = None,
-    ) -> str:
-        candidates = [
-            preferred_title,
-            article.get("heading_title"),
-            article.get("title"),
-            self._first_meaningful_short_body_line(article),
-        ]
-        for candidate in candidates:
-            title = " ".join(str(candidate or "").split())
-            if not title:
-                continue
-            if self._is_filename_like_title(title):
-                continue
-            if self._is_generated_title(title):
-                continue
-            if self._is_navigation_title(title):
-                continue
-            return title
-        return f"Chapter {index + 1}"
+        return is_generated_file_stem(stem)
 
     def _select_article_title(
         self,
@@ -1375,6 +1149,12 @@ class EpubProvider(BaseContentProvider):
                 continue
         return self._plan_logical_articles(articles, package)
 
+    def _logical_unit_planner(self) -> _LogicalUnitPlanner:
+        return _LogicalUnitPlanner(
+            extract_structured_blocks=self._extract_structured_blocks,
+            get_block_sentence_count=self.get_block_sentence_count,
+        )
+
     def _build_logical_articles(
         self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
     ) -> List[Dict[str, Any]]:
@@ -1385,394 +1165,18 @@ class EpubProvider(BaseContentProvider):
     def _plan_logical_articles(
         self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-        candidates = [
-            candidate
-            for candidate in (
-                self._build_toc_spine_candidate(articles, package),
-                self._build_toc_fragment_candidate(articles, package),
-                self._build_heading_fallback_candidate(articles, package),
-                self._build_spine_fallback_candidate(articles, package),
-            )
-            if candidate is not None and candidate.get("units")
-        ]
-        if not candidates:
-            report = self._build_parse_report(
-                {
-                    "strategy": "none",
-                    "units": [],
-                    "metrics": {"unit_count": 0, "useful_unit_count": 0},
-                    "warnings": ["collapsed_units"],
-                    "score": -999,
-                },
-                package,
-            )
-            return [], report
-
-        selected = self._select_logical_candidate(candidates)
-        report = self._build_parse_report(selected, package)
-        if report.get("quality_status") == "failed":
-            return [], report
-
-        logical_articles = [dict(article) for article in selected.get("units", [])]
-        for index, article in enumerate(logical_articles):
-            article["title"] = self._select_visible_unit_title(article, index)
-            article["logical_unit_index"] = index
-            article["parse_quality_status"] = report.get("quality_status")
-            article["parse_report"] = report
-            article["fallback_strategy"] = selected.get("strategy")
-            if (
-                self._degraded_parse_requires_mixed_profile(report)
-                and article.get("content_profile") == "prose"
-            ):
-                article["content_profile"] = "mixed"
-                article["progress_unit"] = get_article_progress_unit("mixed")
-            article["unit_model_version"] = EPUB_UNIT_MODEL_VERSION
-        return logical_articles, report
-
-    def _build_toc_spine_candidate(
-        self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
-    ) -> Optional[Dict[str, Any]]:
-        """Merge Calibre continuation files into official TOC-sized units."""
-        if package is None or not package.toc:
-            return None
-
-        anchors: list[tuple[int, EpubTocItem, Optional[str]]] = []
-        for item in self._iter_toc_items(list(package.toc)):
-            path, fragment = self._split_toc_href(item.href)
-            if not path:
-                continue
-            article_index = next(
-                (
-                    index
-                    for index, article in enumerate(articles)
-                    if self._same_epub_path(
-                        path, str(article.get("document_path") or ""), package
-                    )
-                ),
-                None,
-            )
-            if article_index is None:
-                continue
-            same_document = [anchor for anchor in anchors if anchor[0] == article_index]
-            if same_document:
-                if any(
-                    existing_fragment != fragment
-                    for _, _, existing_fragment in same_document
-                ):
-                    return None
-                continue
-            anchors.append((article_index, item, fragment))
-
-        anchors.sort(key=lambda value: value[0])
-        if len(anchors) < 2:
-            return None
-
-        units: list[Dict[str, Any]] = []
-        for position, (start_index, toc_item, fragment) in enumerate(anchors):
-            end_index = (
-                anchors[position + 1][0]
-                if position + 1 < len(anchors)
-                else len(articles)
-            )
-            source_articles = articles[start_index:end_index]
-            if source_articles:
-                units.append(
-                    self._merge_article_units(source_articles, toc_item, fragment)
-                )
-        if len(units) < 2:
-            return None
-        return self._make_candidate("toc_spine_range", units, package)
-
-    def _article_blocks(self, article: Dict[str, Any]) -> List[ContentBlock]:
-        if article.get("blocks"):
-            return [block.model_copy(deep=True) for block in article["blocks"]]
-        raw_html = str(article.get("raw_html") or "")
-        if not raw_html:
-            return []
-        return self._extract_structured_blocks(
-            BeautifulSoup(raw_html, "lxml-xml"),
-            document_base_path=str(article.get("document_base_path") or ""),
+        return plan_logical_units(
+            articles,
+            package,
+            extract_structured_blocks=self._extract_structured_blocks,
+            get_block_sentence_count=self.get_block_sentence_count,
         )
 
     def _sentence_anchor_digest(self, blocks: List[ContentBlock]) -> str:
-        digest = hashlib.sha256()
-        for block in blocks:
-            if block.type != BlockType.PARAGRAPH:
-                continue
-            for sentence in block.sentences or []:
-                encoded = str(sentence).strip().encode("utf-8")
-                digest.update(len(encoded).to_bytes(8, "big"))
-                digest.update(encoded)
-        return digest.hexdigest()
+        return sentence_anchor_digest(blocks)
 
     def _v4_sentence_anchor_map(self, blocks: List[ContentBlock]) -> list[int]:
-        """Map stale v4 sentence ordinals to v5 after list-item recovery."""
-
-        anchor_map: list[int] = []
-        current_sentence_index = 0
-        for block_index, block in enumerate(blocks):
-            sentence_count = (
-                len(block.sentences or []) if block.type == BlockType.PARAGRAPH else 0
-            )
-            was_v4_subtitle = (
-                sentence_count > 0
-                and block.list_kind is not None
-                and block_index < 3
-                and len(str(block.text or "")) < 100
-                and not str(block.text or "").endswith(".")
-            )
-            if not was_v4_subtitle:
-                anchor_map.extend(
-                    range(
-                        current_sentence_index,
-                        current_sentence_index + sentence_count,
-                    )
-                )
-            current_sentence_index += sentence_count
-        return anchor_map
-
-    def _merge_article_units(
-        self,
-        source_articles: List[Dict[str, Any]],
-        toc_item: EpubTocItem,
-        fragment: Optional[str],
-    ) -> Dict[str, Any]:
-        blocks: list[ContentBlock] = []
-        document_spans: list[dict[str, Any]] = []
-        sentence_offset = 0
-        for article in source_articles:
-            article_blocks = self._article_blocks(article)
-            blocks.extend(article_blocks)
-            sentence_count = sum(
-                len(block.sentences or [])
-                for block in article_blocks
-                if block.type == BlockType.PARAGRAPH
-            )
-            document_spans.append(
-                {
-                    "document_path": article.get("document_path"),
-                    "physical_start": int(article.get("physical_sentence_start") or 0),
-                    "physical_end": int(
-                        article.get("physical_sentence_end") or sentence_count
-                    ),
-                    "logical_start": sentence_offset,
-                    "logical_end": sentence_offset + sentence_count,
-                    "sentence_anchor_digest": article.get("sentence_anchor_digest")
-                    or self._sentence_anchor_digest(article_blocks),
-                    "previous_unit_model_version": int(
-                        article.get("previous_unit_model_version") or 4
-                    ),
-                    "previous_sentence_anchor_map": list(
-                        article.get("previous_sentence_anchor_map")
-                        or self._v4_sentence_anchor_map(article_blocks)
-                    ),
-                }
-            )
-            sentence_offset += sentence_count
-
-        first = source_articles[0]
-        document_path = str(first.get("document_path") or "")
-        raw_images = [
-            {"path": block.image_path, "alt": block.alt or "", "caption": block.caption}
-            for block in blocks
-            if block.type == BlockType.IMAGE and block.image_path
-        ]
-        content_profile = self._classify_content_profile(
-            sentence_count=sentence_offset,
-            image_count=len(raw_images),
-            fixed_layout=any(
-                article.get("content_profile") == "fixed_layout"
-                for article in source_articles
-            ),
-        )
-        return {
-            **first,
-            "title": toc_item.title,
-            "full_text": " ".join(
-                str(block.text or "").strip()
-                for block in blocks
-                if str(block.text or "").strip()
-            ),
-            "raw_html": "",
-            "blocks": blocks,
-            "raw_images": raw_images,
-            "is_toc": False,
-            "block_sentence_count": sentence_offset,
-            "sentence_anchor_digest": self._sentence_anchor_digest(blocks),
-            "previous_unit_model_version": 4,
-            "previous_sentence_anchor_map": [],
-            "preview_sentence": next(
-                (
-                    block.sentences[0]
-                    for block in blocks
-                    if block.type == BlockType.PARAGRAPH and block.sentences
-                ),
-                None,
-            ),
-            "content_profile": content_profile,
-            "progress_unit": get_article_progress_unit(content_profile),
-            "href": f"{document_path}#{fragment}" if fragment else document_path,
-            "toc_href": toc_item.href,
-            "start_fragment": fragment,
-            "end_fragment": None,
-            "split_strategy": "toc_spine_range",
-            "document_spans": document_spans,
-            "physical_sentence_start": 0,
-            "physical_sentence_end": sentence_offset,
-            "physical_sentence_count": sentence_offset,
-            "logical_sentence_start": 0,
-            "logical_sentence_end": sentence_offset,
-        }
-
-    def _candidate_sort_key(self, candidate: Dict[str, Any]) -> tuple[float, int]:
-        strategy_priority = {
-            "toc_spine_range": 4,
-            "toc_fragment": 3,
-            "heading_fallback": 2,
-            "spine_fallback": 1,
-            "none": 0,
-        }
-        return (
-            float(candidate.get("score") or 0),
-            strategy_priority.get(str(candidate.get("strategy") or ""), 0),
-        )
-
-    def _select_logical_candidate(
-        self, candidates: List[Dict[str, Any]]
-    ) -> Dict[str, Any]:
-        selected = max(candidates, key=self._candidate_sort_key)
-        if selected.get("strategy") != "heading_fallback":
-            return selected
-
-        toc_candidates = [
-            candidate
-            for candidate in candidates
-            if candidate.get("strategy") == "toc_fragment"
-        ]
-        if not toc_candidates:
-            return selected
-        toc_candidate = max(toc_candidates, key=self._candidate_sort_key)
-        if self._toc_candidate_has_dominant_coverage(
-            toc_candidate=toc_candidate,
-            selected_candidate=selected,
-            candidates=candidates,
-        ):
-            return toc_candidate
-        return selected
-
-    def _toc_candidate_has_dominant_coverage(
-        self,
-        *,
-        toc_candidate: Dict[str, Any],
-        selected_candidate: Dict[str, Any],
-        candidates: List[Dict[str, Any]],
-    ) -> bool:
-        toc_metrics = dict(toc_candidate.get("metrics") or {})
-        selected_metrics = dict(selected_candidate.get("metrics") or {})
-        toc_warnings = set(toc_candidate.get("warnings") or [])
-        if toc_warnings.intersection(
-            {"low_fragment_match_rate", "weak_toc", "collapsed_units"}
-        ):
-            return False
-        if float(toc_metrics.get("fragment_match_rate") or 0) < 0.65:
-            return False
-        if int(toc_metrics.get("useful_unit_count") or 0) < 3:
-            return False
-
-        toc_sentences = int(toc_metrics.get("total_sentence_count") or 0)
-        selected_sentences = int(selected_metrics.get("total_sentence_count") or 0)
-        max_sentences = max(
-            (
-                int(
-                    dict(candidate.get("metrics") or {}).get("total_sentence_count")
-                    or 0
-                )
-                for candidate in candidates
-            ),
-            default=0,
-        )
-        if max_sentences <= 0:
-            return False
-        return bool(
-            toc_sentences / max_sentences >= 0.70
-            and selected_sentences / max_sentences < 0.50
-            and toc_sentences >= selected_sentences * 1.5
-        )
-
-    def _build_toc_fragment_candidate(
-        self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
-    ) -> Optional[Dict[str, Any]]:
-        if package is None or not package.toc:
-            return None
-        units: List[Dict[str, Any]] = []
-        total_fragments = 0
-        matched_fragments = 0
-        for item in self._iter_toc_items(list(package.toc)):
-            _path, fragment = self._split_toc_href(item.href)
-            if fragment:
-                total_fragments += 1
-        for article in articles:
-            if article.get("is_toc") or self._is_front_matter_unit(article):
-                continue
-            split_articles = self._split_article_by_toc_fragments(article, package)
-            matched_fragments += len(split_articles)
-            units.extend(split_articles)
-        if not units:
-            return None
-        return self._make_candidate(
-            "toc_fragment",
-            units,
-            package,
-            extra_metrics={
-                "toc_fragment_count": total_fragments,
-                "matched_fragment_count": matched_fragments,
-                "fragment_match_rate": matched_fragments / max(total_fragments, 1),
-            },
-        )
-
-    def _build_heading_fallback_candidate(
-        self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
-    ) -> Optional[Dict[str, Any]]:
-        units: List[Dict[str, Any]] = []
-        for article in articles:
-            if article.get("is_toc") or self._is_front_matter_unit(article):
-                continue
-            units.extend(self._split_article_by_headings(article))
-        if len(units) < 2:
-            return None
-        return self._make_candidate("heading_fallback", units, package)
-
-    def _build_spine_fallback_candidate(
-        self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
-    ) -> Optional[Dict[str, Any]]:
-        units: List[Dict[str, Any]] = []
-        for article in articles:
-            if article.get("is_toc"):
-                continue
-            units.append(self._build_spine_unit(article))
-        if not units:
-            return None
-        return self._make_candidate("spine_fallback", units, package)
-
-    def _build_spine_unit(self, article: Dict[str, Any]) -> Dict[str, Any]:
-        retained = dict(article)
-        sentence_count = self.get_block_sentence_count(retained)
-        title = str(retained.get("title") or "")
-        if self._is_filename_like_title(title):
-            retained.setdefault("source_file_title", title)
-        retained.update(
-            {
-                "href": retained.get("document_path"),
-                "split_strategy": "spine",
-                "unit_model_version": EPUB_UNIT_MODEL_VERSION,
-                "physical_sentence_start": 0,
-                "physical_sentence_end": sentence_count,
-                "physical_sentence_count": sentence_count,
-                "logical_sentence_start": 0,
-                "logical_sentence_end": sentence_count,
-            }
-        )
-        return retained
+        return v4_sentence_anchor_map(blocks)
 
     def _make_candidate(
         self,
@@ -1782,561 +1186,25 @@ class EpubProvider(BaseContentProvider):
         *,
         extra_metrics: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        filtered_units: List[Dict[str, Any]] = []
-        dropped_generated_units = 0
-        raw_filename_title_count = 0
-        for unit in units:
-            copied = dict(unit)
-            raw_title = str(copied.get("title") or "")
-            raw_filename_like = self._is_filename_like_title(raw_title)
-            if raw_filename_like:
-                copied.setdefault("source_file_title", raw_title)
-            if self._is_front_matter_unit(copied):
-                if raw_filename_like:
-                    raw_filename_title_count += 1
-                dropped_generated_units += 1
-                continue
-            filtered_units.append(copied)
-
-        metrics = self._candidate_metrics(
-            filtered_units,
-            raw_filename_title_count=raw_filename_title_count,
-            dropped_generated_units=dropped_generated_units,
+        return self._logical_unit_planner()._make_candidate(
+            strategy,
+            units,
+            package,
+            extra_metrics=extra_metrics,
         )
-        metrics.update(extra_metrics or {})
-        warnings = self._candidate_warnings(strategy, metrics, package)
-        candidate = {
-            "strategy": strategy,
-            "units": filtered_units,
-            "metrics": metrics,
-            "warnings": warnings,
-        }
-        candidate["score"] = self._score_toc_candidate(candidate)
-        return candidate
-
-    def _candidate_metrics(
-        self,
-        units: List[Dict[str, Any]],
-        *,
-        raw_filename_title_count: int,
-        dropped_generated_units: int,
-    ) -> Dict[str, Any]:
-        sentence_counts = [self.get_block_sentence_count(unit) for unit in units]
-        raw_titles = [str(unit.get("title") or "") for unit in units]
-        visible_titles = [
-            self._select_visible_unit_title(unit, index)
-            for index, unit in enumerate(units)
-        ]
-        normalized_titles = [
-            " ".join(title.split()).lower() for title in visible_titles
-        ]
-        duplicate_title_ratio = 0.0
-        if normalized_titles:
-            duplicate_title_ratio = 1 - (
-                len(set(normalized_titles)) / max(len(normalized_titles), 1)
-            )
-        filename_title_count = raw_filename_title_count + sum(
-            1 for title in raw_titles if self._is_filename_like_title(title)
-        )
-        visible_generated_title_count = sum(
-            1 for title in visible_titles if self._is_generated_title(title)
-        )
-        generated_unit_count = dropped_generated_units + visible_generated_title_count
-        useful_unit_count = sum(
-            1
-            for unit, sentence_count in zip(units, sentence_counts)
-            if sentence_count >= 3
-            or unit.get("content_profile") in {"image_pages", "fixed_layout"}
-        )
-        return {
-            "unit_count": len(units),
-            "useful_unit_count": useful_unit_count,
-            "total_sentence_count": sum(sentence_counts),
-            "max_sentence_count": max(sentence_counts, default=0),
-            "filename_title_count": filename_title_count,
-            "generated_unit_count": generated_unit_count,
-            "visible_generated_title_count": visible_generated_title_count,
-            "dropped_generated_unit_count": dropped_generated_units,
-            "numeric_sequence_anomaly_count": self._numeric_sequence_anomaly_count(
-                visible_titles
-            ),
-            "empty_unit_count": sum(1 for count in sentence_counts if count == 0),
-            "duplicate_title_ratio": duplicate_title_ratio,
-            "sample_titles": self._sample_titles(visible_titles),
-        }
-
-    def _numeric_sequence_anomaly_count(self, titles: List[str]) -> int:
-        numbers: List[int] = []
-        for title in titles:
-            normalized = " ".join(str(title or "").strip().split())
-            if re.fullmatch(r"\d{1,3}", normalized):
-                numbers.append(int(normalized))
-        if len(numbers) < 5:
-            return 0
-        anomalies = 0
-        for current, next_value in zip(numbers, numbers[1:]):
-            if next_value == current or next_value > current + 1:
-                anomalies += 1
-        return anomalies
-
-    def _sample_titles(self, titles: List[str]) -> Dict[str, List[str]]:
-        return {
-            "first": titles[:5],
-            "last": titles[-5:] if len(titles) > 5 else [],
-        }
 
     def _candidate_warnings(
         self, strategy: str, metrics: Dict[str, Any], package: Optional[EpubPackage]
     ) -> List[str]:
-        warnings: set[str] = set()
-        if self._is_weak_package_toc(package):
-            warnings.add("weak_toc")
-        if int(metrics.get("filename_title_count") or 0) > 0:
-            warnings.add("filename_titles")
-        if int(metrics.get("generated_unit_count") or 0) > 0:
-            warnings.add("generated_units")
-        if int(metrics.get("max_sentence_count") or 0) > 1200:
-            warnings.add("giant_unit")
-        if (
-            int(metrics.get("unit_count") or 0) <= 1
-            and int(metrics.get("max_sentence_count") or 0) >= 50
-        ):
-            warnings.add("collapsed_units")
-        if (
-            int(metrics.get("toc_fragment_count") or 0) > 0
-            and float(metrics.get("fragment_match_rate") or 0) < 0.65
-        ):
-            warnings.add("low_fragment_match_rate")
-        if int(metrics.get("numeric_sequence_anomaly_count") or 0) > 0:
-            warnings.add("numeric_sequence_anomaly")
-        if (
-            float(metrics.get("duplicate_title_ratio") or 0) >= 0.25
-            and int(metrics.get("unit_count") or 0) <= 5
-        ):
-            warnings.add("duplicate_titles")
-        if strategy == "heading_fallback":
-            warnings.add("heading_fallback_used")
-        elif strategy == "spine_fallback" and (
-            "collapsed_units" in warnings
-            or "filename_titles" in warnings
-            or "weak_toc" in warnings
-        ):
-            warnings.add("spine_fallback_used")
-        return sorted(warnings)
-
-    def _is_weak_package_toc(self, package: Optional[EpubPackage]) -> bool:
-        if package is None or not package.toc:
-            return False
-        flattened = self._iter_toc_items(list(package.toc))
-        if len(flattened) == 1:
-            only = flattened[0]
-            return self._is_navigation_title(only.title) or self._is_generated_title(
-                only.title
-            )
-        useful = [
-            item
-            for item in flattened
-            if not self._is_navigation_title(item.title)
-            and not self._is_generated_title(item.title)
-            and not self._is_filename_like_title(item.title)
-        ]
-        return len(useful) < max(2, len(flattened) // 3)
+        return self._logical_unit_planner()._candidate_warnings(
+            strategy, metrics, package
+        )
 
     def _score_toc_candidate(self, candidate: Dict[str, Any]) -> float:
-        metrics = dict(candidate.get("metrics") or {})
-        strategy = str(candidate.get("strategy") or "")
-        warnings = set(candidate.get("warnings") or [])
-        unit_count = int(metrics.get("unit_count") or 0)
-        useful_count = int(metrics.get("useful_unit_count") or 0)
-        max_sentences = int(metrics.get("max_sentence_count") or 0)
-        score = 0.0
-        if useful_count >= 3:
-            score += 45
-        elif useful_count == 2:
-            score += 25
-        elif useful_count == 1:
-            score += 5
-        score += min(useful_count, 20)
-        if strategy == "toc_spine_range":
-            score += 20
-        elif strategy == "toc_fragment":
-            score += 20 * float(metrics.get("fragment_match_rate") or 0)
-        elif strategy == "heading_fallback":
-            score += 8 if useful_count >= 2 else 0
-        elif strategy == "spine_fallback" and useful_count >= 2:
-            score += 6
-        score -= 25 * int(metrics.get("filename_title_count") or 0)
-        visible_generated_count = int(metrics.get("visible_generated_title_count") or 0)
-        score -= 35 * visible_generated_count
-        if int(metrics.get("generated_unit_count") or 0) > visible_generated_count:
-            score -= 8
-        score -= 30 * float(metrics.get("duplicate_title_ratio") or 0)
-        if max_sentences > 1200:
-            score -= 45
-        elif max_sentences > 300:
-            score -= 15
-        if "weak_toc" in warnings and unit_count <= 1:
-            score -= 35
-        if "collapsed_units" in warnings:
-            score -= 45
-        if "low_fragment_match_rate" in warnings:
-            score -= 60 if float(metrics.get("fragment_match_rate") or 0) < 0.4 else 35
-        return score
-
-    def _build_parse_report(
-        self, candidate: Dict[str, Any], package: Optional[EpubPackage]
-    ) -> Dict[str, Any]:
-        metrics = dict(candidate.get("metrics") or {})
-        warnings = sorted(set(candidate.get("warnings") or []))
-        report = {
-            "quality_status": "ready",
-            "strategy": candidate.get("strategy"),
-            "warnings": warnings,
-            "metrics": metrics,
-            "sample_titles": metrics.get("sample_titles") or {"first": [], "last": []},
-        }
-        report["quality_status"] = self._classify_parse_quality(report)
-        return report
+        return self._logical_unit_planner()._score_toc_candidate(candidate)
 
     def _classify_parse_quality(self, report: Dict[str, Any]) -> str:
-        metrics = dict(report.get("metrics") or {})
-        warnings = set(report.get("warnings") or [])
-        if int(metrics.get("unit_count") or 0) == 0:
-            return "failed"
-        if int(metrics.get("useful_unit_count") or 0) == 0:
-            return (
-                "degraded"
-                if int(metrics.get("max_sentence_count") or 0) > 0
-                else "failed"
-            )
-        if "collapsed_units" in warnings or (
-            "filename_titles" in warnings and int(metrics.get("unit_count") or 0) <= 1
-        ):
-            return "degraded"
-        if "giant_unit" in warnings and int(metrics.get("unit_count") or 0) <= 2:
-            return "degraded"
-        if (
-            "weak_toc" in warnings
-            and int(metrics.get("unit_count") or 0) <= 1
-            and int(metrics.get("max_sentence_count") or 0) == 0
-            and int(metrics.get("empty_unit_count") or 0)
-            >= int(metrics.get("unit_count") or 0)
-        ):
-            return "degraded"
-        if "numeric_sequence_anomaly" in warnings:
-            return "degraded"
-        if "duplicate_titles" in warnings:
-            return "degraded"
-        if (
-            report.get("strategy") == "heading_fallback"
-            and int(metrics.get("unit_count") or 0) <= 2
-            and int(metrics.get("max_sentence_count") or 0) < 50
-        ):
-            return "degraded"
-        if warnings:
-            return "ready_with_warnings"
-        return "ready"
-
-    def _degraded_parse_requires_mixed_profile(self, report: Dict[str, Any]) -> bool:
-        if report.get("quality_status") != "degraded":
-            return False
-        metrics = dict(report.get("metrics") or {})
-        warnings = set(report.get("warnings") or [])
-        unit_count = int(metrics.get("unit_count") or 0)
-        if "collapsed_units" in warnings:
-            return True
-        if "giant_unit" in warnings and unit_count <= 2:
-            return True
-        if (
-            report.get("strategy") == "heading_fallback"
-            and unit_count <= 2
-            and int(metrics.get("max_sentence_count") or 0) < 50
-        ):
-            return True
-        return False
-
-    def _split_article_by_headings(
-        self, article: Dict[str, Any]
-    ) -> List[Dict[str, Any]]:
-        if article.get("content_profile") != "prose" or not article.get("raw_html"):
-            return []
-
-        soup = BeautifulSoup(str(article.get("raw_html") or ""), "lxml-xml")
-        blocks = self._extract_structured_blocks(
-            soup, document_base_path=str(article.get("document_base_path") or "")
-        )
-        if not blocks:
-            return []
-
-        boundaries: List[tuple[int, ContentBlock]] = []
-        for block_index, block in enumerate(blocks):
-            if block.type != BlockType.HEADING:
-                continue
-            text = str(block.text or "").strip()
-            if self._is_chapter_heading_candidate(text):
-                boundaries.append((block_index, block))
-
-        if len(boundaries) < 2:
-            return []
-
-        physical_sentence_count = sum(
-            len(block.sentences or [])
-            for block in blocks
-            if block.type == BlockType.PARAGRAPH
-        )
-        split_articles: List[Dict[str, Any]] = []
-        for boundary_index, (start_block, heading_block) in enumerate(boundaries):
-            end_block = (
-                boundaries[boundary_index + 1][0]
-                if boundary_index + 1 < len(boundaries)
-                else len(blocks)
-            )
-            segment_blocks = [
-                block.model_copy(deep=True) for block in blocks[start_block:end_block]
-            ]
-            sentence_start = sum(
-                len(block.sentences or [])
-                for block in blocks[:start_block]
-                if block.type == BlockType.PARAGRAPH
-            )
-            sentence_count = sum(
-                len(block.sentences or [])
-                for block in segment_blocks
-                if block.type == BlockType.PARAGRAPH
-            )
-            if sentence_count < 3:
-                continue
-            image_count = sum(
-                1 for block in segment_blocks if block.type == BlockType.IMAGE
-            )
-            full_text = " ".join(
-                str(block.text or "").strip()
-                for block in segment_blocks
-                if str(block.text or "").strip()
-            )
-            preview_sentence = next(
-                (
-                    block.sentences[0]
-                    for block in segment_blocks
-                    if block.type == BlockType.PARAGRAPH and block.sentences
-                ),
-                None,
-            )
-            content_profile = self._classify_content_profile(
-                sentence_count=sentence_count,
-                image_count=image_count,
-                fixed_layout=False,
-            )
-            document_path = str(article.get("document_path") or "")
-            split_article = dict(article)
-            split_article.update(
-                {
-                    "title": str(heading_block.text or "").strip(),
-                    "heading_title": str(heading_block.text or "").strip(),
-                    "full_text": full_text,
-                    "raw_html": "",
-                    "blocks": segment_blocks,
-                    "raw_images": [
-                        {
-                            "path": block.image_path,
-                            "alt": block.alt or "",
-                            "caption": block.caption,
-                        }
-                        for block in segment_blocks
-                        if block.type == BlockType.IMAGE and block.image_path
-                    ],
-                    "is_toc": False,
-                    "block_sentence_count": sentence_count,
-                    "sentence_anchor_digest": self._sentence_anchor_digest(
-                        segment_blocks
-                    ),
-                    "previous_unit_model_version": 4,
-                    "previous_sentence_anchor_map": [
-                        sentence_start + anchor
-                        for anchor in self._v4_sentence_anchor_map(segment_blocks)
-                    ],
-                    "preview_sentence": preview_sentence,
-                    "content_profile": content_profile,
-                    "progress_unit": get_article_progress_unit(content_profile),
-                    "href": document_path,
-                    "start_fragment": heading_block.source_fragment,
-                    "end_fragment": boundaries[boundary_index + 1][1].source_fragment
-                    if boundary_index + 1 < len(boundaries)
-                    else None,
-                    "split_strategy": "heading_fallback",
-                    "unit_model_version": EPUB_UNIT_MODEL_VERSION,
-                    "physical_sentence_start": sentence_start,
-                    "physical_sentence_end": sentence_start + sentence_count,
-                    "physical_sentence_count": physical_sentence_count,
-                    "logical_sentence_start": 0,
-                    "logical_sentence_end": sentence_count,
-                }
-            )
-            split_articles.append(split_article)
-
-        return split_articles if len(split_articles) >= 2 else []
-
-    def _split_article_by_toc_fragments(
-        self, article: Dict[str, Any], package: Optional[EpubPackage]
-    ) -> List[Dict[str, Any]]:
-        if (
-            package is None
-            or not package.toc
-            or article.get("content_profile") != "prose"
-            or not article.get("raw_html")
-        ):
-            return []
-
-        document_path = str(article.get("document_path") or "").replace("\\", "/")
-        if not document_path:
-            return []
-
-        soup = BeautifulSoup(str(article.get("raw_html") or ""), "lxml-xml")
-        blocks = self._extract_structured_blocks(
-            soup, document_base_path=str(article.get("document_base_path") or "")
-        )
-        if not blocks:
-            return []
-
-        fragment_to_block_index: Dict[str, int] = {}
-        for block_index, block in enumerate(blocks):
-            fragment = block.source_fragment
-            if fragment and fragment not in fragment_to_block_index:
-                fragment_to_block_index[fragment] = block_index
-
-        candidates: List[tuple[int, str, EpubTocItem]] = []
-        seen_block_indexes: set[int] = set()
-        for toc_item in self._iter_toc_items(list(package.toc)):
-            path, fragment = self._split_toc_href(toc_item.href)
-            if not fragment or not self._same_epub_path(path, document_path, package):
-                continue
-            fragment_candidates = [fragment]
-            try:
-                decoded = unquote(fragment)
-            except Exception:
-                decoded = fragment
-            if decoded != fragment:
-                fragment_candidates.append(decoded)
-            block_index = next(
-                (
-                    fragment_to_block_index[value]
-                    for value in fragment_candidates
-                    if value in fragment_to_block_index
-                ),
-                None,
-            )
-            if block_index is None or block_index in seen_block_indexes:
-                continue
-            seen_block_indexes.add(block_index)
-            candidates.append((block_index, fragment, toc_item))
-
-        candidates.sort(key=lambda candidate: candidate[0])
-        if len(candidates) < 2:
-            return []
-        if any(
-            current[0] >= next_candidate[0]
-            for current, next_candidate in zip(candidates, candidates[1:])
-        ):
-            return []
-
-        physical_sentence_count = sum(
-            len(block.sentences or [])
-            for block in blocks
-            if block.type == BlockType.PARAGRAPH
-        )
-        split_articles: List[Dict[str, Any]] = []
-        for candidate_index, (start_block, fragment, toc_item) in enumerate(candidates):
-            end_block = (
-                candidates[candidate_index + 1][0]
-                if candidate_index + 1 < len(candidates)
-                else len(blocks)
-            )
-            segment_blocks = [
-                block.model_copy(deep=True) for block in blocks[start_block:end_block]
-            ]
-            sentence_start = sum(
-                len(block.sentences or [])
-                for block in blocks[:start_block]
-                if block.type == BlockType.PARAGRAPH
-            )
-            sentence_count = sum(
-                len(block.sentences or [])
-                for block in segment_blocks
-                if block.type == BlockType.PARAGRAPH
-            )
-            if sentence_count < 3:
-                continue
-            image_count = sum(
-                1 for block in segment_blocks if block.type == BlockType.IMAGE
-            )
-            full_text = " ".join(
-                str(block.text or "").strip()
-                for block in segment_blocks
-                if str(block.text or "").strip()
-            )
-            preview_sentence = next(
-                (
-                    block.sentences[0]
-                    for block in segment_blocks
-                    if block.type == BlockType.PARAGRAPH and block.sentences
-                ),
-                None,
-            )
-            content_profile = self._classify_content_profile(
-                sentence_count=sentence_count,
-                image_count=image_count,
-                fixed_layout=False,
-            )
-            end_fragment = (
-                candidates[candidate_index + 1][1]
-                if candidate_index + 1 < len(candidates)
-                else None
-            )
-            split_article = dict(article)
-            split_article.update(
-                {
-                    "title": toc_item.title,
-                    "full_text": full_text,
-                    "raw_html": "",
-                    "blocks": segment_blocks,
-                    "raw_images": [
-                        {
-                            "path": block.image_path,
-                            "alt": block.alt or "",
-                            "caption": block.caption,
-                        }
-                        for block in segment_blocks
-                        if block.type == BlockType.IMAGE and block.image_path
-                    ],
-                    "is_toc": False,
-                    "block_sentence_count": sentence_count,
-                    "sentence_anchor_digest": self._sentence_anchor_digest(
-                        segment_blocks
-                    ),
-                    "previous_unit_model_version": 4,
-                    "previous_sentence_anchor_map": [
-                        sentence_start + anchor
-                        for anchor in self._v4_sentence_anchor_map(segment_blocks)
-                    ],
-                    "preview_sentence": preview_sentence,
-                    "content_profile": content_profile,
-                    "progress_unit": get_article_progress_unit(content_profile),
-                    "href": f"{document_path}#{fragment}",
-                    "toc_href": toc_item.href,
-                    "start_fragment": fragment,
-                    "end_fragment": end_fragment,
-                    "split_strategy": "toc_fragment",
-                    "unit_model_version": EPUB_UNIT_MODEL_VERSION,
-                    "physical_sentence_start": sentence_start,
-                    "physical_sentence_end": sentence_start + sentence_count,
-                    "physical_sentence_count": physical_sentence_count,
-                    "logical_sentence_start": 0,
-                    "logical_sentence_end": sentence_count,
-                }
-            )
-            split_articles.append(split_article)
-
-        return split_articles if len(split_articles) >= 2 else []
+        return self._logical_unit_planner()._classify_parse_quality(report)
 
     def _iter_article_resources(
         self, package: EpubPackage

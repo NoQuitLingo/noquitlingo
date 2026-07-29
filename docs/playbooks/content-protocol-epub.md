@@ -10,6 +10,7 @@ Use this playbook when changing provider-facing content contracts, especially EP
 ## EPUB Provider Boundary
 
 - Provider: `app/services/content_providers/epub_provider.py`
+- Deterministic logical-unit planning: `app/services/content_providers/epub/logical_units.py`
 
 ### Public methods for callers
 
@@ -28,6 +29,13 @@ Callers should not access private EPUB internals outside the provider:
 - `_plan_logical_articles`
 - `_split_sentences_lenient`
 - `_extract_structured_blocks`
+
+### Logical-unit planning
+
+- `plan_logical_units(...)` is the single planning entry. It returns completed `(units, parse_report)` values and does not own provider or cache state.
+- The planner owns official TOC-range merging, TOC-fragment and heading segmentation, spine fallback, candidate scoring, visible-unit filtering, and parse-quality reporting.
+- Heading and TOC-fragment strategies must use the same concrete segment builder so sentence ranges, anchors, profiles, image projections, and migration metadata cannot drift.
+- Keep file I/O and physical XHTML extraction in `EpubProvider`; pass only the structured-block extractor and sentence counter into the pure planner.
 
 ### Load and cache concurrency
 
