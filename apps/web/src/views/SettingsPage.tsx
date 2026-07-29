@@ -47,16 +47,11 @@ import type {
 } from "@lumoralingo/api";
 import { dictionaryApi } from "../api/dictionary";
 import {
-  areDictionarySourceSelectionsEqual,
   DICTIONARY_UNAVAILABLE_DESCRIPTION,
   DICTIONARY_UNAVAILABLE_TITLE,
-  getDefaultDictionarySourceIds,
   normalizeBackendOrigin,
   normalizeDictionaryRuntimeState,
-  normalizeDictionarySourceSelection,
-  setDictionarySourceSelectionEnabled,
 } from "@lumoralingo/shared";
-import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { useGlobalState } from "../context/GlobalContext";
 import { getAuthBaseUrl } from "../api/auth";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
@@ -96,6 +91,7 @@ import {
 } from "../auth/accountProfiles";
 import { useAuth } from "../context/AuthContext";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
+import { useDictionarySourceSelection } from "./settings/useDictionarySourceSelection";
 import { resolveBackendResourceUrl } from "../utils/mediaUrl";
 
 // --- Reusable Components for Scalability ---
@@ -385,8 +381,6 @@ const ACTIVE_DICTIONARY_IMPORT_STATUSES = new Set([
   "running",
   "cancelling",
 ]);
-
-const DICTIONARY_SOURCE_SAVE_DELAY_MS = 800;
 
 const DESKTOP_PROVIDER_ROWS: Array<{
   domain: DesktopProviderDomain;
@@ -1117,21 +1111,9 @@ const SettingsPage = () => {
   >([]);
   const [dictionaryImportBusy, setDictionaryImportBusy] = useState(false);
   const [dictionaryImportMessage, setDictionaryImportMessage] = useState("");
-  const [draftDictionarySourceIds, setDraftDictionarySourceIds] = useState<
-    string[]
-  >([]);
-  const [dictionarySourceSavePending, setDictionarySourceSavePending] =
-    useState(false);
-  const dictionarySourceIdsRef = useRef<string[]>([]);
-  const dictionarySourceOrderRef = useRef<string[]>([]);
-  const dictionarySourceSaveTimerRef = useRef<ReturnType<
-    typeof setTimeout
-  > | null>(null);
   const environmentCopyResetTimerRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
-  const pendingDictionarySourceIdsRef = useRef<string[] | null>(null);
-  const dictionarySourceInteractionVersionRef = useRef(0);
   const persistedDesktopSettingsSnapshotRef =
     useRef<DesktopSettingsSnapshot | null>(null);
   const {
@@ -1179,53 +1161,25 @@ const SettingsPage = () => {
     if (value === "xfyun_rtasr") return "Xfyun RTASR";
     return "Backend default";
   };
-  const readyDictionarySources = dictionarySources.filter(
-    isQueryableDictionarySource,
-  );
+  const {
+    data: {
+      activeSourceIds: activeDictionarySourceIds,
+      orderedSources: orderedDictionarySources,
+      readySources: readyDictionarySources,
+    },
+    actions: {
+      moveSourceTo: moveDictionarySourceTo,
+      setSourceEnabled: setDictionarySourceEnabled,
+    },
+  } = useDictionarySourceSelection({
+    sources: dictionarySources,
+    configuredSourceIds: settings.enabledDictionarySourceIds || [],
+    updateSelection: (sourceIds) =>
+      updateSetting("enabledDictionarySourceIds", sourceIds),
+  });
   const dictionaryUnavailable = dictionaryRuntimeState
     ? dictionaryRuntimeState !== "ready"
     : readyDictionarySources.length === 0;
-  const readyDictionarySourceIds = readyDictionarySources.map(
-    (source) => source.source_id,
-  );
-  const dictionarySourceById = new Map(
-    dictionarySources.map((source) => [source.source_id, source]),
-  );
-  const readyDictionarySourceIdsKey = readyDictionarySourceIds.join("|");
-  const configuredDictionarySourceIds =
-    settings.enabledDictionarySourceIds || [];
-  const configuredDictionarySourceIdsKey =
-    configuredDictionarySourceIds.join("|");
-  const draftDictionarySourceIdsKey = draftDictionarySourceIds.join("|");
-  const defaultDictionarySourceIds =
-    getDefaultDictionarySourceIds(dictionarySources);
-  const persistedDictionarySourceIds =
-    configuredDictionarySourceIds.length > 0
-      ? normalizeDictionarySourceSelection(
-          configuredDictionarySourceIds,
-          readyDictionarySourceIds,
-        )
-      : defaultDictionarySourceIds;
-  const activeDictionarySourceIds = normalizeDictionarySourceSelection(
-    draftDictionarySourceIds.length > 0
-      ? draftDictionarySourceIds
-      : persistedDictionarySourceIds,
-    readyDictionarySourceIds,
-  );
-  const orderedDictionarySources = [
-    ...activeDictionarySourceIds
-      .map((sourceId) => dictionarySourceById.get(sourceId))
-      .filter((source): source is DictionarySourceSummary => Boolean(source)),
-    ...dictionarySources.filter(
-      (source) => !activeDictionarySourceIds.includes(source.source_id),
-    ),
-  ];
-  const hasUnsavedDictionarySourceChanges = !areDictionarySourceSelectionsEqual(
-    activeDictionarySourceIds,
-    persistedDictionarySourceIds,
-  );
-  const dictionarySourceInteractionVersion =
-    dictionarySourceInteractionVersionRef.current;
   const dictionaryImportPlanSources = Array.isArray(
     dictionaryImportPlan?.sources,
   )
@@ -1342,68 +1296,6 @@ const SettingsPage = () => {
       ]
     : [];
 
-  const getPreferredDictionarySourceOrder = () =>
-    normalizeDictionarySourceSelection(
-      [
-        ...dictionarySourceOrderRef.current,
-        ...activeDictionarySourceIds,
-        ...readyDictionarySourceIds,
-      ],
-      readyDictionarySourceIds,
-    );
-
-  const rememberDictionarySourceOrder = (sourceIds: string[]) => {
-    dictionarySourceOrderRef.current = normalizeDictionarySourceSelection(
-      [...sourceIds, ...getPreferredDictionarySourceOrder()],
-      readyDictionarySourceIds,
-    );
-  };
-
-  useEffect(() => {
-    if (
-      dictionarySourceInteractionVersionRef.current !==
-      dictionarySourceInteractionVersion
-    ) {
-      return;
-    }
-    if (hasUnsavedDictionarySourceChanges || dictionarySourceSavePending) {
-      return;
-    }
-    dictionarySourceIdsRef.current = persistedDictionarySourceIds;
-    rememberDictionarySourceOrder(persistedDictionarySourceIds);
-    if (
-      areDictionarySourceSelectionsEqual(
-        draftDictionarySourceIds,
-        persistedDictionarySourceIds,
-      )
-    ) {
-      return;
-    }
-    setDraftDictionarySourceIds(persistedDictionarySourceIds);
-  }, [
-    configuredDictionarySourceIdsKey,
-    dictionarySourceSavePending,
-    dictionarySourceInteractionVersion,
-    draftDictionarySourceIdsKey,
-    hasUnsavedDictionarySourceChanges,
-    readyDictionarySourceIdsKey,
-  ]);
-
-  useEffect(
-    () => () => {
-      if (dictionarySourceSaveTimerRef.current) {
-        clearTimeout(dictionarySourceSaveTimerRef.current);
-        dictionarySourceSaveTimerRef.current = null;
-      }
-      const pendingSourceIds = pendingDictionarySourceIdsRef.current;
-      if (pendingSourceIds) {
-        pendingDictionarySourceIdsRef.current = null;
-        updateSetting("enabledDictionarySourceIds", pendingSourceIds);
-      }
-    },
-    [updateSetting],
-  );
-
   const openDesignSystemStorybook = () => {
     window.open("http://localhost:6006", "_blank", "noopener,noreferrer");
   };
@@ -1454,56 +1346,6 @@ const SettingsPage = () => {
       setDictionaryRuntimeState("unavailable");
       setDictionaryMessage("");
     }
-  };
-
-  const scheduleDictionarySourceSave = (sourceIds: string[]) => {
-    pendingDictionarySourceIdsRef.current = sourceIds;
-    setDictionarySourceSavePending(true);
-    if (dictionarySourceSaveTimerRef.current) {
-      clearTimeout(dictionarySourceSaveTimerRef.current);
-    }
-    dictionarySourceSaveTimerRef.current = setTimeout(() => {
-      dictionarySourceSaveTimerRef.current = null;
-      const pendingSourceIds = pendingDictionarySourceIdsRef.current;
-      pendingDictionarySourceIdsRef.current = null;
-      setDictionarySourceSavePending(false);
-      if (pendingSourceIds) {
-        updateSetting("enabledDictionarySourceIds", pendingSourceIds);
-      }
-    }, DICTIONARY_SOURCE_SAVE_DELAY_MS);
-  };
-
-  const setDictionarySourceEnabled = (
-    sourceId: string,
-    nextEnabled: boolean,
-  ) => {
-    if (!readyDictionarySourceIds.includes(sourceId)) {
-      return;
-    }
-    const current =
-      dictionarySourceIdsRef.current.length > 0
-        ? dictionarySourceIdsRef.current
-        : activeDictionarySourceIds;
-    if (!nextEnabled && current.length <= 1) {
-      return;
-    }
-    const next = setDictionarySourceSelectionEnabled(
-      current,
-      readyDictionarySourceIds,
-      sourceId,
-      nextEnabled,
-      getPreferredDictionarySourceOrder(),
-    );
-    if (areDictionarySourceSelectionsEqual(current, next)) {
-      return;
-    }
-    dictionarySourceInteractionVersionRef.current += 1;
-    dictionarySourceIdsRef.current = next;
-    if (next.includes(sourceId)) {
-      rememberDictionarySourceOrder(next);
-    }
-    setDraftDictionarySourceIds(next);
-    scheduleDictionarySourceSave(next);
   };
 
   const refreshDictionaryImportCapabilities = async () => {
@@ -2244,27 +2086,6 @@ const SettingsPage = () => {
       : mobileSettingsGroup === "dictionaries"
         ? Database
         : ListChecks;
-
-  const moveDictionarySourceTo = (sourceId: string, targetSourceId: string) => {
-    const current =
-      dictionarySourceIdsRef.current.length > 0
-        ? dictionarySourceIdsRef.current
-        : activeDictionarySourceIds;
-    const nextSourceIds = reorderDictionarySourceSelection(
-      current,
-      readyDictionarySourceIds,
-      sourceId,
-      targetSourceId,
-    );
-    if (areDictionarySourceSelectionsEqual(current, nextSourceIds)) {
-      return;
-    }
-    dictionarySourceInteractionVersionRef.current += 1;
-    dictionarySourceIdsRef.current = nextSourceIds;
-    rememberDictionarySourceOrder(nextSourceIds);
-    setDraftDictionarySourceIds(nextSourceIds);
-    scheduleDictionarySourceSave(nextSourceIds);
-  };
 
   const handleDictionarySortStart = (event: DragStartEvent) => {
     setDraggingDictionarySourceId(String(event.active.id));
