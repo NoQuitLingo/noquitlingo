@@ -1,0 +1,109 @@
+import { readFileSync } from "node:fs";
+import { URL as NodeURL, fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+
+import type { LumoraMedia3AudioQueueItem } from "../../../modules/lumora-media3-audio";
+
+const moduleRoot = new NodeURL(
+  "../../../modules/lumora-media3-audio/",
+  import.meta.url,
+);
+
+function readModuleSource(relativePath: string): string {
+  return readFileSync(
+    fileURLToPath(new NodeURL(relativePath, moduleRoot)),
+    "utf8",
+  );
+}
+
+function nativeExportNames(source: string): string[] {
+  return Array.from(
+    source.matchAll(/\b(?:AsyncFunction|Function)\("([^"]+)"\)/g),
+    ([, name]) => name,
+  ).sort();
+}
+
+function declaredContractMethodNames(source: string): string[] {
+  const contractBody = source.match(
+    /export type LumoraMedia3AudioNativeModuleContract = \{([\s\S]*?)\n\};/,
+  )?.[1];
+  if (!contractBody) return [];
+
+  return Array.from(
+    contractBody.matchAll(/^  ([A-Za-z][A-Za-z0-9]*): \(/gm),
+    ([, name]) => name,
+  ).sort();
+}
+
+const queueItemContract = {
+  episodeId: "episode-2",
+  startPositionSeconds: 42,
+  uri: "https://media.example/episode-2.mp3",
+} satisfies LumoraMedia3AudioQueueItem;
+
+void queueItemContract;
+
+describe("Lumora Media3 native bridge contract", () => {
+  it("declares every Kotlin native function in TypeScript", () => {
+    const kotlinSource = readModuleSource(
+      "android/src/main/java/expo/modules/lumoramedia3audio/LumoraMedia3AudioModule.kt",
+    );
+    const declarationSource = readModuleSource(
+      "src/LumoraMedia3Audio.types.ts",
+    );
+
+    expect(declaredContractMethodNames(declarationSource)).toEqual(
+      nativeExportNames(kotlinSource),
+    );
+  });
+
+  it("reads service state on the main thread and detaches without stopping playback", () => {
+    const kotlinSource = readModuleSource(
+      "android/src/main/java/expo/modules/lumoramedia3audio/LumoraMedia3AudioModule.kt",
+    );
+    const getStatsDefinition = kotlinSource.match(
+      /Function\("getStats"\) \{([\s\S]*?)\n    \}/,
+    )?.[1];
+    const onDestroyDefinition = kotlinSource.match(
+      /OnDestroy \{([\s\S]*?)\n    \}/,
+    )?.[1];
+
+    expect(getStatsDefinition).toContain("runOnMainForResult");
+    expect(onDestroyDefinition).toContain("runOnMainForResult");
+    expect(onDestroyDefinition).toContain("detachCallbacks");
+    expect(onDestroyDefinition).not.toContain(".stop(");
+  });
+
+  it("drops packets captured before a concurrent generation change", () => {
+    const kotlinSource = readModuleSource(
+      "android/src/main/java/expo/modules/lumoramedia3audio/LumoraMedia3AudioModule.kt",
+    );
+    const offerPacket = kotlinSource.match(
+      /private fun offerPacket\([\s\S]*?\n  \}/,
+    )?.[0];
+
+    expect(offerPacket).toContain(
+      "packet.tapGeneration != tapGenerationCounter.get()",
+    );
+  });
+
+  it("persists a durable progress fact before releasing native playback", () => {
+    const kotlinSource = readModuleSource(
+      "android/src/main/java/expo/modules/lumoramedia3audio/LumoraMedia3AudioModule.kt",
+    );
+    const releasePlayback = kotlinSource.match(
+      /private fun releasePlayback\([\s\S]*?\n  \}/,
+    )?.[0];
+
+    expect(releasePlayback).toBeDefined();
+    expect(
+      releasePlayback!.indexOf('recordPodcastProgressSnapshot("release"'),
+    ).toBeGreaterThan(-1);
+    expect(
+      releasePlayback!.indexOf('recordPodcastProgressSnapshot("release"'),
+    ).toBeLessThan(releasePlayback!.indexOf("player = null"));
+    expect(releasePlayback!.indexOf("player = null")).toBeLessThan(
+      releasePlayback!.indexOf("activePlayer?.release()"),
+    );
+  });
+});

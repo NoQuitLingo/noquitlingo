@@ -1,193 +1,64 @@
 import { requireOptionalNativeModule } from "expo-modules-core";
 import { Platform } from "react-native";
 import type { PodcastPlaybackErrorCategory } from "@lumoralingo/store";
+import type {
+  LumoraMedia3AudioAppendQueueResult,
+  LumoraMedia3AudioChunkEvent,
+  LumoraMedia3AudioNativeModuleContract,
+  LumoraMedia3AudioPlaybackCacheInfo,
+  LumoraMedia3AudioPlaybackStatusEvent,
+  LumoraMedia3AudioProbeEvent,
+  LumoraMedia3AudioQueueItem,
+  LumoraMedia3AudioStartOptions,
+  LumoraMedia3AudioStats,
+  LumoraMedia3PlaybackLedgerEvent,
+  LumoraMedia3PodcastCompletionFact,
+  LumoraMedia3PodcastProgressAck,
+  LumoraMedia3PodcastProgressAckResult,
+  LumoraMedia3PodcastProgressFact,
+  LumoraMedia3PodcastProgressSnapshot,
+} from "../../../modules/lumora-media3-audio";
 
 const NATIVE_MODULE_NAME = "LumoraMedia3Audio";
 const PCM_CHUNK_EVENT = "onPcmChunk";
 const PLAYBACK_STATUS_EVENT = "onPlaybackStatus";
 const PROBE_EVENT = "onProbeEvent";
 
-export type Media3PcmChunk = {
-  byteLength: number;
-  channelCount: 1;
-  droppedPacketCount: number;
-  frameCount: number;
-  mediaEndTime: number;
-  mediaStartTime: number;
-  pcm16Base64: string;
-  sampleRate: 16000;
-  sequence: number;
-  sourceGeneration: number;
-  tapGeneration: number;
-};
+export type Media3PcmChunk = LumoraMedia3AudioChunkEvent;
 
-export type Media3AudioEvent = {
+export type Media3AudioEvent = LumoraMedia3AudioProbeEvent & {
   [key: string]: unknown;
   category?: PodcastPlaybackErrorCategory;
   errorCode?: number;
   errorCodeName?: string;
   mediaId?: string;
-  message?: string;
-  playbackState?: number;
-  positionMs?: number;
   recoverable?: boolean;
-  reason?: number | string;
-  sourceGeneration?: number;
-  tapGeneration?: number;
-  timestampMs: number;
-  type: string;
 };
 
-export type Media3AudioStats = {
-  copiedByteCount: number;
-  droppedPacketCount: number;
-  emittedChunkCount: number;
-  emittedFrameCount: number;
-  queuedPacketCount: number;
-  sourceGeneration: number;
-  tapGeneration: number;
-  unsupportedPacketCount: number;
-};
+export type Media3AudioStats = LumoraMedia3AudioStats;
 
-export type Media3PcmPlaybackStatus = {
-  currentTime: number;
-  didJustFinish: boolean;
-  duration: number;
-  durationMillis: number;
-  isBuffering: boolean;
-  isLoaded: true;
-  mediaId?: string;
-  mediaItemIndex?: number;
-  playbackState: number;
-  playing: boolean;
-  positionMillis: number;
-  reason: string;
-  sourceGeneration: number;
-  syncScopeId?: string;
-};
+export type Media3PcmPlaybackStatus = LumoraMedia3AudioPlaybackStatusEvent;
 
-export type Media3AudioQueueItem = {
-  artist?: string;
-  artworkUrl?: string;
-  durationSeconds?: number;
-  episodeId: string;
-  startPositionSeconds?: number;
-  title?: string;
-  uri: string;
-};
+export type Media3AudioQueueItem = LumoraMedia3AudioQueueItem;
 
-export type Media3AppendQueueResult = {
-  appended: boolean;
-  mediaItemCount?: number;
-  reason?: "service_missing" | "player_missing" | "empty" | "error";
-};
+export type Media3AppendQueueResult = LumoraMedia3AudioAppendQueueResult;
 
-export type Media3PlaybackLedgerEvent = {
-  atElapsedRealtimeMs?: number;
-  atWallClockMs?: number;
-  category?: PodcastPlaybackErrorCategory;
-  currentIndex?: number;
-  currentMediaId?: string;
-  durationMs?: number;
-  errorClass?: string;
-  errorCode?: string | number;
-  errorCodeName?: string;
-  errorMessage?: string;
-  isPlaying?: boolean;
-  mediaId?: string;
-  mediaItemCount?: number;
-  nativeRunId?: string;
-  nativeSeq: number;
-  playbackState?: number;
-  playWhenReady?: boolean;
-  positionMs?: number;
-  previousMediaId?: string;
-  reason?: number | string;
-  recoverable?: boolean;
-  sourceGeneration?: number;
-  syncScopeId?: string;
-  type: string;
-};
+export type Media3PlaybackLedgerEvent = LumoraMedia3PlaybackLedgerEvent;
 
-export type NativePodcastProgressFact = {
-  fact: "progress";
-  syncScopeId: string;
-  episodeId: number;
-  reason: "playing_checkpoint" | "pause" | "seek" | "release";
-  isPlaying: boolean;
-  replayRunId?: string;
-  startedFromFinished?: boolean;
-  positionSeconds: number;
-  durationSeconds?: number;
-  updatedAtMs: number;
-  nativeRunId: string;
-  snapshotSeq: number;
-  playbackRate?: number;
-  sourceGeneration: number;
-};
+export type NativePodcastProgressFact = LumoraMedia3PodcastProgressFact;
 
-export type NativePodcastCompletionFact = {
-  fact: "completion";
-  syncScopeId: string;
-  episodeId: number;
-  reason: "auto_transition" | "item_completed" | "playlist_ended";
-  isPlaying: false;
-  completedAtMs: number;
-  updatedAtMs: number;
-  completedPositionSeconds: number;
-  completedDurationSeconds?: number;
-  nativeRunId: string;
-  snapshotSeq: number;
-  playbackRate?: number;
-  sourceGeneration: number;
-};
+export type NativePodcastCompletionFact = LumoraMedia3PodcastCompletionFact;
 
-export type NativePodcastProgressSnapshot = {
-  syncScopeId: string;
-  episodeId: number;
-  progress?: NativePodcastProgressFact;
-  completion?: NativePodcastCompletionFact;
-};
+export type NativePodcastProgressSnapshot = LumoraMedia3PodcastProgressSnapshot;
 
-export type NativePodcastProgressAck = {
-  syncScopeId: string;
-  episodeId: number;
-  fact: "progress" | "completion";
-  snapshotSeq: number;
-};
+export type NativePodcastProgressAck = LumoraMedia3PodcastProgressAck;
 
-export type NativePodcastProgressAckResult = NativePodcastProgressAck & {
-  status: "acked" | "already_absent" | "kept_newer" | "failed";
-  currentSnapshotSeq?: number;
-  error?: string;
-};
+export type NativePodcastProgressAckResult =
+  LumoraMedia3PodcastProgressAckResult;
 
-export type Media3PodcastPlaybackCacheInfo = {
-  available: boolean;
-  cacheInitialized?: boolean;
-  cleared?: boolean;
-  directoryName?: string;
-  error?: string;
-  maxSizeBytes: number;
-  sizeBytes: number;
-};
+export type Media3PodcastPlaybackCacheInfo = LumoraMedia3AudioPlaybackCacheInfo;
 
-export type Media3AudioOptions = {
-  artist?: string;
-  artworkUrl?: string;
-  durationSeconds?: number;
-  emitPcm?: boolean;
-  episodeId?: string;
-  isPlaying?: boolean;
-  playbackRate?: number;
-  queue?: Media3AudioQueueItem[];
-  replayRunId?: string;
-  startPositionSeconds?: number;
-  startedFromFinished?: boolean;
-  syncScopeId?: string;
-  title?: string;
-  uri: string;
-};
+export type Media3AudioOptions = LumoraMedia3AudioStartOptions;
 
 export type Media3AudioListeners = {
   onChunk?: (chunk: Media3PcmChunk) => void;
@@ -214,52 +85,38 @@ export type Media3AudioSession = {
 
 type EventSubscription = { remove: () => void };
 
-type LumoraMedia3AudioNativeModule = {
-  addListener: (
-    eventName:
-      | typeof PCM_CHUNK_EVENT
-      | typeof PLAYBACK_STATUS_EVENT
-      | typeof PROBE_EVENT,
-    listener: (event: unknown) => void,
-  ) => EventSubscription;
-  clearPlaybackCache?: () =>
-    | Promise<Media3PodcastPlaybackCacheInfo>
-    | Media3PodcastPlaybackCacheInfo;
-  ackPlaybackLedgerEvents?: (maxSeq: number) => Promise<unknown> | unknown;
-  getPlaybackCacheInfo?: () =>
-    | Promise<Media3PodcastPlaybackCacheInfo>
-    | Media3PodcastPlaybackCacheInfo;
-  getPlaybackLedgerEventsSince?: (
-    lastSeq: number,
-  ) => Promise<Media3PlaybackLedgerEvent[]> | Media3PlaybackLedgerEvent[];
-  getPendingMedia3PodcastProgressSnapshots?: () =>
-    | Promise<NativePodcastProgressSnapshot[]>
-    | NativePodcastProgressSnapshot[];
-  ackMedia3PodcastProgressSnapshots?: (options: {
-    acks: NativePodcastProgressAck[];
-  }) => Promise<NativePodcastProgressAckResult[]> | NativePodcastProgressAckResult[];
-  getStats?: () => Media3AudioStats;
-  appendQueue?: (
-    options: { queue: Media3AudioQueueItem[] },
-  ) => Promise<Media3AppendQueueResult> | Media3AppendQueueResult;
-  isAvailable?: () => boolean;
-  pause?: () => void;
-  resume?: () => void;
-  seekTo?: (seconds: number) => void;
-  setPcmEnabled?: (enabled: boolean) => void;
-  setPlaybackRate?: (rate: number) => void;
-  start: (options: Media3AudioOptions) => Promise<void> | void;
-  stop: () => Promise<void> | void;
-};
+type RequiredMedia3NativeMethods = Pick<
+  LumoraMedia3AudioNativeModuleContract,
+  "start" | "stop"
+>;
+
+type LumoraMedia3AudioNativeModule = RequiredMedia3NativeMethods &
+  Partial<
+    Omit<
+      LumoraMedia3AudioNativeModuleContract,
+      keyof RequiredMedia3NativeMethods
+    >
+  > & {
+    addListener: (
+      eventName:
+        | typeof PCM_CHUNK_EVENT
+        | typeof PLAYBACK_STATUS_EVENT
+        | typeof PROBE_EVENT,
+      listener: (event: unknown) => void,
+    ) => EventSubscription;
+  };
 
 const nativeModule =
   Platform.OS === "android"
-    ? requireOptionalNativeModule<LumoraMedia3AudioNativeModule>(NATIVE_MODULE_NAME)
+    ? requireOptionalNativeModule<LumoraMedia3AudioNativeModule>(
+        NATIVE_MODULE_NAME,
+      )
     : null;
 
 const unavailablePlaybackCacheInfo: Media3PodcastPlaybackCacheInfo = {
   available: false,
-  error: "Android Media3 playback cache controls are unavailable in this build.",
+  error:
+    "Android Media3 playback cache controls are unavailable in this build.",
   maxSizeBytes: 0,
   sizeBytes: 0,
 };
@@ -285,10 +142,11 @@ function normalizePlaybackCacheInfo(
       typeof payload.cacheInitialized === "boolean"
         ? payload.cacheInitialized
         : undefined,
-    cleared:
-      typeof payload.cleared === "boolean" ? payload.cleared : undefined,
+    cleared: typeof payload.cleared === "boolean" ? payload.cleared : undefined,
     directoryName:
-      typeof payload.directoryName === "string" ? payload.directoryName : undefined,
+      typeof payload.directoryName === "string"
+        ? payload.directoryName
+        : undefined,
     error: typeof payload.error === "string" ? payload.error : undefined,
     maxSizeBytes: normalizeCacheBytes(payload.maxSizeBytes),
     sizeBytes: normalizeCacheBytes(payload.sizeBytes),
@@ -347,7 +205,9 @@ export async function clearMedia3PodcastPlaybackCache(): Promise<Media3PodcastPl
   }
 }
 
-export async function getPendingMedia3PodcastProgressSnapshots(): Promise<NativePodcastProgressSnapshot[]> {
+export async function getPendingMedia3PodcastProgressSnapshots(): Promise<
+  NativePodcastProgressSnapshot[]
+> {
   if (
     Platform.OS !== "android" ||
     !nativeModule?.getPendingMedia3PodcastProgressSnapshots
@@ -379,9 +239,12 @@ export async function startMedia3Audio(
 ): Promise<Media3AudioSession | null> {
   if (!isMedia3AudioAvailable() || !nativeModule) return null;
 
-  const chunkSubscription = nativeModule.addListener(PCM_CHUNK_EVENT, (event) => {
-    listeners.onChunk?.(event as Media3PcmChunk);
-  });
+  const chunkSubscription = nativeModule.addListener(
+    PCM_CHUNK_EVENT,
+    (event) => {
+      listeners.onChunk?.(event as Media3PcmChunk);
+    },
+  );
   const probeSubscription = nativeModule.addListener(PROBE_EVENT, (event) => {
     listeners.onEvent?.(event as Media3AudioEvent);
   });
@@ -395,7 +258,10 @@ export async function startMedia3Audio(
   try {
     await nativeModule.start(options);
   } catch (error) {
-    const message = errorMessage(error, "Failed to start Android Media3 playback.");
+    const message = errorMessage(
+      error,
+      "Failed to start Android Media3 playback.",
+    );
     console.error("[Media3Audio] Native start failed", {
       episodeId: options.queue?.[0]?.episodeId,
       message,
@@ -456,9 +322,12 @@ export async function startMedia3PcmTap(
 ): Promise<MobilePcmTapSubscription | null> {
   if (!isMedia3AudioAvailable() || !nativeModule) return null;
 
-  const chunkSubscription = nativeModule.addListener(PCM_CHUNK_EVENT, (event) => {
-    listener(event as Media3PcmChunk);
-  });
+  const chunkSubscription = nativeModule.addListener(
+    PCM_CHUNK_EVENT,
+    (event) => {
+      listener(event as Media3PcmChunk);
+    },
+  );
   nativeModule.setPcmEnabled?.(true);
 
   let removed = false;

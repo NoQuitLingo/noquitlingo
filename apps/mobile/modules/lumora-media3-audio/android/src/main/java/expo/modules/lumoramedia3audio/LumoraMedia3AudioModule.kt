@@ -41,7 +41,6 @@ import androidx.media3.session.SessionResult
 import expo.modules.core.arguments.ReadableArguments
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -146,7 +145,9 @@ class LumoraMedia3AudioModule : Module() {
     }
 
     Function("getStats") {
-      LumoraMedia3AudioPlaybackBridge.getStats()
+      runOnMainForResult {
+        LumoraMedia3AudioPlaybackBridge.getStats()
+      }
     }
 
     AsyncFunction("getPlaybackLedgerEventsSince") { lastSeq: Double ->
@@ -187,8 +188,8 @@ class LumoraMedia3AudioModule : Module() {
     }
 
     OnDestroy {
-      runOnMain {
-        LumoraMedia3AudioPlaybackBridge.stop(resolveContext().applicationContext)
+      runOnMainForResult {
+        LumoraMedia3AudioPlaybackBridge.detachCallbacks()
       }
     }
   }
@@ -943,10 +944,24 @@ private object PodcastProgressSnapshotStore {
   }
 }
 
+internal class Media3CallbackRegistry<T> {
+  @Volatile private var callback: T? = null
+
+  fun attach(callback: T) {
+    this.callback = callback
+  }
+
+  fun detach() {
+    callback = null
+  }
+
+  fun current(): T? = callback
+}
+
 private object LumoraMedia3AudioPlaybackBridge {
   const val ACTION_START_SERVICE = "expo.modules.lumoramedia3audio.START_SERVICE"
 
-  private var callbacks: Media3AudioPlaybackCallbacks? = null
+  private val callbackRegistry = Media3CallbackRegistry<Media3AudioPlaybackCallbacks>()
   private var currentService: LumoraMedia3AudioPlaybackService? = null
   private var nextSourceGeneration = 0
   private var pendingRequest: Media3AudioPlaybackRequest? = null
@@ -956,7 +971,7 @@ private object LumoraMedia3AudioPlaybackBridge {
     request: Media3AudioPlaybackRequest,
     callbacks: Media3AudioPlaybackCallbacks
   ) {
-    this.callbacks = callbacks
+    callbackRegistry.attach(callbacks)
     pendingRequest = request.copy(sourceGeneration = ++nextSourceGeneration)
     ensureServiceStarted(context, request.isPlaying)
     currentService?.setCallbacks(callbacks)
@@ -965,8 +980,13 @@ private object LumoraMedia3AudioPlaybackBridge {
 
   fun attachService(service: LumoraMedia3AudioPlaybackService) {
     currentService = service
-    callbacks?.let { service.setCallbacks(it) }
+    service.setCallbacks(callbackRegistry.current())
     service.consumePendingRequest()
+  }
+
+  fun detachCallbacks() {
+    callbackRegistry.detach()
+    currentService?.setCallbacks(null)
   }
 
   fun detachService(service: LumoraMedia3AudioPlaybackService) {
@@ -1012,7 +1032,7 @@ private object LumoraMedia3AudioPlaybackBridge {
   fun getStats(): Map<String, Any> = currentService?.snapshotStats() ?: emptyStats()
 
   fun stop(context: Context) {
-    callbacks = null
+    callbackRegistry.detach()
     pendingRequest = null
     currentService?.stopFromBridge()
     currentService = null
@@ -1041,7 +1061,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       }
     }
   }
-  private var callbacks: Media3AudioPlaybackCallbacks? = null
+  @Volatile private var callbacks: Media3AudioPlaybackCallbacks? = null
   private var listener: Player.Listener? = null
   private var mediaSession: MediaSession? = null
   private var nativeRunId = ""
@@ -1075,7 +1095,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     return mediaSession
   }
 
-  internal fun setCallbacks(callbacks: Media3AudioPlaybackCallbacks) {
+  internal fun setCallbacks(callbacks: Media3AudioPlaybackCallbacks?) {
     this.callbacks = callbacks
   }
 
@@ -1121,12 +1141,11 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     currentReplayRunId = request.replayRunId?.takeIf { it.isNotBlank() }
     currentStartedFromFinished = request.startedFromFinished
     lastProgressLedgerAtElapsedMs = 0L
-    val activeCallbacks = callbacks
     val activeTap = Media3PcmTap(
       sourceGeneration = request.sourceGeneration,
       emitPcm = request.emitPcm,
-      emitChunk = { payload -> activeCallbacks?.emitChunk?.invoke(payload) },
-      emitProbeEvent = { type, payload -> activeCallbacks?.emitProbeEvent?.invoke(type, payload) }
+      emitChunk = { payload -> callbacks?.emitChunk?.invoke(payload) },
+      emitProbeEvent = { type, payload -> callbacks?.emitProbeEvent?.invoke(type, payload) }
     )
 
     val renderersFactory = TappedRenderersFactory(serviceContext, activeTap)
@@ -1179,7 +1198,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       ),
       request.sourceGeneration
     )
-    activeCallbacks?.emitProbeEvent?.invoke(
+    callbacks?.emitProbeEvent?.invoke(
       "queue_seeded",
       mapOf(
         "suppliedQueueCount" to request.suppliedQueueCount,
@@ -2388,7 +2407,8 @@ private class Media3PcmTap(
   private val emitChunk: (Map<String, Any?>) -> Unit,
   private val emitProbeEvent: (String, Map<String, Any?>) -> Unit
 ) {
-  private val queue = LinkedBlockingDeque<TapPacket>(MAX_QUEUE_PACKETS)
+  private val queue = LinkedBlockingDeque<TapWorkItem>(MAX_QUEUE_PACKETS)
+  private val queueLock = Any()
   private val worker = Executors.newSingleThreadExecutor { runnable ->
     Thread(runnable, "LumoraMedia3PcmTap").apply { isDaemon = true }
   }
@@ -2409,12 +2429,31 @@ private class Media3PcmTap(
   @Volatile private var tapFormat: TapFormat? = null
   private var bufferKey: BufferKey? = null
   private var bufferFirstPosition = 0
-  private var pendingChunkBuffer = ByteArrayOutputStream(MAX_OUTPUT_CHUNK_BYTES)
-  private var pendingChunkEndUs = 0L
-  private var pendingChunkFrameCount = 0
-  private var pendingChunkSourceGeneration = sourceGeneration
-  private var pendingChunkStartUs = 0L
-  private var pendingChunkTapGeneration = 0
+  private val chunkAccumulator = Media3PcmChunkAccumulator(
+    maxFrames = MAX_OUTPUT_CHUNK_FRAMES,
+    sampleRate = TARGET_SAMPLE_RATE,
+    emit = emit@ { chunk ->
+      if (!running) return@emit
+      val frameCount = chunk.pcm16Mono.size / BYTES_PER_PCM_16_SAMPLE
+      emittedChunkCount.incrementAndGet()
+      emittedFrameCount.addAndGet(frameCount.toLong())
+      emitChunk(
+        mapOf(
+          "byteLength" to chunk.pcm16Mono.size,
+          "channelCount" to 1,
+          "droppedPacketCount" to droppedPacketCount.get(),
+          "frameCount" to frameCount,
+          "mediaEndTime" to (chunk.mediaEndUs.toDouble() / MICROS_PER_SECOND),
+          "mediaStartTime" to (chunk.mediaStartUs.toDouble() / MICROS_PER_SECOND),
+          "pcm16Base64" to Base64.encodeToString(chunk.pcm16Mono, Base64.NO_WRAP),
+          "sampleRate" to TARGET_SAMPLE_RATE,
+          "sequence" to chunkSequence.getAndIncrement(),
+          "sourceGeneration" to chunk.sourceGeneration,
+          "tapGeneration" to chunk.tapGeneration
+        )
+      )
+    }
+  )
 
   val tapGeneration: Int
     get() = tapGenerationCounter.get()
@@ -2490,13 +2529,18 @@ private class Media3PcmTap(
     beforePosition: Int,
     afterPosition: Int
   ) {
-    if (!running || !emitPcm) return
     if (presentationTimeUs == C.TIME_UNSET || afterPosition <= beforePosition) return
 
-    val format = tapFormat ?: run {
+    val captureState = synchronized(formatLock) {
+      if (!running || !emitPcm) return
+      tapFormat?.let { format ->
+        TapCaptureState(format = format, tapGeneration = tapGenerationCounter.get())
+      }
+    } ?: run {
       unsupportedPacketCount.incrementAndGet()
       return
     }
+    val format = captureState.format
     val bytesPerInputFrame = format.channelCount * BYTES_PER_PCM_16_SAMPLE
     if (bytesPerInputFrame <= 0) return
 
@@ -2528,21 +2572,18 @@ private class Media3PcmTap(
     copy.get(bytes)
 
     copiedByteCount.addAndGet(alignedBytes.toLong())
-    val packet = TapPacket(
-      bytes = bytes,
-      channelCount = format.channelCount,
-      mediaEndUs = mediaEndUs,
-      mediaStartUs = mediaStartUs,
-      sampleRate = format.sampleRate,
-      sequence = packetSequence.getAndIncrement(),
-      sourceGeneration = sourceGeneration,
-      tapGeneration = tapGeneration
+    offerPacket(
+      TapPacket(
+        bytes = bytes,
+        channelCount = format.channelCount,
+        mediaEndUs = mediaEndUs,
+        mediaStartUs = mediaStartUs,
+        sampleRate = format.sampleRate,
+        sequence = packetSequence.getAndIncrement(),
+        sourceGeneration = sourceGeneration,
+        tapGeneration = captureState.tapGeneration
+      )
     )
-    if (!queue.offer(packet)) {
-      queue.poll()
-      droppedPacketCount.incrementAndGet()
-      queue.offer(packet)
-    }
   }
 
   fun snapshotStats(): Map<String, Any> = mapOf(
@@ -2550,7 +2591,7 @@ private class Media3PcmTap(
     "droppedPacketCount" to droppedPacketCount.get(),
     "emittedChunkCount" to emittedChunkCount.get(),
     "emittedFrameCount" to emittedFrameCount.get(),
-    "queuedPacketCount" to queue.size,
+    "queuedPacketCount" to queue.count { it is TapPacket },
     "sourceGeneration" to sourceGeneration,
     "tapGeneration" to tapGeneration,
     "unsupportedPacketCount" to unsupportedPacketCount.get()
@@ -2560,32 +2601,70 @@ private class Media3PcmTap(
     running = false
     workerFuture.cancel(true)
     worker.shutdownNow()
-    queue.clear()
+    synchronized(queueLock) {
+      queue.clear()
+    }
   }
 
   private fun bumpGenerationLocked(reason: String) {
-    queue.clear()
-    resetPendingChunk()
     synchronized(bufferLock) {
       bufferKey = null
       bufferFirstPosition = 0
     }
     val nextGeneration = tapGenerationCounter.incrementAndGet()
-    emitProbeEvent(
-      "tap_discontinuity",
-      mapOf(
-        "reason" to reason,
-        "sourceGeneration" to sourceGeneration,
-        "tapGeneration" to nextGeneration
+    synchronized(queueLock) {
+      queue.clear()
+      check(
+        queue.offer(
+          TapDiscontinuity(
+            reason = reason,
+            sourceGeneration = sourceGeneration,
+            tapGeneration = nextGeneration
+          )
+        )
       )
-    )
+    }
+  }
+
+  private fun offerPacket(packet: TapPacket) {
+    var dropped = false
+    val queued = synchronized(formatLock) {
+      if (
+        !running ||
+        !emitPcm ||
+        packet.tapGeneration != tapGenerationCounter.get()
+      ) {
+        false
+      } else {
+        synchronized(queueLock) {
+          if (queue.offer(packet)) {
+            true
+          } else {
+            val oldestPacket = queue.firstOrNull { it is TapPacket }
+            if (oldestPacket == null) {
+              false
+            } else {
+              queue.remove(oldestPacket)
+              dropped = true
+              queue.offer(packet)
+            }
+          }
+        }
+      }
+    }
+    if (dropped || !queued) {
+      droppedPacketCount.incrementAndGet()
+    }
   }
 
   private fun drainQueue() {
     while (running) {
       try {
-        val packet = queue.poll(250, TimeUnit.MILLISECONDS) ?: continue
-        processPacket(packet)
+        val work = queue.poll(250, TimeUnit.MILLISECONDS) ?: continue
+        when (work) {
+          is TapPacket -> processPacket(work)
+          is TapDiscontinuity -> processDiscontinuity(work)
+        }
       } catch (_: InterruptedException) {
         if (!running) return
       } catch (error: Throwable) {
@@ -2601,83 +2680,31 @@ private class Media3PcmTap(
     }
   }
 
-  private fun processPacket(packet: TapPacket) {
-    val pcm16Mono = resampleToPcm16Mono(packet)
-    val totalFrames = pcm16Mono.size / BYTES_PER_PCM_16_SAMPLE
-    if (totalFrames <= 0) return
-
-    if (
-      pendingChunkFrameCount > 0 &&
-      (pendingChunkSourceGeneration != packet.sourceGeneration ||
-        pendingChunkTapGeneration != packet.tapGeneration)
-    ) {
-      resetPendingChunk()
-    }
-
-    var offsetFrames = 0
-    while (offsetFrames < totalFrames && running) {
-      if (pendingChunkFrameCount == 0) {
-        pendingChunkStartUs = packet.mediaStartUs + framesToDurationUs(offsetFrames, TARGET_SAMPLE_RATE)
-        pendingChunkEndUs = pendingChunkStartUs
-        pendingChunkSourceGeneration = packet.sourceGeneration
-        pendingChunkTapGeneration = packet.tapGeneration
-      }
-
-      val chunkFrames = min(
-        MAX_OUTPUT_CHUNK_FRAMES - pendingChunkFrameCount,
-        totalFrames - offsetFrames
-      )
-      val startByte = offsetFrames * BYTES_PER_PCM_16_SAMPLE
-      val chunkBytes = chunkFrames * BYTES_PER_PCM_16_SAMPLE
-      pendingChunkBuffer.write(pcm16Mono, startByte, chunkBytes)
-      pendingChunkFrameCount += chunkFrames
-      pendingChunkEndUs = packet.mediaStartUs + framesToDurationUs(
-        offsetFrames + chunkFrames,
-        TARGET_SAMPLE_RATE
-      )
-
-      if (pendingChunkFrameCount >= MAX_OUTPUT_CHUNK_FRAMES) {
-        emitPendingChunk()
-      }
-      offsetFrames += chunkFrames
-    }
-  }
-
-  private fun emitPendingChunk() {
-    if (pendingChunkFrameCount <= 0) return
-
-    val chunkBytes = pendingChunkBuffer.toByteArray()
-    val frameCount = pendingChunkFrameCount
-    val chunkStartUs = pendingChunkStartUs
-    val chunkEndUs = pendingChunkEndUs
-    val sourceGeneration = pendingChunkSourceGeneration
-    val tapGeneration = pendingChunkTapGeneration
-    resetPendingChunk()
-
-    emittedChunkCount.incrementAndGet()
-    emittedFrameCount.addAndGet(frameCount.toLong())
-    emitChunk(
+  private fun processDiscontinuity(discontinuity: TapDiscontinuity) {
+    chunkAccumulator.reset()
+    emitProbeEvent(
+      "tap_discontinuity",
       mapOf(
-        "byteLength" to chunkBytes.size,
-        "channelCount" to 1,
-        "droppedPacketCount" to droppedPacketCount.get(),
-        "frameCount" to frameCount,
-        "mediaEndTime" to (chunkEndUs.toDouble() / MICROS_PER_SECOND),
-        "mediaStartTime" to (chunkStartUs.toDouble() / MICROS_PER_SECOND),
-        "pcm16Base64" to Base64.encodeToString(chunkBytes, Base64.NO_WRAP),
-        "sampleRate" to TARGET_SAMPLE_RATE,
-        "sequence" to chunkSequence.getAndIncrement(),
-        "sourceGeneration" to sourceGeneration,
-        "tapGeneration" to tapGeneration
+        "reason" to discontinuity.reason,
+        "sourceGeneration" to discontinuity.sourceGeneration,
+        "tapGeneration" to discontinuity.tapGeneration
       )
     )
   }
 
-  private fun resetPendingChunk() {
-    pendingChunkBuffer.reset()
-    pendingChunkEndUs = 0L
-    pendingChunkFrameCount = 0
-    pendingChunkStartUs = 0L
+  private fun processPacket(packet: TapPacket) {
+    if (!running) return
+    val pcm16Mono = resampleToPcm16Mono(packet)
+    if (pcm16Mono.isEmpty()) return
+
+    chunkAccumulator.accept(
+      Media3PcmChunkSegment(
+        mediaStartUs = packet.mediaStartUs,
+        pcm16Mono = pcm16Mono,
+        sourceGeneration = packet.sourceGeneration,
+        tapGeneration = packet.tapGeneration
+      )
+    )
   }
 
   private fun resampleToPcm16Mono(packet: TapPacket): ByteArray {
@@ -2736,6 +2763,19 @@ private class Media3PcmTap(
     val sampleRate: Int
   )
 
+  private data class TapCaptureState(
+    val format: TapFormat,
+    val tapGeneration: Int
+  )
+
+  private sealed interface TapWorkItem
+
+  private data class TapDiscontinuity(
+    val reason: String,
+    val sourceGeneration: Int,
+    val tapGeneration: Int
+  ) : TapWorkItem
+
   private data class TapPacket(
     val bytes: ByteArray,
     val channelCount: Int,
@@ -2745,12 +2785,11 @@ private class Media3PcmTap(
     val sequence: Long,
     val sourceGeneration: Int,
     val tapGeneration: Int
-  )
+  ) : TapWorkItem
 
   companion object {
     private const val BYTES_PER_PCM_16_SAMPLE = 2
     private const val MAX_OUTPUT_CHUNK_FRAMES = 640
-    private const val MAX_OUTPUT_CHUNK_BYTES = MAX_OUTPUT_CHUNK_FRAMES * BYTES_PER_PCM_16_SAMPLE
     private const val MAX_QUEUE_PACKETS = 24
     private const val MICROS_PER_SECOND = 1_000_000L
     private const val TARGET_SAMPLE_RATE = 16_000
