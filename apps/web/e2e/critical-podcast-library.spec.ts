@@ -1,0 +1,856 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+import {
+  e2eUser,
+  fulfillCommonAuthenticatedRoute,
+  fulfillJson,
+  installAuthenticatedSession,
+  installDeterministicAudio,
+  installStrictApiMock,
+  readJsonBody,
+} from "./helpers/apiMock";
+
+const podcastFeed = {
+  id: 7,
+  title: "Critical Feed",
+  author: "Lumora Team",
+  description: "A feed used by critical E2E playback coverage.",
+  rss_url: "https://example.com/critical.xml",
+  website_url: "https://example.com/critical",
+  image_url: null,
+};
+
+const podcastEpisode = {
+  id: 701,
+  title: "Critical Podcast Episode",
+  audio_url: "/api/podcast/episode/701/audio",
+  published_at: "2026-06-28T00:00:00.000Z",
+  duration_seconds: 180,
+  position_seconds: 0,
+  progress_percent: 0,
+  is_finished: false,
+  transcript_status: "completed",
+  file_size: 2048,
+  image_url: null,
+};
+
+async function fulfillEmptyTranscriptionJobsBatch(route: Route) {
+  if (
+    route.request().method() === "POST" &&
+    new URL(route.request().url()).pathname ===
+      "/api/podcast/transcription-jobs/batch"
+  ) {
+    await fulfillJson(route, { jobs: {} });
+    return true;
+  }
+  return false;
+}
+
+async function mockPodcastApis(page: Page) {
+  const sessionStarts: Array<Record<string, unknown>> = [];
+
+  await installAuthenticatedSession(page);
+  await installDeterministicAudio(page);
+  await installStrictApiMock(page, "critical podcast", async (route, url) => {
+    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
+
+    switch (url.pathname) {
+      case "/api/podcast/feeds":
+        await fulfillJson(route, [
+          {
+            id: podcastFeed.id,
+            title: podcastFeed.title,
+            author: podcastFeed.author,
+            episode_count: 1,
+            image_url: null,
+          },
+        ]);
+        return true;
+      case "/api/podcast/recently-played":
+        await fulfillJson(route, []);
+        return true;
+      case `/api/podcast/feed/${podcastFeed.id}`:
+        await fulfillJson(route, {
+          feed: podcastFeed,
+          episodes: [podcastEpisode],
+          total_episodes: 1,
+          is_subscribed: true,
+        });
+        return true;
+      case "/api/podcast/favorites/ids":
+        await fulfillJson(route, { episode_ids: [] });
+        return true;
+      case "/api/podcast/episodes/check-size":
+        await fulfillJson(route, { updated: {} });
+        return true;
+      case `/api/podcast/episode/${podcastEpisode.id}/audio`:
+        await route.fulfill({
+          status: 204,
+          contentType: "audio/mpeg",
+          body: "",
+        });
+        return true;
+      case `/api/podcast/episode/${podcastEpisode.id}/position`:
+        await fulfillJson(route, {
+          position_seconds: 0,
+          progress_percent: 0,
+          is_finished: false,
+        });
+        return true;
+      case "/api/podcast/session/start-v2":
+        sessionStarts.push(await readJsonBody(route));
+        await fulfillJson(route, {
+          session_id: 7701,
+          session_token: "critical-session-token",
+          tracking_version: 2,
+          started_at: "2026-06-28T00:00:00.000Z",
+        });
+        return true;
+      case "/api/podcast/session/ingest-v2":
+      case "/api/podcast/session/end-v2":
+        await fulfillJson(route, {
+          accepted: true,
+          applied_delta_seconds: 0,
+          server_total_active_seconds: 0,
+          last_seq: 1,
+        });
+        return true;
+      case `/api/podcast/episode/${podcastEpisode.id}/position/sync`:
+        await fulfillJson(route, { ok: true });
+        return true;
+      case "/api/podcast/current-list":
+        await fulfillJson(route, {
+          source_type: "channel",
+          source_id: String(podcastFeed.id),
+          source_name: podcastFeed.title,
+          source_order: null,
+          order_mode: "ordered",
+          current_episode_id: podcastEpisode.id,
+          current_episode: {
+            episode: podcastEpisode,
+            feed: podcastFeed,
+          },
+          upcoming: [],
+          items: [{ episode: podcastEpisode, feed: podcastFeed }],
+          is_complete: false,
+        });
+        return true;
+      case "/api/podcast/current-list/next":
+        await fulfillJson(route, null);
+        return true;
+      default:
+        return false;
+    }
+  });
+
+  return { sessionStarts };
+}
+
+async function mockPodcastSearchApis(page: Page) {
+  const subscriptions: Array<Record<string, unknown>> = [];
+  const previews: Array<Record<string, unknown>> = [];
+  const searchResult = {
+    itunes_id: 99001,
+    title: "Searchable Podcast",
+    author: "Search Team",
+    genre: "Education",
+    episode_count: 42,
+    rss_url: "https://example.com/searchable.xml",
+    is_subscribed: false,
+    artwork_url: null,
+  };
+  const previewFeed = {
+    id: 9,
+    title: "Searchable Podcast",
+    author: "Search Team",
+    description: "Previewed from podcast search.",
+    rss_url: searchResult.rss_url,
+    website_url: "https://example.com/searchable",
+    image_url: null,
+  };
+  const previewEpisode = {
+    id: 901,
+    title: "Previewed Search Episode",
+    audio_url: "/api/podcast/episode/901/audio",
+    published_at: "2026-06-28T00:00:00.000Z",
+    duration_seconds: 120,
+    transcript_status: "none",
+    file_size: 1024,
+  };
+
+  await installAuthenticatedSession(page);
+  await installStrictApiMock(
+    page,
+    "critical podcast search",
+    async (route, url) => {
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+      if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
+
+      switch (url.pathname) {
+        case "/api/podcast/categories":
+          await fulfillJson(route, [
+            { id: "education", name: "Education" },
+            { id: "language", name: "Language" },
+          ]);
+          return true;
+        case "/api/podcast/trending":
+          await fulfillJson(route, []);
+          return true;
+        case "/api/podcast/search":
+          expect(url.searchParams.get("q")).toBe("context");
+          await fulfillJson(route, [searchResult]);
+          return true;
+        case "/api/podcast/subscribe":
+          subscriptions.push(await readJsonBody(route));
+          await fulfillJson(route, { ok: true });
+          return true;
+        case "/api/podcast/preview":
+          previews.push(await readJsonBody(route));
+          await fulfillJson(route, { feed: { id: previewFeed.id } });
+          return true;
+        case `/api/podcast/feed/${previewFeed.id}`:
+          await fulfillJson(route, {
+            feed: previewFeed,
+            episodes: [previewEpisode],
+            total_episodes: 1,
+            is_subscribed: true,
+          });
+          return true;
+        case "/api/podcast/favorites/ids":
+          await fulfillJson(route, { episode_ids: [] });
+          return true;
+        case "/api/podcast/episodes/check-size":
+          await fulfillJson(route, { updated: {} });
+          return true;
+        default:
+          return false;
+      }
+    },
+  );
+
+  return { previews, subscriptions };
+}
+
+async function mockPodcastFavoritesApis(page: Page) {
+  const removals: number[] = [];
+  let favorites = [
+    {
+      episode: {
+        id: 8101,
+        title: "Favorite Context Episode",
+        audio_url: "/api/podcast/episode/8101/audio",
+        published_at: "2026-06-27T00:00:00.000Z",
+        duration_seconds: 600,
+        position_seconds: 120,
+        progress_percent: 20,
+        is_finished: false,
+        transcript_status: "completed",
+        file_size: 2048,
+        image_url: null,
+      },
+      feed: {
+        id: 81,
+        title: "Favorite Feed Alpha",
+        image_url: null,
+      },
+      favorited_at: "2026-06-28T09:00:00.000Z",
+    },
+    {
+      episode: {
+        id: 8201,
+        title: "Saved Listening Episode",
+        audio_url: "/api/podcast/episode/8201/audio",
+        published_at: "2026-06-25T00:00:00.000Z",
+        duration_seconds: 420,
+        position_seconds: 0,
+        progress_percent: 0,
+        is_finished: false,
+        transcript_status: "none",
+        file_size: 1024,
+        image_url: null,
+      },
+      feed: {
+        id: 82,
+        title: "Favorite Feed Beta",
+        image_url: null,
+      },
+      favorited_at: "2026-06-28T08:00:00.000Z",
+    },
+  ];
+
+  await installAuthenticatedSession(page);
+  await installDeterministicAudio(page);
+  await installStrictApiMock(
+    page,
+    "critical podcast favorites",
+    async (route, url) => {
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+      if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
+
+      switch (url.pathname) {
+        case "/api/podcast/favorites":
+          expect(url.searchParams.get("limit")).toBe("200");
+          expect(url.searchParams.get("offset")).toBe("0");
+          await fulfillJson(route, favorites);
+          return true;
+        case "/api/podcast/favorites/ids":
+          await fulfillJson(route, {
+            episode_ids: favorites.map((item) => item.episode.id),
+          });
+          return true;
+        case "/api/podcast/episodes/check-size":
+          await fulfillJson(route, { updated: {} });
+          return true;
+        case "/api/podcast/current-list":
+          await fulfillJson(route, null);
+          return true;
+        default: {
+          const removeMatch = url.pathname.match(
+            /^\/api\/podcast\/episode\/(\d+)\/favorite$/,
+          );
+          if (removeMatch && route.request().method() === "DELETE") {
+            const episodeId = Number(removeMatch[1]);
+            removals.push(episodeId);
+            favorites = favorites.filter(
+              (item) => item.episode.id !== episodeId,
+            );
+            await fulfillJson(route, { ok: true });
+            return true;
+          }
+          return false;
+        }
+      }
+    },
+  );
+
+  return { removals };
+}
+
+async function mockPodcastDownloadsApis(page: Page) {
+  const favoriteAdds: number[] = [];
+  const batchRequests: Array<Record<string, unknown>> = [];
+  const offlineEpisodeId = 8501;
+
+  await installAuthenticatedSession(page);
+  await page.addInitScript(
+    ({ episodeId, userId }) => {
+      const hashScope = (value: string) => {
+        let hash = 2166136261;
+        for (let index = 0; index < value.length; index += 1) {
+          hash ^= value.charCodeAt(index);
+          hash = Math.imul(hash, 16777619);
+        }
+        return (hash >>> 0).toString(16).padStart(8, "0");
+      };
+
+      const scopeId = `${window.location.origin}::${userId}`;
+      const storageKey = `offline_episodes::${hashScope(scopeId)}`;
+      window.localStorage.setItem(storageKey, JSON.stringify([episodeId]));
+
+      Object.defineProperty(window.navigator, "storage", {
+        configurable: true,
+        value: {
+          estimate: async () => ({
+            usage: 2 * 1024 * 1024,
+            quota: 20 * 1024 * 1024,
+          }),
+        },
+      });
+    },
+    { episodeId: offlineEpisodeId, userId: e2eUser.id },
+  );
+
+  await installStrictApiMock(
+    page,
+    "critical podcast downloads",
+    async (route, url) => {
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+      if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
+
+      switch (url.pathname) {
+        case "/api/podcast/episodes/batch": {
+          const body = await readJsonBody<{ episode_ids: number[] }>(route);
+          batchRequests.push(body);
+          const ids = Array.isArray(body.episode_ids) ? body.episode_ids : [];
+          await fulfillJson(
+            route,
+            ids.includes(offlineEpisodeId)
+              ? [
+                  {
+                    episode: {
+                      id: offlineEpisodeId,
+                      title: "Downloaded Context Episode",
+                      audio_url: "https://example.com/downloaded-context.mp3",
+                      duration_seconds: 900,
+                      position_seconds: 120,
+                      progress_percent: 13,
+                      is_finished: false,
+                      transcript_status: "completed",
+                      image_url: null,
+                    },
+                    feed: {
+                      id: 85,
+                      title: "Offline Feed",
+                      image_url: null,
+                    },
+                  },
+                ]
+              : [],
+          );
+          return true;
+        }
+        case "/api/podcast/favorites/ids":
+          await fulfillJson(route, { episode_ids: [] });
+          return true;
+        default: {
+          const favoriteMatch = url.pathname.match(
+            /^\/api\/podcast\/episode\/(\d+)\/favorite$/,
+          );
+          if (favoriteMatch && route.request().method() === "POST") {
+            favoriteAdds.push(Number(favoriteMatch[1]));
+            await fulfillJson(route, { ok: true });
+            return true;
+          }
+
+          return false;
+        }
+      }
+    },
+  );
+
+  return { batchRequests, favoriteAdds, offlineEpisodeId };
+}
+
+async function mockPodcastPlaylistsApis(page: Page) {
+  const creates: Array<Record<string, unknown>> = [];
+  const deletes: string[] = [];
+  let playlists = [
+    {
+      id: "pl-existing",
+      name: "Focused Listening",
+      is_default: false,
+      created_at: "2026-06-28T07:00:00.000Z",
+      updated_at: "2026-06-28T08:00:00.000Z",
+      items: [],
+    },
+  ];
+
+  await installAuthenticatedSession(page);
+  await installStrictApiMock(
+    page,
+    "critical podcast playlists",
+    async (route, url) => {
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+
+      if (url.pathname === "/api/podcast/playlists") {
+        if (route.request().method() === "GET") {
+          await fulfillJson(route, playlists);
+          return true;
+        }
+
+        if (route.request().method() === "POST") {
+          const body = await readJsonBody(route);
+          creates.push(body);
+          const playlist = {
+            id: "pl-new",
+            name: String(body.name || "New Playlist"),
+            is_default: false,
+            created_at: "2026-06-29T00:00:00.000Z",
+            updated_at: "2026-06-29T00:00:00.000Z",
+            items: [],
+          };
+          playlists = [playlist, ...playlists];
+          await fulfillJson(route, playlist);
+          return true;
+        }
+      }
+
+      const playlistMatch = url.pathname.match(
+        /^\/api\/podcast\/playlists\/([^/]+)$/,
+      );
+      if (playlistMatch) {
+        const playlistId = decodeURIComponent(playlistMatch[1]);
+        if (route.request().method() === "GET") {
+          const playlist = playlists.find((item) => item.id === playlistId);
+          if (playlist) {
+            await fulfillJson(route, playlist);
+          } else {
+            await fulfillJson(route, { detail: "Not found" }, 404);
+          }
+          return true;
+        }
+
+        if (route.request().method() === "DELETE") {
+          deletes.push(playlistId);
+          playlists = playlists.filter((item) => item.id !== playlistId);
+          await fulfillJson(route, { ok: true });
+          return true;
+        }
+      }
+
+      return false;
+    },
+  );
+
+  return { creates, deletes };
+}
+
+async function mockPodcastPlaylistDetailApis(page: Page) {
+  const renames: Array<Record<string, unknown>> = [];
+  const moves: Array<Record<string, unknown>> = [];
+  const removals: Array<Record<string, unknown>> = [];
+  const batchRequests: Array<Record<string, unknown>> = [];
+  let playlist = {
+    id: "pl-detail",
+    name: "Detail Playlist",
+    is_default: false,
+    created_at: "2026-06-28T07:00:00.000Z",
+    updated_at: "2026-06-28T08:00:00.000Z",
+    items: [
+      { episode_id: 9101, added_at: "2026-06-28T08:00:00.000Z" },
+      { episode_id: 9102, added_at: "2026-06-28T08:05:00.000Z" },
+    ],
+  };
+  const episodes = [
+    {
+      episode: {
+        id: 9101,
+        title: "Playlist Episode One",
+        audio_url: "/api/podcast/episode/9101/audio",
+        published_at: "2026-06-27T00:00:00.000Z",
+        duration_seconds: 300,
+        position_seconds: 0,
+        image_url: null,
+      },
+      feed: { id: 91, title: "Detail Feed", image_url: null },
+    },
+    {
+      episode: {
+        id: 9102,
+        title: "Playlist Episode Two",
+        audio_url: "/api/podcast/episode/9102/audio",
+        published_at: "2026-06-27T00:00:00.000Z",
+        duration_seconds: 360,
+        position_seconds: 0,
+        image_url: null,
+      },
+      feed: { id: 91, title: "Detail Feed", image_url: null },
+    },
+  ];
+
+  await installAuthenticatedSession(page);
+  await installStrictApiMock(
+    page,
+    "critical podcast playlist detail",
+    async (route, url) => {
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+
+      if (url.pathname === "/api/podcast/episodes/batch") {
+        const body = await readJsonBody<{ episode_ids: number[] }>(route);
+        batchRequests.push(body);
+        const ids = Array.isArray(body.episode_ids) ? body.episode_ids : [];
+        await fulfillJson(
+          route,
+          episodes.filter((item) => ids.includes(item.episode.id)),
+        );
+        return true;
+      }
+
+      if (url.pathname === "/api/podcast/favorites/ids") {
+        await fulfillJson(route, { episode_ids: [] });
+        return true;
+      }
+
+      const playlistMatch = url.pathname.match(
+        /^\/api\/podcast\/playlists\/([^/]+)$/,
+      );
+      if (playlistMatch) {
+        if (decodeURIComponent(playlistMatch[1]) !== playlist.id) return false;
+
+        if (route.request().method() === "GET") {
+          await fulfillJson(route, playlist);
+          return true;
+        }
+
+        if (route.request().method() === "PATCH") {
+          const body = await readJsonBody(route);
+          renames.push(body);
+          playlist = {
+            ...playlist,
+            name: String(body.name || playlist.name),
+            updated_at: "2026-06-29T00:00:00.000Z",
+          };
+          await fulfillJson(route, playlist);
+          return true;
+        }
+      }
+
+      const episodeMatch = url.pathname.match(
+        /^\/api\/podcast\/playlists\/([^/]+)\/episodes\/(\d+)(?:\/move)?$/,
+      );
+      if (episodeMatch) {
+        const playlistId = decodeURIComponent(episodeMatch[1]);
+        const episodeId = Number(episodeMatch[2]);
+        if (playlistId !== playlist.id) return false;
+
+        if (
+          route.request().method() === "POST" &&
+          url.pathname.endsWith("/move")
+        ) {
+          const body = await readJsonBody(route);
+          moves.push({ episodeId, ...body });
+          playlist = {
+            ...playlist,
+            items: [...playlist.items].reverse(),
+            updated_at: "2026-06-29T00:05:00.000Z",
+          };
+          await fulfillJson(route, playlist);
+          return true;
+        }
+
+        if (route.request().method() === "DELETE") {
+          removals.push({ episodeId });
+          playlist = {
+            ...playlist,
+            items: playlist.items.filter(
+              (item) => item.episode_id !== episodeId,
+            ),
+            updated_at: "2026-06-29T00:10:00.000Z",
+          };
+          await fulfillJson(route, playlist);
+          return true;
+        }
+      }
+
+      return false;
+    },
+  );
+
+  return { batchRequests, moves, removals, renames };
+}
+
+test("podcast feed opens an episode and starts normal playback", async ({
+  page,
+}) => {
+  const { sessionStarts } = await mockPodcastApis(page);
+
+  await page.goto("/podcast");
+
+  await expect(page.getByText("Critical Feed")).toBeVisible();
+  await page.getByText("Critical Feed").click();
+
+  await expect(
+    page.getByRole("heading", { name: "Critical Feed" }),
+  ).toBeVisible();
+  await expect(page.getByText("Critical Podcast Episode")).toBeVisible();
+
+  await page.locator('button[title="Play"]').first().click();
+
+  await expect.poll(() => sessionStarts).toHaveLength(1);
+  expect(sessionStarts[0]).toMatchObject({
+    episode_id: podcastEpisode.id,
+    listening_mode: "normal",
+    playback_mode: "channel",
+    source_id: String(podcastFeed.id),
+  });
+  await expect(
+    page.getByRole("button", { name: "Open current podcast list" }),
+  ).toBeVisible();
+});
+
+test("podcast search subscribes and previews a discovered feed", async ({
+  page,
+}) => {
+  const { previews, subscriptions } = await mockPodcastSearchApis(page);
+
+  await page.goto("/podcast/search");
+
+  await expect(page.getByPlaceholder("Search podcasts...")).toBeVisible();
+  await page.getByPlaceholder("Search podcasts...").fill("context");
+  await page.getByPlaceholder("Search podcasts...").press("Enter");
+
+  await expect(
+    page.getByRole("heading", { name: "Search Results" }),
+  ).toBeVisible();
+  await expect(page.getByText("Searchable Podcast")).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Subscribe to Searchable Podcast" })
+    .click();
+
+  await expect
+    .poll(() => subscriptions)
+    .toEqual([{ rss_url: "https://example.com/searchable.xml" }]);
+  await expect(
+    page.getByRole("button", { name: "Subscribed to Searchable Podcast" }),
+  ).toBeVisible();
+
+  await page.getByRole("heading", { name: "Searchable Podcast" }).click();
+
+  await expect
+    .poll(() => previews)
+    .toEqual([{ rss_url: "https://example.com/searchable.xml" }]);
+  await expect(page).toHaveURL(/\/podcast\/feed\/9/);
+  await expect(
+    page.getByRole("heading", { name: "Searchable Podcast" }),
+  ).toBeVisible();
+  await expect(page.getByText("Previewed Search Episode")).toBeVisible();
+});
+
+test("podcast favorites groups channels and removes a favorite episode", async ({
+  page,
+}) => {
+  const { removals } = await mockPodcastFavoritesApis(page);
+
+  await page.goto("/podcast/favorites");
+
+  await expect(page.getByText("Favorite Context Episode")).toBeVisible();
+  await expect(page.getByText("Saved Listening Episode")).toBeVisible();
+
+  await page.getByRole("button", { name: "Group by channel" }).click();
+
+  await expect(
+    page.getByRole("button", { name: /Favorite Feed Alpha/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Favorite Feed Beta/ }),
+  ).toBeVisible();
+
+  await page.locator('button[title="Remove favorite"]:visible').first().click();
+
+  await expect.poll(() => removals).toEqual([8101]);
+  await expect(page.getByText("Favorite Context Episode")).toHaveCount(0);
+  await expect(page.getByText("Saved Listening Episode")).toBeVisible();
+});
+
+test("podcast downloads lists offline episodes and removes a download", async ({
+  page,
+}) => {
+  const { batchRequests, favoriteAdds, offlineEpisodeId } =
+    await mockPodcastDownloadsApis(page);
+
+  await page.goto("/podcast/downloads");
+
+  await expect(page.getByText("Downloaded Context Episode")).toBeVisible();
+  await expect(page.getByText("Offline Feed")).toBeVisible();
+  await expect(
+    page.getByRole("status", { name: "Offline downloads status" }),
+  ).toContainText("1 Episode");
+  await expect(page.getByText("Transcript Ready")).toBeVisible();
+  await expect
+    .poll(() =>
+      batchRequests.some(
+        (request) =>
+          Array.isArray(request.episode_ids) &&
+          request.episode_ids.length === 1 &&
+          request.episode_ids[0] === offlineEpisodeId,
+      ),
+    )
+    .toBe(true);
+
+  await page.getByRole("button", { name: "Add to favorites" }).click();
+
+  await expect.poll(() => favoriteAdds).toEqual([offlineEpisodeId]);
+  await expect(
+    page.getByRole("button", { name: "Remove from favorites" }),
+  ).toBeVisible();
+
+  await page.locator('button[title="Remove download"]').last().click();
+
+  await expect(page.getByText("No downloads yet")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Browse Library" }),
+  ).toBeVisible();
+  await expect
+    .poll(async () =>
+      page.evaluate(() =>
+        Object.entries(window.localStorage)
+          .filter(([key]) => key.startsWith("offline_episodes::"))
+          .map(([, value]) => value),
+      ),
+    )
+    .toEqual(["[]"]);
+});
+
+test("podcast playlists can delete an existing playlist and create a new one", async ({
+  page,
+}) => {
+  const { creates, deletes } = await mockPodcastPlaylistsApis(page);
+
+  await page.goto("/podcast/playlists");
+
+  await expect(page.getByText("Focused Listening")).toBeVisible();
+  await expect(page.getByText("1 playlists")).toBeVisible();
+
+  await page
+    .getByRole("button", { name: "Delete playlist Focused Listening" })
+    .click();
+  await page
+    .getByRole("button", { name: "Confirm delete playlist Focused Listening" })
+    .click();
+
+  await expect.poll(() => deletes).toEqual(["pl-existing"]);
+  await expect(page.getByText("No playlists yet")).toBeVisible();
+
+  await page.getByRole("button", { name: "New Playlist" }).click();
+  await page.getByPlaceholder("Playlist name").fill("Context Queue");
+  await page.getByRole("button", { name: "Create" }).click();
+
+  await expect.poll(() => creates).toEqual([{ name: "Context Queue" }]);
+  await expect(page).toHaveURL(/\/podcast\/playlist\/pl-new/);
+  await expect(page.getByText("This playlist is empty.")).toBeVisible();
+});
+
+test("podcast playlist detail reorders and removes episodes", async ({
+  page,
+}) => {
+  const { batchRequests, moves, removals } =
+    await mockPodcastPlaylistDetailApis(page);
+
+  await page.goto("/podcast/playlist/pl-detail");
+
+  await expect(page.getByText("Playlist Episode One")).toBeVisible();
+  await expect(page.getByText("Playlist Episode Two")).toBeVisible();
+  await expect
+    .poll(() => batchRequests)
+    .toEqual([{ episode_ids: [9101, 9102] }]);
+
+  const reorderHandle = page.getByRole("button", {
+    name: "Reorder Playlist Episode One",
+  });
+  const targetHandle = page.getByRole("button", {
+    name: "Reorder Playlist Episode Two",
+  });
+  const sourceBox = await reorderHandle.boundingBox();
+  const targetBox = await targetHandle.boundingBox();
+  if (!sourceBox || !targetBox) {
+    throw new Error("Playlist drag handles are not visible");
+  }
+  const sourceX = sourceBox.x + sourceBox.width / 2;
+  const sourceY = sourceBox.y + sourceBox.height / 2;
+  await page.mouse.move(sourceX, sourceY);
+  await page.mouse.down();
+  await page.mouse.move(sourceX, sourceY + 10, { steps: 3 });
+  await expect(page.getByRole("status")).toContainText(
+    "was moved over droppable area 9101",
+  );
+  await page.mouse.move(
+    targetBox.x + targetBox.width / 2,
+    targetBox.y + targetBox.height / 2,
+    { steps: 8 },
+  );
+  await expect(page.getByRole("status")).toContainText(
+    "was moved over droppable area 9102",
+  );
+  await page.mouse.up();
+
+  await expect
+    .poll(() => moves)
+    .toEqual([{ episodeId: 9101, direction: "down" }]);
+
+  await page
+    .getByRole("button", { name: "Remove Playlist Episode Two" })
+    .click();
+
+  await expect.poll(() => removals).toHaveLength(1);
+});

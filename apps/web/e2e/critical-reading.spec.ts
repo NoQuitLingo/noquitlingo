@@ -1,0 +1,728 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+import {
+  fulfillCommonAuthenticatedRoute,
+  fulfillDictionaryRoute,
+  fulfillJson,
+  installAuthenticatedSession,
+  installStrictApiMock,
+  readJsonBody,
+} from "./helpers/apiMock";
+
+const readingSourceId = "epub:critical-book:0";
+const readingSentence =
+  "The precise learner checked every clue before answering.";
+const sentenceStudyItemId = "critical-study-book";
+const sentenceStudySourceId = `epub:${sentenceStudyItemId}:0`;
+const sentenceStudySentences = [
+  "Context clues guide careful readers through unfamiliar phrasing.",
+  "A final sentence confirms the learner can move forward.",
+];
+
+function buildLocalSourceLibrary() {
+  return {
+    schema_version: "1",
+    sources: [
+      {
+        source_db_id: 1,
+        source_id: "builtin:reading:local",
+        source_type: "reading",
+        title: "Books",
+        summary: "Local reading books",
+        items: [
+          {
+            item_db_id: 11,
+            item_id: "critical-book",
+            title: "Critical Reading Book",
+            item_type: "book",
+            summary: "A short book fixture for end-to-end reading coverage.",
+            mode_capabilities: {
+              reading: "native",
+              sentence_study: "native",
+            },
+            index_status: "indexed",
+            indexed_units: 1,
+            source_format: "epub",
+          },
+        ],
+        item_count: 1,
+        items_limit: 36,
+        items_offset: 0,
+        has_more_items: false,
+      },
+      {
+        source_db_id: 2,
+        source_id: "builtin:visual-reading:local",
+        source_type: "visual-reading",
+        title: "Comics",
+        summary: "Local comics",
+        items: [],
+        item_count: 0,
+        items_limit: 36,
+        items_offset: 0,
+        has_more_items: false,
+      },
+      {
+        source_db_id: 3,
+        source_id: "builtin:audiobook:local",
+        source_type: "audiobook",
+        title: "Audiobooks",
+        summary: "Local audiobooks",
+        items: [],
+        item_count: 0,
+        items_limit: 36,
+        items_offset: 0,
+        has_more_items: false,
+      },
+    ],
+  };
+}
+
+function buildBlockedSourceLibrary() {
+  return {
+    schema_version: "1",
+    sources: [
+      {
+        source_db_id: 1,
+        source_id: "builtin:reading:local",
+        source_type: "reading",
+        title: "Books",
+        summary: "Local reading books",
+        items: [
+          {
+            item_db_id: 21,
+            item_id: "blocked-book",
+            title: "Blocked Reading Book",
+            item_type: "book",
+            summary:
+              "A local book that cannot enter reading until indexing is fixed.",
+            mode_capabilities: {
+              reading: "native",
+              sentence_study: "native",
+            },
+            index_status: "failed",
+            index_error: "EPUB DRM prevented indexing",
+            indexed_units: 0,
+            source_format: "epub",
+          },
+        ],
+        item_count: 1,
+        items_limit: 36,
+        items_offset: 0,
+        has_more_items: false,
+      },
+      {
+        source_db_id: 2,
+        source_id: "builtin:visual-reading:local",
+        source_type: "visual-reading",
+        title: "Comics",
+        summary: "Local comics",
+        items: [],
+        item_count: 0,
+        items_limit: 36,
+        items_offset: 0,
+        has_more_items: false,
+      },
+      {
+        source_db_id: 3,
+        source_id: "builtin:audiobook:local",
+        source_type: "audiobook",
+        title: "Audiobooks",
+        summary: "Local audiobooks",
+        items: [],
+        item_count: 0,
+        items_limit: 36,
+        items_offset: 0,
+        has_more_items: false,
+      },
+    ],
+  };
+}
+
+function buildReadingBundle() {
+  return {
+    id: readingSourceId,
+    source_type: "epub",
+    title: "Critical Reading Book",
+    sentence_count: 2,
+    full_text: `${readingSentence} A second sentence keeps context nearby.`,
+    metadata: {
+      filename: "critical-book.epub",
+      source_item_id: "critical-book",
+      content_profile: "prose",
+      progress_unit: "sentence",
+      capabilities: { supports_sentence_study: true },
+      toc: [],
+    },
+    blocks: [
+      {
+        type: "paragraph",
+        text: `${readingSentence} A second sentence keeps context nearby.`,
+        sentences: [readingSentence, "A second sentence keeps context nearby."],
+      },
+    ],
+    highlights: [],
+    study_highlights: [],
+    unclear_sentences: [],
+  };
+}
+
+function buildSentenceStudyBundle() {
+  return {
+    id: sentenceStudySourceId,
+    source_type: "epub",
+    title: "Critical Sentence Study Article",
+    sentence_count: sentenceStudySentences.length,
+    full_text: sentenceStudySentences.join(" "),
+    metadata: {
+      filename: `${sentenceStudyItemId}.epub`,
+      source_item_id: sentenceStudyItemId,
+      content_profile: "prose",
+      progress_unit: "sentence",
+      capabilities: { supports_sentence_study: true },
+    },
+    sentences: sentenceStudySentences,
+    blocks: [
+      {
+        type: "paragraph",
+        text: sentenceStudySentences.join(" "),
+        sentences: sentenceStudySentences,
+      },
+    ],
+  };
+}
+
+async function fulfillReadingRuntimeRoute(route: Route, url: URL) {
+  const request = route.request();
+
+  switch (url.pathname) {
+    case "/api/content/catalog/epub":
+      await fulfillJson(route, {
+        items: [
+          {
+            id: "critical-book",
+            filename: "critical-book.epub",
+            title: "Critical Reading Book",
+            size_bytes: 4096,
+          },
+        ],
+      });
+      return true;
+    case "/api/content/catalog/plain_text":
+      await fulfillJson(route, { items: [] });
+      return true;
+    case "/api/content/units/epub":
+      await fulfillJson(route, {
+        units: [
+          {
+            id: readingSourceId,
+            source_id: readingSourceId,
+            title: "Critical Chapter",
+            sentence_count: 2,
+            status: "not_started",
+          },
+        ],
+      });
+      return true;
+    case "/api/content/bundle":
+      await fulfillJson(route, buildReadingBundle());
+      return true;
+    case "/api/vocabulary/logs":
+      await fulfillJson(route, []);
+      return true;
+    case "/api/sentence-study/detect-collocations-batch": {
+      const body = await readJsonBody<{ sentences: string[] }>(route);
+      await fulfillJson(route, {
+        results: Object.fromEntries((body.sentences || []).map((s) => [s, []])),
+      });
+      return true;
+    }
+    case "/api/sentence-study/prefetch-collocations":
+    case "/api/content/activity":
+      await fulfillJson(route, {});
+      return true;
+    case "/api/review/create":
+      await fulfillJson(route, {
+        id: 9901,
+        status: "created",
+      });
+      return true;
+    case "/api/content/progress":
+      await fulfillJson(route, {
+        source_type: "epub",
+        source_id: readingSourceId,
+        anchor: { kind: "sentence", index: 0 },
+      });
+      return true;
+    default:
+      if (request.method() === "OPTIONS") {
+        await route.fulfill({ status: 204 });
+        return true;
+      }
+      return false;
+  }
+}
+
+async function mockSourceToReadingApis(page: Page) {
+  const lookupTerms: string[] = [];
+  const openedModes: Array<Record<string, unknown>> = [];
+  const activityRequests: Array<Record<string, unknown>> = [];
+
+  await installAuthenticatedSession(page);
+  await installStrictApiMock(
+    page,
+    "critical source reading",
+    async (route, url) => {
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+      if (await fulfillDictionaryRoute(route, url)) {
+        if (url.pathname.startsWith("/api/dictionary/sources/lookup/")) {
+          lookupTerms.push(
+            decodeURIComponent(url.pathname.split("/").pop() || ""),
+          );
+        }
+        return true;
+      }
+
+      switch (url.pathname) {
+        case "/api/content/local-source-library":
+          await fulfillJson(route, buildLocalSourceLibrary());
+          return true;
+        case "/api/downloads":
+          await fulfillJson(route, { schema_version: "1", items: [] });
+          return true;
+        case "/api/content/index/status":
+          await fulfillJson(route, {
+            status: "idle",
+            rerun_requested: false,
+            generation: 1,
+            stats: {},
+          });
+          return true;
+        case "/api/shelf/items/11/open": {
+          const body = await readJsonBody(route);
+          openedModes.push(body);
+          await fulfillJson(route, {
+            path: "/reading",
+            query: { source_id: readingSourceId },
+          });
+          return true;
+        }
+        case "/api/content/activity":
+          activityRequests.push(await readJsonBody(route));
+          await fulfillJson(route, {});
+          return true;
+        default:
+          if (await fulfillReadingRuntimeRoute(route, url)) return true;
+          return false;
+      }
+    },
+  );
+
+  return { activityRequests, lookupTerms, openedModes };
+}
+
+async function mockBlockedSourceLibraryApis(page: Page) {
+  const refreshRequests: Array<Record<string, unknown>> = [];
+  const openRequests: Array<Record<string, unknown>> = [];
+
+  await installAuthenticatedSession(page);
+  await installStrictApiMock(
+    page,
+    "critical blocked source library",
+    async (route, url) => {
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+
+      switch (url.pathname) {
+        case "/api/content/local-source-library":
+          await fulfillJson(route, buildBlockedSourceLibrary());
+          return true;
+        case "/api/downloads":
+          await fulfillJson(route, { schema_version: "1", items: [] });
+          return true;
+        case "/api/content/index/status":
+          await fulfillJson(route, {
+            schema_version: "1",
+            scope: url.searchParams.get("scope") || "reading",
+            status: "idle",
+            rerun_requested: false,
+            generation: 1,
+            stats: {},
+          });
+          return true;
+        case "/api/content/index/refresh":
+          refreshRequests.push({
+            method: route.request().method(),
+            scope: url.searchParams.get("scope"),
+            wait: url.searchParams.get("wait"),
+          });
+          await fulfillJson(route, {
+            schema_version: "1",
+            scope: url.searchParams.get("scope") || "reading",
+            scopes: [url.searchParams.get("scope") || "reading"],
+            wait: url.searchParams.get("wait") === "true",
+            results: {},
+          });
+          return true;
+        case "/api/shelf/items/21/open":
+          openRequests.push(await readJsonBody(route));
+          await fulfillJson(route, {
+            path: "/reading",
+            query: { source_id: "epub:blocked-book:0" },
+          });
+          return true;
+        default:
+          return false;
+      }
+    },
+  );
+
+  return { openRequests, refreshRequests };
+}
+
+async function mockSentenceStudyApis(page: Page) {
+  const progressWrites: Array<Record<string, unknown>> = [];
+  const records: Array<Record<string, unknown>> = [];
+  const simplifyRequests: Array<Record<string, unknown>> = [];
+  const overviewRequests: Array<Record<string, unknown>> = [];
+  const collocationRequests: Array<Record<string, unknown>> = [];
+
+  await installAuthenticatedSession(page);
+  await installStrictApiMock(
+    page,
+    "critical sentence study",
+    async (route, url) => {
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+      if (await fulfillDictionaryRoute(route, url)) return true;
+
+      switch (url.pathname) {
+        case "/api/content/catalog/epub":
+          await fulfillJson(route, {
+            items: [
+              {
+                id: sentenceStudyItemId,
+                filename: `${sentenceStudyItemId}.epub`,
+                title: "Critical Sentence Study Book",
+                size_bytes: 8192,
+              },
+            ],
+          });
+          return true;
+        case "/api/sentence-study/last-session":
+          await fulfillJson(route, null);
+          return true;
+        case "/api/content/units/epub":
+          expect(url.searchParams.get("item_id")).toBe(sentenceStudyItemId);
+          expect(url.searchParams.get("include_status")).toBe("true");
+          await fulfillJson(route, {
+            units: [
+              {
+                source_id: sentenceStudySourceId,
+                title: "Critical Sentence Study Article",
+                preview:
+                  "A short article fixture for sentence-level end-to-end coverage.",
+                sentence_count: sentenceStudySentences.length,
+                status: "not_started",
+                word_count: 17,
+                capabilities: { supports_sentence_study: true },
+                content_profile: "prose",
+                progress_unit: "sentence",
+              },
+            ],
+          });
+          return true;
+        case "/api/content/bundle":
+          expect(url.searchParams.get("source_id")).toBe(sentenceStudySourceId);
+          await fulfillJson(route, buildSentenceStudyBundle());
+          return true;
+        case "/api/content/progress":
+          if (route.request().method() === "PUT") {
+            progressWrites.push(await readJsonBody(route));
+            await fulfillJson(route, { ok: true });
+            return true;
+          }
+
+          expect(url.searchParams.get("source_type")).toBe("epub");
+          expect(url.searchParams.get("source_id")).toBe(sentenceStudySourceId);
+          await fulfillJson(route, {
+            source_type: "epub",
+            source_id: sentenceStudySourceId,
+            anchor: null,
+            updated_at: null,
+            is_completed: false,
+          });
+          return true;
+        case "/api/content/activity":
+          await fulfillJson(route, { ok: true });
+          return true;
+        case "/api/sentence-study/overview":
+          overviewRequests.push(await readJsonBody(route));
+          await fulfillJson(route, {
+            summary_en:
+              "The article shows how context helps readers infer meaning from sentence-level clues.",
+            summary_zh: "这篇文章展示语境如何帮助读者推断句子含义。",
+            key_topics: ["context", "inference"],
+            difficulty_hint:
+              "Watch how each sentence narrows the meaning of unfamiliar wording.",
+          });
+          return true;
+        case "/api/sentence-study/detect-collocations":
+          collocationRequests.push(await readJsonBody(route));
+          await fulfillJson(route, { collocations: [] });
+          return true;
+        case "/api/sentence-study/prefetch-collocations":
+          collocationRequests.push(await readJsonBody(route));
+          await fulfillJson(route, { ok: true });
+          return true;
+        case "/api/sentence-study/simplify":
+          simplifyRequests.push(await readJsonBody(route));
+          await route.fulfill({
+            status: 200,
+            contentType: "text/event-stream",
+            body:
+              `data: ${JSON.stringify({
+                type: "chunk",
+                content:
+                  "Vocabulary clue: context means the surrounding information that makes the sentence easier to understand.",
+              })}\n\n` +
+              `data: ${JSON.stringify({ type: "done", stage: 1 })}\n\n`,
+          });
+          return true;
+        case "/api/sentence-study/record":
+          records.push(await readJsonBody(route));
+          await fulfillJson(route, { ok: true });
+          return true;
+        default: {
+          const progressMatch = url.pathname.match(
+            /^\/api\/sentence-study\/(.+)\/progress$/,
+          );
+          if (
+            progressMatch &&
+            decodeURIComponent(progressMatch[1]) === sentenceStudySourceId
+          ) {
+            await fulfillJson(route, {
+              studied_count: 0,
+              clear_count: 0,
+              unclear_count: 0,
+              current_index: 0,
+            });
+            return true;
+          }
+
+          const highlightsMatch = url.pathname.match(
+            /^\/api\/sentence-study\/(.+)\/study-highlights$/,
+          );
+          if (
+            highlightsMatch &&
+            decodeURIComponent(highlightsMatch[1]) === sentenceStudySourceId
+          ) {
+            expect(url.searchParams.get("total_sentences")).toBe("2");
+            await fulfillJson(route, {
+              word_clicks: [],
+              phrase_clicks: [],
+              unclear_sentences: [
+                { sentence_index: 0, unclear_choice: "meaning" },
+              ],
+              studied_count: 2,
+              clear_count: 1,
+              is_complete: true,
+            });
+            return true;
+          }
+
+          return false;
+        }
+      }
+    },
+  );
+
+  return {
+    collocationRequests,
+    overviewRequests,
+    progressWrites,
+    records,
+    simplifyRequests,
+  };
+}
+
+test("source library opens a local book into reading and performs lookup", async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date("2026-06-29T12:00:00Z") });
+  const { activityRequests, lookupTerms, openedModes } =
+    await mockSourceToReadingApis(page);
+
+  await page.goto("/sources");
+
+  await expect(
+    page.getByRole("heading", { name: "Local Library" }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: /Open Critical Reading Book details/ })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Critical Reading Book" }),
+  ).toBeVisible();
+
+  await page.locator("button", { hasText: "Reading" }).click();
+
+  await expect(page).toHaveURL(/\/reading\?source_id=epub%3Acritical-book%3A0/);
+  await expect(
+    page.getByRole("heading", { name: "Critical Reading Book" }),
+  ).toBeVisible();
+  await expect(page.getByText(/precise learner checked/)).toBeVisible();
+
+  await page.locator('[data-word="precise"]').first().click();
+
+  await expect.poll(() => lookupTerms).toContain("precise");
+  expect(openedModes).toEqual([{ mode: "reading" }]);
+
+  await page.clock.fastForward(31_000);
+
+  await expect
+    .poll(() => activityRequests)
+    .toContainEqual(
+      expect.objectContaining({
+        source_type: "epub",
+        source_id: readingSourceId,
+        mode: "reading",
+        anchor: {
+          kind: "sentence",
+          index: expect.any(Number),
+        },
+      }),
+    );
+
+  const activityAnchor = activityRequests.find(
+    (request) => request.source_id === readingSourceId,
+  )?.anchor as { kind?: string; index?: number } | undefined;
+  expect(activityAnchor?.index).toBeGreaterThanOrEqual(0);
+  expect(activityAnchor?.index).toBeLessThan(2);
+});
+
+test("source library blocks failed indexed books and refreshes the reading shelf", async ({
+  page,
+}) => {
+  const { openRequests, refreshRequests } =
+    await mockBlockedSourceLibraryApis(page);
+
+  await page.goto("/sources");
+
+  await expect(
+    page.getByRole("heading", { name: "Local Library" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Open Blocked Reading Book/ }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Index status: DRM blocked")).toBeVisible();
+
+  await page.getByRole("button", { name: /Open Blocked Reading Book/ }).click();
+
+  await expect(
+    page.getByRole("heading", { name: "Blocked Reading Book" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("DRM blocked. Import a DRM-free EPUB instead."),
+  ).toBeVisible();
+
+  await expect(page.locator("button", { hasText: "Reading" })).toBeDisabled();
+  await expect(
+    page.locator("button", { hasText: "Sentence Study" }),
+  ).toBeDisabled();
+
+  await page.getByRole("button", { name: "Back to Library" }).click();
+  await page.getByRole("button", { name: "Refresh shelf" }).click();
+
+  await expect
+    .poll(() => refreshRequests)
+    .toEqual([{ method: "POST", scope: "reading", wait: "false" }]);
+  expect(openRequests).toHaveLength(0);
+});
+
+test("sentence study completes an article through overview and unclear scaffolding", async ({
+  page,
+}) => {
+  const { collocationRequests, overviewRequests, records, simplifyRequests } =
+    await mockSentenceStudyApis(page);
+
+  await page.goto(
+    `/sentence-study?source_id=${encodeURIComponent(sentenceStudySourceId)}`,
+  );
+
+  await expect(
+    page.getByRole("heading", { name: "Critical Sentence Study Article" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/context helps readers infer meaning/),
+  ).toBeVisible();
+  await expect
+    .poll(() => overviewRequests)
+    .toEqual([
+      {
+        title: "Critical Sentence Study Article",
+        full_text: sentenceStudySentences.join(" "),
+        total_sentences: sentenceStudySentences.length,
+      },
+    ]);
+
+  await page.getByRole("button", { name: "Start Deep Study" }).click();
+
+  await expect(page.getByText("1 / 2")).toBeVisible();
+  await expect(page.getByText(sentenceStudySentences[0])).toBeVisible();
+  await expect
+    .poll(() =>
+      collocationRequests.some(
+        (request) => request.sentence === sentenceStudySentences[0],
+      ),
+    )
+    .toBe(true);
+
+  await page.getByRole("button", { name: "Unclear" }).click();
+
+  await expect(page.getByText(/Vocabulary clue: context means/)).toBeVisible();
+  await expect
+    .poll(() => simplifyRequests)
+    .toEqual([
+      {
+        sentence: sentenceStudySentences[0],
+        simplify_type: "meaning",
+        stage: 1,
+        prev_sentence: null,
+        next_sentence: sentenceStudySentences[1],
+      },
+    ]);
+
+  await page.getByRole("button", { name: "Got it" }).click();
+
+  await expect(page.getByText("2 / 2")).toBeVisible();
+  await expect(page.getByText(sentenceStudySentences[1])).toBeVisible();
+  await expect
+    .poll(() =>
+      records.some(
+        (record) =>
+          record.initial_response === "unclear" &&
+          record.unclear_choice === "meaning" &&
+          record.sentence_index === 0 &&
+          record.sentence_text === sentenceStudySentences[0] &&
+          record.simplified_response === "got_it",
+      ),
+    )
+    .toBe(true);
+
+  await page.getByRole("button", { name: "Clear", exact: true }).click();
+
+  await expect(page.getByText("Session Complete")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Critical Sentence Study Article" }),
+  ).toBeVisible();
+  await expect(page.getByText("50%")).toBeVisible();
+  await expect(page.getByText("Review Content")).toBeVisible();
+  await expect
+    .poll(() =>
+      records.some(
+        (record) =>
+          record.initial_response === "clear" &&
+          record.sentence_index === 1 &&
+          record.sentence_text === sentenceStudySentences[1],
+      ),
+    )
+    .toBe(true);
+});

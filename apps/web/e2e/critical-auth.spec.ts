@@ -1,0 +1,191 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  fulfillCommonAuthenticatedRoute,
+  fulfillJson,
+  fulfillNavBootstrapRoute,
+  installStrictApiMock,
+  readJsonBody,
+} from "./helpers/apiMock";
+
+async function mockLoginFlowApis(page: Page) {
+  const loginRequests: Array<Record<string, unknown>> = [];
+
+  await installStrictApiMock(page, "critical login", async (route, url) => {
+    if (url.pathname === "/api/auth/registration-status") {
+      await fulfillJson(route, { registration_allowed: true });
+      return true;
+    }
+
+    if (url.pathname === "/api/auth/login") {
+      loginRequests.push(await readJsonBody(route));
+      await fulfillJson(route, {
+        access_token: "critical-login-token",
+        refresh_token: "critical-refresh-token",
+        expires_in: 3600,
+      });
+      return true;
+    }
+
+    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    if (await fulfillNavBootstrapRoute(route, url)) return true;
+
+    return false;
+  });
+
+  return { loginRequests };
+}
+
+async function mockLoginFailureApis(page: Page) {
+  const loginRequests: Array<Record<string, unknown>> = [];
+
+  await installStrictApiMock(
+    page,
+    "critical login failure",
+    async (route, url) => {
+      if (url.pathname === "/api/auth/registration-status") {
+        await fulfillJson(route, { registration_allowed: true });
+        return true;
+      }
+
+      if (url.pathname === "/api/auth/login") {
+        loginRequests.push(await readJsonBody(route));
+        await fulfillJson(route, { detail: "Invalid credentials" }, 401);
+        return true;
+      }
+
+      if (url.pathname === "/api/logs") {
+        await route.fulfill({ status: 204 });
+        return true;
+      }
+
+      if (url.pathname === "/api/settings/wordbooks/active-entries") {
+        await fulfillJson(route, { words: [] });
+        return true;
+      }
+
+      return false;
+    },
+  );
+
+  return { loginRequests };
+}
+
+async function mockRegisterFlowApis(page: Page) {
+  const registerRequests: Array<Record<string, unknown>> = [];
+  const loginRequests: Array<Record<string, unknown>> = [];
+
+  await installStrictApiMock(page, "critical register", async (route, url) => {
+    if (url.pathname === "/api/auth/registration-status") {
+      await fulfillJson(route, { registration_allowed: true });
+      return true;
+    }
+
+    if (url.pathname === "/api/auth/register") {
+      registerRequests.push(await readJsonBody(route));
+      await fulfillJson(route, {
+        id: "registered-e2e-user",
+        email: "new-reader@example.com",
+        username: "new-reader",
+        role: "user",
+        is_active: true,
+      });
+      return true;
+    }
+
+    if (url.pathname === "/api/auth/login") {
+      loginRequests.push(await readJsonBody(route));
+      await fulfillJson(route, {
+        access_token: "critical-register-token",
+        refresh_token: "critical-register-refresh-token",
+        expires_in: 3600,
+      });
+      return true;
+    }
+
+    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    if (await fulfillNavBootstrapRoute(route, url)) return true;
+
+    return false;
+  });
+
+  return { loginRequests, registerRequests };
+}
+
+test("protected route redirects to login and login enters the nav shell", async ({
+  page,
+}) => {
+  const { loginRequests } = await mockLoginFlowApis(page);
+
+  await page.goto("/reading");
+
+  await expect(
+    page.getByRole("heading", { name: "Welcome Back" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/login/);
+
+  await page.getByLabel("Email Address").fill("reader@example.com");
+  await page.getByLabel("Password").fill("secret123");
+  await page.getByRole("button", { name: /sign in/i }).click();
+
+  await expect(page).toHaveURL(/\/nav/);
+  await expect(page.getByText("Pick up where you left off.")).toBeVisible();
+  expect(loginRequests).toHaveLength(1);
+  expect(loginRequests[0]).toMatchObject({
+    email: "reader@example.com",
+    password: "secret123",
+  });
+});
+
+test("login failure keeps the user on the login page with server feedback", async ({
+  page,
+}) => {
+  const { loginRequests } = await mockLoginFailureApis(page);
+
+  await page.goto("/login");
+
+  await page.getByLabel("Email Address").fill("reader@example.com");
+  await page.getByLabel("Password").fill("wrong-password");
+  await page.getByRole("button", { name: /sign in/i }).click();
+
+  await expect(page.getByText("Invalid credentials")).toBeVisible();
+  await expect(page).toHaveURL(/\/login/);
+  expect(loginRequests).toEqual([
+    {
+      email: "reader@example.com",
+      password: "wrong-password",
+    },
+  ]);
+});
+
+test("registration creates an account and enters the authenticated nav shell", async ({
+  page,
+}) => {
+  const { loginRequests, registerRequests } = await mockRegisterFlowApis(page);
+
+  await page.goto("/register");
+
+  await expect(
+    page.getByRole("heading", { name: /Join LumoraLingo/ }),
+  ).toBeVisible();
+  await page.getByLabel("Email *").fill("new-reader@example.com");
+  await page.getByLabel("Username (optional)").fill("new-reader");
+  await page.locator("#password").fill("Secure123!");
+  await page.locator("#confirmPassword").fill("Secure123!");
+  await page.getByRole("button", { name: "Create Account" }).click();
+
+  await expect(page).toHaveURL(/\/nav/);
+  await expect(page.getByText("Pick up where you left off.")).toBeVisible();
+  expect(registerRequests).toEqual([
+    {
+      email: "new-reader@example.com",
+      password: "Secure123!",
+      username: "new-reader",
+    },
+  ]);
+  expect(loginRequests).toEqual([
+    {
+      email: "new-reader@example.com",
+      password: "Secure123!",
+    },
+  ]);
+});

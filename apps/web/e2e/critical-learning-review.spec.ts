@@ -1,0 +1,588 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  fulfillCommonAuthenticatedRoute,
+  fulfillDictionaryRoute,
+  fulfillJson,
+  installAuthenticatedSession,
+  installDeterministicAudio,
+  installStrictApiMock,
+  readJsonBody,
+} from "./helpers/apiMock";
+
+async function mockVoicePracticeApis(page: Page) {
+  const sessionStarts: Array<Record<string, unknown>> = [];
+  const sessionEnds: Array<Record<string, unknown>> = [];
+  const interactions: Array<Record<string, unknown>> = [];
+  const contextRequests: Array<Record<string, unknown>> = [];
+  const inspectRequests: Array<Record<string, string>> = [];
+  const nextContentRequests: Array<Record<string, string>> = [];
+  const ttsTexts: string[] = [];
+
+  await installAuthenticatedSession(page);
+  await installDeterministicAudio(page);
+  await page.addInitScript(() => {
+    const speechSynthesis = {
+      cancel() {},
+      getVoices() {
+        return [];
+      },
+      onvoiceschanged: null,
+      speak(utterance: SpeechSynthesisUtterance) {
+        utterance.onstart?.(new Event("start") as SpeechSynthesisEvent);
+        utterance.onend?.(new Event("end") as SpeechSynthesisEvent);
+      },
+    };
+
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: speechSynthesis,
+    });
+  });
+
+  await installStrictApiMock(
+    page,
+    "critical voice practice",
+    async (route, url) => {
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+
+      switch (url.pathname) {
+        case "/api/books/":
+          await fulfillJson(route, [
+            { code: "cet4", name: "CET-4 Core" },
+            { code: "coca20000", name: "COCA 20000" },
+          ]);
+          return true;
+        case "/api/voice-session/start":
+          sessionStarts.push(await readJsonBody(route));
+          await fulfillJson(route, { session_id: 99001 });
+          return true;
+        case "/api/voice-session/heartbeat":
+          await fulfillJson(route, { ok: true });
+          return true;
+        case "/api/voice-session/end":
+          sessionEnds.push(await readJsonBody(route));
+          await fulfillJson(route, { ok: true });
+          return true;
+        case "/api/voice-practice/next-content":
+          nextContentRequests.push(
+            Object.fromEntries(url.searchParams.entries()),
+          );
+          await fulfillJson(route, {
+            text: url.searchParams.has("exclude")
+              ? "Careful listeners infer a replacement sentence from nearby clues."
+              : "Context helps careful listeners infer meaning.",
+            source_word: "context",
+            definition: "surrounding words or facts that clarify meaning",
+            translation: "语境",
+            highlights: ["Context"],
+          });
+          return true;
+        case "/api/voice-practice/word-examples":
+          expect(url.searchParams.get("word")).toBe("context");
+          await fulfillJson(route, {
+            word: "context",
+            entries: [
+              {
+                senses: [
+                  {
+                    index: "1",
+                    definition:
+                      "surrounding words or facts that clarify meaning",
+                    grammar_pattern: "noun",
+                    examples: [
+                      {
+                        text: "Readers use context to infer new vocabulary.",
+                        translation: "读者利用语境推断新词。",
+                      },
+                      {
+                        text: "The wider context changed the meaning of the phrase.",
+                        translation: "更广的语境改变了这个短语的含义。",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+            total_examples: 2,
+            total_senses: 1,
+          });
+          return true;
+        case "/api/voice-practice/context":
+          contextRequests.push(await readJsonBody(route));
+          await fulfillJson(route, {
+            scenario:
+              "A listener uses surrounding words to understand the sentence: Context helps careful listeners infer meaning.",
+          });
+          return true;
+        case "/api/voice-practice/interact": {
+          const body = await readJsonBody(route);
+          interactions.push(body);
+          if (body.user_intention === "huh") {
+            await fulfillJson(route, {
+              audio_text:
+                "It means using surrounding words to understand meaning.",
+              next_step: "explain_en",
+            });
+            return true;
+          }
+
+          await fulfillJson(route, {
+            audio_text: "Great. Listen for the next context clue.",
+            next_step: "original",
+          });
+          return true;
+        }
+        case "/api/inspect":
+          inspectRequests.push(Object.fromEntries(url.searchParams.entries()));
+          await fulfillJson(route, { ok: true });
+          return true;
+        case "/api/tts":
+          ttsTexts.push(url.searchParams.get("text") || "");
+          await route.fulfill({
+            status: 200,
+            contentType: "audio/mpeg",
+            body: "",
+          });
+          return true;
+        default:
+          return false;
+      }
+    },
+  );
+
+  return {
+    contextRequests,
+    inspectRequests,
+    interactions,
+    nextContentRequests,
+    sessionEnds,
+    sessionStarts,
+    ttsTexts,
+  };
+}
+
+async function mockPodcastReviewDetailApis(page: Page) {
+  const sessionStarts: Array<Record<string, unknown>> = [];
+  const progressWrites: Array<Record<string, unknown>> = [];
+  const completions: Array<Record<string, unknown>> = [];
+
+  await installAuthenticatedSession(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(HTMLMediaElement.prototype, "play", {
+      configurable: true,
+      writable: true,
+      value: async function play() {
+        this.dispatchEvent(new Event("loadedmetadata"));
+        this.dispatchEvent(new Event("canplay"));
+        this.dispatchEvent(new Event("play"));
+        this.dispatchEvent(new Event("playing"));
+      },
+    });
+    Object.defineProperty(HTMLMediaElement.prototype, "pause", {
+      configurable: true,
+      writable: true,
+      value: function pause() {
+        this.dispatchEvent(new Event("pause"));
+      },
+    });
+
+    class FakeAudioNode {
+      connect() {
+        return this;
+      }
+      start() {}
+      stop() {}
+    }
+    class FakeGainNode extends FakeAudioNode {
+      gain = {
+        setValueAtTime() {},
+        exponentialRampToValueAtTime() {},
+      };
+    }
+    class FakeOscillatorNode extends FakeAudioNode {
+      type = "triangle";
+      frequency = {
+        setValueAtTime() {},
+      };
+    }
+    class FakeAudioContext {
+      currentTime = 0;
+      destination = {};
+      createOscillator() {
+        return new FakeOscillatorNode();
+      }
+      createGain() {
+        return new FakeGainNode();
+      }
+      async close() {}
+    }
+
+    Object.defineProperty(window, "AudioContext", {
+      configurable: true,
+      writable: true,
+      value: FakeAudioContext,
+    });
+  });
+
+  const reviewItem = {
+    id: 93001,
+    title: "Podcast Review Episode",
+    subtitle: "Detail review feed",
+    content_scope_id: "9301",
+    metadata: {
+      episode_id: 9301,
+      source_title: "Detail review feed",
+    },
+  };
+  const reviewSignals = [
+    {
+      id: 93011,
+      signal_key: "signal-one",
+      sentence_text: "The speaker used context to resolve a subtle phrase.",
+      sentence_index: 0,
+      review_fail_count: 1,
+      start_time_seconds: 0,
+      end_time_seconds: 4,
+    },
+    {
+      id: 93012,
+      signal_key: "signal-two",
+      sentence_text:
+        "A follow up sentence checks whether the meaning is clear.",
+      sentence_index: 1,
+      review_fail_count: 0,
+      start_time_seconds: 4,
+      end_time_seconds: 8,
+    },
+  ];
+
+  await installStrictApiMock(
+    page,
+    "critical podcast review detail",
+    async (route, url) => {
+      if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+
+      switch (url.pathname) {
+        case "/api/content-review/items/93001":
+          await fulfillJson(route, reviewItem);
+          return true;
+        case "/api/content-review/items/93001/signals":
+          await fulfillJson(route, reviewSignals);
+          return true;
+        case "/api/content/player/podcast/9301":
+          await fulfillJson(route, {
+            id: "podcast:9301",
+            source_type: "podcast",
+            title: "Podcast Review Episode",
+            audio_url: "/api/podcast/episode/9301/audio",
+            metadata: { episode_id: 9301 },
+            blocks: reviewSignals.map((signal) => ({
+              type: "audio_segment",
+              text: signal.sentence_text,
+              sentences: [signal.sentence_text],
+              start_time: signal.start_time_seconds,
+              end_time: signal.end_time_seconds,
+            })),
+          });
+          return true;
+        case "/api/podcast/episode/9301/playback-token":
+          await fulfillJson(route, { media_token: null });
+          return true;
+        case "/api/podcast/episode/9301/audio":
+        case "/api/podcast/episode/9301/download":
+          await route.fulfill({
+            status: 204,
+            contentType: "audio/mpeg",
+            body: "",
+          });
+          return true;
+        case "/api/content-review/items/93001/sessions":
+          sessionStarts.push(await readJsonBody(route));
+          await fulfillJson(route, {
+            review_session_id: 94001,
+            progress_state: null,
+          });
+          return true;
+        case "/api/content-review/items/93001/sessions/94001/progress":
+          progressWrites.push(await readJsonBody(route));
+          await fulfillJson(route, { ok: true });
+          return true;
+        case "/api/content-review/items/93001/complete":
+          completions.push(await readJsonBody(route));
+          await fulfillJson(route, { ok: true });
+          return true;
+        case "/api/review/queue":
+          await fulfillJson(route, { count: 0, items: [] });
+          return true;
+        case "/api/content-review/reading/queue":
+          await fulfillJson(route, { due_count: 0, total_count: 0, items: [] });
+          return true;
+        case "/api/content-review/podcast/queue":
+          await fulfillJson(route, { due_count: 0, total_count: 0, items: [] });
+          return true;
+        default:
+          return false;
+      }
+    },
+  );
+
+  return { completions, progressWrites, sessionStarts };
+}
+
+async function mockReviewApis(page: Page) {
+  const completions: Array<Record<string, unknown>> = [];
+  let completed = false;
+  const reviewItem = {
+    id: 501,
+    source_id: "epub:review-book:0",
+    difficulty_type: "manual",
+    sentence_text: "A careful learner checks context before answering.",
+    highlighted_items: ["context"],
+    repetition: 1,
+    interval_days: 2,
+    source_title: "Review Book",
+    chapter_title: "Review Chapter",
+  };
+
+  await installAuthenticatedSession(page);
+  await installStrictApiMock(page, "critical review", async (route, url) => {
+    if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
+    if (await fulfillDictionaryRoute(route, url)) return true;
+
+    switch (url.pathname) {
+      case "/api/review/queue": {
+        const limit = url.searchParams.get("limit");
+        if (limit === "4") {
+          await fulfillJson(route, {
+            count: completed ? 0 : 1,
+            items: completed ? [] : [reviewItem],
+          });
+          return true;
+        }
+        await fulfillJson(route, {
+          items: completed ? [] : [reviewItem],
+        });
+        return true;
+      }
+      case "/api/content-review/reading/queue":
+      case "/api/content-review/podcast/queue":
+        await fulfillJson(route, {
+          due_count: 0,
+          total_count: 0,
+          items: [],
+        });
+        return true;
+      case "/api/sentence-study/detect-collocations-batch": {
+        const body = await readJsonBody<{ sentences: string[] }>(route);
+        await fulfillJson(route, {
+          results: Object.fromEntries(
+            (body.sentences || []).map((s) => [s, []]),
+          ),
+        });
+        return true;
+      }
+      case "/api/review/complete":
+        completions.push(await readJsonBody(route));
+        completed = true;
+        await fulfillJson(route, {
+          next_review_at: "2026-06-29T00:00:00.000Z",
+          new_interval: 3,
+        });
+        return true;
+      default:
+        return false;
+    }
+  });
+
+  return { completions };
+}
+
+test("voice practice starts a session and submits scaffolded interactions", async ({
+  page,
+}) => {
+  const {
+    contextRequests,
+    inspectRequests,
+    interactions,
+    nextContentRequests,
+    sessionStarts,
+    ttsTexts,
+  } = await mockVoicePracticeApis(page);
+
+  await page.goto("/voice");
+
+  await expect(
+    page.getByRole("heading", { name: "Voice Practice" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Voice Learning Mode" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /START SESSION/ }).click();
+
+  await expect(
+    page.getByText("Context helps careful listeners infer meaning."),
+  ).toBeVisible();
+  await expect
+    .poll(() => sessionStarts)
+    .toEqual([{ source_type: "dictionary", source_id: "mixed" }]);
+  await expect.poll(() => nextContentRequests).toEqual([{}]);
+  await expect
+    .poll(() =>
+      ttsTexts.some((text) =>
+        text.includes("Context helps careful listeners infer meaning."),
+      ),
+    )
+    .toBe(true);
+  await expect
+    .poll(() => contextRequests)
+    .toEqual([
+      {
+        word: "context",
+        definition: "surrounding words or facts that clarify meaning",
+        target_sentence: "Context helps careful listeners infer meaning.",
+      },
+    ]);
+
+  await page.getByRole("button", { name: "Definition" }).click();
+  await expect(
+    page.getByText("surrounding words or facts that clarify meaning"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "翻译" }).click();
+  await expect(page.getByText("语境")).toBeVisible();
+
+  await page
+    .getByRole("button", {
+      name: /Context helps careful listeners infer meaning/,
+    })
+    .click();
+  await expect(
+    page.getByText(/A listener uses surrounding words/),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "HUH?" }).click();
+
+  await expect(
+    page.getByText("It means using surrounding words to understand meaning."),
+  ).toBeVisible();
+  await expect
+    .poll(() =>
+      interactions.some((body) => {
+        const context = body.context as Record<string, unknown> | undefined;
+        return (
+          body.user_intention === "huh" &&
+          context?.target_content ===
+            "Context helps careful listeners infer meaning." &&
+          context?.source_type === "dictionary" &&
+          context?.definition ===
+            "surrounding words or facts that clarify meaning"
+        );
+      }),
+    )
+    .toBe(true);
+  await expect
+    .poll(() =>
+      inspectRequests.some(
+        (request) =>
+          request.word === "context" &&
+          request.source_type === "dictionary" &&
+          request.context === "Context helps careful listeners infer meaning.",
+      ),
+    )
+    .toBe(true);
+
+  await page.getByRole("button", { name: "GOT IT" }).click();
+
+  await expect
+    .poll(() => interactions.some((body) => body.user_intention === "continue"))
+    .toBe(true);
+  await expect
+    .poll(() =>
+      ttsTexts.some((text) =>
+        text.includes("Great. Listen for the next context clue."),
+      ),
+    )
+    .toBe(true);
+});
+
+test("podcast review detail starts a session, saves progress, and completes", async ({
+  page,
+}) => {
+  const { completions, progressWrites, sessionStarts } =
+    await mockPodcastReviewDetailApis(page);
+
+  await page.goto("/review/podcast/93001");
+
+  await expect(
+    page.getByRole("heading", { name: "Podcast Review Episode" }),
+  ).toBeVisible();
+  await expect(page.getByText("1 / 2")).toBeVisible();
+  await expect.poll(() => sessionStarts).toEqual([{}]);
+
+  await page.getByRole("button", { name: "Still unclear" }).click();
+  await page.getByRole("button", { name: "Still unclear" }).click();
+  await expect(page.getByText(/The speaker used context/)).toBeVisible();
+  await expect
+    .poll(() =>
+      progressWrites.some((write) => {
+        const state = write.progress_state as
+          | Record<string, unknown>
+          | undefined;
+        const failCounts = state?.session_fail_counts as
+          | Record<string, unknown>
+          | undefined;
+        return failCounts?.["signal-one"] === 2;
+      }),
+    )
+    .toBe(true);
+
+  await page.getByRole("button", { name: "Got it, next" }).click();
+  await expect(page.getByText("2 / 2")).toBeVisible();
+  await page.getByRole("button", { name: "Got it, next" }).click();
+
+  await expect(
+    page.getByRole("heading", {
+      name: "Review complete. Ready to schedule the next revisit.",
+    }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Complete Review" }).click();
+
+  await expect.poll(() => completions).toHaveLength(1);
+  expect(completions[0]).toMatchObject({
+    review_session_id: 94001,
+    signal_count: 1,
+    result_summary: {
+      high_difficulty_count: 1,
+      reviewed_sentence_count: 2,
+    },
+  });
+  await expect(page).toHaveURL(/\/review\?tab=podcast/);
+});
+
+test("review hub launches sentence review and submits a grade", async ({
+  page,
+}) => {
+  const { completions } = await mockReviewApis(page);
+
+  await page.goto("/review");
+
+  await expect(
+    page.getByRole("heading", { name: "Sentence Review" }),
+  ).toBeVisible();
+  await page.getByRole("link", { name: /Continue sentence review/ }).click();
+
+  await expect(page).toHaveURL(/\/review\/sentences/);
+  await expect(
+    page.getByText("A careful learner checks context before answering."),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: /Easy/ }).click();
+
+  await expect.poll(() => completions).toHaveLength(1);
+  expect(completions[0]).toMatchObject({
+    item_id: 501,
+    quality: 5,
+  });
+  await expect(
+    page.getByRole("heading", { name: "All Caught Up" }),
+  ).toBeVisible();
+});
