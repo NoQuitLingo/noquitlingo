@@ -1,13 +1,21 @@
-import re
+import copy
 import hashlib
+import logging
+import mimetypes
+import os
 import posixpath
+import re
+import threading
+import weakref
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, List, Dict, Any, Tuple
+from types import MappingProxyType
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+from urllib.parse import unquote
+
 from bs4 import BeautifulSoup
 from cachetools import TTLCache
 from fastapi.concurrency import run_in_threadpool
-import mimetypes
-from urllib.parse import unquote
 
 from app.models.content.content_schemas import (
     ContentBundle,
@@ -37,107 +45,203 @@ from app.services.core.source_id import (
     EPUB_UNIT_MODEL_VERSION,
     build_epub_source_id,
 )
-import logging
 
 logger = logging.getLogger(__name__)
 
 
 # ============================================================
-# Module-level EPUB Cache (Singleton Pattern)
+# Module-level EPUB caches
 # ============================================================
-# This prevents re-parsing EPUB files on each API request.
-# Cache entry: {filename: {"data": parsed_data, "mtime": file_mtime}}
+
+
+@dataclass(frozen=True)
+class EpubLoadResult:
+    """Complete, immutable-by-convention result for one EPUB file version."""
+
+    filename: str
+    package: EpubPackage
+    articles: Tuple[Dict[str, Any], ...]
+    parse_report: Mapping[str, Any]
+
+
+@dataclass(frozen=True)
+class _CatalogSnapshot:
+    signature: Tuple[Tuple[str, int, int, str], ...]
+    payload: Tuple[Dict[str, Any], ...]
+
 
 _CACHE_MAX_ENTRIES = 5
 _CACHE_TTL_SECONDS = 300  # 5 minutes
-_epub_cache: TTLCache[str, Dict[str, Any]] = TTLCache(
+# All module-level cache reads and writes pass through this lock. Slow parsing is
+# serialized only by the narrower per-key single-flight locks below.
+_cache_lock = threading.RLock()
+_singleflight_locks: weakref.WeakValueDictionary[Tuple[Any, ...], threading.Lock] = (
+    weakref.WeakValueDictionary()
+)
+_epub_cache: TTLCache = TTLCache(
     maxsize=_CACHE_MAX_ENTRIES,
     ttl=_CACHE_TTL_SECONDS,
 )
-_book_id_cache: Dict[str, Dict[str, Any]] = {}
-_book_cover_cache: Dict[str, Dict[str, Any]] = {}
-_book_identity_cache: Dict[str, Any] = {"signature": None, "entries": None}
-_book_list_cache: Dict[str, Any] = {"signature": None, "books": None}
+_book_id_cache: Dict[str, Tuple[Tuple[int, int], str]] = {}
+_book_cover_cache: Dict[str, Tuple[Tuple[int, int], Optional[str]]] = {}
+# Dict wrappers retain the existing reset seam while publishing each catalog as
+# one immutable signature/payload value.
+_book_identity_cache: Dict[str, Any] = {}
+_book_list_cache: Dict[str, Any] = {}
 
 
-def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Dict[str, Any]]:
-    """Get cached EPUB data if valid (not expired, file not modified)."""
-    if filename not in _epub_cache:
+def _normalized_resolved_path(filepath: Path) -> str:
+    return os.path.normcase(str(filepath.resolve()))
+
+
+def _file_version(filepath: Path) -> Tuple[int, int]:
+    stat = filepath.stat()
+    return stat.st_mtime_ns, stat.st_size
+
+
+def _cache_filepath(filename: str, epub_dir: Path) -> Path:
+    relative_filename = (
+        filename.split("/", 1)[1] if filename.startswith("local-cache/") else filename
+    )
+    return (epub_dir / relative_filename).resolve()
+
+
+def _epub_cache_key(filename: str, epub_dir: Path) -> Optional[Tuple[str, int, int]]:
+    try:
+        filepath = _cache_filepath(filename, epub_dir)
+        mtime_ns, size = _file_version(filepath)
+    except OSError:
         return None
+    return _normalized_resolved_path(filepath), mtime_ns, size
 
-    entry = _epub_cache[filename]
-    filepath = (epub_dir / filename).resolve()
-    if not filepath.exists() and filename.startswith("local-cache/"):
-        filepath = (epub_dir / filename[len("local-cache/") :]).resolve()
 
-    # Check if file still exists and hasn't been modified
-    if not filepath.exists():
-        del _epub_cache[filename]
+def _get_singleflight_lock(*key: Any) -> threading.Lock:
+    with _cache_lock:
+        return _singleflight_locks.setdefault(tuple(key), threading.Lock())
+
+
+def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Any]:
+    """Read a complete cached result for the current resolved file version."""
+    key = _epub_cache_key(filename, epub_dir)
+    if key is None:
         return None
-
-    current_mtime = filepath.stat().st_mtime
-    if entry["mtime"] != current_mtime:
-        del _epub_cache[filename]
-        return None
-
-    return entry["data"]
+    with _cache_lock:
+        return _epub_cache.get(key)
 
 
-def _set_cached_epub(filename: str, data: Dict[str, Any], mtime: float) -> None:
-    """Store parsed EPUB in module-level cache."""
-    _epub_cache[filename] = {
-        "data": data,
-        "mtime": mtime,
-    }
+def _publish_cached_epub(key: Tuple[str, int, int], data: Any) -> None:
+    with _cache_lock:
+        _epub_cache[key] = data
+
+
+def _set_cached_epub(filename: str, data: Any, epub_dir: Path) -> None:
+    """Atomically publish one complete result for the current file version."""
+    key = _epub_cache_key(filename, epub_dir)
+    if key is not None:
+        _publish_cached_epub(key, data)
+
+
+def _read_versioned_cache(
+    cache: Dict[str, Tuple[Tuple[int, int], Any]],
+    resolved: str,
+    version: Tuple[int, int],
+) -> Optional[Any]:
+    with _cache_lock:
+        cached = cache.get(resolved)
+        return cached[1] if cached and cached[0] == version else None
 
 
 def _compute_book_id(filepath: Path) -> str:
     """Compute stable ID for an EPUB file based on its bytes."""
-    cache_key = str(filepath.resolve())
-    mtime = filepath.stat().st_mtime
-    cached = _book_id_cache.get(cache_key)
-    if cached and cached.get("mtime") == mtime:
-        return cached["id"]
+    resolved = _normalized_resolved_path(filepath)
+    version = _file_version(filepath)
+    cached = _read_versioned_cache(_book_id_cache, resolved, version)
+    if cached is not None:
+        return str(cached)
 
-    hasher = hashlib.sha1()
-    with filepath.open("rb") as f:
-        for chunk in iter(lambda: f.read(1024 * 1024), b""):
-            hasher.update(chunk)
+    flight = _get_singleflight_lock("book-id", resolved, *version)
+    with flight:
+        version = _file_version(filepath)
+        cached = _read_versioned_cache(_book_id_cache, resolved, version)
+        if cached is not None:
+            return str(cached)
 
-    book_id = hasher.hexdigest()[:16]
-    _book_id_cache[cache_key] = {"mtime": mtime, "id": book_id}
-    return book_id
+        hasher = hashlib.sha1()
+        with filepath.open("rb") as handle:
+            for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                hasher.update(chunk)
+
+        book_id = hasher.hexdigest()[:16]
+        with _cache_lock:
+            _book_id_cache[resolved] = (version, book_id)
+        return book_id
 
 
 def _compute_book_cover_path(filepath: Path) -> Optional[str]:
-    """Compute best-effort EPUB cover image path (cached by mtime)."""
-    cache_key = str(filepath.resolve())
-    mtime = filepath.stat().st_mtime
-    cached = _book_cover_cache.get(cache_key)
-    if cached and cached.get("mtime") == mtime:
-        return cached.get("cover_path")
+    """Compute best-effort EPUB cover image path (cached by file version)."""
+    resolved = _normalized_resolved_path(filepath)
+    version = _file_version(filepath)
+    with _cache_lock:
+        cached = _book_cover_cache.get(resolved)
+        if cached and cached[0] == version:
+            return cached[1]
 
-    cover_path: Optional[str] = None
-    try:
-        package = read_epub_package(filepath)
-        cover_resource = package.manifest.get(package.cover_resource_id or "")
-        if cover_resource and _is_manifest_image(cover_resource):
-            cover_path = cover_resource.normalized_path
+    flight = _get_singleflight_lock("book-cover", resolved, *version)
+    with flight:
+        version = _file_version(filepath)
+        with _cache_lock:
+            cached = _book_cover_cache.get(resolved)
+            if cached and cached[0] == version:
+                return cached[1]
 
-        # Heuristic fallback
-        if not cover_path:
-            for resource in package.manifest.values():
-                if not _is_manifest_image(resource):
-                    continue
-                name = resource.normalized_path.lower()
-                if any(token in name for token in ("cover", "front", "folder")):
-                    cover_path = resource.normalized_path
-                    break
-    except Exception:
-        cover_path = None
+        cover_path: Optional[str] = None
+        try:
+            package = read_epub_package(filepath)
+            cover_resource = package.manifest.get(package.cover_resource_id or "")
+            if cover_resource and _is_manifest_image(cover_resource):
+                cover_path = cover_resource.normalized_path
 
-    _book_cover_cache[cache_key] = {"mtime": mtime, "cover_path": cover_path}
-    return cover_path
+            # Heuristic fallback
+            if not cover_path:
+                for resource in package.manifest.values():
+                    if not _is_manifest_image(resource):
+                        continue
+                    name = resource.normalized_path.lower()
+                    if any(token in name for token in ("cover", "front", "folder")):
+                        cover_path = resource.normalized_path
+                        break
+        except Exception:
+            cover_path = None
+
+        with _cache_lock:
+            _book_cover_cache[resolved] = (version, cover_path)
+        return cover_path
+
+
+def _read_catalog_snapshot(
+    cache: Dict[str, Any],
+    signature: Tuple[Tuple[str, int, int, str], ...],
+) -> Optional[List[Dict[str, Any]]]:
+    with _cache_lock:
+        snapshot = cache.get("snapshot")
+        if not isinstance(snapshot, _CatalogSnapshot):
+            return None
+        if snapshot.signature != signature:
+            return None
+        return [copy.deepcopy(item) for item in snapshot.payload]
+
+
+def _publish_catalog_snapshot(
+    cache: Dict[str, Any],
+    signature: Tuple[Tuple[str, int, int, str], ...],
+    payload: Sequence[Dict[str, Any]],
+) -> None:
+    snapshot = _CatalogSnapshot(
+        signature=signature,
+        payload=tuple(copy.deepcopy(item) for item in payload),
+    )
+    with _cache_lock:
+        cache["snapshot"] = snapshot
 
 
 def _is_manifest_image(resource: EpubManifestResource) -> bool:
@@ -178,10 +282,6 @@ class EpubProvider(BaseContentProvider):
     def __init__(self):
         self.EPUB_DIR = content_paths.downloaded_reading
         self.LOCAL_CACHE_EPUB_DIR = content_paths.converted_epub_cache
-        self._current_package: Optional[EpubPackage] = None
-        self._current_filename: Optional[str] = None
-        self._cached_articles: List[Dict] = []
-        self._current_parse_report: Dict[str, Any] = {}
 
     def _iter_epub_roots(self) -> List[tuple[Path, str]]:
         roots: List[tuple[Path, str]] = []
@@ -212,17 +312,25 @@ class EpubProvider(BaseContentProvider):
 
     def _discover_epub_files(
         self,
-    ) -> tuple[List[tuple[Path, str, float, int]], tuple[str, ...]]:
-        discovered: List[tuple[Path, str, float, int]] = []
-        signature_parts: List[str] = []
+    ) -> tuple[
+        List[tuple[Path, str, int, int]],
+        Tuple[Tuple[str, int, int, str], ...],
+    ]:
+        discovered: List[tuple[Path, str, int, int]] = []
+        signature_parts: List[Tuple[str, int, int, str]] = []
         for root, prefix in self._iter_epub_roots():
             if not root.exists():
                 continue
-            for f in root.rglob("*.epub"):
-                stat = f.stat()
-                discovered.append((f, prefix, stat.st_mtime, stat.st_size))
+            for filepath in root.rglob("*.epub"):
+                stat = filepath.stat()
+                discovered.append((filepath, prefix, stat.st_mtime_ns, stat.st_size))
                 signature_parts.append(
-                    f"{f.resolve()}|{stat.st_mtime}|{stat.st_size}|{prefix}"
+                    (
+                        _normalized_resolved_path(filepath),
+                        stat.st_mtime_ns,
+                        stat.st_size,
+                        prefix,
+                    )
                 )
         return discovered, tuple(sorted(signature_parts))
 
@@ -230,56 +338,104 @@ class EpubProvider(BaseContentProvider):
         root = self.LOCAL_CACHE_EPUB_DIR if prefix == "local-cache/" else self.EPUB_DIR
         return prefix + str(path.relative_to(root)).replace("\\", "/")
 
+    def _catalog_scope_key(self, kind: str) -> Tuple[Any, ...]:
+        roots = tuple(
+            (_normalized_resolved_path(root), prefix)
+            for root, prefix in self._iter_epub_roots()
+        )
+        return (kind, *roots)
+
     def _list_book_identity_entries(self) -> List[Dict[str, Any]]:
-        discovered, signature = self._discover_epub_files()
-        cached_signature = _book_identity_cache.get("signature")
-        cached_entries = _book_identity_cache.get("entries")
-        if cached_signature == signature and isinstance(cached_entries, list):
-            return [dict(entry) for entry in cached_entries]
+        for _attempt in range(3):
+            discovered, signature = self._discover_epub_files()
+            cached = _read_catalog_snapshot(_book_identity_cache, signature)
+            if cached is not None:
+                return cached
 
-        entries: List[Dict[str, Any]] = []
-        for f, prefix, _, size_bytes in discovered:
-            entries.append(
-                {
-                    "id": _compute_book_id(f),
-                    "filename": self._relative_epub_filename(f, prefix),
-                    "size_bytes": size_bytes,
-                }
-            )
+            flight = _get_singleflight_lock(*self._catalog_scope_key("book-identities"))
+            with flight:
+                discovered, signature = self._discover_epub_files()
+                cached = _read_catalog_snapshot(_book_identity_cache, signature)
+                if cached is not None:
+                    return cached
 
-        _book_identity_cache["signature"] = signature
-        _book_identity_cache["entries"] = [dict(entry) for entry in entries]
-        return entries
+                entries = [
+                    {
+                        "id": _compute_book_id(filepath),
+                        "filename": self._relative_epub_filename(filepath, prefix),
+                        "size_bytes": size_bytes,
+                    }
+                    for filepath, prefix, _mtime_ns, size_bytes in discovered
+                ]
+                _latest_files, latest_signature = self._discover_epub_files()
+                if latest_signature != signature:
+                    continue
+                _publish_catalog_snapshot(_book_identity_cache, signature, entries)
+                return entries
+
+        # A library that is actively changing is still readable; avoid caching a
+        # payload whose signature could already describe another file set.
+        discovered, _signature = self._discover_epub_files()
+        return [
+            {
+                "id": _compute_book_id(filepath),
+                "filename": self._relative_epub_filename(filepath, prefix),
+                "size_bytes": size_bytes,
+            }
+            for filepath, prefix, _mtime_ns, size_bytes in discovered
+        ]
 
     def list_books(self) -> List[Dict[str, Any]]:
         """List available EPUB files in the resources directory."""
-        discovered, signature = self._discover_epub_files()
-        cached_signature = _book_list_cache.get("signature")
-        cached_books = _book_list_cache.get("books")
-        if cached_signature == signature and isinstance(cached_books, list):
-            return [dict(book) for book in cached_books]
+        for _attempt in range(3):
+            discovered, signature = self._discover_epub_files()
+            cached = _read_catalog_snapshot(_book_list_cache, signature)
+            if cached is not None:
+                return cached
 
-        books: List[Dict[str, Any]] = []
-        for f, prefix, _, size_bytes in discovered:
-            relative_filename = self._relative_epub_filename(f, prefix)
-            book_id = _compute_book_id(f)
-            cover_path = _compute_book_cover_path(f)
-            books.append(
-                {
-                    "id": book_id,
-                    "filename": relative_filename,
-                    "title": f.stem.replace(".", " ")
-                    .replace("_", " ")
-                    .replace("-", " ")
-                    .title(),
-                    "size_bytes": size_bytes,
-                    "cover_path": cover_path,
-                }
-            )
+            flight = _get_singleflight_lock(*self._catalog_scope_key("book-list"))
+            with flight:
+                discovered, signature = self._discover_epub_files()
+                cached = _read_catalog_snapshot(_book_list_cache, signature)
+                if cached is not None:
+                    return cached
 
-        _book_list_cache["signature"] = signature
-        _book_list_cache["books"] = [dict(book) for book in books]
-        return books
+                books: List[Dict[str, Any]] = []
+                for filepath, prefix, _mtime_ns, size_bytes in discovered:
+                    relative_filename = self._relative_epub_filename(filepath, prefix)
+                    books.append(
+                        {
+                            "id": _compute_book_id(filepath),
+                            "filename": relative_filename,
+                            "title": filepath.stem.replace(".", " ")
+                            .replace("_", " ")
+                            .replace("-", " ")
+                            .title(),
+                            "size_bytes": size_bytes,
+                            "cover_path": _compute_book_cover_path(filepath),
+                        }
+                    )
+
+                _latest_files, latest_signature = self._discover_epub_files()
+                if latest_signature != signature:
+                    continue
+                _publish_catalog_snapshot(_book_list_cache, signature, books)
+                return books
+
+        discovered, _signature = self._discover_epub_files()
+        return [
+            {
+                "id": _compute_book_id(filepath),
+                "filename": self._relative_epub_filename(filepath, prefix),
+                "title": filepath.stem.replace(".", " ")
+                .replace("_", " ")
+                .replace("-", " ")
+                .title(),
+                "size_bytes": size_bytes,
+                "cover_path": _compute_book_cover_path(filepath),
+            }
+            for filepath, prefix, _mtime_ns, size_bytes in discovered
+        ]
 
     def resolve_filename(self, filename_or_id: str) -> Optional[str]:
         """Resolve file reference (filename or stable id) to filename."""
@@ -314,39 +470,50 @@ class EpubProvider(BaseContentProvider):
 
         Returns empty list if the EPUB cannot be loaded.
         """
-        if not self._load_epub(filename_or_id):
+        load_result = self._load_epub(filename_or_id)
+        if not isinstance(load_result, EpubLoadResult):
             return []
-
-        return list(self._cached_articles)
+        return list(load_result.articles)
 
     def get_toc(self, filename_or_id: str) -> List[Dict[str, Any]]:
         """Return package TOC items mapped to existing EPUB reading units."""
-        if not self._load_epub(filename_or_id):
+        load_result = self._load_epub(filename_or_id)
+        if not isinstance(load_result, EpubLoadResult):
             return []
 
         book_id = self.get_book_id(filename_or_id)
         if not book_id:
             return []
+        return self._build_toc_from_load(load_result, book_id)
 
-        package_toc = self._current_package.toc if self._current_package else []
+    def _build_toc_from_load(
+        self, load_result: EpubLoadResult, book_id: str
+    ) -> List[Dict[str, Any]]:
+        package_toc = load_result.package.toc
         if package_toc:
-            article_paths = self._build_article_path_index()
+            article_paths = self._build_article_path_index(load_result)
             return [
-                self._map_toc_item(item, article_paths, book_id) for item in package_toc
+                self._map_toc_item(
+                    item,
+                    article_paths,
+                    book_id,
+                    load_result.articles,
+                )
+                for item in package_toc
             ]
-
-        return self._build_article_title_toc(book_id)
+        return self._build_article_title_toc(book_id, load_result.articles)
 
     def get_parse_report(self, filename_or_id: str) -> Dict[str, Any]:
         """Return the parse-quality report produced while loading an EPUB."""
-        if not self._load_epub(filename_or_id):
+        load_result = self._load_epub(filename_or_id)
+        if not isinstance(load_result, EpubLoadResult):
             return {}
-        return dict(self._current_parse_report or {})
+        return dict(load_result.parse_report)
 
-    def _build_article_path_index(self) -> Dict[str, int]:
+    def _build_article_path_index(self, load_result: EpubLoadResult) -> Dict[str, int]:
         path_index: Dict[str, int] = {}
-        opf_dir = self._current_package.opf_dir if self._current_package else ""
-        for chapter_index, article in enumerate(self._cached_articles):
+        opf_dir = load_result.package.opf_dir or ""
+        for chapter_index, article in enumerate(load_result.articles):
             for raw_path in {
                 article.get("document_path"),
                 article.get("source_id"),
@@ -362,10 +529,8 @@ class EpubProvider(BaseContentProvider):
                     path_index.setdefault(normalized_path, chapter_index)
             document_path = str(article.get("document_path") or "").replace("\\", "/")
             start_fragment = article.get("start_fragment")
-            if document_path and start_fragment and self._current_package:
-                for alias in self._toc_path_aliases(
-                    document_path, self._current_package
-                ):
+            if document_path and start_fragment:
+                for alias in self._toc_path_aliases(document_path, load_result.package):
                     path_index[f"{alias}#{start_fragment}"] = chapter_index
         return path_index
 
@@ -374,6 +539,7 @@ class EpubProvider(BaseContentProvider):
         item: EpubTocItem,
         article_paths: Dict[str, int],
         book_id: str,
+        articles: Sequence[Mapping[str, Any]],
         inherited_article_path: Optional[str] = None,
     ) -> Dict[str, Any]:
         path, fragment = self._split_toc_href(item.href)
@@ -391,6 +557,7 @@ class EpubProvider(BaseContentProvider):
                     child,
                     article_paths,
                     book_id,
+                    articles,
                     target_path or inherited_article_path,
                 )
                 for child in item.children
@@ -400,7 +567,9 @@ class EpubProvider(BaseContentProvider):
             payload["fragment"] = fragment
         if target_path and target_path in article_paths:
             chapter_index = article_paths[target_path]
-            payload["source_id"] = self._build_article_source_id(book_id, chapter_index)
+            payload["source_id"] = self._build_article_source_id(
+                book_id, chapter_index, articles
+            )
             payload["chapter_index"] = chapter_index
         return payload
 
@@ -427,27 +596,32 @@ class EpubProvider(BaseContentProvider):
         normalized = posixpath.normpath(path.replace("\\", "/"))
         return normalized in self._toc_path_aliases(document_path, package)
 
-    def _build_article_title_toc(self, book_id: str) -> List[Dict[str, Any]]:
+    def _build_article_title_toc(
+        self, book_id: str, articles: Sequence[Mapping[str, Any]]
+    ) -> List[Dict[str, Any]]:
         items: List[Dict[str, Any]] = []
-        for chapter_index, article in enumerate(self._cached_articles):
+        for chapter_index, article in enumerate(articles):
             items.append(
                 {
                     "id": f"chapter-{chapter_index}",
                     "title": article.get("title") or f"Chapter {chapter_index + 1}",
                     "href": article.get("document_path") or article.get("source_id"),
-                    "source_id": self._build_article_source_id(book_id, chapter_index),
+                    "source_id": self._build_article_source_id(
+                        book_id, chapter_index, articles
+                    ),
                     "chapter_index": chapter_index,
                     "children": [],
                 }
             )
         return items
 
-    def _build_article_source_id(self, book_id: str, chapter_index: int) -> str:
-        article = (
-            self._cached_articles[chapter_index]
-            if 0 <= chapter_index < len(self._cached_articles)
-            else {}
-        )
+    def _build_article_source_id(
+        self,
+        book_id: str,
+        chapter_index: int,
+        articles: Sequence[Mapping[str, Any]],
+    ) -> str:
+        article = articles[chapter_index] if 0 <= chapter_index < len(articles) else {}
         return build_epub_source_id(
             book_id,
             chapter_index,
@@ -486,54 +660,58 @@ class EpubProvider(BaseContentProvider):
         """Public sentence splitter used by routers/services."""
         return self._split_sentences_lenient(text)
 
-    def _load_epub(self, filename_or_id: str) -> bool:
-        """Load EPUB file, using module-level cache if available."""
+    def _load_epub(self, filename_or_id: str) -> EpubLoadResult | bool:
+        """Load one complete EPUB result without publishing partial state."""
         filename = self.resolve_filename(filename_or_id)
         if not filename:
             return False
-
-        # Check if already loaded in this instance
-        if self._current_filename == filename and self._current_package is not None:
-            return True
 
         scoped = self._resolve_scoped_filepath(filename)
         if not scoped:
             return False
         base_dir, filepath, _ = scoped
 
-        # Try module-level cache first
-        cached = _get_cached_epub(filename, base_dir)
-        if cached and cached.get("package") is not None:
-            self._current_filename = filename
-            self._cached_articles = cached["articles"]
-            self._current_package = cached["package"]
-            self._current_parse_report = dict(cached.get("parse_report") or {})
-            return True
+        for _attempt in range(3):
+            cache_key = _epub_cache_key(filename, base_dir)
+            if cache_key is None:
+                return False
 
-        # Cache miss - parse EPUB
-        try:
-            package = read_epub_package(filepath)
-            self._current_package = package
-            self._current_filename = filename
+            cached = _get_cached_epub(filename, base_dir)
+            if isinstance(cached, EpubLoadResult):
+                return cached
 
-            # Read only linear spine documents declared by the OPF package.
-            self._cached_articles = self._extract_articles(package)
+            flight = _get_singleflight_lock("epub-load", *cache_key)
+            with flight:
+                cached = _get_cached_epub(filename, base_dir)
+                if isinstance(cached, EpubLoadResult):
+                    return cached
 
-            # Store in module-level cache
-            _set_cached_epub(
-                filename,
-                {
-                    "articles": self._cached_articles,
-                    "package": self._current_package,
-                    "parse_report": self._current_parse_report,
-                },
-                filepath.stat().st_mtime,
-            )
+                try:
+                    package = read_epub_package(filepath)
+                    articles, parse_report = self._extract_articles_with_report(package)
+                    load_result = EpubLoadResult(
+                        filename=filename,
+                        package=package,
+                        articles=tuple(articles),
+                        parse_report=MappingProxyType(copy.deepcopy(parse_report)),
+                    )
+                except Exception:
+                    logger.exception("Error loading EPUB %s", filename)
+                    return False
 
-            return True
-        except Exception:
-            logger.exception("Error loading EPUB %s", filename)
-            return False
+                # Never bind bytes parsed from one version to another version's
+                # cache identity if the file changes during parsing.
+                if _epub_cache_key(filename, base_dir) != cache_key:
+                    continue
+                if parse_report.get("quality_status") == "failed":
+                    # Return the completed diagnostic result to this caller, but
+                    # let a same-file retry recover from transient parse failures.
+                    return load_result
+                _publish_cached_epub(cache_key, load_result)
+                return load_result
+
+        logger.warning("EPUB changed repeatedly while loading: %s", filename)
+        return False
 
     def get_image(
         self, filename_or_id: str, image_path: str
@@ -548,7 +726,8 @@ class EpubProvider(BaseContentProvider):
         Returns:
             Tuple of (bytes, content_type) or None if not found
         """
-        if not self._load_epub(filename_or_id):
+        load_result = self._load_epub(filename_or_id)
+        if not isinstance(load_result, EpubLoadResult):
             return None
 
         try:
@@ -556,78 +735,71 @@ class EpubProvider(BaseContentProvider):
         except ValueError:
             return None
 
-        if self._current_package:
-            epub_path = self._current_package.epub_path
-            manifest_paths = [normalized_path]
-            if self._current_package.opf_dir:
-                manifest_paths.append(
-                    posixpath.normpath(
-                        posixpath.join(self._current_package.opf_dir, normalized_path)
-                    )
-                )
-            exact_resource = next(
-                (
-                    resource
-                    for path in manifest_paths
-                    if (resource := self._current_package.resources_by_path.get(path))
-                    is not None
-                ),
-                None,
+        package = load_result.package
+        epub_path = package.epub_path
+        manifest_paths = [normalized_path]
+        if package.opf_dir:
+            manifest_paths.append(
+                posixpath.normpath(posixpath.join(package.opf_dir, normalized_path))
             )
-            if (
-                epub_path
-                and exact_resource is not None
-                and self._is_image_asset_path(
-                    exact_resource.normalized_path, exact_resource.media_type
+        exact_resource = next(
+            (
+                resource
+                for path in manifest_paths
+                if (resource := package.resources_by_path.get(path)) is not None
+            ),
+            None,
+        )
+        if (
+            epub_path
+            and exact_resource is not None
+            and self._is_image_asset_path(
+                exact_resource.normalized_path, exact_resource.media_type
+            )
+        ):
+            try:
+                data = read_resource_bytes(epub_path, exact_resource.normalized_path)
+            except (FileNotFoundError, ValueError):
+                data = None
+            if data is not None:
+                content_type = (
+                    get_resource_media_type(package, exact_resource.normalized_path)
+                    or mimetypes.guess_type(exact_resource.normalized_path)[0]
+                    or "image/jpeg"
                 )
-            ):
+                return (data, content_type)
+        if exact_resource is not None:
+            return None
+
+        if epub_path:
+            target_basename = posixpath.basename(normalized_path)
+            matches = [
+                resource
+                for resource in package.resources_by_path.values()
+                if posixpath.basename(resource.normalized_path) == target_basename
+                and self._is_image_asset_path(
+                    resource.normalized_path, resource.media_type
+                )
+            ]
+            if len(matches) == 1:
+                matched_resource = matches[0]
                 try:
                     data = read_resource_bytes(
-                        epub_path, exact_resource.normalized_path
+                        epub_path, matched_resource.normalized_path
                     )
                 except (FileNotFoundError, ValueError):
                     data = None
                 if data is not None:
                     content_type = (
                         get_resource_media_type(
-                            self._current_package, exact_resource.normalized_path
+                            package, matched_resource.normalized_path
                         )
-                        or mimetypes.guess_type(exact_resource.normalized_path)[0]
+                        or mimetypes.guess_type(matched_resource.normalized_path)[0]
                         or "image/jpeg"
                     )
                     return (data, content_type)
-            if exact_resource is not None:
+            elif len(matches) > 1:
                 return None
-
-            if epub_path:
-                target_basename = posixpath.basename(normalized_path)
-                matches = [
-                    resource
-                    for resource in self._current_package.resources_by_path.values()
-                    if posixpath.basename(resource.normalized_path) == target_basename
-                    and self._is_image_asset_path(
-                        resource.normalized_path, resource.media_type
-                    )
-                ]
-                if len(matches) == 1:
-                    matched_resource = matches[0]
-                    try:
-                        data = read_resource_bytes(
-                            epub_path, matched_resource.normalized_path
-                        )
-                    except (FileNotFoundError, ValueError):
-                        data = None
-                    if data is not None:
-                        content_type = (
-                            get_resource_media_type(
-                                self._current_package, matched_resource.normalized_path
-                            )
-                            or mimetypes.guess_type(matched_resource.normalized_path)[0]
-                            or "image/jpeg"
-                        )
-                        return (data, content_type)
-                elif len(matches) > 1:
-                    return None
 
         return None
 
@@ -1060,8 +1232,15 @@ class EpubProvider(BaseContentProvider):
         return lower_title in {name.lower() for name in generated_names if name}
 
     def _extract_articles(self, package: EpubPackage) -> List[Dict]:
-        """Extract all articles/chapters from the book with image positions."""
-        articles = []
+        """Compatibility wrapper returning only completed logical articles."""
+        articles, _parse_report = self._extract_articles_with_report(package)
+        return articles
+
+    def _extract_articles_with_report(
+        self, package: EpubPackage
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        """Extract articles and their parse report as one complete result."""
+        articles: List[Dict[str, Any]] = []
         fixed_layout = self._is_fixed_layout_package(package)
         toc_document_titles = self._build_toc_document_title_map(package)
         for resource, document_path, spine_index in self._iter_article_resources(
@@ -1194,11 +1373,18 @@ class EpubProvider(BaseContentProvider):
                 )
             except Exception:
                 continue
-        return self._build_logical_articles(articles, package)
+        return self._plan_logical_articles(articles, package)
 
     def _build_logical_articles(
         self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
     ) -> List[Dict[str, Any]]:
+        """Compatibility wrapper returning only the selected logical units."""
+        logical_articles, _parse_report = self._plan_logical_articles(articles, package)
+        return logical_articles
+
+    def _plan_logical_articles(
+        self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
+    ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
         candidates = [
             candidate
             for candidate in (
@@ -1220,14 +1406,12 @@ class EpubProvider(BaseContentProvider):
                 },
                 package,
             )
-            self._current_parse_report = report
-            return []
+            return [], report
 
         selected = self._select_logical_candidate(candidates)
         report = self._build_parse_report(selected, package)
-        self._current_parse_report = report
         if report.get("quality_status") == "failed":
-            return []
+            return [], report
 
         logical_articles = [dict(article) for article in selected.get("units", [])]
         for index, article in enumerate(logical_articles):
@@ -1243,7 +1427,7 @@ class EpubProvider(BaseContentProvider):
                 article["content_profile"] = "mixed"
                 article["progress_unit"] = get_article_progress_unit("mixed")
             article["unit_model_version"] = EPUB_UNIT_MODEL_VERSION
-        return logical_articles
+        return logical_articles, report
 
     def _build_toc_spine_candidate(
         self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
@@ -1328,9 +1512,7 @@ class EpubProvider(BaseContentProvider):
         current_sentence_index = 0
         for block_index, block in enumerate(blocks):
             sentence_count = (
-                len(block.sentences or [])
-                if block.type == BlockType.PARAGRAPH
-                else 0
+                len(block.sentences or []) if block.type == BlockType.PARAGRAPH else 0
             )
             was_v4_subtitle = (
                 sentence_count > 0
@@ -1375,9 +1557,7 @@ class EpubProvider(BaseContentProvider):
                     ),
                     "logical_start": sentence_offset,
                     "logical_end": sentence_offset + sentence_count,
-                    "sentence_anchor_digest": article.get(
-                        "sentence_anchor_digest"
-                    )
+                    "sentence_anchor_digest": article.get("sentence_anchor_digest")
                     or self._sentence_anchor_digest(article_blocks),
                     "previous_unit_model_version": int(
                         article.get("previous_unit_model_version") or 4
@@ -2624,18 +2804,20 @@ class EpubProvider(BaseContentProvider):
         if not file_ref:
             raise ValueError("filename or source_item_id is required")
 
-        if not self._load_epub(file_ref):
+        load_result = self._load_epub(file_ref)
+        if not isinstance(load_result, EpubLoadResult):
             raise FileNotFoundError(f"EPUB file not found: {file_ref}")
 
-        if not self._cached_articles:
+        articles = load_result.articles
+        if not articles:
             raise ValueError(f"No valid articles found in {filename}")
 
-        if chapter_index < 0 or chapter_index >= len(self._cached_articles):
+        if chapter_index < 0 or chapter_index >= len(articles):
             raise IndexError(
-                f"Chapter index {chapter_index} out of range (Total: {len(self._cached_articles)})"
+                f"Chapter index {chapter_index} out of range (Total: {len(articles)})"
             )
 
-        article = self._cached_articles[chapter_index]
+        article = articles[chapter_index]
         content_profile = article.get(
             "content_profile"
         ) or self._classify_content_profile(
@@ -2664,15 +2846,15 @@ class EpubProvider(BaseContentProvider):
         stable_id = self.get_book_id(file_ref)
         if not stable_id:
             raise FileNotFoundError(f"Unable to resolve EPUB id: {file_ref}")
-        bundle_id = self._build_article_source_id(stable_id, chapter_index)
+        bundle_id = self._build_article_source_id(stable_id, chapter_index, articles)
         blocks = self._assign_stable_anchors(blocks, bundle_id, progress_unit)
-        toc = self.get_toc(file_ref)
+        toc = self._build_toc_from_load(load_result, stable_id)
 
         metadata = {
-            "filename": self._current_filename,
+            "filename": load_result.filename,
             "source_item_id": stable_id,
             "chapter_index": chapter_index,
-            "total_chapters": len(self._cached_articles),
+            "total_chapters": len(articles),
             "content_profile": content_profile,
             "progress_unit": progress_unit,
             "toc": toc,

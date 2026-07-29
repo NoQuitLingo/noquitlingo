@@ -24,9 +24,19 @@ Use this playbook when changing provider-facing content contracts, especially EP
 Callers should not access private EPUB internals outside the provider:
 
 - `_load_epub`
-- `_cached_articles`
+- `_extract_articles_with_report`
+- `_plan_logical_articles`
 - `_split_sentences_lenient`
 - `_extract_structured_blocks`
+
+### Load and cache concurrency
+
+- `EpubProvider` is used from thread-pool request paths. Never add provider-instance “current book” package, article, filename, or parse-report state.
+- Build a complete per-file `EpubLoadResult` in local variables and pass it through each operation. Publish it only after package reading, article extraction, and parse reporting complete.
+- Failed parse-quality results may be returned to the current caller for diagnostics, but must not enter the load cache; a same-file retry must parse again.
+- Module-level load, identity, cover, and catalog caches share one synchronization boundary. Slow misses use per-key single-flight locks rather than holding the global cache lock while parsing.
+- Load-cache identity includes normalized resolved path, modification time, and file size. A filename alone is never a cache identity.
+- Catalog signature and payload are one snapshot. Never publish them through separate cache assignments.
 
 ## EPUB Contract
 

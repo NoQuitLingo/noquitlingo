@@ -1,4 +1,6 @@
 import os
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from html import escape
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
@@ -230,7 +232,7 @@ def test_module_cache_set_get_and_invalidate_by_mtime(tmp_path):
     file_path.write_bytes(b"v1")
     mtime = file_path.stat().st_mtime
 
-    _set_cached_epub("book.epub", {"ok": True}, mtime)
+    _set_cached_epub("book.epub", {"ok": True}, epub_dir)
     cached = _get_cached_epub("book.epub", epub_dir)
     assert cached == {"ok": True}
 
@@ -244,6 +246,24 @@ def test_module_cache_uses_library_ttl_cache():
     assert isinstance(module._epub_cache, TTLCache)
 
 
+def test_module_cache_expires_complete_results_after_ttl(monkeypatch, tmp_path):
+    class Clock:
+        now = 0.0
+
+        def __call__(self):
+            return self.now
+
+    clock = Clock()
+    monkeypatch.setattr(module, "_epub_cache", TTLCache(maxsize=5, ttl=5, timer=clock))
+    (tmp_path / "book.epub").write_bytes(b"book")
+
+    _set_cached_epub("book.epub", {"ok": True}, tmp_path)
+    assert _get_cached_epub("book.epub", tmp_path) == {"ok": True}
+
+    clock.now = 6
+    assert _get_cached_epub("book.epub", tmp_path) is None
+
+
 def test_module_cache_resolves_local_cache_scoped_filenames_from_cache_root(tmp_path):
     module._epub_cache.clear()
 
@@ -251,11 +271,30 @@ def test_module_cache_resolves_local_cache_scoped_filenames_from_cache_root(tmp_
     cache_dir.mkdir()
     file_path = cache_dir / "book.epub"
     file_path.write_bytes(b"v1")
-    mtime = file_path.stat().st_mtime
-
-    _set_cached_epub("local-cache/book.epub", {"ok": True}, mtime)
+    _set_cached_epub("local-cache/book.epub", {"ok": True}, cache_dir)
 
     assert _get_cached_epub("local-cache/book.epub", cache_dir) == {"ok": True}
+
+
+def test_module_cache_scopes_same_filename_and_mtime_to_resolved_file(tmp_path):
+    module._epub_cache.clear()
+
+    first_dir = tmp_path / "first"
+    second_dir = tmp_path / "second"
+    first_dir.mkdir()
+    second_dir.mkdir()
+    first_path = first_dir / "book.epub"
+    second_path = second_dir / "book.epub"
+    first_path.write_bytes(b"first")
+    second_path.write_bytes(b"other")
+    shared_mtime = first_path.stat().st_mtime
+    os.utime(second_path, (shared_mtime, shared_mtime))
+
+    _set_cached_epub("book.epub", {"root": "first"}, first_dir)
+    _set_cached_epub("book.epub", {"root": "second"}, second_dir)
+
+    assert _get_cached_epub("book.epub", first_dir) == {"root": "first"}
+    assert _get_cached_epub("book.epub", second_dir) == {"root": "second"}
 
 
 def test_compute_book_id_changes_after_file_modification(tmp_path):
@@ -1253,15 +1292,15 @@ def test_get_image_exact_non_image_manifest_match_does_not_fall_back_by_basename
 
 
 def test_get_image_without_package_does_not_direct_read_arbitrary_zip_entries(
-    monkeypatch, tmp_path
+    tmp_path,
 ):
     epub_path = tmp_path / "legacy.epub"
     with ZipFile(epub_path, "w") as zf:
         zf.writestr("META-INF/container.xml", b"<container/>")
 
     provider = EpubProvider()
-    provider._current_package = None
-    monkeypatch.setattr(provider, "_load_epub", lambda _f: True)
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
 
     assert provider.get_image("legacy.epub", "META-INF/container.xml") is None
     assert provider.get_image("legacy.epub", "Images/panel.jpg") is None
@@ -1399,6 +1438,219 @@ def test_list_books_reuses_cached_catalog_when_library_unchanged(monkeypatch, tm
 
     assert first == second
     assert calls == {"id": 1, "cover": 1}
+
+
+def test_parallel_book_loads_keep_articles_bound_to_their_package(
+    monkeypatch, tmp_path
+):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    body = "<h1>{title}</h1><p>" + "Readable chapter sentence. " * 8 + "</p>"
+    for name, title, image_bytes in (
+        ("alpha", "Alpha", b"alpha-image"),
+        ("beta", "Beta", b"beta-image"),
+    ):
+        write_epub_fixture(
+            tmp_path / f"{name}.epub",
+            EpubFixtureSpec(
+                documents=[
+                    EpubDocument(
+                        "chapter",
+                        f"Text/{name}.xhtml",
+                        title,
+                        body.format(title=title),
+                    )
+                ],
+                resources=[
+                    EpubResource(
+                        f"{name}-image",
+                        f"Images/{name}.jpg",
+                        image_bytes,
+                        "image/jpeg",
+                    )
+                ],
+                spine_ids=["chapter"],
+            ),
+        )
+
+    original_read_resource_bytes = module.read_resource_bytes
+    alpha_read_started = threading.Event()
+    release_alpha_read = threading.Event()
+
+    def controlled_read_resource_bytes(epub_path, resource_path):
+        if Path(epub_path).name == "alpha.epub" and str(resource_path).endswith(
+            "alpha.xhtml"
+        ):
+            alpha_read_started.set()
+            assert release_alpha_read.wait(timeout=5)
+        return original_read_resource_bytes(epub_path, resource_path)
+
+    monkeypatch.setattr(module, "read_resource_bytes", controlled_read_resource_bytes)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        alpha_future = executor.submit(provider.get_articles, "alpha.epub")
+        assert alpha_read_started.wait(timeout=5)
+        beta_articles = provider.get_articles("beta.epub")
+        release_alpha_read.set()
+        alpha_articles = alpha_future.result(timeout=5)
+
+    assert [article["title"] for article in alpha_articles] == ["Alpha"]
+    assert [article["title"] for article in beta_articles] == ["Beta"]
+
+    fresh_provider = EpubProvider()
+    fresh_provider.EPUB_DIR = tmp_path
+    fresh_provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    assert fresh_provider.get_image("alpha.epub", "Images/alpha.jpg") == (
+        b"alpha-image",
+        "image/jpeg",
+    )
+
+
+def test_concurrent_cache_miss_for_same_book_parses_once(monkeypatch, tmp_path):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    body = "<h1>Once</h1><p>" + "Single flight sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "once.epub",
+        EpubFixtureSpec(
+            documents=[EpubDocument("chapter", "Text/once.xhtml", "Once", body)],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    original_read_epub_package = module.read_epub_package
+    workers_ready = threading.Barrier(3)
+    first_reader_started = threading.Event()
+    release_reader = threading.Event()
+    parse_call_lock = threading.Lock()
+    parse_calls = 0
+
+    def controlled_read_epub_package(epub_path):
+        nonlocal parse_calls
+        with parse_call_lock:
+            parse_calls += 1
+        first_reader_started.set()
+        assert release_reader.wait(timeout=5)
+        return original_read_epub_package(epub_path)
+
+    def load_articles():
+        workers_ready.wait(timeout=5)
+        return provider.get_articles("once.epub")
+
+    monkeypatch.setattr(module, "read_epub_package", controlled_read_epub_package)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(load_articles) for _ in range(2)]
+        workers_ready.wait(timeout=5)
+        assert first_reader_started.wait(timeout=5)
+        # The first parser is blocked above, giving a duplicate miss enough time to
+        # enter the reader when no per-book single-flight boundary exists.
+        threading.Event().wait(0.2)
+        release_reader.set()
+        results = [future.result(timeout=5) for future in futures]
+
+    assert parse_calls == 1
+    assert [[article["title"] for article in result] for result in results] == [
+        ["Once"],
+        ["Once"],
+    ]
+
+
+def test_failed_parse_retries_same_file_without_stale_fast_path(monkeypatch, tmp_path):
+    module._epub_cache.clear()
+
+    provider = EpubProvider()
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    body = "<h1>Retry</h1><p>" + "Retryable chapter sentence. " * 8 + "</p>"
+    write_epub_fixture(
+        tmp_path / "retry.epub",
+        EpubFixtureSpec(
+            documents=[EpubDocument("chapter", "Text/retry.xhtml", "Retry", body)],
+            spine_ids=["chapter"],
+        ),
+    )
+
+    original_read_resource_bytes = module.read_resource_bytes
+    failed_once = False
+
+    def flaky_read_resource_bytes(epub_path, resource_path):
+        nonlocal failed_once
+        if str(resource_path).endswith("retry.xhtml") and not failed_once:
+            failed_once = True
+            raise OSError("transient read failure")
+        return original_read_resource_bytes(epub_path, resource_path)
+
+    monkeypatch.setattr(module, "read_resource_bytes", flaky_read_resource_bytes)
+
+    assert provider.get_articles("retry.epub") == []
+    assert [article["title"] for article in provider.get_articles("retry.epub")] == [
+        "Retry"
+    ]
+
+
+def test_catalog_signature_and_payload_are_published_atomically(monkeypatch, tmp_path):
+    class CoordinatedCatalogCache(dict):
+        def __init__(self):
+            super().__init__()
+            self.first_publisher = None
+            self.first_publish_started = threading.Event()
+            self.second_publish_finished = threading.Event()
+            self.guard = threading.Lock()
+
+        def __setitem__(self, key, value):
+            publisher = threading.get_ident()
+            wait_for_second = False
+            signal_second = False
+            with self.guard:
+                if key in {"signature", "snapshot"} and self.first_publisher is None:
+                    self.first_publisher = publisher
+                    dict.__setitem__(self, key, value)
+                    self.first_publish_started.set()
+                    wait_for_second = key == "signature"
+                else:
+                    dict.__setitem__(self, key, value)
+                    signal_second = publisher != self.first_publisher and key in {
+                        "books",
+                        "snapshot",
+                    }
+            if signal_second:
+                self.second_publish_finished.set()
+            if wait_for_second:
+                assert self.second_publish_finished.wait(timeout=5)
+
+    coordinated_cache = CoordinatedCatalogCache()
+    monkeypatch.setattr(module, "_book_list_cache", coordinated_cache)
+
+    first_root = tmp_path / "first"
+    second_root = tmp_path / "second"
+    first_root.mkdir()
+    second_root.mkdir()
+    (first_root / "alpha.epub").write_bytes(b"alpha")
+    (second_root / "beta.epub").write_bytes(b"beta")
+
+    first_provider = EpubProvider()
+    first_provider.EPUB_DIR = first_root
+    first_provider.LOCAL_CACHE_EPUB_DIR = first_root / "cache"
+    second_provider = EpubProvider()
+    second_provider.EPUB_DIR = second_root
+    second_provider.LOCAL_CACHE_EPUB_DIR = second_root / "cache"
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first_future = executor.submit(first_provider.list_books)
+        assert coordinated_cache.first_publish_started.wait(timeout=5)
+        second_books = second_provider.list_books()
+        first_books = first_future.result(timeout=5)
+
+    assert [book["filename"] for book in first_books] == ["alpha.epub"]
+    assert [book["filename"] for book in second_books] == ["beta.epub"]
+    assert [book["filename"] for book in second_provider.list_books()] == ["beta.epub"]
 
 
 def test_get_articles_uses_spine_order(tmp_path):
@@ -1644,6 +1896,24 @@ def test_get_articles_resolves_image_paths_against_document_path(tmp_path):
     assert articles[0]["raw_images"][0]["path"] == "Text/Images/panel.jpg"
 
 
+def _completed_load_result(filename, articles):
+    return module.EpubLoadResult(
+        filename=filename,
+        package=EpubPackage(
+            epub_path=filename,
+            opf_path="content.opf",
+            opf_dir="",
+            title=None,
+            layout=None,
+            manifest={},
+            resources_by_path={},
+            spine=[],
+        ),
+        articles=tuple(articles),
+        parse_report={},
+    )
+
+
 @pytest.mark.asyncio
 async def test_fetch_validates_arguments_and_chapter_range(monkeypatch):
     provider = EpubProvider()
@@ -1651,12 +1921,14 @@ async def test_fetch_validates_arguments_and_chapter_range(monkeypatch):
     with pytest.raises(ValueError, match="filename or source_item_id is required"):
         await provider.fetch()
 
-    monkeypatch.setattr(provider, "_load_epub", lambda _f: True)
-    provider._cached_articles = []
+    load_result = _completed_load_result("x.epub", [])
+    monkeypatch.setattr(provider, "_load_epub", lambda _f: load_result)
     with pytest.raises(ValueError, match="No valid articles"):
         await provider.fetch(filename="x.epub")
 
-    provider._cached_articles = [{"title": "t", "full_text": "f", "raw_html": ""}]
+    load_result = _completed_load_result(
+        "x.epub", [{"title": "t", "full_text": "f", "raw_html": ""}]
+    )
     with pytest.raises(IndexError, match="out of range"):
         await provider.fetch(filename="x.epub", chapter_index=3)
 
@@ -1665,16 +1937,18 @@ async def test_fetch_validates_arguments_and_chapter_range(monkeypatch):
 async def test_fetch_builds_content_bundle(monkeypatch):
     provider = EpubProvider()
 
-    monkeypatch.setattr(provider, "_load_epub", lambda _f: True)
+    load_result = _completed_load_result(
+        "x.epub",
+        [
+            {
+                "title": "Chapter 1",
+                "full_text": "Hello world",
+                "raw_html": "<body><section id='intro'><h1>Intro</h1><p>Hello world.</p></section></body>",
+            }
+        ],
+    )
+    monkeypatch.setattr(provider, "_load_epub", lambda _f: load_result)
     monkeypatch.setattr(provider, "get_book_id", lambda _f: "bookid")
-
-    provider._cached_articles = [
-        {
-            "title": "Chapter 1",
-            "full_text": "Hello world",
-            "raw_html": "<body><section id='intro'><h1>Intro</h1><p>Hello world.</p></section></body>",
-        }
-    ]
 
     bundle = await provider.fetch(filename="x.epub", chapter_index=0)
 
