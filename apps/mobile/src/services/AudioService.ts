@@ -22,7 +22,6 @@ import {
   type PodcastPositionState,
   type PositionSyncResponse,
 } from "@lumoralingo/api";
-import { getInfoAsync } from "expo-file-system/legacy";
 import * as Crypto from "expo-crypto";
 import { AppState, InteractionManager, Platform } from "react-native";
 import {
@@ -31,7 +30,6 @@ import {
   refreshActiveNativePodcastSyncScopeId,
 } from "../lib/persistenceScope";
 import { mobileStorageAsync } from "../lib/mmkvStorage";
-import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
 import { loadPodcastCurrentListWithRetry } from "../features/podcast/podcastCurrentListLoader";
 import {
   isMedia3AudioAvailable,
@@ -53,10 +51,6 @@ import type {
   MobileLiveCaptionSampleSubscription,
 } from "../features/podcast/mobileLiveCaptionController";
 import {
-  buildPodcastBackendProxyPlaybackUri,
-  buildPodcastBackendProxyPlaybackUriMap,
-} from "../utils/podcastProxyUrl";
-import {
   buildLockScreenMetadata,
   buildPodcastMetadataFingerprint,
   cleanMetadataText,
@@ -77,6 +71,10 @@ import {
   buildPodcastPlaybackPlan,
   type PodcastPlaybackPlan,
 } from "./podcastPlaybackPlan";
+import {
+  resolvePodcastPlaybackSource,
+  resolvePodcastPlaybackSourceMap,
+} from "./podcastPlaybackSourceResolver";
 import {
   MEDIA3_DIAGNOSTIC_EVENT_TYPES,
   MEDIA3_LEDGER_LOGGED_EVENT_TYPES,
@@ -168,16 +166,6 @@ function getPlaybackChannelTitle(context: PodcastPlaybackContext) {
   return (
     cleanMetadataText(context.feedTitle) ||
     cleanMetadataText(context.sourceName)
-  );
-}
-
-function getUniqueEpisodeIds(episodes: PodcastEpisode[]) {
-  return Array.from(
-    new Set(
-      episodes
-        .map((episode) => Number(episode.id))
-        .filter((episodeId) => Number.isFinite(episodeId) && episodeId > 0),
-    ),
   );
 }
 
@@ -694,52 +682,29 @@ class AudioService {
     this.pendingInitialPlayback = true;
 
     // Determine URI (Local vs Network)
-    let uri = episode.audio_url;
-    let localAudioUri: string | null = null;
-    let proxyPlaybackUriMap = new Map<number, string>();
-    let playbackUriKind: "direct" | "local" | "proxy" = "direct";
     const downloadState = useDownloadStore.getState();
     const downloadScope = await getActiveMobilePersistenceScope();
     if (playbackGeneration !== this.playerGeneration) return;
     this.currentPlaybackScopeId = downloadScope.scopeId;
-    const download = getScopedPodcastDownload(
-      downloadState.downloads,
-      episode.id,
-      downloadScope.scopeId,
-    );
-
-    if (download) {
-      const fileInfo = await getInfoAsync(download.localPath);
-      if (playbackGeneration !== this.playerGeneration) return;
-      if (fileInfo.exists) {
-        console.log("Playing from local cache:", download.localPath);
-        uri = download.localPath;
-        localAudioUri = download.localPath;
-        playbackUriKind = "local";
-      }
-    }
-
+    const proxyPlaybackUriMap = new Map<number, string>();
     const proxyPlaybackEnabled =
-      useSettingsStore.getState().podcastProxyPlaybackEnabled;
-    const shouldUseProxyPlayback =
-      !localAudioUri && proxyPlaybackEnabled && !options.bypassProxy;
-    if (shouldUseProxyPlayback) {
-      const explicitQueueEpisodes = getInitialPlaybackQueueEpisodes(
-        initialPlaybackContext,
-      );
-      const proxyEpisodeIds = getUniqueEpisodeIds([
+      useSettingsStore.getState().podcastProxyPlaybackEnabled &&
+      !options.bypassProxy;
+    const playbackSource = await resolvePodcastPlaybackSource({
+      downloadScopeId: downloadScope.scopeId,
+      downloads: downloadState.downloads,
+      episode,
+      proxyPlaybackEnabled,
+      proxyPlaybackUriMap,
+      proxyPrefetchEpisodes: [
         episode,
-        ...explicitQueueEpisodes,
-      ]);
-      proxyPlaybackUriMap = await buildPodcastBackendProxyPlaybackUriMap(
-        proxyEpisodeIds,
-      );
-      if (playbackGeneration !== this.playerGeneration) return;
-      uri =
-        proxyPlaybackUriMap.get(episode.id) ||
-        (await buildPodcastBackendProxyPlaybackUri(episode.id));
-      if (playbackGeneration !== this.playerGeneration) return;
-      playbackUriKind = "proxy";
+        ...getInitialPlaybackQueueEpisodes(initialPlaybackContext),
+      ],
+    });
+    if (playbackGeneration !== this.playerGeneration) return;
+    const { kind: playbackUriKind, localAudioUri, uri } = playbackSource;
+    if (localAudioUri) {
+      console.log("Playing from local cache:", localAudioUri);
     }
 
     // Guard against null/undefined URI
@@ -766,20 +731,26 @@ class AudioService {
               )
           : undefined,
       initialContext: initialPlaybackContext,
-      resolveEpisodeUri: (queuedEpisode) =>
-        this.resolveQueuedPodcastPlaybackUri(
-          queuedEpisode,
-          downloadState,
-          downloadScope.scopeId,
-          proxyPlaybackUriMap,
-        ),
+      resolveEpisodeUri: async (queuedEpisode) =>
+        (
+          await resolvePodcastPlaybackSource({
+            downloadScopeId: downloadScope.scopeId,
+            downloads: downloadState.downloads,
+            episode: queuedEpisode,
+            proxyPlaybackEnabled:
+              useSettingsStore.getState().podcastProxyPlaybackEnabled,
+            proxyPlaybackUriMap,
+          })
+        ).uri,
       resolveEpisodeUris: (queuedEpisodes) =>
-        this.resolveQueuedPodcastPlaybackUriMap(
-          queuedEpisodes,
-          downloadState,
-          downloadScope.scopeId,
+        resolvePodcastPlaybackSourceMap({
+          downloadScopeId: downloadScope.scopeId,
+          downloads: downloadState.downloads,
+          episodes: queuedEpisodes,
+          proxyPlaybackEnabled:
+            useSettingsStore.getState().podcastProxyPlaybackEnabled,
           proxyPlaybackUriMap,
-        ),
+        }),
     });
     if (playbackGeneration !== this.playerGeneration) return;
     this.playbackContext = playbackPlan.playbackContext;
@@ -1074,78 +1045,16 @@ class AudioService {
     downloadScopeId: string,
     proxyPlaybackUriMap: Map<number, string> = new Map(),
   ) {
-    const download = getScopedPodcastDownload(
-      downloadState.downloads,
-      episode.id,
-      downloadScopeId,
-    );
-    if (download) {
-      const fileInfo = await getInfoAsync(download.localPath);
-      if (fileInfo.exists) {
-        return download.localPath;
-      }
-    }
-
-    if (useSettingsStore.getState().podcastProxyPlaybackEnabled) {
-      const proxyUri = proxyPlaybackUriMap.get(episode.id);
-      if (proxyUri) return proxyUri;
-      return buildPodcastBackendProxyPlaybackUri(episode.id);
-    }
-
-    return episode.audio_url || null;
-  }
-
-  private async resolveQueuedPodcastPlaybackUriMap(
-    episodes: PodcastEpisode[],
-    downloadState: ReturnType<typeof useDownloadStore.getState>,
-    downloadScopeId: string,
-    proxyPlaybackUriMap: Map<number, string> = new Map(),
-  ) {
-    const uris = new Map<number, string>();
-    const remoteProxyEpisodeIds: number[] = [];
-    const proxyPlaybackEnabled =
-      useSettingsStore.getState().podcastProxyPlaybackEnabled;
-
-    for (const episode of episodes) {
-      const download = getScopedPodcastDownload(
-        downloadState.downloads,
-        episode.id,
+    return (
+      await resolvePodcastPlaybackSource({
         downloadScopeId,
-      );
-      if (download) {
-        const fileInfo = await getInfoAsync(download.localPath);
-        if (fileInfo.exists) {
-          uris.set(episode.id, download.localPath);
-          continue;
-        }
-      }
-
-      if (proxyPlaybackEnabled) {
-        const proxyUri = proxyPlaybackUriMap.get(episode.id);
-        if (proxyUri) {
-          uris.set(episode.id, proxyUri);
-        } else {
-          remoteProxyEpisodeIds.push(episode.id);
-        }
-        continue;
-      }
-
-      if (episode.audio_url) {
-        uris.set(episode.id, episode.audio_url);
-      }
-    }
-
-    if (remoteProxyEpisodeIds.length > 0) {
-      const fetchedProxyUris = await buildPodcastBackendProxyPlaybackUriMap(
-        remoteProxyEpisodeIds,
-      );
-      for (const [episodeId, proxyUri] of fetchedProxyUris) {
-        uris.set(episodeId, proxyUri);
-        proxyPlaybackUriMap.set(episodeId, proxyUri);
-      }
-    }
-
-    return uris;
+        downloads: downloadState.downloads,
+        episode,
+        proxyPlaybackEnabled:
+          useSettingsStore.getState().podcastProxyPlaybackEnabled,
+        proxyPlaybackUriMap,
+      })
+    ).uri;
   }
 
   private async startExpoAudioPodcastPlayback({
