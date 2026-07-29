@@ -1,0 +1,524 @@
+import pytest
+from sqlalchemy import func, select
+
+from app.core.datetime_utils import utc_now
+from app.models.orm import (
+    ContentIndexState,
+    ContentProgress,
+    ContentProgressCursor,
+    ContentReviewItem,
+    ReviewItem,
+    SourceItemUnit,
+)
+
+from app.services.content.reading.reading_content_indexer import index_reading_content
+from app.services.core.source_id import build_epub_source_id
+from tests.helpers.reading_indexer_fixtures import (
+    add_completed_download,
+    create_book_item,
+    create_reading_source,
+    epub_unit_entry,
+    patch_epub_indexing,
+    skip_builtin_reading_refresh,
+)
+
+
+@pytest.fixture(autouse=True)
+def _skip_builtin_reading_refresh(monkeypatch):
+    skip_builtin_reading_refresh(monkeypatch)
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_creates_units_for_completed_remote_download(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    add_completed_download(db_session, source, item)
+    calls = []
+    patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "remote-book.epub": [
+                epub_unit_entry(
+                    content_profile="prose",
+                    capabilities_json={"supports_sentence_study": True},
+                    detail_json={"filename": "remote-book.epub"},
+                )
+            ]
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=1)
+
+    unit = await db_session.scalar(select(SourceItemUnit))
+    await db_session.refresh(item)
+    assert calls == ["remote-book.epub"]
+    assert stats["indexed_units"] == 1
+    assert unit is not None
+    assert unit.source_item_id == item.id
+    assert unit.source_id == build_epub_source_id("stable-book", 0)
+    assert item.detail_json["index_status"] == "indexed"
+    assert item.detail_json["indexed_epub_book_id"] == "stable-remote-book.epub"
+    assert item.detail_json["epub_unit_model_version"] == 5
+    assert item.detail_json["epub_index_schema_version"] == 2
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    add_completed_download(db_session, source, item)
+    db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-remote-book.epub@u2:4",
+            source_type="epub",
+            unit_index=4,
+            title="Legacy Chapter",
+            progress_unit="sentence",
+            progress_total=100,
+            detail_json={
+                "document_path": "Text/a.xhtml",
+                "href": "Text/a.xhtml",
+                "physical_sentence_start": 0,
+                "physical_sentence_end": 100,
+            },
+            status="active",
+            indexed_generation=0,
+        )
+    )
+    db_session.add(
+        ContentProgress(
+            user_id="u1",
+            source_type="epub",
+            source_id="epub:stable-remote-book.epub@u2:4",
+            anchor_kind="sentence",
+            anchor_index=70,
+            word_counted_total=0,
+            is_completed=False,
+        )
+    )
+    db_session.add(
+        ContentProgressCursor(
+            user_id="u1",
+            source_type="epub",
+            content_id="epub:stable-remote-book.epub@u2:4",
+            track_index=0,
+            position_seconds=71,
+            duration_seconds=100,
+            is_finished=False,
+            locator={"kind": "sentence", "sentence_index": 70},
+        )
+    )
+    now = utc_now()
+    db_session.add(
+        ReviewItem(
+            user_id="u1",
+            source_id="epub:stable-remote-book.epub@u2:4",
+            sentence_index=70,
+            sentence_text="Target sentence.",
+            next_review_at=now,
+        )
+    )
+    db_session.add(
+        ContentReviewItem(
+            user_id="u1",
+            review_type="reading_chapter",
+            source_type="epub",
+            content_scope_id="epub:stable-remote-book.epub@u2:4",
+            title="Legacy Chapter",
+            status="active",
+            current_stage=0,
+            next_due_at=now,
+            metadata_json={},
+        )
+    )
+    await db_session.flush()
+    calls = []
+    current_first_source_id = build_epub_source_id("stable-remote-book.epub", 8)
+    current_second_source_id = build_epub_source_id("stable-remote-book.epub", 9)
+    patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": current_first_source_id,
+                    "source_type": "epub",
+                    "unit_index": 8,
+                    "title": "First Half",
+                    "progress_unit": "sentence",
+                    "progress_total": 40,
+                    "detail_json": {
+                        "document_path": "Text/a.xhtml",
+                        "href": "Text/a.xhtml",
+                        "physical_sentence_start": 0,
+                        "physical_sentence_end": 40,
+                    },
+                },
+                {
+                    "source_id": current_second_source_id,
+                    "source_type": "epub",
+                    "unit_index": 9,
+                    "title": "Second Half",
+                    "progress_unit": "sentence",
+                    "progress_total": 60,
+                    "detail_json": {
+                        "document_path": "Text/a.xhtml",
+                        "href": "Text/a.xhtml",
+                        "physical_sentence_start": 40,
+                        "physical_sentence_end": 100,
+                    },
+                },
+            ]
+        },
+    )
+
+    await index_reading_content(db_session, generation=1)
+
+    progress = await db_session.scalar(select(ContentProgress))
+    cursor = await db_session.scalar(select(ContentProgressCursor))
+    review_item = await db_session.scalar(select(ReviewItem))
+    content_review_item = await db_session.scalar(select(ContentReviewItem))
+    legacy_unit = await db_session.scalar(
+        select(SourceItemUnit).where(SourceItemUnit.unit_index == 4)
+    )
+    aliases = item.detail_json["epub_unit_aliases"]
+    assert progress is not None
+    assert progress.source_id == current_second_source_id
+    assert progress.anchor_index == 30
+    assert cursor is not None
+    assert cursor.content_id == current_second_source_id
+    assert cursor.locator["physical_sentence_index"] == 70
+    assert review_item is not None
+    assert review_item.source_id == current_second_source_id
+    assert review_item.sentence_index == 30
+    assert content_review_item is not None
+    assert content_review_item.content_scope_id == current_second_source_id
+    assert legacy_unit is not None
+    assert legacy_unit.status == "inactive"
+    assert aliases["target_unit_model_version"] == 5
+    assert (
+        aliases["aliases"]["epub:stable-remote-book.epub@u2:4"]["default_source_id"]
+        == current_second_source_id
+    )
+    assert item.detail_json["epub_unit_reference_migration"] == {
+        "migrated_progress": 1,
+        "merged_progress": 0,
+        "unmapped_progress": 0,
+        "migrated_cursors": 1,
+        "merged_cursors": 0,
+        "unmapped_cursors": 0,
+        "migrated_review_items": 1,
+        "conflicted_review_items": 0,
+        "unmapped_review_items": 0,
+        "migrated_content_review_items": 1,
+        "conflicted_content_review_items": 0,
+        "unmapped_content_review_items": 0,
+    }
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_aborts_when_review_migration_conflicts(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    add_completed_download(db_session, source, item)
+    db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
+    old_source_id = "epub:stable-remote-book.epub@u3:2"
+    current_source_id = build_epub_source_id("stable-remote-book.epub", 9)
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=old_source_id,
+            source_type="epub",
+            unit_index=2,
+            title="Legacy Chapter",
+            progress_unit="sentence",
+            progress_total=20,
+            detail_json={
+                "document_path": "Text/a.xhtml",
+                "href": "Text/a.xhtml",
+                "physical_sentence_start": 0,
+                "physical_sentence_end": 20,
+            },
+            status="active",
+            indexed_generation=0,
+        )
+    )
+    now = utc_now()
+    db_session.add_all(
+        [
+            ReviewItem(
+                user_id="u1",
+                source_id=source_id,
+                sentence_index=5,
+                sentence_text="Target sentence.",
+                next_review_at=now,
+            )
+            for source_id in (old_source_id, current_source_id)
+        ]
+    )
+    await db_session.flush()
+    patch_epub_indexing(
+        monkeypatch,
+        [],
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": current_source_id,
+                    "source_type": "epub",
+                    "unit_index": 9,
+                    "title": "Chapter",
+                    "progress_unit": "sentence",
+                    "progress_total": 20,
+                    "detail_json": {
+                        "document_path": "Text/a.xhtml",
+                        "href": "Text/a.xhtml",
+                        "physical_sentence_start": 0,
+                        "physical_sentence_end": 20,
+                    },
+                }
+            ]
+        },
+    )
+
+    with pytest.raises(RuntimeError, match="Review reference migration"):
+        await index_reading_content(db_session, generation=1)
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_rejects_identity_changed_without_model_version_bump(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    add_completed_download(db_session, source, item)
+    db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
+    source_id = build_epub_source_id("stable-remote-book.epub", 0)
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=source_id,
+            source_type="epub",
+            unit_index=0,
+            title="Chapter",
+            progress_unit="sentence",
+            progress_total=10,
+            detail_json={
+                "document_path": "Text/chapter.xhtml",
+                "href": "Text/chapter.xhtml",
+                "toc_href": "Text/chapter.xhtml#chapter",
+                "start_fragment": "chapter",
+                "physical_sentence_start": 0,
+                "physical_sentence_end": 10,
+            },
+            status="active",
+            indexed_generation=0,
+        )
+    )
+    await db_session.flush()
+    patch_epub_indexing(
+        monkeypatch,
+        [],
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": source_id,
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Chapter",
+                    "progress_unit": "sentence",
+                    "progress_total": 11,
+                    "detail_json": {
+                        "document_path": "Text/chapter.xhtml",
+                        "href": "Text/chapter.xhtml",
+                        "toc_href": "Text/chapter.xhtml#chapter",
+                        "start_fragment": "chapter",
+                        "physical_sentence_start": 0,
+                        "physical_sentence_end": 11,
+                    },
+                },
+                {
+                    "source_id": build_epub_source_id("stable-remote-book.epub", 1),
+                    "source_type": "epub",
+                    "unit_index": 1,
+                    "title": "Unexpected chapter",
+                    "progress_unit": "sentence",
+                    "progress_total": 5,
+                    "detail_json": {
+                        "document_path": "Text/extra.xhtml",
+                        "href": "Text/extra.xhtml",
+                        "physical_sentence_start": 0,
+                        "physical_sentence_end": 5,
+                    },
+                },
+            ]
+        },
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="EPUB unit identity changed without a model version bump",
+    ):
+        await index_reading_content(db_session, generation=1)
+
+    units = list((await db_session.scalars(select(SourceItemUnit))).all())
+    assert len(units) == 1
+    assert units[0].source_id == source_id
+    assert units[0].status == "active"
+    assert units[0].progress_total == 10
+    assert units[0].indexed_generation == 0
+    assert units[0].detail_json["physical_sentence_end"] == 10
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_allows_current_model_word_count_and_presentation_rebuild(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    add_completed_download(db_session, source, item)
+    source_id = build_epub_source_id("stable-remote-book.epub", 0)
+    identity_detail = {
+        "document_path": "Text/chapter.xhtml",
+        "href": "Text/chapter.xhtml",
+        "toc_href": "Text/chapter.xhtml#chapter",
+        "start_fragment": "chapter",
+        "end_fragment": None,
+        "physical_sentence_start": 0,
+        "physical_sentence_end": 10,
+        "document_spans": [
+            {
+                "document_path": "Text/chapter.xhtml",
+                "physical_start": 0,
+                "physical_end": 10,
+                "logical_start": 0,
+                "logical_end": 10,
+            }
+        ],
+    }
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=source_id,
+            source_type="epub",
+            unit_index=0,
+            title="Old title",
+            progress_unit="sentence",
+            progress_total=10,
+            word_count=100,
+            content_profile="prose",
+            capabilities_json={"supports_sentence_study": True},
+            detail_json={**identity_detail, "split_strategy": "old"},
+            status="active",
+            indexed_generation=0,
+        )
+    )
+    await db_session.flush()
+    patch_epub_indexing(
+        monkeypatch,
+        [],
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": source_id,
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "New title",
+                    "progress_unit": "sentence",
+                    "progress_total": 10,
+                    "word_count": 600,
+                    "content_profile": "mixed",
+                    "capabilities_json": {"supports_sentence_study": False},
+                    "detail_json": {
+                        **identity_detail,
+                        "split_strategy": "new",
+                        "epub_parse_report": {"quality_status": "ok"},
+                    },
+                }
+            ]
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=1)
+
+    unit = await db_session.scalar(select(SourceItemUnit))
+    assert stats["indexed_units"] == 1
+    assert unit is not None
+    assert unit.title == "New title"
+    assert unit.word_count == 600
+    assert unit.content_profile == "mixed"
+    assert unit.capabilities_json == {"supports_sentence_study": False}
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_persists_epub_parse_report_on_source_item(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    add_completed_download(db_session, source, item)
+    parse_report = {
+        "quality_status": "degraded",
+        "strategy": "spine_fallback",
+        "warnings": ["collapsed_units"],
+        "metrics": {"unit_count": 1},
+    }
+    calls = []
+    patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "remote-book.epub": [
+                epub_unit_entry(
+                    content_profile="mixed",
+                    capabilities_json={"supports_sentence_study": False},
+                    detail_json={
+                        "filename": "remote-book.epub",
+                        "epub_parse_quality_status": "degraded",
+                        "epub_parse_report": parse_report,
+                    },
+                )
+            ]
+        },
+    )
+
+    await index_reading_content(db_session, generation=1)
+
+    await db_session.refresh(item)
+    assert item.detail_json["epub_parse_quality_status"] == "degraded"
+    assert item.detail_json["epub_parse_report"] == parse_report
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_rerun_updates_units_without_duplicates(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    add_completed_download(db_session, source, item)
+    calls = []
+    entries_by_filename = {"remote-book.epub": [epub_unit_entry(progress_total=12)]}
+    patch_epub_indexing(monkeypatch, calls, entries_by_filename)
+
+    await index_reading_content(db_session, generation=1)
+    entries_by_filename["remote-book.epub"] = [
+        epub_unit_entry(title="Chapter One", progress_total=12)
+    ]
+    item.checksum = "changed-checksum"
+    await db_session.flush()
+    await index_reading_content(db_session, generation=2)
+
+    count = await db_session.scalar(select(func.count(SourceItemUnit.id)))
+    unit = await db_session.scalar(select(SourceItemUnit))
+    assert count == 1
+    assert unit.title == "Chapter One"
+    assert unit.progress_total == 12
+    assert unit.indexed_generation == 2

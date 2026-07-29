@@ -1,0 +1,134 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import Any
+
+from app.models.orm import ContentSource, DownloadRecord, SourceItem
+from app.services.content.reading import reading_content_indexer
+from app.services.core.source_id import build_epub_source_id
+
+
+async def create_reading_source(
+    db_session,
+    *,
+    source_id: str = "remote:reading",
+) -> ContentSource:
+    source = ContentSource(
+        source_id=source_id,
+        source_type="reading",
+        title="Reading",
+        detail_json={},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    return source
+
+
+async def create_book_item(
+    db_session,
+    source: ContentSource,
+    *,
+    item_id: str = "book.epub",
+    detail: dict[str, Any] | None = None,
+) -> SourceItem:
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id=item_id,
+        title="Book",
+        item_type="book",
+        status="active",
+        detail_json=detail or {"filename": item_id},
+    )
+    db_session.add(item)
+    await db_session.flush()
+    return item
+
+
+def add_completed_download(
+    db_session,
+    source: ContentSource,
+    item: SourceItem,
+    *,
+    user_id: str = "u1",
+) -> DownloadRecord:
+    download = DownloadRecord(
+        user_id=user_id,
+        source_db_id=source.id,
+        item_db_id=item.id,
+        storage_backend="server_fs",
+        status="completed",
+    )
+    db_session.add(download)
+    return download
+
+
+def epub_unit_entry(
+    *,
+    item_id: str = "stable-book",
+    unit_index: int = 0,
+    title: str = "Chapter 1",
+    progress_total: int = 10,
+    word_count: int | None = None,
+    content_profile: str | None = None,
+    capabilities_json: Mapping[str, Any] | None = None,
+    detail_json: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    entry: dict[str, Any] = {
+        "source_id": build_epub_source_id(item_id, unit_index),
+        "source_type": "epub",
+        "unit_index": unit_index,
+        "title": title,
+        "progress_unit": "sentence",
+        "progress_total": progress_total,
+    }
+    if word_count is not None:
+        entry["word_count"] = word_count
+    if content_profile is not None:
+        entry["content_profile"] = content_profile
+    if capabilities_json is not None:
+        entry["capabilities_json"] = dict(capabilities_json)
+    if detail_json is not None:
+        entry["detail_json"] = dict(detail_json)
+    return entry
+
+
+def patch_epub_indexing(monkeypatch, calls, entries_by_filename):
+    class FakeProvider:
+        def get_book_id(self, filename):
+            return f"stable-{filename}"
+
+    def fake_builder(_provider, filename):
+        calls.append(filename)
+        return entries_by_filename[filename]
+
+    monkeypatch.setattr(reading_content_indexer, "EpubProvider", FakeProvider)
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "build_epub_unit_index_entries",
+        fake_builder,
+    )
+
+
+def patch_pdf_indexing(monkeypatch, calls, entries_by_filename):
+    def fake_builder(item, filename):
+        calls.append((item.item_id, filename))
+        return f"stable-{item.item_id}", entries_by_filename[filename]
+
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "_build_pdf_unit_index_entries",
+        fake_builder,
+        raising=False,
+    )
+
+
+def skip_builtin_reading_refresh(monkeypatch) -> None:
+    async def fake_refresh(_db):
+        return 0
+
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "refresh_builtin_reading_source_items",
+        fake_refresh,
+    )
