@@ -7,15 +7,11 @@ import {
   List,
   Zap,
 } from "lucide-react-native";
-import CollocationLevelSwitch, {
-  type CollocationDisplayLevel,
-} from "../../../components/content/CollocationLevelSwitch";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import type { MobileReaderChromeState } from "./readerMode";
 
 type MobileReadingToolbarProps = {
-  collocationDisplayLevel: CollocationDisplayLevel;
   effectiveMarkerModeEnabled: boolean;
   isContentReviewMode: boolean;
   readerChromeState: MobileReaderChromeState;
@@ -29,11 +25,9 @@ type MobileReadingToolbarProps = {
   onOpenToc: () => void;
   onToggleHighlights: () => void;
   onToggleMarkerMode: () => void;
-  onSetCollocationDisplayLevel: (level: CollocationDisplayLevel) => void;
 };
 
 export const MobileReadingToolbar = memo(function MobileReadingToolbar({
-  collocationDisplayLevel,
   effectiveMarkerModeEnabled,
   isContentReviewMode,
   readerChromeState,
@@ -47,7 +41,6 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
   onOpenToc,
   onToggleHighlights,
   onToggleMarkerMode,
-  onSetCollocationDisplayLevel,
 }: MobileReadingToolbarProps) {
   return (
     <>
@@ -187,23 +180,6 @@ export const MobileReadingToolbar = memo(function MobileReadingToolbar({
           ) : null}
         </View>
       </View>
-
-      {!isContentReviewMode && readerChromeState.showCollocationControls ? (
-        <View
-          className="min-h-12 flex-row items-center justify-end gap-2 border-b border-border-default bg-surface-canvas px-3 py-2"
-          style={nativeWindFallbacks.borderBottomDefault}
-        >
-          <View className="flex-row items-center gap-2">
-            <Text className="text-text-muted font-mono uppercase tracking-wider text-[10px]">
-              Collocations
-            </Text>
-            <CollocationLevelSwitch
-              value={collocationDisplayLevel}
-              onChange={onSetCollocationDisplayLevel}
-            />
-          </View>
-        </View>
-      ) : null}
     </>
   );
 });

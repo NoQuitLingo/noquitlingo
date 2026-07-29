@@ -13,7 +13,6 @@ describe("getMobileReaderChromeState", () => {
     ).toEqual({
       readerMode: "page",
       showTextLearningControls: false,
-      showCollocationControls: false,
       canUseSentenceTracker: false,
     });
   });
@@ -28,7 +27,6 @@ describe("getMobileReaderChromeState", () => {
     ).toEqual({
       readerMode: "prose",
       showTextLearningControls: true,
-      showCollocationControls: true,
       canUseSentenceTracker: true,
     });
   });

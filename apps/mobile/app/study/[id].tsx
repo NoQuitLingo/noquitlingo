@@ -36,7 +36,6 @@ import { NativeSentence } from "../../src/features/reading/native/NativeSentence
 import { DictionaryModal } from "../../src/components/DictionaryModal";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
 import { SimpleMarkdown } from "../../src/components/SimpleMarkdown";
-import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import EventSource from "react-native-sse";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
@@ -353,8 +352,6 @@ const StudyingView = ({
   studyPhraseSet,
   wordbookPhraseSet,
   knownWords,
-  collocationDisplayLevel,
-  onChangeCollocationDisplayLevel,
 }: any) => {
   const scrollViewRef = useRef<ScrollView>(null);
 
@@ -380,16 +377,6 @@ const StudyingView = ({
             style={{ width: `${(index / Math.max(total, 1)) * 100}%` }}
           />
         </View>
-      </View>
-
-      <View
-        className="px-6 py-2 border-b"
-        style={nativeWindFallbacks.whiteBottomBorder05}
-      >
-        <CollocationLevelSwitch
-          value={collocationDisplayLevel}
-          onChange={onChangeCollocationDisplayLevel}
-        />
       </View>
 
       <ScrollView
@@ -818,9 +805,6 @@ export default function StudyScreen() {
   const collocationDisplayLevel = useSettingsStore(
     (state) => state.collocationDisplayLevel,
   );
-  const setCollocationDisplayLevel = useSettingsStore(
-    (state) => state.setCollocationDisplayLevel,
-  );
 
   const filteredCollocations = useMemo(() => {
     return filterCollocationsByLevel(
@@ -1177,8 +1161,6 @@ export default function StudyScreen() {
             studyPhraseSet={highlightState.studyPhraseSet}
             wordbookPhraseSet={highlightState.wordbookPhraseSet}
             knownWords={effectiveKnownWords}
-            collocationDisplayLevel={collocationDisplayLevel}
-            onChangeCollocationDisplayLevel={setCollocationDisplayLevel}
           />
         )}
 

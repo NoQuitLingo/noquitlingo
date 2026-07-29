@@ -26,7 +26,6 @@ const baseProps = {
   keymapMode: "standard" as const,
   onSetKeymapMode: vi.fn(),
   focusReplayNotice: null,
-  collocationDifficultySwitch: <div>Collocations</div>,
 };
 
 afterEach(() => {
@@ -51,7 +50,7 @@ describe("PlayerToolbar", () => {
     expect(
       within(desktopRow).getByTitle("Use standard shortcuts"),
     ).toBeTruthy();
-    expect(within(desktopRow).getAllByText("Collocations")).toHaveLength(2);
+    expect(within(desktopRow).queryByText("Collocations")).toBeNull();
     expect(
       screen.queryByTitle("Show additional listening controls"),
     ).toBeNull();
@@ -81,7 +80,7 @@ describe("PlayerToolbar", () => {
     expect(within(panel).getByTitle("Keyboard help (?)")).toBeTruthy();
   });
 
-  it("preserves offset and collocation controls for audiobook sources", () => {
+  it("preserves offset controls for audiobook sources", () => {
     render(
       <PlayerToolbar
         {...baseProps}
@@ -95,7 +94,7 @@ describe("PlayerToolbar", () => {
     expect(
       within(desktopRow).getByTitle("Shift subtitles earlier ([)"),
     ).toBeTruthy();
-    expect(within(desktopRow).getAllByText("Collocations")).toHaveLength(2);
+    expect(within(desktopRow).queryByText("Collocations")).toBeNull();
     expect(within(desktopRow).queryByTitle("Keyboard help (?)")).toBeNull();
     expect(
       within(mobilePanel).getByTitle("Shift subtitles later (])"),

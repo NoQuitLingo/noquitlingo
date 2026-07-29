@@ -60,6 +60,7 @@ import {
   getDefaultDictionarySourceIds,
   normalizeDictionaryRuntimeState,
   type AccountProfile,
+  type CollocationDisplayLevel,
 } from "@lumoralingo/shared";
 import {
   activateMobileAccountById,
@@ -221,6 +222,13 @@ const podcastKeymapModeOptions: ExpoSettingsPickerOption<"standard" | "vim">[] =
   [
     { label: "Standard", value: "standard" },
     { label: "Vim", value: "vim" },
+  ];
+
+const collocationDisplayLevelOptions: ExpoSettingsPickerOption<CollocationDisplayLevel>[] =
+  [
+    { label: "Basic", value: "basic" },
+    { label: "Core", value: "core" },
+    { label: "Full", value: "full" },
   ];
 
 const contextualLookupTurnOptions: ExpoSettingsPickerOption<number>[] =
@@ -502,6 +510,7 @@ function SettingsScreen({
     autoPronounce,
     autoAddLookupToReview,
     markerModePrefetchExplanation,
+    collocationDisplayLevel,
     focusListeningQuickMarkEnabled,
     focusListeningTranscriptRevealOnDemand,
     backendOverrideEnabled,
@@ -518,6 +527,7 @@ function SettingsScreen({
     setAutoPronounce,
     setAutoAddLookupToReview,
     setMarkerModePrefetchExplanation,
+    setCollocationDisplayLevel,
     setFocusListeningQuickMarkEnabled,
     setFocusListeningTranscriptRevealOnDemand,
     setActiveWordbookWords,
@@ -1197,7 +1207,7 @@ function SettingsScreen({
           <CategoryRow
             icon={ListChecks}
             label="Learning & Intensive Player"
-            summary="Review capture and focus listening"
+            summary="Collocations, review capture, focus listening"
             onPress={() => router.push("/settings/learning" as never)}
           />
           <CategoryRow
@@ -1369,6 +1379,13 @@ function SettingsScreen({
         />
         <Item
           icon={Gauge}
+          label="Collocation Display Level"
+          segmentedValue={collocationDisplayLevel}
+          segmentedOptions={collocationDisplayLevelOptions}
+          onSegmentedChange={setCollocationDisplayLevel}
+        />
+        <Item
+          icon={Gauge}
           label="Lookup Follow-up Limit"
           pickerValue={contextualLookupMaxTurns}
           pickerOptions={contextualLookupTurnOptions}
@@ -1396,9 +1413,9 @@ function SettingsScreen({
           onSwitch={setFocusListeningTranscriptRevealOnDemand}
         />
         <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
-          These controls align the mobile learning loop with Web for lookup
-          capture, follow-up limits, marker prefetch, and intensive listening
-          behavior.
+          Basic shows difficult collocations only, Core adds medium phrases, and
+          Full shows all phrases. The level applies across every learning mode
+          and syncs with Web.
         </Text>
       </Section>
     </>

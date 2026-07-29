@@ -24,7 +24,7 @@ Current Web coverage includes:
 Current Mobile coverage includes:
 
 - Foundations: generated RN colors, spacing, radius, surfaces, status, and shadows.
-- Components: mobile surfaces/controls, cover overlay action states, collocation level switch, podcast artwork/cards, podcast detail episode rows, podcast player controls, unified player panels, unified article list states, and dictionary/inspector modal pieces.
+- Components: mobile surfaces/controls, cover overlay action states, Learning Settings controls, podcast artwork/cards, podcast detail episode rows, podcast player controls, unified player panels, unified article list states, and dictionary/inspector modal pieces.
 - Patterns: learning cards, source subscription/discovery/shelf states, native reading sentence highlights, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC sheets, review hub cards, performance widgets including study-time legend toggles, podcast home/playlists/review states, podcast grouped favorites, audiobook library states, visual reading library cards, and nav home loading skeletons.
 
 Known intentional gaps:

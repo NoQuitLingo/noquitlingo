@@ -48,6 +48,7 @@ import {
   DICTIONARY_UNAVAILABLE_TITLE,
   normalizeBackendOrigin,
   normalizeDictionaryRuntimeState,
+  type CollocationDisplayLevel,
 } from "@lumoralingo/shared";
 import { useGlobalState } from "../context/GlobalContext";
 import { getAuthBaseUrl } from "../api/auth";
@@ -229,10 +230,23 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
   );
 };
 
+const COLLOCATION_DISPLAY_LEVEL_OPTIONS: CollocationDisplayLevel[] = [
+  "basic",
+  "core",
+  "full",
+];
+
+const getCollocationDisplayLevelLabel = (value: number | string) => {
+  if (value === "basic") return "Basic";
+  if (value === "full") return "Full";
+  return "Core";
+};
+
 interface WebSettings {
   autoPronounce: boolean;
   autoAddLookupToReview: boolean;
   markerModePrefetchExplanation: boolean;
+  collocationDisplayLevel: CollocationDisplayLevel;
   activeWordbookWords?: string[];
   podcastSpeed: number;
   podcastProxyPlaybackEnabled?: boolean;
@@ -1757,7 +1771,7 @@ const SettingsPage = () => {
           <MobileCategoryRow
             icon={ListChecks}
             title="Learning & Intensive Player"
-            summary="Review capture and focus listening"
+            summary="Collocations, review capture, focus listening"
             onClick={() => setMobileSettingsGroup("learning")}
           />
           <MobileCategoryRow
@@ -1896,6 +1910,24 @@ const SettingsPage = () => {
                         value={settings.markerModePrefetchExplanation}
                         onChange={(val) =>
                           updateSetting("markerModePrefetchExplanation", val)
+                        }
+                      />
+                    </SettingsRow>
+                    <SettingsRow
+                      title="Collocation Display Level"
+                      description="Choose how many detected collocations appear across Reading, Sentence Study, Podcast Intensive Listening, Audiobook, and Review. Basic shows difficult phrases only, Core adds medium phrases, and Full shows all phrases. Synced across Web and Mobile."
+                    >
+                      <Select
+                        options={COLLOCATION_DISPLAY_LEVEL_OPTIONS}
+                        value={settings.collocationDisplayLevel || "core"}
+                        getOptionLabel={getCollocationDisplayLevelLabel}
+                        onChange={(value) =>
+                          updateSetting(
+                            "collocationDisplayLevel",
+                            value === "basic" || value === "full"
+                              ? value
+                              : "core",
+                          )
                         }
                       />
                     </SettingsRow>

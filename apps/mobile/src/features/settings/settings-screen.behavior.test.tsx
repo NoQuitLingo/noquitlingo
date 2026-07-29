@@ -40,6 +40,7 @@ const settingsMocks = vi.hoisted(() => ({
   setAutoPronounce: vi.fn(),
   setEnabledDictionarySourceIds: vi.fn(),
   setContextualLookupMaxTurns: vi.fn(),
+  setCollocationDisplayLevel: vi.fn(),
   setPodcastKeymapMode: vi.fn(),
   dictionarySectionProps: null as null | {
     enabledDictionarySourceIds: string[];
@@ -128,6 +129,7 @@ const storeMockState = vi.hoisted(() => ({
     autoPronounce: false,
     autoAddLookupToReview: false,
     markerModePrefetchExplanation: false,
+    collocationDisplayLevel: "core" as "basic" | "core" | "full",
     focusListeningQuickMarkEnabled: false,
     focusListeningTranscriptRevealOnDemand: false,
     activeWordbookWords: [] as string[],
@@ -644,6 +646,13 @@ vi.mock("@lumoralingo/store", async () => {
     },
     setAutoAddLookupToReview: vi.fn(),
     setMarkerModePrefetchExplanation: vi.fn(),
+    setCollocationDisplayLevel: (
+      collocationDisplayLevel: "basic" | "core" | "full",
+    ) => {
+      settingsMocks.setCollocationDisplayLevel(collocationDisplayLevel);
+      storeMockState.settings.collocationDisplayLevel = collocationDisplayLevel;
+      notifySettingsListeners();
+    },
     setFocusListeningQuickMarkEnabled: vi.fn(),
     setFocusListeningTranscriptRevealOnDemand: vi.fn(),
     setActiveWordbookWords: vi.fn(),
@@ -769,6 +778,7 @@ describe("SettingsScreen saved accounts", () => {
     storeMockState.settings.ttsRate = 1;
     storeMockState.settings.podcastKeymapMode = "default";
     storeMockState.settings.autoPronounce = false;
+    storeMockState.settings.collocationDisplayLevel = "core";
     storeMockState.settings.enabledDictionarySourceIds = [];
     storeMockState.settings.contextualLookupMaxTurns = 10;
     settingsMocks.getWordbooks.mockResolvedValue({ items: [] });
@@ -1004,6 +1014,33 @@ describe("SettingsScreen saved accounts", () => {
     });
     expect(screen.getAllByText("Learning")).toHaveLength(1);
     expect(screen.getAllByText("Learning & Intensive Player")).toHaveLength(1);
+  });
+
+  it("updates the global collocation display level", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+
+    renderWithProviders(<LearningSettingsScreen />);
+    await waitFor(() => {
+      expect(screen.getByText("Collocation Display Level")).toBeTruthy();
+    });
+
+    fireEvent.press(screen.getByText("Basic"));
+
+    expect(settingsMocks.setCollocationDisplayLevel).toHaveBeenCalledWith(
+      "basic",
+    );
+    expect(storeMockState.settings.collocationDisplayLevel).toBe("basic");
+    expect(
+      expoUiMockState.segmentedControlProps.find((props) =>
+        props.values?.includes("Basic"),
+      )?.values,
+    ).toEqual(["Basic", "Core", "Full"]);
   });
 
   it("updates the synced contextual lookup follow-up limit", async () => {
@@ -1636,11 +1673,11 @@ describe("SettingsScreen saved accounts", () => {
     fireEvent.press(screen.getByText("Vim"));
 
     expect(settingsMocks.setPodcastKeymapMode).toHaveBeenCalledWith("vim");
-    expect(expoUiMockState.segmentedControlProps[0]?.values).toEqual([
-      "Standard",
-      "Vim",
-    ]);
-    expect(expoUiMockState.segmentedControlProps[0]?.style).toEqual(
+    const shortcutControl = expoUiMockState.segmentedControlProps.find(
+      (props) => props.values?.includes("Standard"),
+    );
+    expect(shortcutControl?.values).toEqual(["Standard", "Vim"]);
+    expect(shortcutControl?.style).toEqual(
       expect.objectContaining({ width: "100%" }),
     );
   });

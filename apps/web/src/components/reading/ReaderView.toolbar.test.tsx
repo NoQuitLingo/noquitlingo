@@ -1,12 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
 
 import ReaderView from "./ReaderView";
-
-vi.mock("../content/shared/CollocationDifficultySwitch", () => ({
-  default: () => <div data-testid="collocation-difficulty-switch" />,
-}));
 
 describe("ReaderView toolbar", () => {
   it("keeps the empty wordbook label on one line on narrow mobile toolbars", () => {
@@ -41,6 +37,7 @@ describe("ReaderView toolbar", () => {
     expect(html).toMatch(
       /class="[^"]*whitespace-nowrap[^"]*"[^>]*>No wordbook imported<\/span>/,
     );
+    expect(html).not.toContain("Collocations");
   });
 
   it("reserves the fixed review sidebar rail for non-virtualized reading", () => {

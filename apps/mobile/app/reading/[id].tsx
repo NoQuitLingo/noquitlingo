@@ -361,9 +361,6 @@ function ReadingScreen() {
   const collocationDisplayLevel = useSettingsStore(
     (state) => state.collocationDisplayLevel || "core",
   );
-  const setCollocationDisplayLevel = useSettingsStore(
-    (state) => state.setCollocationDisplayLevel,
-  );
   const highlightState = useEffectiveHighlightSets();
   const activeWordbookPhraseSet = highlightState.wordbookPhraseSet;
   const { collocationStore, loadCollocations, prefetchCollocations } =
@@ -2320,7 +2317,6 @@ function ReadingScreen() {
       <Stack.Screen options={{ headerShown: false }} />
 
       <MobileReadingToolbar
-        collocationDisplayLevel={collocationDisplayLevel}
         effectiveMarkerModeEnabled={effectiveMarkerModeEnabled}
         isContentReviewMode={isContentReviewMode}
         readerChromeState={readerChromeState}
@@ -2346,7 +2342,6 @@ function ReadingScreen() {
         onOpenToc={() => setTocVisible(true)}
         onToggleHighlights={() => setShowHighlights((prev) => !prev)}
         onToggleMarkerMode={handleToggleMarkerMode}
-        onSetCollocationDisplayLevel={setCollocationDisplayLevel}
       />
 
       {/* Native Reading Renderer */}

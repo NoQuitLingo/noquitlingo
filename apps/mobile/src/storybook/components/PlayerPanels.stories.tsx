@@ -1,7 +1,6 @@
 import { Text, View } from "react-native";
 
 import {
-  CollocationPanel,
   FocusUnclearPanel,
   SavedSentencesPanel,
   StudyBasketDrawerContent,
@@ -106,7 +105,7 @@ export const StudyBasketDrawerStates = {
   ),
 };
 
-export const FocusAndCollocationPanels = {
+export const FocusPanels = {
   render: () => (
     <View className="gap-4">
       <FocusUnclearPanel
@@ -125,7 +124,6 @@ export const FocusAndCollocationPanels = {
         startSegmentReplay={async () => {}}
         removeUnclearMark={() => {}}
       />
-      <CollocationPanel collocationDisplayLevel="core" onChange={() => {}} />
     </View>
   ),
 };

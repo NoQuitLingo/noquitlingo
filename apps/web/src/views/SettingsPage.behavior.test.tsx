@@ -21,6 +21,7 @@ const settingsMocks = vi.hoisted(() => ({
     autoPronounce: true,
     autoAddLookupToReview: false,
     markerModePrefetchExplanation: false,
+    collocationDisplayLevel: "core" as "basic" | "core" | "full",
     podcastSpeed: 1,
     podcastProxyPlaybackEnabled: false,
     podcastKeymapMode: "standard",
@@ -263,6 +264,7 @@ describe("SettingsPage Storybook opener", () => {
       autoPronounce: true,
       autoAddLookupToReview: false,
       markerModePrefetchExplanation: false,
+      collocationDisplayLevel: "core",
       podcastSpeed: 1,
       podcastProxyPlaybackEnabled: false,
       podcastKeymapMode: "standard",
@@ -391,6 +393,8 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       learning.getByText("Marker Mode Prefetch Explanation"),
     ).toBeInTheDocument();
+    expect(learning.getByText("Collocation Display Level")).toBeInTheDocument();
+    expect(learning.getByRole("button", { name: "Core" })).toBeInTheDocument();
     expect(learning.getByText("Lookup Follow-up Limit")).toBeInTheDocument();
     expect(learning.getByText("10 questions")).toBeInTheDocument();
     expect(learning.getByText("Shared Wordbooks")).toBeInTheDocument();
@@ -419,6 +423,18 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       system.queryByText("Realtime Caption Provider"),
     ).not.toBeInTheDocument();
+  });
+
+  it("updates the global collocation display level", async () => {
+    const user = userEvent.setup();
+    renderSettingsPage();
+
+    await user.click(await screen.findByRole("button", { name: "Basic" }));
+
+    expect(settingsMocks.updateSetting).toHaveBeenCalledWith(
+      "collocationDisplayLevel",
+      "basic",
+    );
   });
 
   it("updates the synced contextual lookup follow-up limit", async () => {

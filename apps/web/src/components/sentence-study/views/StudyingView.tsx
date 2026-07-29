@@ -15,7 +15,6 @@ import MemoizedSentence from "../../reading/MemoizedSentence";
 import ExplanationCard from "./ExplanationCard";
 import { usePodcast } from "../../../context/PodcastContext";
 import { useGlobalState } from "../../../context/GlobalContext";
-import CollocationDifficultySwitch from "../../content/shared/CollocationDifficultySwitch";
 import { filterCollocationsByLevel } from "../../content/shared/collocationDifficulty";
 import type { Collocation } from "../../content/types";
 import { trackEvent } from "../../../utils/analyticsTracker";
@@ -193,8 +192,6 @@ const StudyingView = ({
                     <span className="hidden sm:inline">Context</span>
                   </button>
                 )}
-
-                <CollocationDifficultySwitch compact />
               </div>
             </div>
 

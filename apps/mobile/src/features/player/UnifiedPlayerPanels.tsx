@@ -11,9 +11,6 @@ import {
   Trash2,
 } from "lucide-react-native";
 
-import CollocationLevelSwitch, {
-  type CollocationDisplayLevel,
-} from "../../components/content/CollocationLevelSwitch";
 import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
@@ -657,51 +654,6 @@ export function FocusUnclearPanel({
           ))}
         </View>
       ) : null}
-    </View>
-  );
-}
-
-export function CollocationPanel({
-  collocationDisplayLevel,
-  onChange,
-  compact = false,
-}: {
-  collocationDisplayLevel: CollocationDisplayLevel;
-  onChange: (value: CollocationDisplayLevel) => void;
-  compact?: boolean;
-}) {
-  if (compact) {
-    return (
-      <View className="items-end">
-        <Text className="mb-1 text-text-muted text-[10px] uppercase font-bold">
-          Collocations
-        </Text>
-        <CollocationLevelSwitch
-          value={collocationDisplayLevel}
-          onChange={onChange}
-        />
-      </View>
-    );
-  }
-
-  return (
-    <View
-      className="bg-surface-card border border-border-default rounded-xl p-4 mb-4"
-      style={nativeWindFallbacks.borderDefault}
-    >
-      <View className="flex-row items-center justify-between mb-2">
-        <Text className="text-text-primary font-semibold">Collocations</Text>
-        <Text className="text-text-muted text-xs uppercase">
-          {collocationDisplayLevel}
-        </Text>
-      </View>
-      <CollocationLevelSwitch
-        value={collocationDisplayLevel}
-        onChange={onChange}
-      />
-      <Text className="text-text-muted text-xs mt-3">
-        Applies level filtering to transcript collocation signals.
-      </Text>
     </View>
   );
 }

@@ -1,7 +1,4 @@
 import { Keyboard, SlidersHorizontal } from "lucide-react";
-import type { ReactNode } from "react";
-
-import CollocationDifficultySwitch from "../../components/content/shared/CollocationDifficultySwitch";
 
 type KeymapMode = "vim" | "standard";
 
@@ -20,7 +17,6 @@ interface PlayerToolbarProps {
   keymapMode: KeymapMode;
   onSetKeymapMode: (mode: KeymapMode) => void;
   focusReplayNotice: string | null;
-  collocationDifficultySwitch?: ReactNode;
 }
 
 const toolbarLabelClass =
@@ -130,15 +126,6 @@ function PodcastKeyboardControls({
   );
 }
 
-function CollocationControls({ children }: { children?: ReactNode }) {
-  return (
-    <div className="inline-flex items-center gap-2">
-      <span className={toolbarLabelClass}>Collocations</span>
-      {children ?? <CollocationDifficultySwitch compact toolbar />}
-    </div>
-  );
-}
-
 export default function PlayerToolbar({
   sourceType,
   focusListening,
@@ -153,7 +140,6 @@ export default function PlayerToolbar({
   keymapMode,
   onSetKeymapMode,
   focusReplayNotice,
-  collocationDifficultySwitch,
 }: PlayerToolbarProps) {
   const isPodcast = sourceType === "podcast";
 
@@ -270,12 +256,6 @@ export default function PlayerToolbar({
                 />
               </div>
             ) : null}
-
-            <div className="shrink-0 border-l border-border/80 pl-2">
-              <CollocationControls>
-                {collocationDifficultySwitch}
-              </CollocationControls>
-            </div>
           </div>
 
           {showSessionSettings ? (
@@ -300,11 +280,6 @@ export default function PlayerToolbar({
                   />
                 </div>
               ) : null}
-              <div className="w-full">
-                <CollocationControls>
-                  {collocationDifficultySwitch}
-                </CollocationControls>
-              </div>
             </div>
           ) : null}
         </div>

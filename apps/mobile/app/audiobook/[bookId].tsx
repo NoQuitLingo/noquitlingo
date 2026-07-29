@@ -44,7 +44,6 @@ import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer";
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";
-import CollocationLevelSwitch from "../../src/components/content/CollocationLevelSwitch";
 import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
@@ -113,9 +112,6 @@ export default function AudiobookPlayerScreen() {
 
   const collocationDisplayLevel = useSettingsStore(
     (state) => state.collocationDisplayLevel,
-  );
-  const setCollocationDisplayLevel = useSettingsStore(
-    (state) => state.setCollocationDisplayLevel,
   );
   const highlightState = useEffectiveHighlightSets();
   const [sessionKnownWords, setSessionKnownWords] = useState<Set<string>>(
@@ -700,16 +696,6 @@ export default function AudiobookPlayerScreen() {
         >
           {data.title}
         </Text>
-      </View>
-
-      <View
-        className="px-4 py-2 border-b border-border-default"
-        style={nativeWindFallbacks.borderBottomDefault}
-      >
-        <CollocationLevelSwitch
-          value={collocationDisplayLevel}
-          onChange={setCollocationDisplayLevel}
-        />
       </View>
 
       {tracks.length > 1 && (

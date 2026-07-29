@@ -66,6 +66,8 @@ appId: com.lumoralingo.practice
 - assertVisible:
     text: "Marker Prefetch Explanation"
 - assertVisible:
+    text: "Collocation Display Level"
+- assertVisible:
     text: "Podcast Shortcut Mode"
 - assertVisible:
     text: "Focus Listening Quick Mark"

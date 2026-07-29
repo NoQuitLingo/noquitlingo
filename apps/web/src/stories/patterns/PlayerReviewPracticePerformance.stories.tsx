@@ -64,22 +64,6 @@ function PlayerToolbarFixture() {
         keymapMode={keymapMode}
         onSetKeymapMode={setKeymapMode}
         focusReplayNotice="Replay window armed: next unclear mark will rewind 4s."
-        collocationDifficultySwitch={
-          <div className="inline-flex h-7 items-center rounded-md border border-border bg-surface-card p-0.5">
-            {([
-              ["B", false],
-              ["C", true],
-              ["F", false],
-            ] as const).map(([label, active]) => (
-              <span
-                key={String(label)}
-                className={`rounded px-2 text-[10px] ${active ? "border border-action-primary-bg/40 bg-action-primary-bg/20 text-action-primary-bg" : "border border-transparent text-text-muted"}`}
-              >
-                {label}
-              </span>
-            ))}
-          </div>
-        }
       />
     </div>
   );

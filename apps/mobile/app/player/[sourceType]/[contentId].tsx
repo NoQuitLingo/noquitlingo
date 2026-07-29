@@ -86,7 +86,6 @@ import {
   renderHighlightedText,
 } from "../../../src/features/player/unifiedPlayerUtils";
 import {
-  CollocationPanel,
   FocusListeningPanel,
   StudyBasketDrawerContent,
   UnifiedPlayerSegmentRow,
@@ -352,9 +351,6 @@ export default function UnifiedPlayerRoute() {
   );
   const setAudiobookSubtitleOffsetSeconds = useSettingsStore(
     (state) => state.setAudiobookSubtitleOffsetSeconds,
-  );
-  const setCollocationDisplayLevel = useSettingsStore(
-    (state) => state.setCollocationDisplayLevel,
   );
   const highlightSnapshot = useSyncExternalStore(
     subscribeHighlightState,
@@ -1753,7 +1749,6 @@ export default function UnifiedPlayerRoute() {
   const mobileLayout = normalizedSourceType
     ? getMobileUnifiedPlayerLayout({
         sourceType: normalizedSourceType,
-        showSessionTools,
         focusListeningActive,
       })
     : {
@@ -1765,7 +1760,6 @@ export default function UnifiedPlayerRoute() {
         footerStatusKind: "statusAndPlayback" as const,
         showsHeaderModeBadge: false,
       };
-  const modalToolSections = mobileLayout.modalToolSections || [];
   const modeSwitchPresentation = getMobileUnifiedModeSwitchPresentation();
   const fallbackTitle =
     normalizedSourceType === "podcast" ? "Intensive Listening" : "Audiobook";
@@ -2197,14 +2191,6 @@ export default function UnifiedPlayerRoute() {
                       </TouchableOpacity>
                     </View>
                   </View>
-
-                  {modalToolSections.includes("collocations") ? (
-                    <CollocationPanel
-                      collocationDisplayLevel={collocationDisplayLevel}
-                      onChange={setCollocationDisplayLevel}
-                      compact
-                    />
-                  ) : null}
                 </View>
               </View>
             ) : null}

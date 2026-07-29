@@ -39,7 +39,6 @@ import {
   getWebResumeSentenceIndex,
 } from "./resumeLocator";
 import { scheduleRestoreSuppressionRelease } from "./restoreSuppression";
-import CollocationDifficultySwitch from "../content/shared/CollocationDifficultySwitch";
 import { BATCH_SIZE } from "./constants";
 import { rendererRegistry } from "../content";
 import type { Collocation, ContentBundle, ReadingTrackerRef } from "../content";
@@ -549,7 +548,7 @@ const ReaderView = ({
   // Collocation loading: Load collocations for visible sentences
   useEffect(() => {
     if (
-      !readerChromeState.showCollocationControls ||
+      !readerChromeState.showTextLearningControls ||
       !useVirtualRenderer ||
       !visibleSentenceRange ||
       !loadCollocations ||
@@ -574,7 +573,7 @@ const ReaderView = ({
     allSentences,
     loadCollocations,
     prefetchCollocations,
-    readerChromeState.showCollocationControls,
+    readerChromeState.showTextLearningControls,
     useVirtualRenderer,
     visibleSentenceRange,
   ]);
@@ -582,7 +581,7 @@ const ReaderView = ({
   useEffect(() => {
     if (
       useVirtualRenderer ||
-      !readerChromeState.showCollocationControls ||
+      !readerChromeState.showTextLearningControls ||
       !article?.blocks ||
       !loadCollocations
     ) {
@@ -699,7 +698,7 @@ const ReaderView = ({
     article,
     loadCollocations,
     prefetchCollocations,
-    readerChromeState.showCollocationControls,
+    readerChromeState.showTextLearningControls,
     useVirtualRenderer,
   ]);
 
@@ -1118,15 +1117,6 @@ const ReaderView = ({
           )}
         </div>
       </header>
-
-      {!suppressReadingControls && readerChromeState.showCollocationControls && (
-        <div className="shrink-0 border-b border-border/60 bg-surface-canvas/70 backdrop-blur-xl px-4 md:px-8 py-2 flex items-center justify-end">
-          <div className="flex items-center gap-2 text-[10px] uppercase tracking-wider text-text-muted">
-            <span>Collocations</span>
-            <CollocationDifficultySwitch compact />
-          </div>
-        </div>
-      )}
 
       {reviewWorkspaceHeader ? (
         <div className="shrink-0 border-b border-border/60 bg-surface-canvas/80 px-4 py-3 backdrop-blur-xl md:px-8">

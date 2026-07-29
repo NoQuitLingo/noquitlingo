@@ -15,7 +15,6 @@ const meta = {
 export default meta;
 
 const noop = () => {};
-const setCollocationLevel = () => {};
 
 const localImageDataUri =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/l7T7NwAAAABJRU5ErkJggg==";
@@ -113,13 +112,11 @@ export const ToolbarStates = {
     <View className="gap-4">
       <SurfaceCard variant="default" className="overflow-hidden p-0">
         <MobileReadingToolbar
-          collocationDisplayLevel="core"
           effectiveMarkerModeEnabled
           isContentReviewMode={false}
           readerChromeState={{
             readerMode: "prose",
             showTextLearningControls: true,
-            showCollocationControls: true,
             canUseSentenceTracker: true,
           }}
           readingSentenceStudySourceId="epub:fixture:chapter-1"
@@ -132,19 +129,16 @@ export const ToolbarStates = {
           onOpenToc={noop}
           onToggleHighlights={noop}
           onToggleMarkerMode={noop}
-          onSetCollocationDisplayLevel={setCollocationLevel}
         />
       </SurfaceCard>
 
       <SurfaceCard variant="subtle" className="overflow-hidden p-0">
         <MobileReadingToolbar
-          collocationDisplayLevel="basic"
           effectiveMarkerModeEnabled={false}
           isContentReviewMode
           readerChromeState={{
             readerMode: "page",
             showTextLearningControls: false,
-            showCollocationControls: false,
             canUseSentenceTracker: false,
           }}
           readingSentenceStudySourceId={null}
@@ -157,7 +151,6 @@ export const ToolbarStates = {
           onOpenToc={noop}
           onToggleHighlights={noop}
           onToggleMarkerMode={noop}
-          onSetCollocationDisplayLevel={setCollocationLevel}
         />
       </SurfaceCard>
     </View>
