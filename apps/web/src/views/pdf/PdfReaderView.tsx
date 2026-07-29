@@ -39,13 +39,6 @@ import {
 } from "../../api/pdf";
 import { invalidateUnfamiliarItemsCache } from "../../api/client";
 import { apiPut } from "../../api/auth";
-import {
-  createContentAnnotation,
-  deleteContentAnnotation,
-  getContentAnnotations,
-  type ContentAnnotation,
-  type ContentAnnotationColor,
-} from "../../api/contentAnnotations";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import WordInspector from "../../components/reading/WordInspector";
 import type { ContentOcrResult } from "../../api/comic";
@@ -55,13 +48,9 @@ import {
   getPdfHighlightSwatch,
 } from "./pdfHighlightColors";
 import { useLearningContextSource } from "../../utils/learningContext";
-import {
-  PdfJsPage,
-  type PdfSavedHighlightClick,
-  type PdfSavedHighlight,
-  type PdfTextSelection,
-} from "./PdfJsPage";
+import { PdfJsPage } from "./PdfJsPage";
 import { normalizePdfPages } from "./pdfReaderState";
+import { usePdfAnnotations } from "./usePdfAnnotations";
 import { usePdfDocumentResource } from "./usePdfDocumentResource";
 
 type PdfReaderMode = "page" | "scroll";
@@ -93,18 +82,6 @@ const PDF_READER_MODE_STORAGE_KEY = "lumoralingo.pdf.readerMode";
 const clampPdfZoom = (value: number) =>
   Math.min(Math.max(value, PDF_MIN_ZOOM), PDF_MAX_ZOOM);
 
-const rectsOverlap = (
-  a: { left: number; top: number; width: number; height: number },
-  b: { left: number; top: number; width: number; height: number },
-) => {
-  return (
-    a.left < b.left + b.width &&
-    a.left + a.width > b.left &&
-    a.top < b.top + b.height &&
-    a.top + a.height > b.top
-  );
-};
-
 export default function PdfReaderView() {
   const { itemId } = useParams<{ itemId: string }>();
   const navigate = useNavigate();
@@ -119,7 +96,6 @@ export default function PdfReaderView() {
   const initialScrollAlignmentKeyRef = useRef<string | null>(null);
   const scrollSyncFrameRef = useRef<number | null>(null);
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
-  const sourceIdRef = useRef<string | null>(sourceId);
   const [bundle, setBundle] = useState<PdfBundle | null>(null);
   const { pdfDocument, pdfLoadError, reportPdfRenderError } =
     usePdfDocumentResource({
@@ -152,13 +128,6 @@ export default function PdfReaderView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [savingProgress, setSavingProgress] = useState(false);
-  const [annotations, setAnnotations] = useState<ContentAnnotation[]>([]);
-  const [textSelection, setTextSelection] = useState<PdfTextSelection | null>(
-    null,
-  );
-  const [highlightSelection, setHighlightSelection] =
-    useState<PdfSavedHighlightClick | null>(null);
-  const [selectionError, setSelectionError] = useState<string | null>(null);
   const [readerViewportWidth, setReaderViewportWidth] = useState(0);
   const [basePageWidth, setBasePageWidth] = useState<number | null>(null);
   const [zoomMode, setZoomMode] = useState<"fit" | "manual">("fit");
@@ -168,21 +137,12 @@ export default function PdfReaderView() {
   );
   const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [highlightsOpen, setHighlightsOpen] = useState(false);
-  const [pendingDeleteHighlightId, setPendingDeleteHighlightId] = useState<
-    number | null
-  >(null);
   const [loadedThumbnailIndexes, setLoadedThumbnailIndexes] = useState<
     Set<number>
   >(() => new Set());
 
   useEffect(() => {
-    sourceIdRef.current = sourceId;
-    setPendingDeleteHighlightId(null);
-    setAnnotations([]);
     setHighlightsOpen(false);
-    setTextSelection(null);
-    setHighlightSelection(null);
-    setSelectionError(null);
   }, [sourceId]);
 
   useEffect(() => {
@@ -204,6 +164,34 @@ export default function PdfReaderView() {
           alt: `Page ${clampPageIndex(pageIndex, pageCount) + 1}`,
         }
       : null);
+  const {
+    data: {
+      textSelection,
+      highlightSelection,
+      selectionError,
+      pendingDeleteHighlightId,
+      savedHighlights,
+      savedHighlightsByPage,
+      overlappingHighlightIds,
+      selectionMenuAnchor,
+    },
+    actions: {
+      clearSelection: clearTextSelection,
+      selectText: handleTextSelection,
+      selectHighlight: handleHighlightSelection,
+      copySelection: handleSelectionCopy,
+      createHighlight: handleCreateHighlight,
+      removeHighlights: handleRemoveHighlights,
+      deleteHighlight: handlePanelDeleteHighlight,
+      setPendingDeleteHighlight: setPendingDeleteHighlightId,
+    },
+  } = usePdfAnnotations({
+    sourceId,
+    pageIndex,
+    pageWidth: currentPage?.width,
+    pageHeight: currentPage?.height,
+    zoom,
+  });
   const currentTextPage = useMemo(() => {
     const textPages = bundle?.metadata?.text_layer?.pages || [];
     return (
@@ -361,21 +349,6 @@ export default function PdfReaderView() {
   }, [currentPage, sourceId]);
 
   useEffect(() => {
-    if (!sourceId) return;
-    let cancelled = false;
-    getContentAnnotations("pdf", sourceId)
-      .then((response) => {
-        if (!cancelled) setAnnotations(response.items || []);
-      })
-      .catch(() => {
-        if (!cancelled) setAnnotations([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sourceId]);
-
-  useEffect(() => {
     setZoomMode("fit");
     setZoom(1);
     setBasePageWidth(null);
@@ -442,42 +415,6 @@ export default function PdfReaderView() {
     setZoom((value) => (Math.abs(value - fitZoom) < 0.001 ? value : fitZoom));
   }, [fitZoom, zoomMode]);
 
-  const clearTextSelection = useCallback(() => {
-    setTextSelection(null);
-    setHighlightSelection(null);
-    setSelectionError(null);
-    window.getSelection()?.removeAllRanges();
-  }, []);
-
-  useEffect(() => {
-    clearTextSelection();
-  }, [clearTextSelection, pageIndex, sourceId, zoom]);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        clearTextSelection();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [clearTextSelection]);
-
-  useEffect(() => {
-    if (!textSelection && !highlightSelection) return;
-    const handleMouseDown = (event: MouseEvent) => {
-      if (
-        event.target instanceof Element &&
-        event.target.closest("[data-pdf-selection-menu]")
-      ) {
-        return;
-      }
-      clearTextSelection();
-    };
-    window.addEventListener("mousedown", handleMouseDown);
-    return () => window.removeEventListener("mousedown", handleMouseDown);
-  }, [clearTextSelection, highlightSelection, textSelection]);
-
   const handlePdfTextLookup = useCallback(
     (
       text: string,
@@ -506,171 +443,12 @@ export default function PdfReaderView() {
     [bundle?.title, openLookup, pageIndex, sourceId],
   );
 
-  const savedHighlights = useMemo<PdfSavedHighlight[]>(() => {
-    return annotations
-      .filter((annotation) => annotation.annotation_type === "highlight")
-      .map((annotation) => ({
-        id: annotation.id,
-        text: annotation.text,
-        color: annotation.color,
-        pageIndex: annotation.page_index,
-        rects: annotation.rects,
-      }));
-  }, [annotations]);
-
-  const savedHighlightsByPage = useMemo(() => {
-    const groups = new Map<number, PdfSavedHighlight[]>();
-    savedHighlights.forEach((highlight) => {
-      const pageHighlights = groups.get(highlight.pageIndex) ?? [];
-      pageHighlights.push(highlight);
-      groups.set(highlight.pageIndex, pageHighlights);
-    });
-    return Array.from(groups.entries()).sort(([a], [b]) => a - b);
-  }, [savedHighlights]);
-
-  const normalizeSelectionRects = useCallback(
-    (selection: PdfTextSelection) => {
-      const renderedWidth = Math.max(1, (currentPage?.width || 1) * zoom);
-      const renderedHeight = Math.max(1, (currentPage?.height || 1) * zoom);
-      return selection.rects.map((rect) => ({
-        left: rect.left / renderedWidth,
-        top: rect.top / renderedHeight,
-        width: rect.width / renderedWidth,
-        height: rect.height / renderedHeight,
-      }));
-    },
-    [currentPage?.height, currentPage?.width, zoom],
-  );
-
-  const overlappingHighlightIds = useMemo(() => {
-    if (highlightSelection) return [highlightSelection.highlightId];
-    if (!textSelection) return [];
-    const normalizedRects = normalizeSelectionRects(textSelection);
-    return annotations
-      .filter(
-        (annotation) =>
-          annotation.annotation_type === "highlight" &&
-          annotation.page_index === textSelection.pageIndex &&
-          annotation.rects.some((annotationRect) =>
-            normalizedRects.some((selectionRect) =>
-              rectsOverlap(selectionRect, annotationRect),
-            ),
-          ),
-      )
-      .map((annotation) => annotation.id);
-  }, [annotations, highlightSelection, normalizeSelectionRects, textSelection]);
-
   const handleSelectionLookup = useCallback(() => {
     if (!textSelection) return;
     handlePdfTextLookup(textSelection.text, textSelection.context);
     clearTextSelection();
   }, [clearTextSelection, handlePdfTextLookup, textSelection]);
 
-  const handleSelectionCopy = useCallback(async () => {
-    if (!textSelection) return;
-    try {
-      await navigator.clipboard.writeText(textSelection.text);
-      clearTextSelection();
-    } catch {
-      setSelectionError("Copy failed.");
-    }
-  }, [clearTextSelection, textSelection]);
-
-  const handleCreateHighlight = useCallback(
-    async (color: ContentAnnotationColor) => {
-      if (!sourceId || !textSelection) return;
-      try {
-        const created = await createContentAnnotation({
-          source_type: "pdf",
-          source_id: sourceId,
-          annotation_type: "highlight",
-          page_index: textSelection.pageIndex,
-          text: textSelection.text,
-          rects: normalizeSelectionRects(textSelection),
-          color,
-          coordinate_space: "page_normalized_top_left_v1",
-          page_box: "cropBox",
-          page_width: currentPage?.width ?? null,
-          page_height: currentPage?.height ?? null,
-          page_rotation: 0,
-          selector: {
-            kind: "pdf-text-range",
-            exact: textSelection.text,
-          },
-        });
-        setAnnotations((previous) => [...previous, created]);
-        clearTextSelection();
-      } catch {
-        setSelectionError("Highlight failed.");
-      }
-    },
-    [
-      clearTextSelection,
-      currentPage?.height,
-      currentPage?.width,
-      normalizeSelectionRects,
-      sourceId,
-      textSelection,
-    ],
-  );
-
-  const handleRemoveHighlights = useCallback(async () => {
-    if (overlappingHighlightIds.length === 0) return;
-    const ids = overlappingHighlightIds;
-    const previous = annotations;
-    setAnnotations((items) => items.filter((item) => !ids.includes(item.id)));
-    try {
-      await Promise.all(ids.map((id) => deleteContentAnnotation(id)));
-      clearTextSelection();
-    } catch {
-      setAnnotations(previous);
-      setSelectionError("Remove highlight failed.");
-    }
-  }, [annotations, clearTextSelection, overlappingHighlightIds]);
-
-  const handlePanelDeleteHighlight = useCallback(
-    async (annotationId: number) => {
-      const deletedAnnotation = annotations.find(
-        (item) => item.id === annotationId,
-      );
-      if (!deletedAnnotation) return;
-      const deleteSourceId = sourceId;
-      setAnnotations((items) =>
-        items.filter((item) => item.id !== annotationId),
-      );
-      try {
-        await deleteContentAnnotation(annotationId);
-        if (deleteSourceId !== sourceIdRef.current) return;
-        setPendingDeleteHighlightId((current) =>
-          current === annotationId ? null : current,
-        );
-        if (highlightSelection?.highlightId === annotationId)
-          clearTextSelection();
-      } catch {
-        if (deleteSourceId !== sourceIdRef.current) return;
-        setAnnotations((items) =>
-          items.some((item) => item.id === annotationId)
-            ? items
-            : [...items, deletedAnnotation].sort(
-                (a, b) => a.page_index - b.page_index || a.id - b.id,
-              ),
-        );
-        setPendingDeleteHighlightId((current) =>
-          current === annotationId ? null : current,
-        );
-        setSelectionError("Remove highlight failed.");
-      }
-    },
-    [
-      annotations,
-      clearTextSelection,
-      highlightSelection?.highlightId,
-      sourceId,
-    ],
-  );
-
-  const selectionMenuAnchor =
-    textSelection?.menuAnchor ?? highlightSelection?.menuAnchor ?? null;
   const scrollPageIndexes = useMemo(
     () => Array.from({ length: pageCount }, (_, index) => index),
     [pageCount],
@@ -1609,23 +1387,14 @@ export default function PdfReaderView() {
                             pageNumber={scrollPageIndex + 1}
                             scale={zoom}
                             studyWords={studyWordSet}
-                            onTextSelection={(selection) => {
-                              setTextSelection(selection);
-                              setHighlightSelection(null);
-                              setSelectionError(null);
-                            }}
+                            onTextSelection={handleTextSelection}
                             savedHighlights={savedHighlights}
                             activeSelection={
                               textSelection?.pageIndex === scrollPageIndex
                                 ? textSelection
                                 : null
                             }
-                            onSavedHighlightClick={(selection) => {
-                              setTextSelection(null);
-                              setHighlightSelection(selection);
-                              setSelectionError(null);
-                              window.getSelection()?.removeAllRanges();
-                            }}
+                            onSavedHighlightClick={handleHighlightSelection}
                             onRenderError={reportPdfRenderError}
                           />
                           {renderSelectionMenu(scrollPageIndex)}
@@ -1709,11 +1478,7 @@ export default function PdfReaderView() {
                       pageNumber={clampPageIndex(pageIndex, pageCount) + 1}
                       scale={zoom}
                       studyWords={studyWordSet}
-                      onTextSelection={(selection) => {
-                        setTextSelection(selection);
-                        setHighlightSelection(null);
-                        setSelectionError(null);
-                      }}
+                      onTextSelection={handleTextSelection}
                       savedHighlights={savedHighlights}
                       activeSelection={
                         textSelection?.pageIndex ===
@@ -1721,12 +1486,7 @@ export default function PdfReaderView() {
                           ? textSelection
                           : null
                       }
-                      onSavedHighlightClick={(selection) => {
-                        setTextSelection(null);
-                        setHighlightSelection(selection);
-                        setSelectionError(null);
-                        window.getSelection()?.removeAllRanges();
-                      }}
+                      onSavedHighlightClick={handleHighlightSelection}
                       onRenderError={reportPdfRenderError}
                     />
                     {renderSelectionMenu()}
