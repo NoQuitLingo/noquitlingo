@@ -19,7 +19,7 @@ import { ToastProvider } from "../components/ui/Toast";
 import {
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
-  saveDesktopSettingsSnapshot,
+  patchDesktopSettingsSnapshot,
   type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
 import { getActiveWordbookEntries } from "../api/userSettings";
@@ -386,7 +386,7 @@ export const GlobalProvider = ({ children }: { children: ReactNode }) => {
 
     desktopSnapshotSaveTimerRef.current = setTimeout(() => {
       desktopSnapshotSaveTimerRef.current = null;
-      void saveDesktopSettingsSnapshot(toDesktopSettingsSnapshot(settings));
+      void patchDesktopSettingsSnapshot(toDesktopSettingsSnapshot(settings));
     }, 500);
 
     return () => {

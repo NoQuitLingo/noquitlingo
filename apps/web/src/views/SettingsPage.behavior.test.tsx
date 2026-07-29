@@ -51,7 +51,7 @@ const settingsMocks = vi.hoisted(() => ({
   getDesktopLocalBackupPayloadFromApi: vi.fn(),
   getDesktopLocalRuntimeFromApi: vi.fn(),
   loadDesktopSettingsSnapshot: vi.fn(),
-  saveDesktopSettingsSnapshot: vi.fn(),
+  patchDesktopSettingsSnapshot: vi.fn(),
   dictionaryListSources: vi.fn(),
   dictionaryGetLocalImportCapabilities: vi.fn(),
   dictionaryPlanLocalImport: vi.fn(),
@@ -132,7 +132,7 @@ vi.mock("../utils/desktopBridge", () => ({
   pickDesktopDirectory: settingsMocks.pickDesktopDirectory,
   openDesktopLogDirectory: settingsMocks.openDesktopLogDirectory,
   saveBlobWithDesktopDialog: settingsMocks.saveBlobWithDesktopDialog,
-  saveDesktopSettingsSnapshot: settingsMocks.saveDesktopSettingsSnapshot,
+  patchDesktopSettingsSnapshot: settingsMocks.patchDesktopSettingsSnapshot,
 }));
 
 vi.mock("../api/desktopLocalBackup", () => ({
@@ -293,7 +293,7 @@ describe("SettingsPage Storybook opener", () => {
     settingsMocks.getDesktopLocalBackupPayloadFromApi.mockReset();
     settingsMocks.getDesktopLocalRuntimeFromApi.mockReset();
     settingsMocks.loadDesktopSettingsSnapshot.mockReset();
-    settingsMocks.saveDesktopSettingsSnapshot.mockReset();
+    settingsMocks.patchDesktopSettingsSnapshot.mockReset();
     settingsMocks.dictionaryListSources.mockReset();
     settingsMocks.dictionaryGetLocalImportCapabilities.mockReset();
     settingsMocks.dictionaryPlanLocalImport.mockReset();
@@ -318,7 +318,9 @@ describe("SettingsPage Storybook opener", () => {
       new Error("runtime unavailable"),
     );
     settingsMocks.loadDesktopSettingsSnapshot.mockResolvedValue(null);
-    settingsMocks.saveDesktopSettingsSnapshot.mockResolvedValue(true);
+    settingsMocks.patchDesktopSettingsSnapshot.mockImplementation(
+      async (patch) => patch,
+    );
     settingsMocks.dictionaryListSources.mockResolvedValue({ items: [] });
     settingsMocks.dictionaryGetLocalImportCapabilities.mockResolvedValue(
       createDictionaryImportCapabilities(),
@@ -621,18 +623,16 @@ describe("SettingsPage Storybook opener", () => {
 
     await waitFor(() => {
       expect(
-        settingsMocks.saveDesktopSettingsSnapshot,
-      ).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          providerSettings: expect.objectContaining({
-            ai: expect.objectContaining({
-              mode: "local",
-              endpointUrl: "http://127.0.0.1:11434",
-              configured: true,
-            }),
+        settingsMocks.patchDesktopSettingsSnapshot,
+      ).toHaveBeenLastCalledWith({
+        providerSettings: {
+          ai: expect.objectContaining({
+            mode: "local",
+            endpointUrl: "http://127.0.0.1:11434",
+            configured: true,
           }),
-        }),
-      );
+        },
+      });
     });
     expect(
       await screen.findByText(
@@ -675,7 +675,7 @@ describe("SettingsPage Storybook opener", () => {
 
     expect(await screen.findByText("App Version")).toBeInTheDocument();
     expect(screen.queryByText("Local Providers")).not.toBeInTheDocument();
-    expect(settingsMocks.saveDesktopSettingsSnapshot).not.toHaveBeenCalled();
+    expect(settingsMocks.patchDesktopSettingsSnapshot).not.toHaveBeenCalled();
   });
 
   it("does not save or flash saving when unchanged provider inputs blur", async () => {
@@ -707,7 +707,7 @@ describe("SettingsPage Storybook opener", () => {
         },
       },
     });
-    settingsMocks.saveDesktopSettingsSnapshot.mockImplementation(
+    settingsMocks.patchDesktopSettingsSnapshot.mockImplementation(
       () => new Promise(() => {}),
     );
 
@@ -723,7 +723,7 @@ describe("SettingsPage Storybook opener", () => {
     await user.click(endpointInput);
     fireEvent.blur(endpointInput);
 
-    expect(settingsMocks.saveDesktopSettingsSnapshot).not.toHaveBeenCalled();
+    expect(settingsMocks.patchDesktopSettingsSnapshot).not.toHaveBeenCalled();
     expect(
       screen.queryByText("Saving local provider settings..."),
     ).not.toBeInTheDocument();
@@ -775,14 +775,9 @@ describe("SettingsPage Storybook opener", () => {
     );
 
     await waitFor(() => {
-      expect(settingsMocks.saveDesktopSettingsSnapshot).toHaveBeenCalledWith(
-        expect.objectContaining({
-          dictionaryArtifactDir: "C:\\Dicts\\runtime",
-          providerSettings: expect.objectContaining({
-            ai: expect.objectContaining({ provider: "ollama" }),
-          }),
-        }),
-      );
+      expect(settingsMocks.patchDesktopSettingsSnapshot).toHaveBeenCalledWith({
+        dictionaryArtifactDir: "C:\\Dicts\\runtime",
+      });
     });
     expect(settingsMocks.pickDesktopDirectory).toHaveBeenCalledWith(
       "Choose dictionary runtime artifact folder",

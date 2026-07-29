@@ -32,7 +32,7 @@ const contextMocks = vi.hoisted(() => ({
   initializeAuthBaseUrlFromSettings: vi.fn(),
   isDesktopRuntime: vi.fn(() => false),
   loadDesktopSettingsSnapshot: vi.fn(),
-  saveDesktopSettingsSnapshot: vi.fn(),
+  patchDesktopSettingsSnapshot: vi.fn(),
 }));
 
 vi.mock("@lumoralingo/shared", async (importOriginal) => {
@@ -66,7 +66,7 @@ vi.mock("../api/auth", () => ({
 vi.mock("../utils/desktopBridge", () => ({
   isDesktopRuntime: contextMocks.isDesktopRuntime,
   loadDesktopSettingsSnapshot: contextMocks.loadDesktopSettingsSnapshot,
-  saveDesktopSettingsSnapshot: contextMocks.saveDesktopSettingsSnapshot,
+  patchDesktopSettingsSnapshot: contextMocks.patchDesktopSettingsSnapshot,
 }));
 
 import { GlobalProvider, useGlobalState } from "./GlobalContext";
@@ -191,8 +191,8 @@ describe("GlobalContext synced preferences", () => {
       vi.advanceTimersByTime(500);
     });
 
-    expect(contextMocks.saveDesktopSettingsSnapshot).toHaveBeenCalled();
-    const saved = contextMocks.saveDesktopSettingsSnapshot.mock.calls.at(
+    expect(contextMocks.patchDesktopSettingsSnapshot).toHaveBeenCalled();
+    const saved = contextMocks.patchDesktopSettingsSnapshot.mock.calls.at(
       -1,
     )?.[0] as Record<string, unknown> | undefined;
     expect(saved?.backendBaseUrl).toBeDefined();

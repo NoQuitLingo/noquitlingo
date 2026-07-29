@@ -104,7 +104,7 @@ cross-platform desktop runtime contracts.
 - Contract source: `apps/desktop/src/shared/ipc.ts`, exposed as `window.lumoraDesktop`.
 - Runtime/diagnostics APIs: `retryLoad`, `openLogDir`, `openExternal`, `getRuntimeInfo`, `exportDiagnosticsBundle`.
 - Dialog/file APIs: `pickFileFromDialog`, `saveFileToDialog`, `saveFileToPath`, `readTextFile`, `writeTextFile`, `deletePath`, `pathExists`, `statPath`, `listDirectory`.
-- Settings snapshot APIs: `getSettingsSnapshot`, `saveSettingsSnapshot`.
+- Settings snapshot APIs: `getSettingsSnapshot`, `patchSettingsSnapshot`. Main process serializes every patch, merges provider domains, atomically replaces the file, and returns the committed snapshot. `saveSettingsSnapshot` remains a merge-only compatibility alias; it is not a full-replacement path.
 - Window control APIs: `minimizeWindow`, `toggleMaximizeWindow`, `closeWindow`.
 
 ## Main Process Structure
@@ -133,7 +133,7 @@ cross-platform desktop runtime contracts.
 - Desktop uses one unified download base directory (`desktopContentDownloadDir`).
 - Podcast offline audio is saved under `<desktopContentDownloadDir>/podcasts`.
 - When local transcription detects decoder errors or a stale declared duration, the loopback backend stages and validates a repaired MP3 beside the download. Without a system FFmpeg, a full PyAV preflight lets healthy media continue but returns `ffmpeg_required_for_playback_repair` for affected media before ASR starts. Web switches the scoped Desktop audio record only after ASR succeeds, retains the original path for rollback, and removes both paths when the offline episode is deleted.
-- Desktop runtime stores web settings snapshot in app userData.
+- Desktop runtime stores the web settings snapshot in app userData. Renderer writers must send only changed fields through `patchSettingsSnapshot`; the main process is the sole read-modify-write authority so runtime, provider, dictionary-artifact, and unknown settings survive concurrent writers.
 - Tray task center persists to `desktop-tasks.json` via preload task APIs (`upsertTask`, `removeTask`, `listTasks`, `clearTasks`).
 - Quick action path: `/podcast/downloads`.
 

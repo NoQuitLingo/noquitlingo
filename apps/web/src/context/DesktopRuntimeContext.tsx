@@ -15,7 +15,7 @@ import {
   getDesktopRuntimeInfo,
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
-  saveDesktopSettingsSnapshot,
+  patchDesktopSettingsSnapshot,
   type DesktopLocalProfile,
   type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
@@ -61,8 +61,9 @@ const DEFAULT_RUNTIME_SETTINGS: RuntimeSettings = {
   localMergeRequired: false,
 };
 
-const DesktopRuntimeContext =
-  createContext<DesktopRuntimeContextValue | null>(null);
+const DesktopRuntimeContext = createContext<DesktopRuntimeContextValue | null>(
+  null,
+);
 
 function normalizeRuntimeMode(value: unknown): DesktopRuntimeMode {
   return value === "cloud" ||
@@ -117,17 +118,14 @@ function localOnlyModeSupportedByBackend(
   return backendMode === "managed" || backendMode === "sidecar";
 }
 
-export function DesktopRuntimeProvider({
-  children,
-}: {
-  children: ReactNode;
-}) {
+export function DesktopRuntimeProvider({ children }: { children: ReactNode }) {
   const desktop = isDesktopRuntime();
   const [settings, setSettings] = useState<RuntimeSettings>(
     DEFAULT_RUNTIME_SETTINGS,
   );
-  const [localProfile, setLocalProfile] =
-    useState<DesktopLocalProfile | null>(null);
+  const [localProfile, setLocalProfile] = useState<DesktopLocalProfile | null>(
+    null,
+  );
   const [loading, setLoading] = useState(desktop);
   const officialCloudApiOrigin = getOfficialCloudApiOrigin();
 
@@ -156,7 +154,8 @@ export function DesktopRuntimeProvider({
         snapshot = normalizeRuntimeSettings({
           ...snapshot,
           desktopRuntimeMode: "self-hosted",
-          backendBaseUrl: runtimeInfo?.backendBaseUrl || snapshot.backendBaseUrl,
+          backendBaseUrl:
+            runtimeInfo?.backendBaseUrl || snapshot.backendBaseUrl,
           backendOverrideEnabled: true,
           cloudSyncEnabled: true,
         });
@@ -186,13 +185,18 @@ export function DesktopRuntimeProvider({
 
   const persistRuntimeSettings = useCallback(
     async (patch: RuntimeSettingsPatch): Promise<RuntimeSettings> => {
-      const next = normalizeRuntimeSettings({
-        ...settings,
-        ...patch,
-      });
-
+      let next: RuntimeSettings;
       if (desktop) {
-        await saveDesktopSettingsSnapshot(next);
+        const committed = await patchDesktopSettingsSnapshot(patch);
+        if (!committed) {
+          throw new Error("Desktop settings could not be saved.");
+        }
+        next = normalizeRuntimeSettings(committed);
+      } else {
+        next = normalizeRuntimeSettings({
+          ...settings,
+          ...patch,
+        });
       }
       setSettings(next);
       return next;

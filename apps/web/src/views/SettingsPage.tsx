@@ -75,8 +75,8 @@ import {
   loadDesktopSettingsSnapshot,
   pickDesktopDirectory,
   openDesktopLogDirectory,
+  patchDesktopSettingsSnapshot,
   saveBlobWithDesktopDialog,
-  saveDesktopSettingsSnapshot,
   writeDesktopClipboardText,
   type DesktopLocalBackupPayload,
   type DesktopProviderConfig,
@@ -1856,21 +1856,15 @@ const SettingsPage = () => {
     setDesktopSettingsSnapshot(nextSnapshot);
     setProviderSettingsSaving(true);
     try {
-      const saved = await saveDesktopSettingsSnapshot(nextSnapshot);
-      if (saved) {
-        const persistedBase =
-          persistedDesktopSettingsSnapshotRef.current ||
-          createDefaultDesktopSettingsSnapshot(desktopInfo);
-        persistedDesktopSettingsSnapshotRef.current = {
-          ...persistedBase,
-          providerSettings: {
-            ...(persistedBase.providerSettings || {}),
-            [domain]: nextConfig,
-          },
-        };
+      const committed = await patchDesktopSettingsSnapshot({
+        providerSettings: { [domain]: nextConfig },
+      });
+      if (committed) {
+        persistedDesktopSettingsSnapshotRef.current = committed;
+        setDesktopSettingsSnapshot(committed);
       }
       setDesktopActionMessage(
-        saved
+        committed
           ? "Local provider settings saved. Restart Desktop to apply them to the managed local backend."
           : "Local provider settings could not be saved.",
       );
@@ -1893,22 +1887,23 @@ const SettingsPage = () => {
       return;
     }
 
-    const base =
-      desktopSettingsSnapshot ||
-      createDefaultDesktopSettingsSnapshot(desktopInfo);
-    const nextSnapshot: DesktopSettingsSnapshot = {
-      ...base,
-      dictionaryArtifactDir: directory.trim(),
-    };
-    setDesktopSettingsSnapshot(nextSnapshot);
+    const dictionaryArtifactDir = directory.trim();
+    setDesktopSettingsSnapshot((current) => ({
+      ...(current || createDefaultDesktopSettingsSnapshot(desktopInfo)),
+      dictionaryArtifactDir,
+    }));
     try {
-      const saved = await saveDesktopSettingsSnapshot(nextSnapshot);
+      const committed = await patchDesktopSettingsSnapshot({
+        dictionaryArtifactDir,
+      });
       setDesktopActionMessage(
-        saved
+        committed
           ? "Dictionary artifact directory saved. The local dictionary service will use normalized runtime artifacts from that folder."
           : "Dictionary artifact directory could not be saved.",
       );
-      if (saved) {
+      if (committed) {
+        persistedDesktopSettingsSnapshotRef.current = committed;
+        setDesktopSettingsSnapshot(committed);
         void refreshDictionarySources();
         void refreshDictionaryImportCapabilities();
       }

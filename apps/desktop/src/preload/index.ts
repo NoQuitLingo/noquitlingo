@@ -22,6 +22,8 @@ import type {
   EnsureLocalProfileRequest,
   DesktopLocalProfile,
   DesktopProfileStoreStatus,
+  DesktopSettingsPatch,
+  DesktopSettingsSnapshot,
   LumoraDesktopApi,
 } from "../shared/ipc";
 import { IPC_CHANNELS } from "../shared/ipc";
@@ -32,7 +34,10 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     ipcRenderer.send(IPC_CHANNELS.retryLoad);
   },
   writeRendererLog: async (payload: DesktopRendererLogPayload) => {
-    const result = await ipcRenderer.invoke(IPC_CHANNELS.writeRendererLog, payload);
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.writeRendererLog,
+      payload,
+    );
     return Boolean(result);
   },
   openLogDir: async () => {
@@ -177,14 +182,24 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
     if (!result || typeof result !== "object") {
       return null;
     }
-    return result as Record<string, unknown>;
+    return result as DesktopSettingsSnapshot;
+  },
+  patchSettingsSnapshot: async (patch: DesktopSettingsPatch) => {
+    const result = await ipcRenderer.invoke(
+      IPC_CHANNELS.patchSettingsSnapshot,
+      patch,
+    );
+    if (!result || typeof result !== "object") {
+      return null;
+    }
+    return result as DesktopSettingsSnapshot;
   },
   saveSettingsSnapshot: async (settings: Record<string, unknown>) => {
     const result = await ipcRenderer.invoke(
-      IPC_CHANNELS.saveSettingsSnapshot,
+      IPC_CHANNELS.patchSettingsSnapshot,
       settings,
     );
-    return Boolean(result);
+    return Boolean(result && typeof result === "object");
   },
   exportDiagnosticsBundle: async () => {
     const result = await ipcRenderer.invoke(
