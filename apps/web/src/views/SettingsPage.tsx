@@ -28,7 +28,6 @@ import {
   Database,
   FolderOpen,
   GripVertical,
-  Trash2,
   FileUp,
   RefreshCw,
   Check,
@@ -91,6 +90,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 import { useDictionarySourceSelection } from "./settings/useDictionarySourceSelection";
+import { WordbookManagerPanel } from "./settings/WordbookManagerPanel";
 import {
   Select,
   SettingsRow,
@@ -950,8 +950,6 @@ const SettingsPage = () => {
     contentRootDir ||
     desktopDownloadsPath ||
     "system Downloads folder";
-  const wordbookTopActionBusy = wordbookImportBusy || wordbookRefreshBusy;
-  const wordbookDeleteActionBusy = wordbookImportBusy || wordbookDeleteBusy;
   const audiobookLibraryDir =
     effectiveContentRoot === "system Downloads folder"
       ? "<system Downloads>/library/audiobooks"
@@ -1842,28 +1840,6 @@ const SettingsPage = () => {
     </DndContext>
   );
 
-  const renderWordbookActiveCheckbox = (book: WordbookSummary) => (
-    <button
-      type="button"
-      role="checkbox"
-      aria-checked={book.is_active}
-      aria-label={`${book.name} wordbook`}
-      onClick={() => {
-        if (wordbookBusy) {
-          return;
-        }
-        void handleToggleActiveWordbook(book.id);
-      }}
-      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border transition-colors ${
-        book.is_active
-          ? "border-text-primary bg-text-primary text-text-inverse"
-          : "border-border-default bg-surface-card text-transparent"
-      }`}
-    >
-      {book.is_active ? <Check className="h-4 w-4" /> : null}
-    </button>
-  );
-
   const renderMobileSettingsIndex = () => (
     <div className="space-y-7 md:hidden">
       <MobileAccountSummaryRow
@@ -2052,174 +2028,20 @@ const SettingsPage = () => {
                     </SettingsRow>
                   </>
                 ) : null}
-                {showWordbookRows && !isDesktopSettingsLayout ? (
-                  <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
-                    <div className="flex gap-2">
-                      <label
-                        className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
-                          wordbookTopActionBusy
-                            ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
-                            : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
-                        }`}
-                      >
-                        <FileUp className="h-4 w-4" />
-                        {wordbookImportBusy ? "Working..." : "Import File"}
-                        <input
-                          type="file"
-                          accept=".txt,.csv,text/plain,text/csv"
-                          onChange={handleImportWordbookFile}
-                          disabled={wordbookTopActionBusy}
-                          className="hidden"
-                        />
-                      </label>
-                      <button
-                        type="button"
-                        aria-label="Refresh wordbooks"
-                        onClick={() => {
-                          void handleRefreshWordbooks();
-                        }}
-                        disabled={wordbookTopActionBusy}
-                        className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-text-muted transition hover:bg-surface-card hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
-                      >
-                        <RefreshCw
-                          className={`h-4 w-4 ${wordbookRefreshBusy ? "animate-spin" : ""}`}
-                        />
-                      </button>
-                    </div>
-
-                    <div className="overflow-hidden rounded-lg border border-border bg-surface-canvas">
-                      {wordbooks.length === 0 ? (
-                        <div className="px-3 py-3 text-sm text-text-muted">
-                          No wordbooks yet. Import a file to create one.
-                        </div>
-                      ) : (
-                        <div className="divide-y divide-border">
-                          {wordbooks.map((book) => (
-                            <div
-                              key={book.id}
-                              className="flex items-center gap-3 px-3 py-3"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="truncate text-sm font-medium text-text-primary">
-                                  {book.name}
-                                </div>
-                                <div className="text-xs text-text-muted">
-                                  {book.entry_count} entries
-                                </div>
-                              </div>
-                              {renderWordbookActiveCheckbox(book)}
-                              <button
-                                type="button"
-                                aria-label={`Delete ${book.name}`}
-                                onClick={() => {
-                                  setWordbookDeleteTarget(book);
-                                }}
-                                disabled={wordbookDeleteActionBusy}
-                                className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-
-                    {wordbookMessage ? (
-                      <div className="text-xs text-action-primary-bg">
-                        {wordbookMessage}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-                {showWordbookRows && isDesktopSettingsLayout ? (
-                  <SettingsRow
-                    title="Shared Wordbooks"
-                    description=""
-                    contentMode="full"
-                  >
-                    <div className="w-full space-y-3">
-                      <div className="flex gap-2">
-                        <label
-                          className={`inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium transition-colors ${
-                            wordbookTopActionBusy
-                              ? "cursor-not-allowed border-border bg-surface-card/70 text-text-muted"
-                              : "cursor-pointer border-border bg-surface-raised text-text-primary hover:bg-surface-card"
-                          }`}
-                        >
-                          <FileUp className="h-4 w-4" />
-                          {wordbookImportBusy ? "Working..." : "Import File"}
-                          <input
-                            type="file"
-                            accept=".txt,.csv,text/plain,text/csv"
-                            onChange={handleImportWordbookFile}
-                            disabled={wordbookTopActionBusy}
-                            className="hidden"
-                          />
-                        </label>
-
-                        <button
-                          type="button"
-                          aria-label="Refresh wordbooks"
-                          onClick={() => {
-                            void handleRefreshWordbooks();
-                          }}
-                          disabled={wordbookTopActionBusy}
-                          className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-raised text-text-primary transition hover:bg-surface-card disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          <RefreshCw
-                            className={`h-4 w-4 ${wordbookRefreshBusy ? "animate-spin" : ""}`}
-                          />
-                        </button>
-                      </div>
-
-                      <div className="rounded-lg border border-border bg-surface-raised/30 overflow-hidden">
-                        {wordbooks.length === 0 ? (
-                          <div className="px-3 py-3 text-sm text-text-muted">
-                            No wordbooks yet. Import a file to create one.
-                          </div>
-                        ) : (
-                          <div className="max-h-64 overflow-y-auto divide-y divide-border">
-                            {wordbooks.map((book) => (
-                              <div
-                                key={book.id}
-                                className="px-3 py-2.5 flex items-center gap-3"
-                              >
-                                <div className="min-w-0 flex-1">
-                                  <div className="truncate text-sm text-text-primary">
-                                    {book.name}
-                                  </div>
-                                  <div className="text-xs text-text-muted">
-                                    {book.entry_count} entries
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                  {renderWordbookActiveCheckbox(book)}
-                                  <button
-                                    type="button"
-                                    aria-label={`Delete ${book.name}`}
-                                    onClick={() => {
-                                      setWordbookDeleteTarget(book);
-                                    }}
-                                    disabled={wordbookDeleteActionBusy}
-                                    className="inline-flex h-8 w-8 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-status-error-fg/10 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
-                                  >
-                                    <Trash2 className="h-4 w-4" />
-                                  </button>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-
-                      {wordbookMessage ? (
-                        <div className="text-xs text-action-primary-bg">
-                          {wordbookMessage}
-                        </div>
-                      ) : null}
-                    </div>
-                  </SettingsRow>
+                {showWordbookRows ? (
+                  <WordbookManagerPanel
+                    mode={isDesktopSettingsLayout ? "desktop" : "mobile"}
+                    wordbooks={wordbooks}
+                    message={wordbookMessage}
+                    importBusy={wordbookImportBusy}
+                    refreshBusy={wordbookRefreshBusy}
+                    toggleBusy={wordbookBusy}
+                    deleteBusy={wordbookDeleteBusy}
+                    onImportFile={handleImportWordbookFile}
+                    onRefresh={handleRefreshWordbooks}
+                    onToggleActive={handleToggleActiveWordbook}
+                    onRequestDelete={setWordbookDeleteTarget}
+                  />
                 ) : null}
                 {showDictionaryRows && !isDesktopSettingsLayout ? (
                   <div className="space-y-3 rounded-xl border border-border bg-surface-raised/30 p-4">
