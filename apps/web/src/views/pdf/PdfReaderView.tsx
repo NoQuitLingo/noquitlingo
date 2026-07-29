@@ -50,7 +50,6 @@ import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import WordInspector from "../../components/reading/WordInspector";
 import type { ContentOcrResult } from "../../api/comic";
 import { useHighlightState } from "../../hooks/useHighlightState";
-import { destroyPdfDocument, loadPdfDocument } from "./pdfDocumentLoader";
 import {
   PDF_HIGHLIGHT_COLORS,
   getPdfHighlightSwatch,
@@ -58,12 +57,12 @@ import {
 import { useLearningContextSource } from "../../utils/learningContext";
 import {
   PdfJsPage,
-  type PdfDocumentProxyLike,
   type PdfSavedHighlightClick,
   type PdfSavedHighlight,
   type PdfTextSelection,
 } from "./PdfJsPage";
 import { normalizePdfPages } from "./pdfReaderState";
+import { usePdfDocumentResource } from "./usePdfDocumentResource";
 
 type PdfReaderMode = "page" | "scroll";
 
@@ -122,10 +121,11 @@ export default function PdfReaderView() {
   const sourceId = itemId ? `pdf:${itemId}:0` : null;
   const sourceIdRef = useRef<string | null>(sourceId);
   const [bundle, setBundle] = useState<PdfBundle | null>(null);
-  const [pdfDocument, setPdfDocument] = useState<PdfDocumentProxyLike | null>(
-    null,
-  );
-  const [pdfLoadError, setPdfLoadError] = useState<string | null>(null);
+  const { pdfDocument, pdfLoadError, reportPdfRenderError } =
+    usePdfDocumentResource({
+      sourceId,
+      documentAssetPath: bundle?.metadata?.document_asset_path,
+    });
   const [pageIndex, setPageIndex] = useState(0);
   const pageIndexRef = useRef(0);
   const [pageInput, setPageInput] = useState("1");
@@ -359,61 +359,6 @@ export default function PdfReaderView() {
       cancelled = true;
     };
   }, [currentPage, sourceId]);
-
-  useEffect(() => {
-    const documentAssetPath = bundle?.metadata?.document_asset_path;
-    if (!sourceId || !documentAssetPath) return;
-
-    let cancelled = false;
-    let loadedDocument: PdfDocumentProxyLike | null = null;
-    const abortController = new AbortController();
-    setPdfLoadError(null);
-    setPdfDocument(null);
-    loadPdfDocument(sourceId, documentAssetPath, {
-      signal: abortController.signal,
-    })
-      .then((documentProxy) => {
-        const nextDocument = documentProxy as unknown as PdfDocumentProxyLike;
-        loadedDocument = nextDocument;
-        if (cancelled) {
-          void Promise.resolve()
-            .then(() => destroyPdfDocument(nextDocument))
-            .catch(() => undefined);
-          loadedDocument = null;
-          return;
-        }
-        setPdfDocument(nextDocument);
-      })
-      .catch((loadError) => {
-        if (!cancelled && !abortController.signal.aborted) {
-          setPdfDocument(null);
-          setPdfLoadError(
-            loadError instanceof Error
-              ? loadError.message
-              : "PDF.js document load failed.",
-          );
-          console.error(
-            "[PdfReaderView] Failed to load PDF.js document:",
-            loadError,
-          );
-        }
-      });
-
-    return () => {
-      cancelled = true;
-      abortController.abort();
-      const documentToDestroy = loadedDocument;
-      loadedDocument = null;
-      void Promise.resolve()
-        .then(() => destroyPdfDocument(documentToDestroy))
-        .catch((destroyError) => {
-          console.warn(
-            "[PdfReaderView] Failed to destroy PDF.js document:",
-            destroyError,
-          );
-        });
-    };
-  }, [bundle?.metadata?.document_asset_path, sourceId]);
 
   useEffect(() => {
     if (!sourceId) return;
@@ -1681,13 +1626,7 @@ export default function PdfReaderView() {
                               setSelectionError(null);
                               window.getSelection()?.removeAllRanges();
                             }}
-                            onRenderError={(renderError) => {
-                              setPdfLoadError(
-                                renderError instanceof Error
-                                  ? renderError.message
-                                  : "PDF page render failed.",
-                              );
-                            }}
+                            onRenderError={reportPdfRenderError}
                           />
                           {renderSelectionMenu(scrollPageIndex)}
                         </div>
@@ -1788,13 +1727,7 @@ export default function PdfReaderView() {
                         setSelectionError(null);
                         window.getSelection()?.removeAllRanges();
                       }}
-                      onRenderError={(renderError) => {
-                        setPdfLoadError(
-                          renderError instanceof Error
-                            ? renderError.message
-                            : "PDF page render failed.",
-                        );
-                      }}
+                      onRenderError={reportPdfRenderError}
                     />
                     {renderSelectionMenu()}
                     {ocrResult?.status === "ready" &&
