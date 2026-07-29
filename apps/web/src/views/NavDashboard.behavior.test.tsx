@@ -290,7 +290,13 @@ describe("NavDashboard behavior", () => {
     );
     expect(
       stackedSlot?.querySelector('[data-continue-card-copy="true"]'),
-    ).toHaveClass("w-[132px]", "self-center", "sm:w-[170px]");
+    ).toHaveClass(
+      "mt-2",
+      "sm:mt-3",
+      "w-[132px]",
+      "self-center",
+      "sm:w-[170px]",
+    );
   });
 
   it("does not load or render Today Practice on the dashboard", async () => {

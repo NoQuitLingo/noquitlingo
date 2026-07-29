@@ -3,6 +3,7 @@ import { StyleSheet } from "react-native";
 import { render, screen } from "@testing-library/react-native";
 
 import {
+  ContinueCardCopyMobile,
   getContinueCardSlotWidth,
   StackedContinueCardMobile,
 } from "./stackedContinueCard";
@@ -127,6 +128,30 @@ describe("StackedContinueCardMobile", () => {
       ),
     ).toBe(261);
     expect(getContinueCardSlotWidth(continueItem(1), 165)).toBe(165);
+  });
+
+  it("keeps stacked and single card titles on the same baseline", () => {
+    const chapters = [continueItem(2), continueItem(1)];
+
+    render(
+      <>
+        <ContinueCardCopyMobile item={continueItem(3)} />
+        <ContinueCardCopyMobile
+          item={{
+            ...chapters[0],
+            stackedItems: chapters,
+            stackCount: chapters.length,
+          }}
+        />
+      </>,
+    );
+
+    const copyStyles = screen
+      .getAllByTestId("continue-card-copy")
+      .map((copy) => StyleSheet.flatten(copy.props.style));
+    expect(copyStyles).toHaveLength(2);
+    expect(copyStyles[0]).toMatchObject({ marginTop: 8, minHeight: 40 });
+    expect(copyStyles[1]).toMatchObject({ marginTop: 8, minHeight: 40 });
   });
 
   it("uses the normal cover path for a single item", () => {

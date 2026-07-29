@@ -48,8 +48,8 @@ import {
   type NoHistoryTaskHeroAction,
 } from "../../../components/nav/NavCards";
 import {
+  ContinueCardCopyMobile,
   getContinueCardSlotWidth,
-  getVisibleContinueCardCount,
   StackedContinueCardMobile,
 } from "../stackedContinueCard";
 import { NavSourceDetail } from "../components/NavSourceDetail";
@@ -1226,14 +1226,6 @@ export default function NavScreen() {
                   >
                     {continueItems.slice(0, 5).map((item, index) => {
                       const path = mapBackendRouteToMobile(item.path);
-                      const visibleCardCount =
-                        getVisibleContinueCardCount(item);
-                      const copySpacingClass =
-                        visibleCardCount >= 3
-                          ? "mt-4"
-                          : visibleCardCount === 2
-                            ? "mt-3"
-                            : "mt-2";
 
                       return (
                         <View
@@ -1270,22 +1262,7 @@ export default function NavScreen() {
                                 resolveCoverUri={resolveRenderCoverUri}
                                 toneIndex={index + 1}
                               />
-                              <View
-                                className={`${copySpacingClass} min-h-[40px]`}
-                              >
-                                <Text
-                                  className="text-text-primary text-xs font-bold"
-                                  numberOfLines={1}
-                                >
-                                  {item.title}
-                                </Text>
-                                <Text
-                                  className="text-text-muted text-[11px]"
-                                  numberOfLines={1}
-                                >
-                                  {item.subtitle}
-                                </Text>
-                              </View>
+                              <ContinueCardCopyMobile item={item} />
                             </View>
                           </TouchableOpacity>
                         </View>

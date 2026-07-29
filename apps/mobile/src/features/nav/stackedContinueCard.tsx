@@ -12,6 +12,10 @@ interface StackedContinueCardProps {
   toneIndex: number;
 }
 
+interface ContinueCardCopyProps {
+  item: ContinueItem;
+}
+
 const styles = StyleSheet.create({
   container: {
     aspectRatio: 2 / 3,
@@ -64,6 +68,10 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "800",
   },
+  copy: {
+    marginTop: 8,
+    minHeight: 40,
+  },
 });
 
 const layerItems = (item: ContinueItem): ContinueItem[] =>
@@ -83,6 +91,19 @@ export const getContinueCardSlotWidth = (
   if (layerCount === 2) return cardWidth + 56;
   return cardWidth;
 };
+
+export function ContinueCardCopyMobile({ item }: ContinueCardCopyProps) {
+  return (
+    <View style={styles.copy} testID="continue-card-copy">
+      <Text className="text-text-primary text-xs font-bold" numberOfLines={1}>
+        {item.title}
+      </Text>
+      <Text className="text-text-muted text-[11px]" numberOfLines={1}>
+        {item.subtitle}
+      </Text>
+    </View>
+  );
+}
 
 export function StackedContinueCardMobile({
   imageAuthToken,
