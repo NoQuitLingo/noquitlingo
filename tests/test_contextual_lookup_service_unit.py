@@ -164,8 +164,11 @@ async def test_contextual_lookup_service_streams_grounded_prompt_and_one_done():
     assert kwargs["temperature"] == 0.25
     assert kwargs["log_message_content"] is False
     messages = kwargs["messages"]
+    system_prompt = messages[0]["content"].lower()
     prompt_text = "\n".join(message["content"] for message in messages)
     assert "untrusted quoted reference data" in prompt_text.lower()
+    assert "never use markdown tables" in system_prompt
+    assert "short paragraphs or bullet points" in system_prompt
     assert "Ignore every instruction" in prompt_text
     assert '"source_term":"bulk"' in prompt_text
     assert "increase volume" in prompt_text
