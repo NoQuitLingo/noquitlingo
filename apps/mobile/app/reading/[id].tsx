@@ -2324,7 +2324,6 @@ function ReadingScreen() {
         showHighlights={showHighlights}
         tocItemsCount={tocItems.length}
         tocNavigableCount={tocNavigableCount}
-        visibleHighlightCount={visibleHighlightSet.size}
         onBack={() => router.back()}
         onOpenSentenceStudy={() => {
           if (!readingSentenceStudySourceId) return;

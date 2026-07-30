@@ -2283,7 +2283,6 @@ const ReadingMode = () => {
         showWordlistHighlights={showWordlistHighlights}
         setShowWordlistHighlights={setShowWordlistHighlights}
         wordbookSize={highlightState.wordbookWordSet.size}
-        highlightedWordCount={selectedArticle.highlightSet?.size || 0}
         selectedWord={selectedWord}
         onWordClick={handleWordClick}
         onVisibleSentenceRangeChange={setLearningContextVisibleRange}

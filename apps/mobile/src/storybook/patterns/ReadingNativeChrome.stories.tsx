@@ -123,7 +123,6 @@ export const ToolbarStates = {
           showHighlights
           tocItemsCount={8}
           tocNavigableCount={6}
-          visibleHighlightCount={14}
           onBack={noop}
           onOpenSentenceStudy={noop}
           onOpenToc={noop}
@@ -145,7 +144,6 @@ export const ToolbarStates = {
           showHighlights={false}
           tocItemsCount={3}
           tocNavigableCount={3}
-          visibleHighlightCount={0}
           onBack={noop}
           onOpenSentenceStudy={noop}
           onOpenToc={noop}
