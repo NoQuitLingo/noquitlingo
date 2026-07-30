@@ -372,6 +372,36 @@ describe("DictionaryModal contextual conversation", () => {
     );
   });
 
+  it("dismisses the keyboard after sending a valid follow-up", () => {
+    const dismissSpy = jest
+      .spyOn(Keyboard, "dismiss")
+      .mockImplementation(() => undefined);
+
+    try {
+      const conversation = makeConversation();
+      render(
+        <DictionaryModal
+          {...contextualModalProps}
+          contextualLookupSessionKey="session-1"
+          conversation={conversation}
+        />,
+      );
+
+      fireEvent.changeText(
+        screen.getByLabelText("Ask a follow-up question"),
+        "What tone is this?",
+      );
+      fireEvent.press(screen.getByLabelText("Send follow-up question"));
+
+      expect(conversation.actions.submit).toHaveBeenCalledWith(
+        "What tone is this?",
+      );
+      expect(dismissSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      dismissSpy.mockRestore();
+    }
+  });
+
   it("drops Android keyboard padding after Back dismisses the IME", () => {
     const originalPlatform = Platform.OS;
     const keyboardListeners = new Map<string, (event: unknown) => void>();

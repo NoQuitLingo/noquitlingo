@@ -2,6 +2,7 @@ import React, { memo, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   ActivityIndicator,
+  Keyboard,
   Pressable,
   StyleSheet,
   Text,
@@ -305,6 +306,7 @@ export const DictionaryConversationComposer = memo(
     const canSend = conversation.data.canSubmit && Boolean(normalized);
     const submit = () => {
       if (!canSend) return;
+      Keyboard.dismiss();
       conversation.actions.submit(normalized);
       setQuestion("");
     };
