@@ -1,4 +1,5 @@
 import React from "react";
+import { FlatList } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -23,6 +24,7 @@ const navScreenMocks = vi.hoisted(() => ({
   refetch: vi.fn(),
   getComicOcrItemJob: vi.fn(),
   startComicOcrItemJob: vi.fn(),
+  readingCollectionDataEnabled: false,
   visualReadingDataEnabled: false,
   sourceSummaryOverride: undefined as undefined | typeof sourceSummary,
   trackEvent: vi.fn(),
@@ -228,8 +230,7 @@ vi.mock("./queries", () => ({
     collectionId: string | null,
   ) => ({
     data:
-      collectionId === "visual-reading" &&
-      navScreenMocks.visualReadingDataEnabled
+      collectionId === "reading" && navScreenMocks.readingCollectionDataEnabled
         ? {
             subscriptions: [],
             downloads: [],
@@ -237,25 +238,40 @@ vi.mock("./queries", () => ({
             podcastFeeds: [],
             epubCoverByItemId: {},
             epubCatalogMetaByItemId: {},
-            comicCatalogItems: [
-              {
-                id: "book-one",
-                title: "Book One",
-                format: "cbz",
-                page_count: 10,
-                thumbnail_url: null,
-                metadata: {},
-              },
-            ],
-            sourceSummary: null,
+            comicCatalogItems: [],
+            pdfCatalogItems: [],
+            sourceSummary,
           }
-        : undefined,
+        : collectionId === "visual-reading" &&
+            navScreenMocks.visualReadingDataEnabled
+          ? {
+              subscriptions: [],
+              downloads: [],
+              shelfBySubscription: {},
+              podcastFeeds: [],
+              epubCoverByItemId: {},
+              epubCatalogMetaByItemId: {},
+              comicCatalogItems: [
+                {
+                  id: "book-one",
+                  title: "Book One",
+                  format: "cbz",
+                  page_count: 10,
+                  thumbnail_url: null,
+                  metadata: {},
+                },
+              ],
+              sourceSummary: null,
+            }
+          : undefined,
     error: null,
     isLoading:
       Boolean(collectionId) &&
       !(
-        collectionId === "visual-reading" &&
-        navScreenMocks.visualReadingDataEnabled
+        (collectionId === "reading" &&
+          navScreenMocks.readingCollectionDataEnabled) ||
+        (collectionId === "visual-reading" &&
+          navScreenMocks.visualReadingDataEnabled)
       ),
     refetch: navScreenMocks.refetch,
   }),
@@ -289,6 +305,7 @@ describe("mobile nav collection renderers", () => {
     navScreenMocks.refetchQueries.mockReset();
     navScreenMocks.searchParams = {};
     navScreenMocks.refetch.mockReset();
+    navScreenMocks.readingCollectionDataEnabled = false;
     navScreenMocks.visualReadingDataEnabled = false;
     navScreenMocks.sourceSummaryOverride = undefined;
     navScreenMocks.getComicOcrItemJob.mockReset();
@@ -398,6 +415,34 @@ describe("mobile nav collection renderers", () => {
 
     expect(screen.getByLabelText("Loading reading sources")).toBeTruthy();
     expect(screen.queryByLabelText("Loading source collections")).toBeNull();
+  });
+
+  it("restores the Reading Sources scroll position after returning from a book", async () => {
+    navScreenMocks.readingCollectionDataEnabled = true;
+    navScreenMocks.searchParams = { collection: "reading" };
+
+    await renderNavScreen();
+
+    const sourceList = screen.UNSAFE_getByType(FlatList);
+    fireEvent.scroll(sourceList, {
+      nativeEvent: { contentOffset: { x: 0, y: 560 } },
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getAllByText("Book One")[0]);
+      await flushNavScreenMount();
+    });
+    expect(screen.getByText("Back to Sources")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByText("Back to Sources"));
+      await flushNavScreenMount();
+    });
+
+    expect(screen.UNSAFE_getByType(FlatList).props.contentOffset).toEqual({
+      x: 0,
+      y: 560,
+    });
   });
 
   it("routes Podcast Sources to the podcast hub without source skeletons", async () => {

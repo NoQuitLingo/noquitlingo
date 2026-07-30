@@ -37,6 +37,44 @@ describe("NavSourceGrid behavior", () => {
     expect(screen.getByText("Local EPUB Library")).toBeTruthy();
   });
 
+  it("reports and reapplies the collection scroll offset", () => {
+    const onScrollOffsetChange = jest.fn();
+    const { unmount } = render(
+      <NavSourceGrid
+        sources={[makeSource(1)]}
+        sourceCardWidth={160}
+        resolveRenderCoverUri={(uri) => uri}
+        onOpenSource={jest.fn()}
+        onScrollOffsetChange={onScrollOffsetChange}
+      />,
+    );
+
+    fireEvent.scroll(screen.getByTestId("nav-source-grid"), {
+      nativeEvent: {
+        contentOffset: { x: 0, y: 560 },
+        contentSize: { width: 320, height: 1_200 },
+        layoutMeasurement: { width: 320, height: 640 },
+      },
+    });
+    expect(onScrollOffsetChange).toHaveBeenCalledWith(560);
+
+    unmount();
+    render(
+      <NavSourceGrid
+        initialScrollOffset={560}
+        sources={[makeSource(1)]}
+        sourceCardWidth={160}
+        resolveRenderCoverUri={(uri) => uri}
+        onOpenSource={jest.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("nav-source-grid").props.contentOffset).toEqual({
+      x: 0,
+      y: 560,
+    });
+  });
+
   it("uses a custom source card renderer", () => {
     const onOpenSource = jest.fn();
 

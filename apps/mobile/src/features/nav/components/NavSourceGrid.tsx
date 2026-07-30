@@ -6,6 +6,8 @@ import {
   TouchableOpacity,
   View,
   type ListRenderItemInfo,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   type StyleProp,
   type ViewStyle,
 } from "react-native";
@@ -22,6 +24,8 @@ export const NAV_SOURCE_GRID_COLUMN_GAP = 14;
 
 type NavSourceGridProps = {
   imageAuthToken?: string | null;
+  initialScrollOffset?: number;
+  onScrollOffsetChange?: (offset: number) => void;
   sources: SourceCard[];
   sourceCardWidth: number;
   resolveRenderCoverUri: (uri?: string) => string | undefined;
@@ -231,8 +235,10 @@ export const SourceGridCard = memo(function SourceGridCard({
 export function NavSourceGrid({
   contentContainerStyle,
   imageAuthToken,
+  initialScrollOffset = 0,
   ListHeaderComponent,
   onOpenSource,
+  onScrollOffsetChange,
   renderSourceCard,
   renderCoverActions,
   renderCoverStatus,
@@ -273,9 +279,20 @@ export function NavSourceGrid({
   );
 
   const keyExtractor = useCallback((item: SourceCard) => item.id, []);
+  const contentOffset = useMemo(
+    () => ({ x: 0, y: Math.max(0, initialScrollOffset) }),
+    [initialScrollOffset],
+  );
+  const handleScroll = useCallback(
+    (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+      onScrollOffsetChange?.(Math.max(0, event.nativeEvent.contentOffset.y));
+    },
+    [onScrollOffsetChange],
+  );
 
   return (
     <FlatList
+      testID="nav-source-grid"
       data={sources}
       keyExtractor={keyExtractor}
       renderItem={renderItem}
@@ -285,6 +302,9 @@ export function NavSourceGrid({
       maxToRenderPerBatch={MAX_RENDER_PER_BATCH}
       windowSize={WINDOW_SIZE}
       removeClippedSubviews
+      contentOffset={contentOffset}
+      onScroll={handleScroll}
+      scrollEventThrottle={16}
       showsVerticalScrollIndicator={false}
       ListHeaderComponent={ListHeaderComponent}
       contentContainerStyle={[styles.content, contentContainerStyle]}

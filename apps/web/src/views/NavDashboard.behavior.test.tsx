@@ -525,6 +525,59 @@ describe("NavDashboard behavior", () => {
     });
   });
 
+  it("restores the Reading Sources scroll position after returning from a book", async () => {
+    const user = userEvent.setup();
+    const windowScrollTo = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => undefined);
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(
+      sourceSummaryWithReadingPreviews(),
+    );
+
+    const { container } = render(
+      <MemoryRouter initialEntries={["/nav?collection=reading"]}>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText("Book One").length).toBeGreaterThan(0);
+    });
+    const scrollRoot = container.querySelector<HTMLDivElement>(
+      '[data-testid="nav-dashboard-scroll-root"]',
+    );
+    expect(scrollRoot).not.toBeNull();
+    if (!scrollRoot) return;
+
+    Object.defineProperty(scrollRoot, "scrollTop", {
+      configurable: true,
+      value: 640,
+      writable: true,
+    });
+    const scrollTo = vi.fn((options?: ScrollToOptions) => {
+      scrollRoot.scrollTop = options?.top ?? 0;
+    });
+    Object.defineProperty(scrollRoot, "scrollTo", {
+      configurable: true,
+      value: scrollTo,
+    });
+
+    await user.click(screen.getByRole("button", { name: /Book One/i }));
+    expect(
+      await screen.findByRole("button", { name: /Back to Sources/i }),
+    ).toBeVisible();
+    expect(scrollRoot.scrollTop).toBe(0);
+
+    await user.click(screen.getByRole("button", { name: /Back to Sources/i }));
+    expect(
+      await screen.findByRole("heading", { name: "Reading Sources" }),
+    ).toBeVisible();
+    windowScrollTo.mockRestore();
+
+    expect(scrollRoot.scrollTop).toBe(640);
+  });
+
   it("keeps collection loading visible while collection details are still loading", async () => {
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
     const detailSummary = createDeferred<{

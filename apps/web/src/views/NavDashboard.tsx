@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -241,6 +242,10 @@ export default function NavDashboard() {
     >
   >({});
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
+  const collectionScrollOffsetsRef = useRef<
+    Partial<Record<CollectionId, number>>
+  >({});
+  const pendingCollectionScrollRestoreRef = useRef<CollectionId | null>(null);
   const dashboardRequestVersionRef = useRef(0);
   const collectionPullStateRef = useRef<typeof collectionPullState>(null);
   const collectionRailRefs = useRef<
@@ -539,6 +544,27 @@ export default function NavDashboard() {
     window.scrollTo({ top: 0, left: 0, behavior: "smooth" });
   }, []);
 
+  useLayoutEffect(() => {
+    if (
+      view !== "collection" ||
+      !activeCollectionId ||
+      pendingCollectionScrollRestoreRef.current !== activeCollectionId
+    ) {
+      return;
+    }
+
+    const scrollContainer = contentScrollRef.current;
+    if (!scrollContainer) return;
+
+    const top = collectionScrollOffsetsRef.current[activeCollectionId] ?? 0;
+    pendingCollectionScrollRestoreRef.current = null;
+    if (typeof scrollContainer.scrollTo === "function") {
+      scrollContainer.scrollTo({ top, left: 0, behavior: "auto" });
+    } else {
+      scrollContainer.scrollTop = top;
+    }
+  }, [activeCollectionId, view]);
+
   const setCollectionPull = useCallback((state: typeof collectionPullState) => {
     collectionPullStateRef.current = state;
     setCollectionPullState(state);
@@ -611,6 +637,8 @@ export default function NavDashboard() {
       openPodcastHub();
       return;
     }
+    collectionScrollOffsetsRef.current[collectionId] = 0;
+    pendingCollectionScrollRestoreRef.current = null;
     setSearchParams({ collection: collectionId });
     scrollToTop();
   };
@@ -739,11 +767,19 @@ export default function NavDashboard() {
       navigate(`/comic/${encodeURIComponent(source.itemId)}`);
       return;
     }
+
+    const collectionTop =
+      view === "collection" && activeCollectionId === source.collectionId
+        ? (contentScrollRef.current?.scrollTop ?? 0)
+        : 0;
+    collectionScrollOffsetsRef.current[source.collectionId] = collectionTop;
+    pendingCollectionScrollRestoreRef.current = source.collectionId;
     setSearchParams({ collection: source.collectionId, source: source.id });
     scrollToTop();
   };
 
   const goHome = () => {
+    pendingCollectionScrollRestoreRef.current = null;
     refreshSourcePreviews();
     void loadDashboard();
     setSearchParams({});
@@ -753,6 +789,10 @@ export default function NavDashboard() {
   const goBack = () => {
     if (view === "source") {
       if (activeCollectionId) {
+        if (pendingCollectionScrollRestoreRef.current !== activeCollectionId) {
+          collectionScrollOffsetsRef.current[activeCollectionId] = 0;
+          pendingCollectionScrollRestoreRef.current = activeCollectionId;
+        }
         setSearchParams({ collection: activeCollectionId });
       } else {
         setSearchParams({});
@@ -844,6 +884,7 @@ export default function NavDashboard() {
 
       <div
         ref={contentScrollRef}
+        data-testid="nav-dashboard-scroll-root"
         className="relative flex-1 min-h-0 overflow-y-auto overscroll-y-contain pb-24 lg:pb-0"
       >
         <div className="fixed inset-0 pointer-events-none bg-gradient-to-b from-surface-raised via-surface-card to-surface-canvas" />

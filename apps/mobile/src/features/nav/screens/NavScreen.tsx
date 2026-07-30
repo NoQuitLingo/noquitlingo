@@ -310,6 +310,9 @@ export default function NavScreen() {
   >({});
   const failedProtectedCoverUrlsRef = useRef<Set<string>>(new Set());
   const protectedCoverQueuedRef = useRef<Set<string>>(new Set());
+  const collectionScrollOffsetsRef = useRef<
+    Partial<Record<CollectionId, number>>
+  >({});
   const shouldAnimateHomeEntranceRef = useRef(true);
   const routeCollectionId = parseRouteCollectionId(routeParams.collection);
 
@@ -347,6 +350,7 @@ export default function NavScreen() {
     setActiveSourceId(null);
     setEpubDetails({});
     setProtectedCoverUriMap({});
+    collectionScrollOffsetsRef.current = {};
     failedProtectedCoverUrlsRef.current.clear();
     protectedCoverQueuedRef.current.clear();
   }, [accountCacheScopeKey, routeCollectionId]);
@@ -824,6 +828,7 @@ export default function NavScreen() {
   );
 
   const goHome = useCallback(() => {
+    collectionScrollOffsetsRef.current = {};
     refreshSourcePreviews();
     setView("home");
     setActiveCollectionId(null);
@@ -837,6 +842,7 @@ export default function NavScreen() {
         return;
       }
 
+      collectionScrollOffsetsRef.current[collectionId] = 0;
       setActiveCollectionId(collectionId);
       setActiveSourceId(null);
       setView("collection");
@@ -858,6 +864,9 @@ export default function NavScreen() {
         return;
       }
 
+      if (view !== "collection" || activeCollectionId !== source.collectionId) {
+        collectionScrollOffsetsRef.current[source.collectionId] = 0;
+      }
       setActiveCollectionId(source.collectionId);
       setActiveSourceId(source.id);
       setView("source");
@@ -875,7 +884,15 @@ export default function NavScreen() {
         attributes: { source_card_id: source.id },
       });
     },
-    [ensureEpubDetail, openPath],
+    [activeCollectionId, ensureEpubDetail, openPath, view],
+  );
+
+  const handleCollectionScrollOffsetChange = useCallback(
+    (offset: number) => {
+      if (view !== "collection" || !activeCollectionId) return;
+      collectionScrollOffsetsRef.current[activeCollectionId] = offset;
+    },
+    [activeCollectionId, view],
   );
 
   const startVisualReadingOcrJob = useCallback(
@@ -1168,6 +1185,12 @@ export default function NavScreen() {
       {shouldRenderVirtualizedCollection ? (
         <NavSourceGrid
           imageAuthToken={imageAuthToken}
+          initialScrollOffset={
+            activeCollectionId
+              ? (collectionScrollOffsetsRef.current[activeCollectionId] ?? 0)
+              : 0
+          }
+          onScrollOffsetChange={handleCollectionScrollOffsetChange}
           sources={activeCollectionSources}
           sourceCardWidth={sourceCardWidth}
           resolveRenderCoverUri={resolveRenderCoverUri}
