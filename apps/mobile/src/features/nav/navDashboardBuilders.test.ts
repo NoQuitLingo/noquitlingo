@@ -512,6 +512,40 @@ describe("mobile nav visual reading builders", () => {
     ]);
   });
 
+  it("resumes an unfinished reading chapter when no sentence-study session exists", () => {
+    const modes = buildSourceModes({
+      activeSource: {
+        id: "epub:economics-101",
+        sourceType: "epub",
+        itemId: "economics-101",
+        collectionId: "reading",
+        title: "Economics 101",
+        subtitle: "Local EPUB Library",
+        summary: "A local EPUB",
+        stat: "9 chapters active",
+        coverGlyph: "EC",
+        toneIndex: 0,
+      },
+      epubDetails: {
+        "economics-101": {
+          loading: false,
+          resumeSourceId: "epub:economics-101:5",
+          resumeStudySourceId: null,
+          hasSentenceStudyUnits: true,
+          chapterCount: 67,
+          studiedCount: 9,
+        },
+      },
+    });
+
+    expect(modes).toContainEqual(
+      expect.objectContaining({
+        id: "resume-last",
+        path: "/reading?source_id=epub%3Aeconomics-101%3A5",
+      }),
+    );
+  });
+
   it("does not offer study modes for failed EPUB source cards", () => {
     const modes = buildSourceModes({
       activeSource: {
@@ -579,6 +613,45 @@ describe("mobile source summary preview builders", () => {
       }),
     ]);
     expect(sources.reading).toEqual([]);
+  });
+
+  it("replaces a stale EPUB catalog stat with loaded chapter activity", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      assetUrlResolver: (value?: string | null) => value || undefined,
+      epubDetails: {
+        "economics-101": {
+          loading: false,
+          resumeSourceId: "epub:economics-101:5",
+          resumeStudySourceId: null,
+          hasSentenceStudyUnits: true,
+          chapterCount: 67,
+          studiedCount: 9,
+        },
+      },
+      summary: {
+        schema_version: "v1",
+        collections: {
+          reading: {
+            count: 1,
+            previews: [
+              {
+                id: "epub:local-book-economics",
+                source_type: "epub",
+                item_id: "economics-101",
+                title: "Economics 101",
+                subtitle: "Local EPUB Library",
+                stat: "Ready",
+              },
+            ],
+          },
+          podcast: { count: 0, previews: [] },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      },
+    });
+
+    expect(sources.reading[0].stat).toBe("9/67 active");
   });
 
   it("prefers podcast summary thumbnails over original cover urls", () => {

@@ -1,9 +1,20 @@
-import { ActivityIndicator, Text, TouchableOpacity, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  Easing,
+  Pressable,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import { ArrowRight } from "lucide-react-native";
 
-import { CoverCard, SectionHeader } from "../../../components/nav/NavCards";
-import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
-import { colorTokens } from "../../../styles/tokens";
+import { CoverCard } from "../../../components/nav/NavCards";
+import { FLOATING_TAB_BAR_HEIGHT } from "../../../navigation/tabBarStyle";
+import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import type { LearningMode, SourceCard } from "../navTypes";
 
 interface NavSourceDetailProps {
@@ -14,6 +25,98 @@ interface NavSourceDetailProps {
   resolveCoverUri: (uri?: string) => string | undefined;
   source: SourceCard;
   sourceModes: LearningMode[];
+}
+
+interface NavSourceResumeDockProps {
+  onOpenMode: (mode: LearningMode) => void;
+  resumeMode: LearningMode;
+}
+
+const RESUME_DOCK_AUTO_COLLAPSE_MS = 1600;
+const RESUME_DOCK_BOTTOM_OFFSET = FLOATING_TAB_BAR_HEIGHT + 16;
+const RESUME_DOCK_EXPANDED_WIDTH = 260;
+
+export function NavSourceResumeDock({
+  onOpenMode,
+  resumeMode,
+}: NavSourceResumeDockProps) {
+  const [collapsed, setCollapsed] = useState(false);
+  const collapseProgress = useRef(new Animated.Value(0)).current;
+  const { width: viewportWidth } = useWindowDimensions();
+  const ResumeIcon = resumeMode.icon;
+  const expandedWidth = Math.min(
+    RESUME_DOCK_EXPANDED_WIDTH,
+    Math.max(48, viewportWidth - 40),
+  );
+  const dockWidth = collapseProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [expandedWidth, 48],
+  });
+  const copyOpacity = collapseProgress.interpolate({
+    inputRange: [0, 0.45, 1],
+    outputRange: [1, 0, 0],
+  });
+  const copyTranslateX = collapseProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 8],
+  });
+
+  useEffect(() => {
+    const collapseTimer = setTimeout(() => {
+      setCollapsed(true);
+      Animated.timing(collapseProgress, {
+        duration: 280,
+        easing: Easing.out(Easing.cubic),
+        toValue: 1,
+        useNativeDriver: false,
+      }).start();
+    }, RESUME_DOCK_AUTO_COLLAPSE_MS);
+
+    return () => {
+      clearTimeout(collapseTimer);
+      collapseProgress.stopAnimation();
+    };
+  }, [collapseProgress]);
+
+  return (
+    <Animated.View
+      style={[styles.resumeDockMotion, { width: dockWidth }]}
+      testID="nav-source-resume-dock-motion"
+    >
+      <Pressable
+        accessibilityHint={resumeMode.description}
+        accessibilityLabel={resumeMode.title}
+        accessibilityRole="button"
+        onPress={() => onOpenMode(resumeMode)}
+        style={styles.resumeDock}
+        testID={
+          collapsed
+            ? "nav-source-resume-dock-collapsed"
+            : "nav-source-resume-dock"
+        }
+      >
+        <View style={styles.resumeDockIcon}>
+          <ResumeIcon color={colorTokens.text.inverse} size={17} />
+        </View>
+        <Animated.View
+          style={[
+            styles.resumeDockCopy,
+            {
+              opacity: copyOpacity,
+              transform: [{ translateX: copyTranslateX }],
+            },
+          ]}
+        >
+          <Text numberOfLines={1} style={styles.resumeDockEyebrow}>
+            Continue session
+          </Text>
+          <Text numberOfLines={1} style={styles.resumeDockTitle}>
+            {resumeMode.title}
+          </Text>
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
+  );
 }
 
 export function NavSourceDetail({
@@ -35,75 +138,74 @@ export function NavSourceDetail({
     (source.sourceType === "comic"
       ? "LumoraLingo found this comic, but it does not contain readable image pages."
       : "This source cannot be opened right now.");
+  const studyModes = sourceModes.filter((mode) => mode.id !== "resume-last");
   const modePickerDescription =
     source.sourceType === "epub"
-      ? "Choose how you want to continue this book."
-      : "Choose how you want to continue this source.";
+      ? "Choose a study path for this book."
+      : "Choose a study path for this source.";
+  const normalizedStat = source.stat.trim();
+  const compactMetadata = [
+    source.subtitle,
+    source.sourceType,
+    epubDetailLoading || normalizedStat.toLowerCase() === "ready"
+      ? null
+      : normalizedStat,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <>
-      <View
-        className="overflow-hidden rounded-3xl border border-border-default bg-surface-card p-4 shadow-sm"
-        style={nativeWindFallbacks.borderDefault}
-        testID="nav-source-detail-hero"
-      >
-        <View className="flex-row items-start">
-          <View className="w-[104px] shrink-0">
+      <View style={styles.hero} testID="nav-source-detail-hero">
+        <Text style={styles.heroCollection}>{collectionTitle}</Text>
+
+        <View style={styles.heroStack} testID="nav-source-detail-hero-stack">
+          <View style={styles.coverFrame} testID="nav-source-detail-cover">
             <CoverCard
-              title={source.title}
-              subtitle={source.subtitle}
               coverGlyph={source.coverGlyph}
               coverImage={resolveCoverUri(source.coverImage)}
               imageAuthToken={imageAuthToken}
+              problemLabel={source.isProblem ? "FAILED" : undefined}
+              recyclingKey={source.id}
+              showBorder={false}
+              subtitle={source.subtitle}
+              title={source.title}
               toneIndex={source.toneIndex}
               typeLabel={
                 source.sourceType === "epub"
                   ? "EPUB"
                   : source.sourceType.toUpperCase()
               }
-              problemLabel={source.isProblem ? "FAILED" : undefined}
-              recyclingKey={source.id}
-              showBorder={false}
             />
           </View>
 
-          <View className="ml-4 min-w-0 flex-1 pt-0.5">
-            <View
-              className="self-start rounded-full border border-border-default bg-surface-raised px-2.5 py-1"
-              style={nativeWindFallbacks.borderDefault}
-            >
-              <Text className="text-text-muted text-[10px] font-bold uppercase tracking-wider">
-                {collectionTitle}
-              </Text>
-            </View>
+          <View style={styles.heroCopy} testID="nav-source-detail-copy">
             <Text
-              className="mt-3 text-[24px] font-bold leading-7 tracking-tight text-text-primary"
-              numberOfLines={3}
+              numberOfLines={4}
+              style={styles.heroTitle}
+              testID="nav-source-detail-title"
             >
               {source.title}
             </Text>
             <Text
-              className="mt-1 text-xs font-medium text-text-secondary"
-              numberOfLines={2}
+              numberOfLines={1}
+              style={styles.heroMetadata}
+              testID="nav-source-detail-metadata"
             >
-              {source.subtitle}
+              {compactMetadata}
             </Text>
           </View>
         </View>
 
-        <Text
-          className="mt-4 text-sm leading-6 text-text-muted"
-          numberOfLines={4}
-        >
-          {source.summary}
-        </Text>
+        {source.sourceType !== "epub" ? (
+          <Text numberOfLines={1} style={styles.heroSummary}>
+            {source.summary}
+          </Text>
+        ) : null}
       </View>
 
       {source.isProblem ? (
-        <View
-          className="mt-4 rounded-2xl border border-border-default bg-surface-card p-4"
-          style={nativeWindFallbacks.borderDefault}
-        >
+        <View style={styles.problemCard}>
           <Text className="text-sm font-bold text-text-primary">
             {problemTitle}
           </Text>
@@ -112,56 +214,55 @@ export function NavSourceDetail({
           </Text>
         </View>
       ) : (
-        <View testID="nav-source-mode-picker">
-          <SectionHeader
-            title="Study Modes"
-            subtitle={modePickerDescription}
-            rightLabel={`${sourceModes.length} ${
-              sourceModes.length === 1 ? "mode" : "modes"
-            }`}
-          />
+        <View style={styles.modeSection} testID="nav-source-mode-picker">
+          <View style={styles.modeHeader}>
+            <View style={styles.modeTitleRow}>
+              <Text className="font-serif text-xl font-bold text-text-primary">
+                Study Modes
+              </Text>
+              <Text className="text-[10px] font-bold uppercase tracking-wider text-text-muted">
+                {studyModes.length} {studyModes.length === 1 ? "mode" : "modes"}
+              </Text>
+            </View>
+            <Text className="mt-1 text-xs text-text-muted">
+              {modePickerDescription}
+            </Text>
+          </View>
 
-          <View className="gap-3">
-            {sourceModes.map((mode) => {
-              const Icon = mode.icon;
+          <View style={styles.primaryModeGrid}>
+            {studyModes.map((mode, index) => {
+              const ModeIcon = mode.icon;
               return (
                 <TouchableOpacity
                   accessibilityHint={mode.description}
                   accessibilityLabel={mode.title}
                   accessibilityRole="button"
-                  activeOpacity={0.78}
-                  className="min-h-[88px] flex-row items-center rounded-2xl border border-border-default bg-surface-card px-4 py-3.5"
+                  activeOpacity={0.74}
                   key={mode.id}
                   onPress={() => onOpenMode(mode)}
-                  style={nativeWindFallbacks.borderDefault}
+                  style={[
+                    styles.primaryModeTile,
+                    index > 0 ? styles.primaryModeTileDivider : null,
+                  ]}
                   testID={`nav-source-mode-${mode.id}`}
                 >
-                  <View className="h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-action-primary-bg/10">
-                    <Icon size={19} color={colorTokens.action.primaryBg} />
+                  <View style={styles.primaryModeTopRow}>
+                    <ModeIcon color={colorTokens.action.primaryBg} size={22} />
+                    <ArrowRight color={colorTokens.text.muted} size={16} />
                   </View>
-                  <View className="ml-3 min-w-0 flex-1">
-                    <Text className="text-sm font-bold text-text-primary">
-                      {mode.title}
-                    </Text>
-                    <Text
-                      className="mt-1 text-xs leading-5 text-text-muted"
-                      numberOfLines={2}
-                    >
-                      {mode.description}
-                    </Text>
-                  </View>
-                  <ArrowRight
-                    color={colorTokens.text.muted}
-                    size={17}
-                    style={{ marginLeft: 8 }}
-                  />
+                  <Text
+                    className="mt-4 font-serif text-base font-bold leading-5 text-text-primary"
+                    numberOfLines={2}
+                  >
+                    {mode.title}
+                  </Text>
                 </TouchableOpacity>
               );
             })}
           </View>
 
           {source.sourceType === "epub" && epubDetailLoading ? (
-            <View className="mt-4 flex-row items-center self-start">
+            <View style={styles.loadingRow}>
               <ActivityIndicator
                 color={colorTokens.text.primary}
                 size="small"
@@ -176,3 +277,156 @@ export function NavSourceDetail({
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  coverFrame: {
+    borderCurve: "continuous",
+    borderRadius: 12,
+    overflow: "hidden",
+    width: 176,
+  },
+  hero: {
+    alignItems: "stretch",
+  },
+  heroCollection: {
+    color: colorTokens.text.muted,
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1.5,
+    textAlign: "center",
+    textTransform: "uppercase",
+  },
+  heroCopy: {
+    alignItems: "center",
+    marginTop: 14,
+    width: "100%",
+  },
+  heroMetadata: {
+    color: colorTokens.text.muted,
+    fontSize: 11,
+    fontWeight: "700",
+    lineHeight: 16,
+    marginTop: 8,
+    textAlign: "center",
+  },
+  heroStack: {
+    alignItems: "center",
+    marginTop: 14,
+  },
+  heroSummary: {
+    color: colorTokens.text.muted,
+    fontSize: 14,
+    lineHeight: 22,
+    marginTop: 16,
+    textAlign: "center",
+  },
+  heroTitle: {
+    color: colorTokens.text.primary,
+    fontFamily: "serif",
+    fontSize: 26,
+    fontWeight: "800",
+    lineHeight: 31,
+    textAlign: "center",
+  },
+  loadingRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    marginTop: 16,
+  },
+  modeHeader: {
+    borderBottomColor: colorTokens.border.strong,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingBottom: 14,
+  },
+  modeSection: {
+    borderBottomColor: colorTokens.border.strong,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    marginTop: 24,
+  },
+  modeTitleRow: {
+    alignItems: "baseline",
+    flexDirection: "row",
+    gap: 12,
+    justifyContent: "space-between",
+  },
+  primaryModeGrid: {
+    alignSelf: "stretch",
+    flexDirection: "row",
+    width: "100%",
+  },
+  primaryModeTile: {
+    flex: 1,
+    minHeight: 112,
+    minWidth: 0,
+    paddingHorizontal: 14,
+    paddingVertical: 16,
+  },
+  primaryModeTileDivider: {
+    borderLeftColor: colorTokens.border.default,
+    borderLeftWidth: StyleSheet.hairlineWidth,
+  },
+  primaryModeTopRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  problemCard: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginTop: 16,
+    padding: 16,
+  },
+  resumeDock: {
+    alignItems: "center",
+    backgroundColor: colorTokens.surface.inverse,
+    borderColor: colorTokens.border.strong,
+    borderCurve: "continuous",
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    flex: 1,
+    flexDirection: "row",
+    overflow: "hidden",
+    paddingHorizontal: 6,
+    width: "100%",
+  },
+  resumeDockMotion: {
+    bottom: RESUME_DOCK_BOTTOM_OFFSET,
+    elevation: 12,
+    height: 48,
+    position: "absolute",
+    right: 20,
+    shadowColor: colorTokens.surface.inverse,
+    shadowOffset: { height: 6, width: 0 },
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    zIndex: 30,
+  },
+  resumeDockCopy: {
+    flex: 1,
+    marginLeft: 12,
+    minWidth: 0,
+  },
+  resumeDockEyebrow: {
+    color: rgbaToken(colorTokens.overlay.whiteRgb, 0.65),
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+  },
+  resumeDockIcon: {
+    alignItems: "center",
+    backgroundColor: colorTokens.action.primaryBg,
+    borderRadius: 999,
+    height: 36,
+    justifyContent: "center",
+    width: 36,
+  },
+  resumeDockTitle: {
+    color: colorTokens.text.inverse,
+    fontSize: 14,
+    fontWeight: "800",
+    marginTop: 2,
+  },
+});

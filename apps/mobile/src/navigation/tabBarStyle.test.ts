@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  FLOATING_TAB_BAR_HEIGHT,
   FLOATING_TAB_ICON_SIZE,
   createFloatingTabBarOptions,
 } from "./tabBarStyle";
@@ -61,6 +62,7 @@ describe("createFloatingTabBarOptions", () => {
     );
     expect(options.tabBarActiveTintColor).toBe(colorTokens.text.inverse);
     expect(options.tabBarInactiveTintColor).toBe(colorTokens.text.muted);
+    expect(FLOATING_TAB_BAR_HEIGHT).toBe(60);
     expect(FLOATING_TAB_ICON_SIZE).toBe(14);
   });
 });

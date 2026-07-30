@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   hasSentenceStudyCapableUnits,
+  selectReadingResumeSourceId,
   selectSentenceStudyResumeSourceId,
 } from "@lumoralingo/shared";
 
@@ -10,7 +11,6 @@ import {
   getSourceSummary,
 } from "../../api/navDashboard";
 import { ApiError } from "../../api/auth";
-import { getUnifiedArticleActivityTimestamp } from "../../components/shared/articleMetricLabel";
 import { readingCollectionRenderer } from "./collectionRenderers";
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
 import { reserveEpubDetailRequest } from "./epubDetailRequests";
@@ -39,7 +39,10 @@ const getEpubDetailErrorMessage = (error: unknown) => {
     const details = error.details;
     if (details && typeof details === "object") {
       const detailRecord = details as Record<string, unknown>;
-      if (typeof detailRecord.message === "string" && detailRecord.message.trim()) {
+      if (
+        typeof detailRecord.message === "string" &&
+        detailRecord.message.trim()
+      ) {
         return detailRecord.message.trim();
       }
       if (typeof detailRecord.error === "string" && detailRecord.error.trim()) {
@@ -77,7 +80,9 @@ export function ReadingCollectionPanel({
   const [epubCatalogMetaByItemId, setEpubCatalogMetaByItemId] = useState<
     Record<string, EpubCatalogMeta>
   >({});
-  const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>({});
+  const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
+    {},
+  );
   const epubDetailsRef = useRef<Record<string, EpubDetail>>({});
   const reservedEpubDetailRequestsRef = useRef<Set<string>>(new Set());
   const requestVersionRef = useRef(0);
@@ -166,14 +171,8 @@ export function ReadingCollectionPanel({
         units?: UnitItem[];
       };
       const units = Array.isArray(data.units) ? data.units : [];
-      const withActivity = [...units].sort((a, b) => {
-        const aTs = getUnifiedArticleActivityTimestamp(a);
-        const bTs = getUnifiedArticleActivityTimestamp(b);
-        return bTs - aTs;
-      });
-
-      const resumeSourceId = withActivity[0]?.source_id || null;
-      const resumeStudySourceId = selectSentenceStudyResumeSourceId(withActivity);
+      const resumeSourceId = selectReadingResumeSourceId(units);
+      const resumeStudySourceId = selectSentenceStudyResumeSourceId(units);
       const hasSentenceStudyUnits = hasSentenceStudyCapableUnits(units);
       const studiedCount = units.filter(
         (unit) => unit.status === "in_progress" || unit.status === "completed",
@@ -208,73 +207,67 @@ export function ReadingCollectionPanel({
     }
   }, []);
 
-  const sources = useMemo(
-    () => {
-      const readingSources = buildSourceSummaryPreviewSources(sourceSummary).reading;
-      return readingSources.map((source) => {
-        const detail = epubDetails[source.itemId];
-        const catalogMeta = epubCatalogMetaByItemId[source.itemId];
-        const failedConversion = catalogMeta?.indexStatus === "failed";
-        const detailError =
-          typeof detail?.error === "string" && detail.error.trim()
-            ? detail.error.trim()
-            : "";
-        const hasProblem = source.isProblem || failedConversion || Boolean(detailError);
-        const sourceFormat = safeTitle(catalogMeta?.sourceFormat, "")
-          .trim()
-          .toUpperCase();
-        const sourceProblemLabel = source.problemLabel?.trim() || "";
-        const sourceProblemDetail = source.problemDetail?.trim() || "";
-        const fallbackFailureLabel =
-          failedConversion && sourceFormat && sourceFormat !== "EPUB"
-            ? `${sourceFormat} conversion failed`
-            : "Conversion failed";
-        const fallbackFailureSummary =
-          failedConversion && sourceFormat && sourceFormat !== "EPUB"
-            ? `${fallbackFailureLabel}. Import a DRM-free EPUB instead.`
-            : "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
-        const failureLabel = sourceProblemLabel || fallbackFailureLabel;
-        const failureSummary = sourceProblemDetail || fallbackFailureSummary;
-        const problemDetail = failedConversion
-          ? failureSummary
-          : detailError || source.problemDetail;
+  const sources = useMemo(() => {
+    const readingSources =
+      buildSourceSummaryPreviewSources(sourceSummary).reading;
+    return readingSources.map((source) => {
+      const detail = epubDetails[source.itemId];
+      const catalogMeta = epubCatalogMetaByItemId[source.itemId];
+      const failedConversion = catalogMeta?.indexStatus === "failed";
+      const detailError =
+        typeof detail?.error === "string" && detail.error.trim()
+          ? detail.error.trim()
+          : "";
+      const hasProblem =
+        source.isProblem || failedConversion || Boolean(detailError);
+      const sourceFormat = safeTitle(catalogMeta?.sourceFormat, "")
+        .trim()
+        .toUpperCase();
+      const sourceProblemLabel = source.problemLabel?.trim() || "";
+      const sourceProblemDetail = source.problemDetail?.trim() || "";
+      const fallbackFailureLabel =
+        failedConversion && sourceFormat && sourceFormat !== "EPUB"
+          ? `${sourceFormat} conversion failed`
+          : "Conversion failed";
+      const fallbackFailureSummary =
+        failedConversion && sourceFormat && sourceFormat !== "EPUB"
+          ? `${fallbackFailureLabel}. Import a DRM-free EPUB instead.`
+          : "This local book couldn't be indexed. Import a valid DRM-free EPUB instead.";
+      const failureLabel = sourceProblemLabel || fallbackFailureLabel;
+      const failureSummary = sourceProblemDetail || fallbackFailureSummary;
+      const problemDetail = failedConversion
+        ? failureSummary
+        : detailError || source.problemDetail;
 
-        return {
-          ...source,
-          coverImage:
-            source.coverImage ||
-            catalogMeta?.coverImage ||
-            epubCoverByItemId[source.itemId] ||
-            undefined,
-          stat: hasProblem
-            ? failedConversion
-              ? failureLabel
-              : detailError
-                ? "Unavailable"
-                : source.stat
-            : detail
-              ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
-              : source.stat,
-          ...(hasProblem
-            ? {
-                summary: problemDetail || source.summary,
-                isProblem: true,
-                problemLabel: failedConversion
-                  ? failureLabel
-                  : source.problemLabel || "Unavailable",
-                problemDetail,
-              }
-            : {}),
-        };
-      });
-    },
-    [
-      epubCatalogMetaByItemId,
-      epubCoverByItemId,
-      epubDetails,
-      sourceSummary,
-    ],
-  );
+      return {
+        ...source,
+        coverImage:
+          source.coverImage ||
+          catalogMeta?.coverImage ||
+          epubCoverByItemId[source.itemId] ||
+          undefined,
+        stat: hasProblem
+          ? failedConversion
+            ? failureLabel
+            : detailError
+              ? "Unavailable"
+              : source.stat
+          : detail
+            ? `${detail.studiedCount}/${Math.max(detail.chapterCount, 1)} active`
+            : source.stat,
+        ...(hasProblem
+          ? {
+              summary: problemDetail || source.summary,
+              isProblem: true,
+              problemLabel: failedConversion
+                ? failureLabel
+                : source.problemLabel || "Unavailable",
+              problemDetail,
+            }
+          : {}),
+      };
+    });
+  }, [epubCatalogMetaByItemId, epubCoverByItemId, epubDetails, sourceSummary]);
   const activeSource = useMemo(
     () => findSourceCardById(sources, sourceId),
     [sourceId, sources],

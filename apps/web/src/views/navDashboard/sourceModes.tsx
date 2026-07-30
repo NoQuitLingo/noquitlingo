@@ -25,6 +25,11 @@ export const buildSourceModes = ({
     if (activeSource.isProblem) return [];
     const detail = epubDetails[activeSource.itemId];
     const canOpenSentenceStudy = canOpenSentenceStudySourceMode(detail);
+    const resumePath = detail?.resumeStudySourceId
+      ? `/sentence-study?source_id=${encodeURIComponent(detail.resumeStudySourceId)}`
+      : detail?.resumeSourceId
+        ? `/reading?source_id=${encodeURIComponent(detail.resumeSourceId)}`
+        : null;
     return [
       {
         id: "reading",
@@ -44,13 +49,13 @@ export const buildSourceModes = ({
             },
           ]
         : []),
-      ...(detail?.resumeStudySourceId
+      ...(resumePath
         ? [
             {
               id: "resume-last",
               title: "Resume Last Chapter",
-              description: "直接回到最近学习章节。",
-              path: `/sentence-study?source_id=${encodeURIComponent(detail.resumeStudySourceId)}`,
+              description: "直接回到最近未完成的学习章节。",
+              path: resumePath,
               icon: Play,
             },
           ]

@@ -190,9 +190,11 @@ export function buildCollectionSources({
 
 export function buildSourceSummaryPreviewSources({
   assetUrlResolver,
+  epubDetails = {},
   summary,
 }: {
   assetUrlResolver: AssetUrlResolver;
+  epubDetails?: Record<string, EpubDetail>;
   summary: SourceSummaryResponse | null | undefined;
 }): Record<CollectionId, SourceCard[]> {
   const result: Record<CollectionId, SourceCard[]> = {
@@ -210,6 +212,12 @@ export function buildSourceSummaryPreviewSources({
       const targetCollectionId: CollectionId =
         item.source_type === "pdf" ? "visual-reading" : collectionId;
       const isProblem = Boolean(item.is_problem);
+      const epubDetail =
+        item.source_type === "epub" ? epubDetails[item.item_id] : undefined;
+      const activityStat =
+        epubDetail && !epubDetail.loading && epubDetail.chapterCount > 0
+          ? `${epubDetail.studiedCount}/${epubDetail.chapterCount} active`
+          : null;
       result[targetCollectionId].push({
         id: item.id,
         sourceType: item.source_type,
@@ -221,7 +229,7 @@ export function buildSourceSummaryPreviewSources({
           COLLECTION_LABELS[targetCollectionId],
         ),
         summary: item.summary || COLLECTION_LABELS[targetCollectionId],
-        stat: item.stat || "Ready",
+        stat: !isProblem && activityStat ? activityStat : item.stat || "Ready",
         coverGlyph: titleGlyph(item.title),
         coverImage:
           resolveSourceListCoverUrl(item, assetUrlResolver) || undefined,
@@ -406,6 +414,11 @@ export function buildSourceModes({
     if (activeSource.isProblem) return [];
     const detail = epubDetails[activeSource.itemId];
     const canOpenSentenceStudy = canOpenSentenceStudySourceMode(detail);
+    const resumePath = detail?.resumeStudySourceId
+      ? `/sentence-study?source_id=${encodeURIComponent(detail.resumeStudySourceId)}`
+      : detail?.resumeSourceId
+        ? `/reading?source_id=${encodeURIComponent(detail.resumeSourceId)}`
+        : null;
     return [
       {
         id: "reading",
@@ -425,13 +438,13 @@ export function buildSourceModes({
             },
           ]
         : []),
-      ...(detail?.resumeStudySourceId
+      ...(resumePath
         ? [
             {
               id: "resume-last",
               title: "Resume Last Chapter",
-              description: "Jump directly to your latest studied chapter.",
-              path: `/sentence-study?source_id=${encodeURIComponent(detail.resumeStudySourceId)}`,
+              description: "Jump directly to your latest unfinished chapter.",
+              path: resumePath,
               icon: Play,
             },
           ]

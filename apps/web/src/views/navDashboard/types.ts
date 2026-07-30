@@ -53,6 +53,14 @@ export interface UnitItem {
     total?: number | null;
     updated_at?: string | null;
   };
+  last_studied_at?: string | null;
+  study_progress?: {
+    current_index?: number | null;
+    total?: number | null;
+    studied_count?: number | null;
+    clear_count?: number | null;
+    unclear_count?: number | null;
+  } | null;
 }
 
 export interface PodcastFeedItem {

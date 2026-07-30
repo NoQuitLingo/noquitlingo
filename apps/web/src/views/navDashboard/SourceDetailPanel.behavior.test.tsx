@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { BookOpen, ListTree } from "lucide-react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { BookOpen, ListTree, Play } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 
 import { SourceDetailPanel } from "./SourceDetailPanel";
@@ -35,6 +35,13 @@ const modes: LearningMode[] = [
     path: "/sentence-study?book_id=book-one",
     icon: ListTree,
   },
+  {
+    id: "resume-last",
+    title: "Resume Last Chapter",
+    description: "Return to the latest sentence-study session.",
+    path: "/sentence-study?source_id=book-one:chapter:4",
+    icon: Play,
+  },
 ];
 
 const defaultProps = {
@@ -51,24 +58,57 @@ const defaultProps = {
 };
 
 describe("SourceDetailPanel", () => {
-  it("renders the redesigned responsive hero and compact mode picker", () => {
+  it("renders Book Jacket with an animated, hover-expandable Resume dock", () => {
+    vi.useFakeTimers();
     const onNavigateMode = vi.fn();
     render(
       <SourceDetailPanel {...defaultProps} onNavigateMode={onNavigateMode} />,
     );
 
     expect(screen.getByTestId("source-detail-hero")).toBeVisible();
+    expect(screen.getByTestId("source-detail-cover")).toBeVisible();
+    expect(screen.getByTestId("source-detail-copy")).toBeVisible();
     expect(
       screen.getByRole("heading", { name: "A Better Book Page" }),
     ).toBeVisible();
-    expect(screen.getByTestId("source-mode-picker")).toHaveTextContent(
-      "2 modes",
-    );
+
+    const modePicker = screen.getByTestId("source-mode-picker");
+    expect(modePicker).toHaveTextContent("2 modes");
+    expect(
+      within(modePicker).queryByRole("button", {
+        name: /Resume Last Chapter/i,
+      }),
+    ).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Sentence Mastery/i }));
     expect(onNavigateMode).toHaveBeenCalledWith(
       "/sentence-study?book_id=book-one",
     );
+
+    const resumeDockFrame = screen.getByTestId("source-resume-dock-frame");
+    const resumeDock = screen.getByTestId("source-resume-dock");
+    expect(resumeDockFrame).toHaveClass("max-w-6xl", "lg:px-10");
+    expect(resumeDock).toHaveClass("h-12", "w-[260px]", "max-w-full");
+    expect(resumeDock).not.toHaveClass("h-[60px]", "w-[350px]");
+    expect(resumeDock).toHaveAttribute("data-expanded", "true");
+    expect(resumeDock.querySelector(".lucide-arrow-right")).toBeNull();
+    expect(resumeDock.querySelector(".lucide-x")).toBeNull();
+
+    fireEvent.click(resumeDock);
+    expect(onNavigateMode).toHaveBeenCalledWith(
+      "/sentence-study?source_id=book-one:chapter:4",
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(1600);
+    });
+    expect(resumeDock).toHaveAttribute("data-expanded", "false");
+
+    fireEvent.mouseEnter(resumeDock);
+    expect(resumeDock).toHaveAttribute("data-expanded", "true");
+    fireEvent.mouseLeave(resumeDock);
+    expect(resumeDock).toHaveAttribute("data-expanded", "false");
+    vi.useRealTimers();
   });
 
   it("shows source failures without presenting unavailable modes", () => {
@@ -87,5 +127,6 @@ describe("SourceDetailPanel", () => {
       screen.getByText("The EPUB index could not be loaded."),
     ).toBeVisible();
     expect(screen.queryByTestId("source-mode-picker")).toBeNull();
+    expect(screen.queryByTestId("source-resume-dock")).toBeNull();
   });
 });

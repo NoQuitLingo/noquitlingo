@@ -3,6 +3,40 @@ import { describe, expect, it } from "vitest";
 import { buildSourceModes } from "./sourceModes";
 
 describe("buildSourceModes", () => {
+  it("resumes an unfinished reading chapter when no sentence-study session exists", () => {
+    const modes = buildSourceModes({
+      activeSource: {
+        id: "epub:economics-101",
+        sourceType: "epub",
+        itemId: "economics-101",
+        collectionId: "reading",
+        title: "Economics 101",
+        subtitle: "Local EPUB Library",
+        summary: "A local EPUB",
+        stat: "9 chapters active",
+        coverGlyph: "EC",
+        coverTone: "nav-card-tone-0",
+      },
+      epubDetails: {
+        "economics-101": {
+          loading: false,
+          resumeSourceId: "epub:economics-101:5",
+          resumeStudySourceId: null,
+          hasSentenceStudyUnits: true,
+          chapterCount: 67,
+          studiedCount: 9,
+        },
+      },
+    });
+
+    expect(modes).toContainEqual(
+      expect.objectContaining({
+        id: "resume-last",
+        path: "/reading?source_id=epub%3Aeconomics-101%3A5",
+      }),
+    );
+  });
+
   it("does not offer EPUB study modes for failed source cards", () => {
     const modes = buildSourceModes({
       activeSource: {

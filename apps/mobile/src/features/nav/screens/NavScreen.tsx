@@ -16,6 +16,7 @@ import { authService, readingApi, sourcesApi } from "@lumoralingo/api";
 import { useCurrentUser } from "@lumoralingo/store";
 import {
   hasSentenceStudyCapableUnits,
+  selectReadingResumeSourceId,
   selectSentenceStudyResumeSourceId,
   pickRandomPreviewSources,
   releaseQueuedProtectedCovers,
@@ -52,7 +53,10 @@ import {
   getContinueCardSlotWidth,
   StackedContinueCardMobile,
 } from "../stackedContinueCard";
-import { NavSourceDetail } from "../components/NavSourceDetail";
+import {
+  NavSourceDetail,
+  NavSourceResumeDock,
+} from "../components/NavSourceDetail";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { mobileCollectionRenderers } from "../collectionRenderers";
 import {
@@ -78,7 +82,6 @@ import {
   type EpubUnitsWithStatusResponse,
   type LearningMode,
   type SourceCard,
-  type UnitItem,
 } from "../navTypes";
 import {
   buildCollectionSources,
@@ -483,19 +486,8 @@ export default function NavScreen() {
         )) as EpubUnitsWithStatusResponse;
 
         const units = Array.isArray(data.units) ? data.units : [];
-        const getProgressUpdatedAt = (unit: UnitItem) => {
-          const value = unit.content_progress?.updated_at;
-          if (!value) return 0;
-          const time = Date.parse(value);
-          return Number.isFinite(time) ? time : 0;
-        };
-        const withActivity = [...units].sort(
-          (a, b) => getProgressUpdatedAt(b) - getProgressUpdatedAt(a),
-        );
-
-        const resumeSourceId = withActivity[0]?.source_id || null;
-        const resumeStudySourceId =
-          selectSentenceStudyResumeSourceId(withActivity);
+        const resumeSourceId = selectReadingResumeSourceId(units);
+        const resumeStudySourceId = selectSentenceStudyResumeSourceId(units);
         const hasSentenceStudyUnits = hasSentenceStudyCapableUnits(units);
         const studiedCount = units.filter(
           (unit) =>
@@ -562,6 +554,7 @@ export default function NavScreen() {
 
     const summarySources = buildSourceSummaryPreviewSources({
       assetUrlResolver: resolveAssetUrl,
+      epubDetails,
       summary: collectionDetailSummary,
     });
 
@@ -587,9 +580,10 @@ export default function NavScreen() {
     () =>
       buildSourceSummaryPreviewSources({
         assetUrlResolver: resolveAssetUrl,
+        epubDetails,
         summary: sourceSummary,
       }),
-    [sourceSummary],
+    [epubDetails, sourceSummary],
   );
 
   const collectionCounts = useMemo<Record<CollectionId, number>>(() => {
@@ -1078,6 +1072,22 @@ export default function NavScreen() {
   const sourceModes = useMemo<LearningMode[]>(() => {
     return buildSourceModes({ activeSource, epubDetails });
   }, [activeSource, epubDetails]);
+  const resumeMode = sourceModes.find((mode) => mode.id === "resume-last");
+  const handleOpenSourceMode = useCallback(
+    (mode: LearningMode) => {
+      if (!activeSource) return;
+      trackEvent({
+        event_name: "nav_open_source_mode",
+        module: "nav",
+        action: "open_source_mode",
+        source_type: activeSource.sourceType,
+        content_id: activeSource.itemId,
+        attributes: { mode_id: mode.id, path: mode.path },
+      });
+      openPath(mode.path, "source_mode");
+    },
+    [activeSource, openPath],
+  );
 
   const loading =
     !accountCacheScopeKey || (continueQuery.isLoading && !continueQuery.data);
@@ -1625,17 +1635,7 @@ export default function NavScreen() {
                   epubDetails[activeSource.itemId]?.loading,
                 )}
                 imageAuthToken={imageAuthToken}
-                onOpenMode={(mode) => {
-                  trackEvent({
-                    event_name: "nav_open_source_mode",
-                    module: "nav",
-                    action: "open_source_mode",
-                    source_type: activeSource.sourceType,
-                    content_id: activeSource.itemId,
-                    attributes: { mode_id: mode.id, path: mode.path },
-                  });
-                  openPath(mode.path, "source_mode");
-                }}
+                onOpenMode={handleOpenSourceMode}
                 resolveCoverUri={resolveRenderCoverUri}
                 source={activeSource}
                 sourceModes={sourceModes}
@@ -1644,6 +1644,20 @@ export default function NavScreen() {
           ) : null}
         </ScrollView>
       )}
+
+      {!loading &&
+      !error &&
+      view === "source" &&
+      activeSource &&
+      activeCollectionId &&
+      !activeSource.isProblem &&
+      resumeMode ? (
+        <NavSourceResumeDock
+          key={resumeMode.path}
+          onOpenMode={handleOpenSourceMode}
+          resumeMode={resumeMode}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
