@@ -83,19 +83,24 @@ function renderSurface(
     duration?: number;
     seek?: (seconds: number) => void;
   } = {},
+  playbackOverrides: {
+    isPlaying?: boolean;
+    isLoading?: boolean;
+    togglePlayPause?: () => void;
+  } = {},
 ) {
   return render(
     <PlayerBarSurface
       pathname="/library"
       currentEpisode={episode}
       currentFeed={feed}
-      isPlaying={true}
-      isLoading={false}
+      isPlaying={playbackOverrides.isPlaying ?? true}
+      isLoading={playbackOverrides.isLoading ?? false}
       currentTime={progressOverrides.currentTime ?? 12}
       duration={progressOverrides.duration ?? 120}
       playbackRate={1}
       liveCaptions={liveCaptions}
-      togglePlayPause={vi.fn()}
+      togglePlayPause={playbackOverrides.togglePlayPause ?? vi.fn()}
       skip={vi.fn()}
       seek={progressOverrides.seek ?? vi.fn()}
       stop={vi.fn()}
@@ -155,6 +160,27 @@ describe("PlayerBar behavior", () => {
 
     fireEvent.mouseLeave(progressBar);
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  });
+
+  it("toggles playback on repeated bare Space without hijacking controls", () => {
+    const togglePlayPause = vi.fn();
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      undefined,
+      {},
+      { togglePlayPause },
+    );
+
+    fireEvent.keyDown(window, { key: " ", code: "Space" });
+    fireEvent.keyDown(window, { key: " ", code: "Space" });
+    expect(togglePlayPause).toHaveBeenCalledTimes(2);
+
+    const currentListButton = screen.getByRole("button", {
+      name: "Open current podcast list",
+    });
+    fireEvent.keyDown(currentListButton, { key: " ", code: "Space" });
+    expect(togglePlayPause).toHaveBeenCalledTimes(2);
   });
 
   it("waits for the first payload before opening the current-list panel", async () => {

@@ -658,6 +658,44 @@ test("podcast feed opens an episode and starts normal playback", async ({
   ).toBeVisible();
 });
 
+test("podcast footer toggles repeatedly with Space after playback loading", async ({
+  page,
+}) => {
+  await mockPodcastApis(page);
+  await page.addInitScript(() => {
+    window.Audio.prototype.play = function () {
+      Reflect.set(this, "paused", false);
+      return new Promise<void>((resolve) => {
+        window.setTimeout(() => {
+          this.dispatchEvent(new Event("play"));
+          this.dispatchEvent(new Event("playing"));
+          resolve();
+        }, 75);
+      });
+    };
+  });
+
+  await page.goto("/podcast");
+  await page.getByText("Critical Feed").click();
+  await expect(page.getByText("Critical Podcast Episode")).toBeVisible();
+  await page.locator('button[title="Play"]').first().click();
+
+  const footer = page
+    .locator("div.fixed.bottom-0.left-0.right-0")
+    .filter({ hasText: "Critical Podcast Episode" });
+  const footerToggle = footer.locator("button").nth(1);
+
+  await expect(footerToggle.locator("svg.lucide-pause")).toBeVisible();
+  await footerToggle.click();
+  await expect(footerToggle.locator("svg.lucide-play")).toBeVisible();
+
+  await page.keyboard.press("Space");
+  await expect(footerToggle.locator("svg.lucide-pause")).toBeVisible();
+
+  await page.keyboard.press("Space");
+  await expect(footerToggle.locator("svg.lucide-play")).toBeVisible();
+});
+
 test("podcast search subscribes and previews a discovered feed", async ({
   page,
 }) => {

@@ -73,6 +73,14 @@ const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 type MobileHubView = "menu" | "player";
 const HUB_ANIMATION_MS = 180;
 const loadDefaultCurrentList = () => podcastApi.getCurrentPodcastList(25);
+const PLAYER_BAR_SPACE_HOTKEY_BLOCKING_SELECTOR =
+  "input, textarea, select, button, a[href], summary, [contenteditable], [role='button'], [role='link'], [role='slider'], [role='textbox'], [role='combobox'], [role='menuitem'], [role='option'], [tabindex]:not([tabindex='-1'])";
+
+function blocksPlayerBarSpaceHotkey(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return Boolean(target.closest(PLAYER_BAR_SPACE_HOTKEY_BLOCKING_SELECTOR));
+}
 
 type PlayerBarEpisode = {
   id: number;
@@ -512,6 +520,12 @@ export function PlayerBarSurface({
   const isUnifiedPlayerRoute = pathname.startsWith("/player/");
   const showMobileHub = pathname === "/nav" || pathname.startsWith("/podcast");
   const isAuthRoute = isAuthRoutePath(pathname);
+  const shouldShowPlayerBar = shouldRenderPlayerBar({
+    pathname,
+    hasEpisode,
+    showMobileHub,
+    isUnifiedPlayerRoute,
+  });
   const liveCaptionsActive =
     liveCaptions.status !== "idle" && liveCaptions.status !== "error";
   const liveCaptionButtonLabel = liveCaptionsActive ? "CC Off" : "Live CC";
@@ -648,14 +662,36 @@ export function PlayerBarSurface({
     };
   }, [isMobileHubOpen]);
 
-  if (
-    !shouldRenderPlayerBar({
-      pathname,
-      hasEpisode,
-      showMobileHub,
-      isUnifiedPlayerRoute,
-    })
-  ) {
+  useEffect(() => {
+    if (!hasEpisode || !shouldShowPlayerBar) return;
+
+    const handleKeyDown = (event: WindowEventMap["keydown"]) => {
+      const isBareSpace =
+        (event.key === " " || event.code === "Space") &&
+        !event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey;
+      if (
+        !isBareSpace ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        blocksPlayerBarSpaceHotkey(event.target)
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      if (!event.repeat) {
+        togglePlayPause();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [hasEpisode, shouldShowPlayerBar, togglePlayPause]);
+
+  if (!shouldShowPlayerBar) {
     return null;
   }
 
