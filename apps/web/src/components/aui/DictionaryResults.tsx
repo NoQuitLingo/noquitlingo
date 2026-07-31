@@ -122,6 +122,8 @@ type DictionaryCollocation = DictionaryPhrase & {
   translation?: string;
 };
 
+const DICTIONARY_LIST_BATCH_SIZE = 10;
+
 type DictionaryEntry = Partial<
   Omit<
     DictionaryDisplayEntry,
@@ -973,12 +975,52 @@ function RevealableTranslation({
   );
 }
 
+const IncrementalListButton = ({
+  itemLabel,
+  totalCount,
+  visibleCount,
+  onShowMore,
+  testId,
+}: {
+  itemLabel: string;
+  totalCount: number;
+  visibleCount: number;
+  onShowMore: () => void;
+  testId: string;
+}) => {
+  const remainingCount = Math.max(0, totalCount - visibleCount);
+  if (remainingCount === 0) return null;
+
+  const nextBatchSize = Math.min(
+    DICTIONARY_LIST_BATCH_SIZE,
+    remainingCount,
+  );
+
+  return (
+    <button
+      type="button"
+      aria-label={`Show next ${nextBatchSize} ${itemLabel}, ${remainingCount} remaining`}
+      data-testid={testId}
+      onClick={onShowMore}
+      className="flex w-full items-center justify-center gap-1.5 border-t border-border-subtle px-2 py-2.5 text-xs font-medium text-action-primary-bg transition-colors hover:bg-action-primary-bg/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/40"
+    >
+      <span>Show {nextBatchSize} more</span>
+      <span className="font-normal text-text-muted">
+        ({remainingCount} remaining)
+      </span>
+    </button>
+  );
+};
+
 const Collocations = ({
   collocations,
 }: {
   collocations: DictionaryCollocation[];
 }) => {
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
+  const [visibleCount, setVisibleCount] = useState(
+    DICTIONARY_LIST_BATCH_SIZE,
+  );
 
   return (
     <div className="mt-4 border-t border-border pt-4">
@@ -995,96 +1037,182 @@ const Collocations = ({
         className="divide-y divide-border-subtle border-y border-border-subtle"
         data-testid="dictionary-collocation-list"
       >
-        {collocations.map((collocation, collocationIndex) => {
-          const display = getCollocationDisplay(collocation);
-          const pattern =
-            display.pattern || `Collocation ${collocationIndex + 1}`;
-          const examples = Array.isArray(collocation.examples)
-            ? collocation.examples
-            : [];
-          const hasExamples = examples.length > 0;
-          const isExpanded =
-            hasExamples && expandedIdx === collocationIndex;
-          const summaryClassName = `flex w-full min-w-0 items-center gap-2 px-1 text-left ${
-            display.translation ? "pb-0 pt-1.5" : "py-2.5"
-          }`;
-          const summaryContent = (
-            <>
-              <span className="min-w-0 flex-1 text-[15px] font-medium leading-5 text-text-primary">
-                {pattern}
-              </span>
-              {hasExamples ? (
-                <span className="flex h-6 w-6 flex-none items-center justify-center text-text-secondary transition-colors group-hover:text-text-primary">
-                  {isExpanded ? (
-                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                  )}
+        {collocations
+          .slice(0, visibleCount)
+          .map((collocation, collocationIndex) => {
+            const display = getCollocationDisplay(collocation);
+            const pattern =
+              display.pattern || `Collocation ${collocationIndex + 1}`;
+            const examples = Array.isArray(collocation.examples)
+              ? collocation.examples
+              : [];
+            const hasExamples = examples.length > 0;
+            const isExpanded =
+              hasExamples && expandedIdx === collocationIndex;
+            const summaryClassName = `flex w-full min-w-0 items-center gap-2 px-1 text-left ${
+              display.translation ? "pb-0 pt-1.5" : "py-2.5"
+            }`;
+            const summaryContent = (
+              <>
+                <span className="min-w-0 flex-1 text-[15px] font-medium leading-5 text-text-primary">
+                  {pattern}
                 </span>
-              ) : null}
-            </>
-          );
+                {hasExamples ? (
+                  <span className="flex h-6 w-6 flex-none items-center justify-center text-text-secondary transition-colors group-hover:text-text-primary">
+                    {isExpanded ? (
+                      <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </span>
+                ) : null}
+              </>
+            );
 
-          return (
-            <div
-              key={`${pattern}-${collocationIndex}`}
-              data-testid={`dictionary-collocation-row-${collocationIndex}`}
-            >
-              {hasExamples ? (
-                <button
-                  type="button"
-                  aria-expanded={isExpanded}
-                  aria-label={`${isExpanded ? "Hide" : "Show"} examples for ${pattern}`}
-                  onClick={() =>
-                    setExpandedIdx((currentIndex) =>
-                      currentIndex === collocationIndex
-                        ? null
-                        : collocationIndex,
-                    )
-                  }
-                  className={`group transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/40 ${summaryClassName}`}
-                >
-                  {summaryContent}
-                </button>
-              ) : (
-                <div className={summaryClassName}>{summaryContent}</div>
-              )}
+            return (
+              <div
+                key={`${pattern}-${collocationIndex}`}
+                data-testid={`dictionary-collocation-row-${collocationIndex}`}
+              >
+                {hasExamples ? (
+                  <button
+                    type="button"
+                    aria-expanded={isExpanded}
+                    aria-label={`${isExpanded ? "Hide" : "Show"} examples for ${pattern}`}
+                    onClick={() =>
+                      setExpandedIdx((currentIndex) =>
+                        currentIndex === collocationIndex
+                          ? null
+                          : collocationIndex,
+                      )
+                    }
+                    className={`group transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/40 ${summaryClassName}`}
+                  >
+                    {summaryContent}
+                  </button>
+                ) : (
+                  <div className={summaryClassName}>{summaryContent}</div>
+                )}
 
-              {display.translation ? (
-                <div
-                  className="px-1 pb-2"
-                  data-testid={`dictionary-collocation-translation-${collocationIndex}`}
-                >
-                  <RevealableTranslation
-                    text={display.translation}
-                    className="mt-0.5"
-                  />
-                </div>
-              ) : null}
-
-              {isExpanded ? (
-                <div
-                  className="mb-2 ml-1 border-l border-action-primary-bg/25 pl-3 pr-1"
-                  data-testid={`dictionary-collocation-examples-${collocationIndex}`}
-                >
-                  {examples.map((example, exampleIndex) => (
-                    <ExampleLine
-                      key={`${pattern}-example-${exampleIndex}`}
-                      example={example}
-                      separateEmbeddedTranslation
-                      className={
-                        exampleIndex > 0
-                          ? "border-t border-border-subtle py-2.5"
-                          : "pb-2.5 pt-2"
-                      }
+                {display.translation ? (
+                  <div
+                    className="px-1 pb-2"
+                    data-testid={`dictionary-collocation-translation-${collocationIndex}`}
+                  >
+                    <RevealableTranslation
+                      text={display.translation}
+                      className="mt-0.5"
                     />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
+                  </div>
+                ) : null}
+
+                {isExpanded ? (
+                  <div
+                    className="mb-2 ml-1 border-l border-action-primary-bg/25 pl-3 pr-1"
+                    data-testid={`dictionary-collocation-examples-${collocationIndex}`}
+                  >
+                    {examples.map((example, exampleIndex) => (
+                      <ExampleLine
+                        key={`${pattern}-example-${exampleIndex}`}
+                        example={example}
+                        separateEmbeddedTranslation
+                        className={
+                          exampleIndex > 0
+                            ? "border-t border-border-subtle py-2.5"
+                            : "pb-2.5 pt-2"
+                        }
+                      />
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        <IncrementalListButton
+          itemLabel="collocations"
+          totalCount={collocations.length}
+          visibleCount={visibleCount}
+          testId="dictionary-collocation-show-more"
+          onShowMore={() =>
+            setVisibleCount((currentCount) =>
+              Math.min(
+                currentCount + DICTIONARY_LIST_BATCH_SIZE,
+                collocations.length,
+              ),
+            )
+          }
+        />
       </div>
+    </div>
+  );
+};
+
+const ExtraExamplesSection = ({
+  examples,
+}: {
+  examples: DictionaryExample[];
+}) => {
+  const [expanded, setExpanded] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(
+    DICTIONARY_LIST_BATCH_SIZE,
+  );
+
+  const handleToggle = () => {
+    if (expanded) {
+      setVisibleCount(DICTIONARY_LIST_BATCH_SIZE);
+    }
+    setExpanded((current) => !current);
+  };
+
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onClick={handleToggle}
+        className="flex items-center gap-2 text-xs uppercase tracking-wider text-text-muted transition-colors hover:text-text-primary"
+      >
+        <span>{expanded ? "▼" : "▶"}</span>
+        <span>💬 Extra Examples</span>
+        <span className="text-text-secondary">({examples.length})</span>
+      </button>
+
+      {expanded ? (
+        <div className="mt-2 space-y-2 rounded bg-surface-raised p-3">
+          {examples.slice(0, visibleCount).map((example, exampleIndex) => (
+            <div
+              key={exampleIndex}
+              className="flex items-start gap-2"
+              data-testid="dictionary-extra-example-row"
+            >
+              <span
+                className={`rounded px-1 text-xs ${
+                  example.source === "CORPUS"
+                    ? "bg-status-info-fg/20 text-status-info-fg"
+                    : "bg-status-warning-fg/20 text-status-warning-fg"
+                }`}
+              >
+                {example.source === "CORPUS" ? "C" : "D"}
+              </span>
+              <ExampleLine example={example} className="min-w-0 flex-1" />
+            </div>
+          ))}
+          <IncrementalListButton
+            itemLabel="extra examples"
+            totalCount={examples.length}
+            visibleCount={visibleCount}
+            testId="dictionary-extra-example-show-more"
+            onShowMore={() =>
+              setVisibleCount((currentCount) =>
+                Math.min(
+                  currentCount + DICTIONARY_LIST_BATCH_SIZE,
+                  examples.length,
+                ),
+              )
+            }
+          />
+        </div>
+      ) : null}
     </div>
   );
 };
@@ -1579,45 +1707,17 @@ const DictionaryResults = ({
               )}
 
             {(entry.collocations?.length || 0) > 0 && (
-              <Collocations collocations={entry.collocations || []} />
+              <Collocations
+                key={`${sourceTerm}-${entry.collocations?.length || 0}`}
+                collocations={entry.collocations || []}
+              />
             )}
 
-            {/* Extra Examples */}
             {(entry.extra_examples?.length || 0) > 0 && (
-              <div className="mt-4 pt-4 border-t border-border">
-                <button
-                  onClick={() => toggleSection(idx, "extra_examples")}
-                  className="flex items-center gap-2 text-xs uppercase text-text-muted tracking-wider hover:text-text-primary transition-colors"
-                >
-                  <span>
-                    {isSectionExpanded(idx, "extra_examples") ? "▼" : "▶"}
-                  </span>
-                  <span>💬 Extra Examples</span>
-                  <span className="text-text-secondary">
-                    ({entry.extra_examples?.length || 0})
-                  </span>
-                </button>
-                {isSectionExpanded(idx, "extra_examples") && (
-                  <div className="mt-2 p-3 bg-surface-raised rounded space-y-2">
-                    {(entry.extra_examples || [])
-                      .slice(0, 8)
-                      .map((ex: DictionaryExample, exIdx: number) => (
-                        <div key={exIdx} className="flex items-start gap-2">
-                          <span
-                            className={`text-xs px-1 rounded ${
-                              ex.source === "CORPUS"
-                                ? "bg-status-info-fg/20 text-status-info-fg"
-                                : "bg-status-warning-fg/20 text-status-warning-fg"
-                            }`}
-                          >
-                            {ex.source === "CORPUS" ? "C" : "D"}
-                          </span>
-                          <ExampleLine example={ex} className="min-w-0 flex-1" />
-                        </div>
-                      ))}
-                  </div>
-                )}
-              </div>
+              <ExtraExamplesSection
+                key={`${sourceTerm}-${entry.extra_examples?.length || 0}`}
+                examples={entry.extra_examples || []}
+              />
             )}
           </div>
         </div>

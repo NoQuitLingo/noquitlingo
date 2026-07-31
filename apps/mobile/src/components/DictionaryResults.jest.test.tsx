@@ -141,6 +141,78 @@ describe("DictionaryResults rendering", () => {
     expect(screen.queryByText("She made an attempt to explain.")).toBeNull();
   });
 
+  it("reveals collocations and extra examples in batches of ten", () => {
+    const collocations = Array.from({ length: 25 }, (_, index) => ({
+      pattern: `collocation ${index + 1}`,
+      examples: [],
+    }));
+    const extraExamples = Array.from({ length: 23 }, (_, index) => ({
+      text: `Extra example ${index + 1}.`,
+    }));
+
+    render(
+      <DictionaryResults
+        word="batch"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "batch",
+            senses: [],
+            collocations,
+            extra_examples: extraExamples,
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("collocation 10")).toBeTruthy();
+    expect(screen.queryByText("collocation 11")).toBeNull();
+    expect(screen.getByText("(25)")).toBeTruthy();
+
+    fireEvent.press(
+      screen.getByLabelText("Show next 10 collocations, 15 remaining"),
+    );
+
+    expect(screen.getByText("collocation 20")).toBeTruthy();
+    expect(screen.queryByText("collocation 21")).toBeNull();
+
+    fireEvent.press(
+      screen.getByLabelText("Show next 5 collocations, 5 remaining"),
+    );
+
+    expect(screen.getByText("collocation 25")).toBeTruthy();
+    expect(screen.queryByTestId("dictionary-collocation-show-more")).toBeNull();
+
+    fireEvent.press(screen.getByText("Extra Examples"));
+
+    expect(screen.getAllByTestId("dictionary-extra-example-row")).toHaveLength(
+      10,
+    );
+    expect(screen.getByText("Extra example 10.")).toBeTruthy();
+    expect(screen.queryByText("Extra example 11.")).toBeNull();
+
+    fireEvent.press(
+      screen.getByLabelText("Show next 10 extra examples, 13 remaining"),
+    );
+
+    expect(screen.getAllByTestId("dictionary-extra-example-row")).toHaveLength(
+      20,
+    );
+    expect(screen.getByText("Extra example 20.")).toBeTruthy();
+
+    fireEvent.press(
+      screen.getByLabelText("Show next 3 extra examples, 3 remaining"),
+    );
+
+    expect(screen.getAllByTestId("dictionary-extra-example-row")).toHaveLength(
+      23,
+    );
+    expect(screen.getByText("Extra example 23.")).toBeTruthy();
+    expect(
+      screen.queryByTestId("dictionary-extra-example-show-more"),
+    ).toBeNull();
+  });
+
   it("keeps collocation translation independent from example disclosure", () => {
     render(
       <DictionaryResults

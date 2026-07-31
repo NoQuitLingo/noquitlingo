@@ -198,6 +198,91 @@ describe("DictionaryResults", () => {
     expect(expandableRow.className).not.toContain("bg-");
   });
 
+  it("reveals collocations and extra examples in batches of ten", async () => {
+    const user = userEvent.setup();
+    const collocations = Array.from({ length: 25 }, (_, index) => ({
+      pattern: `collocation ${index + 1}`,
+      examples: [],
+    }));
+    const extraExamples = Array.from({ length: 23 }, (_, index) => ({
+      text: `Extra example ${index + 1}.`,
+    }));
+
+    render(
+      <DictionaryResults
+        word="batch"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "batch",
+            senses: [],
+            collocations,
+            extra_examples: extraExamples,
+          },
+        ] as never[]}
+      />,
+    );
+
+    expect(screen.getByText("collocation 10")).toBeTruthy();
+    expect(screen.queryByText("collocation 11")).toBeNull();
+    expect(screen.getByText("(25)")).toBeTruthy();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Show next 10 collocations, 15 remaining",
+      }),
+    );
+
+    expect(screen.getByText("collocation 20")).toBeTruthy();
+    expect(screen.queryByText("collocation 21")).toBeNull();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Show next 5 collocations, 5 remaining",
+      }),
+    );
+
+    expect(screen.getByText("collocation 25")).toBeTruthy();
+    expect(
+      screen.queryByTestId("dictionary-collocation-show-more"),
+    ).toBeNull();
+
+    await user.click(
+      screen.getByRole("button", { name: /Extra Examples/ }),
+    );
+
+    expect(screen.getAllByTestId("dictionary-extra-example-row")).toHaveLength(
+      10,
+    );
+    expect(screen.getByText("Extra example 10.")).toBeTruthy();
+    expect(screen.queryByText("Extra example 11.")).toBeNull();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Show next 10 extra examples, 13 remaining",
+      }),
+    );
+
+    expect(screen.getAllByTestId("dictionary-extra-example-row")).toHaveLength(
+      20,
+    );
+    expect(screen.getByText("Extra example 20.")).toBeTruthy();
+
+    await user.click(
+      screen.getByRole("button", {
+        name: "Show next 3 extra examples, 3 remaining",
+      }),
+    );
+
+    expect(screen.getAllByTestId("dictionary-extra-example-row")).toHaveLength(
+      23,
+    );
+    expect(screen.getByText("Extra example 23.")).toBeTruthy();
+    expect(
+      screen.queryByTestId("dictionary-extra-example-show-more"),
+    ).toBeNull();
+  });
+
   it("keeps collocation and example translations separate and hidden", async () => {
     const user = userEvent.setup();
 

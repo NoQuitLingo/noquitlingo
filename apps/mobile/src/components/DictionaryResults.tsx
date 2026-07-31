@@ -58,6 +58,8 @@ type DictionaryCollocation = {
   examples?: DictionaryExampleLike[];
 };
 
+const DICTIONARY_LIST_BATCH_SIZE = 10;
+
 const labelText = (value?: string) => (value || "").replace(/_/g, " ");
 
 const uniqueLabels = (values: Array<string | undefined>) =>
@@ -1137,12 +1139,57 @@ const PhrasalVerbs = memo(function PhrasalVerbs({
   );
 });
 
+const IncrementalListControl = memo(function IncrementalListControl({
+  itemLabel,
+  totalCount,
+  visibleCount,
+  onShowMore,
+  testID,
+}: {
+  itemLabel: string;
+  totalCount: number;
+  visibleCount: number;
+  onShowMore: () => void;
+  testID: string;
+}) {
+  const remainingCount = Math.max(0, totalCount - visibleCount);
+  if (remainingCount === 0) return null;
+
+  const nextBatchSize = Math.min(
+    DICTIONARY_LIST_BATCH_SIZE,
+    remainingCount,
+  );
+
+  return (
+    <TouchableOpacity
+      accessibilityRole="button"
+      accessibilityLabel={`Show next ${nextBatchSize} ${itemLabel}, ${remainingCount} remaining`}
+      testID={testID}
+      onPress={onShowMore}
+      style={styles.incrementalListControl}
+    >
+      <Text className="text-xs font-medium text-action-primary-bg">
+        Show {nextBatchSize} more
+      </Text>
+      <Text
+        className="text-xs text-text-muted"
+        style={styles.incrementalListRemaining}
+      >
+        ({remainingCount} remaining)
+      </Text>
+    </TouchableOpacity>
+  );
+});
+
 const Collocations = memo(function Collocations({
   collocations,
 }: {
   collocations: DictionaryCollocation[];
 }) {
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
+  const [visibleCount, setVisibleCount] = useState(
+    DICTIONARY_LIST_BATCH_SIZE,
+  );
 
   return (
     <View
@@ -1162,117 +1209,133 @@ const Collocations = memo(function Collocations({
       </View>
 
       <View testID="dictionary-collocation-list" style={styles.collocationList}>
-        {collocations.slice(0, 10).map((collocation, collocationIndex) => {
-          const collocationDisplay = getCollocationDisplay(collocation);
-          const pattern =
-            collocationDisplay.pattern ||
-            `Collocation ${collocationIndex + 1}`;
-          const translation = collocationDisplay.translation;
-          const examples = Array.isArray(collocation.examples)
-            ? collocation.examples
-            : [];
-          const hasExamples = examples.length > 0;
-          const isExpanded =
-            hasExamples && expandedIdx === collocationIndex;
-          const exampleHint = hasExamples
-            ? `${examples.length} ${examples.length === 1 ? "example" : "examples"}`
-            : undefined;
-          const summaryRow = (
-            // Keep Android row geometry on a static child: NativeWind can
-            // drop function-valued Pressable layout styles at runtime.
-            <View
-              testID={`dictionary-collocation-summary-${collocationIndex}`}
-              style={[
-                styles.collocationSummaryRow,
-                Boolean(translation) &&
-                  styles.collocationSummaryRowWithTranslation,
-              ]}
-            >
-              <Text
-                className="text-[15px] font-medium text-text-primary"
-                numberOfLines={2}
-                style={styles.collocationPattern}
+        {collocations
+          .slice(0, visibleCount)
+          .map((collocation, collocationIndex) => {
+            const collocationDisplay = getCollocationDisplay(collocation);
+            const pattern =
+              collocationDisplay.pattern ||
+              `Collocation ${collocationIndex + 1}`;
+            const translation = collocationDisplay.translation;
+            const examples = Array.isArray(collocation.examples)
+              ? collocation.examples
+              : [];
+            const hasExamples = examples.length > 0;
+            const isExpanded =
+              hasExamples && expandedIdx === collocationIndex;
+            const exampleHint = hasExamples
+              ? `${examples.length} ${examples.length === 1 ? "example" : "examples"}`
+              : undefined;
+            const summaryRow = (
+              // Keep Android row geometry on a static child: NativeWind can
+              // drop function-valued Pressable layout styles at runtime.
+              <View
+                testID={`dictionary-collocation-summary-${collocationIndex}`}
+                style={[
+                  styles.collocationSummaryRow,
+                  Boolean(translation) &&
+                    styles.collocationSummaryRowWithTranslation,
+                ]}
               >
-                {pattern}
-              </Text>
-
-              {hasExamples ? (
-                <View style={styles.collocationChevron}>
-                  {isExpanded ? (
-                    <ChevronDown
-                      size={15}
-                      color={colorTokens.text.secondary}
-                    />
-                  ) : (
-                    <ChevronRight
-                      size={15}
-                      color={colorTokens.text.secondary}
-                    />
-                  )}
-                </View>
-              ) : null}
-            </View>
-          );
-
-          return (
-            <View
-              key={`${pattern}-${collocationIndex}`}
-              style={collocationIndex > 0 ? styles.collocationRowDivider : undefined}
-            >
-              {hasExamples ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`${isExpanded ? "Hide" : "Show"} examples for ${pattern}`}
-                  accessibilityHint={exampleHint}
-                  accessibilityState={{ expanded: isExpanded }}
-                  onPress={() =>
-                    setExpandedIdx((currentIndex) =>
-                      currentIndex === collocationIndex
-                        ? null
-                        : collocationIndex,
-                    )
-                  }
-                  style={styles.collocationPressable}
+                <Text
+                  className="text-[15px] font-medium text-text-primary"
+                  numberOfLines={2}
+                  style={styles.collocationPattern}
                 >
-                  {summaryRow}
-                </Pressable>
-              ) : (
-                summaryRow
-              )}
+                  {pattern}
+                </Text>
 
-              {translation ? (
-                <View
-                  testID={`dictionary-collocation-translation-${collocationIndex}`}
-                  style={styles.collocationTranslation}
-                >
-                  <RevealableTranslation text={translation} />
-                </View>
-              ) : null}
-
-              {isExpanded ? (
-                <View
-                  testID={`dictionary-collocation-examples-${collocationIndex}`}
-                  style={styles.collocationExamples}
-                >
-                  {examples.map((example, exampleIndex) => (
-                    <View
-                      key={`${pattern}-example-${exampleIndex}`}
-                      style={[
-                        styles.collocationExample,
-                        exampleIndex > 0 && styles.collocationExampleDivider,
-                      ]}
-                    >
-                      <ExampleLine
-                        example={example}
-                        separateEmbeddedTranslation
+                {hasExamples ? (
+                  <View style={styles.collocationChevron}>
+                    {isExpanded ? (
+                      <ChevronDown
+                        size={15}
+                        color={colorTokens.text.secondary}
                       />
-                    </View>
-                  ))}
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
+                    ) : (
+                      <ChevronRight
+                        size={15}
+                        color={colorTokens.text.secondary}
+                      />
+                    )}
+                  </View>
+                ) : null}
+              </View>
+            );
+
+            return (
+              <View
+                key={`${pattern}-${collocationIndex}`}
+                style={collocationIndex > 0 ? styles.collocationRowDivider : undefined}
+              >
+                {hasExamples ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`${isExpanded ? "Hide" : "Show"} examples for ${pattern}`}
+                    accessibilityHint={exampleHint}
+                    accessibilityState={{ expanded: isExpanded }}
+                    onPress={() =>
+                      setExpandedIdx((currentIndex) =>
+                        currentIndex === collocationIndex
+                          ? null
+                          : collocationIndex,
+                      )
+                    }
+                    style={styles.collocationPressable}
+                  >
+                    {summaryRow}
+                  </Pressable>
+                ) : (
+                  summaryRow
+                )}
+
+                {translation ? (
+                  <View
+                    testID={`dictionary-collocation-translation-${collocationIndex}`}
+                    style={styles.collocationTranslation}
+                  >
+                    <RevealableTranslation text={translation} />
+                  </View>
+                ) : null}
+
+                {isExpanded ? (
+                  <View
+                    testID={`dictionary-collocation-examples-${collocationIndex}`}
+                    style={styles.collocationExamples}
+                  >
+                    {examples.map((example, exampleIndex) => (
+                      <View
+                        key={`${pattern}-example-${exampleIndex}`}
+                        style={[
+                          styles.collocationExample,
+                          exampleIndex > 0 && styles.collocationExampleDivider,
+                        ]}
+                      >
+                        <ExampleLine
+                          example={example}
+                          separateEmbeddedTranslation
+                        />
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+              </View>
+            );
+          })}
+        <IncrementalListControl
+          itemLabel="collocations"
+          totalCount={collocations.length}
+          visibleCount={visibleCount}
+          testID="dictionary-collocation-show-more"
+          onShowMore={() =>
+            setVisibleCount((currentCount) =>
+              Math.min(
+                currentCount + DICTIONARY_LIST_BATCH_SIZE,
+                collocations.length,
+              ),
+            )
+          }
+        />
       </View>
     </View>
   );
@@ -1500,8 +1563,18 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
   examples?: DictionaryExampleLike[];
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [visibleCount, setVisibleCount] = useState(
+    DICTIONARY_LIST_BATCH_SIZE,
+  );
 
   if (!examples || examples.length === 0) return null;
+
+  const handleToggle = () => {
+    if (expanded) {
+      setVisibleCount(DICTIONARY_LIST_BATCH_SIZE);
+    }
+    setExpanded((current) => !current);
+  };
 
   return (
     <View
@@ -1510,7 +1583,7 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
     >
       <TouchableOpacity
         className="flex-row items-center gap-2"
-        onPress={() => setExpanded(!expanded)}
+        onPress={handleToggle}
       >
         <Text className="text-xs">{expanded ? "-" : "+"}</Text>
         <Text className="text-xs uppercase text-text-muted tracking-wider">
@@ -1520,7 +1593,7 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
       </TouchableOpacity>
       {expanded ? (
         <View className="mt-2 p-3 bg-surface-raised rounded space-y-2">
-          {examples.slice(0, 8).map((example, idx) => (
+          {examples.slice(0, visibleCount).map((example, idx) => (
             <View
               key={idx}
               testID="dictionary-extra-example-row"
@@ -1535,6 +1608,20 @@ const ExtraExamplesSection = memo(function ExtraExamplesSection({
               </View>
             </View>
           ))}
+          <IncrementalListControl
+            itemLabel="extra examples"
+            totalCount={examples.length}
+            visibleCount={visibleCount}
+            testID="dictionary-extra-example-show-more"
+            onShowMore={() =>
+              setVisibleCount((currentCount) =>
+                Math.min(
+                  currentCount + DICTIONARY_LIST_BATCH_SIZE,
+                  examples.length,
+                ),
+              )
+            }
+          />
         </View>
       ) : null}
     </View>
@@ -1627,11 +1714,17 @@ const DictionaryResults = memo(function DictionaryResults({
             <EtymologySection etymology={entry.etymology} />
 
             {entry.collocations && entry.collocations.length > 0 && (
-              <Collocations collocations={entry.collocations || []} />
+              <Collocations
+                key={`${sourceTerm}-${entry.collocations.length}`}
+                collocations={entry.collocations || []}
+              />
             )}
             <VerbTable verbTable={entry.verb_table} />
             <ThesaurusSection thesaurus={entry.thesaurus} />
-            <ExtraExamplesSection examples={entry.extra_examples || []} />
+            <ExtraExamplesSection
+              key={`${sourceTerm}-${entry.extra_examples?.length || 0}`}
+              examples={entry.extra_examples || []}
+            />
           </View>
         </View>
         );
@@ -1703,6 +1796,18 @@ const styles = StyleSheet.create({
   collocationExampleDivider: {
     borderTopColor: rgbaToken(colorTokens.border.defaultRgb, 0.72),
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  incrementalListControl: {
+    alignItems: "center",
+    borderTopColor: colorTokens.border.subtle,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+  },
+  incrementalListRemaining: {
+    marginLeft: 6,
   },
   extraExampleSeparatedRow: {
     borderTopWidth: StyleSheet.hairlineWidth,
