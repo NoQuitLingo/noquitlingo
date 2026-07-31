@@ -70,16 +70,26 @@ function getProgressPreview(
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const PLAYER_BAR_SKIP_BACK_SECONDS = 15;
+const PLAYER_BAR_SKIP_FORWARD_SECONDS = 30;
 type MobileHubView = "menu" | "player";
 const HUB_ANIMATION_MS = 180;
 const loadDefaultCurrentList = () => podcastApi.getCurrentPodcastList(25);
 const PLAYER_BAR_SPACE_HOTKEY_BLOCKING_SELECTOR =
   "input, textarea, select, button, a[href], summary, [contenteditable], [role='button'], [role='link'], [role='slider'], [role='textbox'], [role='combobox'], [role='menuitem'], [role='option'], [tabindex]:not([tabindex='-1'])";
+const PLAYER_BAR_SEEK_HOTKEY_BLOCKING_SELECTOR =
+  "input, textarea, select, audio, video, [contenteditable]:not([contenteditable='false']), [role='slider'], [role='textbox'], [role='combobox'], [role='menu'], [role='menuitem'], [role='listbox'], [role='option'], [role='tree'], [role='grid'], [role='application']";
 
 function blocksPlayerBarSpaceHotkey(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) return false;
   if (target instanceof HTMLElement && target.isContentEditable) return true;
   return Boolean(target.closest(PLAYER_BAR_SPACE_HOTKEY_BLOCKING_SELECTOR));
+}
+
+function blocksPlayerBarSeekHotkey(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target instanceof HTMLElement && target.isContentEditable) return true;
+  return Boolean(target.closest(PLAYER_BAR_SEEK_HOTKEY_BLOCKING_SELECTOR));
 }
 
 type PlayerBarEpisode = {
@@ -666,30 +676,36 @@ export function PlayerBarSurface({
     if (!hasEpisode || !shouldShowPlayerBar) return;
 
     const handleKeyDown = (event: WindowEventMap["keydown"]) => {
+      const hasModifier =
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey;
       const isBareSpace =
-        (event.key === " " || event.code === "Space") &&
-        !event.altKey &&
-        !event.ctrlKey &&
-        !event.metaKey &&
-        !event.shiftKey;
-      if (
-        !isBareSpace ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        blocksPlayerBarSpaceHotkey(event.target)
-      ) {
+        (event.key === " " || event.code === "Space") && !hasModifier;
+      const seekDelta =
+        !hasModifier && event.key === "ArrowLeft"
+          ? -PLAYER_BAR_SKIP_BACK_SECONDS
+          : !hasModifier && event.key === "ArrowRight"
+            ? PLAYER_BAR_SKIP_FORWARD_SECONDS
+            : null;
+      if (event.defaultPrevented || event.isComposing) {
         return;
       }
-
-      event.preventDefault();
-      if (!event.repeat) {
-        togglePlayPause();
+      if (isBareSpace && !blocksPlayerBarSpaceHotkey(event.target)) {
+        event.preventDefault();
+        if (!event.repeat) {
+          togglePlayPause();
+        }
+        return;
+      }
+      if (seekDelta !== null && !blocksPlayerBarSeekHotkey(event.target)) {
+        event.preventDefault();
+        skip(seekDelta);
       }
     };
 
+    // Rebind after route changes so route-level shortcuts can claim arrows first.
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hasEpisode, shouldShowPlayerBar, togglePlayPause]);
+  }, [hasEpisode, pathname, shouldShowPlayerBar, skip, togglePlayPause]);
 
   if (!shouldShowPlayerBar) {
     return null;
@@ -867,9 +883,10 @@ export function PlayerBarSurface({
 
             <div className="flex items-center gap-2 md:gap-4">
               <button
-                onClick={() => skip(-15)}
+                onClick={() => skip(-PLAYER_BAR_SKIP_BACK_SECONDS)}
                 className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
                 title="Back 15s"
+                aria-keyshortcuts="ArrowLeft"
               >
                 <SkipBack className="w-5 h-5" />
               </button>
@@ -889,9 +906,10 @@ export function PlayerBarSurface({
               </button>
 
               <button
-                onClick={() => skip(30)}
+                onClick={() => skip(PLAYER_BAR_SKIP_FORWARD_SECONDS)}
                 className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
                 title="Forward 30s"
+                aria-keyshortcuts="ArrowRight"
               >
                 <SkipForward className="w-5 h-5" />
               </button>
@@ -1086,9 +1104,10 @@ export function PlayerBarSurface({
 
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={() => skip(-15)}
+                        onClick={() => skip(-PLAYER_BAR_SKIP_BACK_SECONDS)}
                         className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
                         title="Back 15s"
+                        aria-keyshortcuts="ArrowLeft"
                       >
                         <SkipBack className="h-4 w-4" />
                       </button>
@@ -1107,9 +1126,10 @@ export function PlayerBarSurface({
                       </button>
 
                       <button
-                        onClick={() => skip(30)}
+                        onClick={() => skip(PLAYER_BAR_SKIP_FORWARD_SECONDS)}
                         className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
                         title="Forward 30s"
+                        aria-keyshortcuts="ArrowRight"
                       >
                         <SkipForward className="h-4 w-4" />
                       </button>

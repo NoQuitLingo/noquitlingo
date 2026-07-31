@@ -6,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const playerBarMocks = vi.hoisted(() => ({
   usePodcast: vi.fn(),
   usePodcastPlaybackProgress: vi.fn(),
-  useOptionalDesktopRuntime: vi.fn<() => any>(() => null),
+  useOptionalDesktopRuntime: vi.fn<
+    () => { desktopRuntimeMode?: string } | null
+  >(() => null),
   getCurrentPodcastList: vi.fn(),
 }));
 
@@ -87,6 +89,7 @@ function renderSurface(
     isPlaying?: boolean;
     isLoading?: boolean;
     togglePlayPause?: () => void;
+    skip?: (seconds: number) => void;
   } = {},
 ) {
   return render(
@@ -101,7 +104,7 @@ function renderSurface(
       playbackRate={1}
       liveCaptions={liveCaptions}
       togglePlayPause={playbackOverrides.togglePlayPause ?? vi.fn()}
-      skip={vi.fn()}
+      skip={playbackOverrides.skip ?? vi.fn()}
       seek={progressOverrides.seek ?? vi.fn()}
       stop={vi.fn()}
       setPlaybackRate={vi.fn()}
@@ -162,6 +165,26 @@ describe("PlayerBar behavior", () => {
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
+  it("keeps focused progress-slider arrow handling from seeking twice", () => {
+    const seek = vi.fn();
+    const skip = vi.fn();
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      undefined,
+      { seek },
+      { skip },
+    );
+
+    fireEvent.keyDown(
+      screen.getByRole("slider", { name: "Podcast playback position" }),
+      { key: "ArrowRight" },
+    );
+
+    expect(seek).toHaveBeenCalledWith(17);
+    expect(skip).not.toHaveBeenCalled();
+  });
+
   it("toggles playback on repeated bare Space without hijacking controls", () => {
     const togglePlayPause = vi.fn();
     renderSurface(
@@ -181,6 +204,58 @@ describe("PlayerBar behavior", () => {
     });
     fireEvent.keyDown(currentListButton, { key: " ", code: "Space" });
     expect(togglePlayPause).toHaveBeenCalledTimes(2);
+  });
+
+  it("seeks backward and forward with global horizontal arrow keys", () => {
+    const skip = vi.fn();
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      undefined,
+      {},
+      { skip },
+    );
+
+    fireEvent.keyDown(window, { key: "ArrowLeft" });
+    fireEvent.keyDown(window, { key: "ArrowRight" });
+
+    const currentListButton = screen.getByRole("button", {
+      name: "Open current podcast list",
+    });
+    currentListButton.focus();
+    fireEvent.keyDown(currentListButton, { key: "ArrowLeft" });
+
+    expect(skip).toHaveBeenNthCalledWith(1, -15);
+    expect(skip).toHaveBeenNthCalledWith(2, 30);
+    expect(skip).toHaveBeenNthCalledWith(3, -15);
+  });
+
+  it("does not hijack horizontal arrows in editable controls", () => {
+    const skip = vi.fn();
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      undefined,
+      {},
+      { skip },
+    );
+    const input = document.createElement("input");
+    document.body.append(input);
+
+    fireEvent.keyDown(input, { key: "ArrowLeft" });
+    fireEvent.keyDown(input, { key: "ArrowRight" });
+    fireEvent.keyDown(window, { key: "ArrowLeft", altKey: true });
+    fireEvent.keyDown(window, { key: "ArrowRight", shiftKey: true });
+    const claimedArrow = new KeyboardEvent("keydown", {
+      key: "ArrowRight",
+      bubbles: true,
+      cancelable: true,
+    });
+    claimedArrow.preventDefault();
+    window.dispatchEvent(claimedArrow);
+
+    expect(skip).not.toHaveBeenCalled();
+    input.remove();
   });
 
   it("waits for the first payload before opening the current-list panel", async () => {
