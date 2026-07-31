@@ -23,7 +23,7 @@ import {
   ListMusic,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { MouseEvent } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
 import { isAuthRoutePath, shouldRenderPlayerBar } from "./playerBarVisibility";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import * as podcastApi from "../../api/podcast";
@@ -43,6 +43,30 @@ function formatTime(seconds: number) {
     return `${hours}:${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   }
   return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+type ProgressPreview = {
+  percent: number;
+  seconds: number;
+};
+
+function getProgressPreview(
+  clientX: number,
+  rect: Pick<DOMRect, "left" | "width">,
+  duration: number,
+): ProgressPreview | null {
+  if (!Number.isFinite(duration) || duration <= 0 || rect.width <= 0) {
+    return null;
+  }
+
+  const fraction = Math.max(
+    0,
+    Math.min(1, (clientX - rect.left) / rect.width),
+  );
+  return {
+    percent: fraction * 100,
+    seconds: Math.min(duration, Math.round(fraction * duration)),
+  };
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -479,7 +503,8 @@ export function PlayerBarSurface({
   );
   const currentListLoadSeqRef = useRef(0);
 
-  const [isHoveringProgress, setIsHoveringProgress] = useState(false);
+  const [progressPreview, setProgressPreview] =
+    useState<ProgressPreview | null>(null);
   const episode = currentEpisode;
   const coverImage =
     resolveListCoverImageUrl(episode) || resolveListCoverImageUrl(currentFeed);
@@ -634,7 +659,12 @@ export function PlayerBarSurface({
     return null;
   }
 
-  const progress = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const hasValidDuration = Number.isFinite(duration) && duration > 0;
+  const safeCurrentTime =
+    hasValidDuration && Number.isFinite(currentTime)
+      ? Math.max(0, Math.min(currentTime, duration))
+      : 0;
+  const progress = hasValidDuration ? (safeCurrentTime / duration) * 100 : 0;
   const safeProgress = Math.max(0, Math.min(progress, 100));
   const bubbleCircumference = 2 * Math.PI * 22;
   const bubbleDash = (safeProgress / 100) * bubbleCircumference;
@@ -646,6 +676,55 @@ export function PlayerBarSurface({
     : currentList?.source_type === "single"
       ? "Single episode"
       : "Current podcast list";
+
+  const updateProgressPreview = (event: MouseEvent<HTMLDivElement>) => {
+    setProgressPreview(
+      getProgressPreview(
+        event.clientX,
+        event.currentTarget.getBoundingClientRect(),
+        duration,
+      ),
+    );
+  };
+
+  const seekFromProgressPointer = (event: MouseEvent<HTMLDivElement>) => {
+    const preview = getProgressPreview(
+      event.clientX,
+      event.currentTarget.getBoundingClientRect(),
+      duration,
+    );
+    if (preview) {
+      seek(preview.seconds);
+    }
+  };
+
+  const handleProgressKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!hasValidDuration) return;
+
+    const step = event.shiftKey ? 30 : 5;
+    let nextTime: number | null = null;
+    switch (event.key) {
+      case "ArrowLeft":
+      case "ArrowDown":
+        nextTime = safeCurrentTime - step;
+        break;
+      case "ArrowRight":
+      case "ArrowUp":
+        nextTime = safeCurrentTime + step;
+        break;
+      case "Home":
+        nextTime = 0;
+        break;
+      case "End":
+        nextTime = duration;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    seek(Math.max(0, Math.min(nextTime, duration)));
+  };
 
   return (
     <>
@@ -661,28 +740,61 @@ export function PlayerBarSurface({
         <div className="hidden fixed bottom-0 left-0 right-0 z-50 border-t border-border-default bg-surface-card/95 shadow-2xl shadow-action-primary-bg/20 backdrop-blur-xl lg:block">
           <div
             className="group relative h-1 cursor-pointer bg-surface-raised transition-all duration-300 hover:h-2"
-            onMouseEnter={() => setIsHoveringProgress(true)}
-            onMouseLeave={() => setIsHoveringProgress(false)}
-            onClick={(e: MouseEvent<HTMLDivElement>) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              const percent = (e.clientX - rect.left) / rect.width;
-              seek(percent * duration);
-            }}
+            role="slider"
+            tabIndex={0}
+            aria-label="Podcast playback position"
+            aria-valuemin={0}
+            aria-valuemax={hasValidDuration ? duration : 0}
+            aria-valuenow={safeCurrentTime}
+            aria-valuetext={`${formatTime(safeCurrentTime)} of ${formatTime(duration)}`}
+            onMouseEnter={updateProgressPreview}
+            onMouseMove={updateProgressPreview}
+            onMouseLeave={() => setProgressPreview(null)}
+            onFocus={() =>
+              setProgressPreview({
+                percent: safeProgress,
+                seconds: safeCurrentTime,
+              })
+            }
+            onBlur={() => setProgressPreview(null)}
+            onKeyDown={handleProgressKeyDown}
+            onClick={seekFromProgressPointer}
           >
             <div
-              className="h-full bg-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)] transition-all duration-100 ease-linear relative"
-              style={{ width: `${progress}%` }}
+              className="relative h-full bg-action-primary-bg shadow-[0_0_10px_rgba(var(--color-action-primary-bg-rgb),0.5)] transition-all duration-100 ease-linear"
+              style={{ width: `${safeProgress}%` }}
             >
               <div className="absolute bottom-0 right-0 top-0 w-4 bg-gradient-to-r from-transparent to-surface-card/80" />
             </div>
 
             <div
-              className={`pointer-events-none absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full bg-surface-card shadow-[0_0_15px_rgb(var(--color-action-primary-bg-rgb)/0.18)] transition-all duration-200 ${isHoveringProgress ? "scale-100 opacity-100" : "scale-0 opacity-0"}`}
+              className={`pointer-events-none absolute top-1/2 h-3 w-3 rounded-full bg-surface-card shadow-[0_0_15px_rgb(var(--color-action-primary-bg-rgb)/0.18)] transition-all duration-200 ${progressPreview ? "scale-100 opacity-100" : "scale-0 opacity-0"}`}
               style={{
-                left: `${progress}%`,
-                transform: `translate(-50%, -50%)`,
+                left: `${safeProgress}%`,
+                transform: "translate(-50%, -50%)",
               }}
             />
+
+            {progressPreview ? (
+              <>
+                <div
+                  className="pointer-events-none absolute top-1/2 z-10 h-3 w-3 rounded-full border-2 border-surface-card bg-action-primary-bg shadow-lg"
+                  style={{
+                    left: `${progressPreview.percent}%`,
+                    transform: "translate(-50%, -50%)",
+                  }}
+                />
+                <div
+                  role="tooltip"
+                  className="pointer-events-none absolute bottom-full z-20 mb-2 -translate-x-1/2 whitespace-nowrap rounded-md border border-border-default bg-surface-canvas px-2 py-1 font-mono text-xs font-semibold text-text-primary shadow-lg"
+                  style={{
+                    left: `clamp(2rem, ${progressPreview.percent}%, calc(100% - 2rem))`,
+                  }}
+                >
+                  {formatTime(progressPreview.seconds)}
+                </div>
+              </>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-4 px-4 py-3 md:px-6">

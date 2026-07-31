@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -78,6 +78,11 @@ function renderSurface(
     recentSegments: [] as string[],
     isAvailable: true,
   },
+  progressOverrides: {
+    currentTime?: number;
+    duration?: number;
+    seek?: (seconds: number) => void;
+  } = {},
 ) {
   return render(
     <PlayerBarSurface
@@ -86,13 +91,13 @@ function renderSurface(
       currentFeed={feed}
       isPlaying={true}
       isLoading={false}
-      currentTime={12}
-      duration={120}
+      currentTime={progressOverrides.currentTime ?? 12}
+      duration={progressOverrides.duration ?? 120}
       playbackRate={1}
       liveCaptions={liveCaptions}
       togglePlayPause={vi.fn()}
       skip={vi.fn()}
-      seek={vi.fn()}
+      seek={progressOverrides.seek ?? vi.fn()}
       stop={vi.fn()}
       setPlaybackRate={vi.fn()}
       playEpisode={playEpisode}
@@ -111,6 +116,45 @@ describe("PlayerBar behavior", () => {
       currentTime: 12,
       duration: 120,
     });
+  });
+
+  it("shows the target timestamp while hovering and seeks to that position", () => {
+    const seek = vi.fn();
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      vi.fn(),
+      undefined,
+      {
+        currentTime: 600,
+        duration: 3600,
+        seek,
+      },
+    );
+
+    const progressBar = screen.getByRole("slider", {
+      name: "Podcast playback position",
+    });
+    vi.spyOn(progressBar, "getBoundingClientRect").mockReturnValue({
+      x: 100,
+      y: 0,
+      left: 100,
+      right: 700,
+      top: 0,
+      bottom: 8,
+      width: 600,
+      height: 8,
+      toJSON: () => ({}),
+    });
+
+    fireEvent.mouseMove(progressBar, { clientX: 320 });
+
+    expect(screen.getByRole("tooltip")).toHaveTextContent("22:00");
+
+    fireEvent.click(progressBar, { clientX: 320 });
+    expect(seek).toHaveBeenCalledWith(1320);
+
+    fireEvent.mouseLeave(progressBar);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
   });
 
   it("waits for the first payload before opening the current-list panel", async () => {
