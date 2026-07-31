@@ -85,6 +85,175 @@ describe("DictionaryResults rendering", () => {
     expect(screen.getByText("a large amount")).toBeTruthy();
   });
 
+  it("keeps each collocation summary on one compact disclosure row", () => {
+    render(
+      <DictionaryResults
+        word="attempt"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "attempt",
+            senses: [],
+            collocations: [
+              {
+                pattern: "make an attempt",
+                part_of_speech: "verb_phrase",
+                examples: [{ text: "She made an attempt to explain." }],
+              },
+              { pattern: "a serious attempt", examples: [] },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    const collapsedRow = screen.getByLabelText(
+      "Show examples for make an attempt",
+    );
+    expect(collapsedRow.props.accessibilityState).toMatchObject({
+      expanded: false,
+    });
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-summary-0").props.style,
+      ),
+    ).toMatchObject({
+      alignItems: "center",
+      flexDirection: "row",
+      width: "100%",
+    });
+    expect(screen.queryByText("verb phrase")).toBeNull();
+    expect(screen.queryByText("(1 example)")).toBeNull();
+    expect(screen.getByText("a serious attempt")).toBeTruthy();
+    expect(screen.queryByText("She made an attempt to explain.")).toBeNull();
+
+    fireEvent.press(collapsedRow);
+
+    const expandedRow = screen.getByLabelText(
+      "Hide examples for make an attempt",
+    );
+    expect(expandedRow.props.accessibilityState).toMatchObject({
+      expanded: true,
+    });
+    expect(screen.getByText("She made an attempt to explain.")).toBeTruthy();
+
+    fireEvent.press(expandedRow);
+    expect(screen.queryByText("She made an attempt to explain.")).toBeNull();
+  });
+
+  it("keeps collocation translation independent from example disclosure", () => {
+    render(
+      <DictionaryResults
+        word="order"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "order",
+            senses: [],
+            collocations: [
+              {
+                pattern: "obey an order服从命令",
+                examples: [
+                  {
+                    text: "They refused to obey the order.他们拒绝服从命令。",
+                  },
+                ],
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("obey an order")).toBeTruthy();
+    expect(screen.queryByText("服从命令")).toBeNull();
+    expect(screen.queryByText("他们拒绝服从命令。")).toBeNull();
+    expect(screen.getAllByText("Translate")).toHaveLength(1);
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-summary-0").props.style,
+      ),
+    ).toMatchObject({
+      minHeight: 32,
+      paddingBottom: 0,
+      paddingTop: 6,
+    });
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-translation-0").props.style,
+      ),
+    ).toMatchObject({
+      paddingBottom: 4,
+      paddingHorizontal: 4,
+    });
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-translation-0").props.style,
+      ).paddingVertical,
+    ).toBeUndefined();
+
+    fireEvent.press(screen.getByText("Translate"));
+    expect(screen.getByText("服从命令")).toBeTruthy();
+    expect(screen.queryByText("They refused to obey the order.")).toBeNull();
+    fireEvent.press(screen.getByText("服从命令"));
+
+    fireEvent.press(screen.getByLabelText("Show examples for obey an order"));
+
+    expect(screen.getByText("They refused to obey the order.")).toBeTruthy();
+    expect(
+      screen.queryByText("They refused to obey the order.他们拒绝服从命令。"),
+    ).toBeNull();
+    expect(screen.queryByText("服从命令")).toBeNull();
+    expect(screen.queryByText("他们拒绝服从命令。")).toBeNull();
+    expect(screen.getAllByText("Translate")).toHaveLength(2);
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-summary-0").props.style,
+      ).backgroundColor,
+    ).toBeUndefined();
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("dictionary-collocation-examples-0").props.style,
+      ).backgroundColor,
+    ).toBeUndefined();
+
+    fireEvent.press(screen.getAllByText("Translate")[0]);
+    expect(screen.getByText("服从命令")).toBeTruthy();
+    expect(screen.queryByText("他们拒绝服从命令。")).toBeNull();
+
+    fireEvent.press(screen.getByText("Translate"));
+    expect(screen.getByText("他们拒绝服从命令。")).toBeTruthy();
+  });
+
+  it("does not create an examples disclosure for translation-only collocations", () => {
+    render(
+      <DictionaryResults
+        word="order"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "order",
+            senses: [],
+            collocations: [
+              {
+                pattern: "issue an order发布命令",
+                examples: [],
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByText("issue an order")).toBeTruthy();
+    expect(screen.queryByLabelText(/examples for issue an order/)).toBeNull();
+    expect(screen.queryByText("发布命令")).toBeNull();
+
+    fireEvent.press(screen.getByText("Translate"));
+    expect(screen.getByText("发布命令")).toBeTruthy();
+    expect(screen.queryByTestId("dictionary-collocation-examples-0")).toBeNull();
+  });
+
   it("keeps ECDICT entry tags on a single horizontal row", () => {
     render(
       <DictionaryResults

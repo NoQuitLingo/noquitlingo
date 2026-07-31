@@ -1,5 +1,5 @@
 import React, { memo, useState } from "react";
-import { StyleSheet, View, Text, TouchableOpacity, ScrollView } from "react-native";
+import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Pressable } from "react-native";
 import {
   createAudioPlayer,
   type AudioPlayer,
@@ -47,6 +47,16 @@ type DictionaryExampleLike = Partial<DictionaryDisplayExample> & {
   translation?: string;
   audio_url?: string;
 };
+type DictionaryCollocation = {
+  pattern?: string;
+  phrase?: string;
+  part_of_speech?: string;
+  translation?: string;
+  definition_cn?: string;
+  translations?: string[];
+  definitions?: Array<{ translation?: string }>;
+  examples?: DictionaryExampleLike[];
+};
 
 const labelText = (value?: string) => (value || "").replace(/_/g, " ");
 
@@ -67,8 +77,62 @@ const getPhraseTranslation = (phrase: DictionaryPhrasalVerb) => {
   );
 };
 
-const getCollocationPattern = (collocation: any) =>
-  collocation?.pattern || collocation?.phrase;
+const CJK_CHARACTER_PATTERN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+const CJK_TRANSLATION_PREFIX_PATTERN = /[\s〔【（(]/;
+
+const firstNonEmptyText = (values: Array<string | undefined>) =>
+  values.map((value) => value?.trim()).find(Boolean);
+
+const splitEmbeddedCjkTranslation = (rawText?: string) => {
+  const text = rawText?.trim() || "";
+  const firstCjkIndex = text.search(CJK_CHARACTER_PATTERN);
+  let splitIndex = firstCjkIndex;
+
+  if (firstCjkIndex > 0) {
+    while (
+      splitIndex > 0 &&
+      CJK_TRANSLATION_PREFIX_PATTERN.test(text[splitIndex - 1])
+    ) {
+      splitIndex -= 1;
+    }
+  }
+
+  if (splitIndex <= 0) {
+    return { text, translation: undefined };
+  }
+
+  return {
+    text: text.slice(0, splitIndex).trim(),
+    translation: text.slice(splitIndex).trim(),
+  };
+};
+
+const getCollocationDisplay = (collocation: DictionaryCollocation) => {
+  const embedded = splitEmbeddedCjkTranslation(
+    firstNonEmptyText([collocation.pattern, collocation.phrase]),
+  );
+  const explicitTranslation = firstNonEmptyText([
+    collocation.translation,
+    collocation.definition_cn,
+    ...(collocation.translations || []),
+    ...(collocation.definitions || []).map(
+      (definition) => definition.translation,
+    ),
+  ]);
+
+  return {
+    pattern: embedded.text,
+    translation: explicitTranslation || embedded.translation,
+  };
+};
+
+const getExampleDisplay = (example: DictionaryExampleLike) => {
+  const embedded = splitEmbeddedCjkTranslation(example.text);
+  return {
+    text: embedded.text,
+    translation: example.translation?.trim() || embedded.translation,
+  };
+};
 
 const getLookupTerm = (value?: string | null) => {
   const text = (value || "").trim();
@@ -830,9 +894,15 @@ const EntryInflections = memo(function EntryInflections({
 
 const ExampleLine = memo(function ExampleLine({
   example,
+  separateEmbeddedTranslation = false,
 }: {
   example: DictionaryExampleLike;
+  separateEmbeddedTranslation?: boolean;
 }) {
+  const display = separateEmbeddedTranslation
+    ? getExampleDisplay(example)
+    : { text: example.text, translation: example.translation };
+
   return (
     <View>
       {example.grammar_pattern ? (
@@ -841,14 +911,14 @@ const ExampleLine = memo(function ExampleLine({
         </Text>
       ) : null}
       <View className="flex-row items-start gap-2">
-        {example.text ? (
+        {display.text ? (
           <Text className="min-w-0 flex-1 text-text-primary italic text-sm">
-            {example.text}
+            {display.text}
           </Text>
         ) : null}
         <AudioIconBadge audio={getExampleAudio(example)} label="example audio" />
       </View>
-      <RevealableTranslation text={example.translation} />
+      <RevealableTranslation text={display.translation} />
     </View>
   );
 });
@@ -1070,7 +1140,7 @@ const PhrasalVerbs = memo(function PhrasalVerbs({
 const Collocations = memo(function Collocations({
   collocations,
 }: {
-  collocations: any[];
+  collocations: DictionaryCollocation[];
 }) {
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
 
@@ -1079,53 +1149,130 @@ const Collocations = memo(function Collocations({
       className="mt-4 pt-4 border-t border-border"
       style={nativeWindFallbacks.borderTopDefault}
     >
-      <Text className="text-xs uppercase text-text-muted tracking-wider mb-2">
-        Collocations ({collocations.length})
-      </Text>
-      <View className="space-y-2">
-        {collocations.slice(0, 10).map((col, colIdx) => (
-          <View
-            key={colIdx}
-            className="border-l-2 border-action-primary-bg/30 pl-3"
-            style={nativeWindFallbacks.primaryLeftBorder30}
-          >
-            <TouchableOpacity
-              className="flex-row items-center gap-2 w-full"
-              onPress={() =>
-                {expandedIdx === colIdx ? "-" : "+"}
-              }
+      <View style={styles.collocationHeader}>
+        <Text className="text-xs font-bold uppercase tracking-wider text-text-muted">
+          Collocations
+        </Text>
+        <Text
+          className="text-xs text-text-secondary"
+          style={styles.collocationHeaderCount}
+        >
+          ({collocations.length})
+        </Text>
+      </View>
+
+      <View testID="dictionary-collocation-list" style={styles.collocationList}>
+        {collocations.slice(0, 10).map((collocation, collocationIndex) => {
+          const collocationDisplay = getCollocationDisplay(collocation);
+          const pattern =
+            collocationDisplay.pattern ||
+            `Collocation ${collocationIndex + 1}`;
+          const translation = collocationDisplay.translation;
+          const examples = Array.isArray(collocation.examples)
+            ? collocation.examples
+            : [];
+          const hasExamples = examples.length > 0;
+          const isExpanded =
+            hasExamples && expandedIdx === collocationIndex;
+          const exampleHint = hasExamples
+            ? `${examples.length} ${examples.length === 1 ? "example" : "examples"}`
+            : undefined;
+          const summaryRow = (
+            // Keep Android row geometry on a static child: NativeWind can
+            // drop function-valued Pressable layout styles at runtime.
+            <View
+              testID={`dictionary-collocation-summary-${collocationIndex}`}
+              style={[
+                styles.collocationSummaryRow,
+                Boolean(translation) &&
+                  styles.collocationSummaryRowWithTranslation,
+              ]}
             >
-              <Text className="text-xs">
-                {expandedIdx === colIdx ? "-" : "+"}
+              <Text
+                className="text-[15px] font-medium text-text-primary"
+                numberOfLines={2}
+                style={styles.collocationPattern}
+              >
+                {pattern}
               </Text>
-              <View className="flex-1 px-2 py-0.5 bg-action-primary-bg/20 rounded">
-                <Text className="text-action-primary-bg text-sm">
-                  {getCollocationPattern(col)}
-                </Text>
-              </View>
-              {col.part_of_speech && (
-                <Text className="text-text-muted text-xs">
-                  {col.part_of_speech}
-                </Text>
+
+              {hasExamples ? (
+                <View style={styles.collocationChevron}>
+                  {isExpanded ? (
+                    <ChevronDown
+                      size={15}
+                      color={colorTokens.text.secondary}
+                    />
+                  ) : (
+                    <ChevronRight
+                      size={15}
+                      color={colorTokens.text.secondary}
+                    />
+                  )}
+                </View>
+              ) : null}
+            </View>
+          );
+
+          return (
+            <View
+              key={`${pattern}-${collocationIndex}`}
+              style={collocationIndex > 0 ? styles.collocationRowDivider : undefined}
+            >
+              {hasExamples ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`${isExpanded ? "Hide" : "Show"} examples for ${pattern}`}
+                  accessibilityHint={exampleHint}
+                  accessibilityState={{ expanded: isExpanded }}
+                  onPress={() =>
+                    setExpandedIdx((currentIndex) =>
+                      currentIndex === collocationIndex
+                        ? null
+                        : collocationIndex,
+                    )
+                  }
+                  style={styles.collocationPressable}
+                >
+                  {summaryRow}
+                </Pressable>
+              ) : (
+                summaryRow
               )}
-            </TouchableOpacity>
-            {expandedIdx === colIdx &&
-              col.examples &&
-              col.examples.length > 0 && (
-                <View className="ml-4 mt-2 space-y-2">
-                  {col.examples.map((ex: any, exIdx: number) => (
+
+              {translation ? (
+                <View
+                  testID={`dictionary-collocation-translation-${collocationIndex}`}
+                  style={styles.collocationTranslation}
+                >
+                  <RevealableTranslation text={translation} />
+                </View>
+              ) : null}
+
+              {isExpanded ? (
+                <View
+                  testID={`dictionary-collocation-examples-${collocationIndex}`}
+                  style={styles.collocationExamples}
+                >
+                  {examples.map((example, exampleIndex) => (
                     <View
-                      key={exIdx}
-                      className="pl-3 border-l-2 border-border"
-                      style={nativeWindFallbacks.borderLeftDefault}
+                      key={`${pattern}-example-${exampleIndex}`}
+                      style={[
+                        styles.collocationExample,
+                        exampleIndex > 0 && styles.collocationExampleDivider,
+                      ]}
                     >
-                      <ExampleLine example={ex} />
+                      <ExampleLine
+                        example={example}
+                        separateEmbeddedTranslation
+                      />
                     </View>
                   ))}
                 </View>
-              )}
-          </View>
-        ))}
+              ) : null}
+            </View>
+          );
+        })}
       </View>
     </View>
   );
@@ -1494,6 +1641,69 @@ const DictionaryResults = memo(function DictionaryResults({
 });
 
 const styles = StyleSheet.create({
+  collocationHeader: {
+    alignItems: "center",
+    flexDirection: "row",
+    marginBottom: 6,
+  },
+  collocationHeaderCount: {
+    marginLeft: 6,
+  },
+  collocationList: {
+    borderBottomColor: colorTokens.border.subtle,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colorTokens.border.subtle,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  collocationRowDivider: {
+    borderTopColor: colorTokens.border.subtle,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  collocationPressable: {
+    overflow: "hidden",
+  },
+  collocationSummaryRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    minHeight: 44,
+    paddingBottom: 8,
+    paddingHorizontal: 2,
+    paddingTop: 8,
+    width: "100%",
+  },
+  collocationSummaryRowWithTranslation: {
+    minHeight: 32,
+    paddingBottom: 0,
+    paddingTop: 6,
+  },
+  collocationPattern: {
+    flex: 1,
+    lineHeight: 20,
+    minWidth: 0,
+  },
+  collocationChevron: {
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 6,
+    width: 20,
+  },
+  collocationExamples: {
+    marginBottom: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 2,
+  },
+  collocationTranslation: {
+    paddingBottom: 4,
+    paddingHorizontal: 4,
+  },
+  collocationExample: {
+    paddingHorizontal: 4,
+    paddingVertical: 10,
+  },
+  collocationExampleDivider: {
+    borderTopColor: rgbaToken(colorTokens.border.defaultRgb, 0.72),
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   extraExampleSeparatedRow: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: rgbaToken(colorTokens.border.defaultRgb, 0.72),
