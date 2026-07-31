@@ -13,7 +13,7 @@
  */
 
 import { useState, type ReactNode } from "react";
-import { Languages, Volume2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Languages, Volume2 } from "lucide-react";
 import type {
   DictionaryDisplayAsset,
   DictionaryDisplayAudio,
@@ -30,6 +30,7 @@ import { resolveBackendResourceUrl } from "../../utils/mediaUrl";
 
 interface RevealableTranslationProps {
   text?: string;
+  className?: string;
 }
 
 interface DictionaryResultsProps {
@@ -118,6 +119,7 @@ interface DictionaryThesaurusEntry {
 type DictionaryCollocation = DictionaryPhrase & {
   pattern?: string;
   part_of_speech?: string;
+  translation?: string;
 };
 
 type DictionaryEntry = Partial<
@@ -178,8 +180,62 @@ const getPhraseTranslation = (
   );
 };
 
-const getCollocationPattern = (collocation: DictionaryCollocation) =>
-  collocation.pattern || collocation.phrase;
+const CJK_CHARACTER_PATTERN = /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+const CJK_TRANSLATION_PREFIX_PATTERN = /[\s〔【（(]/;
+
+const firstNonEmptyText = (values: Array<string | undefined>) =>
+  values.map((value) => value?.trim()).find(Boolean);
+
+const splitEmbeddedCjkTranslation = (rawText?: string) => {
+  const text = rawText?.trim() || "";
+  const firstCjkIndex = text.search(CJK_CHARACTER_PATTERN);
+  let splitIndex = firstCjkIndex;
+
+  if (firstCjkIndex > 0) {
+    while (
+      splitIndex > 0 &&
+      CJK_TRANSLATION_PREFIX_PATTERN.test(text[splitIndex - 1])
+    ) {
+      splitIndex -= 1;
+    }
+  }
+
+  if (splitIndex <= 0) {
+    return { text, translation: undefined };
+  }
+
+  return {
+    text: text.slice(0, splitIndex).trim(),
+    translation: text.slice(splitIndex).trim(),
+  };
+};
+
+const getCollocationDisplay = (collocation: DictionaryCollocation) => {
+  const embedded = splitEmbeddedCjkTranslation(
+    firstNonEmptyText([collocation.pattern, collocation.phrase]),
+  );
+  const explicitTranslation = firstNonEmptyText([
+    collocation.translation,
+    collocation.definition_cn,
+    ...(collocation.translations || []),
+    ...(collocation.definitions || []).map(
+      (definition) => definition.translation,
+    ),
+  ]);
+
+  return {
+    pattern: embedded.text,
+    translation: explicitTranslation || embedded.translation,
+  };
+};
+
+const getExampleDisplay = (example: DictionaryExample) => {
+  const embedded = splitEmbeddedCjkTranslation(example.text);
+  return {
+    text: embedded.text,
+    translation: example.translation?.trim() || embedded.translation,
+  };
+};
 
 const getLookupTerm = (value?: string | null) => {
   const text = (value || "").trim();
@@ -584,31 +640,39 @@ const getExampleAudio = (example: DictionaryExample): DictionaryAudio | undefine
 const ExampleLine = ({
   example,
   className = "",
+  separateEmbeddedTranslation = false,
 }: {
   example: DictionaryExample;
   className?: string;
-}) => (
-  <div className={className}>
-    {example.grammar_pattern && (
-      <p className="mb-1 text-xs font-mono text-text-muted">
-        {example.grammar_pattern}
-      </p>
-    )}
-    <div className="flex items-start gap-2">
-      {example.text && (
-        <p className="min-w-0 flex-1 text-sm italic text-text-primary">
-          {example.text}
+  separateEmbeddedTranslation?: boolean;
+}) => {
+  const display = separateEmbeddedTranslation
+    ? getExampleDisplay(example)
+    : { text: example.text, translation: example.translation };
+
+  return (
+    <div className={className}>
+      {example.grammar_pattern && (
+        <p className="mb-1 text-xs font-mono text-text-muted">
+          {example.grammar_pattern}
         </p>
       )}
-      <AudioIconButton
-        audio={getExampleAudio(example)}
-        label="example audio"
-        className="mt-0.5 h-5 w-5 flex-none"
-      />
+      <div className="flex items-start gap-2">
+        {display.text && (
+          <p className="min-w-0 flex-1 text-sm italic text-text-primary">
+            {display.text}
+          </p>
+        )}
+        <AudioIconButton
+          audio={getExampleAudio(example)}
+          label="example audio"
+          className="mt-0.5 h-5 w-5 flex-none"
+        />
+      </div>
+      <RevealableTranslation text={display.translation} />
     </div>
-    <RevealableTranslation text={example.translation} />
-  </div>
-);
+  );
+};
 
 const FieldChips = ({
   values,
@@ -871,7 +935,10 @@ const EntryHeader = ({ entry }: { entry: DictionaryEntry }) => (
   </div>
 );
 
-function RevealableTranslation({ text }: RevealableTranslationProps) {
+function RevealableTranslation({
+  text,
+  className = "mt-1",
+}: RevealableTranslationProps) {
   const [isVisible, setIsVisible] = useState(false);
 
   if (!text) return null;
@@ -879,9 +946,9 @@ function RevealableTranslation({ text }: RevealableTranslationProps) {
   if (isVisible) {
     return (
       <p
-        className="text-text-muted text-xs mt-1 cursor-pointer hover:text-text-secondary transition-colors"
-        onClick={(e) => {
-          e.stopPropagation();
+        className={`${className} cursor-pointer text-xs text-text-muted transition-colors hover:text-text-secondary`}
+        onClick={(event) => {
+          event.stopPropagation();
           setIsVisible(false);
         }}
         title="Click to hide"
@@ -893,17 +960,134 @@ function RevealableTranslation({ text }: RevealableTranslationProps) {
 
   return (
     <button
-      onClick={(e) => {
-        e.stopPropagation();
+      type="button"
+      onClick={(event) => {
+        event.stopPropagation();
         setIsVisible(true);
       }}
-      className="flex items-center gap-1.5 text-xs text-text-muted hover:text-action-primary-bg transition-colors mt-1"
+      className={`${className} flex items-center gap-1.5 text-xs text-text-muted transition-colors hover:text-action-primary-bg`}
     >
-      <Languages size={12} />
+      <Languages size={12} aria-hidden="true" />
       <span>Translate</span>
     </button>
   );
 }
+
+const Collocations = ({
+  collocations,
+}: {
+  collocations: DictionaryCollocation[];
+}) => {
+  const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
+
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <div className="mb-1.5 flex items-center gap-1.5">
+        <span className="text-xs font-semibold uppercase tracking-wider text-text-muted">
+          Collocations
+        </span>
+        <span className="text-xs text-text-secondary">
+          ({collocations.length})
+        </span>
+      </div>
+
+      <div
+        className="divide-y divide-border-subtle border-y border-border-subtle"
+        data-testid="dictionary-collocation-list"
+      >
+        {collocations.map((collocation, collocationIndex) => {
+          const display = getCollocationDisplay(collocation);
+          const pattern =
+            display.pattern || `Collocation ${collocationIndex + 1}`;
+          const examples = Array.isArray(collocation.examples)
+            ? collocation.examples
+            : [];
+          const hasExamples = examples.length > 0;
+          const isExpanded =
+            hasExamples && expandedIdx === collocationIndex;
+          const summaryClassName = `flex w-full min-w-0 items-center gap-2 px-1 text-left ${
+            display.translation ? "pb-0 pt-1.5" : "py-2.5"
+          }`;
+          const summaryContent = (
+            <>
+              <span className="min-w-0 flex-1 text-[15px] font-medium leading-5 text-text-primary">
+                {pattern}
+              </span>
+              {hasExamples ? (
+                <span className="flex h-6 w-6 flex-none items-center justify-center text-text-secondary transition-colors group-hover:text-text-primary">
+                  {isExpanded ? (
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </span>
+              ) : null}
+            </>
+          );
+
+          return (
+            <div
+              key={`${pattern}-${collocationIndex}`}
+              data-testid={`dictionary-collocation-row-${collocationIndex}`}
+            >
+              {hasExamples ? (
+                <button
+                  type="button"
+                  aria-expanded={isExpanded}
+                  aria-label={`${isExpanded ? "Hide" : "Show"} examples for ${pattern}`}
+                  onClick={() =>
+                    setExpandedIdx((currentIndex) =>
+                      currentIndex === collocationIndex
+                        ? null
+                        : collocationIndex,
+                    )
+                  }
+                  className={`group transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-action-primary-bg/40 ${summaryClassName}`}
+                >
+                  {summaryContent}
+                </button>
+              ) : (
+                <div className={summaryClassName}>{summaryContent}</div>
+              )}
+
+              {display.translation ? (
+                <div
+                  className="px-1 pb-2"
+                  data-testid={`dictionary-collocation-translation-${collocationIndex}`}
+                >
+                  <RevealableTranslation
+                    text={display.translation}
+                    className="mt-0.5"
+                  />
+                </div>
+              ) : null}
+
+              {isExpanded ? (
+                <div
+                  className="mb-2 ml-1 border-l border-action-primary-bg/25 pl-3 pr-1"
+                  data-testid={`dictionary-collocation-examples-${collocationIndex}`}
+                >
+                  {examples.map((example, exampleIndex) => (
+                    <ExampleLine
+                      key={`${pattern}-example-${exampleIndex}`}
+                      example={example}
+                      separateEmbeddedTranslation
+                      className={
+                        exampleIndex > 0
+                          ? "border-t border-border-subtle py-2.5"
+                          : "pb-2.5 pt-2"
+                      }
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
 
 const DictionaryResults = ({
   word,
@@ -1394,72 +1578,8 @@ const DictionaryResults = ({
                 </div>
               )}
 
-            {/* Collocations */}
             {(entry.collocations?.length || 0) > 0 && (
-              <div className="mt-4 pt-4 border-t border-border">
-                <button
-                  onClick={() => toggleSection(idx, "collocations")}
-                  className="flex items-center gap-2 text-xs uppercase text-text-muted tracking-wider hover:text-text-primary transition-colors"
-                >
-                  <span>
-                    {isSectionExpanded(idx, "collocations") ? "▼" : "▶"}
-                  </span>
-                  <span>🔗 Collocations</span>
-                  <span className="text-text-secondary">
-                    ({entry.collocations?.length || 0})
-                  </span>
-                </button>
-                {isSectionExpanded(idx, "collocations") && (
-                  <div className="mt-2 p-3 bg-surface-raised rounded space-y-2">
-                    {(entry.collocations || []).map(
-                      (col: DictionaryCollocation, colIdx: number) => (
-                        <div
-                          key={colIdx}
-                          className="border-l-2 border-action-primary-bg/30 pl-3"
-                        >
-                          <button
-                            onClick={() => toggleSection(idx, `col_${colIdx}`)}
-                            className="flex items-center gap-2 w-full text-left hover:bg-surface-raisedHover p-1 -ml-1 rounded transition-colors"
-                          >
-                            <span className="text-text-muted text-xs">
-                              {isSectionExpanded(idx, `col_${colIdx}`)
-                                ? "▼"
-                                : "▶"}
-                            </span>
-                            <span className="px-2 py-0.5 bg-action-primary-bg/20 text-action-primary-bg rounded text-sm">
-                              {getCollocationPattern(col)}
-                            </span>
-                            {col.part_of_speech && (
-                              <span className="text-text-muted text-xs">
-                                {col.part_of_speech}
-                              </span>
-                            )}
-                            {(col.examples?.length || 0) > 0 && (
-                              <span className="text-text-secondary text-xs">
-                                ({col.examples?.length || 0} examples)
-                              </span>
-                            )}
-                          </button>
-                          {isSectionExpanded(idx, `col_${colIdx}`) &&
-                            (col.examples?.length || 0) > 0 && (
-                              <div className="ml-6 mt-2 space-y-2">
-                                {(col.examples || []).map(
-                                  (ex: DictionaryExample, exIdx: number) => (
-                                    <ExampleLine
-                                      key={exIdx}
-                                      example={ex}
-                                      className="border-l-2 border-border pl-3"
-                                    />
-                                  ),
-                                )}
-                              </div>
-                            )}
-                        </div>
-                      ),
-                    )}
-                  </div>
-                )}
-              </div>
+              <Collocations collocations={entry.collocations || []} />
             )}
 
             {/* Extra Examples */}

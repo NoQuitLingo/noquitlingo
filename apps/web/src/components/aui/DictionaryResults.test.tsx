@@ -1,6 +1,13 @@
 /** @vitest-environment jsdom */
 import { renderToStaticMarkup } from "react-dom/server";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toDictionaryDisplayEntry } from "@lumoralingo/shared";
 
@@ -147,6 +154,171 @@ describe("DictionaryResults", () => {
       sourceTerm: "humanities",
       relation: "related",
     });
+  });
+
+  it("shows collocations as compact rows without cards or example counts", () => {
+    render(
+      <DictionaryResults
+        word="attempt"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "attempt",
+            senses: [],
+            collocations: [
+              {
+                pattern: "make an attempt",
+                part_of_speech: "verb_phrase",
+                examples: [{ text: "She made an attempt to explain." }],
+              },
+              { pattern: "a serious attempt", examples: [] },
+            ],
+          },
+        ] as never[]}
+      />,
+    );
+
+    const list = screen.getByTestId("dictionary-collocation-list");
+    const expandableRow = screen.getByTestId("dictionary-collocation-row-0");
+    const disclosure = screen.getByRole("button", {
+      name: "Show examples for make an attempt",
+    });
+
+    expect(screen.getByText("make an attempt")).toBeTruthy();
+    expect(screen.getByText("a serious attempt")).toBeTruthy();
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText(/1 example/i)).toBeNull();
+    expect(screen.queryByText("verb phrase")).toBeNull();
+    expect(
+      screen.queryByRole("button", {
+        name: /examples for a serious attempt/i,
+      }),
+    ).toBeNull();
+    expect(list.className).not.toContain("bg-");
+    expect(expandableRow.className).not.toContain("bg-");
+  });
+
+  it("keeps collocation and example translations separate and hidden", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <DictionaryResults
+        word="order"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "order",
+            senses: [],
+            collocations: [
+              {
+                pattern: "obey an order服从命令",
+                examples: [
+                  {
+                    text: "They refused to obey the order.他们拒绝服从命令。",
+                  },
+                ],
+              },
+            ],
+          },
+        ] as never[]}
+      />,
+    );
+
+    const row = screen.getByTestId("dictionary-collocation-row-0");
+    const disclosure = within(row).getByRole("button", {
+      name: "Show examples for obey an order",
+    });
+    const translationArea = screen.getByTestId(
+      "dictionary-collocation-translation-0",
+    );
+
+    expect(screen.getByText("obey an order")).toBeTruthy();
+    expect(screen.queryByText("服从命令")).toBeNull();
+    expect(screen.queryByText("他们拒绝服从命令。")).toBeNull();
+    expect(within(row).getAllByText("Translate")).toHaveLength(1);
+    expect(disclosure.className).toContain("pb-0 pt-1.5");
+    expect(translationArea.className).toContain("px-1 pb-2");
+    expect(
+      within(translationArea).getByRole("button", { name: "Translate" })
+        .className,
+    ).toContain("mt-0.5");
+
+    await user.click(
+      within(translationArea).getByRole("button", { name: "Translate" }),
+    );
+
+    expect(screen.getByText("服从命令")).toBeTruthy();
+    expect(
+      screen.queryByText("They refused to obey the order."),
+    ).toBeNull();
+    expect(disclosure.getAttribute("aria-expanded")).toBe("false");
+
+    await user.click(screen.getByText("服从命令"));
+    await user.click(disclosure);
+
+    const examples = screen.getByTestId("dictionary-collocation-examples-0");
+    expect(screen.getByText("They refused to obey the order.")).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "They refused to obey the order.他们拒绝服从命令。",
+      ),
+    ).toBeNull();
+    expect(screen.queryByText("服从命令")).toBeNull();
+    expect(screen.queryByText("他们拒绝服从命令。")).toBeNull();
+    expect(within(row).getAllByText("Translate")).toHaveLength(2);
+    expect(examples.className).not.toContain("bg-");
+
+    await user.click(
+      within(translationArea).getByRole("button", { name: "Translate" }),
+    );
+    expect(screen.getByText("服从命令")).toBeTruthy();
+    expect(screen.queryByText("他们拒绝服从命令。")).toBeNull();
+
+    await user.click(
+      within(examples).getByRole("button", { name: "Translate" }),
+    );
+    expect(screen.getByText("他们拒绝服从命令。")).toBeTruthy();
+  });
+
+  it("shows translation-only collocations without a disclosure control", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <DictionaryResults
+        word="order"
+        source="LDOCE"
+        entries={[
+          {
+            headword: "order",
+            senses: [],
+            collocations: [
+              {
+                pattern: "issue an order发布命令",
+                examples: [],
+              },
+            ],
+          },
+        ] as never[]}
+      />,
+    );
+
+    const row = screen.getByTestId("dictionary-collocation-row-0");
+    expect(screen.getByText("issue an order")).toBeTruthy();
+    expect(
+      within(row).queryByRole("button", {
+        name: /examples for issue an order/i,
+      }),
+    ).toBeNull();
+    expect(screen.queryByText("发布命令")).toBeNull();
+
+    await user.click(
+      within(row).getByRole("button", { name: "Translate" }),
+    );
+
+    expect(screen.getByText("发布命令")).toBeTruthy();
+    expect(
+      screen.queryByTestId("dictionary-collocation-examples-0"),
+    ).toBeNull();
   });
 
   it("renders Collins sense-level metadata and note examples", () => {

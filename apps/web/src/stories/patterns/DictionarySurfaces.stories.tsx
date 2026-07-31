@@ -74,7 +74,18 @@ const dictionaryEntries = [
       {
         pattern: "historical context",
         part_of_speech: "noun phrase",
-        examples: [{ text: "The chapter explains the historical context." }],
+        translation: "历史背景",
+        examples: [
+          {
+            text: "The chapter explains the historical context.",
+            translation: "本章解释了历史背景。",
+          },
+        ],
+      },
+      {
+        pattern: "in context",
+        translation: "放在语境中",
+        examples: [],
       },
     ],
     extra_examples: [
