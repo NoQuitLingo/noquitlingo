@@ -202,13 +202,16 @@ def _document_spans(unit: Mapping[str, Any]) -> list[dict[str, Any]]:
                 "physical_end": physical_end,
                 "logical_start": logical_start,
                 "logical_end": logical_end,
-                "sentence_anchor_digest": str(
-                    span.get("sentence_anchor_digest") or ""
-                ),
+                "sentence_anchor_digest": str(span.get("sentence_anchor_digest") or ""),
                 "previous_unit_model_version": previous_unit_model_version,
                 "previous_sentence_anchor_map": list(
                     span.get("previous_sentence_anchor_map")
                     if isinstance(span.get("previous_sentence_anchor_map"), list)
+                    else []
+                ),
+                "previous_sentence_anchor_pairs": list(
+                    span.get("previous_sentence_anchor_pairs")
+                    if isinstance(span.get("previous_sentence_anchor_pairs"), list)
                     else []
                 ),
             }
@@ -252,13 +255,16 @@ def _unit_sentence_spans(unit: Mapping[str, Any]) -> list[dict[str, Any]]:
             "physical_end": physical_start + logical_end,
             "logical_start": 0,
             "logical_end": logical_end,
-            "sentence_anchor_digest": str(
-                detail.get("sentence_anchor_digest") or ""
-            ),
+            "sentence_anchor_digest": str(detail.get("sentence_anchor_digest") or ""),
             "previous_unit_model_version": previous_unit_model_version,
             "previous_sentence_anchor_map": list(
                 detail.get("previous_sentence_anchor_map")
                 if isinstance(detail.get("previous_sentence_anchor_map"), list)
+                else []
+            ),
+            "previous_sentence_anchor_pairs": list(
+                detail.get("previous_sentence_anchor_pairs")
+                if isinstance(detail.get("previous_sentence_anchor_pairs"), list)
                 else []
             ),
         }
@@ -288,12 +294,10 @@ def _document_anchor_layout_is_stable(
     new_spans: Sequence[Mapping[str, Any]],
 ) -> bool:
     old_coverage = _merged_intervals(
-        (int(span["physical_start"]), int(span["physical_end"]))
-        for span in old_spans
+        (int(span["physical_start"]), int(span["physical_end"])) for span in old_spans
     )
     new_coverage = _merged_intervals(
-        (int(span["physical_start"]), int(span["physical_end"]))
-        for span in new_spans
+        (int(span["physical_start"]), int(span["physical_end"])) for span in new_spans
     )
     if not old_coverage or old_coverage != new_coverage:
         return False
@@ -333,40 +337,83 @@ def _previous_model_segments(
     target_span: Mapping[str, Any],
     old_model_version: int,
 ) -> list[dict[str, Any]]:
+    """Build only explicitly proven previous-model sentence mappings.
+
+    Pair metadata uses whole-physical-document sentence ordinals and therefore
+    survives both logical-unit splits and merges. The older dense map format is
+    retained for compatibility with v4-to-v5 indexes.
+    """
+
     if int(target_span.get("previous_unit_model_version") or 0) != old_model_version:
-        return []
-    raw_anchor_map = target_span.get("previous_sentence_anchor_map")
-    if not isinstance(raw_anchor_map, list):
-        return []
-    try:
-        anchor_map = [int(value) for value in raw_anchor_map]
-    except (TypeError, ValueError):
-        return []
-    if any(value < 0 for value in anchor_map) or any(
-        current >= following for current, following in zip(anchor_map, anchor_map[1:])
-    ):
         return []
 
     old_physical_start = int(old_span["physical_start"])
     old_physical_end = int(old_span["physical_end"])
     target_physical_start = int(target_span["physical_start"])
     target_physical_end = int(target_span["physical_end"])
-    old_physical_count = old_physical_end - old_physical_start
-    if old_physical_start < 0 or old_physical_count != len(anchor_map):
+    if old_physical_start < 0 or old_physical_end < old_physical_start:
+        return []
+    if target_physical_start < 0 or target_physical_end < target_physical_start:
         return []
 
     pairs: list[tuple[int, int]] = []
-    for old_offset, target_physical_index in enumerate(anchor_map):
-        if not target_physical_start <= target_physical_index < target_physical_end:
-            continue
-        pairs.append(
+    reason = "previous_sentence_anchor_pairs"
+    raw_pairs = target_span.get("previous_sentence_anchor_pairs")
+    if isinstance(raw_pairs, list) and raw_pairs:
+        physical_pairs: list[tuple[int, int]] = []
+        try:
+            for raw_pair in raw_pairs:
+                if not isinstance(raw_pair, (list, tuple)) or len(raw_pair) != 2:
+                    return []
+                physical_pairs.append((int(raw_pair[0]), int(raw_pair[1])))
+        except (TypeError, ValueError):
+            return []
+        if any(old < 0 or new < 0 for old, new in physical_pairs):
+            return []
+        if any(
+            old >= next_old or new >= next_new
+            for (old, new), (next_old, next_new) in zip(
+                physical_pairs, physical_pairs[1:]
+            )
+        ):
+            return []
+        pairs = [
+            (
+                int(old_span["logical_start"]) + old - old_physical_start,
+                int(target_span["logical_start"]) + new - target_physical_start,
+            )
+            for old, new in physical_pairs
+            if old_physical_start <= old < old_physical_end
+            and target_physical_start <= new < target_physical_end
+        ]
+    else:
+        raw_anchor_map = target_span.get("previous_sentence_anchor_map")
+        if not isinstance(raw_anchor_map, list):
+            return []
+        try:
+            anchor_map = [int(value) for value in raw_anchor_map]
+        except (TypeError, ValueError):
+            return []
+        if any(value < 0 for value in anchor_map) or any(
+            current >= following
+            for current, following in zip(anchor_map, anchor_map[1:])
+        ):
+            return []
+        old_physical_count = old_physical_end - old_physical_start
+        if old_physical_count != len(anchor_map):
+            return []
+        reason = "previous_sentence_anchor_map"
+        pairs = [
             (
                 int(old_span["logical_start"]) + old_offset,
                 int(target_span["logical_start"])
                 + target_physical_index
                 - target_physical_start,
             )
-        )
+            for old_offset, target_physical_index in enumerate(anchor_map)
+            if target_physical_start <= target_physical_index < target_physical_end
+        ]
+
     if not pairs:
         return []
 
@@ -389,12 +436,12 @@ def _previous_model_segments(
             old_end=old_end,
             target=target,
             new_start=new_start,
-            reason="previous_sentence_anchor_map",
+            reason=reason,
         )
         segment["document_path"] = target_span["raw_document_path"]
         segment["href"] = target_span["raw_document_path"]
-        segment["physical_sentence_start"] = (
-            target_physical_start - int(target_span["logical_start"])
+        segment["physical_sentence_start"] = target_physical_start - int(
+            target_span["logical_start"]
         )
         segments.append(segment)
     return segments

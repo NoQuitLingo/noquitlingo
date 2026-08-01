@@ -233,6 +233,8 @@ class _LogicalUnitPlanner:
     ) -> None:
         self._extract_blocks = extract_structured_blocks
         self._count_sentences = get_block_sentence_count
+        self._eligible_document_paths: set[str] | None = None
+        self._eligible_sentence_count: int | None = None
 
     def _extract_structured_blocks(
         self, soup: BeautifulSoup, document_base_path: str = ""
@@ -319,13 +321,7 @@ class _LogicalUnitPlanner:
     def _first_meaningful_short_body_line(
         self, article: Dict[str, Any]
     ) -> Optional[str]:
-        blocks = article.get("blocks")
-        if not blocks and article.get("raw_html"):
-            soup = BeautifulSoup(str(article.get("raw_html") or ""), "lxml-xml")
-            blocks = self._extract_structured_blocks(
-                soup, document_base_path=str(article.get("document_base_path") or "")
-            )
-        for block in blocks or []:
+        for block in article.get("blocks") or []:
             text = " ".join(str(getattr(block, "text", "") or "").split())
             if not text and isinstance(block, dict):
                 text = " ".join(str(block.get("text") or "").split())
@@ -367,6 +363,24 @@ class _LogicalUnitPlanner:
     def _plan_logical_articles(
         self, articles: List[Dict[str, Any]], package: Optional[EpubPackage]
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        eligible_articles = [
+            article
+            for article in articles
+            if not article.get("is_toc") and not self._is_front_matter_unit(article)
+        ]
+        if not eligible_articles:
+            eligible_articles = [
+                article for article in articles if not article.get("is_toc")
+            ]
+        self._eligible_document_paths = {
+            str(article.get("document_path") or "")
+            for article in eligible_articles
+            if article.get("document_path")
+        }
+        self._eligible_sentence_count = sum(
+            self.get_block_sentence_count(article) for article in eligible_articles
+        )
+
         candidates = [
             candidate
             for candidate in (
@@ -466,15 +480,7 @@ class _LogicalUnitPlanner:
         return self._make_candidate("toc_spine_range", units, package)
 
     def _article_blocks(self, article: Dict[str, Any]) -> List[ContentBlock]:
-        if article.get("blocks"):
-            return [block.model_copy(deep=True) for block in article["blocks"]]
-        raw_html = str(article.get("raw_html") or "")
-        if not raw_html:
-            return []
-        return self._extract_structured_blocks(
-            BeautifulSoup(raw_html, "lxml-xml"),
-            document_base_path=str(article.get("document_base_path") or ""),
-        )
+        return [block.model_copy(deep=True) for block in article.get("blocks") or []]
 
     _sentence_anchor_digest = staticmethod(sentence_anchor_digest)
     _v4_sentence_anchor_map = staticmethod(v4_sentence_anchor_map)
@@ -508,11 +514,13 @@ class _LogicalUnitPlanner:
                     "sentence_anchor_digest": article.get("sentence_anchor_digest")
                     or self._sentence_anchor_digest(article_blocks),
                     "previous_unit_model_version": int(
-                        article.get("previous_unit_model_version") or 4
+                        article.get("previous_unit_model_version") or 0
                     ),
                     "previous_sentence_anchor_map": list(
-                        article.get("previous_sentence_anchor_map")
-                        or self._v4_sentence_anchor_map(article_blocks)
+                        article.get("previous_sentence_anchor_map") or []
+                    ),
+                    "previous_sentence_anchor_pairs": list(
+                        article.get("previous_sentence_anchor_pairs") or []
                     ),
                 }
             )
@@ -541,14 +549,16 @@ class _LogicalUnitPlanner:
                 for block in blocks
                 if str(block.text or "").strip()
             ),
-            "raw_html": "",
             "blocks": blocks,
             "raw_images": raw_images,
             "is_toc": False,
             "block_sentence_count": sentence_offset,
             "sentence_anchor_digest": self._sentence_anchor_digest(blocks),
-            "previous_unit_model_version": 4,
+            "previous_unit_model_version": int(
+                first.get("previous_unit_model_version") or 0
+            ),
             "previous_sentence_anchor_map": [],
+            "previous_sentence_anchor_pairs": [],
             "preview_sentence": next(
                 (
                     block.sentences[0]
@@ -748,6 +758,7 @@ class _LogicalUnitPlanner:
 
         metrics = self._candidate_metrics(
             filtered_units,
+            package=package,
             raw_filename_title_count=raw_filename_title_count,
             dropped_generated_units=dropped_generated_units,
         )
@@ -766,6 +777,7 @@ class _LogicalUnitPlanner:
         self,
         units: List[Dict[str, Any]],
         *,
+        package: Optional[EpubPackage],
         raw_filename_title_count: int,
         dropped_generated_units: int,
     ) -> Dict[str, Any]:
@@ -796,10 +808,74 @@ class _LogicalUnitPlanner:
             if sentence_count >= 3
             or unit.get("content_profile") in {"image_pages", "fixed_layout"}
         )
+        selected_documents = {
+            str(span.get("document_path") or "")
+            for unit in units
+            for span in unit.get("document_spans") or []
+            if isinstance(span, dict) and span.get("document_path")
+        }
+        selected_documents.update(
+            str(unit.get("document_path") or "")
+            for unit in units
+            if unit.get("document_path")
+        )
+        eligible_documents = self._eligible_document_paths
+        if eligible_documents is None:
+            linear_document_count = (
+                sum(
+                    1
+                    for item in package.spine
+                    if item.linear
+                    and (
+                        str(item.media_type or "").lower().split(";", 1)[0]
+                        in {
+                            "application/xhtml+xml",
+                            "text/html",
+                            "application/html",
+                        }
+                        or item.normalized_path.lower().endswith(
+                            (".xhtml", ".html", ".htm")
+                        )
+                    )
+                )
+                if package is not None
+                else len(selected_documents)
+            )
+            selected_eligible_documents = selected_documents
+        else:
+            linear_document_count = len(eligible_documents)
+            selected_eligible_documents = selected_documents & eligible_documents
+        document_coverage_ratio = len(selected_eligible_documents) / max(
+            linear_document_count, 1
+        )
+        total_sentence_count = sum(sentence_counts)
+        eligible_sentence_count = self._eligible_sentence_count
+        sentence_coverage_ratio = (
+            min(total_sentence_count / eligible_sentence_count, 1.0)
+            if eligible_sentence_count
+            else 1.0
+        )
+        sentence_overflow_ratio = (
+            max(total_sentence_count - eligible_sentence_count, 0)
+            / eligible_sentence_count
+            if eligible_sentence_count
+            else 0.0
+        )
+        unselected_documents = sorted(
+            (eligible_documents or set()) - selected_eligible_documents
+        )
+        selected_outside_eligible = sorted(
+            selected_documents - (eligible_documents or selected_documents)
+        )
+
+        # Document and sentence coverage use the retained reading-document
+        # universe, not every linear package page. Generated title/contents
+        # pages must not penalize a correct fragment split, while a Notes-only
+        # candidate cannot win merely because it contains many sentences.
         return {
             "unit_count": len(units),
             "useful_unit_count": useful_unit_count,
-            "total_sentence_count": sum(sentence_counts),
+            "total_sentence_count": total_sentence_count,
             "max_sentence_count": max(sentence_counts, default=0),
             "filename_title_count": filename_title_count,
             "generated_unit_count": generated_unit_count,
@@ -810,6 +886,16 @@ class _LogicalUnitPlanner:
             ),
             "empty_unit_count": sum(1 for count in sentence_counts if count == 0),
             "duplicate_title_ratio": duplicate_title_ratio,
+            "selected_document_count": len(selected_eligible_documents),
+            "selected_document_count_raw": len(selected_documents),
+            "linear_document_count": linear_document_count,
+            "eligible_document_count": linear_document_count,
+            "document_coverage_ratio": document_coverage_ratio,
+            "eligible_sentence_count": eligible_sentence_count,
+            "sentence_coverage_ratio": sentence_coverage_ratio,
+            "sentence_overflow_ratio": sentence_overflow_ratio,
+            "unselected_documents": unselected_documents,
+            "selected_outside_eligible_documents": selected_outside_eligible,
             "sample_titles": self._sample_titles(visible_titles),
         }
 
@@ -857,6 +943,12 @@ class _LogicalUnitPlanner:
             warnings.add("low_fragment_match_rate")
         if int(metrics.get("numeric_sequence_anomaly_count") or 0) > 0:
             warnings.add("numeric_sequence_anomaly")
+        if float(metrics.get("document_coverage_ratio") or 0) < 0.5:
+            warnings.add("low_document_coverage")
+        if float(metrics.get("sentence_coverage_ratio") or 0) < 0.5:
+            warnings.add("low_sentence_coverage")
+        if float(metrics.get("sentence_overflow_ratio") or 0) > 0.05:
+            warnings.add("sentence_coverage_overflow")
         if (
             float(metrics.get("duplicate_title_ratio") or 0) >= 0.25
             and int(metrics.get("unit_count") or 0) <= 5
@@ -905,10 +997,23 @@ class _LogicalUnitPlanner:
         elif useful_count == 1:
             score += 5
         score += min(useful_count, 20)
+        score += 80 * float(metrics.get("document_coverage_ratio") or 0)
+        score += 50 * float(metrics.get("sentence_coverage_ratio") or 0)
         if strategy == "toc_spine_range":
-            score += 20
+            # A complete official TOC range is a stronger logical-unit signal
+            # than converter-created physical spine continuations.
+            score += 35
         elif strategy == "toc_fragment":
-            score += 20 * float(metrics.get("fragment_match_rate") or 0)
+            fragment_match_rate = float(metrics.get("fragment_match_rate") or 0)
+            score += 20 * fragment_match_rate
+            if (
+                fragment_match_rate >= 0.90
+                and float(metrics.get("document_coverage_ratio") or 0) >= 0.50
+                and float(metrics.get("sentence_coverage_ratio") or 0) >= 0.70
+            ):
+                # A near-complete, high-coverage fragment map is preferable to
+                # exposing a few giant physical converter files as chapters.
+                score += 20
         elif strategy == "heading_fallback":
             score += 8 if useful_count >= 2 else 0
         elif strategy == "spine_fallback" and useful_count >= 2:
@@ -929,6 +1034,15 @@ class _LogicalUnitPlanner:
             score -= 45
         if "low_fragment_match_rate" in warnings:
             score -= 60 if float(metrics.get("fragment_match_rate") or 0) < 0.4 else 35
+        if "low_document_coverage" in warnings:
+            score -= 80
+        if "low_sentence_coverage" in warnings:
+            score -= 65
+        if "sentence_coverage_overflow" in warnings:
+            score -= min(
+                50,
+                100 * float(metrics.get("sentence_overflow_ratio") or 0),
+            )
         return score
 
     def _build_parse_report(
@@ -1047,12 +1161,25 @@ class _LogicalUnitPlanner:
             image_count=image_count,
             fixed_layout=False,
         )
+        document_spans = [
+            {
+                **dict(span),
+                "physical_start": sentence_start,
+                "physical_end": sentence_start + sentence_count,
+                "logical_start": 0,
+                "logical_end": sentence_count,
+                "sentence_anchor_digest": self._sentence_anchor_digest(segment_blocks),
+            }
+            for span in article.get("document_spans") or []
+            if isinstance(span, dict)
+            and str(span.get("document_path") or "")
+            == str(article.get("document_path") or "")
+        ]
         split_article = dict(article)
         split_article.update(
             {
                 "title": title,
                 "full_text": full_text,
-                "raw_html": "",
                 "blocks": segment_blocks,
                 "raw_images": [
                     {
@@ -1066,11 +1193,15 @@ class _LogicalUnitPlanner:
                 "is_toc": False,
                 "block_sentence_count": sentence_count,
                 "sentence_anchor_digest": self._sentence_anchor_digest(segment_blocks),
-                "previous_unit_model_version": 4,
-                "previous_sentence_anchor_map": [
-                    sentence_start + anchor
-                    for anchor in self._v4_sentence_anchor_map(segment_blocks)
-                ],
+                "previous_unit_model_version": int(
+                    article.get("previous_unit_model_version") or 0
+                ),
+                "previous_sentence_anchor_map": list(
+                    article.get("previous_sentence_anchor_map") or []
+                ),
+                "previous_sentence_anchor_pairs": list(
+                    article.get("previous_sentence_anchor_pairs") or []
+                ),
                 "preview_sentence": preview_sentence,
                 "content_profile": content_profile,
                 "progress_unit": get_article_progress_unit(content_profile),
@@ -1084,6 +1215,7 @@ class _LogicalUnitPlanner:
                 "physical_sentence_count": physical_sentence_count,
                 "logical_sentence_start": 0,
                 "logical_sentence_end": sentence_count,
+                "document_spans": document_spans,
             }
         )
         if heading_title is not None:
@@ -1095,19 +1227,16 @@ class _LogicalUnitPlanner:
     def _split_article_by_headings(
         self, article: Dict[str, Any]
     ) -> List[Dict[str, Any]]:
-        if article.get("content_profile") != "prose" or not article.get("raw_html"):
+        if article.get("content_profile") != "prose":
             return []
 
-        soup = BeautifulSoup(str(article.get("raw_html") or ""), "lxml-xml")
-        blocks = self._extract_structured_blocks(
-            soup, document_base_path=str(article.get("document_base_path") or "")
-        )
+        blocks = self._article_blocks(article)
         if not blocks:
             return []
 
         boundaries: List[tuple[int, ContentBlock]] = []
         for block_index, block in enumerate(blocks):
-            if block.type != BlockType.HEADING:
+            if block.type not in {BlockType.HEADING, BlockType.PARAGRAPH}:
                 continue
             text = str(block.text or "").strip()
             if self._is_chapter_heading_candidate(text):
@@ -1163,7 +1292,6 @@ class _LogicalUnitPlanner:
             package is None
             or not package.toc
             or article.get("content_profile") != "prose"
-            or not article.get("raw_html")
         ):
             return []
 
@@ -1171,10 +1299,7 @@ class _LogicalUnitPlanner:
         if not document_path:
             return []
 
-        soup = BeautifulSoup(str(article.get("raw_html") or ""), "lxml-xml")
-        blocks = self._extract_structured_blocks(
-            soup, document_base_path=str(article.get("document_base_path") or "")
-        )
+        blocks = self._article_blocks(article)
         if not blocks:
             return []
 

@@ -41,15 +41,22 @@ EPUB_UNIT_METADATA_FIELDS = (
 )
 
 EPUB_UNIT_INDEX_METADATA_FIELDS = (
+    "artifact_key",
+    "artifact_schema_version",
+    "parser_schema_version",
+    "document_schema_version",
+    "index_schema_version",
     "sentence_anchor_digest",
     "previous_unit_model_version",
     "previous_sentence_anchor_map",
+    "previous_sentence_anchor_pairs",
 )
 
 _EPUB_INTERNAL_SPAN_FIELDS = {
     "sentence_anchor_digest",
     "previous_unit_model_version",
     "previous_sentence_anchor_map",
+    "previous_sentence_anchor_pairs",
 }
 
 _WORD_RE = re.compile(r"[A-Za-z]+(?:['-][A-Za-z]+)?")
@@ -185,9 +192,20 @@ def _build_valid_epub_articles(
     include_index_metadata: bool = False,
 ) -> list[dict]:
     articles_payload = provider.get_articles(filename)
-    source_item_id = provider.get_book_id(filename) or filename
     if not articles_payload:
         raise HTTPException(status_code=404, detail=f"EPUB not found: {filename}")
+    artifact_source_item_ids = {
+        str(article.get("source_item_id") or "")
+        for article in articles_payload
+        if isinstance(article, dict) and article.get("source_item_id")
+    }
+    if len(artifact_source_item_ids) > 1:
+        raise RuntimeError("EPUB articles came from multiple artifact source items")
+    source_item_id = (
+        next(iter(artifact_source_item_ids))
+        if artifact_source_item_ids
+        else provider.get_book_id(filename) or filename
+    )
 
     valid_articles: list[dict] = []
     for idx, article in enumerate(articles_payload):

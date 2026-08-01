@@ -1,13 +1,28 @@
 import { useQuery } from "@tanstack/react-query";
 import { readingApi } from "@lumoralingo/api";
-import { getPendingReadingProgress, useReadingTracker } from "./useReadingTracker";
+import {
+  getPendingReadingProgress,
+  useReadingTracker,
+} from "./useReadingTracker";
 import { useMemo } from "react";
 import { normalizeStudyHighlights } from "../utils/collocationHighlight";
 import { parseResumeAnchor } from "../utils/contentReaderMode";
 
 // Types (Mirrored from Mobile/Web)
+export interface ContentInlineSpan {
+  kind: string;
+  start: number;
+  end: number;
+  attributes?: Record<string, string>;
+}
+
+export interface ContentSentenceSpan {
+  start: number;
+  end: number;
+}
+
 export interface ContentBlock {
-  type: "paragraph" | "heading" | "image" | "subtitle";
+  type: "paragraph" | "heading" | "image" | "subtitle" | "horizontal_rule";
   block_id?: string;
   anchor_id?: string;
   page_index?: number;
@@ -15,6 +30,10 @@ export interface ContentBlock {
   image_height?: number;
   text?: string;
   sentences?: string[];
+  sentence_spans?: ContentSentenceSpan[];
+  inline_spans?: ContentInlineSpan[];
+  semantic_role?: string;
+  white_space?: "normal" | "pre";
   list_kind?: "unordered" | "ordered";
   list_level?: number;
   list_index?: number;
@@ -58,7 +77,8 @@ export async function mergePendingReadingProgress(
     id: articleId,
     source_id: article.source_id,
     source_type:
-      (article as ArticleDetail & { source_type?: string }).source_type || "epub",
+      (article as ArticleDetail & { source_type?: string }).source_type ||
+      "epub",
   });
   if (!pendingAnchor) {
     return article;
@@ -79,10 +99,14 @@ export function resolveReadingTrackerArticleId(
   routeArticleId: string,
   article?: ArticleDetail | null,
 ): string {
-  return String(article?.source_id || article?.id || routeArticleId || "").trim();
+  return String(
+    article?.source_id || article?.id || routeArticleId || "",
+  ).trim();
 }
 
-export function normalizeArticleDetail(raw: Record<string, any>): ArticleDetail {
+export function normalizeArticleDetail(
+  raw: Record<string, any>,
+): ArticleDetail {
   const normalized = { ...raw } as ArticleDetail;
   if (typeof raw.content !== "string" && typeof raw.full_text === "string") {
     normalized.content = raw.full_text;

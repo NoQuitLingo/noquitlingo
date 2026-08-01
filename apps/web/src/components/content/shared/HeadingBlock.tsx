@@ -1,5 +1,6 @@
 import React, { memo } from "react";
 import type { HeadingBlockProps } from "../types";
+import { renderInlineTextRange } from "./richText";
 
 /**
  * 标题渲染组件
@@ -15,13 +16,18 @@ const headingStyles: Record<number, string> = {
 export const HeadingBlock = memo(function HeadingBlock({
   text,
   level,
+  inlineSpans,
 }: HeadingBlockProps) {
   const className = headingStyles[level] || headingStyles[2];
 
   // 使用对应的 HTML 标签
   const Tag = `h${Math.min(Math.max(level, 1), 6)}` as React.ElementType;
 
-  return <Tag className={className}>{text}</Tag>;
+  return (
+    <Tag className={className}>
+      {renderInlineTextRange(text, inlineSpans, 0, text.length, "heading")}
+    </Tag>
+  );
 });
 
 export default HeadingBlock;

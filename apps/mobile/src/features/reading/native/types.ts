@@ -1,4 +1,4 @@
-import type { ArticleDetail } from "@lumoralingo/shared";
+import type { ArticleDetail, ContentInlineSpan } from "@lumoralingo/shared";
 
 export type NativeReadingArticle = ArticleDetail;
 
@@ -13,6 +13,7 @@ export interface NativeHeadingNode extends NativeReadingNodeBase {
   kind: "heading" | "subtitle";
   text: string;
   level?: number;
+  inlineSpans?: ContentInlineSpan[];
 }
 
 export interface NativeArticleHeaderNode extends NativeReadingNodeBase {
@@ -31,6 +32,21 @@ export interface NativeParagraphNode extends NativeReadingNodeBase {
   sentenceEndIndex: number;
   paragraphChunkIndex?: number;
   paragraphChunkCount?: number;
+  sentenceInlineSpans?: ContentInlineSpan[][];
+  semanticRole?: string;
+  whiteSpace?: "normal" | "pre";
+}
+
+export interface NativeNonSentenceNode extends NativeReadingNodeBase {
+  kind: "non-sentence";
+  text: string;
+  inlineSpans?: ContentInlineSpan[];
+  semanticRole?: string;
+  whiteSpace?: "normal" | "pre";
+}
+
+export interface NativeHorizontalRuleNode extends NativeReadingNodeBase {
+  kind: "horizontal-rule";
 }
 
 export interface NativeImageNode extends NativeReadingNodeBase {
@@ -47,7 +63,9 @@ export type NativeReadingNode =
   | NativeArticleHeaderNode
   | NativeHeadingNode
   | NativeParagraphNode
-  | NativeImageNode;
+  | NativeImageNode
+  | NativeNonSentenceNode
+  | NativeHorizontalRuleNode;
 
 export interface NormalizedArticleNodes {
   nodes: NativeReadingNode[];
@@ -146,7 +164,12 @@ export type NativeReadingBenchmarkEvent =
     }
   | {
       type: "tap";
-      phase: "press-in" | "press-out-commit" | "press-out-cancel" | "commit" | "duplicate-suppressed";
+      phase:
+        | "press-in"
+        | "press-out-commit"
+        | "press-out-cancel"
+        | "commit"
+        | "duplicate-suppressed";
       sentenceIndex: number;
       lookupText: string;
       wordIndex: number | null;
@@ -184,7 +207,10 @@ export type NativeReadingBenchmarkEvent =
       eventTimeMs?: number;
     }
   | {
-      type: "background-load-start" | "background-load-batch" | "background-load-end";
+      type:
+        | "background-load-start"
+        | "background-load-batch"
+        | "background-load-end";
       batchId: number | null;
       sentenceCount: number;
       listenerCount: number;
@@ -240,6 +266,8 @@ export interface NativeSentenceTokenSpan {
   charEnd?: number;
   continuesFromPrevious?: boolean;
   continuesToNext?: boolean;
+  inlineSemantics?: string[];
+  hardBreak?: boolean;
 }
 
 export type SentenceScrollPlan =

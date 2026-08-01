@@ -186,7 +186,15 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
       sentenceCount: node.sentences.length,
       isScrolling,
     });
-  }, [isScrolling, itemIndex, lightweight, node.sentenceEndIndex, node.sentenceStartIndex, node.sentences.length, onBenchmarkEvent]);
+  }, [
+    isScrolling,
+    itemIndex,
+    lightweight,
+    node.sentenceEndIndex,
+    node.sentenceStartIndex,
+    node.sentences.length,
+    onBenchmarkEvent,
+  ]);
   const normalizedKnownWords = React.useMemo(() => {
     const normalized = new Set<string>();
     knownWords?.forEach((entry) => {
@@ -217,7 +225,9 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         (entry) =>
           wordIndex >= entry.start_word_idx && wordIndex <= entry.end_word_idx,
       );
-      const normalizedCollocation = normalizeLookupText(collocation?.text || "");
+      const normalizedCollocation = normalizeLookupText(
+        collocation?.text || "",
+      );
       if (
         normalizedCollocation &&
         !normalizedKnownWords.has(normalizedCollocation)
@@ -255,6 +265,7 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
         wordbookPhraseSet={decorationsFrozen ? undefined : wordbookPhraseSet}
         knownWords={knownWords}
         collocations={sentenceCollocations}
+        inlineSpans={node.sentenceInlineSpans?.[offset]}
         resolveLookupText={resolveLookupText}
         getScrollTouchState={getScrollTouchState}
         onLookupTouchStart={onLookupTouchStart}
@@ -294,7 +305,9 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
     >
       {node.listKind ? (
         <View style={styles.listRow}>
-          <Text style={styles.listMarker}>{showListMarker ? listMarker : ""}</Text>
+          <Text style={styles.listMarker}>
+            {showListMarker ? listMarker : ""}
+          </Text>
           <View style={styles.listContent}>{sentenceContent}</View>
         </View>
       ) : (

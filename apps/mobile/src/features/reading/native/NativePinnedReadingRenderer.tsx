@@ -19,6 +19,8 @@ import { colorTokens, rgbaToken, surfaceStyles } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
+import { getNativeInlineSemanticStyle } from "./NativeSentence";
+import { buildNativeInlineTextRuns } from "./inlineSemantics";
 import {
   ReadingContinuationFooter,
   useReadingContinuation,
@@ -1174,6 +1176,48 @@ export const NativePinnedReadingRenderer = forwardRef<
       );
     }
 
+    if (node.kind === "horizontal-rule") {
+      return <View testID={node.nodeId} style={styles.horizontalRule} />;
+    }
+
+    if (node.kind === "non-sentence") {
+      const runs = buildNativeInlineTextRuns(
+        node.text,
+        node.inlineSpans,
+        node.nodeId,
+      );
+      const isPreformatted =
+        node.whiteSpace === "pre" || node.semanticRole === "preformatted";
+      return (
+        <View
+          style={[
+            styles.nonSentence,
+            node.semanticRole === "blockquote" ? styles.blockquote : undefined,
+            isPreformatted ? styles.preformatted : undefined,
+          ]}
+        >
+          <Text
+            style={[
+              styles.nonSentenceText,
+              node.semanticRole === "blockquote"
+                ? styles.blockquoteText
+                : undefined,
+              isPreformatted ? styles.preformattedText : undefined,
+            ]}
+          >
+            {runs.map((run) => (
+              <Text
+                key={run.key}
+                style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+              >
+                {run.hardBreak ? "\n" : run.text}
+              </Text>
+            ))}
+          </Text>
+        </View>
+      );
+    }
+
     if (node.kind === "image") {
       const imageUrl = buildReadingAssetUrl({
         baseUrl,
@@ -1198,7 +1242,18 @@ export const NativePinnedReadingRenderer = forwardRef<
             node.kind === "subtitle" ? styles.subtitleText : styles.headingText
           }
         >
-          {node.text}
+          {buildNativeInlineTextRuns(
+            node.text,
+            node.inlineSpans,
+            node.nodeId,
+          ).map((run) => (
+            <Text
+              key={run.key}
+              style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+            >
+              {run.hardBreak ? "\n" : run.text}
+            </Text>
+          ))}
         </Text>
       </View>
     );
@@ -1451,6 +1506,42 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontStyle: "italic",
     lineHeight: 28,
+  },
+  horizontalRule: {
+    backgroundColor: colorTokens.border.subtle,
+    height: StyleSheet.hairlineWidth,
+    marginHorizontal: 20,
+    marginVertical: 16,
+  },
+  nonSentence: {
+    borderLeftColor: "transparent",
+    borderLeftWidth: 0,
+    marginHorizontal: 20,
+    marginVertical: 8,
+  },
+  nonSentenceText: {
+    color: colorTokens.text.primary,
+    fontFamily: "Merriweather",
+    fontSize: 18,
+    lineHeight: 32,
+  },
+  blockquote: {
+    borderLeftColor: colorTokens.border.default,
+    borderLeftWidth: 3,
+    paddingLeft: 12,
+  },
+  blockquoteText: {
+    fontStyle: "italic",
+  },
+  preformatted: {
+    backgroundColor: rgbaToken(colorTokens.overlay.scrimRgb, 0.06),
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  preformattedText: {
+    fontFamily: "monospace",
+    fontSize: 14,
+    lineHeight: 22,
   },
 });
 

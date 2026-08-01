@@ -25,6 +25,7 @@ from _core import (
     write_json,
 )
 from epub import EpubAdapter
+from epub_reference import EpubReferenceAdapter
 from _mdict_adapter import MdictAdapter
 
 
@@ -53,7 +54,8 @@ class BenchmarkAdapter(Protocol):
 
 
 ADAPTERS: dict[str, BenchmarkAdapter] = {
-    adapter.suite: adapter for adapter in (EpubAdapter(), MdictAdapter())
+    adapter.suite: adapter
+    for adapter in (EpubAdapter(), EpubReferenceAdapter(), MdictAdapter())
 }
 
 
@@ -66,8 +68,9 @@ def _parser() -> argparse.ArgumentParser:
     subparsers.add_parser("list", help="List locally archived benchmark runs.")
     for suite, adapter in ADAPTERS.items():
         run_parser = subparsers.add_parser(suite, help=f"Run the {suite} suite.")
-        run_parser.add_argument("--baseline-ref")
-        run_parser.add_argument("--candidate-ref")
+        if getattr(adapter, "requires_revisions", True):
+            run_parser.add_argument("--baseline-ref")
+            run_parser.add_argument("--candidate-ref")
         run_parser.add_argument("--force", action="store_true")
         adapter.add_arguments(run_parser)
     return parser
@@ -113,14 +116,20 @@ def _run(args: argparse.Namespace) -> int:
 
     adapter = ADAPTERS[args.command]
     config = load_local_config(archive_root)
+    configure = getattr(adapter, "configure", None)
+    if configure is not None:
+        configure(config, args)
     input_root = require_local_directory(
         explicit=adapter.explicit_input_root(args),
         config=config,
         config_key=adapter.input_config_key,
         description=adapter.input_description,
     )
-    baseline_ref = _required_baseline_ref(args, config, adapter.suite)
-    candidate_ref = _candidate_ref(args, config, adapter.suite)
+    if getattr(adapter, "requires_revisions", True):
+        baseline_ref = _required_baseline_ref(args, config, adapter.suite)
+        candidate_ref = _candidate_ref(args, config, adapter.suite)
+    else:
+        baseline_ref = candidate_ref = "current"
     baseline = revision_state(baseline_ref)
     candidate = revision_state(candidate_ref)
     options = adapter.options(args)

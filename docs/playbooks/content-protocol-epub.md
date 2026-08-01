@@ -9,7 +9,10 @@ Use this playbook when changing provider-facing content contracts, especially EP
 
 ## EPUB Provider Boundary
 
-- Provider: `app/services/content_providers/epub_provider.py`
+- Provider facade: `app/services/content_providers/epub_provider.py`
+- Canonical document parser: `app/services/content_providers/epub/document_parser.py`
+- Whole-book artifact builder and codec: `app/services/content_providers/epub/{artifact,artifact_codec}.py`
+- Persistent artifact store: `app/services/content_providers/epub/artifact_store.py`
 - Deterministic logical-unit planning: `app/services/content_providers/epub/logical_units.py`
 
 ### Public methods for callers
@@ -35,7 +38,7 @@ Callers should not access private EPUB internals outside the provider:
 - `plan_logical_units(...)` is the single planning entry. It returns completed `(units, parse_report)` values and does not own provider or cache state.
 - The planner owns official TOC-range merging, TOC-fragment and heading segmentation, spine fallback, candidate scoring, visible-unit filtering, and parse-quality reporting.
 - Heading and TOC-fragment strategies must use the same concrete segment builder so sentence ranges, anchors, profiles, image projections, and migration metadata cannot drift.
-- Keep file I/O and physical XHTML extraction in `EpubProvider`; pass only the structured-block extractor and sentence counter into the pure planner.
+- Physical XHTML crosses `parse_epub_document(...)` once per artifact build. The planner consumes projected canonical blocks and must never reparse serialized HTML.
 
 ### Load and cache concurrency
 
@@ -45,6 +48,17 @@ Callers should not access private EPUB internals outside the provider:
 - Module-level load, identity, cover, and catalog caches share one synchronization boundary. Slow misses use per-key single-flight locks rather than holding the global cache lock while parsing.
 - Load-cache identity includes normalized resolved path, modification time, and file size. A filename alone is never a cache identity.
 - Catalog signature and payload are one snapshot. Never publish them through separate cache assignments.
+- Candidate caches use the source file version; active bundle caches use the artifact key. A filename alone never identifies an active parser generation.
+
+### Persisted artifact lifecycle
+
+- `ParsedEpubArtifact` is the one whole-book parser result used by both index and bundle projections. Its key is the SHA-256 of canonical semantic JSON; filesystem paths and the key itself are excluded from that hash.
+- Persisted gzip artifacts live under `content_paths.parsed_epub_artifacts` (`cache/epub-artifacts`) and are immutable. Publication uses a complete temporary file plus create-if-absent atomic publication so concurrent workers converge without exposing partial bytes.
+- `source_items.active_epub_artifact_key` is the database-owned active pointer. Indexed EPUB unit details and bundle metadata must carry exactly that key.
+- Build and persist a candidate before opening the index/reference-migration transaction. Unit replacement, strict reference migration, and pointer activation commit together; a failure leaves the previous pointer and units active.
+- Bundle requests resolve the active key from the database and may only load that artifact. Missing bytes may be repaired from current source bytes only when the rebuilt content hash equals the expected active key. Mismatch or corruption returns a consistency failure and schedules reindexing; request paths never activate candidates.
+- Before replacing an active pointer, refresh the previous artifact's retirement timestamp. Garbage collection must protect all database-active keys and retain unprotected keys for the configured in-flight grace period.
+- Candidate failures must not make an existing active local-book artifact unreadable. Keep the active index status and record candidate diagnostics separately.
 
 ## EPUB Contract
 
@@ -68,7 +82,7 @@ Callers should not access private EPUB internals outside the provider:
 
 ### EPUB Unit Identity And Migration
 
-- The current logical-unit identity is v5 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u5:{unit_index}`. Unversioned ids and explicit lower-version ids are legacy.
+- The current logical-unit identity is v6 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u6:{unit_index}`. Unversioned ids and explicit lower-version ids are legacy.
 - When Calibre or another converter splits one official TOC chapter across consecutive spine documents, expose one logical unit for the full TOC range. Preserve each source document's physical and merged logical sentence span in `document_spans` so legacy progress can migrate into the merged unit.
 - Changing persisted unit ids, boundaries, order, or sentence-anchor semantics is a data migration, not merely a parser refactor. Increment `EPUB_UNIT_MODEL_VERSION` before a parser-driven identity change.
 - Bump `EPUB_INDEX_SCHEMA_VERSION` for any parser or index projection change that requires persisted units to rebuild. If sentence-anchor semantics also change, bump both the index schema and `EPUB_UNIT_MODEL_VERSION`.
@@ -78,7 +92,7 @@ Callers should not access private EPUB internals outside the provider:
 - A same-version rebuild compares persisted identity fields before any unit upsert or stale-unit cleanup. Identity drift without a model-version bump aborts; presentation, parse-report, capability, artwork, word-count, and timestamp changes do not require a bump.
 - Sentence cursor locators should carry the canonical source id plus available `document_path`, fragment fields, and `physical_sentence_index`, so later unit-model migrations can recover the same reading position.
 - Persist sentence-anchor digests on units and merged `document_spans`. Same-version rebuilds use them to reject semantic drift even when sentence counts stay unchanged; migrations leave changed physical documents unmapped instead of shifting anchors by ordinal.
-- V5 entries also persist an explicit v4-to-v5 `previous_sentence_anchor_map` for the list-item subtitle correction. Use that map only when its declared previous model and physical counts match; otherwise changed documents remain unmapped.
+- V6 entries persist ordered `[old_index, new_index]` `previous_sentence_anchor_pairs` for exact, unambiguous v5-to-v6 correspondence and retain `previous_sentence_anchor_map` as a compatibility projection. Pairs use whole-physical-document ordinals so split and merged logical-unit spans can filter them by physical range. If pair order, uniqueness, declared model, or span evidence is invalid, fail closed; never synthesize an ordinal fallback.
 - Runtime old-id resolution continues to use persisted aliases. A normal same-model reindex must not discard them.
 
 ### EPUB OCR Reservation

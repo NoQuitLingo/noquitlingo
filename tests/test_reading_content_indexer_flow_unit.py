@@ -58,6 +58,7 @@ async def test_index_reading_content_summarizes_skipped_items_with_friendly_reas
 ):
     source = await create_reading_source(db_session)
     cached = await create_book_item(db_session, source, item_id="cached-book.epub")
+    cached.active_epub_artifact_key = "a" * 64
     cached.detail_json = {
         "filename": "cached-book.epub",
         "index_status": "indexed",

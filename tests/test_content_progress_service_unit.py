@@ -358,7 +358,7 @@ async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session)
     new_units = [
         {
             **old_unit,
-            "source_id": "epub:stable-book-id@u5:8",
+            "source_id": "epub:stable-book-id@u6:8",
             "unit_index": 8,
             "title": "First Half",
             "progress_total": 40,
@@ -369,7 +369,7 @@ async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session)
         },
         {
             **old_unit,
-            "source_id": "epub:stable-book-id@u5:9",
+            "source_id": "epub:stable-book-id@u6:9",
             "unit_index": 9,
             "title": "Second Half",
             "progress_total": 60,
@@ -386,7 +386,7 @@ async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session)
         content_source_type="reading",
         item_id="book.epub",
         item_title="Indexed Book",
-        unit_source_id="epub:stable-book-id@u5:9",
+        unit_source_id="epub:stable-book-id@u6:9",
         unit_source_type="epub",
         unit_index=9,
         unit_title="Second Half",
@@ -408,7 +408,7 @@ async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session)
         anchor_index=70,
     )
 
-    assert metadata.canonical_source_id == "epub:stable-book-id@u5:9"
+    assert metadata.canonical_source_id == "epub:stable-book-id@u6:9"
     assert metadata.canonical_anchor_index == 30
     assert metadata.locator_context == {
         "document_path": "Text/a.xhtml",
@@ -418,7 +418,7 @@ async def test_resolve_legacy_epub_id_uses_locator_alias_not_ordinal(db_session)
 
 
 @pytest.mark.asyncio
-async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v5_unit(
+async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v6_unit(
     db_session, monkeypatch
 ):
     await _seed_indexed_unit(
@@ -427,7 +427,7 @@ async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v5_unit
         content_source_type="reading",
         item_id="book.epub",
         item_title="Indexed Book",
-        unit_source_id="epub:stable-book-id@u5:4",
+        unit_source_id="epub:stable-book-id@u6:4",
         unit_source_type="epub",
         unit_index=4,
         unit_title="Different Chapter",
@@ -455,7 +455,7 @@ async def test_resolve_legacy_epub_id_without_alias_rejects_same_ordinal_v5_unit
 
 
 @pytest.mark.asyncio
-async def test_save_legacy_epub_progress_writes_migrated_v5_anchor_and_locator(
+async def test_save_legacy_epub_progress_writes_migrated_v6_anchor_and_locator(
     db_session, monkeypatch
 ):
     old_unit = {
@@ -474,7 +474,7 @@ async def test_save_legacy_epub_progress_writes_migrated_v5_anchor_and_locator(
     }
     new_unit = {
         **old_unit,
-        "source_id": "epub:stable-book-id@u5:9",
+        "source_id": "epub:stable-book-id@u6:9",
         "unit_index": 9,
         "title": "Second Half",
         "progress_total": 60,
@@ -485,7 +485,7 @@ async def test_save_legacy_epub_progress_writes_migrated_v5_anchor_and_locator(
     }
     first_unit = {
         **old_unit,
-        "source_id": "epub:stable-book-id@u5:8",
+        "source_id": "epub:stable-book-id@u6:8",
         "unit_index": 8,
         "title": "First Half",
         "progress_total": 40,
@@ -501,7 +501,7 @@ async def test_save_legacy_epub_progress_writes_migrated_v5_anchor_and_locator(
         content_source_type="reading",
         item_id="book.epub",
         item_title="Indexed Book",
-        unit_source_id="epub:stable-book-id@u5:9",
+        unit_source_id="epub:stable-book-id@u6:9",
         unit_source_type="epub",
         unit_index=9,
         unit_title="Second Half",
@@ -531,10 +531,10 @@ async def test_save_legacy_epub_progress_writes_migrated_v5_anchor_and_locator(
     progress = await db_session.scalar(select(ContentProgress))
     cursor = await db_session.scalar(select(ContentProgressCursor))
     assert progress is not None
-    assert progress.source_id == "epub:stable-book-id@u5:9"
+    assert progress.source_id == "epub:stable-book-id@u6:9"
     assert progress.anchor_index == 30
     assert cursor is not None
-    assert cursor.content_id == "epub:stable-book-id@u5:9"
+    assert cursor.content_id == "epub:stable-book-id@u6:9"
     assert cursor.locator["sentence_index"] == 30
     assert cursor.locator["physical_sentence_index"] == 70
 
@@ -549,7 +549,7 @@ async def test_save_merged_epub_progress_uses_matching_document_span(
         content_source_type="reading",
         item_id="book.epub",
         item_title="Indexed Book",
-        unit_source_id="epub:stable-book-id@u5:1",
+        unit_source_id="epub:stable-book-id@u6:1",
         unit_source_type="epub",
         unit_index=1,
         unit_title="What is Economics?",
@@ -599,7 +599,7 @@ async def test_save_merged_epub_progress_uses_matching_document_span(
         db_session,
         user_id="user-1",
         source_type="epub",
-        source_id="epub:stable-book-id@u5:1",
+        source_id="epub:stable-book-id@u6:1",
         anchor=ContentAnchor(kind="sentence", index=73),
     )
 
@@ -681,10 +681,10 @@ async def test_resolve_epub_unit_metadata_uses_provider_for_too_large_local_read
         db_session,
         user_id="u_huge",
         source_type="epub",
-        source_id="epub:huge-book@u5:0",
+        source_id="epub:huge-book@u6:0",
     )
 
-    assert metadata.canonical_source_id == "epub:huge-book@u5:0"
+    assert metadata.canonical_source_id == "epub:huge-book@u6:0"
     assert metadata.progress_unit == "sentence"
     assert metadata.total == 3
     assert metadata.title == "Huge Chapter"
@@ -1132,7 +1132,7 @@ async def test_record_content_activity_preserves_requested_id_and_uses_canonical
     monkeypatch,
 ):
     requested_source_id = "epub:0123456789abcdef@u2:4"
-    canonical_source_id = "epub:0123456789abcdef@u5:9"
+    canonical_source_id = "epub:0123456789abcdef@u6:9"
     row = SimpleNamespace(
         active_seconds=30,
         source_id=requested_source_id,
@@ -1584,7 +1584,7 @@ async def test_record_youtube_activity_skips_content_metadata(monkeypatch):
     assert row.word_count_delta == 0
     assert len(db.statements) == 1
     assert db.commit_calls == 1
-    assert bumped == [(('stats', 'user-1', 30), {})]
+    assert bumped == [(("stats", "user-1", 30), {})]
 
 
 @pytest.mark.asyncio

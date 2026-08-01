@@ -16,6 +16,7 @@ export type BlockType =
   | "image"
   | "heading"
   | "subtitle"
+  | "horizontal_rule"
   | "audio_segment"; // Phase 2
 
 export interface ContentCapabilities {
@@ -36,6 +37,18 @@ export interface ContentCapabilities {
 // Content Block
 // ============================================================
 
+export interface ContentInlineSpan {
+  kind: string;
+  start: number;
+  end: number;
+  attributes?: Record<string, string>;
+}
+
+export interface ContentSentenceSpan {
+  start: number;
+  end: number;
+}
+
 export interface ContentBlock {
   type: BlockType;
 
@@ -50,6 +63,10 @@ export interface ContentBlock {
   // For paragraph/heading/subtitle
   text?: string;
   sentences?: string[];
+  sentence_spans?: ContentSentenceSpan[];
+  inline_spans?: ContentInlineSpan[];
+  semantic_role?: string;
+  white_space?: "normal" | "pre";
   list_kind?: "unordered" | "ordered";
   list_level?: number;
   list_index?: number;
@@ -345,6 +362,9 @@ export interface SentenceBlockProps {
 
   /** Use tighter vertical rhythm inside list items. */
   compactSpacing?: boolean;
+
+  /** Inline EPUB semantics relative to this sentence. */
+  inlineSpans?: ContentInlineSpan[];
 }
 
 export interface ImageBlockProps {
@@ -367,6 +387,9 @@ export interface HeadingBlockProps {
 
   /** 标题级别 (1-4) */
   level: number;
+
+  /** Inline EPUB semantics relative to the heading text. */
+  inlineSpans?: ContentInlineSpan[];
 }
 
 export interface AudioSegmentBlockProps {

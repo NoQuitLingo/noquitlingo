@@ -118,6 +118,29 @@ Useful EPUB options:
 - `--suite-timeout-seconds <SECONDS>` bounds each full revision run and the
   performance subprocess.
 
+### Calibre EPUB structural reference
+
+Use `epub-reference` when correctness must be checked against the DOM prepared
+by a pinned Calibre viewer pipeline rather than only against another Git
+revision. Configure `tools.calibre_debug` and optional
+`inputs.epub_reference_extra_roots` in the ignored local configuration, then
+start with one checksum and grow the sample only after it completes:
+
+```powershell
+uv run python scripts/benchmarks/run_ab.py epub-reference --file <NAME_SUBSTRING>
+uv run python scripts/benchmarks/run_ab.py epub-reference --sample-manifest .local/benchmarks/epub-reference-smoke.json
+uv run python scripts/benchmarks/run_ab.py epub-reference --jobs 2
+```
+
+The mode inventories every path, deduplicates execution by SHA-256 while
+preserving aliases, reports corrupt inputs separately, and archives compressed
+source/Calibre/Lumora ledgers. `execution_status=completed` does not imply
+`fidelity_status=pass`; known parser gaps are successful red baselines. Do not
+weaken a structural gate to make a baseline green. Use `--retain-ledgers
+failures` after the immutable pre-change run if disk usage matters. The Calibre
+executable is a local development oracle and must never become a production
+runtime dependency.
+
 Useful MDict options:
 
 - `--file-timeout-seconds <SECONDS>` bounds each MDX/MDD worker.

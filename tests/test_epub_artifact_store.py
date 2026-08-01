@@ -1,0 +1,243 @@
+from __future__ import annotations
+
+import os
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import pytest
+
+from app.services.content.reading.epub_index_builder import (
+    build_epub_unit_index_entries,
+)
+from app.services.content_providers import epub_provider as provider_module
+from app.services.content_providers.epub.artifact import (
+    build_parsed_epub_artifact,
+    compute_source_item_id,
+    compute_source_sha256,
+)
+from app.services.content_providers.epub.artifact_codec import compute_artifact_key
+from app.services.content_providers.epub.artifact_store import (
+    EpubArtifactCorruptError,
+    FilesystemEpubArtifactStore,
+    InMemoryEpubArtifactStore,
+)
+from app.services.content_providers.epub.package_reader import read_epub_package
+from app.services.content_providers.epub_provider import (
+    EpubArtifactConsistencyError,
+    EpubProvider,
+)
+from tests.helpers.epub_fixtures import (
+    EpubDocument,
+    EpubFixtureSpec,
+    write_epub_fixture,
+)
+
+
+def _write_book(path: Path, sentence: str = "A stable learning sentence.") -> Path:
+    return write_epub_fixture(
+        path,
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="Text/chapter.xhtml",
+                    title="Chapter",
+                    body=(
+                        "<h1>Chapter</h1><p>"
+                        f"{sentence} Another sentence provides enough reading text. "
+                        "A third sentence makes this a prose learning unit."
+                        "</p>"
+                    ),
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+
+
+def _build(path: Path):
+    return build_parsed_epub_artifact(
+        read_epub_package(path),
+        source_sha256=compute_source_sha256(path),
+        source_item_id=compute_source_item_id(path),
+    )
+
+
+def _clear_provider_caches() -> None:
+    provider_module._epub_cache.clear()
+    provider_module._artifact_cache.clear()
+
+
+def test_filesystem_artifact_round_trip_is_content_addressed_and_path_independent(
+    tmp_path: Path,
+) -> None:
+    source = _write_book(tmp_path / "book.epub")
+    artifact = _build(source)
+    store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
+
+    store.save(artifact)
+    loaded = store.load(
+        artifact.artifact_key,
+        source_path=source,
+        expected_source_sha256=artifact.source_sha256,
+        expected_build_fingerprint=artifact.build_fingerprint,
+    )
+    rebuilt = _build(source)
+
+    assert loaded is not None
+    assert artifact.artifact_key == compute_artifact_key(artifact)
+    assert rebuilt.artifact_key == artifact.artifact_key
+    assert artifact.artifact_key != artifact.build_fingerprint
+    assert loaded.package.epub_path == str(source)
+    assert loaded.parse_report["artifact_key"] == artifact.artifact_key
+    assert loaded.articles[0]["artifact_key"] == artifact.artifact_key
+    assert loaded.articles[0]["blocks"][0].model_dump(mode="json") == (
+        artifact.articles[0]["blocks"][0].model_dump(mode="json")
+    )
+
+
+def test_index_and_bundle_are_consistent_projections_of_one_artifact(
+    tmp_path: Path,
+) -> None:
+    _write_book(tmp_path / "book.epub")
+    store = InMemoryEpubArtifactStore()
+    _clear_provider_caches()
+    provider = EpubProvider(artifact_store=store)
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+
+    entries = build_epub_unit_index_entries(provider, "book.epub")
+    assert entries
+    for entry in entries:
+        detail = entry["detail_json"]
+        bundle = provider.fetch_sync(
+            filename="book.epub",
+            chapter_index=entry["unit_index"],
+            expected_artifact_key=detail["artifact_key"],
+        )
+        bundle_sentence_count = sum(
+            len(block.sentences or []) for block in bundle.blocks
+        )
+
+        assert bundle.metadata["artifact_key"] == detail["artifact_key"]
+        assert entry["progress_total"] == bundle_sentence_count
+        assert bundle.metadata["document_spans"] == detail["document_spans"]
+
+
+def test_artifact_store_rejects_tampered_addressed_bytes(tmp_path: Path) -> None:
+    source = _write_book(tmp_path / "book.epub")
+    artifact = _build(source)
+    store = InMemoryEpubArtifactStore()
+    store.save(artifact)
+    store.corrupt(artifact.artifact_key)
+
+    with pytest.raises(EpubArtifactCorruptError, match="failed validation"):
+        store.load(artifact.artifact_key, source_path=source)
+
+
+def test_filesystem_store_concurrent_writers_converge(tmp_path: Path) -> None:
+    source = _write_book(tmp_path / "book.epub")
+    artifact = _build(source)
+    store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
+
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        list(executor.map(lambda _index: store.save(artifact), range(8)))
+
+    assert store.load(artifact.artifact_key, source_path=source) is not None
+    assert len(list((tmp_path / "artifacts").rglob("*.json.gz"))) == 1
+    assert not list((tmp_path / "artifacts").rglob("*.tmp"))
+
+
+def test_artifact_gc_protects_active_and_inflight_grace_entries(tmp_path: Path) -> None:
+    first = _build(_write_book(tmp_path / "first.epub", "First sentence."))
+    second = _build(_write_book(tmp_path / "second.epub", "Second sentence."))
+    third = _build(_write_book(tmp_path / "third.epub", "Third sentence."))
+    store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
+    for artifact in (first, second, third):
+        store.save(artifact)
+
+    old_time = 1_000.0
+    now = old_time + 100.0
+
+    def stored_path(key: str) -> Path:
+        return store.root / key[:2] / f"{key}.json.gz"
+
+    os.utime(stored_path(first.artifact_key), (old_time, old_time))
+    os.utime(stored_path(second.artifact_key), (old_time, old_time))
+    os.utime(stored_path(third.artifact_key), (now - 5.0, now - 5.0))
+
+    result = store.collect_garbage(
+        protected_keys={first.artifact_key},
+        grace_seconds=10,
+        now=now,
+    )
+
+    assert result.deleted == 1
+    assert result.retained_protected == 1
+    assert result.retained_in_grace == 1
+    assert store.load(first.artifact_key) is not None
+    assert store.load(second.artifact_key) is None
+    assert store.load(third.artifact_key) is not None
+
+
+def test_retired_active_artifact_gets_a_fresh_grace_window(tmp_path: Path) -> None:
+    source = _write_book(tmp_path / "book.epub")
+    artifact = _build(source)
+    store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
+    store.save(artifact)
+    stored_path = (
+        store.root / artifact.artifact_key[:2] / f"{artifact.artifact_key}.json.gz"
+    )
+    os.utime(stored_path, (1_000.0, 1_000.0))
+
+    assert store.retain_for_grace(artifact.artifact_key, now=2_000.0)
+    result = store.collect_garbage(
+        protected_keys=set(),
+        grace_seconds=60,
+        now=2_030.0,
+    )
+
+    assert result.deleted == 0
+    assert result.retained_in_grace == 1
+    assert store.load(artifact.artifact_key, source_path=source) is not None
+
+
+def test_provider_repairs_only_the_exact_active_artifact(tmp_path: Path) -> None:
+    source = _write_book(tmp_path / "book.epub")
+    store = InMemoryEpubArtifactStore()
+    _clear_provider_caches()
+    provider = EpubProvider(artifact_store=store)
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+
+    candidate = provider.fetch_sync(filename="book.epub", chapter_index=0)
+    active_key = candidate.metadata["artifact_key"]
+    assert isinstance(active_key, str)
+    assert store.delete(active_key)
+
+    _clear_provider_caches()
+    repaired_provider = EpubProvider(artifact_store=store)
+    repaired_provider.EPUB_DIR = tmp_path
+    repaired_provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+    repaired = repaired_provider.fetch_sync(
+        filename="book.epub",
+        chapter_index=0,
+        expected_artifact_key=active_key,
+    )
+    assert repaired.metadata["artifact_key"] == active_key
+    assert store.load(active_key, source_path=source) is not None
+
+    assert store.delete(active_key)
+    _write_book(source, "Parser output now differs.")
+    _clear_provider_caches()
+    mismatched_provider = EpubProvider(artifact_store=store)
+    mismatched_provider.EPUB_DIR = tmp_path
+    mismatched_provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+
+    with pytest.raises(EpubArtifactConsistencyError, match="does not match active key"):
+        mismatched_provider.fetch_sync(
+            filename="book.epub",
+            chapter_index=0,
+            expected_artifact_key=active_key,
+        )
+    assert store.load(active_key, source_path=source) is None

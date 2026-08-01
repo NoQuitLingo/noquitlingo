@@ -175,6 +175,50 @@ describe("normalizeArticleNodes", () => {
     });
   });
 
+  it("preserves rich semantics without creating learning anchors", () => {
+    const normalized = normalizeArticleNodes(
+      makeArticle({
+        blocks: [
+          {
+            type: "paragraph",
+            text: "Area is x2. Next.",
+            sentences: ["Area is x2.", "Next."],
+            sentence_spans: [
+              { start: 0, end: 11 },
+              { start: 12, end: 17 },
+            ],
+            inline_spans: [{ kind: "superscript", start: 9, end: 10 }],
+          },
+          {
+            type: "paragraph",
+            text: "first\n  second",
+            sentences: [],
+            semantic_role: "preformatted",
+            white_space: "pre",
+          },
+          { type: "horizontal_rule" },
+        ],
+        sentence_count: 2,
+      }),
+    );
+
+    expect(normalized.totalSentenceCount).toBe(2);
+    expect(normalized.nodes.map((node) => node.kind)).toEqual([
+      "article-header",
+      "paragraph",
+      "non-sentence",
+      "horizontal-rule",
+    ]);
+    expect(normalized.nodes[1]).toMatchObject({
+      kind: "paragraph",
+      sentenceInlineSpans: [[{ kind: "superscript", start: 9, end: 10 }], []],
+    });
+    expect(normalized.nodes[2]).toMatchObject({
+      kind: "non-sentence",
+      whiteSpace: "pre",
+    });
+  });
+
   it("keeps non-paragraph metadata available for native blocks", () => {
     const normalized = normalizeArticleNodes(makeArticle());
 

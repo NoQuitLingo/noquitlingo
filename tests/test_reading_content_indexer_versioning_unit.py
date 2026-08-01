@@ -5,6 +5,7 @@ from app.models.orm import ContentIndexState, SourceItem, SourceItemUnit
 
 from app.services.content.reading import reading_content_indexer
 from app.services.content.reading.reading_content_indexer import index_reading_content
+from app.services.content_providers.epub import artifact as epub_artifact
 from app.services.core.source_id import build_epub_source_id
 from tests.helpers.reading_indexer_fixtures import (
     add_completed_download,
@@ -21,29 +22,19 @@ def _skip_builtin_reading_refresh(monkeypatch):
     skip_builtin_reading_refresh(monkeypatch)
 
 
-def test_reading_index_fingerprint_includes_epub_unit_model_version(monkeypatch):
-    item = SourceItem(
-        item_id="book.epub",
-        title="Book",
-        item_type="book",
-        status="active",
-        checksum="checksum",
-        size_bytes=123,
-        detail_json={"source_format": "epub"},
-    )
-
-    first = reading_content_indexer._fingerprint(item, "book.epub")
-    monkeypatch.setattr(
-        reading_content_indexer,
+@pytest.mark.parametrize(
+    "version_name",
+    [
         "EPUB_UNIT_MODEL_VERSION",
-        reading_content_indexer.EPUB_UNIT_MODEL_VERSION + 1,
-    )
-    second = reading_content_indexer._fingerprint(item, "book.epub")
-
-    assert first != second
-
-
-def test_reading_index_fingerprint_includes_epub_index_schema_version(monkeypatch):
+        "EPUB_ARTIFACT_SCHEMA_VERSION",
+        "EPUB_PARSER_SCHEMA_VERSION",
+        "EPUB_RICH_DOCUMENT_SCHEMA_VERSION",
+        "EPUB_INDEX_SCHEMA_VERSION",
+    ],
+)
+def test_reading_index_fingerprint_includes_epub_schema_identity(
+    monkeypatch, version_name
+):
     item = SourceItem(
         item_id="book.epub",
         title="Book",
@@ -56,9 +47,9 @@ def test_reading_index_fingerprint_includes_epub_index_schema_version(monkeypatc
 
     first = reading_content_indexer._fingerprint(item, "book.epub")
     monkeypatch.setattr(
-        reading_content_indexer,
-        "EPUB_INDEX_SCHEMA_VERSION",
-        reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION + 1,
+        epub_artifact,
+        version_name,
+        getattr(epub_artifact, version_name) + 1,
     )
     second = reading_content_indexer._fingerprint(item, "book.epub")
 
@@ -154,6 +145,7 @@ async def test_index_reading_content_does_not_rebuild_current_word_count_version
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
     fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
+    item.active_epub_artifact_key = "a" * 64
     item.detail_json = {
         "filename": "remote-book.epub",
         "index_status": "indexed",
@@ -243,6 +235,7 @@ async def test_index_reading_content_marks_positive_legacy_word_counts_without_r
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
     fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
+    item.active_epub_artifact_key = "a" * 64
     item.detail_json = {
         "filename": "remote-book.epub",
         "index_status": "indexed",
@@ -286,6 +279,8 @@ async def test_index_reading_content_rebuilds_stale_word_count_version(
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
     fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
+    old_artifact_key = "b" * 64
+    item.active_epub_artifact_key = old_artifact_key
     item.detail_json = {
         "filename": "remote-book.epub",
         "index_status": "indexed",
@@ -304,11 +299,18 @@ async def test_index_reading_content_rebuilds_stale_word_count_version(
             progress_unit="sentence",
             progress_total=10,
             word_count=600,
+            detail_json={"artifact_key": old_artifact_key},
             status="active",
         )
     )
     await db_session.flush()
     calls = []
+    retained: list[str] = []
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "_retain_epub_artifact_for_grace",
+        retained.append,
+    )
     patch_epub_indexing(
         monkeypatch,
         calls,
@@ -320,6 +322,8 @@ async def test_index_reading_content_rebuilds_stale_word_count_version(
     unit = await db_session.scalar(select(SourceItemUnit))
     assert calls == ["remote-book.epub"]
     assert unit.word_count == 700
+    assert item.active_epub_artifact_key == "a" * 64
+    assert retained == [old_artifact_key]
     assert (
         item.detail_json["epub_word_count_model_version"]
         == reading_content_indexer.EPUB_WORD_COUNT_MODEL_VERSION
@@ -335,6 +339,7 @@ async def test_index_reading_content_keeps_future_word_count_version_without_reb
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
     fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
     future_version = reading_content_indexer.EPUB_WORD_COUNT_MODEL_VERSION + 1
+    item.active_epub_artifact_key = "a" * 64
     item.detail_json = {
         "filename": "remote-book.epub",
         "index_status": "indexed",
@@ -374,6 +379,8 @@ async def test_index_reading_content_does_not_mark_word_count_version_on_failed_
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
     fingerprint = reading_content_indexer._fingerprint(item, "remote-book.epub")
+    old_artifact_key = "b" * 64
+    item.active_epub_artifact_key = old_artifact_key
     item.detail_json = {
         "filename": "remote-book.epub",
         "index_status": "indexed",
@@ -391,6 +398,7 @@ async def test_index_reading_content_does_not_mark_word_count_version_on_failed_
             progress_unit="sentence",
             progress_total=10,
             word_count=0,
+            detail_json={"artifact_key": old_artifact_key},
             status="active",
         )
     )
@@ -406,5 +414,14 @@ async def test_index_reading_content_does_not_mark_word_count_version_on_failed_
     stats = await index_reading_content(db_session, generation=7)
 
     assert stats["failed"] == 1
-    assert item.detail_json["index_status"] == "failed"
+    assert item.detail_json["index_status"] == "indexed"
+    candidate = item.detail_json["epub_artifact_candidate"]
+    assert candidate["status"] == "failed"
+    assert candidate["error"] == "boom"
+    assert candidate["updated_at"]
+    assert item.active_epub_artifact_key == old_artifact_key
+    unit = await db_session.scalar(select(SourceItemUnit))
+    assert unit is not None
+    assert unit.status == "active"
+    assert unit.detail_json["artifact_key"] == old_artifact_key
     assert "epub_word_count_model_version" not in item.detail_json

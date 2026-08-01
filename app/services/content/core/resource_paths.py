@@ -16,6 +16,7 @@ class ContentResourcePaths:
     downloaded_reading: Path
     downloaded_podcasts: Path
     converted_epub_cache: Path
+    parsed_epub_artifacts: Path
     cover_cache: Path
     comic_page_cache: Path
     manifest_cache: Path
@@ -33,6 +34,7 @@ class ContentResourcePaths:
             downloaded_reading=root_path / "downloads" / "reading",
             downloaded_podcasts=root_path / "downloads" / "podcasts",
             converted_epub_cache=root_path / "cache" / "converted-epub",
+            parsed_epub_artifacts=root_path / "cache" / "epub-artifacts",
             cover_cache=root_path / "cache" / "covers",
             comic_page_cache=root_path / "cache" / "comic-pages",
             manifest_cache=root_path / "cache" / "manifests",
@@ -52,6 +54,7 @@ class ContentResourcePaths:
             self.downloaded_reading,
             self.downloaded_podcasts,
             self.converted_epub_cache,
+            self.parsed_epub_artifacts,
             self.cover_cache,
             self.comic_page_cache,
             self.manifest_cache,

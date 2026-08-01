@@ -90,6 +90,35 @@ async def _indexed_epub_items(
     return items
 
 
+async def resolve_indexed_epub_artifact_key(
+    db: AsyncSession,
+    user_id: str,
+    item_reference: str,
+) -> str | None:
+    """Resolve the database-owned active key after normal access filtering."""
+
+    rows = await _indexed_epub_items(db, user_id)
+    row = next(
+        (
+            candidate
+            for candidate, _source in rows
+            if _epub_item_matches(candidate, item_reference)
+        ),
+        None,
+    )
+    if row is None:
+        return None
+    artifact_key = row.active_epub_artifact_key
+    if not isinstance(artifact_key, str):
+        return None
+    normalized = artifact_key.strip().lower()
+    if len(normalized) != 64 or any(
+        char not in "0123456789abcdef" for char in normalized
+    ):
+        return None
+    return normalized
+
+
 async def resolve_indexed_epub_filename(
     db: AsyncSession,
     user_id: str,
@@ -111,11 +140,20 @@ async def resolve_indexed_epub_filename(
     item, source = row
     if source.source_id == BUILTIN_READING_SOURCE_ID:
         detail = _detail(item)
-        _raise_for_failed_local_book(detail, item)
+        has_active_artifact = bool(item.active_epub_artifact_key)
+        _raise_for_failed_local_book(
+            detail,
+            item,
+            has_active_artifact=has_active_artifact,
+        )
         index_status = detail.get("index_status")
-        if index_status in READING_INDEX_PENDING_STATUSES:
+        if index_status in READING_INDEX_PENDING_STATUSES and not has_active_artifact:
             return None
-        if index_status == "too_many_units" and not allow_too_many_units:
+        if (
+            index_status == "too_many_units"
+            and not allow_too_many_units
+            and not has_active_artifact
+        ):
             return None
         if isinstance(detail.get("local_book_id"), str):
             from app.services.content.subscription.source_subscription_service import (
@@ -137,9 +175,14 @@ async def resolve_indexed_epub_filename(
     return _filename(item)
 
 
-def _raise_for_failed_local_book(detail: dict[str, Any], item: SourceItem) -> None:
+def _raise_for_failed_local_book(
+    detail: dict[str, Any],
+    item: SourceItem,
+    *,
+    has_active_artifact: bool = False,
+) -> None:
     index_error = detail.get("index_error")
-    if detail.get("index_status") == "failed":
+    if detail.get("index_status") == "failed" and not has_active_artifact:
         raise HTTPException(
             status_code=422,
             detail={
@@ -201,10 +244,9 @@ async def _indexed_plain_text_items(
     items: list[tuple[SourceItem, ContentSource]] = []
     for item, source in result.all():
         detail = _detail(item)
-        if (
-            str(detail.get("source_format") or "").lower() == PLAIN_TEXT_SOURCE_FORMAT
-            and _owner_matches(detail, user_id)
-        ):
+        if str(
+            detail.get("source_format") or ""
+        ).lower() == PLAIN_TEXT_SOURCE_FORMAT and _owner_matches(detail, user_id):
             items.append((item, source))
     return items
 
@@ -521,8 +563,13 @@ async def list_indexed_units(
     if source_type == "epub" and source is not None:
         if source.source_id == BUILTIN_READING_SOURCE_ID:
             detail = _detail(item)
-            _raise_for_failed_local_book(detail, item)
-            if detail.get("index_status") in {
+            has_active_artifact = bool(item.active_epub_artifact_key)
+            _raise_for_failed_local_book(
+                detail,
+                item,
+                has_active_artifact=has_active_artifact,
+            )
+            if not has_active_artifact and detail.get("index_status") in {
                 *READING_INDEX_PENDING_STATUSES,
                 "too_many_units",
             }:

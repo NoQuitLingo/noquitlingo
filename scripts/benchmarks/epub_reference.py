@@ -1,0 +1,662 @@
+from __future__ import annotations
+
+import argparse
+import json
+import shutil
+import subprocess
+import time
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
+from typing import Any, Mapping
+from zipfile import BadZipFile
+
+from _core import (
+    BenchmarkConfigurationError,
+    run_command,
+    sha256_file,
+    stable_sha256,
+    write_json,
+)
+from _epub_reference_ledger import (
+    LEDGER_SCHEMA_VERSION,
+    NORMALIZATION_SCHEMA_VERSION,
+    build_calibre_ledger,
+    build_lumora_ledger,
+    build_source_ledger,
+    compare_ledgers,
+    write_gzip_json,
+)
+
+
+class EpubReferenceAdapter:
+    suite = "epub-reference"
+    input_config_key = "content_root"
+    input_description = "real EPUB corpus root"
+    requires_revisions = False
+
+    def __init__(self) -> None:
+        self._configured_tools: Mapping[str, Any] = {}
+        self._configured_inputs: Mapping[str, Any] = {}
+        self._extra_roots: list[Path] = []
+        self._inputs: list[tuple[str, Path]] = []
+        self._calibre_debug: Path | None = None
+        self._calibre_version = ""
+        self._selection_tokens: tuple[str, ...] = ()
+
+    def configure(self, config: Mapping[str, Any], args: argparse.Namespace) -> None:
+        self._configured_tools = config.get("tools") or {}
+        self._configured_inputs = config.get("inputs") or {}
+        configured_extra = (
+            self._configured_inputs.get("epub_reference_extra_roots") or []
+        )
+        explicit_extra = list(args.extra_root or [])
+        roots = [*configured_extra, *explicit_extra]
+        self._extra_roots = [Path(str(root)).expanduser().resolve() for root in roots]
+        for root in self._extra_roots:
+            if not root.is_dir():
+                raise BenchmarkConfigurationError(
+                    "An EPUB reference extra root is not accessible; correct "
+                    "inputs.epub_reference_extra_roots or --extra-root."
+                )
+        configured_tool = self._configured_tools.get("calibre_debug")
+        selected_tool = args.calibre_debug or (
+            Path(str(configured_tool)) if configured_tool else None
+        )
+        if selected_tool is None:
+            raise BenchmarkConfigurationError(
+                "Missing Calibre calibre-debug executable. Set tools.calibre_debug "
+                "in ignored .local/benchmarks/config.toml or pass --calibre-debug."
+            )
+        self._calibre_debug = selected_tool.expanduser().resolve()
+        if not self._calibre_debug.is_file():
+            raise BenchmarkConfigurationError(
+                "Configured calibre-debug executable is not an accessible file."
+            )
+        version = subprocess.run(
+            [str(self._calibre_debug), "--version"],
+            check=False,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        if version.returncode != 0:
+            raise BenchmarkConfigurationError(
+                "Unable to query the configured Calibre version."
+            )
+        self._calibre_version = (
+            (version.stdout or version.stderr).strip().splitlines()[0]
+        )
+        self._selection_tokens = self._read_selection_tokens(args.sample_manifest)
+
+    def add_arguments(self, parser: argparse.ArgumentParser) -> None:
+        parser.add_argument("--content-root", type=Path)
+        parser.add_argument("--extra-root", type=Path, action="append", default=[])
+        parser.add_argument("--calibre-debug", type=Path)
+        parser.add_argument("--sample-manifest", type=Path)
+        parser.add_argument("--file", action="append", default=[])
+        parser.add_argument("--sha256", action="append", default=[])
+        parser.add_argument("--limit", type=int, default=0)
+        parser.add_argument("--jobs", type=int, default=1)
+        parser.add_argument("--calibre-timeout-seconds", type=float, default=300.0)
+        parser.add_argument(
+            "--retain-ledgers",
+            choices=("all", "failures", "none"),
+            default="all",
+        )
+
+    def explicit_input_root(self, args: argparse.Namespace) -> Path | None:
+        return args.content_root
+
+    def discover_inputs(self, root: Path) -> list[tuple[str, Path]]:
+        roots = [root.resolve(), *self._extra_roots]
+        inputs: list[tuple[str, Path]] = []
+        for root_index, corpus_root in enumerate(roots):
+            prefix = f"corpus-{root_index}"
+            for path in sorted(
+                corpus_root.rglob("*.epub"),
+                key=lambda value: value.as_posix().casefold(),
+            ):
+                inputs.append(
+                    (f"{prefix}/{path.relative_to(corpus_root).as_posix()}", path)
+                )
+        if not inputs:
+            raise RuntimeError(
+                "No EPUB inputs were found below the configured corpus roots."
+            )
+        self._inputs = inputs
+        return inputs
+
+    def options(self, args: argparse.Namespace) -> dict[str, Any]:
+        if args.jobs < 1:
+            raise BenchmarkConfigurationError("--jobs must be at least 1")
+        if args.limit < 0:
+            raise BenchmarkConfigurationError("--limit must not be negative")
+        if args.calibre_timeout_seconds <= 0:
+            raise BenchmarkConfigurationError(
+                "--calibre-timeout-seconds must be positive"
+            )
+        return {
+            "ledger_schema_version": LEDGER_SCHEMA_VERSION,
+            "normalization_schema_version": NORMALIZATION_SCHEMA_VERSION,
+            "calibre_version": self._calibre_version,
+            "calibre_executable_name": self._calibre_debug.name
+            if self._calibre_debug
+            else None,
+            "sample_manifest_sha256": stable_sha256(self._selection_tokens)
+            if self._selection_tokens
+            else None,
+            "files": sorted(str(value) for value in args.file),
+            "sha256": sorted(str(value).lower() for value in args.sha256),
+            "limit": int(args.limit),
+            "jobs": int(args.jobs),
+            "calibre_timeout_seconds": float(args.calibre_timeout_seconds),
+            "retain_ledgers": str(args.retain_ledgers),
+        }
+
+    def run(
+        self,
+        *,
+        run_directory: Path,
+        input_root: Path,
+        baseline_ref: str,
+        candidate_ref: str,
+        options: dict[str, Any],
+    ) -> dict[str, str]:
+        del input_root, baseline_ref, candidate_ref
+        if self._calibre_debug is None:
+            raise RuntimeError("Calibre adapter was not configured")
+        return run_reference_corpus(
+            run_directory=run_directory,
+            inputs=self._inputs,
+            calibre_debug=self._calibre_debug,
+            calibre_version=self._calibre_version,
+            options=options,
+            sample_tokens=self._selection_tokens,
+        )
+
+    @staticmethod
+    def _read_selection_tokens(path: Path | None) -> tuple[str, ...]:
+        if path is None:
+            return ()
+        payload = json.loads(path.expanduser().resolve().read_text(encoding="utf-8"))
+        values: list[Any]
+        if isinstance(payload, list):
+            values = payload
+        elif isinstance(payload, dict):
+            values = []
+            for key in ("files", "paths", "sha256", "books"):
+                item = payload.get(key)
+                if isinstance(item, list):
+                    values.extend(item)
+        else:
+            raise BenchmarkConfigurationError(
+                "EPUB sample manifest must be a list or object"
+            )
+        tokens: list[str] = []
+        for value in values:
+            if isinstance(value, dict):
+                token = (
+                    value.get("sha256")
+                    or value.get("relative_path")
+                    or value.get("path")
+                )
+            else:
+                token = value
+            if token:
+                tokens.append(str(token))
+        if not tokens:
+            raise BenchmarkConfigurationError(
+                "EPUB sample manifest did not select any books"
+            )
+        return tuple(sorted(set(tokens)))
+
+
+def _inventory(inputs: list[tuple[str, Path]]) -> list[dict[str, Any]]:
+    grouped: dict[str, dict[str, Any]] = {}
+    for logical_name, path in inputs:
+        checksum = sha256_file(path)
+        item = grouped.setdefault(
+            checksum,
+            {
+                "sha256": checksum,
+                "size": path.stat().st_size,
+                "path": path,
+                "aliases": [],
+            },
+        )
+        item["aliases"].append(logical_name.replace("\\", "/"))
+    result = list(grouped.values())
+    for item in result:
+        item["aliases"] = sorted(set(item["aliases"]), key=str.casefold)
+    return sorted(
+        result, key=lambda item: (item["aliases"][0].casefold(), item["sha256"])
+    )
+
+
+def _selected_inventory(
+    inventory: list[dict[str, Any]],
+    *,
+    options: dict[str, Any],
+    sample_tokens: tuple[str, ...],
+) -> list[dict[str, Any]]:
+    file_filters = [str(value).casefold() for value in options.get("files") or []]
+    checksum_filters = {str(value).lower() for value in options.get("sha256") or []}
+    manifest_filters = {value.casefold() for value in sample_tokens}
+
+    def selected(item: dict[str, Any]) -> bool:
+        aliases = [str(alias).casefold() for alias in item["aliases"]]
+        checksum = str(item["sha256"]).lower()
+        filters_present = bool(file_filters or checksum_filters or manifest_filters)
+        if not filters_present:
+            return True
+        if checksum in checksum_filters or checksum.casefold() in manifest_filters:
+            return True
+        if any(any(token in alias for alias in aliases) for token in file_filters):
+            return True
+        return any(
+            any(token == alias or token in alias for alias in aliases)
+            for token in manifest_filters
+        )
+
+    result = [item for item in inventory if selected(item)]
+    limit = int(options.get("limit") or 0)
+    if limit:
+        result = result[:limit]
+    if not result:
+        raise BenchmarkConfigurationError(
+            "The EPUB reference selection matched no inputs"
+        )
+    return result
+
+
+def _calibre_command(
+    *,
+    calibre_debug: Path,
+    source: Path,
+    prepared: Path,
+    checksum: str,
+) -> list[str]:
+    worker = Path(__file__).with_name("_calibre_reference_worker.py")
+    return [
+        str(calibre_debug),
+        "-e",
+        str(worker),
+        "--",
+        "--input",
+        str(source),
+        "--output",
+        str(prepared),
+        "--source-sha256",
+        checksum,
+    ]
+
+
+def _run_book(
+    item: dict[str, Any],
+    *,
+    run_directory: Path,
+    calibre_debug: Path,
+    calibre_version: str,
+    timeout_seconds: float,
+    retain_ledgers: str,
+) -> dict[str, Any]:
+    checksum = str(item["sha256"])
+    source_path = Path(item["path"])
+    started = time.perf_counter()
+    result: dict[str, Any] = {
+        "sha256": checksum,
+        "size": int(item["size"]),
+        "aliases": item["aliases"],
+        "execution_status": "running",
+    }
+    work_root = run_directory / "work" / checksum
+    prepared = work_root / "prepared"
+    shutil.rmtree(work_root, ignore_errors=True)
+    work_root.mkdir(parents=True, exist_ok=True)
+    try:
+        try:
+            source = build_source_ledger(source_path)
+        except (BadZipFile, KeyError, ValueError, OSError) as exc:
+            result.update(
+                {
+                    "execution_status": "invalid_input",
+                    "fidelity_status": "not_run",
+                    "error_type": type(exc).__name__,
+                    "error": str(exc)[:2000],
+                }
+            )
+            return result
+
+        calibre_run = run_command(
+            _calibre_command(
+                calibre_debug=calibre_debug,
+                source=source_path,
+                prepared=prepared,
+                checksum=checksum,
+            ),
+            timeout_seconds=timeout_seconds,
+        )
+        result["calibre_prepare_seconds"] = calibre_run.elapsed_seconds
+        if calibre_run.timed_out:
+            result.update(
+                {
+                    "execution_status": "calibre_timeout",
+                    "fidelity_status": "not_run",
+                    "error_type": "TimeoutError",
+                    "error": f"Calibre preparation exceeded {timeout_seconds} seconds",
+                }
+            )
+            return result
+        if calibre_run.returncode != 0:
+            result.update(
+                {
+                    "execution_status": "calibre_failed",
+                    "fidelity_status": "not_run",
+                    "error_type": "CalibreRenderError",
+                    "error": (calibre_run.stderr or calibre_run.stdout)[-2000:],
+                }
+            )
+            return result
+        calibre = build_calibre_ledger(
+            prepared,
+            calibre_version=calibre_version,
+            source_documents={
+                str(document.get("document") or "")
+                for document in source.get("documents") or []
+                if document.get("document")
+            },
+        )
+        try:
+            lumora = build_lumora_ledger(source_path)
+        except Exception as exc:
+            result.update(
+                {
+                    "execution_status": "lumora_failed",
+                    "fidelity_status": "not_run",
+                    "error_type": type(exc).__name__,
+                    "error": str(exc)[:2000],
+                    "source": source["summary"],
+                    "calibre": calibre["summary"],
+                }
+            )
+            return result
+        comparison = compare_ledgers(source, calibre, lumora)
+        result.update(
+            {
+                "execution_status": "completed",
+                "fidelity_status": comparison["fidelity_status"],
+                "source": {
+                    **source["summary"],
+                    "digest": source["digest"],
+                    "elapsed_seconds": source.get("elapsed_seconds"),
+                },
+                "calibre": {
+                    **calibre["summary"],
+                    "digest": calibre["digest"],
+                    "elapsed_seconds": calibre.get("elapsed_seconds"),
+                },
+                "lumora": {
+                    **lumora["summary"],
+                    "digest": lumora["digest"],
+                    "elapsed_seconds": lumora.get("elapsed_seconds"),
+                },
+                "comparison": comparison,
+                "parse_quality": (lumora.get("metadata") or {}).get("parse_report"),
+                "unit_count": int(
+                    (lumora.get("metadata") or {}).get("unit_count") or 0
+                ),
+            }
+        )
+        if retain_ledgers == "all" or (
+            retain_ledgers == "failures" and result["fidelity_status"] != "pass"
+        ):
+            ledger_dir = run_directory / "ledgers" / checksum
+            write_gzip_json(ledger_dir / "source.json.gz", source)
+            write_gzip_json(ledger_dir / "calibre.json.gz", calibre)
+            write_gzip_json(ledger_dir / "lumora.json.gz", lumora)
+            result["ledger_directory"] = f"ledgers/{checksum}"
+        return result
+    finally:
+        result["elapsed_seconds"] = time.perf_counter() - started
+        shutil.rmtree(work_root, ignore_errors=True)
+
+
+def _summary(
+    *,
+    inputs: list[tuple[str, Path]],
+    inventory: list[dict[str, Any]],
+    selected: list[dict[str, Any]],
+    books: list[dict[str, Any]],
+    elapsed_seconds: float,
+) -> dict[str, Any]:
+    completed = [book for book in books if book.get("execution_status") == "completed"]
+    fidelity_failures = [
+        book for book in completed if book.get("fidelity_status") == "fail"
+    ]
+    fidelity_passes = [
+        book for book in completed if book.get("fidelity_status") == "pass"
+    ]
+    execution_counts = Counter(str(book.get("execution_status")) for book in books)
+    gate_totals: Counter[str] = Counter()
+    lost_semantics: Counter[str] = Counter()
+    source_matching = 0
+    source_tokens = 0
+    calibre_matching = 0
+    calibre_tokens = 0
+    for book in completed:
+        comparison = book["comparison"]
+        gate_totals.update(
+            {key: int(value) for key, value in comparison["gates"].items()}
+        )
+        lost_semantics.update(
+            {
+                key: int(value)
+                for key, value in comparison.get("lost_semantics", {}).items()
+            }
+        )
+        source_similarity = comparison["source_text_similarity"]
+        calibre_similarity = comparison["calibre_text_similarity"]
+        source_matching += int(source_similarity["matching_token_count"])
+        source_tokens += int(source_similarity["reference_token_count"])
+        calibre_matching += int(calibre_similarity["matching_token_count"])
+        calibre_tokens += int(calibre_similarity["reference_token_count"])
+    return {
+        "input_path_count": len(inputs),
+        "unique_checksum_count": len(inventory),
+        "duplicate_path_count": len(inputs) - len(inventory),
+        "selected_checksum_count": len(selected),
+        "selected_alias_count": sum(len(item["aliases"]) for item in selected),
+        "execution_status_counts": dict(sorted(execution_counts.items())),
+        "completed_count": len(completed),
+        "fidelity_pass_count": len(fidelity_passes),
+        "fidelity_fail_count": len(fidelity_failures),
+        "gate_totals": dict(sorted(gate_totals.items())),
+        "lost_semantic_totals": dict(sorted(lost_semantics.items())),
+        "source_reference_token_coverage": source_matching / max(source_tokens, 1),
+        "calibre_reference_token_coverage": calibre_matching / max(calibre_tokens, 1),
+        "source_reference_token_count": source_tokens,
+        "calibre_reference_token_count": calibre_tokens,
+        "total_elapsed_seconds": elapsed_seconds,
+        "book_elapsed_seconds": sum(
+            float(book.get("elapsed_seconds") or 0) for book in books
+        ),
+        "calibre_prepare_seconds": sum(
+            float(book.get("calibre_prepare_seconds") or 0) for book in books
+        ),
+    }
+
+
+def _markdown(
+    summary: dict[str, Any], books: list[dict[str, Any]], *, calibre_version: str
+) -> str:
+    lines = [
+        "# EPUB Calibre Reference Comparison",
+        "",
+        f"- Calibre: `{calibre_version}`",
+        f"- Input paths / unique checksums / duplicates: {summary['input_path_count']} / {summary['unique_checksum_count']} / {summary['duplicate_path_count']}",
+        f"- Selected / completed: {summary['selected_checksum_count']} / {summary['completed_count']}",
+        f"- Fidelity pass / fail: {summary['fidelity_pass_count']} / {summary['fidelity_fail_count']}",
+        f"- Source token coverage: {summary['source_reference_token_coverage']:.4%}",
+        f"- Calibre token coverage: {summary['calibre_reference_token_coverage']:.4%}",
+        f"- Wall time: {summary['total_elapsed_seconds']:.2f}s",
+        "",
+        "## Execution outcomes",
+        "",
+    ]
+    lines.extend(
+        f"- `{status}`: {count}"
+        for status, count in summary["execution_status_counts"].items()
+    )
+    lines.extend(["", "## Gate totals", ""])
+    lines.extend(
+        f"- `{gate}`: {count}" for gate, count in summary["gate_totals"].items()
+    )
+    lines.extend(["", "## Lost supported semantics", ""])
+    if summary["lost_semantic_totals"]:
+        lines.extend(
+            f"- `{semantic}`: {count}"
+            for semantic, count in summary["lost_semantic_totals"].items()
+        )
+    else:
+        lines.append("None.")
+    risky = sorted(
+        [book for book in books if book.get("execution_status") == "completed"],
+        key=lambda book: (
+            -sum(int(value) for value in book["comparison"]["gates"].values()),
+            book["aliases"][0].casefold(),
+        ),
+    )[:30]
+    lines.extend(
+        [
+            "",
+            "## Highest-gap books",
+            "",
+            "| Book | Units | Calibre token coverage | Missing source blocks | Lost semantics | Unselected spine docs | Protected boundaries |",
+            "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    for book in risky:
+        comparison = book["comparison"]
+        gates = comparison["gates"]
+        alias = str(book["aliases"][0]).replace("|", "\\|")
+        lines.append(
+            f"| {alias} | {book.get('unit_count', 0)} | "
+            f"{comparison['calibre_text_similarity']['reference_coverage']:.2%} | "
+            f"{gates['unexplained_missing_source_blocks']} | "
+            f"{gates['lost_supported_semantic_events']} | "
+            f"{gates['unexplained_linear_spine_documents']} | "
+            f"{gates['protected_sentence_boundary_failures']} |"
+        )
+    errors = [book for book in books if book.get("execution_status") != "completed"]
+    lines.extend(["", "## Execution failures", ""])
+    if not errors:
+        lines.append("None.")
+    else:
+        for book in errors:
+            lines.append(
+                f"- `{book['execution_status']}` — `{book['aliases'][0]}` — "
+                f"{book.get('error_type', '')}: {str(book.get('error', '')).splitlines()[-1][:240]}"
+            )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def run_reference_corpus(
+    *,
+    run_directory: Path,
+    inputs: list[tuple[str, Path]],
+    calibre_debug: Path,
+    calibre_version: str,
+    options: dict[str, Any],
+    sample_tokens: tuple[str, ...],
+) -> dict[str, str]:
+    started = time.perf_counter()
+    inventory = _inventory(inputs)
+    selected = _selected_inventory(
+        inventory, options=options, sample_tokens=sample_tokens
+    )
+    sanitized_inventory = [
+        {
+            "sha256": item["sha256"],
+            "size": item["size"],
+            "aliases": item["aliases"],
+            "selected": item in selected,
+        }
+        for item in inventory
+    ]
+    write_json(run_directory / "checksum-inventory.json", sanitized_inventory)
+
+    books: list[dict[str, Any]] = []
+    jobs = int(options.get("jobs") or 1)
+    worker_kwargs = {
+        "run_directory": run_directory,
+        "calibre_debug": calibre_debug,
+        "calibre_version": calibre_version,
+        "timeout_seconds": float(options["calibre_timeout_seconds"]),
+        "retain_ledgers": str(options["retain_ledgers"]),
+    }
+    if jobs == 1:
+        for index, item in enumerate(selected, start=1):
+            book = _run_book(item, **worker_kwargs)
+            books.append(book)
+            print(
+                f"[{index}/{len(selected)}] {book['execution_status']}/"
+                f"{book.get('fidelity_status', 'not_run')} "
+                f"seconds={book['elapsed_seconds']:.2f} {item['aliases'][0]}",
+                flush=True,
+            )
+    else:
+        with ThreadPoolExecutor(max_workers=jobs) as executor:
+            futures = {
+                executor.submit(_run_book, item, **worker_kwargs): item
+                for item in selected
+            }
+            completed_count = 0
+            for future in as_completed(futures):
+                book = future.result()
+                books.append(book)
+                completed_count += 1
+                print(
+                    f"[{completed_count}/{len(selected)}] {book['execution_status']}/"
+                    f"{book.get('fidelity_status', 'not_run')} "
+                    f"seconds={book['elapsed_seconds']:.2f} {futures[future]['aliases'][0]}",
+                    flush=True,
+                )
+    books.sort(key=lambda book: str(book["aliases"][0]).casefold())
+    elapsed = time.perf_counter() - started
+    summary = _summary(
+        inputs=inputs,
+        inventory=inventory,
+        selected=selected,
+        books=books,
+        elapsed_seconds=elapsed,
+    )
+    report = {
+        "schema_version": 1,
+        "ledger_schema_version": LEDGER_SCHEMA_VERSION,
+        "normalization_schema_version": NORMALIZATION_SCHEMA_VERSION,
+        "calibre_version": calibre_version,
+        "options": options,
+        "summary": summary,
+        "books": books,
+    }
+    write_json(run_directory / "comparison.json", report)
+    (run_directory / "comparison.md").write_text(
+        _markdown(summary, books, calibre_version=calibre_version),
+        encoding="utf-8",
+        newline="\n",
+    )
+    with (run_directory / "books.jsonl").open(
+        "w", encoding="utf-8", newline="\n"
+    ) as stream:
+        for book in books:
+            stream.write(json.dumps(book, ensure_ascii=False, sort_keys=True) + "\n")
+    return {
+        "checksum_inventory": "checksum-inventory.json",
+        "books": "books.jsonl",
+        "comparison": "comparison.json",
+        "comparison_markdown": "comparison.md",
+        "ledgers": "ledgers" if options["retain_ledgers"] != "none" else "not-retained",
+    }

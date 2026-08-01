@@ -35,6 +35,9 @@ from app.services.content.plain_text_local_service import get_plain_text_bundle
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
 from app.services.content_providers.epub.asset_service import resolve_document_href
+from app.services.content_providers.epub_provider import (
+    EpubArtifactConsistencyError,
+)
 from app.services.content_providers.pdf.provider import PdfProvider
 from app.services.core.log_collector import (
     LogCategory,
@@ -51,7 +54,7 @@ from app.services.core.source_id import (
 
 router = APIRouter()
 
-_BUNDLE_CORE_SCHEMA_VERSION = 2
+_BUNDLE_CORE_SCHEMA_VERSION = 3
 _bundle_core_singleflight_lock = asyncio.Lock()
 _bundle_core_singleflight_tasks: dict[str, asyncio.Task[dict]] = {}
 
@@ -176,6 +179,14 @@ def _build_core_bundle_payload(bundle, include_sentences: bool) -> dict:
                 "image_height": block.image_height,
                 "text": block.text,
                 "sentences": block.sentences,
+                "sentence_spans": [
+                    span.model_dump(mode="json") for span in block.sentence_spans
+                ],
+                "inline_spans": [
+                    span.model_dump(mode="json") for span in block.inline_spans
+                ],
+                "semantic_role": block.semantic_role,
+                "white_space": block.white_space,
                 "list_kind": (
                     block.list_kind.value if block.list_kind is not None else None
                 ),
@@ -255,22 +266,36 @@ async def _build_epub_core_bundle_payload(
     chapter_index: int,
     include_sentences: bool,
     can_use_cache: bool,
+    expected_artifact_key: str,
 ) -> dict:
+    def require_expected_artifact(payload: dict) -> dict:
+        metadata = payload.get("metadata")
+        actual_artifact_key = (
+            metadata.get("artifact_key") if isinstance(metadata, dict) else None
+        )
+        if actual_artifact_key != expected_artifact_key:
+            raise EpubArtifactConsistencyError(
+                "EPUB bundle artifact key does not match active index"
+            )
+        return payload
+
     async def _build_and_cache() -> dict:
         if can_use_cache:
             cached = await cache_service.get(core_cache_key)
             if cached is not None:
-                return cached
+                return require_expected_artifact(cached)
 
         bundle = await content_service.get_content(
             SourceType.EPUB,
             filename=resolved_filename,
             chapter_index=chapter_index,
+            expected_artifact_key=expected_artifact_key,
         )
         payload = _build_core_bundle_payload(
             bundle,
             include_sentences=include_sentences,
         )
+        require_expected_artifact(payload)
         if can_use_cache:
             await cache_service.set(core_cache_key, payload, ttl_seconds=1200)
         return payload
@@ -280,7 +305,7 @@ async def _build_epub_core_bundle_payload(
 
     cached = await cache_service.get(core_cache_key)
     if cached is not None:
-        return cached
+        return require_expected_artifact(cached)
 
     async with _bundle_core_singleflight_lock:
         task = _bundle_core_singleflight_tasks.get(core_cache_key)
@@ -303,6 +328,24 @@ def _comic_provider_item_id(item_id: str, filename: str) -> str | None:
 
 def _pdf_provider_item_id(item_id: str, filename: str) -> str | None:
     return item_id if item_id != filename else None
+
+
+async def _trigger_epub_reindex(reason: str) -> None:
+    """Schedule diagnostics/reindexing without activating from a read path."""
+
+    try:
+        from app.services.content.index.content_index_service import (
+            content_index_coordinator,
+        )
+
+        await content_index_coordinator.trigger("reading", reason=reason)
+    except Exception as exc:
+        log_collector.log(
+            f"EPUB reindex scheduling failed: {exc}",
+            level=LogLevel.WARN,
+            category=LogCategory.GENERAL,
+            source=LogSource.BACKEND,
+        )
 
 
 @router.get("/api/content/bundle")
@@ -355,7 +398,9 @@ async def get_content_bundle(
             item_reference=parsed.item_id,
         )
         if not resolved:
-            raise HTTPException(status_code=404, detail="PDF not found or not accessible")
+            raise HTTPException(
+                status_code=404, detail="PDF not found or not accessible"
+            )
         provider_item_id = _pdf_provider_item_id(parsed.item_id, resolved)
         content_params = {
             "filename": resolved,
@@ -476,7 +521,9 @@ async def get_content_asset(
             item_reference=parsed.item_id,
         )
         if not resolved:
-            raise HTTPException(status_code=404, detail="PDF not found or not accessible")
+            raise HTTPException(
+                status_code=404, detail="PDF not found or not accessible"
+            )
         provider_item_id = _pdf_provider_item_id(parsed.item_id, resolved)
         if path == "document":
             try:
@@ -681,6 +728,20 @@ async def get_article_content(
                 status_code=404, detail="EPUB not found or not accessible"
             )
 
+        active_artifact_key = (
+            await content_index_query_service.resolve_indexed_epub_artifact_key(
+                db,
+                user_id=user_id,
+                item_reference=filename,
+            )
+        )
+        if not active_artifact_key:
+            await _trigger_epub_reindex("missing_active_epub_artifact")
+            raise HTTPException(
+                status_code=409,
+                detail="EPUB parsed artifact is not active; reindexing is required",
+            )
+
         can_use_cache = hasattr(db, "execute")
         core_cache_key = cache_service.namespaced(
             "content",
@@ -689,6 +750,8 @@ async def get_article_content(
             str(_BUNDLE_CORE_SCHEMA_VERSION),
             "sid",
             source_id,
+            "artifact",
+            active_artifact_key,
             "inc",
             "1" if include_sentences else "0",
         )
@@ -698,6 +761,7 @@ async def get_article_content(
             chapter_index=chapter_index,
             include_sentences=include_sentences,
             can_use_cache=can_use_cache,
+            expected_artifact_key=active_artifact_key,
         )
 
         result = dict(core_cached)
@@ -790,6 +854,12 @@ async def get_article_content(
 
     except HTTPException:
         raise
+    except EpubArtifactConsistencyError as exc:
+        await _trigger_epub_reindex("epub_artifact_consistency_failure")
+        raise HTTPException(
+            status_code=409,
+            detail="EPUB parsed artifact is inconsistent; reindexing is required",
+        ) from exc
     except (IndexError, ValueError) as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except FileNotFoundError as exc:

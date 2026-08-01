@@ -66,6 +66,7 @@ def add_completed_download(
 def epub_unit_entry(
     *,
     item_id: str = "stable-book",
+    artifact_key: str = "a" * 64,
     unit_index: int = 0,
     title: str = "Chapter 1",
     progress_total: int = 10,
@@ -88,8 +89,10 @@ def epub_unit_entry(
         entry["content_profile"] = content_profile
     if capabilities_json is not None:
         entry["capabilities_json"] = dict(capabilities_json)
+    detail = {"artifact_key": artifact_key}
     if detail_json is not None:
-        entry["detail_json"] = dict(detail_json)
+        detail.update(detail_json)
+    entry["detail_json"] = detail
     return entry
 
 
@@ -100,7 +103,12 @@ def patch_epub_indexing(monkeypatch, calls, entries_by_filename):
 
     def fake_builder(_provider, filename):
         calls.append(filename)
-        return entries_by_filename[filename]
+        entries = entries_by_filename[filename]
+        for entry in entries:
+            detail = dict(entry.get("detail_json") or {})
+            detail.setdefault("artifact_key", "a" * 64)
+            entry["detail_json"] = detail
+        return entries
 
     monkeypatch.setattr(reading_content_indexer, "EpubProvider", FakeProvider)
     monkeypatch.setattr(

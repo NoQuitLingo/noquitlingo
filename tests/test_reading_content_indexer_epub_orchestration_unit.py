@@ -60,9 +60,12 @@ async def test_index_reading_content_creates_units_for_completed_remote_download
     assert unit.source_item_id == item.id
     assert unit.source_id == build_epub_source_id("stable-book", 0)
     assert item.detail_json["index_status"] == "indexed"
-    assert item.detail_json["indexed_epub_book_id"] == "stable-remote-book.epub"
-    assert item.detail_json["epub_unit_model_version"] == 5
-    assert item.detail_json["epub_index_schema_version"] == 2
+    assert item.detail_json["indexed_epub_book_id"] == "stable-book"
+    assert item.detail_json["epub_unit_model_version"] == 6
+    assert item.detail_json["epub_index_schema_version"] == 3
+    assert item.active_epub_artifact_key == "a" * 64
+    assert unit.detail_json["artifact_key"] == item.active_epub_artifact_key
+    assert item.detail_json["epub_artifact_activation"]["result"] == "activated"
 
 
 @pytest.mark.asyncio
@@ -202,7 +205,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
     assert content_review_item.content_scope_id == current_second_source_id
     assert legacy_unit is not None
     assert legacy_unit.status == "inactive"
-    assert aliases["target_unit_model_version"] == 5
+    assert aliases["target_unit_model_version"] == 6
     assert (
         aliases["aliases"]["epub:stable-remote-book.epub@u2:4"]["default_source_id"]
         == current_second_source_id
@@ -229,6 +232,13 @@ async def test_index_reading_content_aborts_when_review_migration_conflicts(
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    old_artifact_key = "b" * 64
+    item.active_epub_artifact_key = old_artifact_key
+    item.detail_json = {
+        "filename": "remote-book.epub",
+        "index_status": "indexed",
+        "index_fingerprint": "previous",
+    }
     add_completed_download(db_session, source, item)
     db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
     old_source_id = "epub:stable-remote-book.epub@u3:2"
@@ -243,6 +253,7 @@ async def test_index_reading_content_aborts_when_review_migration_conflicts(
             progress_unit="sentence",
             progress_total=20,
             detail_json={
+                "artifact_key": old_artifact_key,
                 "document_path": "Text/a.xhtml",
                 "href": "Text/a.xhtml",
                 "physical_sentence_start": 0,
@@ -291,6 +302,16 @@ async def test_index_reading_content_aborts_when_review_migration_conflicts(
 
     with pytest.raises(RuntimeError, match="Review reference migration"):
         await index_reading_content(db_session, generation=1)
+
+    old_unit = await db_session.scalar(
+        select(SourceItemUnit).where(SourceItemUnit.unit_index == 2)
+    )
+    assert item.active_epub_artifact_key == old_artifact_key
+    assert item.detail_json["index_status"] == "indexed"
+    assert item.detail_json["epub_artifact_candidate"]["status"] == "building"
+    assert old_unit is not None
+    assert old_unit.source_id == old_source_id
+    assert old_unit.detail_json["artifact_key"] == old_artifact_key
 
 
 @pytest.mark.asyncio

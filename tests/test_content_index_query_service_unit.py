@@ -3,6 +3,111 @@ from fastapi import HTTPException
 
 from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.index import content_index_query_service
+from app.services.content.subscription import source_subscription_service
+
+
+@pytest.mark.asyncio
+async def test_resolve_indexed_epub_artifact_key_uses_database_active_pointer(
+    db_session,
+):
+    source = ContentSource(
+        source_id=content_index_query_service.BUILTIN_READING_SOURCE_ID,
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book",
+        title="Local Book",
+        item_type="book",
+        status="active",
+        active_epub_artifact_key="a" * 64,
+        detail_json={"indexed_epub_book_id": "stable-book"},
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    assert (
+        await content_index_query_service.resolve_indexed_epub_artifact_key(
+            db_session,
+            user_id="user-a",
+            item_reference="stable-book",
+        )
+        == "a" * 64
+    )
+
+    item.active_epub_artifact_key = None
+    await db_session.flush()
+    assert (
+        await content_index_query_service.resolve_indexed_epub_artifact_key(
+            db_session,
+            user_id="user-a",
+            item_reference="local-book",
+        )
+        is None
+    )
+
+
+@pytest.mark.asyncio
+async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
+    db_session,
+    monkeypatch,
+):
+    source = ContentSource(
+        source_id=content_index_query_service.BUILTIN_READING_SOURCE_ID,
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book",
+        title="Local Book",
+        item_type="book",
+        status="active",
+        active_epub_artifact_key="a" * 64,
+        detail_json={
+            "local_book_id": "local-book",
+            "epub_filename": "local-cache/local-book.epub",
+            "index_status": "failed",
+            "index_error": "new candidate failed",
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    async def _materialize(*_args, **_kwargs):
+        return "local-cache/local-book.epub"
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "materialize_local_book_epub",
+        _materialize,
+    )
+
+    assert (
+        await content_index_query_service.resolve_indexed_epub_filename(
+            db_session,
+            user_id="user-a",
+            item_reference="local-book",
+        )
+        == "local-cache/local-book.epub"
+    )
+    assert (
+        await source_subscription_service.resolve_user_accessible_epub_filename(
+            db_session,
+            user_id="user-a",
+            item_reference="local-book",
+        )
+        == "local-cache/local-book.epub"
+    )
 
 
 @pytest.mark.asyncio

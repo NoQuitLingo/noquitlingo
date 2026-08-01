@@ -7,7 +7,7 @@ import posixpath
 import re
 import threading
 import weakref
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
@@ -25,10 +25,25 @@ from app.models.content.content_schemas import (
 )
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.base import BaseContentProvider
+from app.services.content_providers.epub.artifact import (
+    build_parsed_epub_artifact,
+    compute_source_sha256,
+    project_artifact_articles,
+)
+from app.services.content_providers.epub.artifact_store import (
+    EpubArtifactCorruptError,
+    EpubArtifactStore,
+    get_default_epub_artifact_store,
+)
 from app.services.content_providers.epub.asset_service import (
     get_resource_media_type,
     read_resource_bytes,
     resolve_document_href,
+)
+from app.services.content_providers.epub.document_parser import (
+    normalize_text as normalize_epub_text,
+    parse_epub_document,
+    split_sentence_spans,
 )
 from app.services.content_providers.epub.logical_units import (
     _LogicalUnitPlanner,
@@ -45,6 +60,8 @@ from app.services.content_providers.epub.logical_units import (
     v4_sentence_anchor_map,
 )
 from app.services.content_providers.epub.package_reader import read_epub_package
+from app.services.content_providers.epub.projection import project_rich_blocks
+from app.services.content_providers.epub.rich_content import ParsedEpubArtifact
 from app.services.content_providers.epub.types import (
     EpubManifestResource,
     EpubPackage,
@@ -67,14 +84,19 @@ logger = logging.getLogger(__name__)
 # ============================================================
 
 
+class EpubArtifactConsistencyError(RuntimeError):
+    """The active key cannot be reproduced from the currently resolved bytes."""
+
+
 @dataclass(frozen=True)
 class EpubLoadResult:
-    """Complete, immutable-by-convention result for one EPUB file version."""
+    """Complete result projected from one immutable whole-book artifact."""
 
     filename: str
     package: EpubPackage
     articles: Tuple[Dict[str, Any], ...]
     parse_report: Mapping[str, Any]
+    artifact: Optional[ParsedEpubArtifact] = None
 
 
 @dataclass(frozen=True)
@@ -92,6 +114,10 @@ _singleflight_locks: weakref.WeakValueDictionary[Tuple[Any, ...], threading.Lock
     weakref.WeakValueDictionary()
 )
 _epub_cache: TTLCache = TTLCache(
+    maxsize=_CACHE_MAX_ENTRIES,
+    ttl=_CACHE_TTL_SECONDS,
+)
+_artifact_cache: TTLCache = TTLCache(
     maxsize=_CACHE_MAX_ENTRIES,
     ttl=_CACHE_TTL_SECONDS,
 )
@@ -119,13 +145,22 @@ def _cache_filepath(filename: str, epub_dir: Path) -> Path:
     return (epub_dir / relative_filename).resolve()
 
 
-def _epub_cache_key(filename: str, epub_dir: Path) -> Optional[Tuple[str, int, int]]:
+def _epub_cache_key(
+    filename: str,
+    epub_dir: Path,
+    expected_artifact_key: str | None = None,
+) -> Optional[Tuple[str, int, int, str]]:
     try:
         filepath = _cache_filepath(filename, epub_dir)
         mtime_ns, size = _file_version(filepath)
     except OSError:
         return None
-    return _normalized_resolved_path(filepath), mtime_ns, size
+    return (
+        _normalized_resolved_path(filepath),
+        mtime_ns,
+        size,
+        expected_artifact_key or "candidate",
+    )
 
 
 def _get_singleflight_lock(*key: Any) -> threading.Lock:
@@ -133,25 +168,55 @@ def _get_singleflight_lock(*key: Any) -> threading.Lock:
         return _singleflight_locks.setdefault(tuple(key), threading.Lock())
 
 
-def _get_cached_epub(filename: str, epub_dir: Path) -> Optional[Any]:
-    """Read a complete cached result for the current resolved file version."""
-    key = _epub_cache_key(filename, epub_dir)
+def _get_cached_epub(
+    filename: str,
+    epub_dir: Path,
+    expected_artifact_key: str | None = None,
+) -> Optional[Any]:
+    """Read a complete cached result for one file version and artifact key."""
+    key = _epub_cache_key(filename, epub_dir, expected_artifact_key)
     if key is None:
         return None
     with _cache_lock:
-        return _epub_cache.get(key)
+        cached = _epub_cache.get(key)
+    if (
+        expected_artifact_key
+        and isinstance(cached, EpubLoadResult)
+        and (
+            cached.artifact is None
+            or cached.artifact.artifact_key != expected_artifact_key
+        )
+    ):
+        return None
+    return cached
 
 
-def _publish_cached_epub(key: Tuple[str, int, int], data: Any) -> None:
+def _publish_cached_epub(key: Tuple[str, int, int, str], data: Any) -> None:
     with _cache_lock:
         _epub_cache[key] = data
 
 
-def _set_cached_epub(filename: str, data: Any, epub_dir: Path) -> None:
+def _set_cached_epub(
+    filename: str,
+    data: Any,
+    epub_dir: Path,
+    expected_artifact_key: str | None = None,
+) -> None:
     """Atomically publish one complete result for the current file version."""
-    key = _epub_cache_key(filename, epub_dir)
+    key = _epub_cache_key(filename, epub_dir, expected_artifact_key)
     if key is not None:
         _publish_cached_epub(key, data)
+
+
+def _get_cached_artifact(artifact_key: str) -> Optional[ParsedEpubArtifact]:
+    with _cache_lock:
+        cached = _artifact_cache.get(artifact_key)
+    return cached if isinstance(cached, ParsedEpubArtifact) else None
+
+
+def _publish_cached_artifact(artifact: ParsedEpubArtifact) -> None:
+    with _cache_lock:
+        _artifact_cache[artifact.artifact_key] = artifact
 
 
 def _read_versioned_cache(
@@ -292,9 +357,10 @@ class EpubProvider(BaseContentProvider):
             "supports_sentence_study": True,
         }
 
-    def __init__(self):
+    def __init__(self, artifact_store: EpubArtifactStore | None = None):
         self.EPUB_DIR = content_paths.downloaded_reading
         self.LOCAL_CACHE_EPUB_DIR = content_paths.converted_epub_cache
+        self.artifact_store = artifact_store or get_default_epub_artifact_store()
 
     def _iter_epub_roots(self) -> List[tuple[Path, str]]:
         roots: List[tuple[Path, str]] = []
@@ -635,28 +701,32 @@ class EpubProvider(BaseContentProvider):
         if "block_sentence_count" in article:
             return article["block_sentence_count"]
 
-        raw_html = article.get("raw_html", "")
-        if not raw_html:
-            return len(self._split_sentences_lenient(article.get("full_text", "")))
-
-        soup = BeautifulSoup(raw_html, "lxml-xml")
-        blocks = self._extract_structured_blocks(
-            soup, document_base_path=article.get("document_base_path", "")
-        )
-
-        sentence_count = 0
-        for block in blocks:
-            if block.type.value == "paragraph" and block.sentences:
-                sentence_count += len(block.sentences)
-
-        return sentence_count
+        blocks = article.get("blocks") or []
+        if blocks:
+            return sum(
+                len(block.sentences or [])
+                for block in blocks
+                if block.type == BlockType.PARAGRAPH
+            )
+        return len(self._split_sentences_lenient(article.get("full_text", "")))
 
     def split_sentences(self, text: str) -> List[str]:
         """Public sentence splitter used by routers/services."""
         return self._split_sentences_lenient(text)
 
-    def _load_epub(self, filename_or_id: str) -> EpubLoadResult | bool:
-        """Load one complete EPUB result without publishing partial state."""
+    def _load_epub(
+        self,
+        filename_or_id: str,
+        *,
+        expected_artifact_key: str | None = None,
+    ) -> EpubLoadResult | bool:
+        """Load a candidate or one exact active artifact without partial reads.
+
+        An expected key is the request-path consistency guard. A missing cache
+        file may be repaired from current source bytes, but only when rebuilding
+        produces that exact key; a request can never activate different output.
+        """
+
         filename = self.resolve_filename(filename_or_id)
         if not filename:
             return False
@@ -667,46 +737,110 @@ class EpubProvider(BaseContentProvider):
         base_dir, filepath, _ = scoped
 
         for _attempt in range(3):
-            cache_key = _epub_cache_key(filename, base_dir)
+            cache_key = _epub_cache_key(filename, base_dir, expected_artifact_key)
             if cache_key is None:
                 return False
 
-            cached = _get_cached_epub(filename, base_dir)
+            cached = _get_cached_epub(filename, base_dir, expected_artifact_key)
             if isinstance(cached, EpubLoadResult):
                 return cached
 
             flight = _get_singleflight_lock("epub-load", *cache_key)
             with flight:
-                cached = _get_cached_epub(filename, base_dir)
+                cached = _get_cached_epub(filename, base_dir, expected_artifact_key)
                 if isinstance(cached, EpubLoadResult):
                     return cached
 
                 try:
-                    package = read_epub_package(filepath)
-                    articles, parse_report = self._extract_articles_with_report(package)
+                    source_sha256 = compute_source_sha256(filepath)
+                    source_item_id = _compute_book_id(filepath)
+                    artifact: ParsedEpubArtifact | None = None
+                    if expected_artifact_key:
+                        artifact = _get_cached_artifact(expected_artifact_key)
+                        if artifact is not None:
+                            if artifact.source_sha256 != source_sha256:
+                                raise EpubArtifactConsistencyError(
+                                    "active EPUB artifact source checksum does not match file"
+                                )
+                            artifact = self._bind_artifact_source_path(
+                                artifact, filepath
+                            )
+                        else:
+                            artifact = self.artifact_store.load(
+                                expected_artifact_key,
+                                source_path=filepath,
+                                expected_source_sha256=source_sha256,
+                            )
+
+                    if artifact is None:
+                        package = read_epub_package(filepath)
+                        artifact = build_parsed_epub_artifact(
+                            package,
+                            source_sha256=source_sha256,
+                            source_item_id=source_item_id,
+                            read_resource=read_resource_bytes,
+                        )
+                        if (
+                            expected_artifact_key
+                            and artifact.artifact_key != expected_artifact_key
+                        ):
+                            raise EpubArtifactConsistencyError(
+                                "rebuilt EPUB artifact does not match active key"
+                            )
+                        if artifact.parse_report.get("quality_status") != "failed":
+                            self.artifact_store.save(artifact)
+
+                    if artifact.source_item_id != source_item_id:
+                        raise EpubArtifactConsistencyError(
+                            "active EPUB artifact source item id does not match file"
+                        )
+                    articles = project_artifact_articles(artifact)
+                    parse_report = dict(artifact.parse_report)
                     load_result = EpubLoadResult(
                         filename=filename,
-                        package=package,
-                        articles=tuple(articles),
+                        package=artifact.package,
+                        articles=articles,
                         parse_report=MappingProxyType(copy.deepcopy(parse_report)),
+                        artifact=artifact,
                     )
+                except EpubArtifactConsistencyError:
+                    raise
+                except EpubArtifactCorruptError as exc:
+                    raise EpubArtifactConsistencyError(
+                        "active EPUB artifact failed content-address validation"
+                    ) from exc
                 except Exception:
                     logger.exception("Error loading EPUB %s", filename)
                     return False
 
                 # Never bind bytes parsed from one version to another version's
                 # cache identity if the file changes during parsing.
-                if _epub_cache_key(filename, base_dir) != cache_key:
+                if (
+                    _epub_cache_key(filename, base_dir, expected_artifact_key)
+                    != cache_key
+                ):
                     continue
                 if parse_report.get("quality_status") == "failed":
                     # Return the completed diagnostic result to this caller, but
                     # let a same-file retry recover from transient parse failures.
                     return load_result
+                _publish_cached_artifact(artifact)
                 _publish_cached_epub(cache_key, load_result)
                 return load_result
 
         logger.warning("EPUB changed repeatedly while loading: %s", filename)
         return False
+
+    @staticmethod
+    def _bind_artifact_source_path(
+        artifact: ParsedEpubArtifact, filepath: Path
+    ) -> ParsedEpubArtifact:
+        if str(artifact.package.epub_path) == str(filepath):
+            return artifact
+        return replace(
+            artifact,
+            package=replace(artifact.package, epub_path=str(filepath)),
+        )
 
     def get_image(
         self, filename_or_id: str, image_path: str
@@ -1013,141 +1147,12 @@ class EpubProvider(BaseContentProvider):
     def _extract_articles_with_report(
         self, package: EpubPackage
     ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
-        """Extract articles and their parse report as one complete result."""
-        articles: List[Dict[str, Any]] = []
-        fixed_layout = self._is_fixed_layout_package(package)
-        toc_document_titles = self._build_toc_document_title_map(package)
-        for resource, document_path, spine_index in self._iter_article_resources(
-            package
-        ):
-            try:
-                content = read_resource_bytes(
-                    package.epub_path, resource.normalized_path
-                )
-                soup = BeautifulSoup(content, "xml")
-
-                # Get title
-                title_elem = soup.find(["h1", "h2", "h3", "title"])
-                raw_title = title_elem.get_text(strip=True) if title_elem else None
-                item_name = resource.normalized_path.replace("\\", "/")
-                title = self._select_article_title(
-                    raw_title,
-                    item_name,
-                    document_path,
-                    toc_document_titles,
-                )
-                body_fallback_title = self._extract_body_fallback_title(soup)
-
-                # Determine if it's a TOC page (before cleanup)
-                is_toc = bool(
-                    soup.find(class_="calibre_feed_list")
-                ) or self._is_generated_toc_like_document(
-                    soup,
-                    title=title,
-                    body_fallback_title=body_fallback_title,
-                )
-
-                # Cleanup scripts/styles
-                for script in soup(["script", "style"]):
-                    script.decompose()
-
-                # Cleanup Calibre generated navigation
-                for nav in soup.find_all(
-                    class_=["calibre_navbar", "calibre_nav", "calibre_feed_list"]
-                ):
-                    nav.decompose()
-
-                # Extract images with their context (before removing them for text extraction)
-                images = []
-                document_base_path = posixpath.dirname(document_path)
-                for img in soup.find_all(["img", "image"]):
-                    src = img.get("src") or img.get("xlink:href") or img.get("href")
-                    if src:
-                        try:
-                            resolved_src = resolve_document_href(
-                                document_base_path, src
-                            )
-                        except ValueError:
-                            continue
-
-                        images.append(
-                            {
-                                "path": resolved_src,
-                                "alt": img.get("alt", ""),
-                                "caption": self._find_caption(img),
-                            }
-                        )
-
-                # Precompute block-based sentence count for consistency with article content
-                blocks = self._extract_structured_blocks(
-                    soup, document_base_path=document_base_path
-                )
-                image_count = sum(1 for block in blocks if block.type.value == "image")
-                preview_sentence = next(
-                    (
-                        block.sentences[0]
-                        for block in blocks
-                        if block.type.value == "paragraph" and block.sentences
-                    ),
-                    None,
-                )
-
-                # Get text content
-                content_root = soup.find("body") or soup
-                text = content_root.get_text(separator=" ", strip=True)
-                title = self._select_generated_article_fallback_title(
-                    title,
-                    item_name,
-                    document_path,
-                    body_fallback_title=body_fallback_title,
-                    image_count=image_count,
-                    full_text=text,
-                )
-
-                block_sentence_count = sum(
-                    len(block.sentences)
-                    for block in blocks
-                    if block.type.value == "paragraph" and block.sentences
-                )
-                sentence_anchor_digest = self._sentence_anchor_digest(blocks)
-                previous_sentence_anchor_map = self._v4_sentence_anchor_map(blocks)
-                content_profile = self._classify_content_profile(
-                    sentence_count=block_sentence_count,
-                    image_count=image_count,
-                    fixed_layout=fixed_layout,
-                )
-
-                # Skip short/empty prose while preserving non-sentence units.
-                if len(text) < 100 and content_profile not in {
-                    "image_pages",
-                    "fixed_layout",
-                }:
-                    continue
-
-                articles.append(
-                    {
-                        "title": title,
-                        "full_text": text,
-                        "source_id": document_path,
-                        "raw_images": images,
-                        "raw_html": str(soup),  # Store for structured parsing
-                        "is_toc": is_toc,
-                        "block_sentence_count": block_sentence_count,  # Cached for performance
-                        "sentence_anchor_digest": sentence_anchor_digest,
-                        "previous_unit_model_version": 4,
-                        "previous_sentence_anchor_map": previous_sentence_anchor_map,
-                        "preview_sentence": preview_sentence,
-                        "document_path": document_path,
-                        "document_base_path": posixpath.dirname(document_path),
-                        "spine_index": spine_index,
-                        "physical_article_index": len(articles),
-                        "content_profile": content_profile,
-                        "progress_unit": get_article_progress_unit(content_profile),
-                    }
-                )
-            except Exception:
-                continue
-        return self._plan_logical_articles(articles, package)
+        """Project logical articles from one canonical whole-book artifact."""
+        artifact = build_parsed_epub_artifact(
+            package,
+            read_resource=read_resource_bytes,
+        )
+        return list(project_artifact_articles(artifact)), dict(artifact.parse_report)
 
     def _logical_unit_planner(self) -> _LogicalUnitPlanner:
         return _LogicalUnitPlanner(
@@ -1387,258 +1392,26 @@ class EpubProvider(BaseContentProvider):
     def _extract_structured_blocks(
         self, soup: BeautifulSoup, document_base_path: str = ""
     ) -> List[ContentBlock]:
-        """
-        Traverse DOM in order, extracting content blocks.
-        Preserves original positions of images, paragraphs, and headings.
-        """
-        blocks = []
-        body = soup.find("body") or soup
-        seen_texts = set()  # Deduplicate repeated content
-        pending_fragment: Optional[str] = None
-        block_element_names = {
-            "h1",
-            "h2",
-            "h3",
-            "h4",
-            "p",
-            "div",
-            "img",
-            "image",
-            "figure",
-            "li",
-        }
-
-        for element in body.descendants:
-            # Skip NavigableString and other non-tag elements
-            if not hasattr(element, "name") or element.name is None:
-                continue
-
-            if element.name not in block_element_names:
-                fragment = self._extract_element_fragment_id(element)
-                if fragment and not self._has_block_ancestor(
-                    element, block_element_names
-                ):
-                    pending_fragment = fragment
-                continue
-
-            source_fragment = self._resolve_block_source_fragment(
-                element, pending_fragment
-            )
-            element_fragment = self._extract_element_fragment_id(element)
-            emitted_block = False
-
-            if element.name in ["h1", "h2", "h3", "h4"]:
-                text = element.get_text(strip=True)
-                if text and len(text) >= 3 and text not in seen_texts:
-                    seen_texts.add(text)
-                    blocks.append(
-                        ContentBlock(
-                            type=BlockType.HEADING,
-                            text=text,
-                            level=int(element.name[1]),
-                            source_fragment=source_fragment,
-                        )
-                    )
-                    emitted_block = True
-            elif self._is_text_block_element(element):
-                # Use separator to preserve whitespace between spans
-                text = " ".join(element.get_text(separator=" ").split())
-                list_kind, list_level, list_index = self._get_list_item_metadata(
-                    element
-                )
-                if (
-                    text
-                    and self._is_chapter_heading_candidate(text)
-                    and text not in seen_texts
-                ):
-                    seen_texts.add(text)
-                    blocks.append(
-                        ContentBlock(
-                            type=BlockType.HEADING,
-                            text=text,
-                            level=2,
-                            source_fragment=source_fragment,
-                        )
-                    )
-                    emitted_block = True
-                elif text and len(text) >= 10 and text not in seen_texts:
-                    # Filter out date/metadata paragraphs
-                    if self._is_metadata_text(text):
-                        continue
-                    seen_texts.add(text)
-                    sentences = self._split_sentences_lenient(text)
-                    if sentences:
-                        # Check if this looks like a subtitle (short, no period, before main content)
-                        if (
-                            list_kind is None
-                            and len(blocks) < 3
-                            and len(text) < 100
-                            and not text.endswith(".")
-                        ):
-                            blocks.append(
-                                ContentBlock(
-                                    type=BlockType.SUBTITLE,
-                                    text=text,
-                                    source_fragment=source_fragment,
-                                )
-                            )
-                        else:
-                            blocks.append(
-                                ContentBlock(
-                                    type=BlockType.PARAGRAPH,
-                                    text=text,
-                                    sentences=sentences,
-                                    source_fragment=source_fragment,
-                                    list_kind=list_kind,
-                                    list_level=list_level,
-                                    list_index=list_index,
-                                )
-                            )
-                        emitted_block = True
-            elif element.name in ["img", "image"]:
-                src = (
-                    element.get("src")
-                    or element.get("xlink:href")
-                    or element.get("href")
-                )
-                if src:
-                    try:
-                        image_path = resolve_document_href(document_base_path, src)
-                    except ValueError:
-                        continue
-                    if image_path not in seen_texts:  # Dedupe images too
-                        seen_texts.add(image_path)
-                        blocks.append(
-                            ContentBlock(
-                                type=BlockType.IMAGE,
-                                image_path=image_path,
-                                alt=element.get("alt", ""),
-                                caption=self._find_caption(element),
-                                source_fragment=source_fragment,
-                            )
-                        )
-                        emitted_block = True
-            elif element.name == "figure":
-                # Handle figure with nested img
-                img = element.find(["img", "image"])
-                if img:
-                    src = img.get("src") or img.get("xlink:href") or img.get("href")
-                    if src:
-                        try:
-                            image_path = resolve_document_href(document_base_path, src)
-                        except ValueError:
-                            continue
-                        if image_path not in seen_texts:
-                            seen_texts.add(image_path)
-                            blocks.append(
-                                ContentBlock(
-                                    type=BlockType.IMAGE,
-                                    image_path=image_path,
-                                    alt=img.get("alt", ""),
-                                    caption=self._find_caption(element),
-                                    source_fragment=source_fragment,
-                                )
-                            )
-                            emitted_block = True
-
-            if emitted_block:
-                if source_fragment == pending_fragment:
-                    pending_fragment = None
-            elif element_fragment:
-                pending_fragment = element_fragment
-
-        return blocks
+        """Compatibility projection through the canonical document parser."""
+        document_path = posixpath.join(
+            document_base_path.replace("\\", "/"),
+            "__inline__.xhtml",
+        )
+        document = parse_epub_document(
+            str(soup).encode("utf-8"),
+            document_path=document_path,
+            spine_index=0,
+        )
+        return project_rich_blocks(document.blocks)
 
     def _split_sentences_lenient(self, text: str) -> List[str]:
-        """Split text into sentences with minimal filtering."""
-        # Normalize whitespace
-        text = re.sub(r"\s+", " ", text).strip()
-
-        # Fix drop-cap issue: single letter + space + uppercase letters at start
-        # Pattern: "T HE BIG" -> "THE BIG", "A NOTHER" -> "ANOTHER"
-        text = re.sub(r"^([A-Z])\s+([A-Z]+)", r"\1\2", text)
-
-        sentences = []
-        start = 0
-        title_abbreviations = (
-            "mr.",
-            "mrs.",
-            "ms.",
-            "dr.",
-            "prof.",
-            "rev.",
-            "gen.",
-            "capt.",
-            "lt.",
-            "col.",
-            "sgt.",
-            "mx.",
-        )
-        st_sentence_starters = {
-            "a",
-            "an",
-            "he",
-            "i",
-            "it",
-            "she",
-            "that",
-            "the",
-            "there",
-            "they",
-            "this",
-            "we",
-        }
-        title_sentence_starters = st_sentence_starters | {
-            "afterward",
-            "afterwards",
-            "later",
-            "meanwhile",
-            "next",
-            "suddenly",
-            "tomorrow",
-            "yesterday",
-        }
-        for match in re.finditer(r"(?<=[.!?])\s+", text):
-            boundary_end = match.end()
-            abbreviation_match = re.search(r"\b([A-Za-z]+)\.$", text[: match.start()])
-            abbreviation = (
-                f"{abbreviation_match.group(1).lower()}." if abbreviation_match else ""
-            )
-            next_word_match = re.match(r"[A-Z][A-Za-z'-]*", text[boundary_end:])
-            next_word = next_word_match.group(0).lower() if next_word_match else ""
-            paired_title_match = re.match(
-                r"and\s+(?:mr|mrs|ms|dr)\.\s+[A-Z]", text[boundary_end:], re.IGNORECASE
-            )
-            if (
-                text[match.start() - 1] == "."
-                and abbreviation == "no."
-                and boundary_end < len(text)
-                and text[boundary_end].isdigit()
-            ):
-                continue
-            if (
-                text[match.start() - 1] == "."
-                and abbreviation in title_abbreviations
-                and boundary_end < len(text)
-                and (
-                    paired_title_match
-                    or (next_word_match and next_word not in title_sentence_starters)
-                )
-            ):
-                continue
-            if (
-                text[match.start() - 1] == "."
-                and abbreviation == "st."
-                and text[start : match.start()].strip().lower() == "st."
-                and next_word
-                and next_word not in st_sentence_starters
-            ):
-                continue
-            sentences.append(text[start : match.start()])
-            start = boundary_end
-        sentences.append(text[start:])
-        # Only filter trivially invalid content
-        return [s.strip() for s in sentences if len(s.strip()) >= 5]
+        """Project exact sentence spans from the canonical sentence policy."""
+        normalized = normalize_epub_text(text)
+        normalized = re.sub(r"^([A-Z])\s+([A-Z]+)", r"\1\2", normalized)
+        return [
+            normalized[span.start : span.end]
+            for span in split_sentence_spans(normalized)
+        ]
 
     def _assign_stable_anchors(
         self,
@@ -1668,11 +1441,17 @@ class EpubProvider(BaseContentProvider):
         filename = filename or kwargs.get("filename")
         chapter_index = kwargs.get("chapter_index", 0)
         source_item_id = kwargs.get("source_item_id")
+        expected_artifact_key = kwargs.get("expected_artifact_key")
         file_ref = source_item_id or filename
         if not file_ref:
             raise ValueError("filename or source_item_id is required")
 
-        load_result = self._load_epub(file_ref)
+        load_result = self._load_epub(
+            file_ref,
+            expected_artifact_key=(
+                str(expected_artifact_key) if expected_artifact_key else None
+            ),
+        )
         if not isinstance(load_result, EpubLoadResult):
             raise FileNotFoundError(f"EPUB file not found: {file_ref}")
 
@@ -1698,22 +1477,20 @@ class EpubProvider(BaseContentProvider):
         capabilities = self.get_capabilities()
         capabilities.update(build_article_capabilities(content_profile))
 
-        # Parse HTML to extract structured blocks
-        raw_html = article.get("raw_html", "")
-        if raw_html:
-            soup = BeautifulSoup(raw_html, "lxml-xml")
-            blocks = self._extract_structured_blocks(
-                soup, document_base_path=article.get("document_base_path", "")
-            )
-        elif article.get("blocks"):
-            blocks = [block.model_copy(deep=True) for block in article.get("blocks")]
-        else:
-            blocks = []
+        blocks = [block.model_copy(deep=True) for block in article.get("blocks") or []]
 
-        # Construct ID: filename:chapter_index
-        stable_id = self.get_book_id(file_ref)
+        # Construct public identity from the same immutable artifact as the
+        # bundle projection, never from a second read of mutable source bytes.
+        stable_id = (
+            load_result.artifact.source_item_id
+            if load_result.artifact is not None
+            else article.get("source_item_id")
+        )
+        if not stable_id:
+            stable_id = self.get_book_id(file_ref)
         if not stable_id:
             raise FileNotFoundError(f"Unable to resolve EPUB id: {file_ref}")
+        stable_id = str(stable_id)
         bundle_id = self._build_article_source_id(stable_id, chapter_index, articles)
         blocks = self._assign_stable_anchors(blocks, bundle_id, progress_unit)
         toc = self._build_toc_from_load(load_result, stable_id)
@@ -1729,6 +1506,15 @@ class EpubProvider(BaseContentProvider):
             "capabilities": capabilities,
             "has_stable_anchors": True,
             "anchor_version": 1,
+            "artifact_key": (
+                load_result.artifact.artifact_key
+                if load_result.artifact is not None
+                else article.get("artifact_key")
+            ),
+            "artifact_schema_version": article.get("artifact_schema_version"),
+            "parser_schema_version": article.get("parser_schema_version"),
+            "document_schema_version": article.get("document_schema_version"),
+            "index_schema_version": article.get("index_schema_version"),
         }
         for field in (
             "unit_model_version",
@@ -1745,6 +1531,7 @@ class EpubProvider(BaseContentProvider):
             "physical_sentence_count",
             "logical_sentence_start",
             "logical_sentence_end",
+            "document_spans",
         ):
             if field in article:
                 metadata[field] = article.get(field)

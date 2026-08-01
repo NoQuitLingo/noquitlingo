@@ -236,6 +236,7 @@ class SourceItem(Base):
     __table_args__ = (
         UniqueConstraint("source_db_id", "item_id", name="uq_source_items_scope_item"),
         Index("idx_source_items_source_status", "source_db_id", "status"),
+        Index("idx_source_items_active_epub_artifact", "active_epub_artifact_key"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -247,6 +248,7 @@ class SourceItem(Base):
     item_type: Mapped[str] = mapped_column(Text, default="unknown")
     size_bytes: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
     checksum: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    active_epub_artifact_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(Text, default="active")
     capabilities_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
     detail_json: Mapped[Dict[str, Any]] = mapped_column(JSON, default=dict)
@@ -310,8 +312,12 @@ class ContentAnnotation(Base):
 
     __tablename__ = "content_annotations"
     __table_args__ = (
-        Index("idx_content_annotations_user_source", "user_id", "source_type", "source_id"),
-        Index("idx_content_annotations_user_page", "user_id", "source_id", "page_index"),
+        Index(
+            "idx_content_annotations_user_source", "user_id", "source_type", "source_id"
+        ),
+        Index(
+            "idx_content_annotations_user_page", "user_id", "source_id", "page_index"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -344,9 +350,7 @@ class ContentIndexState(Base):
     """Durable scan state for content index scopes."""
 
     __tablename__ = "content_index_states"
-    __table_args__ = (
-        UniqueConstraint("scope", name="uq_content_index_states_scope"),
-    )
+    __table_args__ = (UniqueConstraint("scope", name="uq_content_index_states_scope"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     scope: Mapped[str] = mapped_column(Text, nullable=False)
@@ -384,7 +388,9 @@ class ContentOcrJob(Base):
     source_type: Mapped[str] = mapped_column(Text, nullable=False, default="comic")
     source_id: Mapped[str] = mapped_column(Text, nullable=False)
     target_scope: Mapped[str] = mapped_column(Text, nullable=False, default="item")
-    trigger: Mapped[str] = mapped_column(Text, nullable=False, default="manual_item_batch")
+    trigger: Mapped[str] = mapped_column(
+        Text, nullable=False, default="manual_item_batch"
+    )
     status: Mapped[str] = mapped_column(Text, nullable=False, default="queued")
     total_targets: Mapped[int] = mapped_column(Integer, default=0)
     processed_targets: Mapped[int] = mapped_column(Integer, default=0)

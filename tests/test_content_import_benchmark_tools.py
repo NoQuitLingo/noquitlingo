@@ -49,9 +49,12 @@ def test_input_manifest_is_stable_and_does_not_store_root(core, tmp_path: Path) 
     ]
     assert all("path" not in item for item in manifest["files"])
     assert str(root) not in json.dumps(manifest)
-    assert manifest["fingerprint"] == core.build_input_manifest(
-        [("reading/first.epub", first), ("reading/second.epub", second)]
-    )["fingerprint"]
+    assert (
+        manifest["fingerprint"]
+        == core.build_input_manifest(
+            [("reading/first.epub", first), ("reading/second.epub", second)]
+        )["fingerprint"]
+    )
 
 
 def test_alternating_order_and_median_are_shared(core) -> None:
@@ -104,9 +107,7 @@ def test_completed_run_can_be_found_by_cache_key(core, tmp_path: Path) -> None:
         manifest_path=manifest,
     )
 
-    found = core.find_reusable_run(
-        archive, suite="epub", cache_key="cache-key"
-    )
+    found = core.find_reusable_run(archive, suite="epub", cache_key="cache-key")
 
     assert found is not None
     assert found["run_id"] == "run-id"
@@ -127,9 +128,7 @@ def test_mdict_adapter_interleaves_implementations_per_file(
     run_directory.mkdir()
     core.write_json(
         run_directory / "input-manifest.json",
-        core.build_input_manifest(
-            [(path.name, path) for path in (first, second)]
-        ),
+        core.build_input_manifest([(path.name, path) for path in (first, second)]),
     )
     calls: list[tuple[str, str]] = []
 
@@ -187,6 +186,26 @@ def test_cli_lists_empty_local_archive(tmp_path: Path) -> None:
     )
 
     assert json.loads(result.stdout) == {"schema_version": 1, "runs": []}
+
+
+def test_cli_exposes_epub_reference_without_git_baseline() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(BENCHMARK_ROOT / "run_ab.py"),
+            "epub-reference",
+            "--help",
+        ],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+    assert "--calibre-debug" in result.stdout
+    assert "--sample-manifest" in result.stdout
+    assert "--baseline-ref" not in result.stdout
 
 
 def test_cli_requests_missing_real_dictionary_root(tmp_path: Path) -> None:

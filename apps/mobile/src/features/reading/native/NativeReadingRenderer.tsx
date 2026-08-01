@@ -19,6 +19,8 @@ import { colorTokens, rgbaToken, surfaceStyles } from "../../../styles";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";
+import { getNativeInlineSemanticStyle } from "./NativeSentence";
+import { buildNativeInlineTextRuns } from "./inlineSemantics";
 import {
   ReadingContinuationFooter,
   useReadingContinuation,
@@ -215,6 +217,10 @@ const getEstimatedReadingItemSize = (
       return 74;
     case "image":
       return 360;
+    case "horizontal-rule":
+      return 32;
+    case "non-sentence":
+      return Math.max(72, Math.ceil(item.text.length / 60) * 30);
     case "paragraph":
       return Math.max(104, item.sentences.length * 82 + 12);
     default:
@@ -281,7 +287,9 @@ export const NativeReadingRenderer = forwardRef<
   // preserved without forcing FlatList-wide re-renders.
   const studyWordSetRef = useRef<Set<string> | undefined>(studyWordSet);
   const studyPhraseSetRef = useRef<Set<string> | undefined>(studyPhraseSet);
-  const wordbookPhraseSetRef = useRef<Set<string> | undefined>(wordbookPhraseSet);
+  const wordbookPhraseSetRef = useRef<Set<string> | undefined>(
+    wordbookPhraseSet,
+  );
   const highlightSetRef = useRef<Set<string> | undefined>(highlightSet);
   const unclearSentenceMapRef = useRef<Record<number, unknown> | undefined>(
     unclearSentenceMap,
@@ -1637,6 +1645,70 @@ export const NativeReadingRenderer = forwardRef<
         );
       }
 
+      if (item.kind === "horizontal-rule") {
+        return (
+          <View
+            key={item.nodeId}
+            testID={item.nodeId}
+            style={{
+              backgroundColor: colorTokens.border.subtle,
+              height: StyleSheet.hairlineWidth,
+              marginHorizontal: 20,
+              marginVertical: 16,
+            }}
+          />
+        );
+      }
+
+      if (item.kind === "non-sentence") {
+        const runs = buildNativeInlineTextRuns(
+          item.text,
+          item.inlineSpans,
+          item.nodeId,
+        );
+        const isPreformatted =
+          item.whiteSpace === "pre" || item.semanticRole === "preformatted";
+        return (
+          <View
+            key={item.nodeId}
+            style={{
+              borderLeftColor:
+                item.semanticRole === "blockquote"
+                  ? colorTokens.border.default
+                  : "transparent",
+              borderLeftWidth: item.semanticRole === "blockquote" ? 3 : 0,
+              marginHorizontal: 20,
+              marginVertical: 8,
+              paddingHorizontal: isPreformatted ? 12 : 0,
+              paddingVertical: isPreformatted ? 10 : 0,
+              backgroundColor: isPreformatted
+                ? rgbaToken(colorTokens.overlay.scrimRgb, 0.06)
+                : "transparent",
+            }}
+          >
+            <Text
+              style={{
+                color: colorTokens.text.primary,
+                fontFamily: isPreformatted ? "monospace" : "Merriweather",
+                fontSize: isPreformatted ? 14 : 18,
+                fontStyle:
+                  item.semanticRole === "blockquote" ? "italic" : "normal",
+                lineHeight: isPreformatted ? 22 : 32,
+              }}
+            >
+              {runs.map((run) => (
+                <Text
+                  key={run.key}
+                  style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+                >
+                  {run.hardBreak ? "\n" : run.text}
+                </Text>
+              ))}
+            </Text>
+          </View>
+        );
+      }
+
       if (item.kind === "image") {
         const imageUrl = buildReadingAssetUrl({
           baseUrl,
@@ -1674,7 +1746,18 @@ export const NativeReadingRenderer = forwardRef<
               fontStyle: item.kind === "subtitle" ? "italic" : "normal",
             }}
           >
-            {item.text}
+            {buildNativeInlineTextRuns(
+              item.text,
+              item.inlineSpans,
+              item.nodeId,
+            ).map((run) => (
+              <Text
+                key={run.key}
+                style={getNativeInlineSemanticStyle(run.inlineSemantics)}
+              >
+                {run.hardBreak ? "\n" : run.text}
+              </Text>
+            ))}
           </Text>
         </View>
       );

@@ -8,6 +8,10 @@ import type {
   ContentBundle,
 } from "../types";
 import { SentenceBlock, ImageBlock, HeadingBlock } from "../shared";
+import {
+  getSentenceInlineSpans,
+  renderInlineTextRange,
+} from "../shared/richText";
 import { sliceBlocksForVisibleCount } from "./textProgressive";
 import { buildContentAssetUrl } from "../../../utils/mediaUrl";
 import { resolveReadingClickAction } from "../../reading/clickDelegation";
@@ -208,7 +212,13 @@ function TextContentRendererComponent({
                 key={`h-${blockIdx}`}
                 text={block.text || ""}
                 level={block.level || 2}
+                inlineSpans={block.inline_spans}
               />
+            );
+
+          case "horizontal_rule":
+            return (
+              <hr key={`hr-${blockIdx}`} className="my-8 border-border/70" />
             );
 
           case "image":
@@ -228,33 +238,73 @@ function TextContentRendererComponent({
             globalSentenceIndex += paragraphSentences.length;
 
             if (!paragraphSentences.length) {
-              return null;
+              const text = block.text || "";
+              if (!text) return null;
+              const content = renderInlineTextRange(
+                text,
+                block.inline_spans,
+                0,
+                text.length,
+                `p-${blockIdx}`,
+              );
+              if (
+                block.white_space === "pre" ||
+                block.semantic_role === "preformatted"
+              ) {
+                return (
+                  <pre
+                    key={`p-${blockIdx}`}
+                    className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed"
+                  >
+                    {content}
+                  </pre>
+                );
+              }
+              if (block.semantic_role === "blockquote") {
+                return (
+                  <blockquote
+                    key={`p-${blockIdx}`}
+                    className="my-4 border-l-4 border-border pl-4 italic text-text-secondary"
+                  >
+                    {content}
+                  </blockquote>
+                );
+              }
+              return (
+                <div key={`p-${blockIdx}`} className="mb-4">
+                  {content}
+                </div>
+              );
             }
 
-            const sentenceContent = paragraphSentences.map((sentence, sentIdx) => {
-              const globalIdx = startIdx + sentIdx;
-              const collocations = getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
-              return (
-                <span
-                  key={`s-${globalIdx}`}
-                  data-sentence-idx={globalIdx}
-                  data-sentence-text={sentence}
-                >
-                  <SentenceBlock
-                    text={sentence}
-                    highlightSet={highlightSet}
-                    studyWordSet={studyWordSet}
-                    studyPhraseSet={studyPhraseSet}
-                    wordbookPhraseSet={wordbookPhraseSet}
-                    knownWords={knownWords}
-                    showHighlights={showHighlights}
-                    collocations={collocations}
-                    unclearInfo={unclearSentenceMap[globalIdx]}
-                    compactSpacing={Boolean(block.list_kind)}
-                  />{" "}
-                </span>
-              );
-            });
+            const sentenceContent = paragraphSentences.map(
+              (sentence, sentIdx) => {
+                const globalIdx = startIdx + sentIdx;
+                const collocations =
+                  getCollocations?.(sentence) || EMPTY_COLLOCATIONS;
+                return (
+                  <span
+                    key={`s-${globalIdx}`}
+                    data-sentence-idx={globalIdx}
+                    data-sentence-text={sentence}
+                  >
+                    <SentenceBlock
+                      text={sentence}
+                      highlightSet={highlightSet}
+                      studyWordSet={studyWordSet}
+                      studyPhraseSet={studyPhraseSet}
+                      wordbookPhraseSet={wordbookPhraseSet}
+                      knownWords={knownWords}
+                      showHighlights={showHighlights}
+                      collocations={collocations}
+                      unclearInfo={unclearSentenceMap[globalIdx]}
+                      compactSpacing={Boolean(block.list_kind)}
+                      inlineSpans={getSentenceInlineSpans(block, sentIdx)}
+                    />{" "}
+                  </span>
+                );
+              },
+            );
 
             if (block.list_kind) {
               const listLevel = Math.min(Math.max(block.list_level || 0, 0), 6);
@@ -281,8 +331,15 @@ function TextContentRendererComponent({
               );
             }
 
+            const paragraphClassName =
+              block.semantic_role === "blockquote"
+                ? "mb-4 border-l-4 border-border pl-4 italic text-text-secondary"
+                : block.semantic_role === "table_cell" ||
+                    block.semantic_role === "table_header"
+                  ? "mb-2 border border-border/60 px-3 py-2"
+                  : "mb-4";
             return (
-              <div key={`p-${blockIdx}`} className="mb-4">
+              <div key={`p-${blockIdx}`} className={paragraphClassName}>
                 {sentenceContent}
               </div>
             );

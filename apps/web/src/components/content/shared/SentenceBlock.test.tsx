@@ -178,6 +178,25 @@ describe("SentenceBlock collocation precedence", () => {
     expect(html).not.toContain(">and building<");
   });
 
+  it("renders superscripts and hard breaks without losing word interaction", () => {
+    const text = "Area is x2 then continues.";
+    const html = renderToString(
+      <SentenceBlock
+        text={text}
+        inlineSpans={[
+          { kind: "superscript", start: 9, end: 10 },
+          { kind: "hard_break", start: 10, end: 11 },
+        ]}
+      />,
+    );
+
+    expect(html).toContain("<sup>2</sup>");
+    expect(html).toContain('data-epub-hard-break="true"');
+    expect(html).toContain('data-word="area"');
+    expect(html.match(/data-epub-hard-break/g)).toHaveLength(1);
+    expect(html).not.toContain("</sup> then");
+  });
+
   it("removes word hover affordance when words are not interactive", () => {
     const html = renderToString(
       <SentenceBlock text="Jump here instead." interactiveWords={false} />,

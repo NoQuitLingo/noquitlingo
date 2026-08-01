@@ -6,9 +6,13 @@ import {
   View,
   type GestureResponderEvent,
 } from "react-native";
-import type { Collocation } from "@lumoralingo/shared";
+import type { Collocation, ContentInlineSpan } from "@lumoralingo/shared";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
+import {
+  applyInlineSemanticsToNativeTokens,
+  buildNativeInlineTextRuns,
+} from "./inlineSemantics";
 import type {
   NativeReadingBenchmarkEvent,
   NativeSentenceTokenSpan,
@@ -45,6 +49,7 @@ interface NativeSentenceProps {
   wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   collocations?: Collocation[];
+  inlineSpans?: ContentInlineSpan[];
   onSentenceLayout?: (
     sentenceIndex: number,
     localY: number,
@@ -114,6 +119,43 @@ const sentenceTokenRowStyle = {
 };
 
 const sentenceContainerStyle = { marginBottom: 18 };
+const hardBreakStyle = { height: 0, width: "100%" as const };
+
+export const getNativeInlineSemanticStyle = (
+  semantics: string[] | undefined,
+): Record<string, unknown> => {
+  if (!semantics?.length) return {};
+  const style: Record<string, unknown> = {};
+  if (
+    semantics.includes("superscript") ||
+    semantics.includes("footnote_reference")
+  ) {
+    style.fontSize = 12;
+    style.lineHeight = 18;
+    style.transform = [{ translateY: -5 }];
+  }
+  if (semantics.includes("subscript")) {
+    style.fontSize = 12;
+    style.lineHeight = 18;
+    style.transform = [{ translateY: 4 }];
+  }
+  if (semantics.includes("strong")) style.fontWeight = "700";
+  if (semantics.includes("emphasis")) style.fontStyle = "italic";
+  if (semantics.includes("code") || semantics.includes("math")) {
+    style.fontFamily = "monospace";
+    style.backgroundColor = rgbaToken(colorTokens.overlay.scrimRgb, 0.08);
+  }
+  const decorations: string[] = [];
+  if (semantics.includes("underline")) decorations.push("underline");
+  if (semantics.includes("strikethrough")) decorations.push("line-through");
+  if (decorations.length) style.textDecorationLine = decorations.join(" ");
+  if (semantics.includes("link")) style.color = colorTokens.action.primaryBg;
+  if (semantics.includes("ruby_annotation")) {
+    style.fontSize = 10;
+    style.lineHeight = 14;
+  }
+  return style;
+};
 const compactSentenceContainerStyle = { marginBottom: 4 };
 const tokenPressRetentionOffset = { top: 8, bottom: 8, left: 4, right: 4 };
 const TOKEN_FALLBACK_MAX_DURATION_MS = 700;
@@ -369,6 +411,7 @@ export const NativeSentence = React.memo(function NativeSentence({
   wordbookPhraseSet,
   knownWords,
   collocations,
+  inlineSpans,
   resolveLookupText,
   getScrollTouchState,
   onLookupTouchStart,
@@ -385,8 +428,9 @@ export const NativeSentence = React.memo(function NativeSentence({
   >(() => new Set());
   const pendingTokenPressRef = React.useRef<PendingTokenPress | null>(null);
   const canceledTokenPressRef = React.useRef<CanceledTokenPress | null>(null);
-  const pendingFallbackCommitRef =
-    React.useRef<PendingFallbackCommit | null>(null);
+  const pendingFallbackCommitRef = React.useRef<PendingFallbackCommit | null>(
+    null,
+  );
   const lastTokenCommitRef = React.useRef<{
     spanKey: string;
     committedAt: number;
@@ -484,7 +528,13 @@ export const NativeSentence = React.memo(function NativeSentence({
     return () => {
       markerHighlightListeners.delete(listener);
     };
-  }, [addLocalMarkerHighlight, lightweight, removeLocalMarkerHighlight, sentenceIndex, text]);
+  }, [
+    addLocalMarkerHighlight,
+    lightweight,
+    removeLocalMarkerHighlight,
+    sentenceIndex,
+    text,
+  ]);
 
   const effectiveStudyWordSet = React.useMemo(() => {
     if (localStudyWordSet.size === 0) {
@@ -529,7 +579,8 @@ export const NativeSentence = React.memo(function NativeSentence({
             ? span.wordIndex
             : null,
         tokenIndex:
-          typeof span.tokenIndex === "number" && Number.isFinite(span.tokenIndex)
+          typeof span.tokenIndex === "number" &&
+          Number.isFinite(span.tokenIndex)
             ? span.tokenIndex
             : null,
         durationMs: details.durationMs ?? null,
@@ -645,7 +696,10 @@ export const NativeSentence = React.memo(function NativeSentence({
         return false;
       }
 
-      if (getNow() - canceled.canceledAt <= TOKEN_CANCELED_PRESS_SUPPRESSION_MS) {
+      if (
+        getNow() - canceled.canceledAt <=
+        TOKEN_CANCELED_PRESS_SUPPRESSION_MS
+      ) {
         return true;
       }
 
@@ -669,7 +723,8 @@ export const NativeSentence = React.memo(function NativeSentence({
             ? span.wordIndex
             : null,
         tokenIndex:
-          typeof span.tokenIndex === "number" && Number.isFinite(span.tokenIndex)
+          typeof span.tokenIndex === "number" &&
+          Number.isFinite(span.tokenIndex)
             ? span.tokenIndex
             : null,
         startedAt: getNow(),
@@ -808,22 +863,26 @@ export const NativeSentence = React.memo(function NativeSentence({
     () =>
       lightweight
         ? []
-        : buildNativeSentenceTokenSpans({
-            text,
-            showHighlights,
-            highlightSet,
-            studyWordSet: effectiveStudyWordSet,
-            studyPhraseSet: effectiveStudyPhraseSet,
-            wordbookPhraseSet,
-            knownWords,
-            collocations,
-            preserveWordBoundaries: true,
-          }),
+        : applyInlineSemanticsToNativeTokens(
+            buildNativeSentenceTokenSpans({
+              text,
+              showHighlights,
+              highlightSet,
+              studyWordSet: effectiveStudyWordSet,
+              studyPhraseSet: effectiveStudyPhraseSet,
+              wordbookPhraseSet,
+              knownWords,
+              collocations,
+              preserveWordBoundaries: true,
+            }),
+            inlineSpans,
+          ),
     [
       collocations,
       effectiveStudyPhraseSet,
       effectiveStudyWordSet,
       highlightSet,
+      inlineSpans,
       knownWords,
       lightweight,
       showHighlights,
@@ -832,11 +891,38 @@ export const NativeSentence = React.memo(function NativeSentence({
     ],
   );
 
+  const lightweightRuns = React.useMemo(
+    () =>
+      buildNativeInlineTextRuns(text, inlineSpans, `sentence:${sentenceIndex}`),
+    [inlineSpans, sentenceIndex, text],
+  );
+
   const sentenceBody = lightweight ? (
-    <Text style={sentenceTextStyle}>{text}</Text>
+    <Text style={sentenceTextStyle}>
+      {lightweightRuns.map((run) => (
+        <React.Fragment key={run.key}>
+          {run.hardBreak ? (
+            "\n"
+          ) : (
+            <Text style={getNativeInlineSemanticStyle(run.inlineSemantics)}>
+              {run.text}
+            </Text>
+          )}
+        </React.Fragment>
+      ))}
+    </Text>
   ) : (
     <View style={sentenceTokenRowStyle}>
       {spans.map((span) => {
+        if (span.hardBreak) {
+          return (
+            <View
+              key={span.key}
+              testID={`hard-break-${sentenceIndex}-${span.charStart ?? 0}`}
+              style={hardBreakStyle}
+            />
+          );
+        }
         // Whitespace spacers inside a collocation/phrase carry the phrase's
         // lookupText; keeping them pressable removes dead zones between the
         // words of a long phrase.
@@ -858,15 +944,21 @@ export const NativeSentence = React.memo(function NativeSentence({
                 ? `token-${sentenceIndex}-${span.lookupText}`
                 : undefined
             }
-            style={[tokenTextStyle, ...(tokenBoxStyle || [])]}
+            style={[
+              tokenTextStyle,
+              ...(tokenBoxStyle || []),
+              getNativeInlineSemanticStyle(span.inlineSemantics),
+            ]}
             onPressIn={
               canPress
-                ? (event: GestureResponderEvent) => handleTokenPressIn(span, event)
+                ? (event: GestureResponderEvent) =>
+                    handleTokenPressIn(span, event)
                 : undefined
             }
             onPressOut={
               canPress
-                ? (event: GestureResponderEvent) => handleTokenPressOut(span, event)
+                ? (event: GestureResponderEvent) =>
+                    handleTokenPressOut(span, event)
                 : undefined
             }
             onPress={
@@ -879,14 +971,18 @@ export const NativeSentence = React.memo(function NativeSentence({
                     if (pendingTokenPressRef.current?.spanKey === span.key) {
                       return;
                     }
-                    if (pendingFallbackCommitRef.current?.spanKey === span.key) {
+                    if (
+                      pendingFallbackCommitRef.current?.spanKey === span.key
+                    ) {
                       return;
                     }
                     commitLookupOnce(span);
                   }
                 : undefined
             }
-            pressRetentionOffset={canPress ? tokenPressRetentionOffset : undefined}
+            pressRetentionOffset={
+              canPress ? tokenPressRetentionOffset : undefined
+            }
             suppressHighlighting={canPress ? true : undefined}
           >
             {span.text}
@@ -912,7 +1008,9 @@ export const NativeSentence = React.memo(function NativeSentence({
         onLayout={handleContainerLayout}
         onPress={() => onSentencePress(text, sentenceIndex)}
         style={
-          compactSpacing ? compactSentenceContainerStyle : sentenceContainerStyle
+          compactSpacing
+            ? compactSentenceContainerStyle
+            : sentenceContainerStyle
         }
       >
         {sentenceBody}

@@ -1,4 +1,6 @@
+from app.services.content_providers.epub.document_parser import parse_epub_document
 from app.services.content_providers.epub.logical_units import plan_logical_units
+from app.services.content_providers.epub.projection import project_rich_blocks
 from app.services.content_providers.epub_provider import EpubProvider
 
 
@@ -14,11 +16,17 @@ def test_logical_unit_planner_builds_heading_segments_without_provider_state():
       <p>Third chapter sentence one. Third chapter sentence two. Third chapter sentence three.</p>
     </body></html>
     """
+    document = parse_epub_document(
+        raw_html.encode(),
+        document_path="text/book.xhtml",
+        spine_index=0,
+    )
+    blocks = project_rich_blocks(document.blocks)
     articles = [
         {
             "title": "book.xhtml",
-            "full_text": "",
-            "raw_html": raw_html,
+            "full_text": document.text,
+            "blocks": blocks,
             "document_path": "text/book.xhtml",
             "document_base_path": "text",
             "block_sentence_count": 9,
@@ -41,4 +49,4 @@ def test_logical_unit_planner_builds_heading_segments_without_provider_state():
     ]
     assert [unit["physical_sentence_start"] for unit in units] == [0, 3, 6]
     assert [unit["physical_sentence_end"] for unit in units] == [3, 6, 9]
-    assert all(unit["unit_model_version"] == 5 for unit in units)
+    assert all(unit["unit_model_version"] == 6 for unit in units)

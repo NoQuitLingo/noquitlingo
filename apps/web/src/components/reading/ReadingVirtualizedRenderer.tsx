@@ -15,6 +15,7 @@ import type {
   UnclearSentenceInfo,
 } from "../content/types";
 import { SentenceBlock } from "../content/shared";
+import { renderInlineTextRange } from "../content/shared/richText";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import MemoizedImage from "./MemoizedImage";
 import { resolveReadingClickAction } from "./clickDelegation";
@@ -95,7 +96,8 @@ export function getTopSentenceIndexFromContainer(
   const hasViewport = container.clientHeight > 0;
   const hasContent = container.scrollHeight > 0;
   const isScrollable = container.scrollHeight > container.clientHeight + 1;
-  const isScrolledToBottom = hasViewport && isScrollable && scrollRemaining <= 2;
+  const isScrolledToBottom =
+    hasViewport && isScrollable && scrollRemaining <= 2;
   const isCompleteNoScroll = hasViewport && hasContent && !isScrollable;
   const elements = Array.from(
     container.querySelectorAll<HTMLElement>("[data-sentence-idx]"),
@@ -130,7 +132,12 @@ export function getTopSentenceIndexFromContainer(
   }
 
   if (isScrolledToBottom || isCompleteNoScroll) {
-    return lastVisible?.index ?? firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
+    return (
+      lastVisible?.index ??
+      firstAtOrBelowTop?.index ??
+      lastBeforeTop?.index ??
+      null
+    );
   }
 
   return firstAtOrBelowTop?.index ?? lastBeforeTop?.index ?? null;
@@ -218,7 +225,8 @@ const ReadingVirtualizedRenderer = forwardRef<
   const lastRangeKeyRef = useRef<string>("");
   const normalized = useMemo(() => normalizeReadingNodes(blocks), [blocks]);
   const initialNodeIndex =
-    normalized.sentenceToNodeIndex[clampSentenceIndex(initialSentenceIndex)] || 0;
+    normalized.sentenceToNodeIndex[clampSentenceIndex(initialSentenceIndex)] ||
+    0;
   const restoreActiveRef = useRef(clampSentenceIndex(initialSentenceIndex) > 0);
 
   const handleClick = useCallback(
@@ -320,9 +328,8 @@ const ReadingVirtualizedRenderer = forwardRef<
     ) => {
       const selector = `[data-sentence-idx="${sentenceIndex}"]`;
       const scrollRenderedTarget = () => {
-        const target = scrollerElementRef.current?.querySelector<HTMLElement>(
-          selector,
-        );
+        const target =
+          scrollerElementRef.current?.querySelector<HTMLElement>(selector);
         target?.scrollIntoView({ block: align, behavior });
       };
 
@@ -437,7 +444,17 @@ const ReadingVirtualizedRenderer = forwardRef<
   const renderNode = useCallback(
     (node: ReadingNode) => {
       if (node.kind === "heading") {
-        return <div className={getHeadingClassName(node.level)}>{node.text}</div>;
+        return (
+          <div className={getHeadingClassName(node.level)}>
+            {renderInlineTextRange(
+              node.text,
+              node.inlineSpans,
+              0,
+              node.text.length,
+              node.nodeId,
+            )}
+          </div>
+        );
       }
 
       if (node.kind === "subtitle") {
@@ -446,6 +463,35 @@ const ReadingVirtualizedRenderer = forwardRef<
             {node.text}
           </div>
         );
+      }
+
+      if (node.kind === "horizontal_rule") {
+        return <hr className="my-8 border-border/70" />;
+      }
+
+      if (node.kind === "non_sentence") {
+        const content = renderInlineTextRange(
+          node.text,
+          node.inlineSpans,
+          0,
+          node.text.length,
+          node.nodeId,
+        );
+        if (node.whiteSpace === "pre" || node.semanticRole === "preformatted") {
+          return (
+            <pre className="my-4 overflow-x-auto whitespace-pre-wrap rounded bg-surface-elevated p-4 font-mono text-sm leading-relaxed">
+              {content}
+            </pre>
+          );
+        }
+        if (node.semanticRole === "blockquote") {
+          return (
+            <blockquote className="my-4 border-l-4 border-border pl-4 italic text-text-secondary">
+              {content}
+            </blockquote>
+          );
+        }
+        return <div className="mb-4">{content}</div>;
       }
 
       if (node.kind === "image") {
@@ -481,6 +527,7 @@ const ReadingVirtualizedRenderer = forwardRef<
               collocations={collocations}
               unclearInfo={unclearSentenceMap[sentenceIndex]}
               compactSpacing={Boolean(node.listKind)}
+              inlineSpans={node.sentenceInlineSpans[sentenceOffset]}
             />{" "}
           </span>
         );
@@ -509,8 +556,15 @@ const ReadingVirtualizedRenderer = forwardRef<
         );
       }
 
+      const paragraphClassName =
+        node.semanticRole === "blockquote"
+          ? "mb-4 border-l-4 border-border pl-4 italic text-text-secondary"
+          : node.semanticRole === "table_cell" ||
+              node.semanticRole === "table_header"
+            ? "mb-2 border border-border/60 px-3 py-2"
+            : "mb-4";
       return (
-        <div className="mb-4" onClick={handleClick}>
+        <div className={paragraphClassName} onClick={handleClick}>
           {sentenceContent}
         </div>
       );

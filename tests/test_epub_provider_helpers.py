@@ -440,15 +440,15 @@ def test_epub_provider_splits_calibre_ncx_fragments_and_skips_generated_toc_page
     assert toc_by_title["3. Metaphorical Entailments"]["chapter_index"] == 2
     stable_id = provider.get_book_id("calibre-fragments.epub")
     assert (
-        toc_by_title["1. Concepts We Live By"]["source_id"] == f"epub:{stable_id}@u5:0"
+        toc_by_title["1. Concepts We Live By"]["source_id"] == f"epub:{stable_id}@u6:0"
     )
     assert (
         toc_by_title["2. Metaphor Systematicity"]["source_id"]
-        == f"epub:{stable_id}@u5:1"
+        == f"epub:{stable_id}@u6:1"
     )
     assert (
         toc_by_title["3. Metaphorical Entailments"]["source_id"]
-        == f"epub:{stable_id}@u5:2"
+        == f"epub:{stable_id}@u6:2"
     )
 
 
@@ -541,15 +541,12 @@ def test_epub_provider_merges_calibre_spine_splits_between_official_toc_entries(
         len(span["sentence_anchor_digest"]) == 64
         for span in articles[0]["document_spans"]
     )
-    assert articles[0]["document_spans"][1]["previous_unit_model_version"] == 4
-    assert articles[0]["document_spans"][1]["previous_sentence_anchor_map"] == [
-        0,
-        1,
-        2,
-        4,
-        5,
-        6,
-        7,
+    assert articles[0]["document_spans"][1]["previous_unit_model_version"] == 5
+    assert articles[0]["document_spans"][1]["previous_sentence_anchor_map"] == list(
+        range(8)
+    )
+    assert articles[0]["document_spans"][1]["previous_sentence_anchor_pairs"] == [
+        [index, index] for index in range(8)
     ]
 
 
@@ -899,12 +896,17 @@ def test_candidate_metrics_use_visible_titles_for_numeric_anomalies():
     units = [
         {
             "title": f"index_split_{index:03d}.html",
-            "raw_html": f"""
-            <html><body>
-              <p>{label}</p>
-              <p>This chapter has enough prose. It has another sentence. It has a final sentence.</p>
-            </body></html>
-            """,
+            "blocks": provider._extract_structured_blocks(
+                BeautifulSoup(
+                    f"""
+                    <html><body>
+                      <p>{label}</p>
+                      <p>This chapter has enough prose. It has another sentence. It has a final sentence.</p>
+                    </body></html>
+                    """,
+                    "html.parser",
+                )
+            ),
             "block_sentence_count": 3,
             "content_profile": "prose",
         }
@@ -924,12 +926,17 @@ def test_degraded_numeric_sequence_keeps_prose_content_profile():
     articles = [
         {
             "title": f"index_split_{index:03d}.html",
-            "raw_html": f"""
-            <html><body>
-              <p>{label}</p>
-              <p>This chapter has enough prose. It has another sentence. It has a final sentence.</p>
-            </body></html>
-            """,
+            "blocks": provider._extract_structured_blocks(
+                BeautifulSoup(
+                    f"""
+                    <html><body>
+                      <p>{label}</p>
+                      <p>This chapter has enough prose. It has another sentence. It has a final sentence.</p>
+                    </body></html>
+                    """,
+                    "html.parser",
+                )
+            ),
             "block_sentence_count": 3,
             "content_profile": "prose",
         }
@@ -990,7 +997,7 @@ def test_unreliable_spine_fallback_marks_parse_quality_degraded(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_epub_provider_fetch_uses_v5_source_ids_for_split_units(tmp_path):
+async def test_epub_provider_fetch_uses_v6_source_ids_for_split_units(tmp_path):
     module._epub_cache.clear()
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
@@ -1000,8 +1007,8 @@ async def test_epub_provider_fetch_uses_v5_source_ids_for_split_units(tmp_path):
     bundle = await provider.fetch("calibre-fragments.epub", chapter_index=1)
     stable_id = provider.get_book_id("calibre-fragments.epub")
 
-    assert bundle.id == f"epub:{stable_id}@u5:1"
-    assert bundle.metadata["unit_model_version"] == 5
+    assert bundle.id == f"epub:{stable_id}@u6:1"
+    assert bundle.metadata["unit_model_version"] == 6
     assert bundle.metadata["document_path"].endswith("index_split_000.html")
     assert bundle.metadata["start_fragment"] == "filepos200"
     assert bundle.metadata["end_fragment"] == "filepos300"
@@ -1009,7 +1016,7 @@ async def test_epub_provider_fetch_uses_v5_source_ids_for_split_units(tmp_path):
     assert bundle.metadata["physical_sentence_end"] == 6
 
 
-def test_non_split_epub_with_generated_toc_pages_uses_v5_source_ids(tmp_path):
+def test_non_split_epub_with_generated_toc_pages_uses_v6_source_ids(tmp_path):
     module._epub_cache.clear()
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path
@@ -1048,10 +1055,10 @@ def test_non_split_epub_with_generated_toc_pages_uses_v5_source_ids(tmp_path):
     stable_id = provider.get_book_id("generated-toc-between-chapters.epub")
 
     assert [article["title"] for article in articles] == ["Chapter One", "Chapter Two"]
-    assert [article.get("unit_model_version") for article in articles] == [5, 5]
+    assert [article.get("unit_model_version") for article in articles] == [6, 6]
     assert [entry["source_id"] for entry in entries] == [
-        f"epub:{stable_id}@u5:0",
-        f"epub:{stable_id}@u5:1",
+        f"epub:{stable_id}@u6:0",
+        f"epub:{stable_id}@u6:1",
     ]
 
 
@@ -1405,6 +1412,18 @@ def test_get_block_sentence_count_uses_cached_and_fallback_splitter():
         "I live on Main St.",
         "John arrived.",
     ]
+    assert provider.split_sentences(
+        "They came to the corner of St. Peter and Bourbon Street."
+    ) == ["They came to the corner of St. Peter and Bourbon Street."]
+    assert provider.split_sentences(
+        "She waited outside of St. Anne’s Residence another minute."
+    ) == ["She waited outside of St. Anne’s Residence another minute."]
+    assert provider.split_sentences(
+        "It reads: Me in front of Mike’s on 6th St. 1971."
+    ) == ["It reads: Me in front of Mike’s on 6th St. 1971."]
+    assert provider.split_sentences(
+        "Apart from NYC Ferry's St. George route, it is the only direct link."
+    ) == ["Apart from NYC Ferry's St. George route, it is the only direct link."]
 
 
 def test_list_books_reuses_cached_catalog_when_library_unchanged(monkeypatch, tmp_path):
@@ -1791,7 +1810,7 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
         "id": "toc-a",
         "title": "A",
         "href": "OEBPS/Text/a.xhtml#start",
-        "source_id": f"epub:{book_id}@u5:0",
+        "source_id": f"epub:{book_id}@u6:0",
         "chapter_index": 0,
         "fragment": "start",
         "children": [
@@ -1799,7 +1818,7 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
                 "id": "toc-a-section",
                 "title": "Section",
                 "href": "OEBPS/Text/a.xhtml#section",
-                "source_id": f"epub:{book_id}@u5:0",
+                "source_id": f"epub:{book_id}@u6:0",
                 "chapter_index": 0,
                 "fragment": "section",
                 "children": [],
@@ -1808,14 +1827,14 @@ def test_get_toc_maps_nav_items_to_articles(tmp_path):
                 "id": "toc-a-inherited",
                 "title": "Inherited Section",
                 "href": "OEBPS/Text/nav.xhtml#inherited",
-                "source_id": f"epub:{book_id}@u5:0",
+                "source_id": f"epub:{book_id}@u6:0",
                 "chapter_index": 0,
                 "fragment": "inherited",
                 "children": [],
             },
         ],
     }
-    assert toc[1]["source_id"] == f"epub:{book_id}@u5:1"
+    assert toc[1]["source_id"] == f"epub:{book_id}@u6:1"
     assert "source_id" not in toc[2]
     assert toc[2]["children"] == []
 
@@ -1848,7 +1867,7 @@ def test_get_toc_falls_back_to_article_titles(tmp_path):
             "id": "chapter-0",
             "title": "A",
             "href": "Text/a.xhtml",
-            "source_id": f"epub:{book_id}@u5:0",
+            "source_id": f"epub:{book_id}@u6:0",
             "chapter_index": 0,
             "children": [],
         },
@@ -1856,7 +1875,7 @@ def test_get_toc_falls_back_to_article_titles(tmp_path):
             "id": "chapter-1",
             "title": "B",
             "href": "Text/b.xhtml",
-            "source_id": f"epub:{book_id}@u5:1",
+            "source_id": f"epub:{book_id}@u6:1",
             "chapter_index": 1,
             "children": [],
         },
@@ -1922,7 +1941,7 @@ async def test_fetch_validates_arguments_and_chapter_range(monkeypatch):
         await provider.fetch()
 
     load_result = _completed_load_result("x.epub", [])
-    monkeypatch.setattr(provider, "_load_epub", lambda _f: load_result)
+    monkeypatch.setattr(provider, "_load_epub", lambda _f, **_kwargs: load_result)
     with pytest.raises(ValueError, match="No valid articles"):
         await provider.fetch(filename="x.epub")
 
@@ -1937,22 +1956,28 @@ async def test_fetch_validates_arguments_and_chapter_range(monkeypatch):
 async def test_fetch_builds_content_bundle(monkeypatch):
     provider = EpubProvider()
 
+    blocks = provider._extract_structured_blocks(
+        BeautifulSoup(
+            "<body><section id='intro'><h1>Intro</h1><p>Hello world.</p></section></body>",
+            "html.parser",
+        )
+    )
     load_result = _completed_load_result(
         "x.epub",
         [
             {
                 "title": "Chapter 1",
                 "full_text": "Hello world",
-                "raw_html": "<body><section id='intro'><h1>Intro</h1><p>Hello world.</p></section></body>",
+                "blocks": blocks,
             }
         ],
     )
-    monkeypatch.setattr(provider, "_load_epub", lambda _f: load_result)
+    monkeypatch.setattr(provider, "_load_epub", lambda _f, **_kwargs: load_result)
     monkeypatch.setattr(provider, "get_book_id", lambda _f: "bookid")
 
     bundle = await provider.fetch(filename="x.epub", chapter_index=0)
 
-    assert bundle.id == "epub:bookid@u5:0"
+    assert bundle.id == "epub:bookid@u6:0"
     assert bundle.title == "Chapter 1"
     assert bundle.source_type.value == "epub"
     assert getattr(bundle.blocks[0], "source_fragment", None) == "intro"
@@ -1962,7 +1987,7 @@ async def test_fetch_builds_content_bundle(monkeypatch):
             "id": "chapter-0",
             "title": "Chapter 1",
             "href": None,
-            "source_id": "epub:bookid@u5:0",
+            "source_id": "epub:bookid@u6:0",
             "chapter_index": 0,
             "children": [],
         }

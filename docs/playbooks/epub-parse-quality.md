@@ -79,6 +79,36 @@ Check these fields for the target book:
 
 Candidate score alone is not sufficient when a heading fallback extracts only a small index, appendix, or contents page. If a reliable TOC-fragment candidate has strong fragment matching, at least three useful units, and dominant sentence coverage while the nominal winner covers less than half of the available text, prefer the TOC candidate. Keep a real fixture where the complete TOC beats a higher-scoring low-coverage heading fallback, and re-run the corpus A/B before changing these thresholds.
 
+## Canonical Parser Guardrails
+
+- Validate well-formed XHTML as XML, then use the `lxml` HTML adapter to retain
+  source order and `<pre>` whitespace. Use HTML5 tree construction only for
+  malformed recovery.
+- Dispatch XML/HTML tags by lowercase local name. EPUB 2 books often serialize
+  SVG as `svg:svg` / `svg:image`; treating the prefix as part of the tag name
+  silently loses `xlink:href` images and resource semantics.
+- Image-only documents are presentation content. An `alt` value must not trigger
+  the body-text fallback or create a learning sentence anchor.
+- Treat `St.` contextually. Protect saint/place names such as `St. Peter`, but
+  allow a street suffix only when a close, capitalized street-name token proves
+  that context. Broad preposition-and-word regexes misclassify phrases such as
+  `outside of St. Anne's`.
+
+## Calibre Differential Gate
+
+After parser or logical-unit changes, run the complete checksum-deduplicated
+local corpus in addition to parse-quality validation:
+
+```powershell
+uv run python scripts/benchmarks/run_ab.py epub-reference --force --jobs 2 --retain-ledgers failures
+```
+
+A candidate passes only when every comparable EPUB has zero strict gate totals.
+Keep `invalid_input`, Calibre extraction failures, and timeouts as explicit
+execution outcomes; never count them as fidelity passes. Inspect
+`comparison.md`, then use retained failure ledgers for targeted reruns by
+`--sha256` before repeating the full corpus.
+
 ## Regression Gate
 
 After parser changes, run the focused parser and content API tests:

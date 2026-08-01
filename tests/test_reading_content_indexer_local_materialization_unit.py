@@ -369,6 +369,7 @@ async def test_index_reading_content_skips_current_local_book_after_source_refre
         size_bytes=None,
         checksum="sha256:same",
         status="active",
+        active_epub_artifact_key="a" * 64,
         detail_json={
             "local_book_id": "local-book",
             "source_format": "epub",
@@ -376,6 +377,9 @@ async def test_index_reading_content_skips_current_local_book_after_source_refre
             "epub_filename": "local-cache/local-book.epub",
             "index_status": "indexed",
             "indexed_units": 1,
+            "epub_word_count_model_version": (
+                reading_content_indexer.EPUB_WORD_COUNT_MODEL_VERSION
+            ),
         },
     )
     db_session.add(item)

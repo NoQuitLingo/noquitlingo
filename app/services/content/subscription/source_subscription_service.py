@@ -39,18 +39,20 @@ from app.services.content.reading.book_conversion_service import (
     BookConversionError,
     ensure_local_book_epub,
 )
-from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
+from app.services.content.reading.local_book_library import (
+    LocalBookFormat,
+    LocalBookRecord,
+)
 from app.services.content.reading.remote_reading_cover_cache_service import (
     resolve_remote_reading_cover_id,
 )
+from app.services.content_providers.epub.artifact import current_epub_schema_identity
 from app.services.content_providers.epub_provider import EpubProvider
-from app.services.content.subscription import source_subscription_downloads as download_ops
+from app.services.content.subscription import (
+    source_subscription_downloads as download_ops,
+)
 from app.services.content import source_item_refresh as refresh_ops
 from app.services.core.cache_service import cache_service
-from app.services.core.source_id import (
-    EPUB_INDEX_SCHEMA_VERSION,
-    EPUB_UNIT_MODEL_VERSION,
-)
 
 
 PODCAST_SOURCE_PREFIX = "podcast:rss:"
@@ -354,7 +356,9 @@ async def get_source_item_for_user_or_raise(
     if row is None:
         raise ValueError("Shelf item not found")
     item, source = row
-    if not await _user_can_access_source_item(db, user_id=user_id, item=item, source=source):
+    if not await _user_can_access_source_item(
+        db, user_id=user_id, item=item, source=source
+    ):
         raise ValueError("Shelf item not found")
     return item
 
@@ -376,7 +380,10 @@ async def get_source_item_for_native_download_or_raise(
     item, source = row
     if _is_builtin_local_source(source):
         return item
-    if source.source_type == DiscoverSourceType.READING.value and item.item_type == "book":
+    if (
+        source.source_type == DiscoverSourceType.READING.value
+        and item.item_type == "book"
+    ):
         return item
     raise ValueError("Shelf item not found")
 
@@ -466,7 +473,9 @@ async def get_accessible_remote_reading_cover_item(
     if item is None:
         return None
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    cover_metadata = detail.get("cover") if isinstance(detail.get("cover"), dict) else {}
+    cover_metadata = (
+        detail.get("cover") if isinstance(detail.get("cover"), dict) else {}
+    )
     if cover_metadata.get("cover_id") != cover_id:
         return None
     if cover_metadata.get("version") != signed_version:
@@ -591,7 +600,9 @@ async def resolve_user_accessible_epub_filename(
                 filename,
                 user_id=user_id,
             )
-        if await _user_has_completed_epub_download(db, user_id=user_id, filename=filename):
+        if await _user_has_completed_epub_download(
+            db, user_id=user_id, filename=filename
+        ):
             return filename
     local_filename = await _resolve_user_accessible_local_book_epub_filename(
         db,
@@ -628,7 +639,10 @@ async def _resolve_user_accessible_local_book_epub_filename(
     owner_user_id = detail.get("owner_user_id")
     if isinstance(owner_user_id, str) and owner_user_id != user_id:
         return None
-    if _local_book_index_blocks_reading(detail):
+    if _local_book_index_blocks_reading(
+        detail,
+        has_active_artifact=bool(item.active_epub_artifact_key),
+    ):
         return None
     if not isinstance(detail.get("local_book_id"), str):
         return None
@@ -661,7 +675,10 @@ async def _resolve_accessible_local_cache_epub(
             continue
         candidates = (item.item_id, detail.get("epub_filename"), detail.get("filename"))
         if filename in candidates:
-            if _local_book_index_blocks_reading(detail):
+            if _local_book_index_blocks_reading(
+                detail,
+                has_active_artifact=bool(item.active_epub_artifact_key),
+            ):
                 return None
             if isinstance(detail.get("local_book_id"), str):
                 try:
@@ -676,9 +693,17 @@ async def _resolve_accessible_local_cache_epub(
     return None
 
 
-def _local_book_index_blocks_reading(detail: dict[str, Any]) -> bool:
+def _local_book_index_blocks_reading(
+    detail: dict[str, Any],
+    *,
+    has_active_artifact: bool = False,
+) -> bool:
     status = detail.get("index_status")
-    return isinstance(status, str) and status in READING_INDEX_BLOCKING_STATUSES
+    return (
+        not has_active_artifact
+        and isinstance(status, str)
+        and status in READING_INDEX_BLOCKING_STATUSES
+    )
 
 
 async def has_user_completed_native_download(
@@ -752,7 +777,9 @@ def _local_book_record_from_source_item(item: SourceItem) -> LocalBookRecord:
         primary_path=source_path,
         cover_path=None,
         metadata_path=None,
-        status=detail.get("status") if isinstance(detail.get("status"), str) else "ready",
+        status=detail.get("status")
+        if isinstance(detail.get("status"), str)
+        else "ready",
         library_root_kind=(
             detail.get("library_root_kind")
             if isinstance(detail.get("library_root_kind"), str)
@@ -828,8 +855,7 @@ def _local_materialization_fingerprint(item: SourceItem, detail: dict[str, Any])
         "filename": "local-materialization",
         "size_bytes": item.size_bytes,
         "source_format": detail.get("source_format"),
-        "unit_model_version": EPUB_UNIT_MODEL_VERSION,
-        "index_schema_version": EPUB_INDEX_SCHEMA_VERSION,
+        **current_epub_schema_identity(),
     }
     encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()

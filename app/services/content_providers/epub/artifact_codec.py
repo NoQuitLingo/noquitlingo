@@ -1,0 +1,593 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Mapping, Sequence
+from enum import Enum
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel
+
+from app.models.content.content_schemas import ContentBlock
+from app.services.content_providers.epub.rich_content import (
+    ParsedEpubArtifact,
+    RichBlock,
+    RichDocument,
+    RichEvent,
+    RichInlineSpan,
+    RichSentenceSpan,
+    SourceDisposition,
+    SourceTextRange,
+)
+from app.services.content_providers.epub.types import (
+    EpubManifestResource,
+    EpubPackage,
+    EpubSpineItem,
+    EpubTocItem,
+)
+
+
+class EpubArtifactCodecError(ValueError):
+    """Raised when a persisted artifact envelope is malformed or inconsistent."""
+
+
+def canonical_json_bytes(value: Any) -> bytes:
+    return json.dumps(
+        value,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+
+
+def build_artifact_fingerprint(
+    source_sha256: str,
+    *,
+    artifact_format_version: int,
+    parser_schema_version: int,
+    document_schema_version: int,
+    unit_model_version: int,
+    index_schema_version: int,
+) -> str:
+    payload = {
+        "artifact_format_version": artifact_format_version,
+        "document_schema_version": document_schema_version,
+        "index_schema_version": index_schema_version,
+        "parser_schema_version": parser_schema_version,
+        "source_sha256": source_sha256,
+        "unit_model_version": unit_model_version,
+    }
+    return hashlib.sha256(canonical_json_bytes(payload)).hexdigest()
+
+
+def artifact_semantic_payload(artifact: ParsedEpubArtifact) -> dict[str, Any]:
+    """Return the deterministic payload addressed by ``artifact_key``.
+
+    The key is deliberately removed from article metadata and the parse report
+    so it cannot recursively participate in its own digest. Source filesystem
+    paths are likewise omitted; they are rebound after a verified load.
+    """
+
+    articles: list[dict[str, Any]] = []
+    for article in artifact.articles:
+        payload = {str(key): _json_value(value) for key, value in article.items()}
+        payload.pop("artifact_key", None)
+        # The whole-book report is stored once below and rebound into article
+        # compatibility projections after load.
+        payload.pop("parse_report", None)
+        articles.append(payload)
+
+    parse_report = {
+        str(key): _json_value(value)
+        for key, value in artifact.parse_report.items()
+        if key != "artifact_key"
+    }
+    return {
+        "artifact_format_version": artifact.artifact_format_version,
+        "build_fingerprint": artifact.build_fingerprint,
+        "source_sha256": artifact.source_sha256,
+        "source_item_id": artifact.source_item_id,
+        "parser_schema_version": artifact.parser_schema_version,
+        "unit_model_version": artifact.unit_model_version,
+        "index_schema_version": artifact.index_schema_version,
+        "package": _package_payload(artifact.package),
+        "documents": [_document_payload(document) for document in artifact.documents],
+        "articles": articles,
+        "parse_report": parse_report,
+    }
+
+
+def compute_artifact_key(artifact: ParsedEpubArtifact) -> str:
+    return hashlib.sha256(
+        canonical_json_bytes(artifact_semantic_payload(artifact))
+    ).hexdigest()
+
+
+def artifact_envelope(artifact: ParsedEpubArtifact) -> dict[str, Any]:
+    computed_key = compute_artifact_key(artifact)
+    if computed_key != artifact.artifact_key:
+        raise EpubArtifactCodecError(
+            "artifact key does not match deterministic semantic payload"
+        )
+    return {
+        "artifact_format_version": artifact.artifact_format_version,
+        "artifact_key": artifact.artifact_key,
+        "build_fingerprint": artifact.build_fingerprint,
+        "source_sha256": artifact.source_sha256,
+        "payload": artifact_semantic_payload(artifact),
+    }
+
+
+def artifact_from_envelope(
+    envelope: Mapping[str, Any],
+    *,
+    source_path: str | Path | None = None,
+) -> ParsedEpubArtifact:
+    if not isinstance(envelope, Mapping):
+        raise EpubArtifactCodecError("artifact envelope must be an object")
+    payload = envelope.get("payload")
+    if not isinstance(payload, Mapping):
+        raise EpubArtifactCodecError("artifact envelope is missing its payload")
+
+    artifact_key = _required_string(envelope, "artifact_key")
+    computed_key = hashlib.sha256(canonical_json_bytes(payload)).hexdigest()
+    if computed_key != artifact_key:
+        raise EpubArtifactCodecError("artifact payload digest mismatch")
+
+    artifact_format_version = _required_int(payload, "artifact_format_version")
+    if artifact_format_version != _required_int(envelope, "artifact_format_version"):
+        raise EpubArtifactCodecError("artifact format version header mismatch")
+    build_fingerprint = _required_string(payload, "build_fingerprint")
+    if build_fingerprint != _required_string(envelope, "build_fingerprint"):
+        raise EpubArtifactCodecError("artifact build fingerprint header mismatch")
+    source_sha256 = _required_string(payload, "source_sha256")
+    if source_sha256 != _required_string(envelope, "source_sha256"):
+        raise EpubArtifactCodecError("artifact source checksum header mismatch")
+
+    raw_documents = payload.get("documents")
+    raw_articles = payload.get("articles")
+    raw_report = payload.get("parse_report")
+    raw_package = payload.get("package")
+    if not isinstance(raw_documents, list):
+        raise EpubArtifactCodecError("artifact documents must be a list")
+    if not isinstance(raw_articles, list):
+        raise EpubArtifactCodecError("artifact articles must be a list")
+    if not isinstance(raw_report, Mapping):
+        raise EpubArtifactCodecError("artifact parse report must be an object")
+    if not isinstance(raw_package, Mapping):
+        raise EpubArtifactCodecError("artifact package must be an object")
+
+    parse_report = dict(raw_report)
+    parse_report["artifact_key"] = artifact_key
+    articles: list[dict[str, Any]] = []
+    for raw_article in raw_articles:
+        if not isinstance(raw_article, Mapping):
+            raise EpubArtifactCodecError("artifact article must be an object")
+        article = dict(raw_article)
+        blocks = article.get("blocks") or []
+        if not isinstance(blocks, list):
+            raise EpubArtifactCodecError("artifact article blocks must be a list")
+        article["blocks"] = tuple(
+            ContentBlock.model_validate(block) for block in blocks
+        )
+        article["artifact_key"] = artifact_key
+        article["parse_report"] = parse_report
+        articles.append(article)
+
+    artifact = ParsedEpubArtifact(
+        artifact_format_version=artifact_format_version,
+        artifact_key=artifact_key,
+        build_fingerprint=build_fingerprint,
+        source_sha256=source_sha256,
+        source_item_id=_required_string(payload, "source_item_id"),
+        parser_schema_version=_required_int(payload, "parser_schema_version"),
+        unit_model_version=_required_int(payload, "unit_model_version"),
+        index_schema_version=_required_int(payload, "index_schema_version"),
+        package=_package_from_payload(raw_package, source_path=source_path),
+        documents=tuple(_document_from_payload(document) for document in raw_documents),
+        articles=tuple(articles),
+        parse_report=parse_report,
+    )
+    if compute_artifact_key(artifact) != artifact_key:
+        raise EpubArtifactCodecError("decoded artifact payload is not canonical")
+    return artifact
+
+
+def _json_value(value: Any) -> Any:
+    if value is None or isinstance(value, (bool, int, float, str)):
+        return value
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, BaseModel):
+        return value.model_dump(mode="json")
+    if isinstance(value, Mapping):
+        return {str(key): _json_value(item) for key, item in value.items()}
+    if isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
+        return [_json_value(item) for item in value]
+    raise TypeError(f"unsupported artifact JSON value: {type(value).__name__}")
+
+
+def _package_payload(package: EpubPackage) -> dict[str, Any]:
+    return {
+        "opf_path": package.opf_path,
+        "opf_dir": package.opf_dir,
+        "title": package.title,
+        "layout": package.layout,
+        "cover_resource_id": package.cover_resource_id,
+        "manifest": [
+            {
+                "item_id": resource.item_id,
+                "href": resource.href,
+                "normalized_path": resource.normalized_path,
+                "media_type": resource.media_type,
+                "properties": list(resource.properties),
+            }
+            for _item_id, resource in sorted(package.manifest.items())
+        ],
+        "spine": [
+            {
+                "item_id": item.item_id,
+                "href": item.href,
+                "normalized_path": item.normalized_path,
+                "media_type": item.media_type,
+                "linear": item.linear,
+            }
+            for item in package.spine
+        ],
+        "toc": [_toc_payload(item) for item in package.toc],
+    }
+
+
+def _package_from_payload(
+    payload: Mapping[str, Any],
+    *,
+    source_path: str | Path | None,
+) -> EpubPackage:
+    raw_manifest = payload.get("manifest")
+    raw_spine = payload.get("spine")
+    raw_toc = payload.get("toc")
+    if not isinstance(raw_manifest, list):
+        raise EpubArtifactCodecError("artifact package manifest must be a list")
+    if not isinstance(raw_spine, list):
+        raise EpubArtifactCodecError("artifact package spine must be a list")
+    if not isinstance(raw_toc, list):
+        raise EpubArtifactCodecError("artifact package toc must be a list")
+
+    resources = [
+        EpubManifestResource(
+            item_id=_required_string(item, "item_id"),
+            href=_required_string(item, "href"),
+            normalized_path=_required_string(item, "normalized_path"),
+            media_type=_optional_string(item.get("media_type")),
+            properties=tuple(_string_list(item.get("properties"))),
+        )
+        for item in raw_manifest
+        if isinstance(item, Mapping)
+    ]
+    if len(resources) != len(raw_manifest):
+        raise EpubArtifactCodecError(
+            "artifact package manifest entry must be an object"
+        )
+    manifest = {resource.item_id: resource for resource in resources}
+    resources_by_path = {resource.normalized_path: resource for resource in resources}
+    spine = [
+        EpubSpineItem(
+            item_id=_required_string(item, "item_id"),
+            href=_required_string(item, "href"),
+            normalized_path=_required_string(item, "normalized_path"),
+            media_type=_optional_string(item.get("media_type")),
+            linear=bool(item.get("linear", True)),
+        )
+        for item in raw_spine
+        if isinstance(item, Mapping)
+    ]
+    if len(spine) != len(raw_spine):
+        raise EpubArtifactCodecError("artifact package spine entry must be an object")
+    toc = [_toc_from_payload(item) for item in raw_toc if isinstance(item, Mapping)]
+    if len(toc) != len(raw_toc):
+        raise EpubArtifactCodecError("artifact package toc entry must be an object")
+    return EpubPackage(
+        epub_path=str(source_path or ""),
+        opf_path=_required_string(payload, "opf_path"),
+        opf_dir=_required_string(payload, "opf_dir", allow_empty=True),
+        title=_optional_string(payload.get("title")),
+        layout=_optional_string(payload.get("layout")),
+        manifest=manifest,
+        resources_by_path=resources_by_path,
+        spine=spine,
+        cover_resource_id=_optional_string(payload.get("cover_resource_id")),
+        toc=toc,
+    )
+
+
+def _toc_payload(item: EpubTocItem) -> dict[str, Any]:
+    return {
+        "id": item.id,
+        "title": item.title,
+        "href": item.href,
+        "children": [_toc_payload(child) for child in item.children],
+    }
+
+
+def _toc_from_payload(payload: Mapping[str, Any]) -> EpubTocItem:
+    children = payload.get("children")
+    if not isinstance(children, list):
+        raise EpubArtifactCodecError("artifact toc children must be a list")
+    parsed_children = [
+        _toc_from_payload(child) for child in children if isinstance(child, Mapping)
+    ]
+    if len(parsed_children) != len(children):
+        raise EpubArtifactCodecError("artifact toc child must be an object")
+    return EpubTocItem(
+        id=_required_string(payload, "id"),
+        title=_required_string(payload, "title"),
+        href=_optional_string(payload.get("href")),
+        children=tuple(parsed_children),
+    )
+
+
+def _document_payload(document: RichDocument) -> dict[str, Any]:
+    return {
+        "document_path": document.document_path,
+        "spine_index": document.spine_index,
+        "linear": document.linear,
+        "parser_mode": document.parser_mode,
+        "status": document.status,
+        "title": document.title,
+        "text": document.text,
+        "blocks": [_rich_block_payload(block) for block in document.blocks],
+        "events": [
+            {
+                "order": event.order,
+                "kind": event.kind,
+                "source_path": event.source_path,
+                "semantic": event.semantic,
+                "text_start": event.text_start,
+                "text_end": event.text_end,
+                "resource": event.resource,
+            }
+            for event in document.events
+        ],
+        "dispositions": [
+            {
+                "source_path": disposition.source_path,
+                "tag": disposition.tag,
+                "disposition": disposition.disposition,
+                "reason": disposition.reason,
+                "text_length": disposition.text_length,
+            }
+            for disposition in document.dispositions
+        ],
+        "semantic_counts": dict(document.semantic_counts),
+        "resources": list(document.resources),
+        "warnings": list(document.warnings),
+        "error": document.error,
+        "previous_unit_model_version": document.previous_unit_model_version,
+        "previous_sentence_count": document.previous_sentence_count,
+        "previous_sentence_anchor_pairs": [
+            [old_index, new_index]
+            for old_index, new_index in document.previous_sentence_anchor_pairs
+        ],
+    }
+
+
+def _document_from_payload(payload: Any) -> RichDocument:
+    if not isinstance(payload, Mapping):
+        raise EpubArtifactCodecError("artifact document must be an object")
+    raw_blocks = payload.get("blocks")
+    raw_events = payload.get("events")
+    raw_dispositions = payload.get("dispositions")
+    semantic_counts = payload.get("semantic_counts")
+    if not isinstance(raw_blocks, list):
+        raise EpubArtifactCodecError("artifact document blocks must be a list")
+    if not isinstance(raw_events, list):
+        raise EpubArtifactCodecError("artifact document events must be a list")
+    if not isinstance(raw_dispositions, list):
+        raise EpubArtifactCodecError("artifact document dispositions must be a list")
+    if not isinstance(semantic_counts, Mapping):
+        raise EpubArtifactCodecError("artifact semantic counts must be an object")
+
+    pairs = payload.get("previous_sentence_anchor_pairs") or []
+    if not isinstance(pairs, list):
+        raise EpubArtifactCodecError("artifact sentence anchor pairs must be a list")
+    return RichDocument(
+        document_path=_required_string(payload, "document_path"),
+        spine_index=_required_int(payload, "spine_index"),
+        linear=bool(payload.get("linear")),
+        parser_mode=_required_string(payload, "parser_mode"),
+        status=_required_string(payload, "status"),
+        title=_optional_string(payload.get("title")),
+        text=_required_string(payload, "text", allow_empty=True),
+        blocks=tuple(_rich_block_from_payload(block) for block in raw_blocks),
+        events=tuple(_event_from_payload(event) for event in raw_events),
+        dispositions=tuple(
+            _disposition_from_payload(disposition) for disposition in raw_dispositions
+        ),
+        semantic_counts={
+            str(key): int(value) for key, value in semantic_counts.items()
+        },
+        resources=tuple(_string_list(payload.get("resources"))),
+        warnings=tuple(_string_list(payload.get("warnings"))),
+        error=_optional_string(payload.get("error")),
+        previous_unit_model_version=_optional_int(
+            payload.get("previous_unit_model_version")
+        ),
+        previous_sentence_count=int(payload.get("previous_sentence_count") or 0),
+        previous_sentence_anchor_pairs=tuple(_integer_pair(pair) for pair in pairs),
+    )
+
+
+def _rich_block_payload(block: RichBlock) -> dict[str, Any]:
+    return {
+        "kind": block.kind,
+        "text": block.text,
+        "source_path": block.source_path,
+        "source_range": {
+            "document": block.source_range.document,
+            "start": block.source_range.start,
+            "end": block.source_range.end,
+        },
+        "inline_spans": [
+            {
+                "kind": span.kind,
+                "start": span.start,
+                "end": span.end,
+                "attributes": dict(span.attributes),
+            }
+            for span in block.inline_spans
+        ],
+        "sentence_spans": [
+            {"start": span.start, "end": span.end} for span in block.sentence_spans
+        ],
+        "heading_level": block.heading_level,
+        "source_fragment": block.source_fragment,
+        "resource": block.resource,
+        "alt": block.alt,
+        "caption": block.caption,
+        "list_kind": block.list_kind,
+        "list_level": block.list_level,
+        "list_index": block.list_index,
+        "semantic_role": block.semantic_role,
+        "white_space": block.white_space,
+    }
+
+
+def _rich_block_from_payload(payload: Any) -> RichBlock:
+    if not isinstance(payload, Mapping):
+        raise EpubArtifactCodecError("artifact rich block must be an object")
+    source_range = payload.get("source_range")
+    inline_spans = payload.get("inline_spans")
+    sentence_spans = payload.get("sentence_spans")
+    if not isinstance(source_range, Mapping):
+        raise EpubArtifactCodecError(
+            "artifact rich block source range must be an object"
+        )
+    if not isinstance(inline_spans, list) or not isinstance(sentence_spans, list):
+        raise EpubArtifactCodecError("artifact rich block spans must be lists")
+    return RichBlock(
+        kind=_required_string(payload, "kind"),
+        text=_required_string(payload, "text", allow_empty=True),
+        source_path=_required_string(payload, "source_path"),
+        source_range=SourceTextRange(
+            document=_required_string(source_range, "document"),
+            start=_required_int(source_range, "start"),
+            end=_required_int(source_range, "end"),
+        ),
+        inline_spans=tuple(_inline_span_from_payload(span) for span in inline_spans),
+        sentence_spans=tuple(
+            _sentence_span_from_payload(span) for span in sentence_spans
+        ),
+        heading_level=_optional_int(payload.get("heading_level")),
+        source_fragment=_optional_string(payload.get("source_fragment")),
+        resource=_optional_string(payload.get("resource")),
+        alt=_optional_string(payload.get("alt")),
+        caption=_optional_string(payload.get("caption")),
+        list_kind=_optional_string(payload.get("list_kind")),
+        list_level=_optional_int(payload.get("list_level")),
+        list_index=_optional_int(payload.get("list_index")),
+        semantic_role=_optional_string(payload.get("semantic_role")),
+        white_space=_required_string(payload, "white_space"),
+    )
+
+
+def _inline_span_from_payload(payload: Any) -> RichInlineSpan:
+    if not isinstance(payload, Mapping):
+        raise EpubArtifactCodecError("artifact inline span must be an object")
+    attributes = payload.get("attributes")
+    if not isinstance(attributes, Mapping):
+        raise EpubArtifactCodecError(
+            "artifact inline span attributes must be an object"
+        )
+    return RichInlineSpan(
+        kind=_required_string(payload, "kind"),
+        start=_required_int(payload, "start"),
+        end=_required_int(payload, "end"),
+        attributes={str(key): str(value) for key, value in attributes.items()},
+    )
+
+
+def _sentence_span_from_payload(payload: Any) -> RichSentenceSpan:
+    if not isinstance(payload, Mapping):
+        raise EpubArtifactCodecError("artifact sentence span must be an object")
+    return RichSentenceSpan(
+        start=_required_int(payload, "start"),
+        end=_required_int(payload, "end"),
+    )
+
+
+def _event_from_payload(payload: Any) -> RichEvent:
+    if not isinstance(payload, Mapping):
+        raise EpubArtifactCodecError("artifact event must be an object")
+    return RichEvent(
+        order=_required_int(payload, "order"),
+        kind=_required_string(payload, "kind"),
+        source_path=_required_string(payload, "source_path"),
+        semantic=_optional_string(payload.get("semantic")),
+        text_start=_optional_int(payload.get("text_start")),
+        text_end=_optional_int(payload.get("text_end")),
+        resource=_optional_string(payload.get("resource")),
+    )
+
+
+def _disposition_from_payload(payload: Any) -> SourceDisposition:
+    if not isinstance(payload, Mapping):
+        raise EpubArtifactCodecError("artifact disposition must be an object")
+    return SourceDisposition(
+        source_path=_required_string(payload, "source_path"),
+        tag=_required_string(payload, "tag"),
+        disposition=_required_string(payload, "disposition"),
+        reason=_optional_string(payload.get("reason")),
+        text_length=int(payload.get("text_length") or 0),
+    )
+
+
+def _required_string(
+    payload: Mapping[str, Any], key: str, *, allow_empty: bool = False
+) -> str:
+    value = payload.get(key)
+    if not isinstance(value, str) or (not allow_empty and not value):
+        raise EpubArtifactCodecError(f"artifact field {key!r} must be a string")
+    return value
+
+
+def _optional_string(value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise EpubArtifactCodecError("artifact optional string has invalid type")
+    return value
+
+
+def _required_int(payload: Mapping[str, Any], key: str) -> int:
+    value = payload.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise EpubArtifactCodecError(f"artifact field {key!r} must be an integer")
+    return value
+
+
+def _optional_int(value: Any) -> int | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise EpubArtifactCodecError("artifact optional integer has invalid type")
+    return value
+
+
+def _string_list(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        raise EpubArtifactCodecError("artifact field must be a string list")
+    if not all(isinstance(item, str) for item in value):
+        raise EpubArtifactCodecError("artifact field must be a string list")
+    return list(value)
+
+
+def _integer_pair(value: Any) -> tuple[int, int]:
+    if (
+        not isinstance(value, list)
+        or len(value) != 2
+        or any(isinstance(item, bool) or not isinstance(item, int) for item in value)
+    ):
+        raise EpubArtifactCodecError("artifact anchor pair must contain two integers")
+    return int(value[0]), int(value[1])

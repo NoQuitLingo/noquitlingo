@@ -19,13 +19,47 @@ describe("NativeSentence", () => {
   it("keeps semantic token underlines close while preserving sentence line height", () => {
     render(<NativeSentence text="Focus on clarity." sentenceIndex={0} />);
 
-    const tokenStyle = flattenStyle(screen.getByTestId("token-0-focus").props.style);
+    const tokenStyle = flattenStyle(
+      screen.getByTestId("token-0-focus").props.style,
+    );
 
     expect(tokenStyle.fontSize).toBe(18);
     expect(tokenStyle.lineHeight).toBe(22);
     expect(
       (tokenStyle.lineHeight as number) + (tokenStyle.marginBottom as number),
     ).toBe(34);
+  });
+
+  it("renders EPUB superscripts and hard breaks without losing lookup", () => {
+    const onWordPress = jest.fn();
+    render(
+      <NativeSentence
+        text="Area is x2 then."
+        sentenceIndex={0}
+        inlineSpans={[
+          { kind: "superscript", start: 9, end: 10 },
+          { kind: "hard_break", start: 10, end: 11 },
+        ]}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    const x2Tokens = screen.getAllByTestId("token-0-x2");
+    const superscript = x2Tokens.find((token) => token.props.children === "2");
+    expect(superscript).toBeDefined();
+    expect(flattenStyle(superscript?.props.style)).toMatchObject({
+      fontSize: 12,
+      lineHeight: 18,
+    });
+    expect(screen.getByTestId("hard-break-0-10")).toBeTruthy();
+
+    fireEvent.press(superscript!);
+    expect(onWordPress).toHaveBeenCalledWith(
+      "x2",
+      "Area is x2 then.",
+      0,
+      undefined,
+    );
   });
 
   it("commits a token lookup when drag state is stale after background loading", () => {

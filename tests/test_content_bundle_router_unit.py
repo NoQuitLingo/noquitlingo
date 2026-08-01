@@ -18,7 +18,10 @@ from app.services.content_providers.comic.library_repository import (
     ComicLibraryRepository,
 )
 from app.services.content_providers import epub_provider as epub_provider_module
-from app.services.content_providers.epub_provider import EpubProvider
+from app.services.content_providers.epub_provider import (
+    EpubArtifactConsistencyError,
+    EpubProvider,
+)
 from app.services.content.reading import remote_reading_cover_cache_service
 from tests.helpers.epub_fixtures import (
     EpubDocument,
@@ -373,6 +376,15 @@ async def test_article_content_overlays_do_not_mutate_cached_core(monkeypatch):
         router.source_subscription_service,
         "resolve_user_accessible_epub_filename",
         _resolve,
+    )
+
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
     )
 
     async def _build_core(**_kwargs):
@@ -978,7 +990,7 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
         source_type="epub",
         title="Chapter 1",
         full_text="alpha beta gamma",
-        metadata={"k": "v"},
+        metadata={"k": "v", "artifact_key": "a" * 64},
         blocks=[
             ContentBlock(type="heading", text="H1"),
             ContentBlock(type="paragraph", text="P1", sentences=["S1", "S2"]),
@@ -986,9 +998,12 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
         ],
     )
 
-    async def _fake_get_content(_source_type, filename, chapter_index):
+    async def _fake_get_content(
+        _source_type, filename, chapter_index, expected_artifact_key
+    ):
         assert filename == "book"
         assert chapter_index == 0
+        assert expected_artifact_key == "a" * 64
         return bundle
 
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 0))
@@ -1002,6 +1017,15 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
         router.source_subscription_service,
         "resolve_user_accessible_epub_filename",
         _resolve,
+    )
+
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
     )
 
     import app.services.learning.word_list_service as word_list_module
@@ -1072,13 +1096,16 @@ async def test_get_article_content_resolves_v2_alias_before_core_cache(monkeypat
         source_type="epub",
         title="Logical Chapter",
         full_text="alpha beta gamma",
-        metadata={"unit_model_version": 3},
+        metadata={"unit_model_version": 3, "artifact_key": "a" * 64},
         blocks=[ContentBlock(type="paragraph", text="P1", sentences=["S1"])],
     )
 
-    async def _fake_get_content(_source_type, filename, chapter_index):
+    async def _fake_get_content(
+        _source_type, filename, chapter_index, expected_artifact_key
+    ):
         assert filename == "resolved.epub"
         assert chapter_index == 9
+        assert expected_artifact_key == "a" * 64
         return bundle
 
     async def _resolve_progress(_db, **_kwargs):
@@ -1087,6 +1114,15 @@ async def test_get_article_content_resolves_v2_alias_before_core_cache(monkeypat
     async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
         assert item_reference == "stable-book"
         return "resolved.epub"
+
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
+    )
 
     cache_get_keys = []
 
@@ -1143,7 +1179,8 @@ async def test_get_article_content_resolves_v2_alias_before_core_cache(monkeypat
     assert out["id"] == "epub:stable-book@u4:9"
     core_keys = [key for key in cache_get_keys if "bundle_core" in key]
     assert any("epub:stable-book@u4:9" in key for key in core_keys)
-    assert all("schema|2" in key for key in core_keys)
+    assert all("schema|3" in key for key in core_keys)
+    assert all(f"artifact|{'a' * 64}" in key for key in core_keys)
     assert not any("epub:stable-book@u2:2" in key for key in core_keys)
     assert not any("epub:resolved.epub:2" in key for key in core_keys)
 
@@ -1159,14 +1196,17 @@ async def test_get_article_content_coalesces_concurrent_core_cache_misses(monkey
         source_type="epub",
         title="Logical Chapter",
         full_text="alpha beta gamma",
-        metadata={"unit_model_version": 2},
+        metadata={"unit_model_version": 2, "artifact_key": "a" * 64},
         blocks=[ContentBlock(type="paragraph", text="P1", sentences=["S1"])],
     )
 
-    async def _fake_get_content(_source_type, filename, chapter_index):
+    async def _fake_get_content(
+        _source_type, filename, chapter_index, expected_artifact_key
+    ):
         nonlocal build_calls
         assert filename == "resolved.epub"
         assert chapter_index == 2
+        assert expected_artifact_key == "a" * 64
         build_calls += 1
         build_started.set()
         await release_build.wait()
@@ -1178,6 +1218,9 @@ async def test_get_article_content_coalesces_concurrent_core_cache_misses(monkey
 
     async def _resolve_progress(_db, **_kwargs):
         return SimpleNamespace(canonical_source_id="epub:stable-book@u2:2")
+
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
 
     class _Cache:
         def __init__(self):
@@ -1211,6 +1254,11 @@ async def test_get_article_content_coalesces_concurrent_core_cache_misses(monkey
         router.source_subscription_service,
         "resolve_user_accessible_epub_filename",
         _resolve,
+    )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
     )
     monkeypatch.setattr(router, "cache_service", _Cache())
     monkeypatch.setattr(
@@ -1355,13 +1403,17 @@ async def test_get_article_content_handles_highlight_and_study_failures(monkeypa
         id="epub:book:1",
         source_type="epub",
         title="Chapter 2",
+        metadata={"artifact_key": "a" * 64},
         blocks=[],
         sentences=[ContentSentence(text="A"), ContentSentence(text="B")],
     )
 
-    async def _fake_get_content(_source_type, filename, chapter_index):
+    async def _fake_get_content(
+        _source_type, filename, chapter_index, expected_artifact_key
+    ):
         assert filename == "book"
         assert chapter_index == 1
+        assert expected_artifact_key == "a" * 64
         return bundle
 
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 1))
@@ -1375,6 +1427,15 @@ async def test_get_article_content_handles_highlight_and_study_failures(monkeypa
         router.source_subscription_service,
         "resolve_user_accessible_epub_filename",
         _resolve,
+    )
+
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
     )
 
     import app.services.learning.word_list_service as word_list_module
@@ -1403,7 +1464,82 @@ async def test_get_article_content_handles_highlight_and_study_failures(monkeypa
 
 
 @pytest.mark.asyncio
+async def test_get_article_content_requires_active_artifact_without_building_candidate(
+    monkeypatch,
+):
+    monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 0))
+
+    async def _resolve(*_args, **_kwargs):
+        return "book.epub"
+
+    async def _missing_key(*_args, **_kwargs):
+        return None
+
+    triggered: list[str] = []
+
+    async def _trigger(reason: str):
+        triggered.append(reason)
+
+    async def _must_not_build(*_args, **_kwargs):
+        raise AssertionError("bundle request must not build or activate a candidate")
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _missing_key,
+    )
+    monkeypatch.setattr(router, "_trigger_epub_reindex", _trigger)
+    monkeypatch.setattr(router.content_service, "get_content", _must_not_build)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_article_content(
+            "epub:book:0", user_id="u1", db=cast(Any, object())
+        )
+
+    assert exc.value.status_code == 409
+    assert triggered == ["missing_active_epub_artifact"]
+
+
+@pytest.mark.asyncio
+async def test_core_bundle_rejects_bundle_from_different_artifact(monkeypatch):
+    bundle = ContentBundle(
+        id="epub:book:0",
+        source_type="epub",
+        title="Chapter",
+        metadata={"artifact_key": "b" * 64},
+    )
+
+    async def _get_content(*_args, **_kwargs):
+        return bundle
+
+    monkeypatch.setattr(router.content_service, "get_content", _get_content)
+
+    with pytest.raises(EpubArtifactConsistencyError, match="active index"):
+        await router._build_epub_core_bundle_payload(
+            core_cache_key="unused",
+            resolved_filename="book.epub",
+            chapter_index=0,
+            include_sentences=False,
+            can_use_cache=False,
+            expected_artifact_key="a" * 64,
+        )
+
+
+@pytest.mark.asyncio
 async def test_get_article_content_error_mapping(monkeypatch):
+    async def _resolve_artifact_key(*_args, **_kwargs):
+        return "a" * 64
+
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _resolve_artifact_key,
+    )
     monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: None)
     with pytest.raises(HTTPException) as exc:
         await router.get_article_content("bad", user_id="u1", db=cast(Any, object()))

@@ -104,9 +104,7 @@ def test_retained_alias_chain_resolves_across_split_then_merge():
     ]
     v3_units = [
         _unit("epub:book@u3:0", 0, document_path="Text/a.xhtml", start=0, end=40),
-        _unit(
-            "epub:book@u3:1", 1, document_path="Text/a.xhtml", start=40, end=100
-        ),
+        _unit("epub:book@u3:1", 1, document_path="Text/a.xhtml", start=40, end=100),
     ]
     v4_units = [
         _unit("epub:book@u4:0", 0, document_path="Text/a.xhtml", start=0, end=100)
@@ -192,14 +190,10 @@ def test_alias_resolution_rejects_cycles_and_excessive_depth():
     assert resolve_epub_unit_alias(cycle_payload, "epub:book@u2:0", 0) is None
     assert resolve_epub_unit_alias(deep_payload, "epub:book@u2:0", 0) is None
     assert (
-        resolve_epub_unit_alias(max_depth_unmapped_payload, "epub:book@u2:0", 0)
-        is None
+        resolve_epub_unit_alias(max_depth_unmapped_payload, "epub:book@u2:0", 0) is None
     )
     assert resolve_epub_unit_alias(broken_payload, "epub:book@u2:0", 0) is None
-    assert (
-        resolve_epub_unit_alias(unmapped_target_payload, "epub:book@u2:0", 0)
-        is None
-    )
+    assert resolve_epub_unit_alias(unmapped_target_payload, "epub:book@u2:0", 0) is None
 
 
 def test_aliases_map_split_and_reordered_units_by_physical_sentence():
@@ -387,9 +381,7 @@ def test_aliases_use_explicit_previous_model_map_for_changed_document():
     old, new = _economics_v4_v5_units(include_previous_map=True)
 
     payload = build_epub_unit_alias_payload([old], [new])
-    shifted = resolve_epub_unit_alias(
-        payload, old["source_id"], 32, strict_anchor=True
-    )
+    shifted = resolve_epub_unit_alias(payload, old["source_id"], 32, strict_anchor=True)
 
     assert shifted is not None
     assert shifted.anchor_index == 33
@@ -397,13 +389,98 @@ def test_aliases_use_explicit_previous_model_map_for_changed_document():
     assert payload["stats"]["mapped_sentence_anchors"] == 73
 
 
-def test_identity_signatures_include_sentence_anchor_digests():
+def test_aliases_use_exact_v5_to_v6_pairs_across_changed_split_units():
     old = _unit(
-        "epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=3
+        "epub:book@u5:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=4,
+    )
+    old["detail_json"]["document_spans"] = [
+        {
+            "document_path": "Text/a.xhtml",
+            "physical_start": 0,
+            "physical_end": 4,
+            "logical_start": 0,
+            "logical_end": 4,
+        }
+    ]
+    new_first = _unit(
+        "epub:book@u6:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=3,
+    )
+    new_second = _unit(
+        "epub:book@u6:1",
+        1,
+        document_path="Text/a.xhtml",
+        start=3,
+        end=5,
+    )
+    previous_pairs = [[0, 0], [1, 2], [2, 3], [3, 4]]
+    for target, physical_start, physical_end in (
+        (new_first, 0, 3),
+        (new_second, 3, 5),
+    ):
+        target["detail_json"]["document_spans"] = [
+            {
+                "document_path": "Text/a.xhtml",
+                "physical_start": physical_start,
+                "physical_end": physical_end,
+                "logical_start": 0,
+                "logical_end": physical_end - physical_start,
+                "previous_unit_model_version": 5,
+                "previous_sentence_anchor_pairs": previous_pairs,
+            }
+        ]
+
+    payload = build_epub_unit_alias_payload([old], [new_first, new_second])
+
+    first = resolve_epub_unit_alias(payload, old["source_id"], 1, strict_anchor=True)
+    second = resolve_epub_unit_alias(payload, old["source_id"], 2, strict_anchor=True)
+    assert first is not None
+    assert first.source_id == new_first["source_id"]
+    assert first.anchor_index == 2
+    assert second is not None
+    assert second.source_id == new_second["source_id"]
+    assert second.anchor_index == 0
+    assert payload["stats"]["mapped_sentence_anchors"] == 4
+
+
+def test_aliases_fail_closed_for_ambiguous_previous_sentence_pairs():
+    old = _unit(
+        "epub:book@u5:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=3,
     )
     new = _unit(
-        "epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=3
+        "epub:book@u6:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=4,
     )
+    new["detail_json"]["previous_unit_model_version"] = 5
+    new["detail_json"]["previous_sentence_anchor_pairs"] = [
+        [0, 0],
+        [1, 2],
+        [2, 1],
+    ]
+
+    payload = build_epub_unit_alias_payload([old], [new])
+
+    assert resolve_epub_unit_alias(payload, old["source_id"], 1) is None
+    assert payload["stats"]["mapped_sentence_anchors"] == 0
+
+
+def test_identity_signatures_include_sentence_anchor_digests():
+    old = _unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=3)
+    new = _unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=3)
     old["detail_json"]["sentence_anchor_digest"] = "old"
     new["detail_json"]["sentence_anchor_digest"] = "new"
 

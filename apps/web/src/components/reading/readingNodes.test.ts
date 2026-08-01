@@ -51,7 +51,15 @@ describe("normalizeReadingNodes", () => {
     const normalized = normalizeReadingNodes([
       {
         type: "paragraph",
-        sentences: ["One.", "Two.", "Three.", "Four.", "Five.", "Six.", "Seven."],
+        sentences: [
+          "One.",
+          "Two.",
+          "Three.",
+          "Four.",
+          "Five.",
+          "Six.",
+          "Seven.",
+        ],
         list_kind: "ordered",
         list_level: 1,
         list_index: 3,
@@ -80,6 +88,44 @@ describe("normalizeReadingNodes", () => {
       sentenceEndIndex: 6,
     });
     expect(normalized.sentenceToNodeIndex[6]).toBe(2);
+  });
+
+  it("keeps non-sentence rich blocks and sentence-relative semantics", () => {
+    const normalized = normalizeReadingNodes([
+      {
+        type: "paragraph",
+        text: "Area is x2. Next.",
+        sentences: ["Area is x2.", "Next."],
+        sentence_spans: [
+          { start: 0, end: 11 },
+          { start: 12, end: 17 },
+        ],
+        inline_spans: [{ kind: "superscript", start: 9, end: 10 }],
+      },
+      {
+        type: "paragraph",
+        text: "first\n  second",
+        sentences: [],
+        semantic_role: "preformatted",
+        white_space: "pre",
+      },
+      { type: "horizontal_rule" },
+    ]);
+
+    expect(normalized.totalSentenceCount).toBe(2);
+    expect(normalized.nodes.map((node) => node.kind)).toEqual([
+      "paragraph",
+      "non_sentence",
+      "horizontal_rule",
+    ]);
+    expect(normalized.nodes[0]).toMatchObject({
+      kind: "paragraph",
+      sentenceInlineSpans: [[{ kind: "superscript", start: 9, end: 10 }], []],
+    });
+    expect(normalized.nodes[1]).toMatchObject({
+      kind: "non_sentence",
+      whiteSpace: "pre",
+    });
   });
 
   it("preserves backend block anchors without changing legacy node ids", () => {
