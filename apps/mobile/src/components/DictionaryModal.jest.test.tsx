@@ -36,6 +36,7 @@ import {
 } from "./DictionaryConversationSection";
 import { SimpleMarkdown } from "./SimpleMarkdown";
 import { showNativeAlert } from "./ui/nativeDialog";
+import { colorTokens } from "../styles/tokens";
 
 jest.mock("./ui/nativeDialog", () => ({
   showNativeAlert: jest.fn().mockResolvedValue(undefined),
@@ -192,6 +193,33 @@ describe("DictionaryExplanationSection layout", () => {
     });
 
     expect(markdownLine).toBeTruthy();
+  });
+
+  it("uses the web-aligned neutral explanation surface", () => {
+    render(
+      <DictionaryExplanationSection
+        contextExplanation={"A short context note."}
+        isExplaining={false}
+        isPhrase={false}
+        generatedImage={null}
+        isGeneratingImage={false}
+        imagePrompt={null}
+        selectedWord="context"
+        explainStyle="default"
+        onExplainStyle={jest.fn()}
+        onGenerateImage={jest.fn()}
+        onScrollToTop={jest.fn()}
+      />,
+    );
+
+    const sectionStyle = StyleSheet.flatten(
+      screen.getByTestId("dictionary-explanation-section").props.style,
+    );
+
+    expect(sectionStyle).toMatchObject({
+      backgroundColor: colorTokens.surface.card,
+      borderColor: colorTokens.border.default,
+    });
   });
 
   it("uses web-aligned progressive explanation labels", () => {

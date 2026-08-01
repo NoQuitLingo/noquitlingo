@@ -61,6 +61,13 @@ type ActiveTab = string;
 const SECONDARY_LOOKUP_DELAY_MS = 450;
 const SOURCE_TAB_SCROLL_STEP = 120;
 
+const dictionaryExplanationStyles = StyleSheet.create({
+  section: {
+    backgroundColor: colorTokens.surface.card,
+    borderColor: colorTokens.border.default,
+  },
+});
+
 const dictionaryTabStyles = StyleSheet.create({
   tabRow: {
     alignItems: "stretch",
@@ -371,8 +378,9 @@ export const DictionaryExplanationSection = memo(
 
     return (
       <View
-        className="m-4 p-4 bg-surface-card rounded-xl border border-action-primary-bg/30"
-        style={nativeWindFallbacks.primarySoft}
+        testID="dictionary-explanation-section"
+        className="m-4 rounded-xl border p-4"
+        style={dictionaryExplanationStyles.section}
       >
         <View className="flex-row items-center gap-2 mb-3">
           <Sparkles size={14} color={colorTokens.text.primary} />
