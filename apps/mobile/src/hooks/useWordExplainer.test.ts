@@ -154,6 +154,7 @@ describe("mobile useWordExplainer wrapper", () => {
   });
 
   it("returns cleanup before auth resolves for the initial explanation", async () => {
+    vi.useFakeTimers();
     vi.mocked(buildCachedAuthenticatedSseOptions).mockReturnValue(null);
     let resolveAuth!: (value: any) => void;
     vi.mocked(buildAuthenticatedSseOptions).mockReturnValue(
@@ -161,6 +162,7 @@ describe("mobile useWordExplainer wrapper", () => {
         resolveAuth = resolve;
       }),
     );
+    const onError = vi.fn();
 
     useWordExplainer({ logLookups: false });
     const streamExplanation = vi.mocked(useSharedWordExplainer).mock.calls[0][0]
@@ -175,7 +177,7 @@ describe("mobile useWordExplainer wrapper", () => {
         isCurrent: () => true,
         onChunk: vi.fn(),
         onDone: vi.fn(),
-        onError: vi.fn(),
+        onError,
         onImagePrompt: vi.fn(),
       },
     );
@@ -185,7 +187,124 @@ describe("mobile useWordExplainer wrapper", () => {
     resolveAuth({ headers: {} });
     await Promise.resolve();
     await Promise.resolve();
+    vi.advanceTimersByTime(15_000);
     expect(eventSourceMockState.instances).toHaveLength(0);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
+  it("fails an initial explanation when authentication never resolves", async () => {
+    vi.useFakeTimers();
+    vi.mocked(buildCachedAuthenticatedSseOptions).mockReturnValue(null);
+    let resolveAuth!: (value: any) => void;
+    vi.mocked(buildAuthenticatedSseOptions).mockReturnValue(
+      new Promise((resolve) => {
+        resolveAuth = resolve;
+      }),
+    );
+    const onDone = vi.fn();
+    const onError = vi.fn();
+
+    useWordExplainer({ logLookups: false });
+    const streamExplanation = vi.mocked(useSharedWordExplainer).mock.calls[0][0]
+      .streamExplanation!;
+    streamExplanation(
+      {
+        text: "stalled auth",
+        sentence: "Authentication never finishes for this explanation.",
+        style: "default",
+      },
+      {
+        isCurrent: () => true,
+        onChunk: vi.fn(),
+        onDone,
+        onError,
+        onImagePrompt: vi.fn(),
+      },
+    );
+
+    vi.advanceTimersByTime(15_000);
+    resolveAuth({ headers: {} });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(eventSourceMockState.instances).toHaveLength(0);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "Initial AI explanation connection timed out. Please try again.",
+      }),
+    );
+  });
+
+  it("fails an initial explanation when the native SSE connection never opens", () => {
+    vi.useFakeTimers();
+    vi.mocked(buildCachedAuthenticatedSseOptions).mockImplementation(
+      (options: any) => options,
+    );
+    const onDone = vi.fn();
+    const onError = vi.fn();
+
+    useWordExplainer({ logLookups: false });
+    const streamExplanation = vi.mocked(useSharedWordExplainer).mock.calls[0][0]
+      .streamExplanation!;
+    streamExplanation(
+      {
+        text: "stalled phrase",
+        sentence: "This explanation never establishes a connection.",
+        style: "default",
+      },
+      {
+        isCurrent: () => true,
+        onChunk: vi.fn(),
+        onDone,
+        onError,
+        onImagePrompt: vi.fn(),
+      },
+    );
+
+    expect(eventSourceMockState.instances).toHaveLength(1);
+    vi.advanceTimersByTime(14_999);
+    expect(onError).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(1);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message: "Initial AI explanation connection timed out. Please try again.",
+      }),
+    );
+  });
+
+  it("disarms the connection deadline after native SSE opens", () => {
+    vi.useFakeTimers();
+    vi.mocked(buildCachedAuthenticatedSseOptions).mockImplementation(
+      (options: any) => options,
+    );
+    const onError = vi.fn();
+
+    useWordExplainer({ logLookups: false });
+    const streamExplanation = vi.mocked(useSharedWordExplainer).mock.calls[0][0]
+      .streamExplanation!;
+    const cleanup = streamExplanation(
+      {
+        text: "connected phrase",
+        sentence: "This explanation establishes its connection in time.",
+        style: "default",
+      },
+      {
+        isCurrent: () => true,
+        onChunk: vi.fn(),
+        onDone: vi.fn(),
+        onError,
+        onImagePrompt: vi.fn(),
+      },
+    );
+
+    eventSourceMockState.instances[0].emit("open", { type: "open" });
+    vi.advanceTimersByTime(15_000);
+    expect(onError).not.toHaveBeenCalled();
+    if (typeof cleanup === "function") cleanup();
   });
 
   it("paces SSE chunks that all arrive before the completion event", async () => {

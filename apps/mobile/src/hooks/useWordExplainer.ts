@@ -31,6 +31,7 @@ export type {
 export { createBufferedMobileChunkDispatcher } from "../contextualLookup/mobileSseChunkBuffer";
 
 const explainWordPath = "/api/sentence-study/explain-word";
+const MOBILE_EXPLANATION_START_TIMEOUT_MS = 15_000;
 
 export const buildExplanationSseOptions = (
   payload: ExplainWordPayload,
@@ -58,12 +59,20 @@ const streamMobileExplanation: WordExplanationStreamer = (
   let finishing = false;
   let transportClosed = false;
   let source: EventSource | null = null;
+  let startWatchdog: ReturnType<typeof setTimeout> | null = null;
   const chunkDispatcher = createBufferedMobileChunkDispatcher({
     isCurrent: handlers.isCurrent,
     onChunk: handlers.onChunk,
   });
 
+  const clearStartWatchdog = () => {
+    if (startWatchdog === null) return;
+    clearTimeout(startWatchdog);
+    startWatchdog = null;
+  };
+
   const closeTransport = () => {
+    clearStartWatchdog();
     if (transportClosed) return;
     transportClosed = true;
     source?.removeAllEventListeners();
@@ -106,7 +115,9 @@ const streamMobileExplanation: WordExplanationStreamer = (
       return;
     }
 
+    source.addEventListener("open", clearStartWatchdog);
     source.addEventListener("message", (event) => {
+      clearStartWatchdog();
       if (closed || finishing || !handlers.isCurrent() || !event.data) return;
       try {
         const parsed = JSON.parse(event.data) as Record<string, unknown>;
@@ -144,6 +155,10 @@ const streamMobileExplanation: WordExplanationStreamer = (
       }
     });
   };
+
+  startWatchdog = setTimeout(() => {
+    fail("Initial AI explanation connection timed out. Please try again.");
+  }, MOBILE_EXPLANATION_START_TIMEOUT_MS);
 
   const baseOptions = buildExplanationSseOptions(payload);
   const cachedOptions = buildCachedAuthenticatedSseOptions(baseOptions);
