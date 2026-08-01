@@ -27,7 +27,9 @@ from app.services.content.reading import visual_reading_library_service
 def _data_image_uri(color: str = "blue") -> str:
     output = BytesIO()
     Image.new("RGB", (800, 1200), color).save(output, format="JPEG")
-    return f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
+    return (
+        f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
+    )
 
 
 class _FakeSessionContext:
@@ -149,7 +151,7 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
             collections={
                 "reading": SourceCollectionSummary(count=len(build_calls)),
             }
-            )
+        )
 
     monkeypatch.setattr(source_summary_service, "cache_service", fake_cache)
     monkeypatch.setattr(source_summary_service, "swr_cache", swr)
@@ -160,7 +162,9 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
     )
 
     request_db = object()
-    first = await source_summary_service.get_content_source_summary(request_db, user_id="u1")
+    first = await source_summary_service.get_content_source_summary(
+        request_db, user_id="u1"
+    )
     second = await source_summary_service.get_content_source_summary(
         object(), user_id="u1"
     )
@@ -199,7 +203,9 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
     async def fake_build(db, *, user_id, preview_limit=3, collection=None):
         build_calls.append((user_id, preview_limit, collection))
         return ContentSourceSummaryResponse(
-            collections={"visual-reading": SourceCollectionSummary(count=len(build_calls))}
+            collections={
+                "visual-reading": SourceCollectionSummary(count=len(build_calls))
+            }
         )
 
     state = ContentIndexState(scope="visual-reading", generation=1, status="idle")
@@ -207,7 +213,9 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
     await db_session.flush()
     monkeypatch.setattr(source_summary_service, "cache_service", FakeCacheService())
     monkeypatch.setattr(source_summary_service, "swr_cache", swr)
-    monkeypatch.setattr(source_summary_service, "_build_content_source_summary", fake_build)
+    monkeypatch.setattr(
+        source_summary_service, "_build_content_source_summary", fake_build
+    )
 
     first = await source_summary_service.get_content_source_summary(
         db_session,
@@ -231,7 +239,9 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
 
 
 def _boom(*_args, **_kwargs):
-    raise AssertionError("provider-backed visual catalog must not run in source summary")
+    raise AssertionError(
+        "provider-backed visual catalog must not run in source summary"
+    )
 
 
 @pytest.mark.asyncio
@@ -557,7 +567,9 @@ async def test_content_source_summary_marks_visual_reading_problem_preview(db_se
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_can_build_one_collection_only(db_session, monkeypatch):
+async def test_content_source_summary_can_build_one_collection_only(
+    db_session, monkeypatch
+):
     reading_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -713,7 +725,9 @@ async def test_content_source_summary_omits_legacy_remote_reading_sources(db_ses
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_excludes_failed_local_conversion_preview(db_session):
+async def test_content_source_summary_excludes_failed_local_conversion_preview(
+    db_session,
+):
     reading_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -775,7 +789,10 @@ async def test_local_source_library_pages_failed_reading_items_last(db_session):
                 status="active",
                 created_at=base_time + timedelta(days=3),
                 detail_json={"index_status": "failed"},
-                capabilities_json={"reading": "derivable", "sentence_study": "derivable"},
+                capabilities_json={
+                    "reading": "derivable",
+                    "sentence_study": "derivable",
+                },
             ),
             SourceItem(
                 source_db_id=local_source.id,
@@ -932,7 +949,10 @@ async def test_local_source_library_pages_by_client_shelf_status_rank(db_session
                 status="active",
                 created_at=base_time + timedelta(days=6),
                 detail_json={"index_status": "failed", "index_error": "DRMError"},
-                capabilities_json={"reading": "derivable", "sentence_study": "derivable"},
+                capabilities_json={
+                    "reading": "derivable",
+                    "sentence_study": "derivable",
+                },
             ),
             SourceItem(
                 source_db_id=local_source.id,
@@ -942,7 +962,10 @@ async def test_local_source_library_pages_by_client_shelf_status_rank(db_session
                 status="active",
                 created_at=base_time + timedelta(days=5),
                 detail_json={"index_status": "pending_materialization"},
-                capabilities_json={"reading": "unsupported", "sentence_study": "unsupported"},
+                capabilities_json={
+                    "reading": "unsupported",
+                    "sentence_study": "unsupported",
+                },
             ),
             SourceItem(
                 source_db_id=local_source.id,
@@ -1022,8 +1045,7 @@ async def test_content_source_summary_exposes_local_book_thumbnail_url(db_sessio
             item_type="book",
             status="active",
             cover_url=(
-                "/api/content/asset?source_id=local-book:local-book-thumb:0"
-                "&path=cover"
+                "/api/content/asset?source_id=local-book:local-book-thumb:0&path=cover"
             ),
             detail_json={
                 "local_book_id": "local-book-thumb",
@@ -1097,7 +1119,9 @@ async def test_local_source_library_returns_only_builtin_local_sources(db_sessio
         user_id="default_user",
     )
 
-    assert [source.source_id for source in response.sources] == ["builtin:reading:local"]
+    assert [source.source_id for source in response.sources] == [
+        "builtin:reading:local"
+    ]
     assert response.sources[0].items[0].item_db_id == local_item.id
     assert response.sources[0].items[0].item_id == "local-book"
     assert response.sources[0].items[0].mode_capabilities == {
@@ -1161,12 +1185,16 @@ async def test_local_source_library_keeps_local_pdfs_in_reading_shelf(db_session
         "local-pdf",
         "local-epub",
     ]
-    assert [collection.item_count for collection in reading_source.library_collections] == [2]
+    assert [
+        collection.item_count for collection in reading_source.library_collections
+    ] == [2]
     collection_source_ids = [
         source_id
         for source_id in (
             await db_session.execute(select(UserLibraryCollection.source_id))
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     ]
     assert sorted(collection_source_ids) == ["builtin:reading:local"]
 
@@ -1213,7 +1241,9 @@ async def test_local_source_library_can_page_source_items(db_session):
 
 
 @pytest.mark.asyncio
-async def test_local_source_library_pages_by_created_order_not_updated_order(db_session):
+async def test_local_source_library_pages_by_created_order_not_updated_order(
+    db_session,
+):
     local_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -1311,7 +1341,9 @@ async def test_local_source_library_can_return_counts_without_items(db_session):
 
 
 @pytest.mark.asyncio
-async def test_local_source_library_metadata_count_includes_items_without_folder(db_session):
+async def test_local_source_library_metadata_count_includes_items_without_folder(
+    db_session,
+):
     local_source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -1460,9 +1492,7 @@ async def test_local_source_library_filters_non_mode_capability_flags(db_session
         user_id="default_user",
     )
 
-    assert response.sources[0].items[0].mode_capabilities == {
-        "reading": "unsupported"
-    }
+    assert response.sources[0].items[0].mode_capabilities == {"reading": "unsupported"}
 
 
 @pytest.mark.asyncio

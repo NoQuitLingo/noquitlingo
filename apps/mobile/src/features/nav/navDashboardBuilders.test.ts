@@ -726,6 +726,49 @@ describe("mobile source summary preview builders", () => {
       problemText: "AZW3 conversion failed. Import a DRM-free EPUB instead.",
     });
   });
+
+  it("keeps a learning-migration EPUB visible without openable study modes", () => {
+    const sources = buildSourceSummaryPreviewSources({
+      assetUrlResolver: (value?: string | null) => value || undefined,
+      summary: {
+        schema_version: "v1",
+        collections: {
+          reading: {
+            count: 1,
+            previews: [
+              {
+                id: "epub:local-book-learning-migration",
+                source_type: "epub",
+                item_id: "local-book-learning-migration",
+                title: "Saved Book",
+                subtitle: "Local EPUB Library",
+                stat: "Learning migration",
+                is_problem: true,
+                problem_label: "Learning migration",
+                problem_detail:
+                  "Saved reading and review positions are being migrated. Your learning data is preserved.",
+              },
+            ],
+          },
+          podcast: { count: 0, previews: [] },
+          audiobook: { count: 0, previews: [] },
+          "visual-reading": { count: 0, previews: [] },
+        },
+      },
+    });
+    const source = sources.reading[0];
+
+    expect(source).toMatchObject({
+      stat: "Learning migration",
+      isProblem: true,
+      problemTitle: "Learning migration",
+      problemText:
+        "Saved reading and review positions are being migrated. Your learning data is preserved.",
+    });
+    expect(buildSourceModes({ activeSource: source, epubDetails: {} })).toEqual(
+      [],
+    );
+  });
 });
 
 describe("mobile source loading state", () => {

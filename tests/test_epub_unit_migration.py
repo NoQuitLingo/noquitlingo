@@ -821,6 +821,59 @@ async def test_review_migration_prefers_unique_exact_target_sentence_text(db_ses
 
 
 @pytest.mark.asyncio
+async def test_review_migration_uses_exact_text_to_avoid_proportional_collisions(
+    db_session,
+):
+    old = [_unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=100)]
+    current = [
+        _unit("epub:book@u6:0", 0, document_path="Text/a.xhtml", start=0, end=40)
+    ]
+    aliases = build_epub_unit_alias_payload(old, current)
+    target_sentences = [f"Sentence {index}." for index in range(40)]
+    target_sentences[12] = "First reviewed sentence."
+    target_sentences[13] = "Second reviewed sentence."
+    db_session.add_all(
+        [
+            ReviewItem(
+                user_id="u1",
+                source_id=old[0]["source_id"],
+                sentence_index=old_index,
+                sentence_text=sentence_text,
+                next_review_at=datetime(2026, 7, 13, tzinfo=UTC),
+            )
+            for old_index, sentence_text in (
+                (70, "First reviewed sentence."),
+                (71, "Second reviewed sentence."),
+            )
+        ]
+    )
+    await db_session.flush()
+
+    stats = await migrate_epub_unit_references_or_raise(
+        db_session,
+        aliases,
+        target_sentence_texts={current[0]["source_id"]: target_sentences},
+    )
+    await db_session.flush()
+    reviews = list(
+        (
+            await db_session.scalars(
+                select(ReviewItem).order_by(ReviewItem.sentence_index.asc())
+            )
+        ).all()
+    )
+
+    assert [review.source_id for review in reviews] == [
+        current[0]["source_id"],
+        current[0]["source_id"],
+    ]
+    assert [review.sentence_index for review in reviews] == [12, 13]
+    assert stats.migrated_review_items == 2
+    assert stats.exact_text_review_items == 2
+    assert stats.conflicted_review_items == 0
+
+
+@pytest.mark.asyncio
 async def test_review_migration_preserves_canonical_conflicts(db_session):
     old = [_unit("epub:book@u3:2", 2, document_path="Text/a.xhtml", start=0, end=20)]
     current = [
