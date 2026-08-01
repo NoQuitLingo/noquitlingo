@@ -50,6 +50,54 @@ def test_local_book_entry_includes_primary_file_checksum(tmp_path):
     assert entry["checksum"] == "sha256:" + hashlib.sha256(b"epub-content").hexdigest()
 
 
+def test_local_book_entry_reuses_current_cover_metadata(
+    tmp_path,
+    monkeypatch,
+):
+    root = tmp_path / "library" / "books"
+    book_path = root / "book.epub"
+    book_path.parent.mkdir(parents=True)
+    book_path.write_bytes(b"epub-content")
+    [record] = scan_local_book_library(root)
+    cached_cover = {
+        "version": "cached",
+        "thumbnail_asset_key": "local-book/book/cached-thumb.webp",
+        "large_asset_key": "local-book/book/cached-large.webp",
+    }
+    monkeypatch.setattr(
+        source_item_refresh,
+        "enrich_local_book_metadata",
+        lambda *_args, **_kwargs: SimpleNamespace(
+            cover_url="/cover",
+            epub_filename="book.epub",
+            metadata_status="ready",
+            metadata_message=None,
+        ),
+    )
+    monkeypatch.setattr(
+        source_item_refresh,
+        "reuse_local_book_cover_metadata",
+        lambda _record, existing: existing,
+        raising=False,
+    )
+
+    def fail_generate(_record):
+        raise AssertionError("current cached cover should not be regenerated")
+
+    monkeypatch.setattr(
+        source_item_refresh,
+        "generate_local_book_cover_metadata",
+        fail_generate,
+    )
+
+    entry = source_item_refresh._local_book_entry(
+        record,
+        existing_cover_metadata=cached_cover,
+    )
+
+    assert entry["detail_json"]["cover"] == cached_cover
+
+
 def test_local_pdf_entry_is_native_reading_without_sentence_study(tmp_path):
     root = tmp_path / "library" / "books"
     book_path = root / "sample.pdf"
@@ -298,7 +346,7 @@ async def test_refresh_reading_source_items_prefers_native_resource_checksum(
     monkeypatch.setattr(
         source_item_refresh,
         "_local_book_entries_for_builtin_library",
-        lambda: [
+        lambda _existing_cover_metadata=None: [
             {
                 "item_id": "local-book",
                 "item_type": "book",
@@ -355,7 +403,7 @@ async def test_refresh_reading_source_items_coalesces_duplicate_item_ids(
     monkeypatch.setattr(
         source_item_refresh,
         "_local_book_entries_for_builtin_library",
-        lambda: [
+        lambda _existing_cover_metadata=None: [
             {
                 "item_id": "local-book-same",
                 "item_type": "book",
@@ -393,7 +441,10 @@ async def test_refresh_reading_source_items_coalesces_duplicate_item_ids(
     assert len(items) == 1
     assert items[0].title == "Second"
     assert items[0].detail_json["library_rel_path"] == "B/book.epub"
-    assert "Reading source refresh discovered local entries: source_id=builtin:reading:local items=2" in caplog.text
+    assert (
+        "Reading source refresh discovered local entries: source_id=builtin:reading:local items=2"
+        in caplog.text
+    )
     assert "Reading source refresh progress:" not in caplog.text
     assert (
         "Reading source refresh items summary: source_id=builtin:reading:local "
@@ -438,8 +489,11 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
             "library_rel_path": "books/local-book.epub",
             "epub_filename": "local-cache/local-book.epub",
             "indexed_epub_book_id": "stable-local-book",
-            "epub_unit_model_version": 2,
-            "epub_index_schema_version": 2,
+            "epub_unit_model_version": 6,
+            "epub_artifact_schema_version": 2,
+            "epub_parser_schema_version": 2,
+            "epub_document_schema_version": 2,
+            "epub_index_schema_version": 3,
             "index_status": "indexed",
             "index_fingerprint": "current-fingerprint",
             "indexed_units": 3,
@@ -448,6 +502,8 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
             "epub_unit_reference_migration": {"migrated_progress": 1},
             "epub_parse_quality_status": "ok",
             "epub_parse_report": {"quality_status": "ok"},
+            "epub_artifact_candidate": {"status": "failed"},
+            "epub_artifact_activation": {"result": "activated"},
         },
     )
     db_session.add(existing)
@@ -456,7 +512,7 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
     monkeypatch.setattr(
         source_item_refresh,
         "_local_book_entries_for_builtin_library",
-        lambda: [
+        lambda _existing_cover_metadata=None: [
             {
                 "item_id": "local-book",
                 "item_type": "book",
@@ -485,8 +541,11 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
     assert existing.detail_json["index_status"] == "indexed"
     assert existing.detail_json["epub_filename"] == "local-cache/local-book.epub"
     assert existing.detail_json["indexed_epub_book_id"] == "stable-local-book"
-    assert existing.detail_json["epub_unit_model_version"] == 2
-    assert existing.detail_json["epub_index_schema_version"] == 2
+    assert existing.detail_json["epub_unit_model_version"] == 6
+    assert existing.detail_json["epub_artifact_schema_version"] == 2
+    assert existing.detail_json["epub_parser_schema_version"] == 2
+    assert existing.detail_json["epub_document_schema_version"] == 2
+    assert existing.detail_json["epub_index_schema_version"] == 3
     assert existing.detail_json["epub_word_count_model_version"] == 1
     assert existing.detail_json["epub_unit_aliases"] == {
         "schema_version": 1,
@@ -497,6 +556,8 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
     }
     assert existing.detail_json["epub_parse_quality_status"] == "ok"
     assert existing.detail_json["epub_parse_report"] == {"quality_status": "ok"}
+    assert existing.detail_json["epub_artifact_candidate"] == {"status": "failed"}
+    assert existing.detail_json["epub_artifact_activation"] == {"result": "activated"}
 
 
 @pytest.mark.asyncio
@@ -551,7 +612,7 @@ async def test_refresh_reading_source_items_preserves_index_when_adding_relative
     monkeypatch.setattr(
         source_item_refresh,
         "_local_book_entries_for_builtin_library",
-        lambda: [
+        lambda _existing_cover_metadata=None: [
             {
                 "item_id": "local-book",
                 "item_type": "book",
@@ -629,7 +690,7 @@ async def test_refresh_reading_source_items_clears_stale_index_when_local_source
     monkeypatch.setattr(
         source_item_refresh,
         "_local_book_entries_for_builtin_library",
-        lambda: [
+        lambda _existing_cover_metadata=None: [
             {
                 "item_id": "local-book",
                 "item_type": "book",
@@ -699,13 +760,11 @@ async def test_refresh_audiobook_source_items_persists_mirror_identity(
         lambda _source_type: provider,
     )
 
-    changed, active_item_ids = (
-        await source_item_refresh.refresh_audiobook_source_items(
-            db=db_session,
-            source=source,
-            existing_items={},
-            builtin_local_provider="builtin_local",
-        )
+    changed, active_item_ids = await source_item_refresh.refresh_audiobook_source_items(
+        db=db_session,
+        source=source,
+        existing_items={},
+        builtin_local_provider="builtin_local",
     )
 
     await db_session.flush()

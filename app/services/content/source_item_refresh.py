@@ -19,8 +19,13 @@ from app.services.content.reading.local_book_library import (
     LocalBookRecord,
     scan_local_book_library,
 )
-from app.services.content.reading.local_book_metadata_service import enrich_local_book_metadata
-from app.services.content.reading.local_book_cover_service import generate_local_book_cover_metadata
+from app.services.content.reading.local_book_metadata_service import (
+    enrich_local_book_metadata,
+)
+from app.services.content.reading.local_book_cover_service import (
+    generate_local_book_cover_metadata,
+    reuse_local_book_cover_metadata,
+)
 from app.services.content.podcast.podcast_service import podcast_service
 from app.services.content.core.resource_paths import content_paths
 from app.services.content.library_folders import discover_user_library_folders
@@ -39,12 +44,17 @@ CONTENT_INDEX_DETAIL_KEYS = {
     "indexed_units",
     "epub_filename",
     "epub_unit_model_version",
+    "epub_artifact_schema_version",
+    "epub_parser_schema_version",
+    "epub_document_schema_version",
     "epub_index_schema_version",
     "epub_word_count_model_version",
     "epub_unit_aliases",
     "epub_unit_reference_migration",
     "epub_parse_quality_status",
     "epub_parse_report",
+    "epub_artifact_candidate",
+    "epub_artifact_activation",
     "pdf_unit_model_version",
     "page_count",
 }
@@ -91,7 +101,9 @@ def _local_source_identity_changed(
         # units just because newer scans can report the size.
         if existing.size_bytes is not None or not existing.checksum:
             return True
-    existing_detail = existing.detail_json if isinstance(existing.detail_json, dict) else {}
+    existing_detail = (
+        existing.detail_json if isinstance(existing.detail_json, dict) else {}
+    )
     for key in ("local_book_id", "source_format"):
         if existing_detail.get(key) != payload_detail.get(key):
             return True
@@ -242,7 +254,9 @@ def _local_book_mode_capabilities_for_metadata(
 
     if epub_filename:
         capabilities[LearningMode.READING.value] = ModeCapabilityState.NATIVE.value
-        capabilities[LearningMode.SENTENCE_STUDY.value] = ModeCapabilityState.NATIVE.value
+        capabilities[LearningMode.SENTENCE_STUDY.value] = (
+            ModeCapabilityState.NATIVE.value
+        )
     elif metadata_status in {"needs_tool", "failed"}:
         capabilities[LearningMode.READING.value] = ModeCapabilityState.UNSUPPORTED.value
         capabilities[LearningMode.SENTENCE_STUDY.value] = (
@@ -303,6 +317,7 @@ def _local_book_entry(
     *,
     compute_checksum: bool = True,
     include_private_path: bool = False,
+    existing_cover_metadata: dict[str, Any] | None = None,
 ) -> Dict[str, Any]:
     metadata = enrich_local_book_metadata(
         record,
@@ -344,9 +359,14 @@ def _local_book_entry(
         detail["filename"] = record.primary_path.name
     if record.original_parent_dirs:
         detail["original_parent_dirs"] = list(record.original_parent_dirs)
-    cover_metadata = (
-        generate_local_book_cover_metadata(record) if metadata.cover_url else None
-    )
+    cover_metadata = None
+    if metadata.cover_url:
+        cover_metadata = reuse_local_book_cover_metadata(
+            record,
+            existing_cover_metadata,
+        )
+        if cover_metadata is None:
+            cover_metadata = generate_local_book_cover_metadata(record)
     if cover_metadata:
         detail["cover"] = cover_metadata
     mtime_ns = _local_book_mtime_ns(record)
@@ -399,22 +419,29 @@ def _local_book_entries(
     *,
     compute_checksum: bool = True,
     include_private_path: bool = False,
+    existing_cover_metadata: dict[str, dict[str, Any]] | None = None,
 ) -> List[Dict[str, Any]]:
+    cover_metadata_by_item_id = existing_cover_metadata or {}
     return [
         _local_book_entry(
             record,
             compute_checksum=compute_checksum,
             include_private_path=include_private_path,
+            existing_cover_metadata=cover_metadata_by_item_id.get(record.id),
         )
         for record in scan_local_book_library(root)
     ]
 
 
-def _local_book_entries_for_builtin_library() -> List[Dict[str, Any]]:
+def _local_book_entries_for_builtin_library(
+    existing_cover_metadata: dict[str, dict[str, Any]] | None = None,
+) -> List[Dict[str, Any]]:
+    cover_metadata_by_item_id = existing_cover_metadata or {}
     entries = _local_book_entries(
         content_paths.local_books,
         compute_checksum=False,
         include_private_path=True,
+        existing_cover_metadata=cover_metadata_by_item_id,
     )
     library_root = getattr(content_paths, "library", None)
     if library_root is None:
@@ -426,6 +453,7 @@ def _local_book_entries_for_builtin_library() -> List[Dict[str, Any]]:
                 record,
                 compute_checksum=False,
                 include_private_path=True,
+                existing_cover_metadata=cover_metadata_by_item_id.get(record.id),
             )
             for record in scan_local_book_library(
                 folder.path,
@@ -570,7 +598,16 @@ async def refresh_reading_source_items(
     if not is_builtin_local_source:
         raise ValueError("Only built-in local reading sources can be refreshed")
 
-    items = await run_in_threadpool(_local_book_entries_for_builtin_library)
+    existing_cover_metadata = {
+        item_id: dict(cover)
+        for item_id, item in existing_items.items()
+        if isinstance(item.detail_json, dict)
+        and isinstance((cover := item.detail_json.get("cover")), dict)
+    }
+    items = await run_in_threadpool(
+        _local_book_entries_for_builtin_library,
+        existing_cover_metadata,
+    )
     logger.info(
         "Reading source refresh discovered local entries: source_id=%s items=%s",
         source.source_id,
@@ -697,11 +734,14 @@ async def refresh_reading_source_items(
             if existing.size_bytes is None and existing.checksum == checksum
             else size_bytes
         )
-        source_identity_changed = is_builtin_local_source and _local_source_identity_changed(
-            existing,
-            payload_detail=payload_detail,
-            checksum=checksum,
-            size_bytes=size_bytes,
+        source_identity_changed = (
+            is_builtin_local_source
+            and _local_source_identity_changed(
+                existing,
+                payload_detail=payload_detail,
+                checksum=checksum,
+                size_bytes=size_bytes,
+            )
         )
         if checksum and source_identity_changed:
             payload_detail["source_checksum"] = checksum

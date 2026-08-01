@@ -19,6 +19,7 @@ from app.services.content.reading.epub_index_builder import (
 )
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
+    EpubReviewReferenceMigrationError,
     build_epub_unit_alias_payload,
     build_epub_unit_identity_signatures,
     merge_epub_unit_alias_payload,
@@ -459,7 +460,7 @@ def _set_index_detail(
         detail.pop("epub_parser_schema_version", None)
         detail.pop("epub_document_schema_version", None)
         detail.pop("epub_index_schema_version", None)
-    else:
+    elif status == "indexed":
         detail["epub_unit_model_version"] = EPUB_UNIT_MODEL_VERSION
         detail["epub_artifact_schema_version"] = EPUB_ARTIFACT_SCHEMA_VERSION
         detail["epub_parser_schema_version"] = EPUB_PARSER_SCHEMA_VERSION
@@ -639,6 +640,10 @@ async def index_reading_content(
                 continue
 
         current_fingerprint = _fingerprint(item, filename)
+        if _has_current_terminal_index_status(item, filename, "migration_blocked"):
+            record_skip("migration_blocked")
+            stats["failed"] += 1
+            continue
         if _has_current_terminal_index_status(item, filename, "indexed"):
             if is_pdf:
                 record_skip("already_indexed")
@@ -707,8 +712,8 @@ async def index_reading_content(
         )
         cleanup_source_item_ids.append(item.id)
 
-        def preserve_active_epub_after_candidate_failure() -> None:
-            if is_pdf or not item.active_epub_artifact_key:
+        def preserve_existing_epub_after_candidate_failure() -> None:
+            if is_pdf:
                 return
             try:
                 cleanup_source_item_ids.remove(item.id)
@@ -767,7 +772,7 @@ async def index_reading_content(
                 filename,
                 exc,
             )
-            preserve_active_epub_after_candidate_failure()
+            preserve_existing_epub_after_candidate_failure()
             if item.active_epub_artifact_key:
                 _set_epub_candidate_detail(item, status="failed", error=str(exc))
             else:
@@ -790,7 +795,7 @@ async def index_reading_content(
                 filename,
                 error,
             )
-            preserve_active_epub_after_candidate_failure()
+            preserve_existing_epub_after_candidate_failure()
             if item.active_epub_artifact_key:
                 _set_epub_candidate_detail(item, status="failed", error=error)
             else:
@@ -815,7 +820,7 @@ async def index_reading_content(
                 if parse_quality_status == "failed":
                     raise RuntimeError("EPUB candidate parse quality is failed")
             except RuntimeError as exc:
-                preserve_active_epub_after_candidate_failure()
+                preserve_existing_epub_after_candidate_failure()
                 if item.active_epub_artifact_key:
                     _set_epub_candidate_detail(
                         item,
@@ -891,10 +896,38 @@ async def index_reading_content(
                 detail.get(EPUB_UNIT_ALIAS_DETAIL_KEY),
                 alias_payload,
             )
-            migration_stats = await migrate_epub_unit_references_or_raise(
-                db,
-                merged_aliases,
-            )
+            try:
+                async with db.begin_nested():
+                    migration_stats = await migrate_epub_unit_references_or_raise(
+                        db,
+                        merged_aliases,
+                    )
+            except EpubReviewReferenceMigrationError as exc:
+                if old_artifact_key:
+                    raise
+                preserve_existing_epub_after_candidate_failure()
+                _set_index_detail(
+                    item,
+                    status="migration_blocked",
+                    filename=filename,
+                    fingerprint=current_fingerprint,
+                    error=str(exc),
+                    indexed_units=len(old_units),
+                    epub_parse_quality_status=parse_quality_status,
+                    epub_parse_report=parse_report,
+                )
+                stats["failed"] += 1
+                await _persist_index_progress(db, commit=commit_progress)
+                logger.warning(
+                    "Reading index quarantined unsafe pre-artifact EPUB migration: "
+                    "generation=%s item_id=%s title=%s filename=%s error=%s",
+                    generation,
+                    item.item_id,
+                    item.title,
+                    filename,
+                    exc,
+                )
+                continue
             migration_payload = migration_stats.as_dict()
             detail[EPUB_UNIT_ALIAS_DETAIL_KEY] = merged_aliases
             detail["epub_unit_reference_migration"] = migration_payload

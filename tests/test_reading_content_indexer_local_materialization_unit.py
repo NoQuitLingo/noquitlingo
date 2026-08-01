@@ -395,7 +395,7 @@ async def test_index_reading_content_skips_current_local_book_after_source_refre
     monkeypatch.setattr(
         source_item_refresh,
         "_local_book_entries_for_builtin_library",
-        lambda: [
+        lambda _existing_cover_metadata=None: [
             {
                 "item_id": "local-book",
                 "item_type": "book",
