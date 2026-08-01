@@ -347,7 +347,7 @@ def _economics_v4_v5_units(*, include_previous_map: bool = False) -> tuple[dict,
     return old, new
 
 
-def test_aliases_map_merged_document_spans_without_guessing_changed_documents():
+def test_aliases_approximately_fill_changed_document_gaps():
     old, new = _economics_v4_v5_units()
 
     payload = build_epub_unit_alias_payload([old], [new])
@@ -367,14 +367,16 @@ def test_aliases_map_merged_document_spans_without_guessing_changed_documents():
 
     assert before_change is not None
     assert before_change.anchor_index == 28
-    assert changed_document is None
+    assert changed_document is not None
+    assert changed_document.anchor_index == 31
     assert after_change is not None
     assert after_change.anchor_index == 38
     assert after_change.physical_sentence_index == 1
     assert final_anchor is not None
     assert final_anchor.anchor_index == 73
-    assert payload["stats"]["mapped_sentence_anchors"] == 66
+    assert payload["stats"]["mapped_sentence_anchors"] == 73
     assert payload["stats"]["total_sentence_anchors"] == 73
+    assert payload["stats"]["approximate_sentence_anchors"] == 7
 
 
 def test_aliases_use_explicit_previous_model_map_for_changed_document():
@@ -448,6 +450,98 @@ def test_aliases_use_exact_v5_to_v6_pairs_across_changed_split_units():
     assert second.source_id == new_second["source_id"]
     assert second.anchor_index == 0
     assert payload["stats"]["mapped_sentence_anchors"] == 4
+
+
+def test_aliases_approximately_map_changed_v5_sentence_positions():
+    old = _unit(
+        "epub:book@u5:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=54,
+    )
+    new = _unit(
+        "epub:book@u6:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=53,
+    )
+    new["detail_json"]["previous_unit_model_version"] = 5
+    new["detail_json"]["previous_sentence_anchor_pairs"] = []
+
+    payload = build_epub_unit_alias_payload([old], [new])
+
+    first = resolve_epub_unit_alias(payload, old["source_id"], 0, strict_anchor=True)
+    middle = resolve_epub_unit_alias(payload, old["source_id"], 27, strict_anchor=True)
+    completed = resolve_epub_unit_alias(
+        payload, old["source_id"], 53, strict_anchor=True
+    )
+
+    assert first is not None
+    assert first.source_id == new["source_id"]
+    assert first.anchor_index == 0
+    assert middle is not None
+    assert middle.anchor_index == 26
+    assert completed is not None
+    assert completed.anchor_index == 52
+    assert payload["stats"]["approximate_sentence_anchors"] == 54
+    assert payload["aliases"][old["source_id"]]["segments"] == [
+        {
+            "old_start": 0,
+            "old_end": 54,
+            "source_id": new["source_id"],
+            "new_start": 0,
+            "new_total": 53,
+            "reason": "approximate_sentence_position",
+            "mapping_mode": "proportional",
+            "mapping_old_start": 0,
+            "mapping_old_end": 54,
+            "document_path": "Text/a.xhtml",
+            "href": "Text/a.xhtml",
+            "physical_sentence_start": 0,
+        }
+    ]
+
+
+def test_aliases_keep_exact_pairs_and_approximately_fill_their_gaps():
+    old = _unit(
+        "epub:book@u5:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=5,
+    )
+    new = _unit(
+        "epub:book@u6:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=6,
+    )
+    new["detail_json"]["previous_unit_model_version"] = 5
+    new["detail_json"]["previous_sentence_anchor_pairs"] = [[0, 0], [4, 5]]
+
+    payload = build_epub_unit_alias_payload([old], [new])
+
+    exact_first = resolve_epub_unit_alias(
+        payload, old["source_id"], 0, strict_anchor=True
+    )
+    approximate_middle = resolve_epub_unit_alias(
+        payload, old["source_id"], 2, strict_anchor=True
+    )
+    exact_last = resolve_epub_unit_alias(
+        payload, old["source_id"], 4, strict_anchor=True
+    )
+
+    assert exact_first is not None
+    assert exact_first.anchor_index == 0
+    assert approximate_middle is not None
+    assert approximate_middle.anchor_index == 3
+    assert exact_last is not None
+    assert exact_last.anchor_index == 5
+    assert payload["stats"]["mapped_sentence_anchors"] == 5
+    assert payload["stats"]["approximate_sentence_anchors"] == 3
 
 
 def test_aliases_fail_closed_for_ambiguous_previous_sentence_pairs():
@@ -692,6 +786,41 @@ async def test_epub_reindex_keeps_sentence_and_reading_reviews_visible(db_sessio
 
 
 @pytest.mark.asyncio
+async def test_review_migration_prefers_unique_exact_target_sentence_text(db_session):
+    old = [_unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=100)]
+    current = [
+        _unit("epub:book@u6:0", 0, document_path="Text/a.xhtml", start=0, end=40)
+    ]
+    aliases = build_epub_unit_alias_payload(old, current)
+    target_sentences = [f"Sentence {index}." for index in range(40)]
+    target_sentences[12] = "Target sentence."
+    db_session.add(
+        ReviewItem(
+            user_id="u1",
+            source_id=old[0]["source_id"],
+            sentence_index=70,
+            sentence_text="  Target   sentence. ",
+            next_review_at=datetime(2026, 7, 13, tzinfo=UTC),
+        )
+    )
+    await db_session.flush()
+
+    stats = await migrate_epub_unit_references_or_raise(
+        db_session,
+        aliases,
+        target_sentence_texts={current[0]["source_id"]: target_sentences},
+    )
+    await db_session.flush()
+    review = await db_session.scalar(select(ReviewItem))
+
+    assert review is not None
+    assert review.source_id == current[0]["source_id"]
+    assert review.sentence_index == 12
+    assert stats.migrated_review_items == 1
+    assert stats.exact_text_review_items == 1
+
+
+@pytest.mark.asyncio
 async def test_review_migration_preserves_canonical_conflicts(db_session):
     old = [_unit("epub:book@u3:2", 2, document_path="Text/a.xhtml", start=0, end=20)]
     current = [
@@ -761,7 +890,7 @@ async def test_review_migration_preserves_canonical_conflicts(db_session):
 
 
 @pytest.mark.asyncio
-async def test_review_migration_does_not_clamp_removed_sentence_anchor(db_session):
+async def test_review_migration_approximately_maps_changed_sentence_anchor(db_session):
     old = [_unit("epub:book@u3:2", 2, document_path="Text/a.xhtml", start=0, end=100)]
     current = [
         _unit("epub:book@u4:9", 9, document_path="Text/a.xhtml", start=0, end=40)
@@ -778,18 +907,15 @@ async def test_review_migration_does_not_clamp_removed_sentence_anchor(db_sessio
     )
     await db_session.flush()
 
-    transaction = await db_session.begin_nested()
-    with pytest.raises(
-        EpubReviewReferenceMigrationError,
-        match="unmapped_review_items=1",
-    ):
-        await migrate_epub_unit_references_or_raise(db_session, aliases)
-    await transaction.rollback()
+    stats = await migrate_epub_unit_references_or_raise(db_session, aliases)
+    await db_session.flush()
     review = await db_session.scalar(select(ReviewItem))
 
     assert review is not None
-    assert review.source_id == "epub:book@u3:2"
-    assert review.sentence_index == 70
+    assert review.source_id == "epub:book@u4:9"
+    assert review.sentence_index == 28
+    assert stats.migrated_review_items == 1
+    assert stats.unmapped_review_items == 0
 
 
 @pytest.mark.asyncio
@@ -917,6 +1043,71 @@ async def test_progress_and_cursor_migrate_through_split_unit(db_session):
 
 
 @pytest.mark.asyncio
+async def test_completed_progress_remains_at_completed_target_anchor(db_session):
+    old = [_unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=100)]
+    current = [
+        _unit("epub:book@u6:0", 0, document_path="Text/a.xhtml", start=0, end=40)
+    ]
+    aliases = build_epub_unit_alias_payload(old, current)
+    now = datetime(2026, 7, 13, tzinfo=UTC)
+    db_session.add_all(
+        [
+            ContentProgress(
+                user_id="u1",
+                source_type="epub",
+                source_id=old[0]["source_id"],
+                anchor_kind="sentence",
+                anchor_index=70,
+                word_counted_total=0,
+                is_completed=True,
+                completed_at=now,
+                created_at=now,
+                updated_at=now,
+            ),
+            ContentProgressCursor(
+                user_id="u1",
+                source_type="epub",
+                content_id=old[0]["source_id"],
+                track_index=0,
+                position_seconds=71,
+                duration_seconds=100,
+                is_finished=True,
+                last_mode="reading",
+                locator={
+                    "kind": "sentence",
+                    "source_id": old[0]["source_id"],
+                    "sentence_index": 70,
+                    "total_sentences": 100,
+                },
+                created_at=now,
+                updated_at=now,
+            ),
+        ]
+    )
+    await db_session.flush()
+
+    stats = await migrate_epub_unit_references_or_raise(db_session, aliases)
+    await db_session.flush()
+
+    progress = await db_session.scalar(select(ContentProgress))
+    cursor = await db_session.scalar(select(ContentProgressCursor))
+    assert stats.migrated_progress == 1
+    assert stats.migrated_cursors == 1
+    assert progress is not None
+    assert progress.source_id == current[0]["source_id"]
+    assert progress.anchor_index == 39
+    assert progress.is_completed is True
+    assert progress.completed_at is not None
+    assert progress.completed_at.replace(tzinfo=UTC) == now
+    assert cursor is not None
+    assert cursor.content_id == current[0]["source_id"]
+    assert cursor.position_seconds == 40
+    assert cursor.duration_seconds == 40
+    assert cursor.is_finished is True
+    assert cursor.locator["sentence_index"] == 39
+
+
+@pytest.mark.asyncio
 async def test_progress_migration_merges_multiple_old_units_into_one_target(db_session):
     old = [
         _unit("epub:book@u3:4", 4, document_path="Text/a.xhtml", start=0, end=3),
@@ -968,7 +1159,7 @@ async def test_progress_migration_merges_multiple_old_units_into_one_target(db_s
 
 
 @pytest.mark.asyncio
-async def test_unmapped_progress_is_preserved_and_reported(db_session):
+async def test_unmapped_progress_blocks_activation_and_is_preserved(db_session):
     old = [
         _unit(
             "epub:book@u2:0",
@@ -1003,10 +1194,15 @@ async def test_unmapped_progress_is_preserved_and_reported(db_session):
     )
     await db_session.flush()
 
-    stats = await migrate_epub_unit_references_or_raise(db_session, aliases)
+    transaction = await db_session.begin_nested()
+    with pytest.raises(
+        EpubReviewReferenceMigrationError,
+        match="unmapped_progress=1",
+    ):
+        await migrate_epub_unit_references_or_raise(db_session, aliases)
+    await transaction.rollback()
     progress = await db_session.scalar(select(ContentProgress))
 
-    assert stats.unmapped_progress == 1
     assert progress is not None
     assert progress.source_id == "epub:book@u2:0"
     assert progress.anchor_index == 10

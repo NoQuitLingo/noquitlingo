@@ -1510,6 +1510,59 @@ describe("SourceLibraryView", () => {
     expect(sourcesApiMocks.openItem).not.toHaveBeenCalled();
   });
 
+  it("blocks migration-pending books without losing their learning-data context", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          items: [
+            {
+              item_db_id: 60,
+              item_id: "migration-book",
+              title: "Migration Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native", sentence_study: "native" },
+              index_status: "migration_blocked",
+              index_error: "EPUB reference migration cannot commit",
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("Migration Book")).length).toBeGreaterThan(0);
+    expect(screen.getByLabelText("Index status: Learning migration")).toBeVisible();
+
+    await user.click(
+      screen.getByRole("button", { name: "Open Migration Book details" }),
+    );
+
+    expect(screen.getByText("Learning migration")).toBeVisible();
+    expect(
+      screen.getByText(
+        "Saved reading and review positions are being migrated. Your learning data is preserved; try this book again after indexing finishes.",
+      ),
+    ).toBeVisible();
+    const readingButton = screen.getByRole("button", { name: /Reading/i });
+    const sentenceStudyButton = screen.getByRole("button", { name: /Sentence Study/i });
+    expect(readingButton).toBeDisabled();
+    expect(sentenceStudyButton).toBeDisabled();
+
+    await user.click(readingButton);
+    expect(sourcesApiMocks.openItem).not.toHaveBeenCalled();
+  });
+
   it("uses Reading Resources failure wording and light badge text for index states", async () => {
     const user = userEvent.setup();
     sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({

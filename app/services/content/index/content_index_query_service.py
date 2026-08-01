@@ -20,6 +20,9 @@ from app.services.content.core.content_catalog_service import (
     EPUB_UNIT_METADATA_FIELDS,
     build_content_progress_payload,
 )
+from app.services.content.reading.epub_unit_migration import (
+    EPUB_REFERENCE_MIGRATION_POLICY_VERSION,
+)
 from app.services.content.reading.visual_reading_library_service import (
     _derive_card_state,
     _problem_label,
@@ -52,6 +55,28 @@ def _filename(item: SourceItem) -> str:
         if isinstance(value, str) and value.strip():
             return value.strip()
     return item.item_id
+
+
+def _current_epub_migration_blocker(item: SourceItem) -> dict[str, Any] | None:
+    if item.active_epub_artifact_key:
+        return None
+    detail = _detail(item)
+    try:
+        policy_version = int(detail.get("epub_reference_migration_policy_version") or 0)
+    except (TypeError, ValueError):
+        policy_version = 0
+    if (
+        detail.get("index_status") != "migration_blocked"
+        or policy_version != EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+    ):
+        return None
+    return {
+        "code": "epub_migration_blocked",
+        "message": "This book's learning positions could not be migrated safely.",
+        "item_id": item.item_id,
+        "index_status": "migration_blocked",
+        "error": str(detail.get("index_error") or ""),
+    }
 
 
 async def _completed_download_item_ids(db: AsyncSession, user_id: str) -> set[int]:
@@ -117,6 +142,25 @@ async def resolve_indexed_epub_artifact_key(
     ):
         return None
     return normalized
+
+
+async def resolve_indexed_epub_migration_blocker(
+    db: AsyncSession,
+    user_id: str,
+    item_reference: str,
+) -> dict[str, Any] | None:
+    """Return a terminal blocker only after the current migration policy failed."""
+
+    rows = await _indexed_epub_items(db, user_id)
+    item = next(
+        (
+            candidate
+            for candidate, _source in rows
+            if _epub_item_matches(candidate, item_reference)
+        ),
+        None,
+    )
+    return _current_epub_migration_blocker(item) if item is not None else None
 
 
 async def resolve_indexed_epub_filename(
@@ -561,6 +605,9 @@ async def list_indexed_units(
         raise HTTPException(status_code=404, detail="Indexed content item not found")
 
     if source_type == "epub" and source is not None:
+        migration_blocker = _current_epub_migration_blocker(item)
+        if migration_blocker is not None:
+            raise HTTPException(status_code=422, detail=migration_blocker)
         if source.source_id == BUILTIN_READING_SOURCE_ID:
             detail = _detail(item)
             has_active_artifact = bool(item.active_epub_artifact_key)

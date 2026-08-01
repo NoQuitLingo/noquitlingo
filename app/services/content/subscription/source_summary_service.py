@@ -97,6 +97,23 @@ def _is_failed_source_item_detail(detail_raw: Any) -> bool:
     return detail.get("index_status") == "failed"
 
 
+def _reading_item_problem(detail_raw: Any) -> dict[str, Any] | None:
+    detail = detail_raw if isinstance(detail_raw, dict) else {}
+    if detail.get("index_status") != "migration_blocked":
+        return None
+    problem_detail = (
+        "Saved reading and review positions are being migrated. "
+        "Your learning data is preserved; try this book again after indexing finishes."
+    )
+    return {
+        "summary": problem_detail,
+        "stat": "Learning migration",
+        "is_problem": True,
+        "problem_label": "Learning migration",
+        "problem_detail": problem_detail,
+    }
+
+
 def _local_source_library_item_sort_rank(item: SourceItem) -> int:
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
     status = detail.get("index_status")
@@ -897,6 +914,7 @@ async def _build_content_source_summary(
                 is_pdf = source_format == "pdf"
                 is_plain_text = source_format == "plain_text"
                 page_count = detail.get("page_count")
+                problem = _reading_item_problem(detail) or {}
                 item, cover, repaired = await _ensure_preview_cover_resource(db, item)
                 cover_repaired = cover_repaired or repaired
                 collections[collection_id].previews.append(
@@ -923,12 +941,16 @@ async def _build_content_source_summary(
                         ),
                         cover_url=build_payload_cover_url(item),
                         thumbnail_url=cover.thumbnail_url if cover else None,
-                        summary=item.summary,
-                        stat=(
+                        summary=problem.get("summary") or item.summary,
+                        stat=problem.get("stat")
+                        or (
                             f"{page_count} pages"
                             if is_pdf and isinstance(page_count, int)
                             else "Ready"
                         ),
+                        is_problem=bool(problem.get("is_problem")),
+                        problem_label=problem.get("problem_label"),
+                        problem_detail=problem.get("problem_detail"),
                     )
                 )
             elif source.source_type == "audiobook":

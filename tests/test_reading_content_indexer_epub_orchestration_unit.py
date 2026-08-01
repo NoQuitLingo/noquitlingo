@@ -218,12 +218,160 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
         "merged_cursors": 0,
         "unmapped_cursors": 0,
         "migrated_review_items": 1,
+        "exact_text_review_items": 0,
         "conflicted_review_items": 0,
         "unmapped_review_items": 0,
         "migrated_content_review_items": 1,
         "conflicted_content_review_items": 0,
         "unmapped_content_review_items": 0,
     }
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_rehearses_v5_migration_with_learning_references(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    item.detail_json = {
+        "filename": "remote-book.epub",
+        "index_status": "migration_blocked",
+        "index_fingerprint": "legacy",
+        "epub_unit_model_version": 5,
+        "epub_index_schema_version": 2,
+    }
+    add_completed_download(db_session, source, item)
+    db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
+    old_source_id = "epub:stable-remote-book.epub@u5:0"
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=old_source_id,
+            source_type="epub",
+            unit_index=0,
+            title="Legacy Chapter",
+            progress_unit="sentence",
+            progress_total=4,
+            detail_json={
+                "document_path": "Text/a.xhtml",
+                "href": "Text/a.xhtml",
+                "physical_sentence_start": 0,
+                "physical_sentence_end": 4,
+                "sentence_anchor_digest": "legacy-digest",
+            },
+            status="active",
+            indexed_generation=0,
+        )
+    )
+    now = utc_now()
+    db_session.add_all(
+        [
+            ReviewItem(
+                user_id="u1",
+                source_id=old_source_id,
+                sentence_index=2,
+                sentence_text="Exact sentence.",
+                next_review_at=now,
+            ),
+            ContentReviewItem(
+                user_id="u1",
+                review_type="reading_chapter",
+                source_type="epub",
+                content_scope_id=old_source_id,
+                title="Legacy Chapter",
+                status="active",
+                current_stage=0,
+                next_due_at=now,
+                metadata_json={},
+            ),
+            ContentProgress(
+                user_id="u1",
+                source_type="epub",
+                source_id=old_source_id,
+                anchor_kind="sentence",
+                anchor_index=3,
+                word_counted_total=0,
+                is_completed=True,
+                completed_at=now,
+            ),
+            ContentProgressCursor(
+                user_id="u1",
+                source_type="epub",
+                content_id=old_source_id,
+                track_index=0,
+                position_seconds=4,
+                duration_seconds=4,
+                is_finished=True,
+                last_mode="reading",
+                locator={"kind": "sentence", "sentence_index": 3},
+            ),
+        ]
+    )
+    await db_session.flush()
+    current_source_id = build_epub_source_id("stable-remote-book.epub", 0)
+    patch_epub_indexing(
+        monkeypatch,
+        [],
+        {
+            "remote-book.epub": [
+                {
+                    "source_id": current_source_id,
+                    "source_type": "epub",
+                    "unit_index": 0,
+                    "title": "Legacy Chapter",
+                    "progress_unit": "sentence",
+                    "progress_total": 3,
+                    "_migration_sentence_texts": [
+                        "First sentence.",
+                        "Middle sentence.",
+                        "Exact sentence.",
+                    ],
+                    "detail_json": {
+                        "document_path": "Text/a.xhtml",
+                        "href": "Text/a.xhtml",
+                        "physical_sentence_start": 0,
+                        "physical_sentence_end": 3,
+                        "sentence_anchor_digest": "current-digest",
+                        "previous_unit_model_version": 5,
+                        "previous_sentence_anchor_pairs": [],
+                    },
+                }
+            ]
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=1)
+    await db_session.flush()
+
+    unit = await db_session.scalar(select(SourceItemUnit))
+    review = await db_session.scalar(select(ReviewItem))
+    content_review = await db_session.scalar(select(ContentReviewItem))
+    progress = await db_session.scalar(select(ContentProgress))
+    cursor = await db_session.scalar(select(ContentProgressCursor))
+    assert stats["indexed_items"] == 1
+    assert item.active_epub_artifact_key == "a" * 64
+    assert item.detail_json["index_status"] == "indexed"
+    assert (
+        item.detail_json["epub_unit_reference_migration"]["exact_text_review_items"]
+        == 1
+    )
+    assert unit is not None and unit.source_id == current_source_id
+    assert "_migration_sentence_texts" not in unit.detail_json
+    assert review is not None
+    assert review.source_id == current_source_id
+    assert review.sentence_index == 2
+    assert content_review is not None
+    assert content_review.content_scope_id == current_source_id
+    assert progress is not None
+    assert progress.source_id == current_source_id
+    assert progress.is_completed is True
+    assert progress.anchor_index == 2
+    assert cursor is not None
+    assert cursor.content_id == current_source_id
+    assert cursor.is_finished is True
+    assert cursor.position_seconds == 3
+    assert cursor.duration_seconds == 3
+    assert cursor.locator["sentence_index"] == 2
 
 
 @pytest.mark.asyncio
@@ -300,7 +448,7 @@ async def test_index_reading_content_aborts_when_review_migration_conflicts(
         },
     )
 
-    with pytest.raises(RuntimeError, match="Review reference migration"):
+    with pytest.raises(RuntimeError, match="EPUB reference migration cannot commit"):
         await index_reading_content(db_session, generation=1)
 
     old_unit = await db_session.scalar(
@@ -376,14 +524,14 @@ async def test_index_reading_content_quarantines_unsafe_preartifact_migration(
                     "progress_unit": "sentence",
                     "progress_total": 3,
                     "detail_json": {
-                        "document_path": "Text/a.xhtml",
-                        "href": "Text/a.xhtml",
+                        "document_path": "Text/b.xhtml",
+                        "href": "Text/b.xhtml",
                         "physical_sentence_start": 0,
                         "physical_sentence_end": 3,
                         "sentence_anchor_digest": "current-digest",
                         "document_spans": [
                             {
-                                "document_path": "Text/a.xhtml",
+                                "document_path": "Text/b.xhtml",
                                 "physical_start": 0,
                                 "physical_end": 3,
                                 "logical_start": 0,
@@ -413,6 +561,7 @@ async def test_index_reading_content_quarantines_unsafe_preartifact_migration(
     assert item.detail_json["epub_unit_model_version"] == 5
     assert item.detail_json["epub_index_schema_version"] == 2
     assert "epub_artifact_schema_version" not in item.detail_json
+    assert item.detail_json["epub_reference_migration_policy_version"] == 2
     assert "unmapped_review_items=1" in item.detail_json["index_error"]
     assert unit is not None
     assert unit.source_id == old_source_id
@@ -427,6 +576,16 @@ async def test_index_reading_content_quarantines_unsafe_preartifact_migration(
     assert calls == ["remote-book.epub"]
     assert retry_stats["skipped"] == 1
     assert retry_stats["failed"] == 1
+
+    stale_detail = dict(item.detail_json)
+    stale_detail.pop("epub_reference_migration_policy_version")
+    item.detail_json = stale_detail
+    await db_session.flush()
+
+    stale_retry_stats = await index_reading_content(db_session, generation=3)
+
+    assert calls == ["remote-book.epub", "remote-book.epub"]
+    assert stale_retry_stats["failed"] == 1
 
 
 @pytest.mark.asyncio

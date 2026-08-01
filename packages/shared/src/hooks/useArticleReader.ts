@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { readingApi } from "@lumoralingo/api";
+import { ApiError, readingApi } from "@lumoralingo/api";
 import {
   getPendingReadingProgress,
   useReadingTracker,
@@ -41,6 +41,55 @@ export interface ContentBlock {
   image_path?: string;
   alt?: string;
   caption?: string;
+}
+
+const ARTICLE_READER_MAX_RETRIES = 2;
+
+const articleReaderApiStatus = (error: unknown): number | null => {
+  if (error instanceof ApiError) return error.status;
+  if (error && typeof error === "object") {
+    const status = (error as { status?: unknown }).status;
+    return typeof status === "number" && Number.isFinite(status)
+      ? status
+      : null;
+  }
+  return null;
+};
+
+export const getArticleReaderErrorCode = (error: unknown): string => {
+  if (!error || typeof error !== "object") return "";
+  const details = (error as { details?: unknown }).details;
+  if (!details || typeof details !== "object") return "";
+  const code = (details as { code?: unknown }).code;
+  return typeof code === "string" ? code.trim() : "";
+};
+
+export function shouldRetryArticleReaderRequest(
+  failureCount: number,
+  error: unknown,
+): boolean {
+  if (failureCount >= ARTICLE_READER_MAX_RETRIES) return false;
+  const status = articleReaderApiStatus(error);
+  if (status === null) return true;
+  if (status === 408 || status === 409 || status === 429) return true;
+  return status >= 500;
+}
+
+export function getArticleReaderErrorMessage(error: unknown): string {
+  if (getArticleReaderErrorCode(error) === "epub_migration_blocked") {
+    return "Saved reading and review positions are being migrated. Your learning data is preserved; try this book again after indexing finishes.";
+  }
+  const status = articleReaderApiStatus(error);
+  if (status === 409) {
+    return "This book is still being prepared. Please try again shortly.";
+  }
+  if (status === 404) {
+    return "This book is not available in the current library.";
+  }
+  if (error instanceof Error && error.message.trim()) {
+    return error.message.trim();
+  }
+  return "This book could not be loaded. Please try again.";
 }
 
 export interface ArticleDetail {
@@ -155,6 +204,8 @@ export function useArticleReader(articleId: string) {
       return mergePendingReadingProgress(articleId, normalized);
     },
     enabled: !!articleId,
+    retry: shouldRetryArticleReaderRequest,
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 4000),
   });
 
   const article = query.data;
@@ -196,7 +247,8 @@ export function useArticleReader(articleId: string) {
     article,
     isLoading: query.isLoading,
     isFetching: query.isFetching,
-    error: query.error ? (query.error as Error).message : null,
+    error: query.error ? getArticleReaderErrorMessage(query.error) : null,
+    errorCode: query.error ? getArticleReaderErrorCode(query.error) : null,
     refetch: query.refetch,
     tracker,
   };

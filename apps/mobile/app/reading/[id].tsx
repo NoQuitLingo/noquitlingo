@@ -1,7 +1,6 @@
 import {
   View,
   Text,
-  ActivityIndicator,
   TouchableOpacity,
   InteractionManager,
 } from "react-native";
@@ -126,6 +125,7 @@ import type {
   SentenceIndexRange,
 } from "../../src/features/reading/native/types";
 import { MobileReadingToolbar } from "../../src/features/reading/native/MobileReadingToolbar";
+import { MobileReadingLoadState } from "../../src/features/reading/native/MobileReadingLoadState";
 import {
   NativePageReadingRenderer,
   type NativePageReadingRendererHandle,
@@ -338,7 +338,7 @@ function ReadingScreen() {
   }, [id]);
 
   // Hooks
-  const { article, isLoading, isFetching, tracker, refetch } =
+  const { article, isLoading, isFetching, error, errorCode, tracker, refetch } =
     useArticleReader(id);
   const {
     onPageView: trackPageView,
@@ -2300,12 +2300,17 @@ function ReadingScreen() {
 
   if (fallbackReason !== "ready") {
     return (
-      <View
-        className="flex-1 justify-center items-center bg-surface-canvas"
-        style={surfaceStyles.page}
-      >
-        <ActivityIndicator size="large" color={colorTokens.text.primary} />
-      </View>
+      <>
+        <Stack.Screen options={{ headerShown: false }} />
+        <MobileReadingLoadState
+          error={error}
+          isMigrationBlocked={errorCode === "epub_migration_blocked"}
+          onRetry={() => {
+            void refetch();
+          }}
+          onBack={() => router.back()}
+        />
+      </>
     );
   }
 

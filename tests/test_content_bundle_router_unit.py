@@ -1475,6 +1475,9 @@ async def test_get_article_content_requires_active_artifact_without_building_can
     async def _missing_key(*_args, **_kwargs):
         return None
 
+    async def _no_blocker(*_args, **_kwargs):
+        return None
+
     triggered: list[str] = []
 
     async def _trigger(reason: str):
@@ -1493,6 +1496,11 @@ async def test_get_article_content_requires_active_artifact_without_building_can
         "resolve_indexed_epub_artifact_key",
         _missing_key,
     )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_migration_blocker",
+        _no_blocker,
+    )
     monkeypatch.setattr(router, "_trigger_epub_reindex", _trigger)
     monkeypatch.setattr(router.content_service, "get_content", _must_not_build)
 
@@ -1503,6 +1511,61 @@ async def test_get_article_content_requires_active_artifact_without_building_can
 
     assert exc.value.status_code == 409
     assert triggered == ["missing_active_epub_artifact"]
+
+
+@pytest.mark.asyncio
+async def test_get_article_content_surfaces_terminal_migration_blocker_without_reindex(
+    monkeypatch,
+):
+    monkeypatch.setattr(router, "parse_epub_source_id", lambda _sid: ("book", 0))
+
+    async def _resolve(*_args, **_kwargs):
+        return "book.epub"
+
+    async def _missing_key(*_args, **_kwargs):
+        return None
+
+    blocker = {
+        "code": "epub_migration_blocked",
+        "message": "This book's learning positions could not be migrated safely.",
+        "item_id": "book",
+        "index_status": "migration_blocked",
+        "error": "EPUB reference migration cannot commit",
+    }
+
+    async def _resolve_blocker(*_args, **_kwargs):
+        return blocker
+
+    triggered: list[str] = []
+
+    async def _trigger(reason: str):
+        triggered.append(reason)
+
+    monkeypatch.setattr(
+        router.source_subscription_service,
+        "resolve_user_accessible_epub_filename",
+        _resolve,
+    )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_artifact_key",
+        _missing_key,
+    )
+    monkeypatch.setattr(
+        router.content_index_query_service,
+        "resolve_indexed_epub_migration_blocker",
+        _resolve_blocker,
+    )
+    monkeypatch.setattr(router, "_trigger_epub_reindex", _trigger)
+
+    with pytest.raises(HTTPException) as exc:
+        await router.get_article_content(
+            "epub:book:0", user_id="u1", db=cast(Any, object())
+        )
+
+    assert exc.value.status_code == 422
+    assert exc.value.detail == blocker
+    assert triggered == []
 
 
 @pytest.mark.asyncio

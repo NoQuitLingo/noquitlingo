@@ -320,6 +320,55 @@ async def test_content_source_summary_reads_indexed_items_without_visual_provide
 
 
 @pytest.mark.asyncio
+async def test_content_source_summary_marks_blocked_epub_migration_as_problem(
+    db_session,
+):
+    reading_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local", "allow_unsubscribe": False},
+        status="active",
+    )
+    db_session.add(reading_source)
+    await db_session.flush()
+    db_session.add(
+        SourceItem(
+            source_db_id=reading_source.id,
+            item_id="blocked-book",
+            title="Blocked Book",
+            item_type="book",
+            status="active",
+            capabilities_json={"reading": "native", "sentence_study": "native"},
+            detail_json={
+                "source_format": "epub",
+                "index_status": "migration_blocked",
+                "index_error": "EPUB reference migration cannot commit",
+            },
+        )
+    )
+    await db_session.flush()
+
+    response = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="u1",
+        preview_limit=3,
+        collection="reading",
+    )
+
+    assert response.collections["reading"].count == 1
+    preview = response.collections["reading"].previews[0]
+    assert preview.title == "Blocked Book"
+    assert preview.is_problem is True
+    assert preview.stat == "Learning migration"
+    assert preview.problem_label == "Learning migration"
+    assert preview.problem_detail == (
+        "Saved reading and review positions are being migrated. "
+        "Your learning data is preserved; try this book again after indexing finishes."
+    )
+
+
+@pytest.mark.asyncio
 async def test_content_source_summary_does_not_sort_all_source_items(
     db_session,
     monkeypatch,

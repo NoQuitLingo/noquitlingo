@@ -89,6 +89,8 @@ def test_build_epub_unit_index_entries_sets_progress_units_and_capabilities():
     assert prose["progress_total"] == 3
     assert prose["content_profile"] == "prose"
     assert prose["capabilities_json"] == build_article_capabilities("prose")
+    assert prose["_migration_sentence_texts"] == ["One.", "Two.", "Three."]
+    assert "_migration_sentence_texts" not in prose["detail_json"]
 
     image = by_title["Image Chapter"]
     assert image["progress_unit"] == "page"

@@ -70,6 +70,8 @@ import {
   buildEnrichedEpubToc,
   buildReadingTocProgressBySourceId,
   flattenEpubToc,
+  getArticleReaderErrorCode,
+  getArticleReaderErrorMessage,
   subscribeContentProgressChanged,
   useCollocationLoader,
 } from "@lumoralingo/shared";
@@ -188,6 +190,12 @@ interface ArticleListPageState {
   total: number;
   nextOffset: number;
   hasMore: boolean;
+}
+
+interface ReadingLoadFailure {
+  targetId: string;
+  message: string;
+  code: string;
 }
 
 export const sortReadingArticleListItems = (items: ArticleListItem[]) => {
@@ -313,6 +321,10 @@ const ReadingMode = () => {
   const [articleListToc, setArticleListToc] = useState<EpubTocItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingMoreArticles, setIsLoadingMoreArticles] = useState(false);
+  const [articleLoadFailure, setArticleLoadFailure] =
+    useState<ReadingLoadFailure | null>(null);
+  const [articleListFailure, setArticleListFailure] =
+    useState<ReadingLoadFailure | null>(null);
 
   // Books
   const [books, setBooks] = useState<BookItem[]>([]);
@@ -738,6 +750,7 @@ const ReadingMode = () => {
         setIsLoadingMoreArticles(true);
       } else {
         setIsLoading(true);
+        setArticleListFailure(null);
         setArticles([]);
         setReaderTocUnits([]);
         setReaderTocProgressBySourceId({});
@@ -789,6 +802,13 @@ const ReadingMode = () => {
         }
       } catch (e) {
         console.error(e);
+        if (!append) {
+          setArticleListFailure({
+            targetId: filename,
+            message: getArticleReaderErrorMessage(e),
+            code: getArticleReaderErrorCode(e),
+          });
+        }
       } finally {
         if (append) {
           setIsLoadingMoreArticles(false);
@@ -960,6 +980,7 @@ const ReadingMode = () => {
     async (sourceId: string) => {
       const loadEpoch = ++articleLoadEpochRef.current;
       cancelDeferredLookupLogHydration();
+      setArticleLoadFailure(null);
       setIsLoading(true);
       try {
         const data = (await getReadingBundle(
@@ -1185,6 +1206,16 @@ const ReadingMode = () => {
           });
       } catch (e) {
         console.error(e);
+        if (
+          !isUnmountedRef.current &&
+          loadEpoch === articleLoadEpochRef.current
+        ) {
+          setArticleLoadFailure({
+            targetId: sourceId,
+            message: getArticleReaderErrorMessage(e),
+            code: getArticleReaderErrorCode(e),
+          });
+        }
       } finally {
         if (loadEpoch === articleLoadEpochRef.current) {
           setIsLoading(false);
@@ -1935,6 +1966,7 @@ const ReadingMode = () => {
     articleLoadEpochRef.current += 1;
     await shutdownTracker();
     setIsLoading(false);
+    setArticleLoadFailure(null);
     setSelectedArticle(null);
     setLookupItems([]);
     setReviewSignals({});
@@ -2236,6 +2268,51 @@ const ReadingMode = () => {
   ]);
 
   // --- Views ---
+  const loadFailure = articleLoadFailure || articleListFailure;
+  if (!selectedArticle && loadFailure) {
+    const retryLoad = () => {
+      if (articleLoadFailure) {
+        void loadArticle(articleLoadFailure.targetId);
+        return;
+      }
+      void fetchArticleList(loadFailure.targetId);
+    };
+    return (
+      <main className="h-safe-viewport bg-surface-canvas text-text-primary flex items-center justify-center px-5">
+        <section
+          role="alert"
+          className="w-full max-w-lg rounded-2xl border border-border bg-surface-card p-6 text-center shadow-xl"
+        >
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-action-primary-bg">
+            {loadFailure.code === "epub_migration_blocked"
+              ? "Learning migration"
+              : "Reading"}
+          </p>
+          <h1 className="mt-3 text-2xl font-semibold">Book unavailable</h1>
+          <p className="mt-3 text-sm leading-6 text-text-secondary">
+            {loadFailure.message}
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <button
+              type="button"
+              onClick={retryLoad}
+              className="rounded-xl bg-action-primary-bg px-5 py-2.5 text-sm font-semibold text-action-primary-fg"
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate(-1)}
+              className="rounded-xl border border-border bg-surface-raised px-5 py-2.5 text-sm font-semibold text-text-primary"
+            >
+              Back to library
+            </button>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
   if (!selectedArticle) {
     return (
       <ArticleListView

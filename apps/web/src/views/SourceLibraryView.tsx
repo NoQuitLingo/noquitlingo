@@ -156,6 +156,7 @@ const READING_INDEX_PENDING_STATUSES = new Set(["discovered", "queued", "indexin
 const READING_INDEX_BLOCKING_STATUSES = new Set([
   ...READING_INDEX_PENDING_STATUSES,
   "failed",
+  "migration_blocked",
   "not_downloaded",
   "not_ready",
   "pending_materialization",
@@ -252,6 +253,14 @@ const getShelfIndexPresentation = (item: SourceShelfItem) => {
       detail:
         "Reading is available, but Sentence Study indexing was skipped because this book generated too many reading units. Split it into smaller EPUBs or raise the indexing limit to study it by sentence.",
       progressLabel: formatIndexedUnitsLabel(item),
+      tone: "warning",
+    };
+  }
+  if (status === "migration_blocked") {
+    return {
+      label: "Learning migration",
+      detail:
+        "Saved reading and review positions are being migrated. Your learning data is preserved; try this book again after indexing finishes.",
       tone: "warning",
     };
   }

@@ -185,6 +185,27 @@ def build_epub_source_id(source_item_id: str, article_index: int, article: dict)
     )
 
 
+def _article_migration_sentence_texts(article: dict) -> list[str]:
+    sentences: list[str] = []
+    blocks = article.get("blocks")
+    if not isinstance(blocks, list):
+        return sentences
+    for block in blocks:
+        block_sentences = (
+            block.get("sentences")
+            if isinstance(block, dict)
+            else getattr(block, "sentences", None)
+        )
+        if not isinstance(block_sentences, list):
+            continue
+        sentences.extend(
+            sentence.strip()
+            for sentence in block_sentences
+            if isinstance(sentence, str) and sentence.strip()
+        )
+    return sentences
+
+
 def _build_valid_epub_articles(
     provider,
     filename: str,
@@ -264,6 +285,9 @@ def _build_valid_epub_articles(
             for field in EPUB_UNIT_INDEX_METADATA_FIELDS:
                 if field in article:
                     payload[field] = article.get(field)
+            migration_sentence_texts = _article_migration_sentence_texts(article)
+            if len(migration_sentence_texts) == sentence_count:
+                payload["_migration_sentence_texts"] = migration_sentence_texts
         valid_articles.append(payload)
     return valid_articles
 

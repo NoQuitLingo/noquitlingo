@@ -1324,6 +1324,39 @@ describe("ReadingMode behavior", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("stops loading and explains a terminal EPUB learning migration blocker", async () => {
+    const user = userEvent.setup();
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockRejectedValue({
+      status: 422,
+      details: {
+        code: "epub_migration_blocked",
+        index_status: "migration_blocked",
+      },
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Ablocked-book%40u5%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /saved reading and review positions are being migrated.*learning data is preserved/i,
+    );
+    expect(screen.queryByText(/loading article/i)).not.toBeInTheDocument();
+    expect(readingApiMocks.getReadingBundle).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: /try again/i }));
+    await waitFor(() => {
+      expect(readingApiMocks.getReadingBundle).toHaveBeenCalledTimes(2);
+    });
+  });
+
   it("shows a loading state instead of the empty state while the requested book catalog is pending", async () => {
     const catalog = createDeferred<{
       items: Array<{ id: string; title: string; size_bytes: number }>;

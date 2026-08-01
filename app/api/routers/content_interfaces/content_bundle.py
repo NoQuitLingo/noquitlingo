@@ -736,6 +736,13 @@ async def get_article_content(
             )
         )
         if not active_artifact_key:
+            migration_blocker = await content_index_query_service.resolve_indexed_epub_migration_blocker(
+                db,
+                user_id=user_id,
+                item_reference=filename,
+            )
+            if migration_blocker is not None:
+                raise HTTPException(status_code=422, detail=migration_blocker)
             await _trigger_epub_reindex("missing_active_epub_artifact")
             raise HTTPException(
                 status_code=409,

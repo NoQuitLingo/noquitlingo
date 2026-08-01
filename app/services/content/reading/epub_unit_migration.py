@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import posixpath
+import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Iterable, Mapping, Sequence
@@ -23,6 +24,10 @@ from app.services.learning.progress_cursor_service import (
 
 EPUB_UNIT_ALIAS_SCHEMA_VERSION = 1
 EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
+# Version 1 required complete exact sentence correspondence. Version 2 permits
+# explicit proportional fallback inside a uniquely matched logical unit while
+# retaining exact mappings wherever they exist.
+EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 2
 _EPUB_UNIT_ALIAS_MAX_HOPS = 8
 _LOCATOR_FIELDS = (
     "document_path",
@@ -51,6 +56,7 @@ class EpubUnitReferenceMigrationStats:
     merged_cursors: int = 0
     unmapped_cursors: int = 0
     migrated_review_items: int = 0
+    exact_text_review_items: int = 0
     conflicted_review_items: int = 0
     unmapped_review_items: int = 0
     migrated_content_review_items: int = 0
@@ -66,6 +72,7 @@ class EpubUnitReferenceMigrationStats:
             "merged_cursors": self.merged_cursors,
             "unmapped_cursors": self.unmapped_cursors,
             "migrated_review_items": self.migrated_review_items,
+            "exact_text_review_items": self.exact_text_review_items,
             "conflicted_review_items": self.conflicted_review_items,
             "unmapped_review_items": self.unmapped_review_items,
             "migrated_content_review_items": self.migrated_content_review_items,
@@ -75,13 +82,15 @@ class EpubUnitReferenceMigrationStats:
 
 
 class EpubReviewReferenceMigrationError(RuntimeError):
-    """Raised when automatic reindexing would hide unresolved Review rows."""
+    """Raised when automatic reindexing would strand learning references."""
 
 
 def _raise_if_epub_review_reference_migration_unsafe(
     stats: EpubUnitReferenceMigrationStats,
 ) -> None:
     unsafe_counts = {
+        "unmapped_progress": stats.unmapped_progress,
+        "unmapped_cursors": stats.unmapped_cursors,
         "conflicted_review_items": stats.conflicted_review_items,
         "unmapped_review_items": stats.unmapped_review_items,
         "conflicted_content_review_items": stats.conflicted_content_review_items,
@@ -90,7 +99,7 @@ def _raise_if_epub_review_reference_migration_unsafe(
     failures = [f"{key}={value}" for key, value in unsafe_counts.items() if value]
     if failures:
         raise EpubReviewReferenceMigrationError(
-            "Review reference migration cannot commit: " + ", ".join(failures)
+            "EPUB reference migration cannot commit: " + ", ".join(failures)
         )
 
 
@@ -137,6 +146,25 @@ def _normalized_href(value: Any) -> str:
 
 def _normalized_title(value: Any) -> str:
     return " ".join(str(value or "").casefold().split())
+
+
+def _normalized_sentence_text(value: Any) -> str:
+    return " ".join(unicodedata.normalize("NFKC", str(value or "")).casefold().split())
+
+
+def _unique_sentence_text_index(
+    sentence_text: Any,
+    target_sentences: Sequence[str],
+) -> int | None:
+    normalized = _normalized_sentence_text(sentence_text)
+    if not normalized:
+        return None
+    matches = [
+        index
+        for index, candidate in enumerate(target_sentences)
+        if _normalized_sentence_text(candidate) == normalized
+    ]
+    return matches[0] if len(matches) == 1 else None
 
 
 def _detail(unit: Mapping[str, Any]) -> dict[str, Any]:
@@ -344,7 +372,13 @@ def _previous_model_segments(
     retained for compatibility with v4-to-v5 indexes.
     """
 
-    if int(target_span.get("previous_unit_model_version") or 0) != old_model_version:
+    try:
+        previous_model_version = int(
+            target_span.get("previous_unit_model_version") or 0
+        )
+    except (TypeError, ValueError):
+        return []
+    if previous_model_version != old_model_version:
         return []
 
     old_physical_start = int(old_span["physical_start"])
@@ -546,6 +580,21 @@ def _direct_match(
     return None
 
 
+def _span_declares_previous_mapping(
+    span: Mapping[str, Any],
+    old_model_version: int,
+) -> bool:
+    try:
+        previous_version = int(span.get("previous_unit_model_version") or 0)
+    except (TypeError, ValueError):
+        return False
+    if previous_version != old_model_version:
+        return False
+    return bool(span.get("previous_sentence_anchor_pairs")) or bool(
+        span.get("previous_sentence_anchor_map")
+    )
+
+
 def _segment(
     *,
     old_start: int,
@@ -683,18 +732,75 @@ def build_epub_unit_alias_payload(
                 ) - int(target_span["logical_start"])
                 segments.append(segment)
 
-        if not segments and (not is_sentence or not old_spans):
-            target = _direct_match(old, new_snapshots)
-            if target is not None:
-                segments.append(
-                    _segment(
-                        old_start=0,
-                        old_end=max(old_total, 1),
+        target = _direct_match(old, new_snapshots)
+        target_spans = _unit_sentence_spans(target) if target is not None else []
+        has_invalid_declared_previous_mapping = False
+        if target is not None:
+            for old_span in old_spans:
+                for target_span in target_spans:
+                    if old_span["document_path"] != target_span[
+                        "document_path"
+                    ] or not _span_declares_previous_mapping(
+                        target_span,
+                        old_model_version,
+                    ):
+                        continue
+                    if not _previous_model_segments(
+                        old_span=old_span,
                         target=target,
-                        new_start=0,
-                        reason="stable_locator",
-                    )
+                        target_span=target_span,
+                        old_model_version=old_model_version,
+                    ):
+                        has_invalid_declared_previous_mapping = True
+
+        if (
+            is_sentence
+            and old_spans
+            and old_total > 0
+            and target is not None
+            and not has_invalid_declared_previous_mapping
+        ):
+            covered = _merged_intervals(
+                (
+                    max(int(segment["old_start"]), 0),
+                    min(int(segment["old_end"]), old_total),
                 )
+                for segment in segments
+            )
+            uncovered: list[tuple[int, int]] = []
+            cursor = 0
+            for covered_start, covered_end in covered:
+                if covered_start > cursor:
+                    uncovered.append((cursor, covered_start))
+                cursor = max(cursor, covered_end)
+            if cursor < old_total:
+                uncovered.append((cursor, old_total))
+            for gap_start, gap_end in uncovered:
+                segment = _segment(
+                    old_start=gap_start,
+                    old_end=gap_end,
+                    target=target,
+                    new_start=0,
+                    reason="approximate_sentence_position",
+                )
+                segment.update(
+                    {
+                        "mapping_mode": "proportional",
+                        "mapping_old_start": 0,
+                        "mapping_old_end": old_total,
+                    }
+                )
+                segments.append(segment)
+        elif not segments and target is not None and (not is_sentence or not old_spans):
+            segments.append(
+                _segment(
+                    old_start=0,
+                    old_end=max(old_total, 1),
+                    target=target,
+                    new_start=0,
+                    reason="stable_locator",
+                )
+            )
 
         if not segments:
             unmapped.append(old_source_id)
@@ -722,18 +828,31 @@ def build_epub_unit_alias_payload(
             "segments": segments,
         }
 
+    stats = {
+        "old_units": len(old_snapshots),
+        "mapped_units": len(aliases),
+        "unmapped_units": len(unmapped),
+        "mapped_sentence_anchors": mapped_sentence_anchors,
+        "total_sentence_anchors": total_sentence_anchors,
+    }
+    approximate_sentence_anchors = sum(
+        _merged_interval_size(
+            (int(segment["old_start"]), int(segment["old_end"]))
+            for segment in alias.get("segments") or []
+            if isinstance(segment, Mapping)
+            and segment.get("reason") == "approximate_sentence_position"
+        )
+        for alias in aliases.values()
+        if isinstance(alias, Mapping)
+    )
+    if approximate_sentence_anchors:
+        stats["approximate_sentence_anchors"] = approximate_sentence_anchors
     return {
         "schema_version": EPUB_UNIT_ALIAS_SCHEMA_VERSION,
         "target_unit_model_version": EPUB_UNIT_MODEL_VERSION,
         "aliases": aliases,
         "unmapped_source_ids": sorted(unmapped),
-        "stats": {
-            "old_units": len(old_snapshots),
-            "mapped_units": len(aliases),
-            "unmapped_units": len(unmapped),
-            "mapped_sentence_anchors": mapped_sentence_anchors,
-            "total_sentence_anchors": total_sentence_anchors,
-        },
+        "stats": stats,
     }
 
 
@@ -825,9 +944,25 @@ def _resolve_epub_unit_alias_hop(
     new_total = max(int(selected.get("new_total") or 0), 0)
     if new_total <= 0:
         return None
-    new_anchor = int(selected.get("new_start") or 0) + (
-        effective_old_anchor - int(selected["old_start"])
-    )
+    if selected.get("mapping_mode") == "proportional":
+        mapping_old_start = int(selected.get("mapping_old_start") or 0)
+        mapping_old_end = int(
+            selected.get("mapping_old_end") or selected.get("old_end") or 0
+        )
+        old_span = max(mapping_old_end - mapping_old_start - 1, 0)
+        new_span = max(new_total - 1, 0)
+        old_offset = min(
+            max(effective_old_anchor - mapping_old_start, 0),
+            old_span,
+        )
+        scaled_offset = (
+            0 if old_span == 0 else (old_offset * new_span + old_span // 2) // old_span
+        )
+        new_anchor = int(selected.get("new_start") or 0) + scaled_offset
+    else:
+        new_anchor = int(selected.get("new_start") or 0) + (
+            effective_old_anchor - int(selected["old_start"])
+        )
     new_anchor = min(max(new_anchor, 0), new_total - 1)
     locator_context = {
         field: selected[field]
@@ -931,6 +1066,8 @@ def _target_source_ids(aliases: Mapping[str, Any]) -> set[str]:
 async def _migrate_epub_review_records(
     db: AsyncSession,
     alias_payload: Mapping[str, Any],
+    *,
+    target_sentence_texts: Mapping[str, Sequence[str]] | None = None,
 ) -> EpubUnitReferenceMigrationStats:
     aliases = dict(alias_payload.get("aliases") or {})
     old_source_ids = sorted(
@@ -963,6 +1100,7 @@ async def _migrate_epub_review_records(
         ).all()
     )
     migrated_review_items = 0
+    exact_text_review_items = 0
     conflicted_review_items = 0
     unmapped_review_items = 0
     for row in review_rows:
@@ -975,6 +1113,32 @@ async def _migrate_epub_review_records(
         if resolved is None:
             unmapped_review_items += 1
             continue
+        used_exact_text = False
+        target_sentences = (
+            target_sentence_texts.get(resolved.source_id, ())
+            if target_sentence_texts is not None
+            else ()
+        )
+        exact_text_index = _unique_sentence_text_index(
+            row.sentence_text,
+            target_sentences,
+        )
+        if exact_text_index is not None and exact_text_index < resolved.total:
+            exact_key = (row.user_id, resolved.source_id, exact_text_index)
+            approximate_key = (
+                row.user_id,
+                resolved.source_id,
+                resolved.anchor_index,
+            )
+            if exact_key not in review_by_key or approximate_key in review_by_key:
+                resolved = ResolvedEpubUnitAlias(
+                    source_id=resolved.source_id,
+                    anchor_index=exact_text_index,
+                    total=resolved.total,
+                    physical_sentence_index=None,
+                    locator_context=resolved.locator_context,
+                )
+                used_exact_text = True
         review_key = (row.user_id, resolved.source_id, resolved.anchor_index)
         existing = review_by_key.get(review_key)
         if existing is not None and existing is not row:
@@ -984,6 +1148,8 @@ async def _migrate_epub_review_records(
         row.sentence_index = resolved.anchor_index
         review_by_key[review_key] = row
         migrated_review_items += 1
+        if used_exact_text:
+            exact_text_review_items += 1
 
     canonical_content_review_stmt = (
         select(ContentReviewItem)
@@ -1038,6 +1204,7 @@ async def _migrate_epub_review_records(
 
     return EpubUnitReferenceMigrationStats(
         migrated_review_items=migrated_review_items,
+        exact_text_review_items=exact_text_review_items,
         conflicted_review_items=conflicted_review_items,
         unmapped_review_items=unmapped_review_items,
         migrated_content_review_items=migrated_content_review_items,
@@ -1097,10 +1264,10 @@ async def _migrate_epub_progress_records(
         if resolved is None:
             unmapped_progress += 1
             continue
-        if (
-            row.source_id == resolved.source_id
-            and row.anchor_index == resolved.anchor_index
-        ):
+        resolved_anchor = (
+            resolved.total - 1 if bool(row.is_completed) else resolved.anchor_index
+        )
+        if row.source_id == resolved.source_id and row.anchor_index == resolved_anchor:
             continue
         progress_key = (row.user_id, row.source_type, resolved.source_id)
         existing = progress_by_key.get(progress_key)
@@ -1119,7 +1286,7 @@ async def _migrate_epub_progress_records(
 
         if existing is None:
             row.source_id = resolved.source_id
-            row.anchor_index = resolved.anchor_index
+            row.anchor_index = resolved_anchor
             row.word_counted_anchor_index = counted_anchor
             if counted_anchor is None:
                 row.word_counted_total = 0
@@ -1127,21 +1294,31 @@ async def _migrate_epub_progress_records(
             migrated_progress += 1
             continue
 
+        completed_at_values = [
+            value
+            for value in (existing.completed_at, row.completed_at)
+            if value is not None
+        ]
+        merged_is_completed = bool(existing.is_completed or row.is_completed)
         if _candidate_is_newer(
             row.updated_at,
-            resolved.anchor_index,
+            resolved_anchor,
             existing.updated_at,
             existing.anchor_index,
         ):
             existing.anchor_kind = row.anchor_kind
-            existing.anchor_index = resolved.anchor_index
+            existing.anchor_index = resolved_anchor
             existing.word_counted_anchor_index = counted_anchor
             existing.word_counted_total = (
                 int(row.word_counted_total or 0) if counted_anchor is not None else 0
             )
-            existing.is_completed = bool(row.is_completed)
-            existing.completed_at = row.completed_at
             existing.updated_at = row.updated_at
+        existing.is_completed = merged_is_completed
+        if merged_is_completed:
+            existing.anchor_index = resolved.total - 1
+            existing.completed_at = (
+                min(completed_at_values) if completed_at_values else None
+            )
         existing.created_at = min(existing.created_at, row.created_at)
         await db.delete(row)
         merged_progress += 1
@@ -1192,11 +1369,14 @@ async def _migrate_epub_progress_records(
         if resolved is None:
             unmapped_cursors += 1
             continue
-        if row.content_id == resolved.source_id and old_anchor == resolved.anchor_index:
+        resolved_anchor = (
+            resolved.total - 1 if bool(row.is_finished) else resolved.anchor_index
+        )
+        if row.content_id == resolved.source_id and old_anchor == resolved_anchor:
             continue
         canonical_locator = build_sentence_progress_locator(
             resolved.source_id,
-            resolved.anchor_index,
+            resolved_anchor,
             resolved.total,
             locator_context=resolved.locator_context,
         )
@@ -1207,27 +1387,39 @@ async def _migrate_epub_progress_records(
         if existing is None:
             row.content_id = resolved.source_id
             row.track_index = 0
-            row.position_seconds = float(resolved.anchor_index + 1)
+            row.position_seconds = float(resolved_anchor + 1)
             row.duration_seconds = float(resolved.total)
-            row.is_finished = bool(resolved.anchor_index + 1 >= resolved.total)
+            row.is_finished = bool(
+                row.is_finished or resolved_anchor + 1 >= resolved.total
+            )
             row.locator = canonical_locator
             cursor_by_key[cursor_key] = row
             migrated_cursors += 1
             continue
 
+        merged_is_finished = bool(existing.is_finished or row.is_finished)
         if _candidate_is_newer(
             row.updated_at,
-            resolved.anchor_index,
+            resolved_anchor,
             existing.updated_at,
             max(int(round(float(existing.position_seconds or 0))) - 1, 0),
         ):
             existing.track_index = 0
-            existing.position_seconds = float(resolved.anchor_index + 1)
+            existing.position_seconds = float(resolved_anchor + 1)
             existing.duration_seconds = float(resolved.total)
-            existing.is_finished = bool(resolved.anchor_index + 1 >= resolved.total)
             existing.last_mode = row.last_mode
             existing.locator = canonical_locator
             existing.updated_at = row.updated_at
+        existing.is_finished = merged_is_finished
+        if merged_is_finished:
+            existing.position_seconds = float(resolved.total)
+            existing.duration_seconds = float(resolved.total)
+            existing.locator = build_sentence_progress_locator(
+                resolved.source_id,
+                resolved.total - 1,
+                resolved.total,
+                locator_context=resolved.locator_context,
+            )
         existing.created_at = min(existing.created_at, row.created_at)
         await db.delete(row)
         merged_cursors += 1
@@ -1245,11 +1437,17 @@ async def _migrate_epub_progress_records(
 async def migrate_epub_unit_references_or_raise(
     db: AsyncSession,
     alias_payload: Mapping[str, Any],
+    *,
+    target_sentence_texts: Mapping[str, Sequence[str]] | None = None,
 ) -> EpubUnitReferenceMigrationStats:
     """Migrate current-state references and reject unsafe Review mappings."""
 
     progress = await _migrate_epub_progress_records(db, alias_payload)
-    reviews = await _migrate_epub_review_records(db, alias_payload)
+    reviews = await _migrate_epub_review_records(
+        db,
+        alias_payload,
+        target_sentence_texts=target_sentence_texts,
+    )
     stats = EpubUnitReferenceMigrationStats(
         migrated_progress=progress.migrated_progress,
         merged_progress=progress.merged_progress,
@@ -1258,6 +1456,7 @@ async def migrate_epub_unit_references_or_raise(
         merged_cursors=progress.merged_cursors,
         unmapped_cursors=progress.unmapped_cursors,
         migrated_review_items=reviews.migrated_review_items,
+        exact_text_review_items=reviews.exact_text_review_items,
         conflicted_review_items=reviews.conflicted_review_items,
         unmapped_review_items=reviews.unmapped_review_items,
         migrated_content_review_items=reviews.migrated_content_review_items,

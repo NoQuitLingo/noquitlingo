@@ -18,6 +18,7 @@ from app.services.content.reading.epub_index_builder import (
     build_epub_unit_index_entries,
 )
 from app.services.content.reading.epub_unit_migration import (
+    EPUB_REFERENCE_MIGRATION_POLICY_VERSION,
     EPUB_UNIT_ALIAS_DETAIL_KEY,
     EpubReviewReferenceMigrationError,
     build_epub_unit_alias_payload,
@@ -127,6 +128,17 @@ def _has_current_terminal_index_status(
     status: str,
 ) -> bool:
     detail = _detail_dict(item)
+    try:
+        migration_policy_version = int(
+            detail.get("epub_reference_migration_policy_version") or 0
+        )
+    except (TypeError, ValueError):
+        migration_policy_version = 0
+    if (
+        status == "migration_blocked"
+        and migration_policy_version != EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+    ):
+        return False
     return detail.get("index_status") == status and detail.get(
         "index_fingerprint"
     ) == _fingerprint(item, filename)
@@ -460,12 +472,20 @@ def _set_index_detail(
         detail.pop("epub_parser_schema_version", None)
         detail.pop("epub_document_schema_version", None)
         detail.pop("epub_index_schema_version", None)
+        detail.pop("epub_reference_migration_policy_version", None)
     elif status == "indexed":
         detail["epub_unit_model_version"] = EPUB_UNIT_MODEL_VERSION
         detail["epub_artifact_schema_version"] = EPUB_ARTIFACT_SCHEMA_VERSION
         detail["epub_parser_schema_version"] = EPUB_PARSER_SCHEMA_VERSION
         detail["epub_document_schema_version"] = EPUB_RICH_DOCUMENT_SCHEMA_VERSION
         detail["epub_index_schema_version"] = EPUB_INDEX_SCHEMA_VERSION
+        detail["epub_reference_migration_policy_version"] = (
+            EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+        )
+    elif status == "migration_blocked":
+        detail["epub_reference_migration_policy_version"] = (
+            EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+        )
     if fingerprint:
         detail["index_fingerprint"] = fingerprint
     if indexed_units is not None:
@@ -896,11 +916,20 @@ async def index_reading_content(
                 detail.get(EPUB_UNIT_ALIAS_DETAIL_KEY),
                 alias_payload,
             )
+            target_sentence_texts = {
+                str(entry["source_id"]): tuple(sentence_texts)
+                for entry in entries
+                if isinstance(
+                    sentence_texts := entry.get("_migration_sentence_texts"),
+                    list,
+                )
+            }
             try:
                 async with db.begin_nested():
                     migration_stats = await migrate_epub_unit_references_or_raise(
                         db,
                         merged_aliases,
+                        target_sentence_texts=target_sentence_texts,
                     )
             except EpubReviewReferenceMigrationError as exc:
                 if old_artifact_key:
