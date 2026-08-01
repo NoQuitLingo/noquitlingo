@@ -14,6 +14,14 @@ wheels/
 *.log
 logs/
 
+# Large local-only generated artifacts and caches
+/.local/
+/tmp/
+/dictionary-artifacts/
+/.pnpm-store/
+/.mindfs/
+/.tmp/
+
 # Resources (large dictionary files)
 resources/
 !resources/test_data/
