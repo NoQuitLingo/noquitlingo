@@ -1,5 +1,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import {
+  closeSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   formatBlockingChangesMessage,
@@ -7,6 +16,7 @@ import {
   getSpawnInvocation,
   normalizeGitPath,
   planPreCommitCommands,
+  runLoggedCommand,
 } from "./pre-commit-gate.mjs";
 
 const ids = (commands) => commands.map((command) => command.id);
@@ -256,5 +266,67 @@ describe("pre-commit gate planner", () => {
         ],
       },
     );
+  });
+
+  it("captures command stdout and stderr in the hook log", () => {
+    const directory = mkdtempSync(join(tmpdir(), "lumora-pre-commit-"));
+    const logPath = join(directory, "pre-commit.log");
+    const logFd = openSync(logPath, "a");
+
+    try {
+      const result = runLoggedCommand(
+        {
+          id: "fixture:success",
+          command: [
+            process.execPath,
+            "-e",
+            "console.log('fixture stdout'); console.error('fixture stderr')",
+          ],
+        },
+        process.cwd(),
+        { logFd },
+      );
+
+      assert.equal(result.status, 0);
+    } finally {
+      closeSync(logFd);
+    }
+
+    const log = readFileSync(logPath, "utf8");
+    assert.match(log, /fixture stdout/);
+    assert.match(log, /fixture stderr/);
+    assert.match(log, /result: PASS/);
+    rmSync(directory, { force: true, recursive: true });
+  });
+
+  it("preserves a failed command exit code in the hook log", () => {
+    const directory = mkdtempSync(join(tmpdir(), "lumora-pre-commit-"));
+    const logPath = join(directory, "pre-commit.log");
+    const logFd = openSync(logPath, "a");
+    let result;
+
+    try {
+      result = runLoggedCommand(
+        {
+          id: "fixture:failure",
+          command: [
+            process.execPath,
+            "-e",
+            "console.error('fixture failed'); process.exit(7)",
+          ],
+        },
+        process.cwd(),
+        { logFd },
+      );
+    } finally {
+      closeSync(logFd);
+    }
+
+    const log = readFileSync(logPath, "utf8");
+    assert.equal(result.status, 7);
+    assert.match(log, /fixture failed/);
+    assert.match(log, /result: FAIL/);
+    assert.match(log, /exit_code: 7/);
+    rmSync(directory, { force: true, recursive: true });
   });
 });

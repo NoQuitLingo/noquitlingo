@@ -1,4 +1,12 @@
 import { spawnSync } from "node:child_process";
+import {
+  closeSync,
+  mkdirSync,
+  openSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
+import { dirname, isAbsolute, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const ROOT_JS_CONFIG_FILES = new Set([
@@ -16,6 +24,9 @@ const PYTHON_CONFIG_FILES = new Set([
   "pytest.ini",
   "uv.lock",
 ]);
+
+const PRE_COMMIT_LOG_GIT_PATH =
+  "lumoralingo-hook-logs/pre-commit.log";
 
 function startsWithAny(filePath, prefixes) {
   return prefixes.some((prefix) => filePath.startsWith(prefix));
@@ -537,19 +548,100 @@ export function getSpawnInvocation(command, { platform = process.platform } = {}
   return { command: commandName, args };
 }
 
-function runCommand(plannedCommand, cwd) {
-  const invocation = getSpawnInvocation(plannedCommand.command);
-  const result = spawnSync(invocation.command, invocation.args, {
-    cwd,
-    stdio: "inherit",
-  });
+function appendHookLog(logFd, text) {
+  writeSync(logFd, text, null, "utf8");
+}
 
-  if (result.error) {
-    console.error(result.error.message);
-    return 1;
+function formatDuration(durationMs) {
+  if (durationMs < 1000) {
+    return `${durationMs}ms`;
+  }
+  return `${(durationMs / 1000).toFixed(1)}s`;
+}
+
+function createPreCommitLog(repoRoot) {
+  const gitPath = runGit(
+    ["rev-parse", "--git-path", PRE_COMMIT_LOG_GIT_PATH],
+    { cwd: repoRoot },
+  ).trim();
+  const logPath = isAbsolute(gitPath)
+    ? gitPath
+    : resolve(repoRoot, gitPath);
+
+  mkdirSync(dirname(logPath), { recursive: true });
+  writeFileSync(
+    logPath,
+    [
+      "LumoraLingo pre-commit gate log",
+      `started_at: ${new Date().toISOString()}`,
+      `repo: ${normalizeGitPath(repoRoot)}`,
+      "",
+    ].join("\n"),
+    { encoding: "utf8", mode: 0o600 },
+  );
+
+  return {
+    logFd: openSync(logPath, "a"),
+    logPath,
+  };
+}
+
+export function runLoggedCommand(
+  plannedCommand,
+  cwd,
+  {
+    logFd,
+    now = () => Date.now(),
+    platform = process.platform,
+    spawn = spawnSync,
+  } = {},
+) {
+  if (!Number.isInteger(logFd)) {
+    throw new TypeError("runLoggedCommand requires an open log file descriptor");
   }
 
-  return result.status ?? 1;
+  const invocation = getSpawnInvocation(plannedCommand.command, { platform });
+  const startedAt = now();
+  appendHookLog(
+    logFd,
+    [
+      `===== ${plannedCommand.id} =====`,
+      `command: ${plannedCommand.command.join(" ")}`,
+      `started_at: ${new Date(startedAt).toISOString()}`,
+      "output:",
+      "",
+    ].join("\n"),
+  );
+
+  let result;
+  try {
+    result = spawn(invocation.command, invocation.args, {
+      cwd,
+      stdio: ["inherit", logFd, logFd],
+      windowsHide: true,
+    });
+  } catch (error) {
+    result = { error, status: null };
+  }
+
+  const durationMs = Math.max(0, now() - startedAt);
+  const status = result.error ? 1 : (result.status ?? 1);
+  if (result.error) {
+    appendHookLog(logFd, `\nspawn_error: ${result.error.message}\n`);
+  }
+  appendHookLog(
+    logFd,
+    [
+      "",
+      `result: ${status === 0 ? "PASS" : "FAIL"}`,
+      `exit_code: ${status}`,
+      `duration: ${formatDuration(durationMs)}`,
+      "",
+      "",
+    ].join("\n"),
+  );
+
+  return { durationMs, status };
 }
 
 export function runPreCommitGate({ cwd = process.cwd() } = {}) {
@@ -583,20 +675,45 @@ export function runPreCommitGate({ cwd = process.cwd() } = {}) {
     untrackedFiles,
   });
 
-  if (relatedUnstagedFiles.length > 0) {
-    console.warn(formatBlockingChangesMessage(relatedUnstagedFiles));
-  }
+  const { logFd, logPath } = createPreCommitLog(repoRoot);
+  const displayLogPath = normalizeGitPath(logPath);
+  const gateStartedAt = Date.now();
 
-  console.log("pre-commit: running local gates for staged changes:");
-  for (const plannedCommand of plannedCommands) {
-    console.log(`pre-commit: ${plannedCommand.id}: ${plannedCommand.command.join(" ")}`);
-    const status = runCommand(plannedCommand, repoRoot);
-    if (status !== 0) {
-      return status;
+  try {
+    if (relatedUnstagedFiles.length > 0) {
+      const warning = formatBlockingChangesMessage(relatedUnstagedFiles);
+      console.warn(warning);
+      appendHookLog(logFd, `${warning}\n\n`);
     }
-  }
 
-  return 0;
+    console.log(
+      `pre-commit: running ${plannedCommands.length} local gate(s); detailed output is captured.`,
+    );
+    for (const [index, plannedCommand] of plannedCommands.entries()) {
+      process.stdout.write(
+        `pre-commit: [${index + 1}/${plannedCommands.length}] ${plannedCommand.id} ... `,
+      );
+      const result = runLoggedCommand(plannedCommand, repoRoot, { logFd });
+      console.log(
+        `${result.status === 0 ? "PASS" : "FAIL"} (${formatDuration(result.durationMs)})`,
+      );
+      if (result.status !== 0) {
+        const summary = `pre-commit: FAIL (${plannedCommand.id}); full log: ${displayLogPath}`;
+        console.error(summary);
+        appendHookLog(logFd, `${summary}\n`);
+        return result.status;
+      }
+    }
+
+    const duration = formatDuration(Date.now() - gateStartedAt);
+    const summary = `pre-commit: PASS (${plannedCommands.length}/${plannedCommands.length} gates, ${duration})`;
+    console.log(summary);
+    console.log(`pre-commit: full log: ${displayLogPath}`);
+    appendHookLog(logFd, `${summary}\n`);
+    return 0;
+  } finally {
+    closeSync(logFd);
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
