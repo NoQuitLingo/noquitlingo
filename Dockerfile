@@ -195,7 +195,7 @@ RUN set -eux; \
     pkgs="curl ca-certificates"; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs p7zip-full xz-utils"; fi; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
-      pkgs="$pkgs fonts-liberation2 libegl1 libjpeg-turbo-progs libjxr-tools libopengl0 optipng poppler-utils xdg-utils xz-utils"; \
+      pkgs="$pkgs fonts-liberation2 libegl1 libgl1 libjpeg-turbo-progs libjxr-tools libopengl0 libxkbcommon0 optipng poppler-utils xdg-utils xz-utils"; \
     fi; \
     apt-get $apt_args install -y --no-install-recommends $pkgs; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
@@ -232,6 +232,7 @@ RUN set -eux; \
           /opt/calibre/resources/content-server \
           /opt/calibre/share/espeak-ng-data; \
       fi; \
+      /opt/calibre/calibre-debug -c "from calibre.ebooks.mobi.reader.mobi6 import MobiReader"; \
     fi; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then \
       case "${TARGETARCH:-amd64}" in \

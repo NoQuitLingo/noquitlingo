@@ -14,6 +14,9 @@ from app.services.content.index.content_index_repository import (
     update_generation_progress,
     upsert_source_item_unit,
 )
+from app.services.content.reading.book_conversion_service import (
+    LOCAL_BOOK_MATERIALIZATION_VERSION,
+)
 from app.services.content.reading.epub_index_builder import (
     build_epub_unit_index_entries,
 )
@@ -223,6 +226,10 @@ def _fingerprint(item: SourceItem, filename: str) -> str:
     }
     if source_format != "pdf":
         payload.update(current_epub_schema_identity())
+    if filename == "local-materialization":
+        payload["local_book_materialization_version"] = (
+            LOCAL_BOOK_MATERIALIZATION_VERSION
+        )
     encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 

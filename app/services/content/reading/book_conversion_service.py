@@ -17,6 +17,10 @@ from app.services.content.reading.local_book_cache_names import (
 )
 
 
+# Bump when converter/runtime changes should retry source-identical failures once.
+LOCAL_BOOK_MATERIALIZATION_VERSION = 1
+
+
 class BookConversionError(RuntimeError):
     pass
 
@@ -71,7 +75,9 @@ def ensure_local_book_epub(
         raise BookConversionError(_safe_conversion_error_message(exc)) from exc
 
     if not _has_cached_epub(output_path):
-        _write_conversion_log(output_path, output or "Converter produced no EPUB output.")
+        _write_conversion_log(
+            output_path, output or "Converter produced no EPUB output."
+        )
         raise BookConversionError("ebook-convert did not produce an EPUB file.")
     if output:
         _write_conversion_log(output_path, output)
@@ -211,11 +217,17 @@ def _run_converter(command: list[str], timeout_seconds: int) -> str:
         encoding="utf-8",
         errors="replace",
         timeout=timeout_seconds,
-        check=True,
+        check=False,
     )
-    return "\n".join(
+    output = "\n".join(
         part for part in (completed.stdout.strip(), completed.stderr.strip()) if part
     )
+    if completed.returncode != 0:
+        details = output or "No stdout or stderr was captured."
+        raise RuntimeError(
+            f"ebook-convert exited with exit status {completed.returncode}.\n{details}"
+        )
+    return output
 
 
 def _write_conversion_log(output_path: Path, content: str) -> None:

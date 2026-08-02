@@ -58,3 +58,15 @@ def test_formal_self_host_builder_excludes_local_cpu_ocr() -> None:
     builder = Path("scripts/build-self-host-release.ps1").read_text(encoding="utf-8")
 
     assert "INSTALL_CONTENT_OCR_LOCAL_CPU=false" in builder
+
+
+def test_runtime_image_installs_and_smoke_checks_calibre_mobi_dependencies() -> None:
+    dockerfile = Path("Dockerfile").read_text(encoding="utf-8")
+
+    for package in ("libxkbcommon0", "libgl1"):
+        assert package in dockerfile
+
+    prune_marker = "/opt/calibre/share/espeak-ng-data"
+    smoke_import = "from calibre.ebooks.mobi.reader.mobi6 import MobiReader"
+    assert smoke_import in dockerfile
+    assert dockerfile.index(smoke_import) > dockerfile.index(prune_marker)

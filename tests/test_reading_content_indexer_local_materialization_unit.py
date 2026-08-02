@@ -1,3 +1,6 @@
+import hashlib
+import json
+
 import pytest
 from sqlalchemy import func, select
 
@@ -8,6 +11,7 @@ from app.models.orm import (
 from app.services.content import source_item_refresh
 from app.services.content.reading import reading_content_indexer
 from app.services.content.reading.reading_content_indexer import index_reading_content
+from app.services.content_providers.epub.artifact import current_epub_schema_identity
 from tests.helpers.reading_indexer_fixtures import (
     create_book_item,
     create_reading_source,
@@ -221,6 +225,71 @@ async def test_index_reading_content_preserves_failed_local_conversion_status(
     assert stats["skipped"] == 1
     assert item.detail_json["index_status"] == "failed"
     assert item.detail_json["index_error"] == "ebook-convert failed: DRMError"
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_retries_legacy_local_conversion_failure(
+    db_session,
+    monkeypatch,
+):
+    source = await create_reading_source(db_session, source_id="builtin:reading:local")
+    item = await create_book_item(
+        db_session,
+        source,
+        item_id="legacy-runtime-failure",
+        detail={
+            "local_book_id": "legacy-runtime-failure",
+            "source_format": "mobi",
+            "index_status": "failed",
+            "index_error": "ebook-convert failed.",
+        },
+    )
+    item.checksum = "sha256:same-source"
+    item.size_bytes = 123
+    legacy_payload = {
+        "checksum": item.checksum,
+        "filename": "local-materialization",
+        "size_bytes": item.size_bytes,
+        "source_format": "mobi",
+        **current_epub_schema_identity(),
+    }
+    detail = dict(item.detail_json)
+    detail["index_fingerprint"] = hashlib.sha256(
+        json.dumps(legacy_payload, sort_keys=True, default=str).encode("utf-8")
+    ).hexdigest()
+    item.detail_json = detail
+    await db_session.flush()
+    materialized = []
+    calls = []
+
+    async def fake_materialize(*, db, item, commit=True):
+        assert db is db_session
+        assert commit is False
+        materialized.append(item.item_id)
+        return "local-cache/legacy-runtime-failure.epub"
+
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "materialize_local_book_epub",
+        fake_materialize,
+        raising=False,
+    )
+    patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {
+            "local-cache/legacy-runtime-failure.epub": [
+                epub_unit_entry(item_id="stable-legacy-runtime-failure")
+            ]
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=2)
+
+    assert materialized == ["legacy-runtime-failure"]
+    assert calls == ["local-cache/legacy-runtime-failure.epub"]
+    assert stats["indexed_items"] == 1
+    assert item.detail_json["index_status"] == "indexed"
 
 
 @pytest.mark.asyncio

@@ -36,6 +36,7 @@ from app.services.content.podcast.podcast_transcription_service import (
 )
 from app.services.content.core.resource_paths import content_paths
 from app.services.content.reading.book_conversion_service import (
+    LOCAL_BOOK_MATERIALIZATION_VERSION,
     BookConversionError,
     ensure_local_book_epub,
 )
@@ -855,6 +856,7 @@ def _local_materialization_fingerprint(item: SourceItem, detail: dict[str, Any])
         "filename": "local-materialization",
         "size_bytes": item.size_bytes,
         "source_format": detail.get("source_format"),
+        "local_book_materialization_version": LOCAL_BOOK_MATERIALIZATION_VERSION,
         **current_epub_schema_identity(),
     }
     encoded = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
