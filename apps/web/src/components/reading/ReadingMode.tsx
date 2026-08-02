@@ -13,6 +13,7 @@ import ReadingTracker, {
 import { createContentProgressApiClient } from "../../utils/contentProgressAdapter";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import ArticleListView from "./ArticleListView";
+import { ReadingLoadState } from "./ReadingLoadState";
 import ReaderView from "./ReaderView";
 import type { ReadingTocProgress } from "./ReadingTocPanel";
 import { ReadingContentReviewSidebar } from "./ReadingContentReviewSidebar";
@@ -2278,38 +2279,12 @@ const ReadingMode = () => {
       void fetchArticleList(loadFailure.targetId);
     };
     return (
-      <main className="h-safe-viewport bg-surface-canvas text-text-primary flex items-center justify-center px-5">
-        <section
-          role="alert"
-          className="w-full max-w-lg rounded-2xl border border-border bg-surface-card p-6 text-center shadow-xl"
-        >
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-action-primary-bg">
-            {loadFailure.code === "epub_migration_blocked"
-              ? "Learning migration"
-              : "Reading"}
-          </p>
-          <h1 className="mt-3 text-2xl font-semibold">Book unavailable</h1>
-          <p className="mt-3 text-sm leading-6 text-text-secondary">
-            {loadFailure.message}
-          </p>
-          <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <button
-              type="button"
-              onClick={retryLoad}
-              className="rounded-xl bg-action-primary-bg px-5 py-2.5 text-sm font-semibold text-action-primary-fg"
-            >
-              Try again
-            </button>
-            <button
-              type="button"
-              onClick={() => navigate(-1)}
-              className="rounded-xl border border-border bg-surface-raised px-5 py-2.5 text-sm font-semibold text-text-primary"
-            >
-              Back to library
-            </button>
-          </div>
-        </section>
-      </main>
+      <ReadingLoadState
+        code={loadFailure.code}
+        message={loadFailure.message}
+        onRetry={retryLoad}
+        onBack={() => navigate(-1)}
+      />
     );
   }
 

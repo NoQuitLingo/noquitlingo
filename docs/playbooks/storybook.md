@@ -6,9 +6,9 @@ Storybook is a development-only design review surface. Stories should import rea
 
 ## Surfaces
 
-| Surface | Location | Runtime |
-| --- | --- | --- |
-| Web Storybook | `apps/web/.storybook`, `apps/web/src/stories` | Independent Storybook web server on port `6006` |
+| Surface          | Location                                                | Runtime                                                                               |
+| ---------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Web Storybook    | `apps/web/.storybook`, `apps/web/src/stories`           | Independent Storybook web server on port `6006`                                       |
 | Mobile Storybook | `apps/mobile/.rnstorybook`, `apps/mobile/src/storybook` | React Native Storybook inside the Expo dev client, without on-device controls/actions |
 
 ## Current Coverage
@@ -19,13 +19,13 @@ Current Web coverage includes:
 
 - Foundations: generated token matrix and typography.
 - Components: UI controls, surfaces, cover overlay action states, podcast cover/swipe controls, podcast episode list states, AUI learning cards.
-- Patterns: source cards, nav/source subscription chrome, reading source/detail panels, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states, player toolbar/panels, review hub, practice flow, performance widgets including study-time legend toggles, audiobook/comic player shells, auth entry states, library collection cards, podcast grouped favorites, and podcast list shell states.
+- Patterns: source cards, nav/source subscription chrome, reading source/detail panels including learning-migration blockers, reading loading/recovery states, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states, player toolbar/panels, review hub, practice flow, performance widgets including study-time legend toggles, audiobook/comic player shells, auth entry states, library collection cards, podcast grouped favorites, and podcast list shell states.
 
 Current Mobile coverage includes:
 
 - Foundations: generated RN colors, spacing, radius, surfaces, status, and shadows.
 - Components: mobile surfaces/controls, cover overlay action states, Learning Settings controls, podcast artwork/cards, podcast detail episode rows, podcast player controls, unified player panels, unified article list states, and dictionary/inspector modal pieces.
-- Patterns: learning cards, source subscription/discovery/shelf states, native reading sentence highlights, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC sheets, review hub cards, performance widgets including study-time legend toggles, podcast home/playlists/review states, podcast grouped favorites, audiobook library states, visual reading library cards, and nav home loading skeletons.
+- Patterns: learning cards, source subscription/discovery/shelf states, native reading loading/recovery states, native reading sentence highlights, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC sheets, review hub cards, performance widgets including study-time legend toggles, podcast home/playlists/review states, podcast grouped favorites, audiobook library states, visual reading library cards, and nav home loading skeletons.
 
 Known intentional gaps:
 
@@ -86,10 +86,10 @@ pnpm --filter @lumoralingo/web dev
 
 Web uses two separate environment checks:
 
-| Check | Where | Purpose |
-| --- | --- | --- |
-| `import.meta.env.DEV` | Browser code | Show development-only app UI such as the Settings `Design System` button |
-| `process.env.STORYBOOK === "true"` | `apps/web/vite.config.js` | Detect the Storybook process and disable the app PWA plugin |
+| Check                              | Where                     | Purpose                                                                  |
+| ---------------------------------- | ------------------------- | ------------------------------------------------------------------------ |
+| `import.meta.env.DEV`              | Browser code              | Show development-only app UI such as the Settings `Design System` button |
+| `process.env.STORYBOOK === "true"` | `apps/web/vite.config.js` | Detect the Storybook process and disable the app PWA plugin              |
 
 The Web Storybook package scripts set `STORYBOOK=true`:
 
