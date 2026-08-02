@@ -120,6 +120,123 @@ describe("NativeParagraphBlock", () => {
     );
   });
 
+  it("looks up the visible studied phrase when it overlaps a detected collocation", () => {
+    const sentence = "The possibility shined like a beacon for the future.";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          sentenceEndIndex: 4,
+          sentences: [sentence],
+        }}
+        showHighlights={true}
+        getCollocations={() => [
+          {
+            text: "shined like a beacon",
+            key_word: "beacon",
+            start_word_idx: 2,
+            end_word_idx: 5,
+          },
+        ]}
+        onSentenceLayout={jest.fn()}
+        onWordPress={onWordPress}
+        studyPhraseSet={new Set(["a beacon for"])}
+      />,
+    );
+
+    const visibleBeacon = screen
+      .getAllByTestId("token-4-a beacon for")
+      .find((token) => token.props.children === "beacon");
+    expect(visibleBeacon).toBeDefined();
+
+    fireEvent.press(visibleBeacon!);
+
+    expect(onWordPress).toHaveBeenCalledWith(
+      "a beacon for",
+      sentence,
+      4,
+      undefined,
+    );
+  });
+
+  it("keeps an explicit studied-word target when it suppresses a collocation", () => {
+    const sentence = "The possibility shined like a beacon for the future.";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          sentenceEndIndex: 4,
+          sentences: [sentence],
+        }}
+        showHighlights={true}
+        getCollocations={() => [
+          {
+            text: "shined like a beacon",
+            key_word: "beacon",
+            start_word_idx: 2,
+            end_word_idx: 5,
+          },
+        ]}
+        onSentenceLayout={jest.fn()}
+        onWordPress={onWordPress}
+        studyWordSet={new Set(["beacon"])}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("token-4-beacon"));
+
+    expect(onWordPress).toHaveBeenCalledWith(
+      "beacon",
+      sentence,
+      4,
+      undefined,
+    );
+  });
+
+  it("resolves a collocation that arrives after the base word renders", () => {
+    let collocationsLoaded = false;
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeParagraphBlock
+        node={{
+          ...paragraphNode,
+          sentenceEndIndex: 4,
+          sentences: ["Focus on clarity."],
+        }}
+        showHighlights={true}
+        getCollocations={() =>
+          collocationsLoaded
+            ? [
+                {
+                  text: "focus on",
+                  key_word: "focus",
+                  start_word_idx: 0,
+                  end_word_idx: 1,
+                },
+              ]
+            : []
+        }
+        onSentenceLayout={jest.fn()}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    collocationsLoaded = true;
+    fireEvent.press(screen.getByTestId("token-4-focus"));
+
+    expect(onWordPress).toHaveBeenCalledWith(
+      "focus on",
+      "Focus on clarity.",
+      4,
+      undefined,
+    );
+  });
+
   it("keeps highlighted token decoration attached to the text span", () => {
     render(
       <NativeParagraphBlock

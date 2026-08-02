@@ -824,7 +824,7 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 5. **交互态 paragraph 使用 semantic token tree**：稳定/可交互的 mounted paragraph 按 word/space/punctuation token spans 渲染，word token 挂 lookup `onPress`。
 6. **删除 rich/plain/visualRich/interactive 点击 gate**：`richSentenceWindow`、`interactiveSentenceIndex`、滚动 idle、collocation notification 都不能决定 token 是否可点；它们最多影响预加载或视觉刷新策略。
 7. **collocation 只做 decoration**：collocation 到达后只改 underline/background/lookup target，不改变 token 数量、token key、font/lineHeight/padding/margin 或 wrapper 结构。
-8. **点击时读取最新 collocation store**：token press 先用 sentence word index 查询当前 store 中覆盖该词的 collocation；如果没有加载或没有匹配，回退到 base word lookup。lookup 请求不依赖 decoration 是否已经显示。
+8. **点击时有条件读取最新 collocation store**：只有当前渲染目标仍是 base `word` / `vocab` 时，token press 才用 sentence word index 查询当前 store 中覆盖该词的 collocation，以覆盖“数据已到但 decoration 通知尚未提交”的窗口。已经明确渲染成 study word、study phrase、wordbook phrase 或 collocation 时，屏幕上的 lookup target 必须优先，不能被另一个重叠 collocation 覆盖。
 9. **collocation 加载和句子可见性解耦**：article/focus/bootstrap ready 后由 item range + lookahead + restore critical range 确定性加载，不依赖句子级 visible tracking；正文先到时 word lookup 也必须立即可用。
 10. **前台近处优先，远处后台预取**：current-screen / near-window collocation 用 foreground load，远处 lookahead 只走 `prefetchCollocations`，避免远处 pending 队列拖慢即将看到的句子。
 11. **通知策略只影响视觉刷新**：restore critical range、当前屏和滚动方向前方可尽快通知并局部刷新；远离窗口的预取结果不要触发大范围 rerender。`FlatList extraData` 不承载 collocation 全局版本，collocation 数据更新通过 paragraph 内部订阅局部刷新。
@@ -841,6 +841,7 @@ Web 的 `background + border-bottom` 是 DOM/CSS inline box 能力；React Nativ
 - 不要用 `textDecorationLine` 实现 study highlight 的橙色下划线；Android 会退成黑线。
 - 不要把短 study phrase 合并成单个 RN `Text`；点击前后 token 结构必须稳定，只有样式变化。
 - 不要恢复“全局 scroll idle 后才加载 collocation”的 gate；请求可以在滚动中继续，视觉通知可以局部延迟，但点击 lookup 不能延迟。
+- 不要用最新 collocation store 覆盖已渲染的显式 study/collocation target；重叠短语场景中，弹窗词条必须和用户实际看到并点击的高亮一致。
 - 不要让远处预取结果通过 `FlatList extraData` 触发全列表刷新；collocation 通知必须尽量局部化。
 - 不要把滚动中新挂载的 lightweight rows 变成长期状态；停滚后必须 hydrate，且 critical/current rows 不能为了性能长期失去 token lookup。
 - 不要恢复 mounted row 内 rich/plain 点击 gate；如果 semantic token tree 仍有性能问题，优先保持 `1/1/100ms` 批量设置、减少 paragraph chunk 句数或进入 native attributed text 方案。

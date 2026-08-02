@@ -34,6 +34,7 @@ interface NativeSentenceProps {
   allowLookupInVisualRich?: boolean;
   resolveLookupText?: (payload: {
     fallbackLookupText: string;
+    lookupVariant: NativeSentenceTokenVariant;
     sentence: string;
     sentenceIndex: number;
     wordIndex?: number;
@@ -608,6 +609,7 @@ export const NativeSentence = React.memo(function NativeSentence({
       const lookupText =
         resolveLookupText?.({
           fallbackLookupText: span.lookupText,
+          lookupVariant: span.variant,
           sentence: text,
           sentenceIndex,
           wordIndex: span.wordIndex,

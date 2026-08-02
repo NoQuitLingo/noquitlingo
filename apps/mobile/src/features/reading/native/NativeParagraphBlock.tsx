@@ -6,6 +6,7 @@ import { NativeSentence } from "./NativeSentence";
 import type {
   NativeParagraphNode,
   NativeReadingBenchmarkEvent,
+  NativeSentenceTokenVariant,
   ReadingTouchState,
 } from "./types";
 
@@ -206,14 +207,22 @@ export const NativeParagraphBlock = React.memo(function NativeParagraphBlock({
   const resolveLookupText = React.useCallback(
     ({
       fallbackLookupText,
+      lookupVariant,
       sentence,
       wordIndex,
     }: {
       fallbackLookupText: string;
+      lookupVariant: NativeSentenceTokenVariant;
       sentence: string;
       wordIndex?: number;
     }) => {
-      if (typeof wordIndex !== "number" || !Number.isFinite(wordIndex)) {
+      const canResolveLateCollocation =
+        lookupVariant === "word" || lookupVariant === "vocab";
+      if (
+        !canResolveLateCollocation ||
+        typeof wordIndex !== "number" ||
+        !Number.isFinite(wordIndex)
+      ) {
         return fallbackLookupText;
       }
 
