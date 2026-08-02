@@ -85,6 +85,7 @@ description: Use when changing source-summary, local source library, shelf-item 
   - Failed local materializations are fingerprinted to avoid retrying a DRM/corrupt source every scan. The fingerprint includes `LOCAL_BOOK_MATERIALIZATION_VERSION`; bump that version whenever converter runtime or materialization behavior changes so source-identical infrastructure failures retry once after rollout.
   - PDF remains catalog-visible but unsupported for Reading/Sentence Study until a separate PDF design exists.
   - Converted EPUBs use the `local-cache/` EPUB provider prefix and must not be written into user/Calibre source folders.
+  - Successful local-book materialization prepares cover variants and updates `SourceItem` cover metadata in the same scan; a second source refresh must not be required. Cover preparation failure may leave a fallback card but must not make an otherwise readable EPUB materialization fail.
 
 ## Local-First Source Library Migration
 

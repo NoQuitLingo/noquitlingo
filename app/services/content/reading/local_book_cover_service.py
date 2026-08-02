@@ -4,9 +4,10 @@ import hashlib
 import mimetypes
 import posixpath
 import re
+from dataclasses import dataclass
 from io import BytesIO
-from typing import Any
 from pathlib import Path
+from typing import Any
 
 from PIL import Image, ImageOps
 
@@ -32,6 +33,12 @@ LOCAL_BOOK_COVER_THUMB_ASSET_PATH = "cover-thumb"
 LOCAL_BOOK_COVER_LARGE_ASSET_PATH = "cover-large"
 LOCAL_BOOK_THUMB_MAX_SIZE = (320, 480)
 LOCAL_BOOK_LARGE_MAX_SIZE = (768, 1152)
+
+
+@dataclass(frozen=True)
+class LocalBookCoverResult:
+    cover_url: str | None
+    metadata: dict[str, Any] | None
 
 
 def build_local_book_cover_url(record: LocalBookRecord) -> str | None:
@@ -78,6 +85,22 @@ def reuse_local_book_cover_metadata(
     if current_source_version:
         reused["source_version"] = current_source_version
     return reused
+
+
+def prepare_local_book_cover(
+    record: LocalBookRecord,
+    *,
+    existing_metadata: dict[str, Any] | None = None,
+    detected_cover_url: str | None = None,
+) -> LocalBookCoverResult:
+    cover_url = detected_cover_url or build_local_book_cover_url(record)
+    if cover_url is None:
+        return LocalBookCoverResult(cover_url=None, metadata=None)
+
+    metadata = reuse_local_book_cover_metadata(record, existing_metadata)
+    if metadata is None:
+        metadata = generate_local_book_cover_metadata(record)
+    return LocalBookCoverResult(cover_url=cover_url, metadata=metadata)
 
 
 def generate_local_book_cover_metadata(

@@ -23,8 +23,7 @@ from app.services.content.reading.local_book_metadata_service import (
     enrich_local_book_metadata,
 )
 from app.services.content.reading.local_book_cover_service import (
-    generate_local_book_cover_metadata,
-    reuse_local_book_cover_metadata,
+    prepare_local_book_cover,
 )
 from app.services.content.podcast.podcast_service import podcast_service
 from app.services.content.core.resource_paths import content_paths
@@ -359,16 +358,15 @@ def _local_book_entry(
         detail["filename"] = record.primary_path.name
     if record.original_parent_dirs:
         detail["original_parent_dirs"] = list(record.original_parent_dirs)
-    cover_metadata = None
+    prepared_cover = None
     if metadata.cover_url:
-        cover_metadata = reuse_local_book_cover_metadata(
+        prepared_cover = prepare_local_book_cover(
             record,
-            existing_cover_metadata,
+            existing_metadata=existing_cover_metadata,
+            detected_cover_url=metadata.cover_url,
         )
-        if cover_metadata is None:
-            cover_metadata = generate_local_book_cover_metadata(record)
-    if cover_metadata:
-        detail["cover"] = cover_metadata
+    if prepared_cover and prepared_cover.metadata:
+        detail["cover"] = prepared_cover.metadata
     mtime_ns = _local_book_mtime_ns(record)
     if mtime_ns is not None:
         detail["source_mtime_ns"] = mtime_ns
@@ -379,7 +377,7 @@ def _local_book_entry(
         "item_id": record.id,
         "item_type": "book",
         "title": record.title,
-        "cover_url": metadata.cover_url,
+        "cover_url": prepared_cover.cover_url if prepared_cover else None,
         "summary": _local_book_summary(record),
         "author": record.author,
         "lang": record.language,

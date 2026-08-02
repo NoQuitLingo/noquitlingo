@@ -1,6 +1,8 @@
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
+from PIL import Image
 import pytest
 from sqlalchemy import select
 
@@ -10,9 +12,22 @@ from app.models.orm import (
     SourceItem,
 )
 from app.models.content.source_subscription_schemas import LearningMode
-from app.services.content.reading import reading_content_indexer
+from app.services.content.core.cover_resource_service import build_shelf_cover_resource
+from app.services.content.reading import (
+    local_book_cover_service,
+    reading_content_indexer,
+)
 from app.services.content.reading.book_conversion_service import BookConversionError
+from app.services.content.reading.local_book_cache_names import (
+    build_local_book_cache_filename,
+    build_local_book_cache_path,
+)
 from app.services.content.subscription import source_subscription_service
+from tests.helpers.epub_fixtures import (
+    EpubFixtureSpec,
+    EpubResource,
+    write_epub_fixture,
+)
 
 
 @pytest.mark.asyncio
@@ -419,6 +434,180 @@ async def test_materialize_local_book_epub_replaces_stale_stored_cache_filename(
 
     assert filename == "local-cache/cached-local-book-cached.epub"
     assert item.detail_json["epub_filename"] == filename
+
+
+@pytest.mark.asyncio
+async def test_materialize_local_book_epub_populates_cover_without_second_refresh(
+    db_session,
+    monkeypatch,
+    tmp_path,
+):
+    library = tmp_path / "content" / "library"
+    local_books = library / "books"
+    source_path = local_books / "Fact Tracker.mobi"
+    source_path.parent.mkdir(parents=True)
+    source_path.write_bytes(b"mobi")
+    converted_epub_cache = tmp_path / "content" / "cache" / "converted-epub"
+    cover_cache = tmp_path / "content" / "cache" / "covers"
+    paths = SimpleNamespace(
+        downloaded_reading=tmp_path / "content" / "downloads" / "reading",
+        converted_epub_cache=converted_epub_cache,
+        cover_cache=cover_cache,
+        library=library,
+        local_books=local_books,
+    )
+    monkeypatch.setattr(source_subscription_service, "content_paths", paths)
+    monkeypatch.setattr(local_book_cover_service, "content_paths", paths)
+
+    cover_bytes = BytesIO()
+    Image.new("RGB", (600, 900), "navy").save(cover_bytes, format="PNG")
+
+    def convert_with_cover(record, **_kwargs):
+        output_path = build_local_book_cache_path(record, converted_epub_cache)
+        write_epub_fixture(
+            output_path,
+            EpubFixtureSpec(
+                resources=[
+                    EpubResource(
+                        "cover",
+                        "images/cover.png",
+                        cover_bytes.getvalue(),
+                        "image/png",
+                    )
+                ],
+                cover_id="cover",
+            ),
+        )
+        return build_local_book_cache_filename(record)
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "ensure_local_book_epub",
+        convert_with_cover,
+    )
+    source = ContentSource(
+        source_id=source_subscription_service.BUILTIN_READING_SOURCE_ID,
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    item = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book-one-pass",
+        title="Fact Tracker",
+        item_type="book",
+        status="active",
+        capabilities_json={
+            LearningMode.READING.value: "derivable",
+            LearningMode.SENTENCE_STUDY.value: "derivable",
+        },
+        detail_json={
+            "local_book_id": "local-book-one-pass",
+            "source_format": "mobi",
+            "library_rel_path": "books/Fact Tracker.mobi",
+            "metadata_status": "needs_conversion",
+            "metadata_message": None,
+        },
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    filename = await source_subscription_service.materialize_local_book_epub(
+        db_session,
+        item,
+        commit=False,
+    )
+
+    assert filename == "local-cache/fact-tracker-one-pass.epub"
+    assert item.cover_url == (
+        "/api/content/asset?source_id=local-book:local-book-one-pass:0&path=cover"
+    )
+    assert item.detail_json["metadata_status"] == "ready"
+    assert item.detail_json["metadata_message"] is None
+    assert item.detail_json["epub_filename"] == filename
+    thumbnail_asset_key = item.detail_json["cover"]["thumbnail_asset_key"]
+    large_asset_key = item.detail_json["cover"]["large_asset_key"]
+    assert (cover_cache / thumbnail_asset_key).is_file()
+    assert (cover_cache / large_asset_key).is_file()
+    cover = build_shelf_cover_resource(item, include_cover=True)
+    assert cover is not None
+    assert cover.thumbnail_url and "path=cover-thumb" in cover.thumbnail_url
+    assert cover.image_url and "path=cover-large" in cover.image_url
+
+
+@pytest.mark.asyncio
+async def test_materialize_local_book_epub_keeps_epub_ready_when_cover_fails(
+    monkeypatch,
+    tmp_path,
+):
+    library = tmp_path / "content" / "library"
+    source_path = library / "books" / "No Cover.mobi"
+    source_path.parent.mkdir(parents=True)
+    source_path.write_bytes(b"mobi")
+    monkeypatch.setattr(
+        source_subscription_service,
+        "content_paths",
+        SimpleNamespace(
+            downloaded_reading=tmp_path / "content" / "downloads" / "reading",
+            converted_epub_cache=tmp_path / "content" / "cache" / "converted-epub",
+            library=library,
+        ),
+    )
+    monkeypatch.setattr(
+        source_subscription_service,
+        "ensure_local_book_epub",
+        lambda *_args, **_kwargs: "local-cache/no-cover.epub",
+    )
+
+    def fail_cover(*_args, **_kwargs):
+        raise OSError("cover cache unavailable")
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "prepare_local_book_cover",
+        fail_cover,
+    )
+    item = SimpleNamespace(
+        item_id="local-book-no-cover",
+        title="No Cover",
+        item_type="book",
+        size_bytes=source_path.stat().st_size,
+        checksum="sha256:source",
+        cover_url=None,
+        capabilities_json={
+            LearningMode.READING.value: "derivable",
+            LearningMode.SENTENCE_STUDY.value: "derivable",
+        },
+        detail_json={
+            "local_book_id": "local-book-no-cover",
+            "source_format": "mobi",
+            "library_rel_path": "books/No Cover.mobi",
+            "metadata_status": "needs_conversion",
+        },
+    )
+
+    class DB:
+        flushed = False
+
+        async def flush(self):
+            self.flushed = True
+
+    db = DB()
+    filename = await source_subscription_service.materialize_local_book_epub(
+        db,
+        item,
+        commit=False,
+    )
+
+    assert filename == "local-cache/no-cover.epub"
+    assert db.flushed is True
+    assert item.detail_json["metadata_status"] == "ready"
+    assert item.detail_json["epub_filename"] == filename
+    assert item.capabilities_json[LearningMode.READING.value] == "native"
+    assert item.capabilities_json[LearningMode.SENTENCE_STUDY.value] == "native"
 
 
 @pytest.mark.asyncio

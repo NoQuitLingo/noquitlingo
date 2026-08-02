@@ -76,18 +76,14 @@ def test_local_book_entry_reuses_current_cover_metadata(
     )
     monkeypatch.setattr(
         source_item_refresh,
-        "reuse_local_book_cover_metadata",
-        lambda _record, existing: existing,
-        raising=False,
-    )
-
-    def fail_generate(_record):
-        raise AssertionError("current cached cover should not be regenerated")
-
-    monkeypatch.setattr(
-        source_item_refresh,
-        "generate_local_book_cover_metadata",
-        fail_generate,
+        "prepare_local_book_cover",
+        lambda _record,
+        *,
+        existing_metadata=None,
+        detected_cover_url=None: SimpleNamespace(
+            cover_url=detected_cover_url,
+            metadata=existing_metadata,
+        ),
     )
 
     entry = source_item_refresh._local_book_entry(

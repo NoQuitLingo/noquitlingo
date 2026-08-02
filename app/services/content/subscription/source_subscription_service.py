@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import logging
 import re
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
@@ -40,6 +41,9 @@ from app.services.content.reading.book_conversion_service import (
     BookConversionError,
     ensure_local_book_epub,
 )
+from app.services.content.reading.local_book_cover_service import (
+    prepare_local_book_cover,
+)
 from app.services.content.reading.local_book_library import (
     LocalBookFormat,
     LocalBookRecord,
@@ -54,6 +58,9 @@ from app.services.content.subscription import (
 )
 from app.services.content import source_item_refresh as refresh_ops
 from app.services.core.cache_service import cache_service
+
+
+logger = logging.getLogger(__name__)
 
 
 PODCAST_SOURCE_PREFIX = "podcast:rss:"
@@ -900,7 +907,31 @@ async def materialize_local_book_epub(
             await db.flush()
         raise ValueError(str(exc)) from exc
 
+    existing_cover_metadata = (
+        detail.get("cover") if isinstance(detail.get("cover"), dict) else None
+    )
+    try:
+        prepared_cover = await run_in_threadpool(
+            prepare_local_book_cover,
+            record,
+            existing_metadata=existing_cover_metadata,
+        )
+    except Exception:
+        logger.warning(
+            "Local book cover preparation failed after materialization: item_id=%s",
+            record.id,
+            exc_info=True,
+        )
+    else:
+        item.cover_url = prepared_cover.cover_url
+        if prepared_cover.metadata:
+            detail["cover"] = dict(prepared_cover.metadata)
+        else:
+            detail.pop("cover", None)
+
     detail["epub_filename"] = filename
+    detail["metadata_status"] = "ready"
+    detail["metadata_message"] = None
     item.detail_json = detail
     capabilities = (
         dict(item.capabilities_json) if isinstance(item.capabilities_json, dict) else {}
