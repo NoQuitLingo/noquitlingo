@@ -697,6 +697,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Notes */
+        get: operations["get_content_notes_api_content_notes_get"];
+        put?: never;
+        /** Post Content Note */
+        post: operations["post_content_note_api_content_notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/notes/{note_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Content Note */
+        get: operations["get_content_note_api_content_notes__note_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Content Note */
+        delete: operations["delete_content_note_api_content_notes__note_id__delete"];
+        options?: never;
+        head?: never;
+        /** Patch Content Note */
+        patch: operations["patch_content_note_api_content_notes__note_id__patch"];
+        trace?: never;
+    };
     "/api/content/index/status": {
         parameters: {
             query?: never;
@@ -4818,6 +4855,267 @@ export interface components {
             stats?: {
                 [key: string]: unknown;
             };
+        };
+        /** ContentNoteChapterAnchorInput */
+        ContentNoteChapterAnchorInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "chapter";
+            render_hint?: components["schemas"]["ContentNoteRenderHint"] | null;
+        };
+        /** ContentNoteChapterLocator */
+        ContentNoteChapterLocator: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Document Path */
+            document_path?: string | null;
+            /** Href */
+            href?: string | null;
+            /** Toc Href */
+            toc_href?: string | null;
+            /** Start Fragment */
+            start_fragment?: string | null;
+            /** End Fragment */
+            end_fragment?: string | null;
+            /** Physical Sentence Index */
+            physical_sentence_index?: number | null;
+            render_hint?: components["schemas"]["ContentNoteRenderHint"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "chapter";
+        };
+        /** ContentNoteCreateRequest */
+        ContentNoteCreateRequest: {
+            /** Id */
+            id?: string | null;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "epub" | "plain_text";
+            /** Source Id */
+            source_id: string;
+            /** Body */
+            body: string;
+            /** Anchor */
+            anchor: components["schemas"]["ContentNoteChapterAnchorInput"] | components["schemas"]["ContentNoteSentenceAnchorInput"] | components["schemas"]["ContentNoteTextRangeAnchorInput"];
+        };
+        /** ContentNoteDeleteResponse */
+        ContentNoteDeleteResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version */
+            version: number;
+            /**
+             * Deleted At
+             * Format: date-time
+             */
+            deleted_at: string;
+        };
+        /** ContentNoteListResponse */
+        ContentNoteListResponse: {
+            /**
+             * Scope
+             * @enum {string}
+             */
+            scope: "unit" | "item";
+            /** Resolved Source Id */
+            resolved_source_id: string;
+            /** Item Id */
+            item_id: string;
+            /** Total */
+            total: number;
+            /** Limit */
+            limit: number;
+            /** Offset */
+            offset: number;
+            /** Items */
+            items: components["schemas"]["ContentNoteResponse"][];
+        };
+        /**
+         * ContentNoteRenderHint
+         * @description Non-authoritative renderer coordinates used only as a fast-path hint.
+         */
+        ContentNoteRenderHint: {
+            /** Block Id */
+            block_id?: string | null;
+            /** Anchor Id */
+            anchor_id?: string | null;
+            /** Source Fragment */
+            source_fragment?: string | null;
+        };
+        /** ContentNoteResponse */
+        ContentNoteResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** User Id */
+            user_id: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "epub" | "plain_text";
+            /** Source Id */
+            source_id: string;
+            /** Item Id */
+            item_id: string;
+            /** Body */
+            body: string;
+            /** Quote */
+            quote?: string | null;
+            /** Locator */
+            locator: components["schemas"]["ContentNoteChapterLocator"] | components["schemas"]["ContentNoteSentenceLocator"] | components["schemas"]["ContentNoteTextRangeLocator"];
+            /** Version */
+            version: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ContentNoteSentenceAnchorInput */
+        ContentNoteSentenceAnchorInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "sentence";
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence Text */
+            sentence_text: string;
+            render_hint?: components["schemas"]["ContentNoteRenderHint"] | null;
+        };
+        /** ContentNoteSentenceLocator */
+        ContentNoteSentenceLocator: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Document Path */
+            document_path?: string | null;
+            /** Href */
+            href?: string | null;
+            /** Toc Href */
+            toc_href?: string | null;
+            /** Start Fragment */
+            start_fragment?: string | null;
+            /** End Fragment */
+            end_fragment?: string | null;
+            /** Physical Sentence Index */
+            physical_sentence_index?: number | null;
+            render_hint?: components["schemas"]["ContentNoteRenderHint"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "sentence";
+            /** Sentence Index */
+            sentence_index: number;
+            /** Total Sentences */
+            total_sentences: number;
+            /** Sentence Text */
+            sentence_text: string;
+        };
+        /** ContentNoteTextRangeAnchorInput */
+        ContentNoteTextRangeAnchorInput: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "text_range";
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence Text */
+            sentence_text: string;
+            render_hint?: components["schemas"]["ContentNoteRenderHint"] | null;
+            /** Start Offset */
+            start_offset: number;
+            /** End Offset */
+            end_offset: number;
+            /**
+             * Offset Unit
+             * @default unicode_code_point
+             * @constant
+             */
+            offset_unit: "unicode_code_point";
+        };
+        /** ContentNoteTextRangeLocator */
+        ContentNoteTextRangeLocator: {
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+            /** Document Path */
+            document_path?: string | null;
+            /** Href */
+            href?: string | null;
+            /** Toc Href */
+            toc_href?: string | null;
+            /** Start Fragment */
+            start_fragment?: string | null;
+            /** End Fragment */
+            end_fragment?: string | null;
+            /** Physical Sentence Index */
+            physical_sentence_index?: number | null;
+            render_hint?: components["schemas"]["ContentNoteRenderHint"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            kind: "text_range";
+            /** Sentence Index */
+            sentence_index: number;
+            /** Total Sentences */
+            total_sentences: number;
+            /** Sentence Text */
+            sentence_text: string;
+            /** Start Offset */
+            start_offset: number;
+            /** End Offset */
+            end_offset: number;
+            /**
+             * Offset Unit
+             * @default unicode_code_point
+             * @constant
+             */
+            offset_unit: "unicode_code_point";
+            /** Exact */
+            exact: string;
+            /** Prefix */
+            prefix?: string | null;
+            /** Suffix */
+            suffix?: string | null;
+        };
+        /** ContentNoteUpdateRequest */
+        ContentNoteUpdateRequest: {
+            /** Expected Version */
+            expected_version: number;
+            /** Body */
+            body: string;
         };
         /** ContentOcrBBox */
         ContentOcrBBox: {
@@ -10521,6 +10819,183 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_content_notes_api_content_notes_get: {
+        parameters: {
+            query: {
+                source_type: "epub" | "plain_text";
+                source_id: string;
+                scope?: "unit" | "item";
+                limit?: number;
+                offset?: number;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentNoteListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_content_note_api_content_notes_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentNoteCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentNoteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_content_note_api_content_notes__note_id__get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentNoteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_content_note_api_content_notes__note_id__delete: {
+        parameters: {
+            query: {
+                expected_version: number;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentNoteDeleteResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patch_content_note_api_content_notes__note_id__patch: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                note_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ContentNoteUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContentNoteResponse"];
                 };
             };
             /** @description Validation Error */

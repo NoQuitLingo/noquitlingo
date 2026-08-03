@@ -74,7 +74,7 @@ async def test_resolve_current_epub_migration_blocker_is_terminal(db_session):
             "indexed_epub_book_id": "stable-blocked-book",
             "index_status": "migration_blocked",
             "index_error": "EPUB reference migration cannot commit",
-            "epub_reference_migration_policy_version": 2,
+            "epub_reference_migration_policy_version": 3,
         },
     )
     db_session.add(item)
@@ -120,7 +120,7 @@ async def test_resolve_current_epub_migration_blocker_is_terminal(db_session):
     assert exc_info.value.detail == blocker
 
     detail = dict(item.detail_json)
-    detail["epub_reference_migration_policy_version"] = 1
+    detail["epub_reference_migration_policy_version"] = 2
     item.detail_json = detail
     await db_session.flush()
 

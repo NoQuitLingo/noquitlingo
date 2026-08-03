@@ -224,6 +224,9 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
         "migrated_content_review_items": 1,
         "conflicted_content_review_items": 0,
         "unmapped_content_review_items": 0,
+        "migrated_notes": 0,
+        "conflicted_notes": 0,
+        "unmapped_notes": 0,
     }
 
 
@@ -561,7 +564,7 @@ async def test_index_reading_content_quarantines_unsafe_preartifact_migration(
     assert item.detail_json["epub_unit_model_version"] == 5
     assert item.detail_json["epub_index_schema_version"] == 2
     assert "epub_artifact_schema_version" not in item.detail_json
-    assert item.detail_json["epub_reference_migration_policy_version"] == 2
+    assert item.detail_json["epub_reference_migration_policy_version"] == 3
     assert "unmapped_review_items=1" in item.detail_json["index_error"]
     assert unit is not None
     assert unit.source_id == old_source_id

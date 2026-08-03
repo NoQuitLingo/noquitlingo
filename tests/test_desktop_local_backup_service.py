@@ -3,7 +3,14 @@ import json
 import pytest
 
 from app.api.routers.core import desktop_local as desktop_local_router
-from app.models.content.content_orm import ContentSource, DownloadRecord, SourceItem, SourceItemUnit
+from app.models.content.content_orm import (
+    ContentNote,
+    ContentSource,
+    DownloadRecord,
+    SourceItem,
+    SourceItemUnit,
+)
+from app.models.core.local_sync_orm import DesktopLocalMutation
 from app.models.learning.learning_orm import ContentProgress, VocabLearningLog
 from app.services.desktop_local_backup_service import (
     BACKUP_FORMAT,
@@ -16,7 +23,9 @@ def _dump(payload) -> str:
 
 
 @pytest.mark.asyncio
-async def test_desktop_local_backup_exports_user_metadata_without_local_paths(db_session):
+async def test_desktop_local_backup_exports_user_metadata_without_local_paths(
+    db_session,
+):
     source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
@@ -137,6 +146,63 @@ async def test_desktop_local_backup_exports_user_metadata_without_local_paths(db
 
 
 @pytest.mark.asyncio
+async def test_desktop_local_backup_preserves_user_authored_note_bodies(db_session):
+    note_id = "55555555-5555-4555-8555-555555555555"
+    db_session.add(
+        ContentNote(
+            id=note_id,
+            user_id="local-profile-1",
+            source_type="epub",
+            source_id="epub:book@u6:0",
+            item_id="book",
+            body="My private interpretation",
+            quote="A short licensed quote",
+            locator={
+                "kind": "sentence",
+                "version": 1,
+                "sentence_index": 2,
+                "total_sentences": 10,
+                "sentence_text": "A short licensed quote",
+            },
+            version=1,
+        )
+    )
+    db_session.add(
+        DesktopLocalMutation(
+            user_id="local-profile-1",
+            client_mutation_id=f"content-note:{note_id}:v1:create",
+            mutation_class="versioned_user_authored_record",
+            domain="content",
+            entity_type="note",
+            entity_id=note_id,
+            operation="create",
+            payload_json={
+                "id": note_id,
+                "body": "My pending note body",
+                "locator": {"sentence_text": "A short licensed quote"},
+            },
+            base_version=None,
+            merge_rule="version_or_updated_at_conflict_detection",
+            upload_policy="mergeable",
+            sync_state="pending",
+        )
+    )
+    await db_session.flush()
+
+    payload = await build_desktop_local_backup_payload(
+        db_session,
+        user_id="local-profile-1",
+    )
+
+    note_rows = payload["data"]["user"]["content_notes"]
+    mutation_rows = payload["data"]["user"]["desktop_local_mutations"]
+    assert note_rows[0]["body"] == "My private interpretation"
+    assert note_rows[0]["quote"] == "A short licensed quote"
+    assert note_rows[0]["locator"]["sentence_text"] == "A short licensed quote"
+    assert mutation_rows[0]["payload_json"]["body"] == "My pending note body"
+
+
+@pytest.mark.asyncio
 async def test_desktop_local_backup_endpoint_uses_authenticated_user(
     client,
     db_session,
@@ -210,7 +276,9 @@ async def test_desktop_local_runtime_endpoint_reports_effective_content_root(
         "LUMORALINGO_LOCAL_DATABASE_PATH",
         "local.db",
     )
-    monkeypatch.setattr(desktop_local_router.settings, "CONTENT_ROOT", str(content_root))
+    monkeypatch.setattr(
+        desktop_local_router.settings, "CONTENT_ROOT", str(content_root)
+    )
 
     response = await client.get("/api/desktop-local/runtime")
 

@@ -43,6 +43,13 @@ BODY_FIELD_NAMES = {
     "transcript",
 }
 
+# User-authored note bodies are primary user data, not redistributable source
+# bodies. They must survive a Local-Only backup, including inside a pending
+# note mutation that has not yet been merged.
+USER_AUTHORED_BODY_FIELDS = {
+    "content_notes": {"body"},
+}
+
 GLOBAL_METADATA_TABLES = {
     "content_sources",
     "source_items",
@@ -73,7 +80,11 @@ CHILD_TABLE_QUERIES = {
 }
 
 
-def _json_value(value: Any) -> Any:
+def _json_value(
+    value: Any,
+    *,
+    preserved_body_fields: set[str] | frozenset[str] = frozenset(),
+) -> Any:
     if isinstance(value, datetime):
         if value.tzinfo is None:
             value = value.replace(tzinfo=timezone.utc)
@@ -85,20 +96,53 @@ def _json_value(value: Any) -> Any:
     if isinstance(value, bytes):
         return value.hex()
     if isinstance(value, dict):
-        return _sanitize_record(value)
+        return _sanitize_record(
+            value,
+            preserved_body_fields=preserved_body_fields,
+        )
     if isinstance(value, (list, tuple)):
-        return [_json_value(item) for item in value]
+        return [
+            _json_value(item, preserved_body_fields=preserved_body_fields)
+            for item in value
+        ]
     return value
 
 
-def _sanitize_record(record: dict[str, Any]) -> dict[str, Any]:
+def _sanitize_record(
+    record: dict[str, Any],
+    *,
+    preserved_body_fields: set[str] | frozenset[str] = frozenset(),
+) -> dict[str, Any]:
     sanitized: dict[str, Any] = {}
+    normalized_preserved_fields = {field.lower() for field in preserved_body_fields}
     for key, value in record.items():
         normalized_key = str(key)
-        if normalized_key.lower() in PATH_FIELD_NAMES | BODY_FIELD_NAMES:
+        lower_key = normalized_key.lower()
+        if lower_key in PATH_FIELD_NAMES:
             continue
-        sanitized[normalized_key] = _json_value(value)
+        if (
+            lower_key in BODY_FIELD_NAMES
+            and lower_key not in normalized_preserved_fields
+        ):
+            continue
+        sanitized[normalized_key] = _json_value(
+            value,
+            preserved_body_fields=normalized_preserved_fields,
+        )
     return sanitized
+
+
+def _sanitize_table_record(
+    table_name: str,
+    record: dict[str, Any],
+) -> dict[str, Any]:
+    preserved_body_fields = set(USER_AUTHORED_BODY_FIELDS.get(table_name, set()))
+    if table_name == "desktop_local_mutations" and record.get("entity_type") == "note":
+        preserved_body_fields.add("body")
+    return _sanitize_record(
+        record,
+        preserved_body_fields=preserved_body_fields,
+    )
 
 
 def _detail_owner_user_id(record: dict[str, Any]) -> str | None:
@@ -126,9 +170,13 @@ def _json_size(payload: Any) -> int:
 async def _fetch_statement_rows(
     db: AsyncSession,
     statement: Select[Any],
+    *,
+    table_name: str,
 ) -> list[dict[str, Any]]:
     result = await db.execute(statement)
-    return [_sanitize_record(dict(row)) for row in result.mappings().all()]
+    return [
+        _sanitize_table_record(table_name, dict(row)) for row in result.mappings().all()
+    ]
 
 
 async def _fetch_statement_raw_rows(
@@ -179,7 +227,11 @@ async def _export_user_scoped_tables(
     data: dict[str, list[dict[str, Any]]] = {}
     for table in _user_scoped_tables():
         statement = _table_select(table).where(table.c.user_id == user_id)
-        data[table.name] = await _fetch_statement_rows(db, statement)
+        data[table.name] = await _fetch_statement_rows(
+            db,
+            statement,
+            table_name=table.name,
+        )
     for table_name, sql in CHILD_TABLE_QUERIES.items():
         data[table_name] = await _fetch_raw_rows(db, sql, user_id=user_id)
     return data
@@ -192,7 +244,10 @@ async def _export_global_metadata_tables(
 ) -> dict[str, list[dict[str, Any]]]:
     data: dict[str, list[dict[str, Any]]] = {}
     visible_source_item_ids: set[Any] | None = None
-    table_names = sorted((GLOBAL_METADATA_TABLES | PODCAST_METADATA_TABLES) - {"source_items", "source_item_units"})
+    table_names = sorted(
+        (GLOBAL_METADATA_TABLES | PODCAST_METADATA_TABLES)
+        - {"source_items", "source_item_units"}
+    )
     table_names.extend(["source_items", "source_item_units"])
     for table_name in table_names:
         table = Base.metadata.tables.get(table_name)
@@ -220,7 +275,9 @@ def _count_rows(data: dict[str, list[dict[str, Any]]]) -> dict[str, int]:
     return {table_name: len(rows) for table_name, rows in sorted(data.items())}
 
 
-def _count_payload_bytes(rows_by_table: Iterable[tuple[str, list[dict[str, Any]]]]) -> int:
+def _count_payload_bytes(
+    rows_by_table: Iterable[tuple[str, list[dict[str, Any]]]],
+) -> int:
     return sum(_json_size(rows) for _, rows in rows_by_table)
 
 
@@ -240,7 +297,9 @@ async def _excluded_media_summary(
     result = await db.execute(
         select(
             func.count(table.c.id),
-            func.coalesce(func.sum(table.c.total_bytes), func.sum(table.c.progress_bytes), 0),
+            func.coalesce(
+                func.sum(table.c.total_bytes), func.sum(table.c.progress_bytes), 0
+            ),
         ).where(table.c.user_id == user_id)
     )
     resource_count, bytes_value = result.one()

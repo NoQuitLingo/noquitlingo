@@ -150,6 +150,7 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 
 - Dictionary: runtime/resource discovery in `app/services/dictionary/resource_service.py`; source-specific parsed lookups through `app/services/dictionary/query_service.py`; compatibility route `POST /api/dictionary/lookup` stays thin. See `docs/playbooks/dictionary-runtime.md`.
 - Content protocol: stable endpoints are `/api/content/catalog/{source_type}`, `/units`, `/bundle`, `/asset`, and `/player/{source_type}/{content_id}`. See `docs/playbooks/content-protocol-epub.md`.
+- Content notes: reading notes use the versioned `content_notes` module, typed sentence/text-range locators, optimistic concurrency, and fail-closed EPUB locator migration; PDF highlights remain separate. See `docs/playbooks/content-notes.md`.
 - Content OCR: provider selection, PaddleOCR-VL dependencies, packaged desktop behavior, CLI/Docker/self-hosted boundaries live in `docs/playbooks/content-ocr-runtime.md`.
 - Context-aware image generation: visual-aid decisions use Zhipu GLM-Image through `app/services/ai_tools/image_generation.py`, gated by `ENABLE_IMAGE_GENERATION`. See `docs/playbooks/context-aware-image-generation.md`.
 - Contextual lookup: frozen scene sessions, stateless follow-up streaming, licensed dictionary evidence, and Web/Mobile conversation parity live in `docs/playbooks/contextual-lookup.md`.
@@ -191,6 +192,7 @@ Load these on demand before touching the matching area:
 | Chrome MCP performance/E2E               | `docs/playbooks/chrome-mcp-performance-e2e.md`               |
 | Comic content protocol                   | `docs/playbooks/comic-content-protocol.md`                   |
 | Content import A/B benchmarking          | `docs/playbooks/content-import-benchmarking.md`              |
+| Content notes backend                    | `docs/playbooks/content-notes.md`                            |
 | Content OCR runtime                      | `docs/playbooks/content-ocr-runtime.md`                      |
 | Context-aware image generation           | `docs/playbooks/context-aware-image-generation.md`           |
 | Content protocol, EPUB, source IDs       | `docs/playbooks/content-protocol-epub.md`                    |

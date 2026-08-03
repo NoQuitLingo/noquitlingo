@@ -11,7 +11,7 @@ from app.db.capabilities import dialect_name_from_url
 logger = logging.getLogger(__name__)
 
 LOCAL_SCHEMA_MARKER_TABLE = "local_schema_metadata"
-DEFAULT_LOCAL_SCHEMA_MARKER = "desktop-local-sqlite-v1"
+DEFAULT_LOCAL_SCHEMA_MARKER = "desktop-local-sqlite-v2"
 
 
 def is_desktop_local_sqlite_database(
@@ -19,7 +19,10 @@ def is_desktop_local_sqlite_database(
     database_url: str,
     local_database_path: str,
 ) -> bool:
-    return bool(local_database_path.strip()) and dialect_name_from_url(database_url) == "sqlite"
+    return (
+        bool(local_database_path.strip())
+        and dialect_name_from_url(database_url) == "sqlite"
+    )
 
 
 async def ensure_local_sqlite_schema(

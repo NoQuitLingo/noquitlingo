@@ -87,7 +87,7 @@ def _previous_manifest(path: Path) -> None:
                         "major": 16,
                     },
                 },
-                "database": {"alembic_revision": "e3b7c1d9a5f2"},
+                "database": {"alembic_revision": "d4e9a1b7c602"},
             }
         ),
         encoding="utf-8",

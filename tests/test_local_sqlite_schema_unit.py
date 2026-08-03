@@ -76,6 +76,7 @@ async def test_ensure_local_sqlite_schema_creates_baseline_and_marker(tmp_path):
 
         assert "content_progress" in tables
         assert "content_annotations" in tables
+        assert "content_notes" in tables
         assert "desktop_local_mutations" in tables
         assert "podcast_favorite_episodes" in tables
         assert "podcast_playlists" in tables
@@ -112,7 +113,7 @@ async def test_ensure_local_sqlite_schema_uses_documented_default_marker(tmp_pat
                 )
             ).scalar_one()
 
-        assert DEFAULT_LOCAL_SCHEMA_MARKER == "desktop-local-sqlite-v1"
+        assert DEFAULT_LOCAL_SCHEMA_MARKER == "desktop-local-sqlite-v2"
         assert marker == DEFAULT_LOCAL_SCHEMA_MARKER
     finally:
         await engine.dispose()

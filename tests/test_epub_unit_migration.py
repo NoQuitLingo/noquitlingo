@@ -7,14 +7,17 @@ from app.api.routers.learning import content_review as content_review_router
 from app.api.routers.learning import review as review_router
 from app.core.datetime_utils import utc_now
 from app.models.orm import (
+    ContentNote,
     ContentProgress,
     ContentProgressCursor,
     ContentReviewItem,
     ContentSource,
+    DesktopLocalMutation,
     ReviewItem,
     SourceItem,
     SourceItemUnit,
 )
+from app.services import desktop_local_mutation_service
 from app.services.content.reading.epub_unit_migration import (
     EpubReviewReferenceMigrationError,
     build_epub_unit_alias_payload,
@@ -1259,3 +1262,288 @@ async def test_unmapped_progress_blocks_activation_and_is_preserved(db_session):
     assert progress is not None
     assert progress.source_id == "epub:book@u2:0"
     assert progress.anchor_index == 10
+
+
+@pytest.mark.asyncio
+async def test_text_range_note_locator_migrates_through_split_unit(
+    db_session,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        desktop_local_mutation_service.settings,
+        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "local-test.sqlite",
+    )
+    old = [_unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=100)]
+    current = [
+        _unit("epub:book@u6:0", 0, document_path="Text/a.xhtml", start=0, end=40),
+        _unit("epub:book@u6:1", 1, document_path="Text/a.xhtml", start=40, end=100),
+    ]
+    aliases = build_epub_unit_alias_payload(old, current)
+    sentence = "A bright moon rose."
+    note = ContentNote(
+        id="11111111-1111-4111-8111-111111111111",
+        user_id="u1",
+        source_type="epub",
+        source_id=old[0]["source_id"],
+        item_id="book",
+        body="Remember the imagery.",
+        quote="bright",
+        locator={
+            "kind": "text_range",
+            "version": 1,
+            "sentence_index": 70,
+            "total_sentences": 100,
+            "sentence_text": sentence,
+            "start_offset": 2,
+            "end_offset": 8,
+            "offset_unit": "unicode_code_point",
+            "exact": "bright",
+            "prefix": "A ",
+            "suffix": " moon rose.",
+            "document_path": "Text/a.xhtml",
+            "physical_sentence_index": 70,
+            "render_hint": {"block_id": "legacy-b9"},
+        },
+        version=1,
+    )
+    db_session.add(note)
+    await db_session.flush()
+    target_sentences = {
+        current[0]["source_id"]: [f"First {index}." for index in range(40)],
+        current[1]["source_id"]: [f"Second {index}." for index in range(60)],
+    }
+    target_sentences[current[1]["source_id"]][30] = sentence
+
+    stats = await migrate_epub_unit_references_or_raise(
+        db_session,
+        aliases,
+        target_sentence_texts=target_sentences,
+    )
+    await db_session.flush()
+
+    assert stats.migrated_notes == 1
+    assert stats.conflicted_notes == 0
+    assert stats.unmapped_notes == 0
+    assert note.source_id == current[1]["source_id"]
+    assert note.version == 2
+    assert note.quote == "bright"
+    assert note.locator == {
+        "kind": "text_range",
+        "version": 1,
+        "sentence_index": 30,
+        "total_sentences": 60,
+        "sentence_text": sentence,
+        "document_path": "Text/a.xhtml",
+        "href": "Text/a.xhtml",
+        "physical_sentence_index": 70,
+        "start_offset": 2,
+        "end_offset": 8,
+        "offset_unit": "unicode_code_point",
+        "exact": "bright",
+        "prefix": "A ",
+        "suffix": " moon rose.",
+    }
+    mutation = await db_session.scalar(select(DesktopLocalMutation))
+    assert mutation is not None
+    assert mutation.entity_type == "note"
+    assert mutation.operation == "update"
+    assert mutation.base_version == "1"
+    assert mutation.payload_json["source_id"] == current[1]["source_id"]
+    assert mutation.payload_json["version"] == 2
+
+
+@pytest.mark.asyncio
+async def test_note_migration_prefers_unique_sentence_and_clears_stale_hints(
+    db_session,
+):
+    old = [_unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=100)]
+    current = [
+        _unit("epub:book@u6:0", 0, document_path="Text/a.xhtml", start=0, end=40)
+    ]
+    aliases = build_epub_unit_alias_payload(old, current)
+    sentence = "The only silver lantern flickered."
+    note = ContentNote(
+        id="22222222-2222-4222-8222-222222222222",
+        user_id="u1",
+        source_type="epub",
+        source_id=old[0]["source_id"],
+        item_id="book",
+        body="Motif",
+        quote="silver lantern",
+        locator={
+            "kind": "text_range",
+            "version": 1,
+            "sentence_index": 70,
+            "total_sentences": 100,
+            "sentence_text": sentence,
+            "start_offset": 9,
+            "end_offset": 23,
+            "offset_unit": "unicode_code_point",
+            "exact": "silver lantern",
+            "prefix": "The only ",
+            "suffix": " flickered.",
+            "render_hint": {"anchor_id": "legacy-anchor"},
+        },
+        version=4,
+    )
+    db_session.add(note)
+    await db_session.flush()
+    target_sentences = [f"Sentence {index}." for index in range(40)]
+    target_sentences[12] = sentence
+
+    stats = await migrate_epub_unit_references_or_raise(
+        db_session,
+        aliases,
+        target_sentence_texts={current[0]["source_id"]: target_sentences},
+    )
+    await db_session.flush()
+
+    assert stats.migrated_notes == 1
+    assert note.source_id == current[0]["source_id"]
+    assert note.version == 5
+    assert note.locator["sentence_index"] == 12
+    assert note.locator["start_offset"] == 9
+    assert note.locator["end_offset"] == 23
+    assert "render_hint" not in note.locator
+    assert "physical_sentence_index" not in note.locator
+    assert "document_path" not in note.locator
+
+
+@pytest.mark.asyncio
+async def test_chapter_note_split_blocks_epub_activation_and_is_preserved(db_session):
+    old = [_unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=100)]
+    current = [
+        _unit("epub:book@u6:0", 0, document_path="Text/a.xhtml", start=0, end=40),
+        _unit("epub:book@u6:1", 1, document_path="Text/a.xhtml", start=40, end=100),
+    ]
+    aliases = build_epub_unit_alias_payload(old, current)
+    note = ContentNote(
+        id="33333333-3333-4333-8333-333333333333",
+        user_id="u1",
+        source_type="epub",
+        source_id=old[0]["source_id"],
+        item_id="book",
+        body="A chapter-wide thought",
+        quote=None,
+        locator={"kind": "chapter", "version": 1},
+        version=1,
+    )
+    db_session.add(note)
+    await db_session.flush()
+
+    transaction = await db_session.begin_nested()
+    with pytest.raises(
+        EpubReviewReferenceMigrationError,
+        match="conflicted_notes=1",
+    ):
+        await migrate_epub_unit_references_or_raise(
+            db_session,
+            aliases,
+            target_sentence_texts={
+                current[0]["source_id"]: ["First"] * 40,
+                current[1]["source_id"]: ["Second"] * 60,
+            },
+        )
+    await transaction.rollback()
+    await db_session.refresh(note)
+
+    assert note.source_id == old[0]["source_id"]
+    assert note.locator == {"kind": "chapter", "version": 1}
+    assert note.version == 1
+
+
+@pytest.mark.asyncio
+async def test_note_migration_uses_selector_context_for_repeated_quote(db_session):
+    old = [_unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=3)]
+    current = [_unit("epub:book@u6:0", 0, document_path="Text/a.xhtml", start=0, end=3)]
+    aliases = build_epub_unit_alias_payload(old, current)
+    sentence = "light then light again."
+    note = ContentNote(
+        id="45454545-4545-4545-8545-454545454545",
+        user_id="u1",
+        source_type="epub",
+        source_id=old[0]["source_id"],
+        item_id="book",
+        body="The second occurrence",
+        quote="light",
+        locator={
+            "kind": "text_range",
+            "version": 1,
+            "sentence_index": 1,
+            "total_sentences": 3,
+            "sentence_text": sentence,
+            "start_offset": 11,
+            "end_offset": 16,
+            "offset_unit": "unicode_code_point",
+            "exact": "light",
+            "prefix": "light then ",
+            "suffix": " again.",
+        },
+        version=1,
+    )
+    db_session.add(note)
+    await db_session.flush()
+
+    stats = await migrate_epub_unit_references_or_raise(
+        db_session,
+        aliases,
+        target_sentence_texts={
+            current[0]["source_id"]: ["First.", sentence, "Last."],
+        },
+    )
+    await db_session.flush()
+
+    assert stats.migrated_notes == 1
+    assert note.locator["start_offset"] == 11
+    assert note.locator["end_offset"] == 16
+    assert note.locator["prefix"] == "light then "
+    assert note.locator["suffix"] == " again."
+
+
+@pytest.mark.asyncio
+async def test_missing_selected_quote_blocks_note_locator_migration(db_session):
+    old = [_unit("epub:book@u5:0", 0, document_path="Text/a.xhtml", start=0, end=3)]
+    current = [_unit("epub:book@u6:0", 0, document_path="Text/a.xhtml", start=0, end=3)]
+    aliases = build_epub_unit_alias_payload(old, current)
+    note = ContentNote(
+        id="44444444-4444-4444-8444-444444444444",
+        user_id="u1",
+        source_type="epub",
+        source_id=old[0]["source_id"],
+        item_id="book",
+        body="Remember this selection",
+        quote="vanished phrase",
+        locator={
+            "kind": "text_range",
+            "version": 1,
+            "sentence_index": 1,
+            "total_sentences": 3,
+            "sentence_text": "The vanished phrase was here.",
+            "start_offset": 4,
+            "end_offset": 19,
+            "offset_unit": "unicode_code_point",
+            "exact": "vanished phrase",
+        },
+        version=1,
+    )
+    db_session.add(note)
+    await db_session.flush()
+
+    transaction = await db_session.begin_nested()
+    with pytest.raises(
+        EpubReviewReferenceMigrationError,
+        match="conflicted_notes=1",
+    ):
+        await migrate_epub_unit_references_or_raise(
+            db_session,
+            aliases,
+            target_sentence_texts={
+                current[0]["source_id"]: ["First.", "A replacement.", "Last."],
+            },
+        )
+    await transaction.rollback()
+    await db_session.refresh(note)
+
+    assert note.source_id == old[0]["source_id"]
+    assert note.version == 1

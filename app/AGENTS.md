@@ -31,6 +31,8 @@ app/
 |   |   |   |-- audiobook.py
 |   |   |   |-- books.py
 |   |   |   |-- content.py
+|   |   |   |-- content_annotations.py
+|   |   |   |-- content_notes.py
 |   |   |   |-- content_bundle.py
 |   |   |   |-- content_catalog.py
 |   |   |   |-- content_continue.py
@@ -103,6 +105,8 @@ app/
 |   |   `-- user_orm.py
 |   |-- content/
 |   |   |-- __init__.py
+|   |   |-- content_annotation_schemas.py
+|   |   |-- content_note_schemas.py
 |   |   |-- content_orm.py
 |   |   |-- content_schemas.py
 |   |   |-- podcast_orm.py
@@ -152,6 +156,12 @@ app/
 |   |   |-- story.py
 |   |   `-- vocabulary.py
 |   |-- content/
+|   |   |-- core/
+|   |   |   |-- content_annotation_service.py
+|   |   |   `-- content_note_service.py
+|   |   |-- reading/
+|   |   |   |-- content_note_locator_migration.py
+|   |   |   `-- epub_unit_migration.py
 |   |   |-- __init__.py
 |   |   |-- content_analysis.py
 |   |   |-- content_feeder.py
@@ -237,6 +247,8 @@ app/
 - `app/api/routers/content_interfaces/audiobook.py`: 处理有声书接口逻辑。
 - `app/api/routers/content_interfaces/books.py`: 处理书籍与阅读资源接口。
 - `app/api/routers/content_interfaces/content.py`: 聚合内容域路由或服务逻辑。
+- `app/api/routers/content_interfaces/content_annotations.py`: 提供 PDF 高亮批注接口。
+- `app/api/routers/content_interfaces/content_notes.py`: 提供版本化阅读笔记 CRUD、分页与乐观并发接口。
 - `app/api/routers/content_interfaces/content_bundle.py`: 返回统一内容 bundle 数据。
 - `app/api/routers/content_interfaces/content_catalog.py`: 返回目录与单元列表数据。
 - `app/api/routers/content_interfaces/content_continue.py`: 聚合 Continue Learning 的模式化续学入口数据。
@@ -298,6 +310,8 @@ app/
 - `app/models/auth/auth_schemas.py`: 定义认证相关数据模型。
 - `app/models/auth/user_orm.py`: 定义用户数据库实体。
 - `app/models/content/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/content/content_annotation_schemas.py`: 定义 PDF 高亮批注接口模型。
+- `app/models/content/content_note_schemas.py`: 定义章节、句子和单句文本范围笔记接口模型。
 - `app/models/content/content_orm.py`: 定义内容数据库实体。
 - `app/models/content/content_schemas.py`: 定义该子域数据模型。
 - `app/models/content/podcast_orm.py`: 定义播客数据库实体。
@@ -339,6 +353,10 @@ app/
 - `app/services/aui/story.py`: 实现 AUI 故事模式逻辑。
 - `app/services/aui/vocabulary.py`: 处理词汇学习接口逻辑。
 - `app/services/content/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/services/content/core/content_annotation_service.py`: 实现 PDF 高亮批注持久化。
+- `app/services/content/core/content_note_service.py`: 编排阅读笔记规范化、权限、版本、墓碑与本地变更事务。
+- `app/services/content/reading/content_note_locator_migration.py`: 在 EPUB 重建索引时安全迁移笔记定位器。
+- `app/services/content/reading/epub_unit_migration.py`: 迁移 EPUB 单元引用并在不安全映射时阻止激活。
 - `app/services/content/content_analysis.py`: 实现内容分析与特征提取。
 - `app/services/content/content_feeder.py`: 组织学习场景内容与示例。
 - `app/services/content/content_service.py`: 编排内容域主流程。

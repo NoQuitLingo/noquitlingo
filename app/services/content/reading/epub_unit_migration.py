@@ -16,6 +16,9 @@ from app.models.orm import (
     ContentReviewItem,
     ReviewItem,
 )
+from app.services.content.reading.content_note_locator_migration import (
+    migrate_epub_content_note_locators,
+)
 from app.services.core.source_id import EPUB_UNIT_MODEL_VERSION, parse_source_id
 from app.services.learning.progress_cursor_service import (
     build_sentence_progress_locator,
@@ -26,8 +29,9 @@ EPUB_UNIT_ALIAS_SCHEMA_VERSION = 1
 EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
 # Version 1 required complete exact sentence correspondence. Version 2 permits
 # explicit proportional fallback inside a uniquely matched logical unit while
-# retaining exact mappings wherever they exist.
-EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 2
+# retaining exact mappings wherever they exist. Version 3 brings user-authored
+# note locators into the same fail-closed migration transaction.
+EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 3
 _EPUB_UNIT_ALIAS_MAX_HOPS = 8
 _LOCATOR_FIELDS = (
     "document_path",
@@ -62,6 +66,9 @@ class EpubUnitReferenceMigrationStats:
     migrated_content_review_items: int = 0
     conflicted_content_review_items: int = 0
     unmapped_content_review_items: int = 0
+    migrated_notes: int = 0
+    conflicted_notes: int = 0
+    unmapped_notes: int = 0
 
     def as_dict(self) -> dict[str, int]:
         return {
@@ -78,6 +85,9 @@ class EpubUnitReferenceMigrationStats:
             "migrated_content_review_items": self.migrated_content_review_items,
             "conflicted_content_review_items": self.conflicted_content_review_items,
             "unmapped_content_review_items": self.unmapped_content_review_items,
+            "migrated_notes": self.migrated_notes,
+            "conflicted_notes": self.conflicted_notes,
+            "unmapped_notes": self.unmapped_notes,
         }
 
 
@@ -95,6 +105,8 @@ def _raise_if_epub_review_reference_migration_unsafe(
         "unmapped_review_items": stats.unmapped_review_items,
         "conflicted_content_review_items": stats.conflicted_content_review_items,
         "unmapped_content_review_items": stats.unmapped_content_review_items,
+        "conflicted_notes": stats.conflicted_notes,
+        "unmapped_notes": stats.unmapped_notes,
     }
     failures = [f"{key}={value}" for key, value in unsafe_counts.items() if value]
     if failures:
@@ -1440,12 +1452,18 @@ async def migrate_epub_unit_references_or_raise(
     *,
     target_sentence_texts: Mapping[str, Sequence[str]] | None = None,
 ) -> EpubUnitReferenceMigrationStats:
-    """Migrate current-state references and reject unsafe Review mappings."""
+    """Migrate persisted EPUB references and reject every unsafe mapping."""
 
     progress = await _migrate_epub_progress_records(db, alias_payload)
     reviews = await _migrate_epub_review_records(
         db,
         alias_payload,
+        target_sentence_texts=target_sentence_texts,
+    )
+    notes = await migrate_epub_content_note_locators(
+        db,
+        alias_payload,
+        resolve_alias=resolve_epub_unit_alias,
         target_sentence_texts=target_sentence_texts,
     )
     stats = EpubUnitReferenceMigrationStats(
@@ -1462,6 +1480,9 @@ async def migrate_epub_unit_references_or_raise(
         migrated_content_review_items=reviews.migrated_content_review_items,
         conflicted_content_review_items=reviews.conflicted_content_review_items,
         unmapped_content_review_items=reviews.unmapped_content_review_items,
+        migrated_notes=notes.migrated_notes,
+        conflicted_notes=notes.conflicted_notes,
+        unmapped_notes=notes.unmapped_notes,
     )
     _raise_if_epub_review_reference_migration_unsafe(stats)
     return stats

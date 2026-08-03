@@ -11,11 +11,14 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     JSON,
+    CheckConstraint,
     UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.sql import func
+from app.core.datetime_utils import utc_now
 from app.core.db import Base
+from app.db.types import AppDateTime, AppJSON
 
 
 class ContextResource(Base):
@@ -343,6 +346,61 @@ class ContentAnnotation(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class ContentNote(Base):
+    """Versioned user-authored notes anchored to sentence-based content."""
+
+    __tablename__ = "content_notes"
+    __table_args__ = (
+        CheckConstraint("version >= 1", name="ck_content_notes_positive_version"),
+        Index(
+            "idx_content_notes_user_unit_updated",
+            "user_id",
+            "source_type",
+            "source_id",
+            "updated_at",
+        ),
+        Index(
+            "idx_content_notes_user_item_updated",
+            "user_id",
+            "source_type",
+            "item_id",
+            "updated_at",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    item_id: Mapped[str] = mapped_column(Text, nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    quote: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    locator: Mapped[Dict[str, Any]] = mapped_column(AppJSON, nullable=False)
+    version: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=1,
+        server_default="1",
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        AppDateTime,
+        default=utc_now,
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        AppDateTime,
+        default=utc_now,
+        server_default=func.now(),
+        onupdate=utc_now,
+        nullable=False,
+    )
+    deleted_at: Mapped[Optional[datetime]] = mapped_column(
+        AppDateTime,
+        nullable=True,
     )
 
 
