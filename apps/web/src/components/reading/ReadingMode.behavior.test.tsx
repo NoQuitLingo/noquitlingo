@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -15,7 +16,11 @@ function createDeferred<T>() {
   return { promise, resolve };
 }
 
-const readingBundle = (index: number, title: string) => ({
+const readingBundle = (
+  index: number,
+  title: string,
+  resumeSentenceIndex?: number,
+) => ({
   id: `epub:book-one:${index}`,
   title,
   source_type: "epub" as const,
@@ -29,6 +34,14 @@ const readingBundle = (index: number, title: string) => ({
       { id: "chapter-2", title: "Chapter Two", source_id: "epub:book-one:1" },
       { id: "chapter-3", title: "Chapter Three", source_id: "epub:book-one:2" },
     ],
+    ...(resumeSentenceIndex === undefined
+      ? {}
+      : {
+          resume_anchor: {
+            kind: "sentence" as const,
+            index: resumeSentenceIndex,
+          },
+        }),
   },
   study_highlights: [],
   unclear_sentences: [],
@@ -64,6 +77,7 @@ interface MockReaderViewProps {
     string,
     { status?: string | null; progressPercent?: number | null }
   >;
+  onInitialPositionReady?: (articleId: string) => void;
 }
 
 const readingApiMocks = vi.hoisted(() => ({
@@ -89,6 +103,10 @@ const sharedMocks = vi.hoisted(() => ({
 
 const globalStateMocks = vi.hoisted(() => ({
   activeWordbookWords: [] as string[],
+}));
+const readerViewMocks = vi.hoisted(() => ({
+  deferInitialPositionReady: false,
+  completeInitialPosition: null as (() => void) | null,
 }));
 const highlightStateMocks = vi.hoisted(() => ({
   studyWordSet: new Set<string>(),
@@ -121,10 +139,27 @@ vi.mock("./ReaderView", async () => {
   const React = await vi.importActual<typeof import("react")>("react");
   return {
     default: function MockReaderView(props: MockReaderViewProps) {
-      const { article, trackerRef } = props;
+      const { article, onInitialPositionReady, trackerRef } = props;
       React.useEffect(() => {
         trackerRef?.current?.setAnchor({ kind: "sentence", index: 0 });
       }, [article.id, trackerRef]);
+
+      React.useLayoutEffect(() => {
+        const completeInitialPosition = () =>
+          onInitialPositionReady?.(article.id);
+        if (readerViewMocks.deferInitialPositionReady) {
+          readerViewMocks.completeInitialPosition = completeInitialPosition;
+          return () => {
+            if (
+              readerViewMocks.completeInitialPosition ===
+              completeInitialPosition
+            ) {
+              readerViewMocks.completeInitialPosition = null;
+            }
+          };
+        }
+        completeInitialPosition();
+      }, [article.id, onInitialPositionReady]);
 
       return (
         <div>
@@ -296,6 +331,8 @@ describe("ReadingMode behavior", () => {
 
   beforeEach(() => {
     globalStateMocks.activeWordbookWords = [];
+    readerViewMocks.deferInitialPositionReady = false;
+    readerViewMocks.completeInitialPosition = null;
     highlightStateMocks.studyWordSet = new Set();
     highlightStateMocks.studyPhraseSet = new Set();
     highlightStateMocks.wordbookWordSet = new Set();
@@ -431,6 +468,103 @@ describe("ReadingMode behavior", () => {
       "epub:book-one:1",
       "epub:book-one:2",
     ]);
+  });
+
+  it("opens a direct resume target before hydrating the chapter library", async () => {
+    readerViewMocks.deferInitialPositionReady = true;
+    const user = userEvent.setup();
+    const staleBundle = createDeferred<ReturnType<typeof readingBundle>>();
+    const activeBundle = createDeferred<ReturnType<typeof readingBundle>>();
+    const catalog = createDeferred<{
+      items: Array<{
+        id: string;
+        filename: string;
+        title: string;
+        size_bytes: number;
+      }>;
+    }>();
+    readingApiMocks.getReadingBundle
+      .mockReturnValueOnce(staleBundle.promise)
+      .mockReturnValue(activeBundle.promise);
+    readingApiMocks.getEpubCatalog.mockReturnValue(catalog.promise);
+
+    render(
+      <StrictMode>
+        <ToastProvider>
+          <MemoryRouter
+            initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+          >
+            <ReadingMode />
+          </MemoryRouter>
+        </ToastProvider>
+      </StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(readingApiMocks.getReadingBundle).toHaveBeenCalledTimes(2);
+      expect(readingApiMocks.getReadingBundle).toHaveBeenLastCalledWith(
+        "epub:book-one:0",
+        { includeSentences: false },
+        null,
+      );
+    });
+
+    await act(async () => {
+      staleBundle.resolve(readingBundle(0, "Stale Chapter"));
+    });
+
+    expect(screen.queryByText("Reading Mode")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading Library...")).not.toBeInTheDocument();
+    const openingStatus = screen.getByRole("status");
+    expect(openingStatus).toHaveTextContent("Opening reading chapter");
+    expect(openingStatus.querySelector('[class*="animate-"]')).toBeNull();
+    expect(openingStatus.querySelector("svg")).toBeNull();
+    expect(readingApiMocks.getEpubCatalog).not.toHaveBeenCalled();
+
+    await act(async () => {
+      activeBundle.resolve(readingBundle(0, "Chapter One", 1));
+    });
+
+    await waitFor(() => {
+      expect(readerViewMocks.completeInitialPosition).not.toBeNull();
+    });
+    expect(
+      screen.getByText("Chapter One", { selector: "h1" }),
+    ).not.toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Opening reading chapter",
+    );
+    await waitFor(() => {
+      expect(readingApiMocks.getEpubCatalog).toHaveBeenCalledTimes(1);
+    });
+
+    await act(async () => {
+      readerViewMocks.completeInitialPosition?.();
+    });
+
+    expect(
+      await screen.findByRole("heading", { name: "Chapter One" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+
+    await act(async () => {
+      catalog.resolve({
+        items: [
+          {
+            id: "book-one",
+            filename: "book-one.epub",
+            title: "Book One",
+            size_bytes: 1024,
+          },
+        ],
+      });
+    });
+    await waitFor(() => {
+      expect(readingApiMocks.getEpubUnitsWithStatus).toHaveBeenCalled();
+    });
+
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    expect(await screen.findByText("Reading Mode")).toBeVisible();
   });
 
   it("disables global lookup logging in content review mode", async () => {
@@ -1186,7 +1320,9 @@ describe("ReadingMode behavior", () => {
       </ToastProvider>,
     );
 
-    expect(await screen.findByText("Chapter One")).toBeVisible();
+    await waitFor(() => {
+      expect(screen.getByText("Chapter One")).toBeVisible();
+    });
     await waitFor(() => {
       expect(apiClientMocks.getVocabularyLookupLogs).toHaveBeenCalledTimes(1);
     });

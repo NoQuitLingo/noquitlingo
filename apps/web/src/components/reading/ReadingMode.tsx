@@ -14,6 +14,7 @@ import { createContentProgressApiClient } from "../../utils/contentProgressAdapt
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import ArticleListView from "./ArticleListView";
 import { ReadingLoadState } from "./ReadingLoadState";
+import { ReadingOpeningState } from "./ReadingOpeningState";
 import ReaderView from "./ReaderView";
 import type { ReadingTocProgress } from "./ReadingTocPanel";
 import { ReadingContentReviewSidebar } from "./ReadingContentReviewSidebar";
@@ -308,6 +309,10 @@ const ReadingMode = () => {
   });
   const [selectedArticle, setSelectedArticle] =
     useState<ReadingArticleData | null>(null);
+  const [isDirectArticleBootstrapPending, setIsDirectArticleBootstrapPending] =
+    useState(() => Boolean(bootstrapTarget.sourceId));
+  const [isDirectArticlePositionPending, setIsDirectArticlePositionPending] =
+    useState(() => Boolean(bootstrapTarget.sourceId));
   const [markingReadSourceIds, setMarkingReadSourceIds] = useState<Set<string>>(
     () => new Set(),
   );
@@ -1252,14 +1257,23 @@ const ReadingMode = () => {
 
     if (urlSourceId) {
       console.log("Cross-mode navigation to:", urlSourceId);
-      void Promise.all([
-        loadArticle(urlSourceId),
-        fetchBooks(preferredBookId || undefined),
-      ]);
+      void loadArticle(urlSourceId);
     } else {
-      void Promise.all([fetchBooks(preferredBookId || undefined)]);
+      void fetchBooks(preferredBookId || undefined);
     }
   }, [bootstrapTarget, loadArticle, fetchBooks]);
+
+  useEffect(() => {
+    if (!isDirectArticleBootstrapPending || !selectedArticle) return;
+
+    setIsDirectArticleBootstrapPending(false);
+    void fetchBooks(bootstrapTarget.preferredBookId || undefined);
+  }, [
+    bootstrapTarget.preferredBookId,
+    fetchBooks,
+    isDirectArticleBootstrapPending,
+    selectedArticle,
+  ]);
 
   useEffect(() => {
     setSelectedArticle((prev) => {
@@ -2193,6 +2207,17 @@ const ReadingMode = () => {
     selectedArticle,
   ]);
 
+  const handleReaderInitialPositionReady = useCallback(
+    (articleId: string) => {
+      if (articleId === selectedArticle?.id) {
+        setIsDirectArticlePositionPending(false);
+      }
+    },
+    [selectedArticle?.id],
+  );
+  const isWaitingForDirectArticlePosition =
+    isDirectArticlePositionPending && selectedArticle !== null;
+
   const tocProgressSourceItemId = useMemo(() => {
     const value =
       selectedArticle?.metadata?.source_item_id ||
@@ -2288,6 +2313,10 @@ const ReadingMode = () => {
     );
   }
 
+  if (!selectedArticle && isDirectArticleBootstrapPending) {
+    return <ReadingOpeningState />;
+  }
+
   if (!selectedArticle) {
     return (
       <ArticleListView
@@ -2328,48 +2357,60 @@ const ReadingMode = () => {
         />
       )}
 
-      <ReaderView
-        article={readerArticle || selectedArticle}
-        visibleCount={visibleCount}
-        setVisibleCount={setVisibleCount}
-        showWordlistHighlights={showWordlistHighlights}
-        setShowWordlistHighlights={setShowWordlistHighlights}
-        wordbookSize={highlightState.wordbookWordSet.size}
-        selectedWord={selectedWord}
-        onWordClick={handleWordClick}
-        onVisibleSentenceRangeChange={setLearningContextVisibleRange}
-        markerModeEnabled={effectiveMarkerModeEnabled}
-        setMarkerModeEnabled={
-          isContentReviewMode ? () => {} : setMarkerModeEnabled
+      <div
+        style={
+          isWaitingForDirectArticlePosition
+            ? { visibility: "hidden" }
+            : undefined
         }
-        onSentenceClick={(sentence, info) => {
-          setSelectedSentence(sentence);
-          setSelectedSentenceInfo((info || null) as UnclearSentenceInfo | null);
-        }}
-        onBackToLibrary={handleBackToLibrary}
-        onNavigateToSource={handleReaderNavigateToSource}
-        onImageClick={handleImageClick}
-        onSweep={handleSweep}
-        trackerRef={
-          isContentReviewMode
-            ? undefined
-            : (trackerRef as unknown as RefObject<
-                import("../content/types").ReadingTrackerRef | null
-              >)
-        }
-        customWordbookBanner={customWordbookBanner}
-        onDismissCustomWordbookBanner={handleDismissCustomWordbookBanner}
-        getCollocations={getFilteredCollocations}
-        loadCollocations={loadCollocations}
-        prefetchCollocations={prefetchCollocations}
-        readerHandleRef={readerHandleRef}
-        initialTocFragment={initialTocFragment}
-        initialTocDepth={initialTocDepth}
-        onTocFragmentHandled={handleTocFragmentHandled}
-        reviewWorkspaceHeader={null}
-        suppressReadingControls={isContentReviewMode}
-        tocProgressBySourceId={tocProgressBySourceId}
-      />
+        aria-hidden={isWaitingForDirectArticlePosition || undefined}
+      >
+        <ReaderView
+          article={readerArticle || selectedArticle}
+          visibleCount={visibleCount}
+          setVisibleCount={setVisibleCount}
+          showWordlistHighlights={showWordlistHighlights}
+          setShowWordlistHighlights={setShowWordlistHighlights}
+          wordbookSize={highlightState.wordbookWordSet.size}
+          selectedWord={selectedWord}
+          onWordClick={handleWordClick}
+          onVisibleSentenceRangeChange={setLearningContextVisibleRange}
+          markerModeEnabled={effectiveMarkerModeEnabled}
+          setMarkerModeEnabled={
+            isContentReviewMode ? () => {} : setMarkerModeEnabled
+          }
+          onSentenceClick={(sentence, info) => {
+            setSelectedSentence(sentence);
+            setSelectedSentenceInfo(
+              (info || null) as UnclearSentenceInfo | null,
+            );
+          }}
+          onBackToLibrary={handleBackToLibrary}
+          onNavigateToSource={handleReaderNavigateToSource}
+          onImageClick={handleImageClick}
+          onSweep={handleSweep}
+          trackerRef={
+            isContentReviewMode
+              ? undefined
+              : (trackerRef as unknown as RefObject<
+                  import("../content/types").ReadingTrackerRef | null
+                >)
+          }
+          customWordbookBanner={customWordbookBanner}
+          onDismissCustomWordbookBanner={handleDismissCustomWordbookBanner}
+          getCollocations={getFilteredCollocations}
+          loadCollocations={loadCollocations}
+          prefetchCollocations={prefetchCollocations}
+          readerHandleRef={readerHandleRef}
+          initialTocFragment={initialTocFragment}
+          initialTocDepth={initialTocDepth}
+          onTocFragmentHandled={handleTocFragmentHandled}
+          reviewWorkspaceHeader={null}
+          suppressReadingControls={isContentReviewMode}
+          tocProgressBySourceId={tocProgressBySourceId}
+          onInitialPositionReady={handleReaderInitialPositionReady}
+        />
+      </div>
 
       {!isContentReviewMode ? (
         <ReadingLookupPanel
@@ -2445,6 +2486,10 @@ const ReadingMode = () => {
         action={confirmAction}
         onClose={() => setConfirmAction(null)}
       />
+
+      {isWaitingForDirectArticlePosition ? (
+        <ReadingOpeningState overlay />
+      ) : null}
     </>
   );
 };

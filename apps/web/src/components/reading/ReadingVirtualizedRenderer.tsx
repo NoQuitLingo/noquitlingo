@@ -59,6 +59,7 @@ interface ReadingVirtualizedRendererProps {
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
   initialSentenceIndex?: number;
   trackerRef?: React.RefObject<ReadingTrackerRef | null>;
+  onInitialPositionReady?: () => void;
   onVisibleSentenceRangeChange?: (range: SentenceRange | null) => void;
   onWordClick: (word: string, sentence: string, keyWord?: string) => void;
   onSentenceClick?: (sentence: string, meta?: Record<string, unknown>) => void;
@@ -211,6 +212,7 @@ const ReadingVirtualizedRenderer = forwardRef<
     unclearSentenceMap = {},
     initialSentenceIndex,
     trackerRef,
+    onInitialPositionReady,
     onVisibleSentenceRangeChange,
     onWordClick,
     onSentenceClick,
@@ -400,6 +402,7 @@ const ReadingVirtualizedRenderer = forwardRef<
         restoreActiveRef.current = false;
         if (!cancelled) {
           scheduleTopSentenceAnchorPublish();
+          onInitialPositionReady?.();
         }
       },
     );
@@ -412,6 +415,7 @@ const ReadingVirtualizedRenderer = forwardRef<
   }, [
     articleId,
     initialSentenceIndex,
+    onInitialPositionReady,
     scheduleTopSentenceAnchorPublish,
     scrollToSentence,
     suppressProgressDuringRestore,

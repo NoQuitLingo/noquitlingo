@@ -130,6 +130,7 @@ interface ReaderViewProps {
   reviewWorkspaceHeader?: ReactNode;
   suppressReadingControls?: boolean;
   tocProgressBySourceId?: Record<string, ReadingTocProgress>;
+  onInitialPositionReady?: (articleId: string) => void;
 }
 
 /**
@@ -166,6 +167,7 @@ const ReaderView = ({
   reviewWorkspaceHeader,
   suppressReadingControls = false,
   tocProgressBySourceId,
+  onInitialPositionReady,
 }: ReaderViewProps) => {
   const navigate = useNavigate();
   const mainRef = useRef<HTMLElement | null>(null);
@@ -202,6 +204,12 @@ const ReaderView = ({
     () => getWebResumePageIndex(article.metadata),
     [article.metadata],
   );
+  const notifyInitialPositionReady = useCallback(() => {
+    onInitialPositionReady?.(article.id);
+  }, [article.id, onInitialPositionReady]);
+  const hasInitialResumeTarget = isPageReader
+    ? resumePageIndex !== null && resumePageIndex > 0
+    : resumeSentenceIndex !== null && resumeSentenceIndex > 0;
   const effectiveHighlightSet = showWordlistHighlights
     ? article.highlightSet
     : undefined;
@@ -252,6 +260,30 @@ const ReaderView = ({
     [currentPageSection.sourceId]: currentPageSection,
   });
   const pageSectionLoadingRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (hasInitialResumeTarget) {
+      return;
+    }
+
+    let cancelled = false;
+    let finalFrame: number | null = null;
+    const firstFrame = window.requestAnimationFrame(() => {
+      finalFrame = window.requestAnimationFrame(() => {
+        if (!cancelled) {
+          notifyInitialPositionReady();
+        }
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(firstFrame);
+      if (finalFrame !== null) {
+        window.cancelAnimationFrame(finalFrame);
+      }
+    };
+  }, [article.id, hasInitialResumeTarget, notifyInitialPositionReady]);
 
   useEffect(() => {
     if (!isPageReader) {
@@ -773,11 +805,21 @@ const ReaderView = ({
     }
 
     trackerRef?.current?.setProgressSuppressed(true);
+    let cancelled = false;
     let cleanupRelease: (() => void) | null = null;
 
     const releaseSuppression = () => {
       cleanupRelease?.();
-      cleanupRelease = scheduleRestoreSuppressionRelease(trackerRef);
+      cleanupRelease = scheduleRestoreSuppressionRelease(
+        trackerRef,
+        undefined,
+        180,
+        () => {
+          if (!cancelled) {
+            notifyInitialPositionReady();
+          }
+        },
+      );
     };
 
     const tryScroll = () => {
@@ -796,6 +838,7 @@ const ReaderView = ({
 
     if (tryScroll()) {
       return () => {
+        cancelled = true;
         cleanupRelease?.();
       };
     }
@@ -813,12 +856,14 @@ const ReaderView = ({
     }, 120);
 
     return () => {
+      cancelled = true;
       window.clearInterval(timer);
       cleanupRelease?.();
     };
   }, [
     article.id,
     article.metadata,
+    notifyInitialPositionReady,
     resumeSentenceIndex,
     setVisibleCount,
     totalContentCount,
@@ -1152,6 +1197,7 @@ const ReaderView = ({
               sections={pageSections}
               initialPageIndex={resumePageIndex ?? undefined}
               trackerRef={trackerRef}
+              onInitialPositionReady={notifyInitialPositionReady}
               previousSection={
                 previousPageSection
                   ? {
@@ -1201,6 +1247,7 @@ const ReaderView = ({
               unclearSentenceMap={article.unclearSentenceMap}
               initialSentenceIndex={resumeSentenceIndex ?? undefined}
               trackerRef={trackerRef}
+              onInitialPositionReady={notifyInitialPositionReady}
               onVisibleSentenceRangeChange={handleVisibleSentenceRangeChange}
               onWordClick={onWordClick}
               onSentenceClick={onSentenceClick}

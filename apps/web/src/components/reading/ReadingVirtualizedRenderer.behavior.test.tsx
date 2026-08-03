@@ -134,6 +134,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
       onInteraction: vi.fn(),
     };
     const trackerRef = { current: tracker };
+    const onInitialPositionReady = vi.fn();
 
     render(
       <ReadingVirtualizedRenderer
@@ -143,6 +144,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
         blocks={[{ type: "paragraph", sentences: ["First.", "Final."] }]}
         initialSentenceIndex={1}
         trackerRef={trackerRef}
+        onInitialPositionReady={onInitialPositionReady}
         onWordClick={() => undefined}
         onImageClick={() => undefined}
       />,
@@ -172,6 +174,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
       flushFrames();
     });
     expect(tracker.setAnchor).not.toHaveBeenCalled();
+    expect(onInitialPositionReady).not.toHaveBeenCalled();
 
     act(() => {
       vi.advanceTimersByTime(180);
@@ -179,6 +182,7 @@ describe("ReadingVirtualizedRenderer resume behavior", () => {
     });
 
     expect(tracker.setProgressSuppressed).toHaveBeenCalledWith(false);
+    expect(onInitialPositionReady).toHaveBeenCalledTimes(1);
     expect(tracker.setAnchor).toHaveBeenLastCalledWith({
       kind: "sentence",
       index: 1,
