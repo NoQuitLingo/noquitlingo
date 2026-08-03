@@ -3,7 +3,7 @@ Podcast Pydantic Schemas.
 Moved from app/api/routers/podcast.py to separate concerns.
 """
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from typing import List, Optional, Dict, Any, Literal
 from datetime import datetime
 
@@ -147,6 +147,8 @@ class PreviewRequest(BaseModel):
 
 
 class FeedResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     title: str
     description: Optional[str]
@@ -157,11 +159,10 @@ class FeedResponse(BaseModel):
     category: Optional[str] = None
     artwork: Optional[PodcastArtworkResource] = None
 
-    class Config:
-        from_attributes = True
-
 
 class EpisodeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     guid: str
     title: str
@@ -179,9 +180,6 @@ class EpisodeResponse(BaseModel):
     position_seconds: float = 0.0
     progress_percent: Optional[float] = None
     is_finished: bool = False
-
-    class Config:
-        from_attributes = True
 
 
 class FeedDetailResponse(BaseModel):
@@ -360,6 +358,8 @@ class FailTranscriptionJobRequest(BaseModel):
 
 
 class PodcastTranscriptionJobResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     episode_id: int
     status: str
@@ -371,9 +371,6 @@ class PodcastTranscriptionJobResponse(BaseModel):
     completed_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
-
-    class Config:
-        from_attributes = True
 
 
 class PodcastTranscriptionJobBatchRequest(BaseModel):
