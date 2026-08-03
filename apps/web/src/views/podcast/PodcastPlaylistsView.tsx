@@ -21,6 +21,7 @@ import {
 } from "../../utils/podcastPlaylistCovers";
 import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
 import { getErrorMessage } from "./podcastFeedFormat";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 
 interface EpisodeBatchItem {
   episode: {
@@ -61,6 +62,7 @@ export default function PodcastPlaylistsView() {
   const [newPlaylistName, setNewPlaylistName] = useState("");
   const [deletingPlaylistId, setDeletingPlaylistId] = useState<string | null>(null);
   const [playingPlaylistId, setPlayingPlaylistId] = useState<string | null>(null);
+  const showLoading = useDelayedLoading(loading);
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
     isDesktopRuntime() &&
@@ -213,8 +215,12 @@ export default function PodcastPlaylistsView() {
         </button>
       </div>
 
-      {loading ? (
-        <div className="text-text-muted">Loading...</div>
+      {loading && playlists.length === 0 ? (
+        <div className="min-h-5" aria-live="polite">
+          {showLoading ? (
+            <span className="text-text-muted">Loading...</span>
+          ) : null}
+        </div>
       ) : playlists.length === 0 ? (
         <div className="text-center py-16 space-y-4">
           <ListMusic className="mx-auto h-12 w-12 text-text-muted" />

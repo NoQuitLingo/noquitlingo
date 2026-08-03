@@ -45,6 +45,7 @@ import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { getLocalPodcastEpisodesBatch } from "../../utils/podcastLocalAdapter";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
+import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 
 interface EpisodeBatchItem {
   episode: {
@@ -222,6 +223,7 @@ export default function PodcastPlaylistDetailView() {
   const [items, setItems] = useState<EpisodeBatchItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [isReordering, setIsReordering] = useState(false);
+  const showLoading = useDelayedLoading(!playlistLoaded || loading);
   const loadedEpisodeDataKeyRef = useRef<string | null>(null);
   const reorderInFlightRef = useRef(false);
   const desktopRuntimeState = useOptionalDesktopRuntime();
@@ -432,7 +434,11 @@ export default function PodcastPlaylistDetailView() {
   if (!playlistLoaded) {
     return (
       <PodcastLayout title="Playlist">
-        <div className="text-text-muted">Loading...</div>
+        <div className="min-h-5" aria-live="polite">
+          {showLoading ? (
+            <span className="text-text-muted">Loading...</span>
+          ) : null}
+        </div>
       </PodcastLayout>
     );
   }
@@ -465,8 +471,12 @@ export default function PodcastPlaylistDetailView() {
         </button>
       </div>
 
-      {loading ? (
-        <div className="text-text-muted">Loading...</div>
+      {loading && items.length === 0 ? (
+        <div className="min-h-5" aria-live="polite">
+          {showLoading ? (
+            <span className="text-text-muted">Loading...</span>
+          ) : null}
+        </div>
       ) : items.length === 0 ? (
         <div className="py-16 text-center text-text-muted">
           This playlist is empty.
