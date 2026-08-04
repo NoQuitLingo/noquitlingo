@@ -122,6 +122,13 @@ Evidence to capture:
 - Media session queue size is greater than 1 for auto-next verification.
 - `LumoraMedia3AudioPlaybackService` is active, foreground, and notification category is `transport`.
 
+## Runtime Interpretation Rules
+
+- Internal Preview/Release builds may be non-debuggable, so `run-as` and CDP are optional capabilities rather than prerequisites. Static `versionCode` or `versionName` values do not prove a native revision; use trusted build provenance plus `lastUpdateTime` or an externally visible revision/fix marker.
+- Correlate Android runtime states before assigning cause. MediaSession `STOPPED` can represent natural ExoPlayer `STATE_ENDED`; `mWakefulness=Dozing` can coexist with a physical display state of `OFF`; audio-focus abandonment after stop is an effect unless an earlier competing UID requested focus.
+- Before dispatching system media keys, confirm the current `Media button session` belongs to `com.lumoralingo.practice`; dispatch targets the system-selected session when multiple apps expose active sessions.
+- Queue-boundary controls are stateful user actions: Next, fast-forward-to-end, and natural completion may persist progress, completion, and the current episode. Prefer disposable content; on a real account disclose the mutation and finish with playback paused.
+
 ## Proxy Timeout And Recovery Evidence
 
 - Remote Media3 playback must construct `DefaultHttpDataSource.Factory` with 15-second connect and 45-second read-idle timeouts, then wrap it in the existing `CacheDataSource`/`SimpleCache` path.
