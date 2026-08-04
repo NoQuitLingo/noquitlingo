@@ -379,9 +379,18 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     }
 
     return try {
+      val recoveryPlan = Media3QueueAppendRecoveryPolicy.plan(
+        playbackStateBeforeAppend = activePlayer.playbackState,
+        playWhenReadyBeforeAppend = activePlayer.playWhenReady,
+        mediaItemCountBeforeAppend = activePlayer.mediaItemCount,
+        appendedItems = items
+      )
       activePlayer.addMediaItems(items.map { buildMediaItem(it) })
       registerQueuedStartPositions(items)
-      if (activePlayer.playbackState == Player.STATE_ENDED) {
+      if (recoveryPlan != null) {
+        queuedStartPositionMsByMediaId.remove(mediaItemIdForQueueItem(items.first()))
+        tap?.markDiscontinuity("queue_append_recovery")
+        activePlayer.seekTo(recoveryPlan.mediaItemIndex, recoveryPlan.positionMs)
         activePlayer.prepare()
         activePlayer.play()
       }
@@ -392,6 +401,8 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
         "mediaItemCount" to activePlayer.mediaItemCount,
         "currentMediaItemIndex" to activePlayer.currentMediaItemIndex,
         "nextMediaItemIndex" to activePlayer.nextMediaItemIndex,
+        "resumedAfterEnded" to (recoveryPlan != null),
+        "resumeMediaItemIndex" to recoveryPlan?.mediaItemIndex,
         "sourceGeneration" to sourceGeneration
       )
       recordPlaybackLedgerEvent("queue_appended", activePlayer, payload)

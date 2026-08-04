@@ -267,6 +267,8 @@ Use CDP diagnostics when available:
 
 Android Media3 can finish a seeded native queue while React Native JS is suspended or no longer has an active podcast session token. Treat foreground return as a reconciliation boundary, not merely a UI resume event.
 
+A queue top-up may arrive just after the final native item reaches `STATE_ENDED`. The append path must capture the ended state and old queue size **before** `addMediaItems`, then seek to the first newly appended index and resume it. Checking `playbackState` only after `addMediaItems` is unreliable because the timeline mutation can change the observable state; calling Play/prepare without selecting the appended index can replay the completed item. Device evidence for this race is `STOPPED` at the old final index, followed by `queue_appended` and a larger queue that remains `STOPPED`.
+
 Evidence that background completion survived JS suspension:
 
 - Startup logs show one `[AudioService] Starting Media3 podcast playback` with a multi-item `nativeQueueEpisodeIds` list before the app is backgrounded.
