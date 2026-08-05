@@ -4,6 +4,10 @@
  */
 
 import {
+  formatPodcastSkipSeconds,
+  getPodcastSkipStepsForPlaybackRate,
+} from "@lumoralingo/shared";
+import {
   usePodcast,
   usePodcastPlaybackProgress,
   type PlaybackQueueItem,
@@ -70,8 +74,6 @@ function getProgressPreview(
 }
 
 const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
-const PLAYER_BAR_SKIP_BACK_SECONDS = 15;
-const PLAYER_BAR_SKIP_FORWARD_SECONDS = 30;
 type MobileHubView = "menu" | "player";
 const HUB_ANIMATION_MS = 180;
 const loadDefaultCurrentList = () => podcastApi.getCurrentPodcastList(25);
@@ -547,6 +549,12 @@ export function PlayerBarSurface({
   );
   const latestMobileCaption =
     liveCaptions.recentSegments[liveCaptions.recentSegments.length - 1] || "";
+  const {
+    backwardSeconds: skipBackSeconds,
+    forwardSeconds: skipForwardSeconds,
+  } = getPodcastSkipStepsForPlaybackRate(playbackRate);
+  const skipBackLabel = `Back ${formatPodcastSkipSeconds(skipBackSeconds)}s`;
+  const skipForwardLabel = `Forward ${formatPodcastSkipSeconds(skipForwardSeconds)}s`;
 
   const toggleLiveCaptions = () => {
     if (liveCaptionsActive) {
@@ -682,9 +690,9 @@ export function PlayerBarSurface({
         (event.key === " " || event.code === "Space") && !hasModifier;
       const seekDelta =
         !hasModifier && event.key === "ArrowLeft"
-          ? -PLAYER_BAR_SKIP_BACK_SECONDS
+          ? -skipBackSeconds
           : !hasModifier && event.key === "ArrowRight"
-            ? PLAYER_BAR_SKIP_FORWARD_SECONDS
+            ? skipForwardSeconds
             : null;
       if (event.defaultPrevented || event.isComposing) {
         return;
@@ -705,7 +713,15 @@ export function PlayerBarSurface({
     // Rebind after route changes so route-level shortcuts can claim arrows first.
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hasEpisode, pathname, shouldShowPlayerBar, skip, togglePlayPause]);
+  }, [
+    hasEpisode,
+    pathname,
+    shouldShowPlayerBar,
+    skip,
+    skipBackSeconds,
+    skipForwardSeconds,
+    togglePlayPause,
+  ]);
 
   if (!shouldShowPlayerBar) {
     return null;
@@ -883,9 +899,10 @@ export function PlayerBarSurface({
 
             <div className="flex items-center gap-2 md:gap-4">
               <button
-                onClick={() => skip(-PLAYER_BAR_SKIP_BACK_SECONDS)}
+                onClick={() => skip(-skipBackSeconds)}
                 className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
-                title="Back 15s"
+                title={skipBackLabel}
+                aria-label={skipBackLabel}
                 aria-keyshortcuts="ArrowLeft"
               >
                 <SkipBack className="w-5 h-5" />
@@ -906,9 +923,10 @@ export function PlayerBarSurface({
               </button>
 
               <button
-                onClick={() => skip(PLAYER_BAR_SKIP_FORWARD_SECONDS)}
+                onClick={() => skip(skipForwardSeconds)}
                 className="rounded-full p-2 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
-                title="Forward 30s"
+                title={skipForwardLabel}
+                aria-label={skipForwardLabel}
                 aria-keyshortcuts="ArrowRight"
               >
                 <SkipForward className="w-5 h-5" />
@@ -1104,9 +1122,10 @@ export function PlayerBarSurface({
 
                     <div className="flex items-center gap-1">
                       <button
-                        onClick={() => skip(-PLAYER_BAR_SKIP_BACK_SECONDS)}
+                        onClick={() => skip(-skipBackSeconds)}
                         className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
-                        title="Back 15s"
+                        title={skipBackLabel}
+                        aria-label={skipBackLabel}
                         aria-keyshortcuts="ArrowLeft"
                       >
                         <SkipBack className="h-4 w-4" />
@@ -1126,9 +1145,10 @@ export function PlayerBarSurface({
                       </button>
 
                       <button
-                        onClick={() => skip(PLAYER_BAR_SKIP_FORWARD_SECONDS)}
+                        onClick={() => skip(skipForwardSeconds)}
                         className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
-                        title="Forward 30s"
+                        title={skipForwardLabel}
+                        aria-label={skipForwardLabel}
                         aria-keyshortcuts="ArrowRight"
                       >
                         <SkipForward className="h-4 w-4" />

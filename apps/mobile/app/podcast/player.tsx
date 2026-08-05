@@ -43,6 +43,8 @@ import {
 } from "lucide-react-native";
 import {
   formatDuration,
+  formatPodcastSkipSeconds,
+  getPodcastSkipStepsForPlaybackRate,
   useFavoriteEpisodeIds,
   usePodcastMutations,
 } from "@lumoralingo/shared";
@@ -191,7 +193,7 @@ function ArtworkTitleStage({ episode }: { episode: PodcastEpisode }) {
       <View className="w-full mb-8">
         <Text
           className="text-text-primary text-2xl font-bold font-serif text-center mb-2"
-          numberOfLines={2}
+          numberOfLines={3}
         >
           {episode.title}
         </Text>
@@ -870,6 +872,12 @@ export default function PodcastPlayerScreen() {
 
   const currentPlaybackRate = normalizePlaybackRate(playbackRate);
   const playbackRateLabel = formatPlaybackRateLabel(currentPlaybackRate);
+  const {
+    backwardSeconds: skipBackSeconds,
+    forwardSeconds: skipForwardSeconds,
+  } = getPodcastSkipStepsForPlaybackRate(currentPlaybackRate);
+  const skipBackAccessibilityLabel = `Back ${formatPodcastSkipSeconds(skipBackSeconds)} seconds`;
+  const skipForwardAccessibilityLabel = `Forward ${formatPodcastSkipSeconds(skipForwardSeconds)} seconds`;
   const canDecreaseSpeed = currentPlaybackRate > SPEED_MIN + 0.001;
   const canIncreaseSpeed = currentPlaybackRate < SPEED_MAX - 0.001;
   const captionLookaheadLabel = formatCaptionLookaheadLabel(
@@ -1406,7 +1414,9 @@ export default function PodcastPlayerScreen() {
           style={styles.transportControls}
         >
           <TouchableOpacity
-            onPress={() => seek(position - 15000)}
+            accessibilityRole="button"
+            accessibilityLabel={skipBackAccessibilityLabel}
+            onPress={() => seek(position - skipBackSeconds * 1000)}
             className="h-14 w-14 items-center justify-center rounded-full"
           >
             <SkipBack color={ICON_PRIMARY} size={32} />
@@ -1449,7 +1459,9 @@ export default function PodcastPlayerScreen() {
           </TouchableOpacity>
 
           <TouchableOpacity
-            onPress={() => seek(position + 30000)}
+            accessibilityRole="button"
+            accessibilityLabel={skipForwardAccessibilityLabel}
+            onPress={() => seek(position + skipForwardSeconds * 1000)}
             className="h-14 w-14 items-center justify-center rounded-full"
           >
             <SkipForward color={ICON_PRIMARY} size={32} />

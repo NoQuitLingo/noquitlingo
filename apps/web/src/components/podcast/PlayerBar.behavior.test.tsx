@@ -88,6 +88,7 @@ function renderSurface(
   playbackOverrides: {
     isPlaying?: boolean;
     isLoading?: boolean;
+    playbackRate?: number;
     togglePlayPause?: () => void;
     skip?: (seconds: number) => void;
   } = {},
@@ -101,7 +102,7 @@ function renderSurface(
       isLoading={playbackOverrides.isLoading ?? false}
       currentTime={progressOverrides.currentTime ?? 12}
       duration={progressOverrides.duration ?? 120}
-      playbackRate={1}
+      playbackRate={playbackOverrides.playbackRate ?? 1}
       liveCaptions={liveCaptions}
       togglePlayPause={playbackOverrides.togglePlayPause ?? vi.fn()}
       skip={playbackOverrides.skip ?? vi.fn()}
@@ -228,6 +229,23 @@ describe("PlayerBar behavior", () => {
     expect(skip).toHaveBeenNthCalledWith(1, -15);
     expect(skip).toHaveBeenNthCalledWith(2, 30);
     expect(skip).toHaveBeenNthCalledWith(3, -15);
+  });
+
+  it("uses speed-adjusted steps for the back and forward buttons", () => {
+    const skip = vi.fn();
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      undefined,
+      {},
+      { playbackRate: 0.5, skip },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Back 7.5s" }));
+    fireEvent.click(screen.getByRole("button", { name: "Forward 15s" }));
+
+    expect(skip).toHaveBeenNthCalledWith(1, -7.5);
+    expect(skip).toHaveBeenNthCalledWith(2, 15);
   });
 
   it("does not hijack horizontal arrows in editable controls", () => {
