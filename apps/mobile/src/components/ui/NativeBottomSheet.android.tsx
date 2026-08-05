@@ -30,11 +30,16 @@ export function NativeBottomSheet({
   snapPoints,
   initialIndex = 0,
   dismissible = true,
+  maxDynamicHeightRatio,
   showDragIndicator = true,
   backgroundColor = colorTokens.surface.card,
   testID,
 }: NativeBottomSheetProps) {
   const { height: windowHeight } = useWindowDimensions();
+  const maximumContentHeight =
+    maxDynamicHeightRatio == null
+      ? undefined
+      : windowHeight * Math.min(Math.max(maxDynamicHeightRatio, 0.4), 0.94);
   const maxIndex = Math.max(0, (snapPoints?.length ?? 1) - 1);
   const openIndex = Math.min(Math.max(initialIndex, 0), maxIndex);
   const requestedPoint = snapPoints?.[openIndex];
@@ -50,19 +55,19 @@ export function NativeBottomSheet({
       backgroundStyle={[styles.background, { backgroundColor }]}
       onClose={onDismiss}
     >
-      {requestedPoint == null ? (
-        children
-      ) : (
-        <View
-          style={[
-            styles.content,
-            { height: resolveContentHeight(requestedPoint, windowHeight) },
-          ]}
-          testID={testID}
-        >
-          {children}
-        </View>
-      )}
+      <View
+        style={[
+          styles.content,
+          requestedPoint == null
+            ? maximumContentHeight == null
+              ? null
+              : { maxHeight: maximumContentHeight }
+            : { height: resolveContentHeight(requestedPoint, windowHeight) },
+        ]}
+        testID={testID}
+      >
+        {children}
+      </View>
     </BottomSheet>
   );
 }

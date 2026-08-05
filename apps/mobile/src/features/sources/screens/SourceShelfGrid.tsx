@@ -8,12 +8,16 @@ import {
   View,
   type ViewStyle,
 } from "react-native";
+import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import {
-  LegendList,
-  type ColumnWrapperStyle,
-  type LegendListRef,
-} from "@legendapp/list/react-native";
-import { memo, type ReactElement, useCallback, useEffect, useRef } from "react";
+  memo,
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Image } from "expo-image";
 import type {
   SourceDownloadItem,
@@ -37,6 +41,17 @@ import {
   type ShelfIndexPresentation,
 } from "./SourcesScreen.helpers";
 import { styles } from "./SourcesScreen.styles";
+
+const SOURCE_SHELF_COLUMN_COUNT = 2;
+const SOURCE_SWIPE_DISTANCE = 28;
+const SOURCE_SWIPE_VELOCITY = 420;
+const SOURCE_SWIPE_X_ACTIVATION = 7;
+const SOURCE_SWIPE_Y_FAILURE = 28;
+
+type SourceShelfRow = {
+  items: SourceShelfItem[];
+  key: number;
+};
 
 const getIndexBadgeToneStyle = (tone: ShelfIndexPresentation["tone"]) => {
   if (tone === "warning") return styles.libraryStatusBadgeWarning;
@@ -66,6 +81,7 @@ type SourceShelfGridProps = {
   initialScrollOffset?: number;
   ListHeaderComponent?: ReactElement | null;
   onEndReached?: () => void;
+  onHorizontalSourceSwipe?: (releaseX: number) => void;
   onScrollOffsetChange?: (offsetY: number) => void;
   onSelectItem: (item: SourceShelfItem) => void;
 };
@@ -82,6 +98,7 @@ export function SourceShelfGrid({
   initialScrollOffset = 0,
   ListHeaderComponent,
   onEndReached,
+  onHorizontalSourceSwipe,
   onScrollOffsetChange,
   onSelectItem,
 }: SourceShelfGridProps) {
@@ -116,17 +133,41 @@ export function SourceShelfGrid({
     [onScrollOffsetChange, onSelectItem],
   );
 
+  const rows = useMemo(() => {
+    const nextRows: SourceShelfRow[] = [];
+    for (
+      let index = 0;
+      index < items.length;
+      index += SOURCE_SHELF_COLUMN_COUNT
+    ) {
+      const firstItem = items[index];
+      if (!firstItem) continue;
+      nextRows.push({
+        items: items.slice(index, index + SOURCE_SHELF_COLUMN_COUNT),
+        key: firstItem.item_db_id,
+      });
+    }
+    return nextRows;
+  }, [items]);
+
   const renderItem = useCallback(
-    ({ item }: { item: SourceShelfItem }) => (
-      <SourceShelfItemCard
+    ({ item: row }: { item: SourceShelfRow }) => (
+      <SourceShelfGridRow
         activeSourceType={activeSourceType}
-        download={downloadByItemId.get(item.item_db_id) ?? null}
+        downloadByItemId={downloadByItemId}
         imageAuthToken={imageAuthToken}
-        item={item}
+        items={row.items}
+        onHorizontalSourceSwipe={onHorizontalSourceSwipe}
         onSelectItem={handleSelectItem}
       />
     ),
-    [activeSourceType, downloadByItemId, handleSelectItem, imageAuthToken],
+    [
+      activeSourceType,
+      downloadByItemId,
+      handleSelectItem,
+      imageAuthToken,
+      onHorizontalSourceSwipe,
+    ],
   );
 
   const renderEmpty = useCallback(
@@ -134,15 +175,11 @@ export function SourceShelfGrid({
       isLoading ? (
         <View style={styles.glassCard} className="items-center px-4 py-6">
           <ActivityIndicator size="small" color={colorTokens.text.primary} />
-          <Text className="mt-3 text-sm text-text-muted">
-            {loadingMessage}
-          </Text>
+          <Text className="mt-3 text-sm text-text-muted">{loadingMessage}</Text>
         </View>
       ) : (
         <View style={styles.emptyCard} className="px-4 py-5">
-          <Text className="text-sm text-text-muted">
-            {emptyMessage}
-          </Text>
+          <Text className="text-sm text-text-muted">{emptyMessage}</Text>
         </View>
       ),
     [emptyMessage, isLoading, loadingMessage],
@@ -158,14 +195,12 @@ export function SourceShelfGrid({
   return (
     <LegendList
       ref={listRef}
-      data={items}
+      data={rows}
       testID="source-shelf-grid"
-      keyExtractor={(item) => String(item.item_db_id)}
+      keyExtractor={(row) => String(row.key)}
       renderItem={renderItem}
       ListEmptyComponent={renderEmpty}
       ListHeaderComponent={ListHeaderComponent}
-      numColumns={2}
-      columnWrapperStyle={styles.libraryGridRow as ColumnWrapperStyle}
       contentContainerStyle={[styles.libraryListContent, contentContainerStyle]}
       // LegendList v3 treats even zero as an initial-scroll session. After a
       // paged shelf transitions through empty data, that session can leave its
@@ -185,6 +220,70 @@ export function SourceShelfGrid({
     />
   );
 }
+
+type SourceShelfGridRowProps = {
+  activeSourceType?: SourceType;
+  downloadByItemId: Map<number, SourceDownloadItem>;
+  imageAuthToken: string | null;
+  items: SourceShelfItem[];
+  onHorizontalSourceSwipe?: (releaseX: number) => void;
+  onSelectItem: (item: SourceShelfItem) => void;
+};
+
+const SourceShelfGridRow = memo(function SourceShelfGridRow({
+  activeSourceType,
+  downloadByItemId,
+  imageAuthToken,
+  items,
+  onHorizontalSourceSwipe,
+  onSelectItem,
+}: SourceShelfGridRowProps) {
+  const horizontalSourceSwipeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(Boolean(onHorizontalSourceSwipe))
+        .shouldCancelWhenOutside(false)
+        .activeOffsetX([-SOURCE_SWIPE_X_ACTIVATION, SOURCE_SWIPE_X_ACTIVATION])
+        .failOffsetY([-SOURCE_SWIPE_Y_FAILURE, SOURCE_SWIPE_Y_FAILURE])
+        .runOnJS(true)
+        .onEnd(({ translationX, translationY, velocityX }) => {
+          const horizontalDistance = Math.abs(translationX);
+          if (horizontalDistance <= Math.abs(translationY)) return;
+          if (
+            horizontalDistance < SOURCE_SWIPE_DISTANCE &&
+            Math.abs(velocityX) < SOURCE_SWIPE_VELOCITY
+          ) {
+            return;
+          }
+          const releaseX =
+            horizontalDistance >= SOURCE_SWIPE_DISTANCE
+              ? translationX
+              : velocityX;
+          onHorizontalSourceSwipe?.(releaseX);
+        }),
+    [onHorizontalSourceSwipe],
+  );
+
+  return (
+    <GestureDetector gesture={horizontalSourceSwipeGesture}>
+      <View style={styles.libraryGridRow}>
+        {items.map((item) => (
+          <SourceShelfItemCard
+            activeSourceType={activeSourceType}
+            download={downloadByItemId.get(item.item_db_id) ?? null}
+            imageAuthToken={imageAuthToken}
+            item={item}
+            key={item.item_db_id}
+            onSelectItem={onSelectItem}
+          />
+        ))}
+        {items.length < SOURCE_SHELF_COLUMN_COUNT ? (
+          <View style={styles.libraryGridSpacer} />
+        ) : null}
+      </View>
+    </GestureDetector>
+  );
+});
 
 type SourceShelfItemCardProps = {
   activeSourceType?: SourceType;

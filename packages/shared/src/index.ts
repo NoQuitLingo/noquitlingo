@@ -17,6 +17,7 @@ export * from "./utils/contentReaderMode";
 export * from "./utils/epubToc";
 export * from "./utils/continueDisplay";
 export * from "./utils/visualReadingState";
+export * from "./utils/libraryCollectionOrganizer";
 export * from "./utils/readingTocProgress";
 export * from "./utils/readingReviewSignals";
 export * from "./utils/podcastTranscriptStatus";

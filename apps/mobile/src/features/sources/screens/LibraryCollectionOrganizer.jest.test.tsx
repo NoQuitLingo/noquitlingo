@@ -1,0 +1,572 @@
+import React from "react";
+import { AccessibilityInfo, Dimensions, StyleSheet } from "react-native";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react-native";
+import {
+  ApiError,
+  type LibraryCollectionAIApplyResponse,
+  type LibraryCollectionAIPendingPreviewResponse,
+  type LibraryCollectionAIPreviewResponse,
+  type LocalSourceLibrarySource,
+} from "@lumoralingo/api";
+
+import { colorTokens } from "../../../styles/tokens";
+import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
+
+const mockPush = jest.fn();
+
+jest.mock("expo-router", () => ({
+  useRouter: () => ({ push: mockPush }),
+}));
+
+jest.mock("react-native-safe-area-context", () => ({
+  SafeAreaView: "SafeAreaView",
+}));
+
+jest.mock("@expo/ui/community/bottom-sheet", () => {
+  const React = jest.requireActual("react");
+  const { Pressable, View } = jest.requireActual("react-native");
+  const BottomSheet = ({
+    children,
+    enablePanDownToClose,
+    handleComponent,
+    index,
+    onClose,
+  }: any) =>
+    index >= 0
+      ? React.createElement(
+          View,
+          {
+            enablePanDownToClose,
+            handleComponent,
+            testID: "native-bottom-sheet-host",
+          },
+          children,
+          React.createElement(Pressable, {
+            disabled: !enablePanDownToClose,
+            onPress: enablePanDownToClose ? onClose : undefined,
+            testID: "native-bottom-sheet-dismiss",
+          }),
+        )
+      : null;
+  return {
+    __esModule: true,
+    default: BottomSheet,
+    BottomSheetView: View,
+  };
+});
+
+jest.mock("lucide-react-native", () => ({
+  Check: () => null,
+  ChevronDown: () => null,
+  ChevronUp: () => null,
+  Info: () => null,
+  Send: () => null,
+  Settings: () => null,
+  WandSparkles: () => null,
+  X: () => null,
+}));
+
+const source = (
+  overrides: Partial<LocalSourceLibrarySource> = {},
+): LocalSourceLibrarySource => ({
+  source_db_id: 1,
+  source_id: "builtin:reading:local",
+  source_type: "reading",
+  title: "Reading Library",
+  item_count: 3,
+  items: [
+    {
+      item_db_id: 101,
+      item_id: "book-a",
+      title: "Book A",
+      item_type: "book",
+      mode_capabilities: { reading: "native" },
+    },
+  ],
+  ...overrides,
+});
+
+const initialPreview: LibraryCollectionAIPreviewResponse = {
+  schema_version: "1.0",
+  source_id: "builtin:reading:local",
+  instruction: "Group by topic",
+  inventory_fingerprint: "inventory-v1",
+  quality: {
+    status: "degraded",
+    checked_item_count: 3,
+    fallback_item_count: 1,
+    fallback_item_ids: ["book-c"],
+    warnings: ["One uncertain book was kept unclassified."],
+  },
+  collections: [
+    {
+      candidate_key: "candidate:technology",
+      title: "Technology",
+      summary: "Software and computing",
+      item_ids: ["book-a", "book-b"],
+      item_count: 2,
+      items: [
+        { item_id: "book-a", title: "Book A" },
+        { item_id: "book-b", title: "Book B" },
+      ],
+    },
+  ],
+  unclassified_items: [{ item_id: "book-c", title: "Book C" }],
+};
+
+const pendingPreview: LibraryCollectionAIPendingPreviewResponse = {
+  schema_version: "1.0",
+  source_id: "builtin:reading:local",
+  instruction: "Group by topic",
+  inventory_fingerprint: "inventory-v2",
+  collection_fingerprint: "collections-v1",
+  pending_item_count: 3,
+  quality: {
+    status: "verified",
+    checked_item_count: 3,
+    fallback_item_count: 1,
+    fallback_item_ids: ["book-c"],
+    warnings: [],
+  },
+  existing_collections: [
+    {
+      collection_key: "intent:technology",
+      title: "Technology",
+      summary: "Software and computing",
+      item_ids: ["book-a"],
+      item_count: 1,
+      items: [{ item_id: "book-a", title: "Book A" }],
+    },
+  ],
+  proposed_collections: [
+    {
+      candidate_key: "candidate:fiction",
+      title: "Fiction",
+      summary: "Fiction books",
+      item_ids: ["book-b"],
+      item_count: 1,
+      items: [{ item_id: "book-b", title: "Book B" }],
+    },
+  ],
+  unclassified_items: [{ item_id: "book-c", title: "Book C" }],
+};
+
+const applyResponse: LibraryCollectionAIApplyResponse = {
+  schema_version: "1.0",
+  source_id: "builtin:reading:local",
+  inventory_fingerprint: "inventory-v2",
+  collections: [
+    {
+      collection_db_id: 10,
+      collection_key: "intent:technology",
+      title: "Technology",
+      item_count: 2,
+      origin: "intent_llm",
+      pinned_home: false,
+      match_rules: { item_ids: ["book-a", "book-b"] },
+    },
+  ],
+  unclassified_item_count: 1,
+  classification_status: {
+    status: "classified",
+    pending_item_count: 0,
+  },
+};
+
+const createClient = () => ({
+  applyLibraryCollectionAI: jest.fn(),
+  applyPendingLibraryCollectionAI: jest.fn(),
+  previewLibraryCollectionAI: jest.fn(),
+  previewPendingLibraryCollectionAI: jest.fn(),
+});
+
+describe("LibraryCollectionOrganizer", () => {
+  beforeEach(() => {
+    mockPush.mockReset();
+    jest
+      .spyOn(AccessibilityInfo, "isReduceMotionEnabled")
+      .mockResolvedValue(true);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it("waits for explicit input, previews checked suggestions, and applies them", async () => {
+    const client = createClient();
+    const onApplied = jest.fn().mockResolvedValue(undefined);
+    client.previewLibraryCollectionAI.mockResolvedValue(initialPreview);
+    client.applyLibraryCollectionAI.mockResolvedValue(applyResponse);
+
+    render(
+      <LibraryCollectionOrganizer
+        client={client}
+        onApplied={onApplied}
+        source={source()}
+      />,
+    );
+
+    expect(client.previewLibraryCollectionAI).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByLabelText("Organize with AI"));
+    expect(screen.getByText("Organize books with AI")).toBeTruthy();
+    const closeButton = screen.getByRole("button", { name: "Close dialog" });
+    expect(typeof closeButton.props.style).not.toBe("function");
+    expect(StyleSheet.flatten(closeButton.props.style)).toMatchObject({
+      height: 40,
+      width: 40,
+    });
+    const sheetStyle = StyleSheet.flatten(
+      screen.getByTestId("library-collection-organizer-sheet").props.style,
+    );
+    expect(sheetStyle.maxHeight).toBeCloseTo(
+      Dimensions.get("window").height * 0.85,
+    );
+    expect(sheetStyle.height).toBeUndefined();
+    expect(
+      screen.queryByTestId("library-collection-organizer-footer"),
+    ).toBeNull();
+    const sendButton = screen.getByRole("button", {
+      name: "Send instruction",
+    });
+    expect(
+      screen.getByTestId("native-bottom-sheet-host").props.enablePanDownToClose,
+    ).toBe(true);
+    expect(sendButton.props.accessibilityState).toEqual({ disabled: true });
+    expect(StyleSheet.flatten(sendButton.props.style)).toMatchObject({
+      backgroundColor: colorTokens.action.secondaryBg,
+      borderRadius: 10,
+      height: 34,
+      width: 34,
+    });
+    expect(StyleSheet.flatten(sendButton.props.style).opacity).toBeUndefined();
+    expect(screen.queryByText("Send")).toBeNull();
+    expect(screen.queryByText("Quick examples")).toBeNull();
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("library-collection-quick-replies").props.style,
+      ),
+    ).toMatchObject({ flexDirection: "row", flexWrap: "wrap" });
+
+    const quickReplies = screen.getAllByTestId(
+      /library-collection-quick-reply-/,
+    );
+    expect(quickReplies).toHaveLength(3);
+    expect(screen.getByText("Topic & series")).toBeTruthy();
+    expect(screen.getByText("English level")).toBeTruthy();
+    expect(screen.getByText("Book type")).toBeTruthy();
+    expect(
+      screen.queryByText(
+        "Group by topic, and keep books from the same series together.",
+      ),
+    ).toBeNull();
+    for (const quickReply of quickReplies) {
+      expect(typeof quickReply.props.style).not.toBe("function");
+      expect(StyleSheet.flatten(quickReply.props.style)).toMatchObject({
+        borderRadius: 999,
+        borderWidth: 1,
+        minHeight: 38,
+      });
+    }
+
+    const exampleQuickReply = screen.getByRole("button", {
+      name: "Topic & series",
+    });
+    expect(exampleQuickReply.props.accessibilityHint).toBe(
+      "Fills: Group by topic, and keep books from the same series together.",
+    );
+    expect(exampleQuickReply.props.accessibilityState).toEqual({
+      selected: false,
+    });
+    fireEvent.press(exampleQuickReply);
+    const instructionInput = screen.getByLabelText(
+      "How should this shelf be organized?",
+    );
+    expect(instructionInput.props.value).toBe(
+      "Group by topic, and keep books from the same series together.",
+    );
+    expect(exampleQuickReply.props.accessibilityState).toEqual({
+      selected: true,
+    });
+    expect(sendButton.props.accessibilityState).toEqual({ disabled: false });
+    expect(StyleSheet.flatten(sendButton.props.style)).toMatchObject({
+      backgroundColor: colorTokens.action.primaryBg,
+      borderRadius: 10,
+      height: 34,
+      width: 34,
+    });
+    expect(StyleSheet.flatten(sendButton.props.style).opacity).toBeUndefined();
+
+    fireEvent.changeText(instructionInput, "  Group by topic  ");
+    fireEvent.press(sendButton);
+
+    await waitFor(() => {
+      expect(client.previewLibraryCollectionAI).toHaveBeenCalledWith(
+        {
+          source_id: "builtin:reading:local",
+          instruction: "Group by topic",
+        },
+        expect.anything(),
+      );
+    });
+    expect(await screen.findByText("Proposed collections")).toBeTruthy();
+    expect(
+      screen.queryByText("One uncertain book was kept unclassified."),
+    ).toBeNull();
+    expect(screen.queryByText(/books? need(?:s)? review/)).toBeNull();
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("library-collection-organizer-footer").props.style,
+      ),
+    ).toMatchObject({
+      backgroundColor: colorTokens.surface.card,
+    });
+    expect(
+      screen.getByText(/1 collection.*2 categorized.*1 unclassified/),
+    ).toBeTruthy();
+    expect(
+      StyleSheet.flatten(screen.getByText("Proposed collections").props.style),
+    ).toMatchObject({ fontSize: 17, fontWeight: "800" });
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId("library-collection-preview-overview").props.style,
+      ),
+    ).toMatchObject({ gap: 3 });
+    expect(screen.getByText("Technology")).toBeTruthy();
+    expect(screen.getByText("Unclassified")).toBeTruthy();
+
+    const sheetHost = screen.getByTestId("native-bottom-sheet-host");
+    expect(
+      screen.getByTestId("library-collection-organizer-body").props
+        .nestedScrollEnabled,
+    ).toBe(true);
+    expect(sheetHost.props.enablePanDownToClose).toBe(false);
+    expect(sheetHost.props.handleComponent).toBeNull();
+    expect(
+      screen.getByTestId("native-bottom-sheet-dismiss").props
+        .accessibilityState,
+    ).toEqual({ disabled: true });
+
+    const technologyToggle = screen.getByRole("button", {
+      name: "Technology, 2 books",
+    });
+    expect(technologyToggle.props.accessibilityState).toEqual({
+      expanded: false,
+    });
+    expect(typeof technologyToggle.props.style).not.toBe("function");
+    expect(StyleSheet.flatten(technologyToggle.props.style)).toMatchObject({
+      paddingLeft: 14,
+      paddingRight: 48,
+      position: "relative",
+    });
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId(
+          "library-collection-preview-heading-candidate:technology",
+        ).props.style,
+      ),
+    ).toMatchObject({ flexDirection: "row" });
+    expect(screen.getByText("Software and computing").props.numberOfLines).toBe(
+      2,
+    );
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId(
+          "library-collection-preview-chevron-candidate:technology",
+        ).props.style,
+      ),
+    ).toMatchObject({ position: "absolute", right: 10, top: 10 });
+
+    fireEvent.press(technologyToggle);
+    expect(
+      screen.getByRole("button", { name: "Technology, 2 books" }).props
+        .accessibilityState,
+    ).toEqual({ expanded: true });
+    expect(
+      screen.getByTestId(
+        "library-collection-preview-chevron-candidate:technology",
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Book A")).toBeTruthy();
+    expect(screen.getByText("Book B")).toBeTruthy();
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId(
+          "library-collection-preview-books-candidate:technology",
+        ).props.style,
+      ),
+    ).toMatchObject({
+      backgroundColor: colorTokens.surface.canvas,
+      borderTopWidth: StyleSheet.hairlineWidth,
+    });
+
+    fireEvent.scroll(screen.getByTestId("library-collection-organizer-body"), {
+      nativeEvent: { contentOffset: { y: 180 } },
+    });
+    fireEvent.press(screen.getByTestId("native-bottom-sheet-dismiss"));
+    expect(screen.getByText("Book A")).toBeTruthy();
+
+    const confirmButton = screen.getByRole("button", {
+      name: "Apply collections",
+    });
+    expect(typeof confirmButton.props.style).not.toBe("function");
+    expect(StyleSheet.flatten(confirmButton.props.style)).toMatchObject({
+      backgroundColor: colorTokens.action.primaryBg,
+      borderColor: colorTokens.action.primaryBg,
+      borderWidth: 1,
+      flexDirection: "row",
+      flexGrow: 1,
+      minHeight: 44,
+    });
+    fireEvent.press(confirmButton);
+
+    await waitFor(() => {
+      expect(client.applyLibraryCollectionAI).toHaveBeenCalledWith(
+        {
+          source_id: "builtin:reading:local",
+          instruction: "Group by topic",
+          inventory_fingerprint: "inventory-v1",
+          collections: [
+            {
+              title: "Technology",
+              summary: "Software and computing",
+              item_ids: ["book-a", "book-b"],
+            },
+          ],
+        },
+        expect.anything(),
+      );
+      expect(onApplied).toHaveBeenCalledWith(
+        "1 collection applied. 1 book remains in Unclassified.",
+      );
+    });
+  });
+
+  it("falls back to a fresh preview after a stale apply", async () => {
+    const client = createClient();
+    const onApplied = jest.fn();
+    client.previewLibraryCollectionAI.mockResolvedValue(initialPreview);
+    client.applyLibraryCollectionAI.mockRejectedValue(
+      new ApiError(409, "Stale preview"),
+    );
+
+    render(
+      <LibraryCollectionOrganizer
+        client={client}
+        onApplied={onApplied}
+        source={source()}
+      />,
+    );
+
+    fireEvent.press(screen.getByLabelText("Organize with AI"));
+    fireEvent.changeText(
+      screen.getByLabelText("How should this shelf be organized?"),
+      "Group by topic",
+    );
+    fireEvent.press(screen.getByRole("button", { name: "Send instruction" }));
+    expect(await screen.findByText("Technology")).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "Apply collections" }));
+
+    expect(
+      await screen.findByText(
+        "The bookshelf or collection scheme changed. Create a fresh preview before applying.",
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText("How should this shelf be organized?"),
+    ).toBeTruthy();
+    expect(onApplied).not.toHaveBeenCalled();
+  });
+
+  it("reviews pending books only after a press and preserves existing memberships", async () => {
+    const client = createClient();
+    const onApplied = jest.fn().mockResolvedValue(undefined);
+    client.previewPendingLibraryCollectionAI.mockResolvedValue(pendingPreview);
+    client.applyPendingLibraryCollectionAI.mockResolvedValue(applyResponse);
+
+    render(
+      <LibraryCollectionOrganizer
+        client={client}
+        onApplied={onApplied}
+        source={source({
+          classification_status: {
+            status: "awaiting_manual",
+            pending_item_count: 3,
+          },
+          library_collections: [
+            {
+              collection_db_id: 10,
+              collection_key: "intent:technology",
+              title: "Technology",
+              item_count: 2,
+              origin: "intent_llm",
+              pinned_home: false,
+              match_rules: { item_ids: ["existing-book"] },
+            },
+          ],
+        })}
+      />,
+    );
+
+    expect(client.previewPendingLibraryCollectionAI).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByLabelText("Review 3 new"));
+
+    await waitFor(() => {
+      expect(client.previewPendingLibraryCollectionAI).toHaveBeenCalledWith(
+        { source_id: "builtin:reading:local" },
+        expect.anything(),
+      );
+    });
+    expect(await screen.findByText("Join existing collection")).toBeTruthy();
+    expect(screen.getByText("Create new collection")).toBeTruthy();
+    expect(screen.getByText("Keep unclassified")).toBeTruthy();
+    expect(screen.getByText("Review decisions")).toBeTruthy();
+    expect(
+      screen.getByText("Existing book memberships will not change."),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId("native-bottom-sheet-host").props.enablePanDownToClose,
+    ).toBe(false);
+
+    expect(
+      screen.getByText(
+        /3 new books.*1 joining existing.*1 new collection.*1 unclassified/,
+      ),
+    ).toBeTruthy();
+
+    fireEvent.press(screen.getByRole("button", { name: "Apply decisions" }));
+
+    await waitFor(() => {
+      expect(client.applyPendingLibraryCollectionAI).toHaveBeenCalledWith(
+        {
+          source_id: "builtin:reading:local",
+          inventory_fingerprint: "inventory-v2",
+          collection_fingerprint: "collections-v1",
+          pending_item_ids: ["book-a", "book-b", "book-c"],
+          existing_assignments: [
+            {
+              collection_key: "intent:technology",
+              item_ids: ["book-a"],
+            },
+          ],
+          proposed_collections: [
+            {
+              title: "Fiction",
+              summary: "Fiction books",
+              item_ids: ["book-b"],
+            },
+          ],
+        },
+        expect.anything(),
+      );
+      expect(onApplied).toHaveBeenCalledWith(
+        "3 new books reviewed. 1 book remains in Unclassified.",
+      );
+    });
+    expect(client.previewLibraryCollectionAI).not.toHaveBeenCalled();
+  });
+});

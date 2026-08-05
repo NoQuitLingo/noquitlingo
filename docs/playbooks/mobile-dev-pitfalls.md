@@ -1018,6 +1018,9 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 - 拖动和松手 settle 驱动不同的 animated value，释放时容易出现位置跳变。
 - 在 release 当帧立即 `setState`，会让 React rerender 和 UI thread 动画竞争关键帧。
 - 在 `ScrollView` 上挂 raw touch handler，容易和滚动/press responder 抢事件。
+- 横滑只挂在高度随内容变化的 card 上时，短标题一侧相对同排长标题留下的区域可能位于 card tree 之外，因此成为手势死区。
+- `LegendList` 多列布局会绝对定位并独立测量 item container；短 item 的父容器没有同排最大高度可供拉伸，所以只给 card shell 加 `flex: 1` 并不能把手势区撑到行高。
+- `activeOffsetX` 太大而 `failOffsetY` 太小，会让稍有纵向偏移的横滑在激活前就失败，即使松手时明显是横向意图。
 - 非当前 page 被卸载后，邻近页面没有真实空间位置，无法形成连续横向运动。
 
 ### Fix
@@ -1027,6 +1030,10 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 - 所有 page/pane 并排渲染在同一个横向 strip 中，外层 viewport `overflow: "hidden"`。
 - 拖动和 settle 都只驱动同一个 `translateX` shared value；不要在 release 时切换到另一套动画。
 - 用 `react-native-gesture-handler` 识别横向 pan，例如 `activeOffsetX` 配合 `failOffsetY`，不要在滚动容器上手写 raw touch。
+- 需要整排都可横滑时，把数据显式组成双列 row，由一个真实 row wrapper 渲染两张卡，并把手势挂在 row 上。row 自然采用较高卡片的高度，短卡片下方的空白也属于同一手势 surface。
+- 卡片内部继续按内容自然排版；不要为了扩大手势区给所有标题强制两行 `minHeight`，否则同排都是单行标题时会制造无意义的标题—时间间距。
+- `LegendList` item 内盲目添加 `flex: 1` 也不是替代方案；只有真正拥有整行高度的共同 wrapper 才能覆盖这个区域。
+- 联动调整激活与失败阈值：较小的横向激活距离配合更宽容的纵向失败范围；结束时仍以 `abs(translationX) > abs(translationY)` 拒绝纵向主导手势。
 - 用 Reanimated shared value 在 UI thread 上跟手更新 `translateX`；React state 只保存语义状态，例如当前 mode/page。
 - 松手后先让 strip 用 `withSpring` settle 到目标位置，再在 animation callback 中提交 React state。
 - tab 点击也移动同一个 strip 到目标 index，不要复用“淡出/淡入换内容”的路径。
@@ -1039,6 +1046,7 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 - 不要在 release 的关键帧同时做 `setState`、重新计算 layout、切换 mounted tree。
 - 不要只渲染当前 page 再假装横滑；相邻 page 必须在同一坐标系里有真实位置。
 - 不要让非当前 pane 保持可点击或可被测试/读屏查询到；mounted 不等于 interactive。
+- 不要只测试一次大幅、完全水平的 swipe；回归测试还应覆盖短距离轻微斜滑可切换、纵向主导手势不切换、同排两张卡共享同一手势，以及单行标题没有强制高度。
 - 测试 mock 若让 `withTiming` / `withSpring` 立即返回，也要同步调用 completion callback，否则测试环境会偏离真实 Reanimated 语义。
 - 单元测试只能兜住状态和渲染契约；连贯性、跟手感和 release jank 必须在模拟器/真机上实际滑动确认。
 
@@ -1060,6 +1068,18 @@ ReviewHub 同时承载不同内容类型，不能用同一个缩略图比例处�
 - 只有保存的偏移严格大于 0 时才向 `LegendList` 传该 prop；非零滚动恢复仍按原逻辑执行。
 - 不要用关闭 `recycleItems` 掩盖这个状态问题。
 - Sources 回归覆盖在 `apps/mobile/src/features/sources/screens/SourcesScreen.behavior.test.tsx`，需同时验证相邻 shelf 懒加载和非零详情返回恢复。
+
+---
+
+## 26. 移动端紧凑操作与动态列表
+
+- Quick reply 使用短而可扫读的 chip 标签；完整指令只作为点击后写入输入框的 payload。仅用于填充输入框时，发送控件必须紧邻输入框，并复用产品已有的 composer 视觉语法。
+- Chip 自身通过轮廓、触控面积、pressed 和 selected 状态表达可点击性，不依赖 `Tap here` 一类说明文字。必须完整展示的长句应纵向排列并自然换行，不要塞进横向 rail。
+- Chevron 只表示导航或展开/收起，不表示应用或选择。可变高度文本行应为图标预留固定槽位，必要时将图标锚定，避免被挤到单独一行；展开态使用明确的上、下图标。
+- 短 prompt 使用内容自适应且有最大高度的 Bottom Sheet，不用 `flex: 1` 或全屏容器硬撑空白。承载未提交审核状态的 preview 应使用有界内部滚动、nested scrolling 和明确关闭操作，并禁用与内部滚动冲突的下拉关闭。
+- 在 `@expo/ui` Bottom Sheet 的 hosted RN tree 内，背景、padding、行列方向和触控尺寸等关键样式使用静态 `StyleSheet` 对象或静态 style array；pressed 反馈不要承载基础布局。
+- 横向 rail 内容被替换且新内容可能更短时，显式把滚动位置重置到起点；低频小型 rail 可以通过 remount 原生 `ScrollView` 完成重置，并避免 clipped subviews 保留越界空白。
+- 新内容本身足以表达成功时，不再叠加页面级成功 banner；相邻控件已经表达的信息也不要用辅助文案重复一遍。
 
 ---
 

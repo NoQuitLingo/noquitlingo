@@ -1,4 +1,10 @@
-import { Modal, Pressable, StyleSheet, View } from "react-native";
+import {
+  Modal,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from "react-native";
 
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 import type { NativeBottomSheetProps } from "./NativeBottomSheet.types";
@@ -9,14 +15,20 @@ export function NativeBottomSheet({
   children,
   snapPoints,
   dismissible = true,
+  maxDynamicHeightRatio,
   showDragIndicator = true,
   backgroundColor = colorTokens.surface.card,
   testID,
   backdropTestID,
 }: NativeBottomSheetProps) {
+  const { height: windowHeight } = useWindowDimensions();
   const requestsFullHeight = snapPoints?.some(
     (point) => point === "100%" || point === 1,
   );
+  const maxHeight =
+    maxDynamicHeightRatio == null
+      ? undefined
+      : windowHeight * Math.min(Math.max(maxDynamicHeightRatio, 0.4), 0.94);
 
   return (
     <Modal
@@ -38,6 +50,7 @@ export function NativeBottomSheet({
           style={[
             styles.sheet,
             { backgroundColor },
+            maxHeight == null ? null : { maxHeight },
             requestsFullHeight ? styles.fullSheet : null,
           ]}
           testID={testID}

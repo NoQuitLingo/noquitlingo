@@ -1,11 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { apiGetMock } = vi.hoisted(() => ({
+const { apiGetMock, apiPostMock } = vi.hoisted(() => ({
   apiGetMock: vi.fn(),
+  apiPostMock: vi.fn(),
 }));
 
 vi.mock("../auth", () => ({
   apiGet: apiGetMock,
+  apiPost: apiPostMock,
 }));
 
 import { sourcesApi } from "./sources";
@@ -28,6 +30,71 @@ describe("sourcesApi", () => {
 
     expect(apiGetMock).toHaveBeenCalledWith(
       "/api/content/local-source-library?source_id=builtin%3Areading%3Alocal&collection_key=manual%3Acourse&search_query=Course+101&items_limit=36&items_offset=0",
+    );
+  });
+
+  it("routes manual AI collection preview and apply requests", async () => {
+    apiPostMock.mockResolvedValue({ schema_version: "1.0" });
+    const signal = new AbortController().signal;
+
+    await sourcesApi.previewLibraryCollectionAI(
+      {
+        source_id: "builtin:reading:local",
+        instruction: "Group by topic",
+      },
+      signal,
+    );
+    await sourcesApi.applyLibraryCollectionAI(
+      {
+        source_id: "builtin:reading:local",
+        instruction: "Group by topic",
+        inventory_fingerprint: "inventory",
+        collections: [],
+      },
+      signal,
+    );
+    await sourcesApi.previewPendingLibraryCollectionAI(
+      { source_id: "builtin:reading:local" },
+      signal,
+    );
+    await sourcesApi.applyPendingLibraryCollectionAI(
+      {
+        source_id: "builtin:reading:local",
+        inventory_fingerprint: "inventory",
+        collection_fingerprint: "collections",
+        pending_item_ids: ["book-1"],
+        existing_assignments: [],
+        proposed_collections: [],
+      },
+      signal,
+    );
+
+    expect(apiPostMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/content/library-collections/ai/preview",
+      {
+        source_id: "builtin:reading:local",
+        instruction: "Group by topic",
+      },
+      { signal },
+    );
+    expect(apiPostMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/content/library-collections/ai/apply",
+      expect.objectContaining({ inventory_fingerprint: "inventory" }),
+      { signal },
+    );
+    expect(apiPostMock).toHaveBeenNthCalledWith(
+      3,
+      "/api/content/library-collections/ai/pending/preview",
+      { source_id: "builtin:reading:local" },
+      { signal },
+    );
+    expect(apiPostMock).toHaveBeenNthCalledWith(
+      4,
+      "/api/content/library-collections/ai/pending/apply",
+      expect.objectContaining({ pending_item_ids: ["book-1"] }),
+      { signal },
     );
   });
 });

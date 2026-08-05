@@ -42,6 +42,12 @@ vi.mock("react-native", async () => {
     StyleSheet: { create: (styles: unknown) => styles },
     Text: createHostComponent("Text"),
     TouchableOpacity: createHostComponent("TouchableOpacity"),
+    useWindowDimensions: () => ({
+      fontScale: 1,
+      height: 844,
+      scale: 1,
+      width: 390,
+    }),
     View: createHostComponent("View"),
   };
 });

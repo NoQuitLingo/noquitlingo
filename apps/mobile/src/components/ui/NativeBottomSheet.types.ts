@@ -8,6 +8,7 @@ export interface NativeBottomSheetProps {
   snapPoints?: Array<string | number>;
   initialIndex?: number;
   dismissible?: boolean;
+  maxDynamicHeightRatio?: number;
   showDragIndicator?: boolean;
   backgroundColor?: ColorValue;
   testID?: string;

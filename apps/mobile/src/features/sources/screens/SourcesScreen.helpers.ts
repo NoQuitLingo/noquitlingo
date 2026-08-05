@@ -196,6 +196,9 @@ export const libraryCollectionMatchesItem = (
   item: SourceShelfItem,
   option: LibraryCollectionOption,
 ) => {
+  const itemIds = option.matchRules?.item_ids ?? [];
+  if (itemIds.includes(item.item_id)) return true;
+
   const folderKey = item.library_folder?.folder_key?.trim();
   if (!folderKey) return false;
   const exactKeys = option.matchRules?.folder_keys ?? [];

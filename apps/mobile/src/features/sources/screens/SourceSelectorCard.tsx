@@ -11,7 +11,8 @@ type SourceSelectorCardProps = {
   onSelectSource: (sourceId: string) => void;
 };
 
-const formatItemCount = (count: number) => `${count} ${count === 1 ? "item" : "items"}`;
+const formatItemCount = (count: number) =>
+  `${count} ${count === 1 ? "item" : "items"}`;
 
 const formatCompactCount = (count: number) => {
   if (count >= 1000) return `${Math.floor(count / 100) / 10}k`;
@@ -30,26 +31,11 @@ const getSourceIcon = (source: LocalSourceLibrarySource) => {
   return BookOpen;
 };
 
-const countAvailableModes = (source: LocalSourceLibrarySource | null) => {
-  if (!source) return 0;
-  if (source.source_type === "visual-reading" && source.items.length > 0) return 1;
-  const modes = new Set<string>();
-  for (const item of source.items) {
-    for (const [mode, capability] of Object.entries(item.mode_capabilities ?? {})) {
-      if (capability !== "unsupported") modes.add(mode);
-    }
-  }
-  return modes.size;
-};
-
 export function SourceSelectorCard({
   activeSource,
   sources,
   onSelectSource,
 }: SourceSelectorCardProps) {
-  const activeItemCount = activeSource?.item_count ?? activeSource?.items.length ?? 0;
-  const activeModeCount = countAvailableModes(activeSource);
-
   return (
     <View style={styles.sourceSelectorSection}>
       <View
@@ -77,7 +63,9 @@ export function SourceSelectorCard({
             >
               <Icon
                 size={15}
-                color={active ? colorTokens.text.inverse : colorTokens.text.secondary}
+                color={
+                  active ? colorTokens.text.inverse : colorTokens.text.secondary
+                }
               />
               <Text
                 className={`text-xs font-semibold ${
@@ -105,24 +93,6 @@ export function SourceSelectorCard({
             </Pressable>
           );
         })}
-      </View>
-
-      <View style={styles.sourceSummaryRow}>
-        {activeSource ? (
-          <Text
-            className="flex-1 text-xs text-text-muted"
-            numberOfLines={1}
-          >
-            <Text className="font-semibold text-text-secondary">
-              {activeSource.title}
-            </Text>
-            {` - ${activeModeCount} modes - ${formatItemCount(activeItemCount)}`}
-          </Text>
-        ) : (
-          <Text className="flex-1 text-xs text-text-muted" numberOfLines={1}>
-            Select a shelf
-          </Text>
-        )}
       </View>
     </View>
   );

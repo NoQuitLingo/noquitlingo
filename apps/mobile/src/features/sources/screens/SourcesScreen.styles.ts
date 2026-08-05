@@ -43,24 +43,11 @@ export const styles = StyleSheet.create({
   sourceSelectorSection: {
     marginBottom: 14,
   },
-  sourceSummaryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 8,
-  },
   collectionFilterSection: {
     marginBottom: 14,
   },
-  collectionFilterTitle: {
-    color: colorTokens.text.muted,
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 0.7,
-    marginBottom: 8,
-    textTransform: "uppercase",
-  },
   collectionFilterContent: {
+    alignItems: "center",
     gap: 8,
     paddingRight: 16,
   },
@@ -172,10 +159,17 @@ export const styles = StyleSheet.create({
   },
   libraryGridRow: {
     columnGap: 12,
+    flexDirection: "row",
+    marginBottom: 12,
+    width: "100%",
   },
   libraryGridCell: {
-    width: "100%",
-    marginBottom: 12,
+    flex: 1,
+    minWidth: 0,
+  },
+  libraryGridSpacer: {
+    flex: 1,
+    minWidth: 0,
   },
   libraryItemShell: {
     overflow: "visible",

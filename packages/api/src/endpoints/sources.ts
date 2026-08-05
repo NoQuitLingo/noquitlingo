@@ -1,3 +1,4 @@
+import type { components } from "../schema";
 import { apiDelete, apiGet, apiPost } from "../auth";
 
 export type SourceType = "reading" | "podcast" | "audiobook" | "visual-reading" | "pdf";
@@ -29,6 +30,25 @@ export interface LibraryCollectionAIStatus {
   last_error?: string | null;
   updated_at?: string | null;
 }
+
+export type LibraryCollectionAIApplyRequest =
+  components["schemas"]["LibraryCollectionAIApplyRequest"];
+export type LibraryCollectionAIApplyResponse =
+  components["schemas"]["LibraryCollectionAIApplyResponse"];
+export type LibraryCollectionAIBook =
+  components["schemas"]["LibraryCollectionAIBook"];
+export type LibraryCollectionAIPendingApplyRequest =
+  components["schemas"]["LibraryCollectionAIPendingApplyRequest"];
+export type LibraryCollectionAIPendingPreviewRequest =
+  components["schemas"]["LibraryCollectionAIPendingPreviewRequest"];
+export type LibraryCollectionAIPendingPreviewResponse =
+  components["schemas"]["LibraryCollectionAIPendingPreviewResponse"];
+export type LibraryCollectionAIPreviewQuality =
+  components["schemas"]["LibraryCollectionAIPreviewQuality"];
+export type LibraryCollectionAIPreviewRequest =
+  components["schemas"]["LibraryCollectionAIPreviewRequest"];
+export type LibraryCollectionAIPreviewResponse =
+  components["schemas"]["LibraryCollectionAIPreviewResponse"];
 
 export interface LocalSourceLibraryCollection {
   collection_db_id: number;
@@ -186,6 +206,50 @@ export const sourcesApi = {
       schema_version: string;
       sources: LocalSourceLibrarySource[];
     }>;
+  },
+
+  async previewLibraryCollectionAI(
+    payload: LibraryCollectionAIPreviewRequest,
+    signal?: AbortSignal,
+  ) {
+    return apiPost(
+      "/api/content/library-collections/ai/preview",
+      payload,
+      signal ? { signal } : undefined,
+    ) as Promise<LibraryCollectionAIPreviewResponse>;
+  },
+
+  async applyLibraryCollectionAI(
+    payload: LibraryCollectionAIApplyRequest,
+    signal?: AbortSignal,
+  ) {
+    return apiPost(
+      "/api/content/library-collections/ai/apply",
+      payload,
+      signal ? { signal } : undefined,
+    ) as Promise<LibraryCollectionAIApplyResponse>;
+  },
+
+  async previewPendingLibraryCollectionAI(
+    payload: LibraryCollectionAIPendingPreviewRequest,
+    signal?: AbortSignal,
+  ) {
+    return apiPost(
+      "/api/content/library-collections/ai/pending/preview",
+      payload,
+      signal ? { signal } : undefined,
+    ) as Promise<LibraryCollectionAIPendingPreviewResponse>;
+  },
+
+  async applyPendingLibraryCollectionAI(
+    payload: LibraryCollectionAIPendingApplyRequest,
+    signal?: AbortSignal,
+  ) {
+    return apiPost(
+      "/api/content/library-collections/ai/pending/apply",
+      payload,
+      signal ? { signal } : undefined,
+    ) as Promise<LibraryCollectionAIApplyResponse>;
   },
 
   async getContentIndexStatus(options?: { scope?: string }) {

@@ -2,6 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { LocalSourceLibrarySource } from "@lumoralingo/api";
 import {
+  MAX_AI_PREVIEW_BOOKS,
+  hasConfirmedIntentScheme,
+  itemCountForSource,
+  pendingItemCount,
+  pendingItemIdsFromPreview,
+} from "@lumoralingo/shared";
+import {
   Check,
   ChevronDown,
   Info,
@@ -20,12 +27,6 @@ import {
 } from "../../api/libraryCollectionAI";
 import { ApiError } from "../../api/auth";
 import { Dialog, DialogButton } from "../../components/ui";
-import {
-  MAX_AI_PREVIEW_BOOKS,
-  hasConfirmedIntentScheme,
-  itemCountForSource,
-  pendingItemCount,
-} from "./libraryCollectionOrganizerState";
 
 const INSTRUCTION_MAX_LENGTH = 1000;
 
@@ -413,23 +414,8 @@ const appliedMessage = (
   prefix: string,
 ) => {
   const unclassifiedCount = response.unclassified_item_count;
-  return `${prefix} ${pluralize(unclassifiedCount, "book")} remain in Unclassified.`;
+  return `${prefix} ${pluralize(unclassifiedCount, "book")} ${unclassifiedCount === 1 ? "remains" : "remain"} in Unclassified.`;
 };
-
-const pendingIdsFromPreview = (
-  preview: LibraryCollectionAIPendingPreviewResponse,
-) =>
-  Array.from(
-    new Set([
-      ...(preview.existing_collections ?? []).flatMap(
-        (collection) => collection.item_ids ?? [],
-      ),
-      ...(preview.proposed_collections ?? []).flatMap(
-        (collection) => collection.item_ids ?? [],
-      ),
-      ...(preview.unclassified_items ?? []).map((book) => book.item_id),
-    ]),
-  ).sort();
 
 export function LibraryCollectionOrganizer({
   onApplied,
@@ -609,7 +595,7 @@ export function LibraryCollectionOrganizer({
 
   const applyPendingPreview = async () => {
     if (!pendingPreview) return;
-    const pendingItemIds = pendingIdsFromPreview(pendingPreview);
+    const pendingItemIds = pendingItemIdsFromPreview(pendingPreview);
     if (pendingItemIds.length === 0) return;
     const controller = beginRequest();
     setError(null);
@@ -705,7 +691,7 @@ export function LibraryCollectionOrganizer({
           <DialogButton
             disabled={
               !pendingPreview ||
-              pendingIdsFromPreview(pendingPreview).length === 0
+              pendingItemIdsFromPreview(pendingPreview).length === 0
             }
             onClick={() => void applyPendingPreview()}
           >

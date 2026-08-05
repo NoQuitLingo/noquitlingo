@@ -1,6 +1,6 @@
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
-import { StyleSheet, Text } from "react-native";
+import { Dimensions, StyleSheet, Text } from "react-native";
 
 import { colorTokens } from "../../styles/tokens";
 
@@ -72,5 +72,23 @@ describe("NativeBottomSheet fallback", () => {
     expect(
       StyleSheet.flatten(screen.getByTestId("native-sheet").props.style),
     ).toMatchObject({ backgroundColor: colorTokens.surface.raised });
+  });
+
+  it("caps dynamically sized sheets below the full viewport", () => {
+    render(
+      <NativeBottomSheet
+        maxDynamicHeightRatio={0.82}
+        onDismiss={jest.fn()}
+        testID="capped-sheet-content"
+        visible
+      >
+        <Text>Bounded content</Text>
+      </NativeBottomSheet>,
+    );
+
+    expect(
+      StyleSheet.flatten(screen.getByTestId("capped-sheet-content").props.style)
+        .maxHeight,
+    ).toBeCloseTo(Dimensions.get("window").height * 0.82);
   });
 });

@@ -1,11 +1,17 @@
 import React from "react";
 import { Pressable } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+} from "@testing-library/react-native/pure";
 import type { LocalSourceLibrarySource } from "@lumoralingo/api";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import { colorTokens } from "../../../styles/tokens";
+import { LibraryCollectionOrganizer } from "./LibraryCollectionOrganizer";
 import {
   resetSourcesScreenShelfSession,
   setSourcesScreenShelfSessionForTest,
@@ -25,6 +31,10 @@ const sourcesScreenMocks = vi.hoisted(() => ({
   legendListScrollToOffset: vi.fn(),
   listDownloads: vi.fn(),
   openItem: vi.fn(),
+  applyLibraryCollectionAI: vi.fn(),
+  applyPendingLibraryCollectionAI: vi.fn(),
+  previewLibraryCollectionAI: vi.fn(),
+  previewPendingLibraryCollectionAI: vi.fn(),
   refreshContentIndex: vi.fn(),
   refreshAccessToken: vi.fn(),
   isTokenExpired: vi.fn(),
@@ -37,12 +47,14 @@ const sourcesScreenMocks = vi.hoisted(() => ({
 
 vi.mock("react-native", async () => {
   const React = await import("react");
-  const { createReactNativeMock } = await import(
-    "../../../test/reactNativeTestingMocks"
-  );
+  const { createReactNativeMock } =
+    await import("../../../test/reactNativeTestingMocks");
   const base = createReactNativeMock(React);
   return {
     ...base,
+    AccessibilityInfo: {
+      isReduceMotionEnabled: vi.fn(async () => true),
+    },
     AppState: {
       currentState: "active",
       addEventListener: vi.fn(
@@ -64,9 +76,8 @@ vi.mock("react-native", async () => {
 
 vi.mock("react-native-safe-area-context", async () => {
   const React = await import("react");
-  const { createSafeAreaContextMock } = await import(
-    "../../../test/reactNativeTestingMocks"
-  );
+  const { createSafeAreaContextMock } =
+    await import("../../../test/reactNativeTestingMocks");
   return createSafeAreaContextMock(React);
 });
 
@@ -84,47 +95,58 @@ vi.mock("expo-image", async () => {
   const React = await import("react");
   return {
     Image: (props: Record<string, unknown>) =>
-      React.createElement("ExpoImage", { ...props, testID: "source-cover-image" }),
+      React.createElement("ExpoImage", {
+        ...props,
+        testID: "source-cover-image",
+      }),
   };
 });
 
 vi.mock("@legendapp/list/react-native", async () => {
   const React = await import("react");
   const renderOptionalComponent = (
-    component: React.ComponentType<unknown> | React.ReactElement | null | undefined,
+    component:
+      | React.ComponentType<unknown>
+      | React.ReactElement
+      | null
+      | undefined,
   ) => {
     if (!component) return null;
-    return typeof component === "function" ? React.createElement(component) : component;
+    return typeof component === "function"
+      ? React.createElement(component)
+      : component;
   };
-  const LegendList = React.forwardRef<unknown, Record<string, any>>((props, ref) => {
-    const {
-      data,
-      keyExtractor,
-      ListEmptyComponent,
-      ListHeaderComponent,
-      renderItem,
-      ...rest
-    } = props;
-    const items = Array.from(data ?? []);
-    React.useImperativeHandle(ref, () => ({
-      getState: () => sourcesScreenMocks.legendListScrollState,
-      scrollToOffset: sourcesScreenMocks.legendListScrollToOffset,
-    }));
-    return React.createElement(
-      "LegendList",
-      { ...rest, ref },
-      renderOptionalComponent(ListHeaderComponent),
-      items.length === 0
-        ? renderOptionalComponent(ListEmptyComponent)
-        : items.map((item, index) =>
-            React.createElement(
-              React.Fragment,
-              { key: keyExtractor?.(item, index) ?? index },
-              renderItem?.({ item, index }),
+  const LegendList = React.forwardRef<unknown, Record<string, any>>(
+    (props, ref) => {
+      const {
+        data,
+        keyExtractor,
+        ListEmptyComponent,
+        ListHeaderComponent,
+        renderItem,
+        ...rest
+      } = props;
+      const items = Array.from(data ?? []);
+      React.useImperativeHandle(ref, () => ({
+        getState: () => sourcesScreenMocks.legendListScrollState,
+        scrollToOffset: sourcesScreenMocks.legendListScrollToOffset,
+      }));
+      return React.createElement(
+        "LegendList",
+        { ...rest, ref },
+        renderOptionalComponent(ListHeaderComponent),
+        items.length === 0
+          ? renderOptionalComponent(ListEmptyComponent)
+          : items.map((item, index) =>
+              React.createElement(
+                React.Fragment,
+                { key: keyExtractor?.(item, index) ?? index },
+                renderItem?.({ item, index }),
+              ),
             ),
-          ),
-    );
-  });
+      );
+    },
+  );
   LegendList.displayName = "LegendList";
   return { LegendList };
 });
@@ -167,11 +189,17 @@ vi.mock("@lumoralingo/api", () => ({
     }),
   },
   sourcesApi: {
+    applyLibraryCollectionAI: sourcesScreenMocks.applyLibraryCollectionAI,
+    applyPendingLibraryCollectionAI:
+      sourcesScreenMocks.applyPendingLibraryCollectionAI,
+    getContentIndexStatus: sourcesScreenMocks.getContentIndexStatus,
     getLocalSourceLibrary: sourcesScreenMocks.getLocalSourceLibrary,
     listDownloads: sourcesScreenMocks.listDownloads,
     openItem: sourcesScreenMocks.openItem,
+    previewLibraryCollectionAI: sourcesScreenMocks.previewLibraryCollectionAI,
+    previewPendingLibraryCollectionAI:
+      sourcesScreenMocks.previewPendingLibraryCollectionAI,
     refreshContentIndex: sourcesScreenMocks.refreshContentIndex,
-    getContentIndexStatus: sourcesScreenMocks.getContentIndexStatus,
   },
 }));
 
@@ -185,7 +213,7 @@ vi.mock("../../../utils/navHelpers", () => ({
   isProtectedAssetUrl: (value?: string | null) =>
     Boolean(
       value?.includes("/api/content/asset") ||
-        value?.includes("/api/content/cover-asset"),
+      value?.includes("/api/content/cover-asset"),
     ),
 }));
 
@@ -204,10 +232,14 @@ vi.mock("lucide-react-native", () => {
     FileText: Icon,
     Headphones: Icon,
     Images: Icon,
+    Info: Icon,
     MoreHorizontal: Icon,
     RefreshCw: Icon,
     Search: Icon,
+    Send: Icon,
+    Settings: Icon,
     Target: Icon,
+    WandSparkles: Icon,
     X: Icon,
   };
 });
@@ -361,15 +393,23 @@ describe("SourcesScreen local library", () => {
       path: "/player/audiobook/audio-one",
       query: {},
     });
+    sourcesScreenMocks.applyLibraryCollectionAI.mockReset();
+    sourcesScreenMocks.applyPendingLibraryCollectionAI.mockReset();
+    sourcesScreenMocks.previewLibraryCollectionAI.mockReset();
+    sourcesScreenMocks.previewPendingLibraryCollectionAI.mockReset();
     sourcesScreenMocks.trackEvent.mockReset();
     sourcesScreenMocks.trackScreenView.mockReset();
     sourcesScreenMocks.useNavBackHandler.mockReset();
     sourcesScreenMocks.refreshContentIndex.mockReset();
-    sourcesScreenMocks.refreshContentIndex.mockResolvedValue({ status: "queued" });
+    sourcesScreenMocks.refreshContentIndex.mockResolvedValue({
+      status: "queued",
+    });
     sourcesScreenMocks.refreshAccessToken.mockReset();
     sourcesScreenMocks.refreshAccessToken.mockResolvedValue(undefined);
     sourcesScreenMocks.getContentIndexStatus.mockReset();
-    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({ status: "idle" });
+    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
+      status: "idle",
+    });
     sourcesScreenMocks.focusEffectCleanups = [];
     resetSourcesScreenShelfSession();
   });
@@ -386,10 +426,244 @@ describe("SourcesScreen local library", () => {
     });
   };
 
+  it("places the icon-only AI action after collection chips without a heading", async () => {
+    sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
+      ...localLibrary,
+      sources: localLibrary.sources.map((source) =>
+        source.source_id === "builtin:reading:local"
+          ? {
+              ...source,
+              library_collections: [
+                {
+                  collection_db_id: 12,
+                  collection_key: "system:unclassified",
+                  title: "Unclassified",
+                  item_count: 1,
+                  origin: "fallback",
+                  pinned_home: false,
+                  match_rules: { item_ids: ["pdf-one"] },
+                },
+                {
+                  collection_db_id: 11,
+                  collection_key: "intent:technology",
+                  title: "Technology",
+                  item_count: 1,
+                  origin: "intent_llm",
+                  pinned_home: false,
+                  match_rules: { item_ids: ["book-one"] },
+                },
+              ],
+            }
+          : source,
+      ),
+    });
+
+    await renderSourcesScreen();
+
+    expect(screen.queryByText("Library collections")).toBeNull();
+    expect(screen.queryByText("AI")).toBeNull();
+    expect(screen.queryByText("Auto")).toBeNull();
+    const collectionActions = screen
+      .UNSAFE_getAllByType(Pressable)
+      .map((node) => node.props.accessibilityLabel)
+      .filter(
+        (label) =>
+          typeof label === "string" &&
+          (label.startsWith("All collections") ||
+            label.startsWith("Technology") ||
+            label.startsWith("Unclassified") ||
+            label === "Reorganize with AI"),
+      );
+    expect(collectionActions).toEqual([
+      "All collections, 2 items",
+      "Technology, 1 item",
+      "Unclassified, 1 item",
+      "Reorganize with AI",
+    ]);
+  });
+
+  it("resets the collection strip without showing post-apply copy", async () => {
+    const oldCollections = [
+      "Old one",
+      "Old two",
+      "Old three",
+      "Old four",
+      "Old five",
+    ].map((title, index) => ({
+      collection_db_id: 20 + index,
+      collection_key: `intent:old-${index}`,
+      title,
+      item_count: 1,
+      origin: "intent_llm" as const,
+      pinned_home: false,
+      match_rules: { item_ids: [index === 0 ? "book-one" : "pdf-one"] },
+    }));
+    const newCollections = [
+      {
+        collection_db_id: 31,
+        collection_key: "intent:technology",
+        title: "Technology",
+        item_count: 1,
+        origin: "intent_llm" as const,
+        pinned_home: false,
+        match_rules: { item_ids: ["book-one"] },
+      },
+      {
+        collection_db_id: 32,
+        collection_key: "system:unclassified",
+        title: "Unclassified",
+        item_count: 1,
+        origin: "fallback" as const,
+        pinned_home: false,
+        match_rules: { item_ids: ["pdf-one"] },
+      },
+    ];
+    const libraryWithCollections = (
+      collections: LocalSourceLibrarySource["library_collections"],
+    ) => ({
+      ...localLibrary,
+      sources: localLibrary.sources.map((source) =>
+        source.source_id === "builtin:reading:local"
+          ? { ...source, library_collections: collections }
+          : source,
+      ),
+    });
+    let currentLibrary = libraryWithCollections(oldCollections);
+    sourcesScreenMocks.getLocalSourceLibrary.mockImplementation(
+      async () => currentLibrary,
+    );
+
+    await renderSourcesScreen();
+
+    expect(
+      screen.getByTestId("library-collection-filter-scroll-0").props
+        .removeClippedSubviews,
+    ).toBe(false);
+    expect(screen.getByLabelText("Old five, 1 item")).toBeTruthy();
+
+    currentLibrary = libraryWithCollections(newCollections);
+    const organizer = screen.UNSAFE_getByType(LibraryCollectionOrganizer);
+    await act(async () => {
+      await organizer.props.onApplied(
+        "2 collections applied. 1 book remains in Unclassified.",
+      );
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getByTestId("library-collection-filter-scroll-1"),
+      ).toBeTruthy();
+      expect(screen.getByLabelText("Technology, 1 item")).toBeTruthy();
+    });
+    expect(
+      screen.queryByTestId("library-collection-filter-scroll-0"),
+    ).toBeNull();
+    expect(screen.queryByLabelText("Old five, 1 item")).toBeNull();
+    expect(
+      screen.queryByText(
+        "2 collections applied. 1 book remains in Unclassified.",
+      ),
+    ).toBeNull();
+  });
+
+  it("never pages sources while the collection strip is being dragged", async () => {
+    await renderSourcesScreen();
+
+    let collectionScroll = screen.getByLabelText(
+      "All collections, 2 items",
+    ).parent;
+    while (collectionScroll && collectionScroll.props.horizontal !== true) {
+      collectionScroll = collectionScroll.parent;
+    }
+
+    expect(collectionScroll).toBeTruthy();
+    let topControlAncestor = collectionScroll;
+    while (topControlAncestor) {
+      expect(topControlAncestor.props.gesture).toBeUndefined();
+      topControlAncestor = topControlAncestor.parent;
+    }
+    expect(
+      screen.getByTestId("source-shelf-pager").props.gesture,
+    ).toBeUndefined();
+  });
+
+  it("pages sources from a shared row gesture without padding one-line titles", async () => {
+    await renderSourcesScreen();
+
+    const bookPressable = screen.getByLabelText("Open Book One details");
+    let coverGestureSurface = bookPressable.parent;
+    while (coverGestureSurface && !coverGestureSurface.props.gesture) {
+      coverGestureSurface = coverGestureSurface.parent;
+    }
+    let siblingGestureSurface = screen.getByLabelText(
+      "Open PDF One details",
+    ).parent;
+    while (siblingGestureSurface && !siblingGestureSurface.props.gesture) {
+      siblingGestureSurface = siblingGestureSurface.parent;
+    }
+
+    expect(coverGestureSurface).toBeTruthy();
+    expect(
+      siblingGestureSurface?.props.gesture ===
+        coverGestureSurface?.props.gesture,
+    ).toBe(true);
+    expect(flattenStyle(coverGestureSurface?.props.style)).toMatchObject({
+      flexDirection: "row",
+    });
+    expect(
+      flattenStyle(screen.getByText("Book One").props.style).minHeight,
+    ).toBeUndefined();
+    const coverPanGesture = coverGestureSurface?.props.gesture as {
+      __calls: Array<{ method: string; args: unknown[] }>;
+      __handlers: {
+        onEnd: (event: {
+          translationX: number;
+          translationY: number;
+          velocityX: number;
+        }) => void;
+      };
+      __type: string;
+    };
+    expect(coverPanGesture.__type).toBe("Pan");
+    expect(
+      coverPanGesture.__calls.find(({ method }) => method === "activeOffsetX")
+        ?.args,
+    ).toEqual([[-7, 7]]);
+    expect(
+      coverPanGesture.__calls.find(({ method }) => method === "failOffsetY")
+        ?.args,
+    ).toEqual([[-28, 28]]);
+    expect(
+      coverPanGesture.__calls.find(
+        ({ method }) => method === "shouldCancelWhenOutside",
+      )?.args,
+    ).toEqual([false]);
+
+    act(() => {
+      coverPanGesture.__handlers.onEnd({
+        translationX: -80,
+        translationY: 96,
+        velocityX: -640,
+      });
+    });
+    expect(screen.getByText("Book One")).toBeTruthy();
+    expect(screen.queryByText("Comic One")).toBeNull();
+
+    act(() => {
+      coverPanGesture.__handlers.onEnd({
+        translationX: -30,
+        translationY: 7,
+        velocityX: -350,
+      });
+    });
+
+    expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0);
+  });
+
   it("switches active local sources and opens shelf item modes", async () => {
     await renderSourcesScreen();
 
-    expect(await screen.findByText("Reading Library")).toBeTruthy();
+    expect(screen.queryByText("Reading Library")).toBeNull();
     expect(screen.getByText("Book One")).toBeTruthy();
 
     const booksShelf = screen.getByLabelText("Books shelf, 2 items");
@@ -406,21 +680,29 @@ describe("SourcesScreen local library", () => {
     expect(screen.getByText("Study Modes")).toBeTruthy();
     expect(screen.queryByText("Sentence Study")).toBeNull();
     fireEvent.press(screen.getByText("Reading"));
-    expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(404, expect.anything());
+    expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(
+      404,
+      expect.anything(),
+    );
     expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/pdf/pdf-one");
     fireEvent.press(screen.getByText("Back to Library"));
 
     fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
     expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0);
     fireEvent.press(screen.getByLabelText("Open Comic One"));
-    expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(303, expect.anything());
+    expect(sourcesScreenMocks.openItem).not.toHaveBeenCalledWith(
+      303,
+      expect.anything(),
+    );
     expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/comic/comic-one");
     expect(screen.queryByText("Study Modes")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
 
     expect(screen.getAllByText("Audio One").length).toBeGreaterThan(0);
-    expect(screen.getByLabelText("Generated cover for Audio One, Audio")).toBeTruthy();
+    expect(
+      screen.getByLabelText("Generated cover for Audio One, Audio"),
+    ).toBeTruthy();
     expect(screen.queryByText("Open In")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Open Audio One details"));
@@ -469,13 +751,15 @@ describe("SourcesScreen local library", () => {
     fireEvent.changeText(search, "101");
 
     await waitFor(() =>
-      expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenLastCalledWith({
-        collectionKey: null,
-        itemsLimit: 36,
-        itemsOffset: 0,
-        searchQuery: "101",
-        sourceId: "builtin:reading:local",
-      }),
+      expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenLastCalledWith(
+        {
+          collectionKey: null,
+          itemsLimit: 36,
+          itemsOffset: 0,
+          searchQuery: "101",
+          sourceId: "builtin:reading:local",
+        },
+      ),
     );
     expect(screen.getAllByText(/Course 101 Volume/)).toHaveLength(5);
     expect(screen.queryByText("Book One")).toBeNull();
@@ -596,20 +880,6 @@ describe("SourcesScreen local library", () => {
     );
   });
 
-  it("switches source shelves with a horizontal swipe", async () => {
-    await renderSourcesScreen();
-
-    const pagerGesture = screen.getByTestId("source-shelf-pager").props.gesture;
-    act(() => {
-      pagerGesture.__handlers.onEnd({ translationX: -90, velocityX: -640 });
-    });
-
-    expect(screen.getByLabelText("Comics shelf, 1 item").props.accessibilityState).toEqual({
-      selected: true,
-    });
-    expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0);
-  });
-
   it("does not arm LegendList initial-scroll state while an adjacent shelf hydrates", async () => {
     const pagedLibrary = {
       ...localLibrary,
@@ -637,10 +907,7 @@ describe("SourcesScreen local library", () => {
       screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
     ).toBeUndefined();
 
-    const pagerGesture = screen.getByTestId("source-shelf-pager").props.gesture;
-    act(() => {
-      pagerGesture.__handlers.onEnd({ translationX: -90, velocityX: -640 });
-    });
+    fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
 
     await waitFor(() =>
       expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0),
@@ -648,12 +915,15 @@ describe("SourcesScreen local library", () => {
     expect(
       screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
     ).toBeUndefined();
-    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(3, {
-      collectionKey: null,
-      itemsLimit: 36,
-      itemsOffset: 0,
-      sourceId: "builtin:visual-reading:local",
-    });
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(
+      3,
+      {
+        collectionKey: null,
+        itemsLimit: 36,
+        itemsOffset: 0,
+        sourceId: "builtin:visual-reading:local",
+      },
+    );
   });
 
   it("does not wrap the shelf header in horizontal motion", async () => {
@@ -690,7 +960,9 @@ describe("SourcesScreen local library", () => {
 
   it("does not immediately restart reading index polling while the indexer is running", async () => {
     vi.useFakeTimers();
-    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({ status: "running" });
+    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
+      status: "running",
+    });
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
       schema_version: "1.0",
       sources: [
@@ -711,7 +983,10 @@ describe("SourcesScreen local library", () => {
               cover: null,
               summary: null,
               index_status: "indexing",
-              mode_capabilities: { reading: "native", sentence_study: "derivable" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "derivable",
+              },
               resources: {},
               published_at: null,
               updated_at: "2026-01-01T00:00:00Z",
@@ -745,7 +1020,9 @@ describe("SourcesScreen local library", () => {
 
   it("starts reading index polling when the backend indexer is already running", async () => {
     vi.useFakeTimers();
-    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({ status: "running" });
+    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
+      status: "running",
+    });
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
       schema_version: "1.0",
       sources: [
@@ -766,7 +1043,10 @@ describe("SourcesScreen local library", () => {
               cover: null,
               summary: null,
               index_status: "indexed",
-              mode_capabilities: { reading: "native", sentence_study: "native" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
+              },
               resources: {},
               published_at: null,
               updated_at: "2026-01-01T00:00:00Z",
@@ -800,7 +1080,9 @@ describe("SourcesScreen local library", () => {
 
   it("stops reading index polling when the Sources tab loses focus", async () => {
     vi.useFakeTimers();
-    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({ status: "running" });
+    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
+      status: "running",
+    });
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
       schema_version: "1.0",
       sources: [
@@ -821,7 +1103,10 @@ describe("SourcesScreen local library", () => {
               cover: null,
               summary: null,
               index_status: "indexed",
-              mode_capabilities: { reading: "native", sentence_study: "native" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
+              },
               resources: {},
               published_at: null,
               updated_at: "2026-01-01T00:00:00Z",
@@ -855,7 +1140,9 @@ describe("SourcesScreen local library", () => {
 
   it("stops reading index polling when backend status is idle despite stale pending shelf items", async () => {
     vi.useFakeTimers();
-    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({ status: "idle" });
+    sourcesScreenMocks.getContentIndexStatus.mockResolvedValue({
+      status: "idle",
+    });
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
       schema_version: "1.0",
       sources: [
@@ -876,7 +1163,10 @@ describe("SourcesScreen local library", () => {
               cover: null,
               summary: null,
               index_status: "indexing",
-              mode_capabilities: { reading: "native", sentence_study: "derivable" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "derivable",
+              },
               resources: {},
               published_at: null,
               updated_at: "2026-01-01T00:00:00Z",
@@ -927,7 +1217,10 @@ describe("SourcesScreen local library", () => {
               cover: null,
               summary: null,
               index_status: "pending_materialization",
-              mode_capabilities: { reading: "unsupported", sentence_study: "unsupported" },
+              mode_capabilities: {
+                reading: "unsupported",
+                sentence_study: "unsupported",
+              },
               resources: {},
               source_format: "pdf",
               published_at: null,
@@ -942,7 +1235,10 @@ describe("SourcesScreen local library", () => {
               cover: null,
               summary: null,
               index_status: "indexed",
-              mode_capabilities: { reading: "native", sentence_study: "native" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
+              },
               resources: {},
               published_at: null,
               updated_at: "2026-01-02T00:00:00Z",
@@ -957,7 +1253,10 @@ describe("SourcesScreen local library", () => {
               summary: null,
               index_error: "ebook-convert failed: DRMError",
               index_status: "failed",
-              mode_capabilities: { reading: "native", sentence_study: "native" },
+              mode_capabilities: {
+                reading: "native",
+                sentence_study: "native",
+              },
               resources: {},
               source_format: "azw3",
               published_at: null,
@@ -973,7 +1272,9 @@ describe("SourcesScreen local library", () => {
     const itemButtons = screen
       .UNSAFE_getAllByType(Pressable)
       .map((node) => node.props.accessibilityLabel)
-      .filter((label) => typeof label === "string" && label.startsWith("Open "));
+      .filter(
+        (label) => typeof label === "string" && label.startsWith("Open "),
+      );
     expect(itemButtons).toEqual([
       "Open PDF Book details",
       "Open Ready Book details",
@@ -1007,7 +1308,10 @@ describe("SourcesScreen local library", () => {
                 origin: "manual",
                 pinned_home: false,
                 home_sort_order: null,
-                match_rules: { folder_keys: ["Local/English"], folder_prefixes: [] },
+                match_rules: {
+                  folder_keys: ["Local/English"],
+                  folder_prefixes: [],
+                },
               },
             ],
             items: [],
@@ -1098,15 +1402,21 @@ describe("SourcesScreen local library", () => {
 
     await renderSourcesScreen();
 
-    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(1, {
-      itemsLimit: 0,
-    });
-    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(2, {
-      collectionKey: null,
-      itemsLimit: 36,
-      itemsOffset: 0,
-      sourceId: "builtin:reading:local",
-    });
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(
+      1,
+      {
+        itemsLimit: 0,
+      },
+    );
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(
+      2,
+      {
+        collectionKey: null,
+        itemsLimit: 36,
+        itemsOffset: 0,
+        sourceId: "builtin:reading:local",
+      },
+    );
     expect(screen.getByLabelText("Books shelf, 236 items")).toBeTruthy();
     expect(screen.getByLabelText("Open Book One details")).toBeTruthy();
     expect(screen.getByLabelText("Open Blocked Book details")).toBeTruthy();
@@ -1118,16 +1428,21 @@ describe("SourcesScreen local library", () => {
       await Promise.resolve();
     });
 
-    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(3, {
-      collectionKey: null,
-      itemsLimit: 36,
-      itemsOffset: 2,
-      sourceId: "builtin:reading:local",
-    });
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenNthCalledWith(
+      3,
+      {
+        collectionKey: null,
+        itemsLimit: 36,
+        itemsOffset: 2,
+        sourceId: "builtin:reading:local",
+      },
+    );
     const itemButtons = screen
       .UNSAFE_getAllByType(Pressable)
       .map((node) => node.props.accessibilityLabel)
-      .filter((label) => typeof label === "string" && label.startsWith("Open "));
+      .filter(
+        (label) => typeof label === "string" && label.startsWith("Open "),
+      );
     expect(itemButtons).toEqual([
       "Open Book One details",
       "Open Blocked Book details",
@@ -1141,7 +1456,8 @@ describe("SourcesScreen local library", () => {
     fireEvent.press(screen.getByLabelText("Audio shelf, 1 item"));
     fireEvent.press(screen.getByLabelText("Open Audio One details"));
 
-    const latestBackHandlerCall = sourcesScreenMocks.useNavBackHandler.mock.calls.at(-1)?.[0];
+    const latestBackHandlerCall =
+      sourcesScreenMocks.useNavBackHandler.mock.calls.at(-1)?.[0];
     expect(latestBackHandlerCall).toMatchObject({ enabled: true });
 
     act(() => {
@@ -1166,9 +1482,9 @@ describe("SourcesScreen local library", () => {
 
     fireEvent.press(screen.getByText("Back to Library"));
 
-    expect(screen.getByTestId("source-shelf-grid").props.initialScrollOffset).toBe(
-      1800,
-    );
+    expect(
+      screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
+    ).toBe(1800);
     expect(sourcesScreenMocks.legendListScrollToOffset).toHaveBeenCalledWith({
       animated: false,
       offset: 1800,
@@ -1184,9 +1500,9 @@ describe("SourcesScreen local library", () => {
 
     fireEvent.press(screen.getByText("Back to Library"));
 
-    expect(screen.getByTestId("source-shelf-grid").props.initialScrollOffset).toBe(
-      1750,
-    );
+    expect(
+      screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
+    ).toBe(1750);
   });
 
   it("restores loaded shelf state and scroll offset after route remount", async () => {
@@ -1203,9 +1519,9 @@ describe("SourcesScreen local library", () => {
     const rendered = renderWithProviders(<SourcesScreen hideBack />);
 
     expect(rendered.getByText("Book One")).toBeTruthy();
-    expect(rendered.getByTestId("source-shelf-grid").props.initialScrollOffset).toBe(
-      2200,
-    );
+    expect(
+      rendered.getByTestId("source-shelf-grid").props.initialScrollOffset,
+    ).toBe(2200);
     await waitFor(() => {
       expect(sourcesScreenMocks.legendListScrollToOffset).toHaveBeenCalledWith({
         animated: false,

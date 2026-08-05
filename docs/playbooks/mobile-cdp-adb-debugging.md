@@ -12,7 +12,7 @@ Argent setup assumptions for Expo projects:
 - The `argent` CLI is installed globally and on `PATH`.
 - Android debugging requires Android SDK Platform Tools, especially `adb`, on `PATH`.
 - Expo is running through a development build or Expo Go with the development server alive.
-- The officially documented Expo support target is Android Emulator and iOS Simulator. Treat physical Android support as opportunistic if tool discovery exposes it, not as the default SOP.
+- Current Argent releases support local Windows workflows, Android emulators, and ADB-visible physical Android devices. The CLI can run directly through `argent run ...`; editor MCP registration is optional.
 
 Argent is the preferred adapter when it can see the device and, for React Native-specific tools, the runtime is ready:
 
@@ -45,10 +45,9 @@ Keep the legacy path for cases Argent cannot cover or should not own:
 
 | Environment | Primary path | Fallback path | Notes |
 | --- | --- | --- | --- |
-| Windows local, Argent `list-devices` works | Argent for device/UI/runtime; ADB/CDP for project probes | ADB/CDP/Maestro | Prefer Argent for interaction. Keep bundle and native probes in the legacy path. |
-| Windows local, Argent cannot find Android SDK Platform Tools | ADB for device boot, launch, UI XML, and native logs; Argent Metro debugger after RN CDP target exists | Pure ADB/CDP | This is the current known failure mode. Fix Argent MCP `PATH` so `adb` and `argent` are visible, then restart the editor; do not block an active debug session on that setup work. |
-| Linux local desktop, Argent `list-devices` works | Argent for device/UI/runtime; ADB/CDP for project probes | ADB/CDP/Maestro | Use Argent first. Linux should still run the same preflight checks because SDK path, emulator acceleration, and display/session setup vary by machine. |
-| Linux local desktop, Argent cannot discover Android | ADB for device boot, launch, UI XML, and native logs; Metro CDP for runtime data | Pure ADB/CDP | Treat this the same as the current Windows failure mode. Check `adb`/`argent` on `PATH`, emulator availability, and desktop session/display setup outside the active debug path. |
+| Windows local | Argent for emulator or physical-device UI/runtime; ADB/CDP for project probes | ADB/CDP/Maestro | Current releases support both ADB-visible target types. Keep `argent` and `adb` on `PATH`, then confirm the target with `argent run list-devices`. |
+| Linux local desktop | Argent for device/UI/runtime; ADB/CDP for project probes | ADB/CDP/Maestro | Run the same device-discovery preflight; SDK path, emulator acceleration, and display/session setup vary by machine. |
+| Local Android target not discovered by Argent | ADB for device boot, launch, UI XML, and native logs; Metro CDP for runtime data | Pure ADB/CDP | Check `argent`/`adb` visibility, USB authorization, emulator availability, and SDK configuration without treating it as an OS limitation. |
 | Linux headless CI or no Argent device discovery | Maestro + ADB/CDP | ADB/CDP only | Do not make CI depend on Argent MCP availability. Maestro remains the deterministic mobile smoke/regression layer. |
 | macOS local iOS simulator | Argent for simulator/app/UI/runtime/native-devtools/profiling | Expo CLI, Xcode tools, RN CDP | There is no ADB path for iOS. Use Argent when available; use Xcode/Expo tooling for build/install failures. |
 | Runtime not ready / redbox before RN commit | ADB/UIAutomator + bundle URL extraction + local `hermesc` | logcat + Metro bundle fetch | Argent RN debugger tools require a reachable runtime. Do not wait for component-tree data before classifying this failure. |
