@@ -24,6 +24,9 @@ from app.services.core.llm import llm_service
 
 
 AUTO_COLLECTION_ORIGINS = {"fallback", "llm"}
+INTENT_COLLECTION_ORIGIN = "intent_llm"
+SYSTEM_COLLECTION_ORIGIN = "system"
+UNCLASSIFIED_COLLECTION_KEY = "system:unclassified"
 MAX_LLM_GROUPS = 40
 
 LIBRARY_COLLECTIONS_JSON_TOOL: dict[str, Any] = {
@@ -79,63 +82,80 @@ async def ensure_source_library_collections(
     folder_counts: dict[str, int] | None = None,
     schedule_generation: ScheduleCollectionGeneration | None = None,
 ) -> list[LocalSourceLibraryCollection]:
-    folder_counts = folder_counts if folder_counts is not None else _folder_counts(items)
-    if not folder_counts:
-        return []
-
-    folder_keys = tuple(sorted(folder_counts))
-    fingerprint = _folder_fingerprint(folder_keys)
-    state = await _get_generation_state(
-        db,
-        user_id=user_id,
-        source_id=source.source_id,
+    folder_counts = (
+        folder_counts if folder_counts is not None else _folder_counts(items)
     )
     active_collections = await _load_active_collections(
         db,
         user_id=user_id,
         source_id=source.source_id,
     )
-    needs_sync = (
-        state is None
-        or state.folder_fingerprint != fingerprint
-        or not active_collections
+    has_confirmed_intent_scheme = any(
+        collection.origin == INTENT_COLLECTION_ORIGIN
+        for collection in active_collections
     )
 
-    if needs_sync:
-        fallback_specs = build_fallback_library_collection_specs(folder_counts)
-        llm_available = llm_service.get_async_client() is not None
-        can_schedule_llm = llm_available and schedule_generation is not None
-        await _sync_auto_collections(
-            db,
-            user_id=user_id,
-            source=source,
-            fingerprint=fingerprint,
-            specs=fallback_specs,
-        )
-        await _upsert_generation_state(
-            db,
-            user_id=user_id,
-            source_id=source.source_id,
-            fingerprint=fingerprint,
-            strategy="fallback",
-            status="pending_llm" if can_schedule_llm else "fallback",
-            model=llm_service.model_name if llm_available else None,
-            groups=fallback_specs,
-            last_error=_generation_unavailable_reason(
-                llm_available=llm_available,
-                can_schedule_llm=can_schedule_llm,
-            ),
-        )
-        committed = await commit_collection_sync(db)
-        active_collections = await _load_active_collections(
+    # A confirmed intent scheme replaces automatic folder grouping. Folder groups
+    # remain the zero-configuration fallback until the user confirms an AI preview.
+    if folder_counts and not has_confirmed_intent_scheme:
+        folder_keys = tuple(sorted(folder_counts))
+        fingerprint = _folder_fingerprint(folder_keys)
+        state = await _get_generation_state(
             db,
             user_id=user_id,
             source_id=source.source_id,
         )
-        if can_schedule_llm and committed:
-            schedule_generation(user_id, source.source_id, fingerprint, folder_keys)
+        active_folder_collections = [
+            collection
+            for collection in active_collections
+            if collection.origin in AUTO_COLLECTION_ORIGINS
+        ]
+        needs_sync = (
+            state is None
+            or state.folder_fingerprint != fingerprint
+            or not active_folder_collections
+        )
 
-    return _collection_payloads(active_collections, folder_counts)
+        if needs_sync:
+            fallback_specs = build_fallback_library_collection_specs(folder_counts)
+            llm_available = llm_service.get_async_client() is not None
+            can_schedule_llm = llm_available and schedule_generation is not None
+            await _sync_auto_collections(
+                db,
+                user_id=user_id,
+                source=source,
+                fingerprint=fingerprint,
+                specs=fallback_specs,
+            )
+            await _upsert_generation_state(
+                db,
+                user_id=user_id,
+                source_id=source.source_id,
+                fingerprint=fingerprint,
+                strategy="fallback",
+                status="pending_llm" if can_schedule_llm else "fallback",
+                model=llm_service.model_name if llm_available else None,
+                groups=fallback_specs,
+                last_error=_generation_unavailable_reason(
+                    llm_available=llm_available,
+                    can_schedule_llm=can_schedule_llm,
+                ),
+            )
+            committed = await commit_collection_sync(db)
+            active_collections = await _load_active_collections(
+                db,
+                user_id=user_id,
+                source_id=source.source_id,
+            )
+            if can_schedule_llm and committed:
+                schedule_generation(user_id, source.source_id, fingerprint, folder_keys)
+
+    item_folder_keys = await _load_active_item_folder_keys(db, source_db_id=source.id)
+    return _collection_payloads(
+        active_collections,
+        folder_counts,
+        item_folder_keys=item_folder_keys,
+    )
 
 
 async def regenerate_library_collections_with_llm_in_new_session(
@@ -160,6 +180,16 @@ async def regenerate_library_collections_with_llm_in_new_session(
             source_id=source_id,
         )
         if state is None or state.folder_fingerprint != fingerprint:
+            return
+        active_collections = await _load_active_collections(
+            db,
+            user_id=user_id,
+            source_id=source_id,
+        )
+        if any(
+            collection.origin == INTENT_COLLECTION_ORIGIN
+            for collection in active_collections
+        ):
             return
 
         try:
@@ -278,6 +308,28 @@ def _folder_counts(items: list[SourceItem]) -> dict[str, int]:
     return counts
 
 
+async def _load_active_item_folder_keys(
+    db: AsyncSession,
+    *,
+    source_db_id: int,
+) -> dict[str, str | None]:
+    result = await db.execute(
+        select(SourceItem.item_id, SourceItem.detail_json)
+        .where(SourceItem.source_db_id == source_db_id)
+        .where(SourceItem.status == "active")
+    )
+    item_folder_keys: dict[str, str | None] = {}
+    for item_id, detail_raw in result.all():
+        detail = detail_raw if isinstance(detail_raw, dict) else {}
+        folder_key = detail.get("library_folder_key")
+        item_folder_keys[str(item_id)] = (
+            folder_key.strip()
+            if isinstance(folder_key, str) and folder_key.strip()
+            else None
+        )
+    return item_folder_keys
+
+
 def _folder_fingerprint(folder_keys: tuple[str, ...]) -> str:
     payload = json.dumps(folder_keys, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
@@ -363,6 +415,11 @@ async def _sync_auto_collections(
         .where(UserLibraryCollection.source_id == source.source_id)
     )
     existing = list(result.scalars().all())
+    if any(
+        collection.origin == INTENT_COLLECTION_ORIGIN and collection.status == "active"
+        for collection in existing
+    ):
+        return
     existing_by_key = {collection.collection_key: collection for collection in existing}
     active_auto_keys: set[str] = set()
 
@@ -431,11 +488,17 @@ async def _upsert_generation_state(
 def _collection_payloads(
     collections: list[UserLibraryCollection],
     folder_counts: dict[str, int],
+    *,
+    item_folder_keys: dict[str, str | None] | None = None,
 ) -> list[LocalSourceLibraryCollection]:
     payloads: list[LocalSourceLibraryCollection] = []
     for collection in collections:
         rules = _clean_match_rules(collection.match_rules_json)
-        item_count = _count_matching_items(folder_counts, rules)
+        item_count = _count_matching_items(
+            folder_counts,
+            rules,
+            item_folder_keys=item_folder_keys,
+        )
         if item_count <= 0:
             continue
         payloads.append(
@@ -457,7 +520,7 @@ def _collection_payloads(
 def _clean_match_rules(raw: Any) -> dict[str, list[str]]:
     raw_dict = raw if isinstance(raw, dict) else {}
     rules: dict[str, list[str]] = {}
-    for key in ("folder_keys", "folder_prefixes"):
+    for key in ("folder_keys", "folder_prefixes", "item_ids"):
         values = raw_dict.get(key)
         cleaned = (
             [
@@ -476,12 +539,37 @@ def _clean_match_rules(raw: Any) -> dict[str, list[str]]:
 def _count_matching_items(
     folder_counts: dict[str, int],
     rules: dict[str, list[str]],
+    *,
+    item_folder_keys: dict[str, str | None] | None = None,
 ) -> int:
+    if item_folder_keys is not None:
+        return sum(
+            1
+            for item_id, folder_key in item_folder_keys.items()
+            if source_item_matches_rules(
+                item_id=item_id,
+                folder_key=folder_key,
+                rules=rules,
+            )
+        )
+    if rules.get("item_ids"):
+        return 0
     return sum(
         count
         for folder_key, count in folder_counts.items()
         if _folder_matches_rules(folder_key, rules)
     )
+
+
+def source_item_matches_rules(
+    *,
+    item_id: str,
+    folder_key: str | None,
+    rules: dict[str, list[str]],
+) -> bool:
+    if item_id in set(rules.get("item_ids", [])):
+        return True
+    return bool(folder_key and _folder_matches_rules(folder_key, rules))
 
 
 def _folder_matches_rules(folder_key: str, rules: dict[str, list[str]]) -> bool:

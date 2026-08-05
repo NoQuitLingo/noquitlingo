@@ -6,6 +6,7 @@ from app.models.orm import (
     ContentSource,
     LibraryCollectionGenerationState,
     SourceItem,
+    UserLibraryCollection,
 )
 from app.services.content.subscription import library_collection_service
 
@@ -81,13 +82,66 @@ async def test_ensure_collections_without_scheduler_does_not_leave_pending_llm(
     )
 
     state = (
-        await db_session.execute(
-            select(LibraryCollectionGenerationState).where(
-                LibraryCollectionGenerationState.user_id == "default_user",
-                LibraryCollectionGenerationState.source_id == source.source_id,
+        (
+            await db_session.execute(
+                select(LibraryCollectionGenerationState).where(
+                    LibraryCollectionGenerationState.user_id == "default_user",
+                    LibraryCollectionGenerationState.source_id == source.source_id,
+                )
             )
         )
-    ).scalars().one()
+        .scalars()
+        .one()
+    )
     assert collections[0].title == "Series"
     assert state.status == "fallback"
     assert state.last_error == "LLM generation scheduler is not available."
+
+
+@pytest.mark.asyncio
+async def test_folder_sync_does_not_overwrite_confirmed_intent_scheme(db_session):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    intent_collection = UserLibraryCollection(
+        user_id="default_user",
+        source_db_id=source.id,
+        source_id=source.source_id,
+        collection_key="intent:confirmed:1",
+        title="Science Fiction",
+        summary="Speculative fiction.",
+        match_rules_json={"item_ids": ["dune"]},
+        origin=library_collection_service.INTENT_COLLECTION_ORIGIN,
+        status="active",
+    )
+    db_session.add(intent_collection)
+    await db_session.flush()
+
+    await library_collection_service._sync_auto_collections(
+        db_session,
+        user_id="default_user",
+        source=source,
+        fingerprint="folder-fingerprint",
+        specs=library_collection_service.build_fallback_library_collection_specs(
+            {"Series/Book One": 1}
+        ),
+    )
+
+    collections = list(
+        (
+            await db_session.execute(
+                select(UserLibraryCollection).where(
+                    UserLibraryCollection.user_id == "default_user"
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    assert collections == [intent_collection]

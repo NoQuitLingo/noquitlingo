@@ -1967,6 +1967,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/content/library-collections/ai/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Ai Library Collections */
+        post: operations["preview_ai_library_collections_api_content_library_collections_ai_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/library-collections/ai/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Ai Library Collections */
+        post: operations["apply_ai_library_collections_api_content_library_collections_ai_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/library-collections/ai/pending/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Pending Ai Library Collections */
+        post: operations["preview_pending_ai_library_collections_api_content_library_collections_ai_pending_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/content/library-collections/ai/pending/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Apply Pending Ai Library Collections */
+        post: operations["apply_pending_ai_library_collections_api_content_library_collections_ai_pending_apply_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/content/local-source-library": {
         parameters: {
             query?: never;
@@ -6833,12 +6901,241 @@ export interface components {
          * @enum {string}
          */
         LearningStatus: "unseen" | "learning" | "mastered";
+        /** LibraryCollectionAIApplyRequest */
+        LibraryCollectionAIApplyRequest: {
+            /**
+             * Source Id
+             * @default builtin:reading:local
+             */
+            source_id: string;
+            /** Instruction */
+            instruction: string;
+            /** Inventory Fingerprint */
+            inventory_fingerprint: string;
+            /** Collections */
+            collections: components["schemas"]["LibraryCollectionAICollection"][];
+        };
+        /** LibraryCollectionAIApplyResponse */
+        LibraryCollectionAIApplyResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Source Id */
+            source_id: string;
+            /** Inventory Fingerprint */
+            inventory_fingerprint: string;
+            /** Collections */
+            collections?: components["schemas"]["LocalSourceLibraryCollection"][];
+            /**
+             * Unclassified Item Count
+             * @default 0
+             */
+            unclassified_item_count: number;
+            classification_status: components["schemas"]["LibraryCollectionAIStatus"];
+        };
+        /** LibraryCollectionAIBook */
+        LibraryCollectionAIBook: {
+            /** Item Id */
+            item_id: string;
+            /** Title */
+            title: string;
+            /** Author */
+            author?: string | null;
+            /** Summary */
+            summary?: string | null;
+            /** Language */
+            language?: string | null;
+            /** Source Format */
+            source_format?: string | null;
+            /** Published At */
+            published_at?: string | null;
+            /** Folder Label */
+            folder_label?: string | null;
+        };
+        /** LibraryCollectionAICandidate */
+        LibraryCollectionAICandidate: {
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            /** Item Ids */
+            item_ids?: string[];
+            /** Candidate Key */
+            candidate_key: string;
+            /** Item Count */
+            item_count: number;
+            /** Items */
+            items?: components["schemas"]["LibraryCollectionAIBook"][];
+        };
+        /** LibraryCollectionAICollection */
+        LibraryCollectionAICollection: {
+            /** Title */
+            title: string;
+            /** Summary */
+            summary: string;
+            /** Item Ids */
+            item_ids?: string[];
+        };
+        /** LibraryCollectionAIExistingAssignment */
+        LibraryCollectionAIExistingAssignment: {
+            /** Collection Key */
+            collection_key: string;
+            /** Item Ids */
+            item_ids?: string[];
+        };
+        /** LibraryCollectionAIPendingApplyRequest */
+        LibraryCollectionAIPendingApplyRequest: {
+            /**
+             * Source Id
+             * @default builtin:reading:local
+             */
+            source_id: string;
+            /** Inventory Fingerprint */
+            inventory_fingerprint: string;
+            /** Collection Fingerprint */
+            collection_fingerprint: string;
+            /** Pending Item Ids */
+            pending_item_ids: string[];
+            /** Existing Assignments */
+            existing_assignments?: components["schemas"]["LibraryCollectionAIExistingAssignment"][];
+            /** Proposed Collections */
+            proposed_collections?: components["schemas"]["LibraryCollectionAICollection"][];
+        };
+        /** LibraryCollectionAIPendingExistingCandidate */
+        LibraryCollectionAIPendingExistingCandidate: {
+            /** Collection Key */
+            collection_key: string;
+            /** Item Ids */
+            item_ids?: string[];
+            /** Title */
+            title: string;
+            /** Summary */
+            summary?: string | null;
+            /**
+             * Item Count
+             * @default 0
+             */
+            item_count: number;
+            /** Items */
+            items?: components["schemas"]["LibraryCollectionAIBook"][];
+        };
+        /** LibraryCollectionAIPendingPreviewRequest */
+        LibraryCollectionAIPendingPreviewRequest: {
+            /**
+             * Source Id
+             * @default builtin:reading:local
+             */
+            source_id: string;
+        };
+        /** LibraryCollectionAIPendingPreviewResponse */
+        LibraryCollectionAIPendingPreviewResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Source Id */
+            source_id: string;
+            /** Instruction */
+            instruction: string;
+            /** Inventory Fingerprint */
+            inventory_fingerprint: string;
+            /** Collection Fingerprint */
+            collection_fingerprint: string;
+            /** Model */
+            model?: string | null;
+            quality?: components["schemas"]["LibraryCollectionAIPreviewQuality"];
+            /**
+             * Pending Item Count
+             * @default 0
+             */
+            pending_item_count: number;
+            /** Existing Collections */
+            existing_collections?: components["schemas"]["LibraryCollectionAIPendingExistingCandidate"][];
+            /** Proposed Collections */
+            proposed_collections?: components["schemas"]["LibraryCollectionAICandidate"][];
+            /** Unclassified Items */
+            unclassified_items?: components["schemas"]["LibraryCollectionAIBook"][];
+        };
+        /** LibraryCollectionAIPreviewQuality */
+        LibraryCollectionAIPreviewQuality: {
+            /**
+             * Status
+             * @default verified
+             */
+            status: string;
+            /**
+             * Checked Item Count
+             * @default 0
+             */
+            checked_item_count: number;
+            /**
+             * Fallback Item Count
+             * @default 0
+             */
+            fallback_item_count: number;
+            /** Fallback Item Ids */
+            fallback_item_ids?: string[];
+            /** Warnings */
+            warnings?: string[];
+        };
+        /** LibraryCollectionAIPreviewRequest */
+        LibraryCollectionAIPreviewRequest: {
+            /**
+             * Source Id
+             * @default builtin:reading:local
+             */
+            source_id: string;
+            /** Instruction */
+            instruction: string;
+        };
+        /** LibraryCollectionAIPreviewResponse */
+        LibraryCollectionAIPreviewResponse: {
+            /**
+             * Schema Version
+             * @default 1.0
+             */
+            schema_version: string;
+            /** Source Id */
+            source_id: string;
+            /** Instruction */
+            instruction: string;
+            /** Inventory Fingerprint */
+            inventory_fingerprint: string;
+            /** Model */
+            model?: string | null;
+            quality?: components["schemas"]["LibraryCollectionAIPreviewQuality"];
+            /** Collections */
+            collections?: components["schemas"]["LibraryCollectionAICandidate"][];
+            /** Unclassified Items */
+            unclassified_items?: components["schemas"]["LibraryCollectionAIBook"][];
+        };
+        /** LibraryCollectionAIStatus */
+        LibraryCollectionAIStatus: {
+            /** Status */
+            status: string;
+            /**
+             * Pending Item Count
+             * @default 0
+             */
+            pending_item_count: number;
+            /** Model */
+            model?: string | null;
+            /** Last Error */
+            last_error?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
         /** LibraryCollectionMatchRules */
         LibraryCollectionMatchRules: {
             /** Folder Keys */
             folder_keys?: string[];
             /** Folder Prefixes */
             folder_prefixes?: string[];
+            /** Item Ids */
+            item_ids?: string[];
         };
         /** LibraryFolderMetadata */
         LibraryFolderMetadata: {
@@ -7201,6 +7498,7 @@ export interface components {
             cover_url?: string | null;
             /** Library Collections */
             library_collections?: components["schemas"]["LocalSourceLibraryCollection"][];
+            classification_status?: components["schemas"]["LibraryCollectionAIStatus"] | null;
             /** Items */
             items?: components["schemas"]["LocalSourceLibraryItem"][];
             /**
@@ -13628,6 +13926,146 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ContentSourceSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_ai_library_collections_api_content_library_collections_ai_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCollectionAIPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCollectionAIPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_ai_library_collections_api_content_library_collections_ai_apply_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCollectionAIApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCollectionAIApplyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_pending_ai_library_collections_api_content_library_collections_ai_pending_preview_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCollectionAIPendingPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCollectionAIPendingPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    apply_pending_ai_library_collections_api_content_library_collections_ai_pending_apply_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryCollectionAIPendingApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryCollectionAIApplyResponse"];
                 };
             };
             /** @description Validation Error */

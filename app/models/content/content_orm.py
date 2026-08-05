@@ -232,6 +232,43 @@ class LibraryCollectionGenerationState(Base):
     )
 
 
+class LibraryCollectionIntent(Base):
+    """Confirmed collection intent and pending manual-classification state."""
+
+    __tablename__ = "library_collection_intents"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "source_id",
+            name="uq_library_collection_intents_source",
+        ),
+        Index(
+            "idx_library_collection_intents_status",
+            "status",
+            "updated_at",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_db_id: Mapped[int] = mapped_column(ForeignKey("content_sources.id"))
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    instruction: Mapped[str] = mapped_column(Text, nullable=False)
+    inventory_fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, default="completed")
+    model: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    pending_item_ids_json: Mapped[List[str]] = mapped_column(JSON, default=list)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        TIMESTAMP(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    source: Mapped["ContentSource"] = relationship("ContentSource")
+
+
 class SourceItem(Base):
     """Source shelf item metadata."""
 

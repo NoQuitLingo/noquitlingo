@@ -29,8 +29,11 @@ from app.services.content.core.cover_resource_service import (
 from app.services.content.reading.remote_reading_cover_cache_service import (
     is_remote_reading_data_image_uri,
 )
-from app.services.content.subscription import library_collection_service
-from app.services.content.subscription import source_subscription_service
+from app.services.content.subscription import (
+    library_collection_intent_service,
+    library_collection_service,
+    source_subscription_service,
+)
 from app.services.content.podcast.podcast_service import podcast_service
 from app.services.core.cache_service import cache_service
 from app.services.core.swr_cache import swr_cache
@@ -410,10 +413,7 @@ async def _source_item_page(
     matching_items = [
         item
         for item in rows
-        if (
-            rules is None
-            or _local_source_detail_matches_collection(item.detail_json, rules)
-        )
+        if (rules is None or _local_source_item_matches_collection(item, rules))
         and _source_item_matches_library_kind(item.detail_json, library_kind)
         and _source_item_matches_search(item, search_terms)
     ]
@@ -457,9 +457,6 @@ async def get_local_source_library(
     search_query: str | None = None,
     items_limit: int | None = None,
     items_offset: int = 0,
-    schedule_collection_generation: (
-        library_collection_service.ScheduleCollectionGeneration | None
-    ) = None,
 ) -> LocalSourceLibraryResponse:
     result = await db.execute(
         select(ContentSource)
@@ -514,6 +511,13 @@ async def get_local_source_library(
                     library_kind=library_kind,
                 )
                 folder_counts = filtered_groups.get(source.id, {})
+            classification_status = None
+            if response_source_id == source.source_id:
+                classification_status = await library_collection_intent_service.sync_pending_classification_state(
+                    db,
+                    user_id=user_id,
+                    source=source,
+                )
             library_collections = (
                 await library_collection_service.ensure_source_library_collections(
                     db,
@@ -525,11 +529,7 @@ async def get_local_source_library(
                     ),
                     items=[],
                     folder_counts=folder_counts,
-                    schedule_generation=(
-                        schedule_collection_generation
-                        if response_source_id == source.source_id
-                        else None
-                    ),
+                    schedule_generation=None,
                 )
             )
             active_collection = _find_local_source_collection(
@@ -607,6 +607,7 @@ async def get_local_source_library(
                     summary=summary,
                     cover_url=source.cover_url,
                     library_collections=library_collections,
+                    classification_status=classification_status,
                     items=library_items,
                     item_count=total_visible_items,
                     items_limit=limit,
@@ -640,15 +641,21 @@ def _find_local_source_collection(
     )
 
 
-def _local_source_detail_matches_collection(
-    detail_raw: Any,
+def _local_source_item_matches_collection(
+    item: SourceItem,
     rules: dict[str, list[str]],
 ) -> bool:
-    detail = detail_raw if isinstance(detail_raw, dict) else {}
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
     folder_key = detail.get("library_folder_key")
-    if not isinstance(folder_key, str) or not folder_key.strip():
-        return False
-    return library_collection_service._folder_matches_rules(folder_key.strip(), rules)
+    return library_collection_service.source_item_matches_rules(
+        item_id=str(item.item_id),
+        folder_key=(
+            folder_key.strip()
+            if isinstance(folder_key, str) and folder_key.strip()
+            else None
+        ),
+        rules=rules,
+    )
 
 
 def _safe_title(value: Any, fallback: str) -> str:

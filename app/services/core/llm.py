@@ -383,6 +383,7 @@ class LLMService:
         extra_body: Optional[Dict[str, Any]] = None,
         json_tool: Optional[Dict[str, Any]] = None,
         empty_content_retries: int = 0,
+        log_message_content: bool = True,
     ) -> str:
         if json_tool is not None:
             tool_name = str(json_tool.get("name") or "").strip()
@@ -412,6 +413,7 @@ class LLMService:
                 tool_choice={"type": "function", "function": {"name": tool_name}},
                 extra_body=tool_extra_body or None,
                 empty_content_retries=empty_content_retries,
+                log_message_content=log_message_content,
             )
 
             message = response.choices[0].message
@@ -432,6 +434,7 @@ class LLMService:
             response_format={"type": "json_object"},
             extra_body=extra_body,
             empty_content_retries=empty_content_retries,
+            log_message_content=log_message_content,
         )
         return (response.choices[0].message.content or "").strip()
 

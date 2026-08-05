@@ -1,18 +1,66 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
+    LibraryCollectionAIApplyRequest,
+    LibraryCollectionAIApplyResponse,
+    LibraryCollectionAIPendingApplyRequest,
+    LibraryCollectionAIPendingPreviewRequest,
+    LibraryCollectionAIPendingPreviewResponse,
+    LibraryCollectionAIPreviewRequest,
+    LibraryCollectionAIPreviewResponse,
     LocalSourceLibraryResponse,
 )
-from app.services.content.subscription import source_summary_service
-from app.services.content.subscription.library_collection_service import (
-    regenerate_library_collections_with_llm_in_new_session,
+from app.services.content.subscription import (
+    library_collection_intent_service,
+    source_summary_service,
 )
 
 router = APIRouter()
+
+
+def _raise_collection_intent_http_error(exc: Exception) -> None:
+    if isinstance(
+        exc,
+        library_collection_intent_service.LibraryCollectionSourceNotFoundError,
+    ):
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    if isinstance(
+        exc,
+        library_collection_intent_service.LibraryCollectionAIUnavailableError,
+    ):
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if isinstance(
+        exc,
+        library_collection_intent_service.LibraryCollectionAIContextTooLargeError,
+    ):
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    if isinstance(
+        exc,
+        library_collection_intent_service.LibraryCollectionAIResponseError,
+    ):
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    if isinstance(
+        exc,
+        (
+            library_collection_intent_service.LibraryCollectionPreviewConflictError,
+            library_collection_intent_service.EmptyLibraryCollectionSourceError,
+        ),
+    ):
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if isinstance(
+        exc,
+        (
+            library_collection_intent_service.UnsupportedLibraryCollectionSourceError,
+            library_collection_intent_service.InvalidLibraryCollectionInstructionError,
+            library_collection_intent_service.InvalidLibraryCollectionPreviewError,
+        ),
+    ):
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    raise exc
 
 
 @router.get("/api/content/source-summary", response_model=ContentSourceSummaryResponse)
@@ -33,9 +81,99 @@ async def get_content_source_summary(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@router.get("/api/content/local-source-library", response_model=LocalSourceLibraryResponse)
+@router.post(
+    "/api/content/library-collections/ai/preview",
+    response_model=LibraryCollectionAIPreviewResponse,
+)
+async def preview_ai_library_collections(
+    payload: LibraryCollectionAIPreviewRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> LibraryCollectionAIPreviewResponse:
+    try:
+        return await library_collection_intent_service.preview_library_collections(
+            db,
+            user_id=user_id,
+            source_id=payload.source_id,
+            instruction=payload.instruction,
+        )
+    except library_collection_intent_service.LibraryCollectionIntentError as exc:
+        _raise_collection_intent_http_error(exc)
+        raise AssertionError("unreachable")
+
+
+@router.post(
+    "/api/content/library-collections/ai/apply",
+    response_model=LibraryCollectionAIApplyResponse,
+)
+async def apply_ai_library_collections(
+    payload: LibraryCollectionAIApplyRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> LibraryCollectionAIApplyResponse:
+    try:
+        return await library_collection_intent_service.apply_library_collection_preview(
+            db,
+            user_id=user_id,
+            source_id=payload.source_id,
+            instruction=payload.instruction,
+            inventory_fingerprint=payload.inventory_fingerprint,
+            collections=payload.collections,
+        )
+    except library_collection_intent_service.LibraryCollectionIntentError as exc:
+        _raise_collection_intent_http_error(exc)
+        raise AssertionError("unreachable")
+
+
+@router.post(
+    "/api/content/library-collections/ai/pending/preview",
+    response_model=LibraryCollectionAIPendingPreviewResponse,
+)
+async def preview_pending_ai_library_collections(
+    payload: LibraryCollectionAIPendingPreviewRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> LibraryCollectionAIPendingPreviewResponse:
+    try:
+        return await library_collection_intent_service.preview_pending_library_collections(
+            db,
+            user_id=user_id,
+            source_id=payload.source_id,
+        )
+    except library_collection_intent_service.LibraryCollectionIntentError as exc:
+        _raise_collection_intent_http_error(exc)
+        raise AssertionError("unreachable")
+
+
+@router.post(
+    "/api/content/library-collections/ai/pending/apply",
+    response_model=LibraryCollectionAIApplyResponse,
+)
+async def apply_pending_ai_library_collections(
+    payload: LibraryCollectionAIPendingApplyRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> LibraryCollectionAIApplyResponse:
+    try:
+        return await library_collection_intent_service.apply_pending_library_collection_preview(
+            db,
+            user_id=user_id,
+            source_id=payload.source_id,
+            inventory_fingerprint=payload.inventory_fingerprint,
+            collection_fingerprint=payload.collection_fingerprint,
+            pending_item_ids=payload.pending_item_ids,
+            existing_assignments=payload.existing_assignments,
+            proposed_collections=payload.proposed_collections,
+        )
+    except library_collection_intent_service.LibraryCollectionIntentError as exc:
+        _raise_collection_intent_http_error(exc)
+        raise AssertionError("unreachable")
+
+
+@router.get(
+    "/api/content/local-source-library", response_model=LocalSourceLibraryResponse
+)
 async def get_local_source_library(
-    background_tasks: BackgroundTasks,
     source_id: str | None = Query(default=None),
     collection_key: str | None = Query(default=None),
     search_query: str | None = Query(default=None, max_length=200),
@@ -44,20 +182,6 @@ async def get_local_source_library(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ) -> LocalSourceLibraryResponse:
-    def schedule_collection_generation(
-        target_user_id: str,
-        source_id: str,
-        fingerprint: str,
-        folder_keys: tuple[str, ...],
-    ) -> None:
-        background_tasks.add_task(
-            regenerate_library_collections_with_llm_in_new_session,
-            target_user_id,
-            source_id,
-            fingerprint,
-            folder_keys,
-        )
-
     return await source_summary_service.get_local_source_library(
         db,
         user_id=user_id,
@@ -66,5 +190,4 @@ async def get_local_source_library(
         search_query=search_query,
         items_limit=items_limit,
         items_offset=items_offset,
-        schedule_collection_generation=schedule_collection_generation,
     )

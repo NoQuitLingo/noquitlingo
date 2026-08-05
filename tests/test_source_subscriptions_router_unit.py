@@ -160,7 +160,9 @@ async def test_local_source_library_route_returns_collapsed_library_collections(
     db_session.add(local_source)
     await db_session.flush()
 
-    series_root = "AliYunPanDownload/文件/来自分享/Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）"
+    series_root = (
+        "AliYunPanDownload/文件/来自分享/Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）"
+    )
     db_session.add_all(
         [
             SourceItem(
@@ -174,7 +176,10 @@ async def test_local_source_library_route_returns_collapsed_library_collections(
                     "library_root_kind": "folder",
                     "library_folder_key": f"{series_root}/01 Dinosaurs Before Dark",
                     "library_rel_path": f"{series_root}/01 Dinosaurs Before Dark/book.epub",
-                    "original_parent_dirs": [*series_root.split("/"), "01 Dinosaurs Before Dark"],
+                    "original_parent_dirs": [
+                        *series_root.split("/"),
+                        "01 Dinosaurs Before Dark",
+                    ],
                 },
             ),
             SourceItem(
@@ -188,7 +193,10 @@ async def test_local_source_library_route_returns_collapsed_library_collections(
                     "library_root_kind": "folder",
                     "library_folder_key": f"{series_root}/02 The Knight at Dawn",
                     "library_rel_path": f"{series_root}/02 The Knight at Dawn/book.epub",
-                    "original_parent_dirs": [*series_root.split("/"), "02 The Knight at Dawn"],
+                    "original_parent_dirs": [
+                        *series_root.split("/"),
+                        "02 The Knight at Dawn",
+                    ],
                 },
             ),
             SourceItem(
@@ -223,6 +231,7 @@ async def test_local_source_library_route_returns_collapsed_library_collections(
     assert magic_tree_house["match_rules"] == {
         "folder_keys": [],
         "folder_prefixes": [series_root],
+        "item_ids": [],
     }
     assert magic_tree_house["pinned_home"] is False
 

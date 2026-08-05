@@ -125,6 +125,7 @@ class LibraryFolderMetadata(BaseModel):
 class LibraryCollectionMatchRules(BaseModel):
     folder_keys: List[str] = Field(default_factory=list)
     folder_prefixes: List[str] = Field(default_factory=list)
+    item_ids: List[str] = Field(default_factory=list)
 
 
 class LocalSourceLibraryCollection(BaseModel):
@@ -170,6 +171,251 @@ class LocalSourceLibraryItem(BaseModel):
     updated_at: Optional[datetime] = None
 
 
+class LibraryCollectionAIPreviewRequest(BaseModel):
+    source_id: str = Field(
+        default="builtin:reading:local",
+        min_length=1,
+        max_length=200,
+    )
+    instruction: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("source_id", "instruction")
+    @classmethod
+    def _strip_required_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("must not be blank")
+        return cleaned
+
+
+class LibraryCollectionAIBook(BaseModel):
+    item_id: str
+    title: str
+    author: Optional[str] = None
+    summary: Optional[str] = None
+    language: Optional[str] = None
+    source_format: Optional[str] = None
+    published_at: Optional[str] = None
+    folder_label: Optional[str] = None
+
+
+class LibraryCollectionAICollection(BaseModel):
+    title: str = Field(min_length=1, max_length=100)
+    summary: str = Field(min_length=1, max_length=600)
+    item_ids: List[str] = Field(default_factory=list, max_length=300)
+
+    @field_validator("title", "summary")
+    @classmethod
+    def _strip_collection_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("must not be blank")
+        return cleaned
+
+    @field_validator("item_ids")
+    @classmethod
+    def _clean_item_ids(cls, values: List[str]) -> List[str]:
+        cleaned = list(
+            dict.fromkeys(value.strip() for value in values if value.strip())
+        )
+        if any(len(value) > 500 for value in cleaned):
+            raise ValueError("item ids must not exceed 500 characters")
+        return cleaned
+
+
+class LibraryCollectionAICandidate(LibraryCollectionAICollection):
+    candidate_key: str = Field(min_length=1, max_length=64)
+    item_count: int
+    items: List[LibraryCollectionAIBook] = Field(default_factory=list)
+
+
+class LibraryCollectionAIPreviewQuality(BaseModel):
+    status: str = "verified"
+    checked_item_count: int = 0
+    fallback_item_count: int = 0
+    fallback_item_ids: List[str] = Field(default_factory=list)
+    warnings: List[str] = Field(default_factory=list)
+
+
+class LibraryCollectionAIPreviewResponse(BaseModel):
+    schema_version: str = "1.0"
+    source_id: str
+    instruction: str
+    inventory_fingerprint: str
+    model: Optional[str] = None
+    quality: LibraryCollectionAIPreviewQuality = Field(
+        default_factory=LibraryCollectionAIPreviewQuality
+    )
+    collections: List[LibraryCollectionAICandidate] = Field(default_factory=list)
+    unclassified_items: List[LibraryCollectionAIBook] = Field(default_factory=list)
+
+
+class LibraryCollectionAIPendingPreviewRequest(BaseModel):
+    source_id: str = Field(
+        default="builtin:reading:local",
+        min_length=1,
+        max_length=200,
+    )
+
+    @field_validator("source_id")
+    @classmethod
+    def _strip_source_id(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("must not be blank")
+        return cleaned
+
+
+class LibraryCollectionAIExistingAssignment(BaseModel):
+    collection_key: str = Field(min_length=1, max_length=200)
+    item_ids: List[str] = Field(default_factory=list, max_length=300)
+
+    @field_validator("collection_key")
+    @classmethod
+    def _strip_collection_key(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("must not be blank")
+        return cleaned
+
+    @field_validator("item_ids")
+    @classmethod
+    def _clean_item_ids(cls, values: List[str]) -> List[str]:
+        cleaned = list(
+            dict.fromkeys(value.strip() for value in values if value.strip())
+        )
+        if any(len(value) > 500 for value in cleaned):
+            raise ValueError("item ids must not exceed 500 characters")
+        return cleaned
+
+
+class LibraryCollectionAIPendingExistingCandidate(
+    LibraryCollectionAIExistingAssignment
+):
+    title: str
+    summary: Optional[str] = None
+    item_count: int = 0
+    items: List[LibraryCollectionAIBook] = Field(default_factory=list)
+
+
+class LibraryCollectionAIPendingPreviewResponse(BaseModel):
+    schema_version: str = "1.0"
+    source_id: str
+    instruction: str
+    inventory_fingerprint: str
+    collection_fingerprint: str
+    model: Optional[str] = None
+    quality: LibraryCollectionAIPreviewQuality = Field(
+        default_factory=LibraryCollectionAIPreviewQuality
+    )
+    pending_item_count: int = 0
+    existing_collections: List[LibraryCollectionAIPendingExistingCandidate] = Field(
+        default_factory=list
+    )
+    proposed_collections: List[LibraryCollectionAICandidate] = Field(
+        default_factory=list
+    )
+    unclassified_items: List[LibraryCollectionAIBook] = Field(default_factory=list)
+
+
+class LibraryCollectionAIPendingApplyRequest(BaseModel):
+    source_id: str = Field(
+        default="builtin:reading:local",
+        min_length=1,
+        max_length=200,
+    )
+    inventory_fingerprint: str = Field(min_length=64, max_length=64)
+    collection_fingerprint: str = Field(min_length=64, max_length=64)
+    pending_item_ids: List[str] = Field(min_length=1, max_length=300)
+    existing_assignments: List[LibraryCollectionAIExistingAssignment] = Field(
+        default_factory=list,
+        max_length=12,
+    )
+    proposed_collections: List[LibraryCollectionAICollection] = Field(
+        default_factory=list,
+        max_length=12,
+    )
+
+    @field_validator(
+        "source_id", "inventory_fingerprint", "collection_fingerprint"
+    )
+    @classmethod
+    def _strip_pending_apply_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("must not be blank")
+        return cleaned
+
+    @field_validator("inventory_fingerprint", "collection_fingerprint")
+    @classmethod
+    def _validate_fingerprint(cls, value: str) -> str:
+        try:
+            int(value, 16)
+        except ValueError as exc:
+            raise ValueError("must be a SHA-256 hex digest") from exc
+        return value.lower()
+
+    @field_validator("pending_item_ids")
+    @classmethod
+    def _clean_pending_item_ids(cls, values: List[str]) -> List[str]:
+        cleaned = list(
+            dict.fromkeys(value.strip() for value in values if value.strip())
+        )
+        if not cleaned:
+            raise ValueError("must contain at least one item id")
+        if any(len(value) > 500 for value in cleaned):
+            raise ValueError("item ids must not exceed 500 characters")
+        return cleaned
+
+
+class LibraryCollectionAIApplyRequest(BaseModel):
+    source_id: str = Field(
+        default="builtin:reading:local",
+        min_length=1,
+        max_length=200,
+    )
+    instruction: str = Field(min_length=1, max_length=1000)
+    inventory_fingerprint: str = Field(min_length=64, max_length=64)
+    collections: List[LibraryCollectionAICollection] = Field(
+        min_length=1,
+        max_length=12,
+    )
+
+    @field_validator("source_id", "instruction", "inventory_fingerprint")
+    @classmethod
+    def _strip_apply_text(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("must not be blank")
+        return cleaned
+
+    @field_validator("inventory_fingerprint")
+    @classmethod
+    def _validate_inventory_fingerprint(cls, value: str) -> str:
+        try:
+            int(value, 16)
+        except ValueError as exc:
+            raise ValueError("must be a SHA-256 hex digest") from exc
+        return value.lower()
+
+
+class LibraryCollectionAIStatus(BaseModel):
+    status: str
+    pending_item_count: int = 0
+    model: Optional[str] = None
+    last_error: Optional[str] = None
+    updated_at: Optional[datetime] = None
+
+
+class LibraryCollectionAIApplyResponse(BaseModel):
+    schema_version: str = "1.0"
+    source_id: str
+    inventory_fingerprint: str
+    collections: List[LocalSourceLibraryCollection] = Field(default_factory=list)
+    unclassified_item_count: int = 0
+    classification_status: LibraryCollectionAIStatus
+
+
 class LocalSourceLibrarySource(BaseModel):
     source_db_id: int
     source_id: str
@@ -177,7 +423,10 @@ class LocalSourceLibrarySource(BaseModel):
     title: str
     summary: Optional[str] = None
     cover_url: Optional[str] = None
-    library_collections: List[LocalSourceLibraryCollection] = Field(default_factory=list)
+    library_collections: List[LocalSourceLibraryCollection] = Field(
+        default_factory=list
+    )
+    classification_status: Optional[LibraryCollectionAIStatus] = None
     items: List[LocalSourceLibraryItem] = Field(default_factory=list)
     item_count: int = 0
     items_limit: Optional[int] = None
