@@ -19,6 +19,15 @@ export interface LibraryFolderMetadata {
 export interface LibraryCollectionMatchRules {
   folder_keys?: string[];
   folder_prefixes?: string[];
+  item_ids?: string[];
+}
+
+export interface LibraryCollectionAIStatus {
+  status: string;
+  pending_item_count: number;
+  model?: string | null;
+  last_error?: string | null;
+  updated_at?: string | null;
 }
 
 export interface LocalSourceLibraryCollection {
@@ -123,6 +132,7 @@ export interface LocalSourceLibrarySource {
   summary?: string | null;
   cover_url?: string | null;
   library_collections?: LocalSourceLibraryCollection[];
+  classification_status?: LibraryCollectionAIStatus | null;
   items: SourceShelfItem[];
   item_count?: number;
   items_limit?: number | null;

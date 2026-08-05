@@ -48,10 +48,46 @@
     animation: skeleton-shimmer 1.45s ease-in-out infinite;
   }
 
+  @keyframes ai-icon-sheen {
+    0%,
+    62% {
+      clip-path: inset(0 100% 0 0);
+      opacity: 0;
+    }
+    64% {
+      clip-path: inset(0 78% 0 0);
+      opacity: 1;
+    }
+    72% {
+      clip-path: inset(0 39% 0 39%);
+      opacity: 1;
+    }
+    80% {
+      clip-path: inset(0 0 0 78%);
+      opacity: 1;
+    }
+    82%,
+    100% {
+      clip-path: inset(0 0 0 100%);
+      opacity: 0;
+    }
+  }
+
+  .animate-ai-icon-sheen {
+    animation: ai-icon-sheen 3.2s ease-in-out infinite;
+    clip-path: inset(0 100% 0 0);
+    opacity: 0;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .animate-skeleton-shimmer {
       animation: none;
       transform: translateX(0);
+    }
+
+    .animate-ai-icon-sheen {
+      animation: none;
+      opacity: 0;
     }
   }
 

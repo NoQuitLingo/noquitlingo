@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
@@ -27,6 +27,7 @@ import {
   CoverCard,
 } from "./navDashboard/coverCard";
 import type { LearningMode, SourceCard } from "./navDashboard/types";
+import { LibraryCollectionOrganizer } from "./sourceLibrary/LibraryCollectionOrganizer";
 
 const formatItemCount = (count: number) => `${count} ${count === 1 ? "item" : "items"}`;
 
@@ -101,6 +102,9 @@ const libraryCollectionMatchesItem = (
   item: SourceShelfItem,
   option: LibraryCollectionOption,
 ) => {
+  const itemIds = option.matchRules?.item_ids ?? [];
+  if (itemIds.includes(item.item_id)) return true;
+
   const folderKey = item.library_folder?.folder_key?.trim();
   if (!folderKey) return false;
   const exactKeys = option.matchRules?.folder_keys ?? [];
@@ -426,17 +430,19 @@ export function SourceSwitcher({
 }
 
 export function LibraryCollectionFilter({
+  action,
   activeCollectionKey,
   itemCount,
   onSelect,
   options,
 }: {
+  action?: ReactNode;
   activeCollectionKey: string | null;
   itemCount: number;
   onSelect: (collectionKey: string | null) => void;
   options: LibraryCollectionOption[];
 }) {
-  if (options.length === 0) return null;
+  if (options.length === 0 && !action) return null;
 
   const buttonClass = (active: boolean) =>
     `inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25 ${
@@ -446,42 +452,38 @@ export function LibraryCollectionFilter({
     }`;
 
   return (
-    <div className="mb-4 sm:mb-5">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-text-muted">
-        Library collections
-      </p>
-      <div
-        className="flex flex-wrap gap-2"
-        role="group"
-        aria-label="Library collections"
+    <div
+      className="mb-4 flex flex-wrap gap-2 sm:mb-5"
+      role="group"
+      aria-label="Library collections"
+    >
+      <button
+        type="button"
+        aria-pressed={activeCollectionKey == null}
+        onClick={() => onSelect(null)}
+        className={buttonClass(activeCollectionKey == null)}
       >
+        <span>All collections</span>
+        <span aria-hidden="true" className="text-[10px] opacity-70">
+          {formatCompactCount(itemCount)}
+        </span>
+      </button>
+      {options.map((option) => (
         <button
+          key={option.key}
           type="button"
-          aria-pressed={activeCollectionKey == null}
-          onClick={() => onSelect(null)}
-          className={buttonClass(activeCollectionKey == null)}
+          aria-pressed={activeCollectionKey === option.key}
+          onClick={() => onSelect(option.key)}
+          className={buttonClass(activeCollectionKey === option.key)}
+          title={option.summary ?? option.label}
         >
-          <span>All collections</span>
+          <span>{option.label}</span>
           <span aria-hidden="true" className="text-[10px] opacity-70">
-            {formatCompactCount(itemCount)}
+            {formatCompactCount(option.count)}
           </span>
         </button>
-        {options.map((option) => (
-          <button
-            key={option.key}
-            type="button"
-            aria-pressed={activeCollectionKey === option.key}
-            onClick={() => onSelect(option.key)}
-            className={buttonClass(activeCollectionKey === option.key)}
-            title={option.summary ?? option.label}
-          >
-            <span>{option.label}</span>
-            <span aria-hidden="true" className="text-[10px] opacity-70">
-              {formatCompactCount(option.count)}
-            </span>
-          </button>
-        ))}
-      </div>
+      ))}
+      {action}
     </div>
   );
 }
@@ -728,6 +730,7 @@ export default function SourceLibraryView() {
   const [shelfIndexingActive, setShelfIndexingActive] = useState(false);
   const [readingIndexProgressLabel, setReadingIndexProgressLabel] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [collectionConfirmation, setCollectionConfirmation] = useState<string | null>(null);
   const indexPollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const shelfPageRequestInFlightRef = useRef(false);
@@ -870,6 +873,11 @@ export default function SourceLibraryView() {
   const libraryCollectionOptions = useMemo<LibraryCollectionOption[]>(() => {
     return (activeSource?.library_collections ?? [])
       .filter((collection) => collection.item_count > 0)
+      .sort(
+        (left, right) =>
+          Number(left.collection_key === "system:unclassified") -
+          Number(right.collection_key === "system:unclassified"),
+      )
       .map((collection) => ({
         count: collection.item_count,
         key: collection.collection_key,
@@ -904,6 +912,12 @@ export default function SourceLibraryView() {
     () => countAvailableModes(activeSource),
     [activeSource],
   );
+  const aiOrganizerSource =
+    activeSource?.source_id === BUILTIN_LOCAL_READING_SOURCE_ID &&
+    activeSource.source_type === "reading" &&
+    (activeSource.item_count ?? activeSource.items.length) > 0
+      ? activeSource
+      : null;
   const selectedItem = useMemo(
     () =>
       selectedItemId == null
@@ -945,6 +959,7 @@ export default function SourceLibraryView() {
     setLoadedLibraryCollectionKey(null);
     setSelectedItemId(null);
     setShelfSearchQuery("");
+    setCollectionConfirmation(null);
     updateLibrarySearchParams(sourceId, null);
   }, [updateLibrarySearchParams]);
 
@@ -1152,6 +1167,7 @@ export default function SourceLibraryView() {
 
   const handleRefreshShelf = useCallback(async () => {
     setMessage(null);
+    setCollectionConfirmation(null);
     setShelfIndexingActiveValue(true);
     setReadingIndexProgressLabel("Indexing shelf");
     setRefreshingShelf(true);
@@ -1166,6 +1182,20 @@ export default function SourceLibraryView() {
       setRefreshingShelf(false);
     }
   }, [loadData, setShelfIndexingActiveValue]);
+
+  const handleLibraryCollectionsApplied = useCallback(
+    async (successMessage: string) => {
+      setActiveLibraryCollectionKey(null);
+      setLoadedLibraryCollectionKey(null);
+      setSelectedItemId(null);
+      setShelfSearchQuery("");
+      setMessage(null);
+      updateLibrarySearchParams(activeSourceId, null);
+      await loadData({ showLoading: false });
+      setCollectionConfirmation(successMessage);
+    },
+    [activeSourceId, loadData, updateLibrarySearchParams],
+  );
 
   const handleSelectItem = useCallback(
     (item: SourceShelfItem) => {
@@ -1270,9 +1300,12 @@ export default function SourceLibraryView() {
             </div>
           </header>
 
-          {message ? (
-            <div className="mb-4 rounded-lg border border-border bg-surface-card px-4 py-3 text-sm text-text-muted shadow-soft">
-              {message}
+          {collectionConfirmation || message ? (
+            <div
+              className="mb-4 rounded-lg border border-border bg-surface-card px-4 py-3 text-sm text-text-muted shadow-soft"
+              role={message ? "alert" : "status"}
+            >
+              {message ?? collectionConfirmation}
             </div>
           ) : null}
 
@@ -1343,6 +1376,14 @@ export default function SourceLibraryView() {
               </section>
 
               <LibraryCollectionFilter
+                action={
+                  aiOrganizerSource ? (
+                    <LibraryCollectionOrganizer
+                      source={aiOrganizerSource}
+                      onApplied={handleLibraryCollectionsApplied}
+                    />
+                  ) : undefined
+                }
                 activeCollectionKey={activeLibraryCollectionKey}
                 itemCount={activeSource?.item_count ?? activeSource?.items.length ?? 0}
                 onSelect={handleSelectLibraryCollection}

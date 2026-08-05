@@ -766,6 +766,89 @@ describe("SourceLibraryView", () => {
     );
   });
 
+  it("filters AI library collections by stable item ids", async () => {
+    const user = userEvent.setup();
+    sourcesApiMocks.getLocalSourceLibrary.mockResolvedValueOnce({
+      schema_version: "1.0",
+      sources: [
+        {
+          source_id: "builtin:reading:local",
+          source_type: "reading",
+          title: "Local EPUB Library",
+          summary: "Local books",
+          item_count: 2,
+          library_collections: [
+            {
+              collection_db_id: 100,
+              collection_key: "intent:technology",
+              title: "Technology",
+              summary: "Software and systems",
+              item_count: 1,
+              origin: "intent_llm",
+              pinned_home: false,
+              home_sort_order: null,
+              match_rules: {
+                folder_keys: [],
+                folder_prefixes: [],
+                item_ids: ["technology-book"],
+              },
+            },
+          ],
+          classification_status: {
+            status: "completed",
+            pending_item_count: 0,
+          },
+          items: [
+            {
+              item_db_id: 41,
+              item_id: "technology-book",
+              title: "Technology Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+            },
+            {
+              item_db_id: 42,
+              item_id: "general-book",
+              title: "General Book",
+              item_type: "book",
+              mode_capabilities: { reading: "native" },
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter initialEntries={["/sources"]}>
+        <SourceLibraryView />
+      </MemoryRouter>,
+    );
+
+    expect((await screen.findAllByText("Technology Book")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("General Book").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Library collections")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(
+        "Describe how you want these books grouped, then review the result before applying it.",
+      ),
+    ).not.toBeInTheDocument();
+
+    const collectionGroup = screen.getByRole("group", {
+      name: "Library collections",
+    });
+    const collectionButtons = within(collectionGroup).getAllByRole("button");
+    expect(collectionButtons).toHaveLength(3);
+    expect(collectionButtons[0]).toHaveAccessibleName("All collections");
+    expect(collectionButtons[1]).toHaveAccessibleName("Technology");
+    expect(collectionButtons[2]).toHaveAccessibleName("Reorganize with AI");
+    expect(collectionButtons[2]).not.toHaveTextContent(/\S/);
+
+    await user.click(screen.getByRole("button", { name: "Technology" }));
+
+    expect(screen.getAllByText("Technology Book").length).toBeGreaterThan(0);
+    expect(screen.queryByText("General Book")).not.toBeInTheDocument();
+  });
+
   it("filters local shelf items by generated library collections", async () => {
     const user = userEvent.setup();
     const seriesRoot = "AliYunPanDownload/文件/来自分享/Magic Tree House 神奇树屋01-55（MOBI+PDF+MP3）";
