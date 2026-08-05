@@ -69,6 +69,7 @@ apps/web/storybook-static/
 
 .idea
 .agents
+.pi
 .opencode
 opencode.json
 .ocx/
