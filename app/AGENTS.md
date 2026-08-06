@@ -183,6 +183,7 @@ app/
 |   |   |-- llm.py
 |   |   |-- log_collector.py
 |   |   |-- prompt_manager.py
+|   |   |-- process_isolation.py
 |   |   |-- runtime_diagnostics.py
 |   |   |-- source_id.py
 |   |   `-- swr_cache.py
@@ -376,6 +377,7 @@ app/
 - `app/services/core/llm.py`: 封装 LLM 客户端与调用入口。
 - `app/services/core/log_collector.py`: 实现统一日志采集与输出。
 - `app/services/core/prompt_manager.py`: 加载并分发 Prompt 模板。
+- `app/services/core/process_isolation.py`: 在一次性 spawn 子进程中执行 CPU/内存密集型工作并回收 worker。
 - `app/services/core/runtime_diagnostics.py`: 记录进程内存、页错误、缓存 census 与事件循环延迟。
 - `app/services/core/source_id.py`: 解析和构造统一 source_id。
 - `app/services/core/swr_cache.py`: 提供有界 stale-while-revalidate 缓存与 single-flight 刷新。

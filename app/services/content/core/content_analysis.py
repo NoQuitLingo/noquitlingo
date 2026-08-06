@@ -21,8 +21,9 @@ from app.db.upsert import (
     on_conflict_do_update_for_session,
 )
 from app.models.orm import ArticleOverviewCache, ArticleAnalysisFailure
-from app.services.core.llm import llm_service
 from app.services.content_providers.epub_provider import EpubProvider
+from app.services.core.llm import llm_service
+from app.services.core.process_isolation import run_in_fresh_process
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,44 @@ ALLOWED_TOPICS = [
 ]
 
 
+def _compute_title_hash(title: str) -> str:
+    return hashlib.md5(title.encode("utf-8")).hexdigest()
+
+
+def _collect_epub_articles_for_analysis() -> list[dict[str, str]]:
+    """Collect startup-analysis inputs inside the disposable parser process."""
+
+    epub_dir = EpubProvider.EPUB_DIR
+    if not epub_dir.exists():
+        return []
+
+    articles_to_process: list[dict[str, str]] = []
+    provider = EpubProvider()
+    for epub_file in epub_dir.glob("*.epub"):
+        articles_payload = provider.get_articles(epub_file.name)
+        if not articles_payload:
+            continue
+
+        for index, article in enumerate(articles_payload):
+            if article.get("is_toc"):
+                continue
+
+            title = article.get("title", f"Chapter {index + 1}")
+            full_text = article.get("full_text", "")
+            if len(full_text.split()) < 50:
+                continue
+
+            articles_to_process.append(
+                {
+                    "title": title,
+                    "full_text": full_text,
+                    "title_hash": _compute_title_hash(title),
+                }
+            )
+
+    return articles_to_process
+
+
 # ============================================================
 # Content Analysis Service
 # ============================================================
@@ -71,7 +110,7 @@ class ContentAnalysisService:
 
     def _compute_hash(self, title: str) -> str:
         """Compute MD5 hash of article title for caching."""
-        return hashlib.md5(title.encode("utf-8")).hexdigest()
+        return _compute_title_hash(title)
 
     def _truncate_content(self, full_text: str) -> str:
         """
@@ -306,34 +345,9 @@ Respond in this exact JSON format (no markdown, no code blocks):
                 logger.warning(f"[Analysis] EPUB directory not found: {epub_dir}")
                 return stats
 
-            # Collect all articles from all EPUBs
-            articles_to_process: List[Dict[str, Any]] = []
-            provider = EpubProvider()
-
-            for epub_file in epub_dir.glob("*.epub"):
-                articles_payload = provider.get_articles(epub_file.name)
-                if not articles_payload:
-                    continue
-
-                for i, article in enumerate(articles_payload):
-                    if article.get("is_toc"):
-                        continue
-
-                    title = article.get("title", f"Chapter {i + 1}")
-                    full_text = article.get("full_text", "")
-
-                    # Skip very short articles (likely non-content)
-                    if len(full_text.split()) < 50:
-                        continue
-
-                    title_hash = self._compute_hash(title)
-                    articles_to_process.append(
-                        {
-                            "title": title,
-                            "full_text": full_text,
-                            "title_hash": title_hash,
-                        }
-                    )
+            articles_to_process = await run_in_fresh_process(
+                _collect_epub_articles_for_analysis
+            )
 
             stats["total_articles"] = len(articles_to_process)
             logger.info(f"[Analysis] Found {stats['total_articles']} articles to check")

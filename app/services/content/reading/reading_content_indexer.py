@@ -1,11 +1,7 @@
-import asyncio
 import hashlib
 import json
 import logging
-import multiprocessing
-from collections.abc import Callable
-from concurrent.futures import ProcessPoolExecutor
-from typing import Any, TypeVar
+from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select
@@ -52,6 +48,7 @@ from app.services.content_providers.epub.rich_content import (
 )
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content_providers.pdf.provider import PdfProvider
+from app.services.core.process_isolation import run_in_fresh_process
 from app.services.core.source_id import (
     EPUB_INDEX_SCHEMA_VERSION,
     EPUB_UNIT_MODEL_VERSION,
@@ -65,22 +62,6 @@ BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 EPUB_WORD_COUNT_MODEL_VERSION = 1
 PDF_UNIT_MODEL_VERSION = 1
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
-
-_ProcessResult = TypeVar("_ProcessResult")
-_SPAWN_CONTEXT = multiprocessing.get_context("spawn")
-
-
-async def _run_in_fresh_process(
-    func: Callable[..., _ProcessResult], *args: Any
-) -> _ProcessResult:
-    """Run memory-heavy CPU work outside the API process, then recycle the worker."""
-
-    executor = ProcessPoolExecutor(max_workers=1, mp_context=_SPAWN_CONTEXT)
-    try:
-        loop = asyncio.get_running_loop()
-        return await loop.run_in_executor(executor, func, *args)
-    finally:
-        await asyncio.to_thread(executor.shutdown, wait=True, cancel_futures=True)
 
 
 def _retain_epub_artifact_for_grace(artifact_key: str) -> None:
@@ -344,7 +325,7 @@ def _build_entries_for_filename(filename: str) -> EpubIndexCandidate:
 async def _build_epub_candidate_in_fresh_process(
     filename: str,
 ) -> EpubIndexCandidate:
-    return await _run_in_fresh_process(_build_entries_for_filename, filename)
+    return await run_in_fresh_process(_build_entries_for_filename, filename)
 
 
 def _zero_indexable_candidate_error(candidate: EpubIndexCandidate) -> str:

@@ -14,10 +14,8 @@ from app.models.orm import (
     SourceItemUnit,
 )
 
-from app.services.content.reading.reading_content_indexer import (
-    _run_in_fresh_process,
-    index_reading_content,
-)
+from app.services.content.reading.reading_content_indexer import index_reading_content
+from app.services.core.process_isolation import run_in_fresh_process
 from app.services.core.source_id import build_epub_source_id
 from tests.helpers.process_worker_fixtures import current_process_id
 from tests.helpers.reading_indexer_fixtures import (
@@ -37,7 +35,7 @@ def _skip_builtin_reading_refresh(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_epub_cpu_work_runs_outside_the_api_process():
-    worker_pid = await _run_in_fresh_process(current_process_id)
+    worker_pid = await run_in_fresh_process(current_process_id)
 
     assert worker_pid != os.getpid()
 

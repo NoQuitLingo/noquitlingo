@@ -153,6 +153,36 @@ async def test_analyze_all_epubs_returns_zero_stats_when_dir_missing(
 
 
 @pytest.mark.asyncio
+async def test_analyze_all_epubs_collects_articles_in_fresh_process(
+    monkeypatch, tmp_path
+):
+    service = ContentAnalysisService()
+    epub_dir = tmp_path / "epubs"
+    epub_dir.mkdir()
+
+    from app.services.content.core import content_analysis as module
+
+    class FakeProvider:
+        EPUB_DIR = epub_dir
+
+    calls = []
+
+    async def fake_run_in_fresh_process(func, *args):
+        calls.append((func, args))
+        return []
+
+    monkeypatch.setattr(module, "EpubProvider", FakeProvider)
+    monkeypatch.setattr(
+        module, "run_in_fresh_process", fake_run_in_fresh_process, raising=False
+    )
+
+    stats = await service.analyze_all_epubs()
+
+    assert calls == [(module._collect_epub_articles_for_analysis, ())]
+    assert stats["total_articles"] == 0
+
+
+@pytest.mark.asyncio
 async def test_analyze_all_epubs_filters_cached_short_toc_and_failures(
     monkeypatch, tmp_path
 ):
@@ -178,7 +208,11 @@ async def test_analyze_all_epubs_filters_cached_short_toc_and_failures(
                 {"is_toc": False, "title": "C", "full_text": long_text},
             ]
 
+    async def run_in_current_process(func, *args):
+        return func(*args)
+
     monkeypatch.setattr(module, "EpubProvider", FakeProvider)
+    monkeypatch.setattr(module, "run_in_fresh_process", run_in_current_process)
 
     hash_b = service._compute_hash("B")
     hash_c = service._compute_hash("C")
@@ -228,7 +262,11 @@ async def test_analyze_all_epubs_triggers_circuit_breaker(monkeypatch, tmp_path)
                 {"is_toc": False, "title": "C", "full_text": long_text},
             ]
 
+    async def run_in_current_process(func, *args):
+        return func(*args)
+
     monkeypatch.setattr(module, "EpubProvider", FakeProvider)
+    monkeypatch.setattr(module, "run_in_fresh_process", run_in_current_process)
 
     async def fake_get_existing_hashes(_hashes):
         return set()
