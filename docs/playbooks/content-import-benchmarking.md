@@ -136,9 +136,17 @@ uv run python scripts/benchmarks/run_ab.py epub-reference --jobs 2 --assert-gate
 The mode inventories every path, deduplicates execution by SHA-256 while
 preserving aliases, reports corrupt inputs separately, and archives compressed
 source/Calibre/Lumora ledgers. It compares Calibre structural evidence and also
-runs the canonical production `EpubIndexCandidate`. Reference normalization
-excludes image `alt` and non-rendered comments/processing instructions from body
-text. Calibre prepared-DOM special nodes (`s=c`/`s=o`) discard their metadata
+runs the canonical production `EpubIndexCandidate`. `--jobs 1` runs inline;
+higher values use bounded spawned Python processes so CPU-heavy DOM and parser
+work does not contend on one interpreter GIL. Start with `2` and calibrate before
+a full run because every worker holds one book's source, Calibre, and Lumora
+ledger state in memory. Calibrate with one unchanged reviewed sample at
+`--jobs 1`, `2`, `4`, and `8` plus `--force`; compare only identical run
+identities and choose the lowest wall time that preserves the same gate results.
+Keep the machine-specific winner in `.local/benchmarks/README.md`. Reference
+normalization excludes image `alt` and non-rendered comments/processing
+instructions from body text. Calibre prepared-DOM special nodes (`s=c`/`s=o`)
+discard their metadata
 payload while preserving visible tail text. Hard gates include retained
 image-event/block conservation, image-profile projection, non-empty index output
 for parsed articles, and source-item identity consistency.

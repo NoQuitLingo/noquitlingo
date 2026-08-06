@@ -429,6 +429,55 @@ def test_lumora_ledger_records_production_image_and_index_projection(
     }
 
 
+def test_lumora_ledger_reuses_one_parsed_artifact_for_index_projection(
+    ledger_module,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    epub = write_epub_fixture(
+        tmp_path / "single-artifact.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="chapter.xhtml",
+                    title="Chapter",
+                    body="<p>First sentence. Second sentence. Third sentence.</p>",
+                )
+            ]
+        ),
+    )
+    artifact_module = importlib.import_module(
+        "app.services.content_providers.epub.artifact"
+    )
+    provider_module = importlib.import_module(
+        "app.services.content_providers.epub_provider"
+    )
+    original_builder = artifact_module.build_parsed_epub_artifact
+    build_calls = 0
+
+    def counting_builder(*args, **kwargs):
+        nonlocal build_calls
+        build_calls += 1
+        return original_builder(*args, **kwargs)
+
+    monkeypatch.setattr(
+        artifact_module,
+        "build_parsed_epub_artifact",
+        counting_builder,
+    )
+    monkeypatch.setattr(
+        provider_module,
+        "build_parsed_epub_artifact",
+        counting_builder,
+    )
+
+    lumora = ledger_module.build_lumora_ledger(epub)
+
+    assert lumora["metadata"]["production_projection"]["index_entry_count"] == 1
+    assert build_calls == 1
+
+
 def test_image_alt_metadata_does_not_create_reference_text_failures(
     ledger_module, tmp_path: Path
 ) -> None:

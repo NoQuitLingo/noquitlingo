@@ -42,7 +42,9 @@ Useful options:
 - `--extra-root <PATH>` may be repeated instead of local configuration.
 - `--file <SUBSTRING>` and `--sha256 <DIGEST>` may be repeated.
 - `--limit <COUNT>` creates a deterministic bounded pilot after filtering.
-- `--jobs <COUNT>` processes independent checksums concurrently; start with one.
+- `--jobs <COUNT>` keeps `1` inline and uses bounded spawned Python
+  processes above `1`; start with `2`, then calibrate because each worker holds
+  one book's parser/ledger state in memory.
 - `--retain-ledgers all|failures|none` controls compressed normalized ledgers.
 - `--calibre-timeout-seconds <SECONDS>` bounds each external preparation.
 - `--assert-gates` makes every selected execution/fidelity/production-projection failure return non-zero.
@@ -55,6 +57,13 @@ canonical production index-candidate count, and source identity consistency.
 An exploratory known-bad result is archived as `completed_with_failures`; a
 strict red run is `failed`. Expanded Calibre working directories are removed
 after each book; compressed ledgers and reports remain local.
+
+To calibrate concurrency, run the same reviewed sample with `--jobs 1`, `2`,
+`4`, and `8` plus `--force`. Compare only runs whose input, candidate, harness,
+and environment identities match; require the same gate outcomes, and select
+the lowest wall time rather than the largest worker count. Store the
+machine-specific recommendation and accepted local corpus exceptions in
+`.local/benchmarks/README.md`, not in tracked documentation.
 
 For Git baseline/candidate EPUB runs, use `--assert-no-regressions` to fail on
 index-entry collapse/removal, new parser errors, quality downgrade, or durable

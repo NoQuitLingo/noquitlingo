@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
 import shutil
 import subprocess
 import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any, Mapping
 from zipfile import BadZipFile
@@ -26,6 +27,20 @@ from _epub_reference_ledger import (
     build_source_ledger,
     compare_ledgers,
     write_gzip_json,
+)
+
+
+_SPAWN_CONTEXT = multiprocessing.get_context("spawn")
+_WORKER_RESULT_DIRECTORY = "worker-results"
+_WORKER_RECEIPT_FIELDS = frozenset(
+    {
+        "sha256",
+        "aliases",
+        "execution_status",
+        "fidelity_status",
+        "elapsed_seconds",
+        "result_filename",
+    }
 )
 
 
@@ -169,6 +184,7 @@ class EpubReferenceAdapter:
             "sha256": sorted(str(value).lower() for value in args.sha256),
             "limit": int(args.limit),
             "jobs": int(args.jobs),
+            "worker_model": "spawn_process" if args.jobs > 1 else "inline",
             "calibre_timeout_seconds": float(args.calibre_timeout_seconds),
             "retain_ledgers": str(args.retain_ledgers),
             "assert_gates": bool(args.assert_gates),
@@ -450,6 +466,107 @@ def _run_book(
         shutil.rmtree(work_root, ignore_errors=True)
 
 
+def _run_book_worker(
+    item: dict[str, Any],
+    *,
+    result_path: Path,
+    worker_kwargs: dict[str, Any],
+) -> dict[str, Any]:
+    """Run one book in a child process and return only a small IPC receipt."""
+
+    book = _run_book(item, **worker_kwargs)
+    temporary_path = result_path.with_suffix(f"{result_path.suffix}.tmp")
+    with temporary_path.open("w", encoding="utf-8", newline="\n") as stream:
+        json.dump(
+            book,
+            stream,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        stream.write("\n")
+    temporary_path.replace(result_path)
+    return {
+        "sha256": book["sha256"],
+        "aliases": book["aliases"],
+        "execution_status": book["execution_status"],
+        "fidelity_status": book.get("fidelity_status", "not_run"),
+        "elapsed_seconds": float(book["elapsed_seconds"]),
+        "result_filename": result_path.name,
+    }
+
+
+def _load_worker_book(result_path: Path, *, expected_sha256: str) -> dict[str, Any]:
+    with result_path.open("r", encoding="utf-8") as stream:
+        book = json.load(stream)
+    if str(book.get("sha256") or "") != expected_sha256:
+        raise RuntimeError("EPUB reference worker result checksum mismatch")
+    return book
+
+
+def _run_books_in_processes(
+    *,
+    selected: list[dict[str, Any]],
+    run_directory: Path,
+    jobs: int,
+    worker_kwargs: dict[str, Any],
+) -> list[dict[str, Any]]:
+    """Run CPU-heavy books in spawned processes without large result IPC."""
+
+    if not selected:
+        return []
+    result_root = run_directory / _WORKER_RESULT_DIRECTORY
+    shutil.rmtree(result_root, ignore_errors=True)
+    result_root.mkdir(parents=True, exist_ok=False)
+    result_paths = {
+        str(item["sha256"]): result_root / f"{item['sha256']}.json" for item in selected
+    }
+    try:
+        with ProcessPoolExecutor(
+            max_workers=min(jobs, len(selected)),
+            mp_context=_SPAWN_CONTEXT,
+        ) as executor:
+            futures = {
+                executor.submit(
+                    _run_book_worker,
+                    item,
+                    result_path=result_paths[str(item["sha256"])],
+                    worker_kwargs=worker_kwargs,
+                ): item
+                for item in selected
+            }
+            completed_count = 0
+            for future in as_completed(futures):
+                item = futures[future]
+                receipt = future.result()
+                if set(receipt) != _WORKER_RECEIPT_FIELDS:
+                    raise RuntimeError(
+                        "EPUB reference worker returned an invalid receipt"
+                    )
+                if str(receipt["sha256"]) != str(item["sha256"]):
+                    raise RuntimeError(
+                        "EPUB reference worker receipt checksum mismatch"
+                    )
+                completed_count += 1
+                print(
+                    f"[{completed_count}/{len(selected)}] "
+                    f"{receipt['execution_status']}/"
+                    f"{receipt['fidelity_status']} "
+                    f"seconds={float(receipt['elapsed_seconds']):.2f} "
+                    f"{item['aliases'][0]}",
+                    flush=True,
+                )
+        return [
+            _load_worker_book(
+                result_paths[str(item["sha256"])],
+                expected_sha256=str(item["sha256"]),
+            )
+            for item in selected
+        ]
+    finally:
+        shutil.rmtree(result_root, ignore_errors=True)
+
+
 def _summary(
     *,
     inputs: list[tuple[str, Path]],
@@ -545,6 +662,7 @@ def _markdown(
         "# EPUB Calibre Reference Comparison",
         "",
         f"- Calibre: `{calibre_version}`",
+        f"- Worker model / jobs: `{summary.get('worker_model', 'unknown')}` / {summary.get('jobs', 'unknown')}",
         f"- Input paths / unique checksums / duplicates: {summary['input_path_count']} / {summary['unique_checksum_count']} / {summary['duplicate_path_count']}",
         f"- Selected / completed: {summary['selected_checksum_count']} / {summary['completed_count']}",
         f"- Fidelity pass / fail: {summary['fidelity_pass_count']} / {summary['fidelity_fail_count']}",
@@ -703,22 +821,12 @@ def run_reference_corpus(
                 flush=True,
             )
     else:
-        with ThreadPoolExecutor(max_workers=jobs) as executor:
-            futures = {
-                executor.submit(_run_book, item, **worker_kwargs): item
-                for item in selected
-            }
-            completed_count = 0
-            for future in as_completed(futures):
-                book = future.result()
-                books.append(book)
-                completed_count += 1
-                print(
-                    f"[{completed_count}/{len(selected)}] {book['execution_status']}/"
-                    f"{book.get('fidelity_status', 'not_run')} "
-                    f"seconds={book['elapsed_seconds']:.2f} {futures[future]['aliases'][0]}",
-                    flush=True,
-                )
+        books = _run_books_in_processes(
+            selected=selected,
+            run_directory=run_directory,
+            jobs=jobs,
+            worker_kwargs=worker_kwargs,
+        )
     books.sort(key=lambda book: str(book["aliases"][0]).casefold())
     elapsed = time.perf_counter() - started
     summary = _summary(
@@ -728,6 +836,8 @@ def run_reference_corpus(
         books=books,
         elapsed_seconds=elapsed,
     )
+    summary["worker_model"] = "spawn_process" if jobs > 1 else "inline"
+    summary["jobs"] = jobs
     report = {
         "schema_version": 1,
         "status": _reference_run_outcome(summary, assert_gates=False)[0],

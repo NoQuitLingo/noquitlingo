@@ -828,9 +828,9 @@ def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
     from app.services.content.reading.epub_index_builder import (
         build_epub_index_candidate,
     )
-    from app.services.content_providers.epub.artifact import build_parsed_epub_artifact
-    from app.services.content_providers.epub.artifact_store import (
-        InMemoryEpubArtifactStore,
+    from app.services.content_providers.epub.artifact import (
+        build_parsed_epub_artifact,
+        project_artifact_articles,
     )
     from app.services.content_providers.epub.document_parser import (
         compare_image_projection,
@@ -843,10 +843,28 @@ def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
     package = read_epub_package(epub_path)
     artifact = build_parsed_epub_artifact(package)
     articles = artifact.articles
-    provider = EpubProvider(artifact_store=InMemoryEpubArtifactStore())
-    provider.EPUB_DIR = epub_path.parent
-    provider.LOCAL_CACHE_EPUB_DIR = epub_path.parent
-    candidate = build_epub_index_candidate(provider, epub_path.name)
+
+    class ArtifactBackedProjectionProvider(EpubProvider):
+        """Expose one immutable artifact through the canonical candidate facade."""
+
+        def __init__(self) -> None:
+            pass
+
+        def get_articles(self, filename_or_id: str) -> list[dict[str, Any]]:
+            del filename_or_id
+            return list(project_artifact_articles(artifact))
+
+        def get_parse_report(self, filename_or_id: str) -> dict[str, Any]:
+            del filename_or_id
+            return dict(artifact.parse_report)
+
+        def get_book_id(self, filename_or_id: str) -> str:
+            del filename_or_id
+            return artifact.source_item_id
+
+    candidate = build_epub_index_candidate(
+        ArtifactBackedProjectionProvider(), epub_path.name
+    )
 
     retained_supported_image_events: list[dict[str, str]] = []
     projected_image_blocks: list[dict[str, str]] = []

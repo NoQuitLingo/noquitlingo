@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import tomllib
+from concurrent.futures import Future
 from pathlib import Path
 
 import pytest
@@ -426,6 +427,90 @@ def test_epub_reference_strict_and_exploratory_outcomes(epub_reference_module):
         "failed",
         1,
     )
+
+
+def test_epub_reference_parallel_runner_uses_spawn_processes_and_file_handoff(
+    epub_reference_module,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    run_directory = tmp_path / "run"
+    run_directory.mkdir()
+    selected = [
+        {
+            "sha256": "a" * 64,
+            "size": 1,
+            "aliases": ["corpus/a.epub"],
+            "path": tmp_path / "a.epub",
+        },
+        {
+            "sha256": "b" * 64,
+            "size": 2,
+            "aliases": ["corpus/b.epub"],
+            "path": tmp_path / "b.epub",
+        },
+    ]
+    receipts: list[dict] = []
+    executor_options: dict = {}
+
+    def fake_run_book(item, **kwargs):
+        assert kwargs == {"probe": "value"}
+        return {
+            "sha256": item["sha256"],
+            "size": item["size"],
+            "aliases": item["aliases"],
+            "execution_status": "completed",
+            "fidelity_status": "pass",
+            "elapsed_seconds": float(item["size"]),
+            "comparison": {"large": "payload"},
+        }
+
+    class FakeProcessPoolExecutor:
+        def __init__(self, *, max_workers, mp_context):
+            executor_options.update(
+                max_workers=max_workers,
+                start_method=mp_context.get_start_method(),
+            )
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc, traceback):
+            return False
+
+        def submit(self, func, *args, **kwargs):
+            future = Future()
+            try:
+                receipt = func(*args, **kwargs)
+            except BaseException as exc:  # pragma: no cover - Future plumbing
+                future.set_exception(exc)
+            else:
+                receipts.append(receipt)
+                future.set_result(receipt)
+            return future
+
+    monkeypatch.setattr(epub_reference_module, "_run_book", fake_run_book)
+    monkeypatch.setattr(
+        epub_reference_module,
+        "ProcessPoolExecutor",
+        FakeProcessPoolExecutor,
+    )
+
+    books = epub_reference_module._run_books_in_processes(
+        selected=selected,
+        run_directory=run_directory,
+        jobs=2,
+        worker_kwargs={"probe": "value"},
+    )
+
+    assert executor_options == {"max_workers": 2, "start_method": "spawn"}
+    assert [book["sha256"] for book in books] == ["a" * 64, "b" * 64]
+    assert all("comparison" not in receipt for receipt in receipts)
+    assert all(
+        set(receipt) == epub_reference_module._WORKER_RECEIPT_FIELDS
+        for receipt in receipts
+    )
+    assert not (run_directory / "worker-results").exists()
 
 
 def test_cli_exposes_epub_reference_without_git_baseline() -> None:
