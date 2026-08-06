@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -31,6 +32,62 @@ class FakeLLMService:
         if isinstance(response, Exception):
             raise response
         return response
+
+
+class AssignmentConcurrencyLLMService:
+    model_name = "configured-test-model"
+
+    def __init__(self):
+        self.call_count = 0
+        self.in_flight = 0
+        self.max_in_flight = 0
+
+    def get_async_client(self):
+        return object()
+
+    async def create_primary_json_completion(self, **kwargs):
+        self.call_count += 1
+        self.in_flight += 1
+        self.max_in_flight = max(self.max_in_flight, self.in_flight)
+        try:
+            await asyncio.sleep(0.01)
+            payload = json.loads(kwargs["messages"][1]["content"])
+            return json.dumps(
+                {
+                    "assignments": [
+                        {
+                            "item_id": book["item_id"],
+                            "collection_keys": ["candidate:1"],
+                        }
+                        for book in payload["books"]
+                    ]
+                }
+            )
+        finally:
+            self.in_flight -= 1
+
+
+class CompactAssignmentLLMService:
+    model_name = "configured-test-model"
+
+    def __init__(self):
+        self.calls: list[dict] = []
+
+    def get_async_client(self):
+        return object()
+
+    async def create_primary_json_completion(self, **kwargs):
+        self.calls.append(kwargs)
+        payload = json.loads(kwargs["messages"][1]["content"])
+        collection_key = payload["available_collections"][0]["collection_key"]
+        return json.dumps(
+            {
+                "assignments": [
+                    {"i": book["item_id"], "c": [collection_key]}
+                    for book in payload["books"]
+                ]
+            }
+        )
 
 
 async def _add_reading_source(db_session) -> ContentSource:
@@ -148,6 +205,116 @@ def _single_collection_preview_responses(
         }
     )
     return taxonomy, assignment_payload, assignment_payload
+
+
+@pytest.mark.asyncio
+async def test_assignment_batches_and_verifier_use_bounded_concurrency(monkeypatch):
+    fake_llm = AssignmentConcurrencyLLMService()
+    monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
+    monkeypatch.setattr(
+        library_collection_intent_service,
+        "_ASSIGNMENT_MAX_CONCURRENCY",
+        4,
+    )
+    contexts = [
+        library_collection_intent_service._BookContext(
+            item_id=f"book-{index:03d}",
+            title=f"Book {index}",
+            author=None,
+            summary=None,
+            language="en",
+            source_format="epub",
+            published_at=None,
+            folder_label=None,
+        )
+        for index in range(161)
+    ]
+
+    (
+        assignments,
+        quality,
+    ) = await library_collection_intent_service._generate_verified_assignments(
+        instruction="Classify by genre",
+        categories=[
+            {
+                "collection_key": "candidate:1",
+                "title": "Fiction",
+                "criterion": "Fiction books.",
+            }
+        ],
+        contexts=contexts,
+        primary_mode="preview_primary",
+        review_mode="preview_review",
+        initial_warnings=[],
+    )
+
+    assert fake_llm.call_count == 6
+    assert fake_llm.max_in_flight == 4
+    assert assignments == {context.item_id: {"candidate:1"} for context in contexts}
+    assert quality.status == "verified"
+
+
+@pytest.mark.asyncio
+async def test_assignment_protocol_compacts_long_ids_and_maps_them_back(monkeypatch):
+    fake_llm = CompactAssignmentLLMService()
+    monkeypatch.setattr(library_collection_intent_service, "llm_service", fake_llm)
+    item_ids = [
+        "local-book-aaaaaaaaaaaaaaaa",
+        "local-book-bbbbbbbbbbbbbbbb",
+    ]
+    collection_key = "intent:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:1"
+    contexts = [
+        library_collection_intent_service._BookContext(
+            item_id=item_id,
+            title=f"Book {index}",
+            author=None,
+            summary=None,
+            language="en",
+            source_format="epub",
+            published_at=None,
+            folder_label=None,
+        )
+        for index, item_id in enumerate(item_ids, start=1)
+    ]
+
+    (
+        assignments,
+        quality,
+    ) = await library_collection_intent_service._generate_verified_assignments(
+        instruction="Classify by genre",
+        categories=[
+            {
+                "collection_key": collection_key,
+                "title": "Fiction",
+                "criterion": "Fiction books.",
+            }
+        ],
+        contexts=contexts,
+        primary_mode="preview_primary",
+        review_mode="preview_review",
+        initial_warnings=[],
+    )
+
+    assert assignments == {item_id: {collection_key} for item_id in item_ids}
+    assert quality.status == "verified"
+    assert len(fake_llm.calls) == 2
+    for call in fake_llm.calls:
+        payload = json.loads(call["messages"][1]["content"])
+        assert [book["item_id"] for book in payload["books"]] == ["b1", "b2"]
+        assert [
+            collection["collection_key"]
+            for collection in payload["available_collections"]
+        ] == ["c1"]
+        outbound_prompt = "\n".join(
+            message["content"] for message in call["messages"]
+        )
+        assert all(item_id not in outbound_prompt for item_id in item_ids)
+        assert collection_key not in outbound_prompt
+        assignment_schema = call["json_tool"]["parameters"]["properties"][
+            "assignments"
+        ]["items"]
+        assert set(assignment_schema["properties"]) == {"i", "c"}
+        assert assignment_schema["required"] == ["i", "c"]
 
 
 @pytest.mark.asyncio
@@ -817,15 +984,9 @@ async def test_new_books_wait_for_manual_preview_then_join_existing_create_or_fa
     assignment_response = json.dumps(
         {
             "assignments": [
-                {
-                    "item_id": "foundation",
-                    "collection_keys": [science_key],
-                },
-                {
-                    "item_id": "gardening",
-                    "collection_keys": ["proposed:1"],
-                },
-                {"item_id": "receipt-notes", "collection_keys": []},
+                {"i": "b1", "c": ["c1"]},
+                {"i": "b2", "c": ["c2"]},
+                {"i": "b3", "c": []},
             ]
         }
     )
@@ -941,23 +1102,8 @@ async def test_pending_preview_falls_back_to_unclassified_on_ai_disagreement(
     fake_llm.responses.extend(
         [
             json.dumps({"collections": []}),
-            json.dumps(
-                {
-                    "assignments": [
-                        {
-                            "item_id": "foundation",
-                            "collection_keys": [science_key],
-                        }
-                    ]
-                }
-            ),
-            json.dumps(
-                {
-                    "assignments": [
-                        {"item_id": "foundation", "collection_keys": []}
-                    ]
-                }
-            ),
+            json.dumps({"assignments": [{"i": "b1", "c": ["c1"]}]}),
+            json.dumps({"assignments": [{"i": "b1", "c": []}]}),
         ]
     )
 
@@ -968,6 +1114,7 @@ async def test_pending_preview_falls_back_to_unclassified_on_ai_disagreement(
 
     assert response.status_code == 200
     payload = response.json()
+    assert payload["existing_collections"][0]["collection_key"] == science_key
     assert payload["existing_collections"][0]["item_ids"] == []
     assert payload["proposed_collections"] == []
     assert [item["item_id"] for item in payload["unclassified_items"]] == [
@@ -1023,14 +1170,7 @@ async def test_pending_apply_rejects_preview_after_another_new_book_arrives(
     )
     await db_session.flush()
     assignment_response = json.dumps(
-        {
-            "assignments": [
-                {
-                    "item_id": "foundation",
-                    "collection_keys": [science_key],
-                }
-            ]
-        }
+        {"assignments": [{"i": "b1", "c": ["c1"]}]}
     )
     fake_llm.responses.extend(
         [
@@ -1044,6 +1184,7 @@ async def test_pending_apply_rejects_preview_after_another_new_book_arrives(
         json={"source_id": source.source_id},
     )
     pending_payload = pending_preview.json()
+    assert pending_payload["existing_collections"][0]["collection_key"] == science_key
 
     db_session.add(
         _book(
