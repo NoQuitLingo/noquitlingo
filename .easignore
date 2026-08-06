@@ -34,6 +34,11 @@ package-lock.json
 **/package-lock.json
 apps/**/pnpm-lock.yaml
 
+# EAS local build artifacts
+*.apk
+*.aab
+apps/mobile/build-*
+
 # Build and cache outputs
 .git/
 .turbo/
