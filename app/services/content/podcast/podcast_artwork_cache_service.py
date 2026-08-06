@@ -101,6 +101,48 @@ async def download_artwork_bytes(source_url: str) -> tuple[bytes, str]:
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
     }
     proxy = settings.PROXY_URL if settings.PROXY_URL else None
+    try:
+        response = await _request_artwork_response(
+            source_url,
+            proxy=proxy,
+            headers=headers,
+        )
+    except httpx.TransportError as exc:
+        if proxy is None:
+            raise
+        logger.warning(
+            "Podcast artwork proxy transport failed for %s; retrying direct: %r",
+            source_url,
+            exc,
+        )
+        response = await _request_artwork_response(
+            source_url,
+            proxy=None,
+            headers=headers,
+            trust_env=False,
+        )
+
+    final_url = str(response.url)
+    if final_url != source_url and not await asyncio.to_thread(
+        _is_allowed_artwork_url, final_url
+    ):
+        raise ValueError("Artwork redirect target is not allowed")
+    content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
+    if content_type and not content_type.startswith("image/"):
+        raise ValueError("Artwork response is not an image")
+    data = response.content
+    if not data or len(data) > PODCAST_ARTWORK_MAX_BYTES:
+        raise ValueError("Artwork response is too large")
+    return data, content_type or "image/jpeg"
+
+
+async def _request_artwork_response(
+    source_url: str,
+    *,
+    proxy: str | None,
+    headers: dict[str, str],
+    trust_env: bool = True,
+) -> httpx.Response:
     async with httpx.AsyncClient(
         timeout=10.0,
         follow_redirects=True,
@@ -108,21 +150,11 @@ async def download_artwork_bytes(source_url: str) -> tuple[bytes, str]:
         proxy=proxy,
         verify=settings.OUTBOUND_SSL_VERIFY,
         headers=headers,
+        trust_env=trust_env,
     ) as client:
         response = await client.get(source_url)
         response.raise_for_status()
-        final_url = str(response.url)
-        if final_url != source_url and not await asyncio.to_thread(
-            _is_allowed_artwork_url, final_url
-        ):
-            raise ValueError("Artwork redirect target is not allowed")
-        content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
-        if content_type and not content_type.startswith("image/"):
-            raise ValueError("Artwork response is not an image")
-        data = response.content
-        if not data or len(data) > PODCAST_ARTWORK_MAX_BYTES:
-            raise ValueError("Artwork response is too large")
-        return data, content_type or "image/jpeg"
+        return response
 
 
 async def _resolve_artwork_url(
@@ -137,18 +169,28 @@ async def _resolve_artwork_url(
         return value if isinstance(value, str) and value.strip() else None
 
     result = await db.execute(
-        select(PodcastEpisode, PodcastFeed)
-        .join(PodcastFeed, PodcastEpisode.feed_id == PodcastFeed.id)
-        .where(PodcastEpisode.id == scope_id)
+        select(PodcastEpisode.image_url).where(PodcastEpisode.id == scope_id)
+    )
+    value = result.scalar_one_or_none()
+    return value if isinstance(value, str) and value.strip() else None
+
+
+async def get_episode_artwork_fallback_feed_id(
+    db: AsyncSession,
+    episode_id: int,
+) -> int | None:
+    result = await db.execute(
+        select(PodcastFeed.id, PodcastFeed.image_url)
+        .join(PodcastEpisode, PodcastEpisode.feed_id == PodcastFeed.id)
+        .where(PodcastEpisode.id == episode_id)
     )
     row = result.first()
     if row is None:
         return None
-    episode, feed = row
-    for value in (episode.image_url, feed.image_url):
-        if isinstance(value, str) and value.strip():
-            return value
-    return None
+    feed_id, image_url = row
+    if not isinstance(image_url, str) or not image_url.strip():
+        return None
+    return int(feed_id)
 
 
 def _podcast_artwork_cache_path(source_url: str, *, variant: str = "thumb") -> Path:

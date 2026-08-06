@@ -3,11 +3,13 @@ import threading
 from io import BytesIO
 from types import SimpleNamespace
 
+import httpx
 import pytest
 from PIL import Image
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
+from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.services.content.podcast import podcast_artwork_cache_service as service
 
 
@@ -187,8 +189,144 @@ async def test_podcast_artwork_caches_generation_failures(monkeypatch, tmp_path)
     url = "https://8.8.8.8/missing.jpg"
 
     assert await service.get_or_create_podcast_artwork_thumbnail(url) is None
+    failure_path = service._podcast_artwork_failure_path(
+        service._podcast_artwork_cache_path(url)
+    )
+    first_failure_mtime = failure_path.stat().st_mtime_ns
+
     assert await service.get_or_create_podcast_artwork_thumbnail(url) is None
+
     assert calls == 1
+    assert failure_path.stat().st_mtime_ns == first_failure_mtime
+
+
+@pytest.mark.asyncio
+async def test_podcast_artwork_retries_direct_after_proxy_transport_failure(
+    monkeypatch,
+):
+    source_url = "https://cdn.example.com/art.jpg"
+    proxy_url = "socks5://proxy.example.com:1080"
+    monkeypatch.setattr(service.settings, "PROXY_URL", proxy_url)
+    clients = []
+
+    class FakeResponse:
+        url = source_url
+        headers = {"content-type": "image/jpeg"}
+        content = _jpeg_bytes()
+
+        def raise_for_status(self):
+            return None
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+            clients.append(self)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url: str):
+            assert url == source_url
+            if len(clients) == 1:
+                raise httpx.ConnectError("proxy transport failed")
+            return FakeResponse()
+
+    monkeypatch.setattr(service.httpx, "AsyncClient", FakeClient)
+
+    data, content_type = await service.download_artwork_bytes(source_url)
+
+    assert data == FakeResponse.content
+    assert content_type == "image/jpeg"
+    assert len(clients) == 2
+    assert clients[0].kwargs["proxy"] == proxy_url
+    assert clients[1].kwargs["proxy"] is None
+    assert clients[1].kwargs["trust_env"] is False
+
+
+@pytest.mark.asyncio
+async def test_podcast_artwork_does_not_retry_direct_for_http_status(
+    monkeypatch,
+):
+    source_url = "https://cdn.example.com/missing.jpg"
+    monkeypatch.setattr(
+        service.settings,
+        "PROXY_URL",
+        "socks5://proxy.example.com:1080",
+    )
+    clients = []
+
+    class FakeResponse:
+        url = source_url
+        headers = {"content-type": "text/plain"}
+        content = b"missing"
+
+        def raise_for_status(self):
+            request = httpx.Request("GET", source_url)
+            response = httpx.Response(404, request=request)
+            raise httpx.HTTPStatusError(
+                "not found",
+                request=request,
+                response=response,
+            )
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            clients.append(kwargs)
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return False
+
+        async def get(self, url: str):
+            assert url == source_url
+            return FakeResponse()
+
+    monkeypatch.setattr(service.httpx, "AsyncClient", FakeClient)
+
+    with pytest.raises(httpx.HTTPStatusError):
+        await service.download_artwork_bytes(source_url)
+
+    assert len(clients) == 1
+
+
+@pytest.mark.asyncio
+async def test_episode_artwork_uses_feed_as_redirect_fallback_not_primary_source(
+    db_session,
+):
+    feed = PodcastFeed(
+        rss_url="https://feeds.example.com/artwork-fallback.xml",
+        title="Artwork fallback feed",
+        image_url="https://cdn.example.com/feed.jpg",
+    )
+    db_session.add(feed)
+    await db_session.flush()
+    episode = PodcastEpisode(
+        feed_id=feed.id,
+        guid="artwork-fallback-episode",
+        title="Episode without artwork",
+        audio_url="https://cdn.example.com/audio.mp3",
+        image_url=None,
+    )
+    db_session.add(episode)
+    await db_session.flush()
+
+    source_url = await service._resolve_artwork_url(
+        db_session,
+        scope="episode",
+        scope_id=episode.id,
+    )
+    fallback_feed_id = await service.get_episode_artwork_fallback_feed_id(
+        db_session,
+        episode.id,
+    )
+
+    assert source_url is None
+    assert fallback_feed_id == feed.id
 
 
 @pytest.mark.asyncio

@@ -2,7 +2,7 @@ import json
 from typing import List, Literal, Optional
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
@@ -24,6 +24,8 @@ from app.models.content.podcast_schemas import (
 from app.services.content.podcast.podcast_service import podcast_service
 from app.services.content.podcast.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
+    PODCAST_ARTWORK_VARIANT_SIZES,
+    get_episode_artwork_fallback_feed_id,
     get_podcast_artwork_asset,
 )
 from app.services.desktop_local_mutation_service import (
@@ -105,6 +107,9 @@ async def get_episode_artwork(
     variant: str = "thumb",
     db: AsyncSession = Depends(get_db),
 ):
+    if variant not in PODCAST_ARTWORK_VARIANT_SIZES:
+        return _podcast_artwork_unavailable_response()
+
     result = await get_podcast_artwork_asset(
         db,
         scope="episode",
@@ -112,7 +117,17 @@ async def get_episode_artwork(
         variant=variant,
     )
     if result is None:
-        return _podcast_artwork_unavailable_response()
+        fallback_feed_id = await get_episode_artwork_fallback_feed_id(db, episode_id)
+        if fallback_feed_id is None:
+            return _podcast_artwork_unavailable_response()
+        return RedirectResponse(
+            url=(
+                f"/api/podcast/feed/{fallback_feed_id}/artwork"
+                f"?variant={variant}"
+            ),
+            status_code=307,
+            headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
+        )
     image_data, content_type = result
     return Response(
         content=image_data,

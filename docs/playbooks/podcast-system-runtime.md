@@ -121,6 +121,13 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 - Downloads badge source of truth is `PodcastContext.offlineEpisodes` (not direct `localStorage.offline_episodes`).
 - Podcast surfaces that render many backend artwork URLs must use the shared `PodcastArtworkImage` queue. Keep artwork low-priority and bounded so slow cache misses cannot occupy every HTTP/1.1 connection and block navigation-critical API requests.
 
+## Podcast Artwork Recovery
+
+- Artwork downloads use the configured outbound proxy first. If that attempt raises an `httpx.TransportError`, retry exactly once without environment proxies; explicit upstream HTTP status failures and validation failures do not trigger direct retry.
+- A source that still fails records the existing 15-minute file-backed failure marker. Requests during that window do not contact the upstream or extend the marker; the first later request retries lazily.
+- When episode artwork is unavailable, `GET /api/podcast/episode/{episode_id}/artwork` returns a `307 Temporary Redirect` with `Cache-Control: no-store` to the associated feed artwork route. This keeps fallback temporary while allowing the feed asset itself to use normal public caching.
+- An unsupported variant, missing episode/feed artwork, or failed feed artwork still ends as a no-store `404`.
+
 ## Podcast Layout and Background Playback (Web)
 
 - Shared layout wrapper: `apps/web/src/components/podcast/PodcastLayout.tsx` with global `AppTopNav` + podcast sub-tabs.

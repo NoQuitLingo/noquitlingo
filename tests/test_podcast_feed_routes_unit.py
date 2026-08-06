@@ -54,7 +54,20 @@ async def test_proxy_and_image_endpoints(monkeypatch):
             return b"episode-large", "image/webp"
         return None
 
+    fallback_lookups = []
+
+    async def fake_fallback_feed_id(db, episode_id):
+        _ = db
+        fallback_lookups.append(episode_id)
+        return 7 if episode_id == 3 else None
+
     monkeypatch.setattr(router, "get_podcast_artwork_asset", fake_artwork_asset)
+    monkeypatch.setattr(
+        router,
+        "get_episode_artwork_fallback_feed_id",
+        fake_fallback_feed_id,
+        raising=False,
+    )
 
     missing_feed_artwork = await router.get_feed_artwork(0, db=object())
     assert missing_feed_artwork.status_code == 404
@@ -65,6 +78,21 @@ async def test_proxy_and_image_endpoints(monkeypatch):
     assert missing_episode_artwork.status_code == 404
     assert missing_episode_artwork.headers["cache-control"] == "no-store"
     assert missing_episode_artwork.body == b""
+
+    fallback_episode_artwork = await router.get_episode_artwork(3, db=object())
+    assert fallback_episode_artwork.status_code == 307
+    assert fallback_episode_artwork.headers["cache-control"] == "no-store"
+    assert fallback_episode_artwork.headers["location"] == (
+        "/api/podcast/feed/7/artwork?variant=thumb"
+    )
+
+    invalid_variant = await router.get_episode_artwork(
+        3,
+        variant="unsupported",
+        db=object(),
+    )
+    assert invalid_variant.status_code == 404
+    assert fallback_lookups == [0, 3]
 
     with pytest.raises(HTTPException):
         await router.get_feed_image(0, db=object())
