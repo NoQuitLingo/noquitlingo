@@ -5,7 +5,8 @@ from typing import Any
 
 from app.models.orm import ContentSource, DownloadRecord, SourceItem
 from app.services.content.reading import reading_content_indexer
-from app.services.core.source_id import build_epub_source_id
+from app.services.content.reading.epub_index_builder import EpubIndexCandidate
+from app.services.core.source_id import build_epub_source_id, parse_source_id
 
 
 async def create_reading_source(
@@ -96,25 +97,85 @@ def epub_unit_entry(
     return entry
 
 
-def patch_epub_indexing(monkeypatch, calls, entries_by_filename):
+def patch_epub_indexing(
+    monkeypatch,
+    calls,
+    entries_by_filename,
+    *,
+    candidate_details_by_filename=None,
+):
+    candidate_details_by_filename = candidate_details_by_filename or {}
+
     class FakeProvider:
         def get_book_id(self, filename):
             return f"stable-{filename}"
 
-    def fake_builder(_provider, filename):
+    def fake_candidate_builder(provider, filename):
         calls.append(filename)
         entries = entries_by_filename[filename]
         for entry in entries:
             detail = dict(entry.get("detail_json") or {})
             detail.setdefault("artifact_key", "a" * 64)
             entry["detail_json"] = detail
-        return entries
+        candidate_detail = dict(candidate_details_by_filename.get(filename) or {})
+        first_entry_detail = next(
+            (
+                detail
+                for entry in entries
+                if isinstance((detail := entry.get("detail_json")), dict)
+            ),
+            {},
+        )
+        parsed = next(
+            (
+                parsed
+                for entry in entries
+                if (parsed := parse_source_id(str(entry.get("source_id") or "")))
+                is not None
+                and parsed.source_type == "epub"
+            ),
+            None,
+        )
+        source_item_id = str(
+            candidate_detail.get("source_item_id")
+            or (parsed.item_id if parsed else provider.get_book_id(filename))
+        )
+        parse_report = dict(
+            candidate_detail.get("parse_report")
+            or first_entry_detail.get("epub_parse_report")
+            or {}
+        )
+        parse_quality_status = candidate_detail.get(
+            "parse_quality_status",
+            first_entry_detail.get("epub_parse_quality_status"),
+        )
+        if not isinstance(parse_quality_status, str):
+            parse_quality_status = parse_report.get("quality_status")
+        return EpubIndexCandidate(
+            source_item_id=source_item_id,
+            article_count=int(candidate_detail.get("article_count", len(entries))),
+            entries=tuple(entries),
+            parse_quality_status=(
+                parse_quality_status if isinstance(parse_quality_status, str) else None
+            ),
+            parse_report=parse_report,
+        )
+
+    def fake_entries_builder(provider, filename):
+        return list(fake_candidate_builder(provider, filename).entries)
 
     monkeypatch.setattr(reading_content_indexer, "EpubProvider", FakeProvider)
     monkeypatch.setattr(
         reading_content_indexer,
+        "build_epub_index_candidate",
+        fake_candidate_builder,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        reading_content_indexer,
         "build_epub_unit_index_entries",
-        fake_builder,
+        fake_entries_builder,
+        raising=False,
     )
 
 

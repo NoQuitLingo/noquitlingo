@@ -80,6 +80,7 @@ class ContentIndexCoordinator:
         async with lock:
             runs = 0
             last_stats: dict[str, Any] = {}
+            completed_with_failures = False
             run_reason = reason
             while True:
                 generation = await self._state_repository.allocate_generation(
@@ -112,10 +113,20 @@ class ContentIndexCoordinator:
                 await self._state_repository.finish_generation(
                     scope, generation, last_stats
                 )
+                run_outcome = (
+                    "completed_with_failures"
+                    if last_stats.get("failed")
+                    else "completed"
+                )
+                completed_with_failures = (
+                    completed_with_failures or run_outcome == "completed_with_failures"
+                )
                 logger.info(
-                    "Content index scan completed: scope=%s generation=%s stats=%s",
+                    "Content index scan completed: scope=%s generation=%s "
+                    "outcome=%s stats=%s",
                     scope,
                     generation,
+                    run_outcome,
                     last_stats,
                 )
                 runs += 1
@@ -128,7 +139,15 @@ class ContentIndexCoordinator:
                 )
                 run_reason = "rerun"
 
-            return {"status": "completed", "runs": runs, "stats": last_stats}
+            return {
+                "status": (
+                    "completed_with_failures"
+                    if completed_with_failures
+                    else "completed"
+                ),
+                "runs": runs,
+                "stats": last_stats,
+            }
 
     async def wait_for_idle(self, scope: str) -> None:
         task = self._tasks.get(scope)

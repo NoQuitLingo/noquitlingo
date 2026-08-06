@@ -15,16 +15,22 @@ Run the validation script from the repository root:
 $env:PYTHONIOENCODING='utf-8'; uv run python scripts/validate_epub_parse_quality.py --format table
 ```
 
-For a newly added book, limit the output to the latest indexed books:
+The validator scans every relevant active EPUB source item, including first-time books with zero units, failed candidates, and failed replacements whose previous index remains active. For a newly added book, limit the output to the latest active EPUB books:
 
 ```powershell
 $env:PYTHONIOENCODING='utf-8'; uv run python scripts/validate_epub_parse_quality.py --limit 5 --format table
 ```
 
-If the new book does not appear, rebuild the content index first:
+Use strict mode for a gate. It returns non-zero for candidate-build errors, failed parse quality, or parsed articles with zero production index entries:
 
 ```powershell
-uv run python scripts/rebuild_content_index.py --scope all
+$env:PYTHONIOENCODING='utf-8'; uv run python scripts/validate_epub_parse_quality.py --format table --strict
+```
+
+If the new book does not appear, first confirm it is an active Reading source item with an EPUB filename. Rebuild through the normal entry point only when source discovery/indexing is actually stale:
+
+```powershell
+uv run python scripts/rebuild_content_index.py --scope reading
 ```
 
 ## Status Meaning
@@ -36,11 +42,13 @@ uv run python scripts/rebuild_content_index.py --scope all
 
 ## Table Columns
 
-- `units`: Parsed chapter/article/page unit count. Compare this with the expected structure of the book.
-- `max_sent`: Largest sentence count in a single unit. Very large values often mean chapters collapsed together.
-- `filename_titles`: Should be `0`. Non-zero means filenames like `index_split_001.html` leaked into titles.
-- `generated_units`: Should be `0`. Non-zero means generated pages such as `Cover`, `Contents`, ads, or copyright pages are visible units.
-- `title`: Source book title, not the parsed unit title list.
+- `articles`: Parsed production article/page count.
+- `useful`: Parser `useful_unit_count`; zero is visible even when an old active index is preserved.
+- `index_entries`: Entries emitted by the canonical production `EpubIndexCandidate`.
+- `images`: `event/block/raw_image` counts. Investigate a retained event that does not survive into projected blocks/raw images.
+- `active_index`: Persisted active index status and active-unit count.
+- `candidate`: Persisted replacement-candidate status, kept separate from the active index.
+- `title`: Source book title.
 
 ## Detailed Inspection
 
@@ -57,7 +65,11 @@ Check these fields for the target book:
 - `warnings`
 - `first_titles`
 - `last_titles`
-- `unit_count`
+- `article_count`, `useful_unit_count`, and `index_entry_count`
+- `image_event_count`, `image_block_count`, and `raw_image_count`
+- `profile_counts`
+- `active_index` and `persisted_candidate`
+- `candidate_error` and `hard_failures`
 - `max_sentence_count`
 
 ## Problem Signals
@@ -89,6 +101,11 @@ Candidate score alone is not sufficient when a heading fallback extracts only a 
   silently loses `xlink:href` images and resource semantics.
 - Image-only documents are presentation content. An `alt` value must not trigger
   the body-text fallback or create a learning sentence anchor.
+- Ignore non-rendered string subclasses such as comments, declarations, doctypes,
+  and processing instructions in raw text, events, inline projection, and source
+  ordering. Metadata such as `<?pagebreak ...?>` must never become prose.
+- A fallback text ancestor must not claim and suppress a retained descendant image. Verify image-event-to-block conservation by `(source_path, resource)` through `parse_epub_document`, artifact/article projection, and the production index candidate.
+- CJK `。！？` sentence terminals may create boundaries without following whitespace. Keep exact span reconstruction and existing English abbreviation protections covered whenever sentence splitting changes.
 - Treat `St.` contextually. Protect saint/place names such as `St. Peter`, but
   allow a street suffix only when a close, capitalized street-name token proves
   that context. Broad preposition-and-word regexes misclassify phrases such as
@@ -100,10 +117,10 @@ After parser or logical-unit changes, run the complete checksum-deduplicated
 local corpus in addition to parse-quality validation:
 
 ```powershell
-uv run python scripts/benchmarks/run_ab.py epub-reference --force --jobs 2 --retain-ledgers failures
+uv run python scripts/benchmarks/run_ab.py epub-reference --force --jobs 2 --retain-ledgers failures --assert-gates
 ```
 
-A candidate passes only when every comparable EPUB has zero strict gate totals.
+A strict candidate passes only when every selected EPUB completes and has zero structural or production-projection gate totals. Exploratory runs omit `--assert-gates`; they still archive reports but are marked `completed_with_failures` when red.
 Keep `invalid_input`, Calibre extraction failures, and timeouts as explicit
 execution outcomes; never count them as fidelity passes. Inspect
 `comparison.md`, then use retained failure ledgers for targeted reruns by
@@ -114,7 +131,7 @@ execution outcomes; never count them as fidelity passes. Inspect
 After parser changes, run the focused parser and content API tests:
 
 ```powershell
-uv run pytest tests/test_epub_provider_helpers.py tests/test_epub_index_builder_unit.py tests/test_reading_content_indexer_unit.py tests/test_epub_parse_quality_script_unit.py tests/test_content_catalog_router_unit.py tests/test_content_bundle_router_unit.py -v
+uv run pytest tests/test_epub_canonical_parser.py tests/test_epub_artifact_store.py tests/test_epub_index_builder_unit.py tests/test_epub_unit_migration.py tests/test_reading_content_indexer_epub_orchestration_unit.py tests/test_epub_reference_benchmark.py tests/test_content_import_benchmark_tools.py tests/test_epub_parse_quality_script_unit.py -q
 ```
 
 Then run corpus validation and check that visible filename/generated counters remain zero:

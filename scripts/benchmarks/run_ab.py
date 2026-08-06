@@ -213,20 +213,24 @@ def _run(args: argparse.Namespace) -> int:
         )
         raise
 
+    completion_status = str(getattr(adapter, "completion_status", "completed"))
+    exit_code = int(getattr(adapter, "exit_code", 0) or 0)
     run_manifest.update(
         {
-            "status": "completed",
+            "status": completion_status,
             "completed_at": local_timestamp(),
             "artifacts": artifacts,
         }
     )
+    if exit_code:
+        run_manifest["failure_kind"] = "benchmark_gate"
     write_json(run_manifest_path, run_manifest)
     register_run(
         archive_root,
         suite=adapter.suite,
         run_id=run_id,
         cache_key=cache_key,
-        status="completed",
+        status=completion_status,
         manifest_path=run_manifest_path,
     )
     print(
@@ -242,7 +246,7 @@ def _run(args: argparse.Namespace) -> int:
             indent=2,
         )
     )
-    return 0
+    return exit_code
 
 
 def main() -> int:

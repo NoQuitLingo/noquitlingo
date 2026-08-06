@@ -29,6 +29,17 @@ from _epub_reference_ledger import (
 )
 
 
+def _reference_run_outcome(
+    summary: Mapping[str, Any], *, assert_gates: bool
+) -> tuple[str, int]:
+    has_failures = int(summary.get("hard_failure_count") or 0) > 0
+    if not has_failures:
+        return "completed", 0
+    if assert_gates:
+        return "failed", 1
+    return "completed_with_failures", 0
+
+
 class EpubReferenceAdapter:
     suite = "epub-reference"
     input_config_key = "content_root"
@@ -43,6 +54,8 @@ class EpubReferenceAdapter:
         self._calibre_debug: Path | None = None
         self._calibre_version = ""
         self._selection_tokens: tuple[str, ...] = ()
+        self.completion_status = "completed"
+        self.exit_code = 0
 
     def configure(self, config: Mapping[str, Any], args: argparse.Namespace) -> None:
         self._configured_tools = config.get("tools") or {}
@@ -101,6 +114,11 @@ class EpubReferenceAdapter:
         parser.add_argument("--jobs", type=int, default=1)
         parser.add_argument("--calibre-timeout-seconds", type=float, default=300.0)
         parser.add_argument(
+            "--assert-gates",
+            action="store_true",
+            help="Return non-zero when any selected execution or fidelity gate fails.",
+        )
+        parser.add_argument(
             "--retain-ledgers",
             choices=("all", "failures", "none"),
             default="all",
@@ -153,6 +171,7 @@ class EpubReferenceAdapter:
             "jobs": int(args.jobs),
             "calibre_timeout_seconds": float(args.calibre_timeout_seconds),
             "retain_ledgers": str(args.retain_ledgers),
+            "assert_gates": bool(args.assert_gates),
         }
 
     def run(
@@ -167,7 +186,7 @@ class EpubReferenceAdapter:
         del input_root, baseline_ref, candidate_ref
         if self._calibre_debug is None:
             raise RuntimeError("Calibre adapter was not configured")
-        return run_reference_corpus(
+        artifacts = run_reference_corpus(
             run_directory=run_directory,
             inputs=self._inputs,
             calibre_debug=self._calibre_debug,
@@ -175,6 +194,14 @@ class EpubReferenceAdapter:
             options=options,
             sample_tokens=self._selection_tokens,
         )
+        report = json.loads(
+            (run_directory / "comparison.json").read_text(encoding="utf-8")
+        )
+        self.completion_status, self.exit_code = _reference_run_outcome(
+            report["summary"],
+            assert_gates=bool(options.get("assert_gates")),
+        )
+        return artifacts
 
     @staticmethod
     def _read_selection_tokens(path: Path | None) -> tuple[str, ...]:
@@ -441,6 +468,9 @@ def _summary(
     execution_counts = Counter(str(book.get("execution_status")) for book in books)
     gate_totals: Counter[str] = Counter()
     lost_semantics: Counter[str] = Counter()
+    quality_status_counts: Counter[str] = Counter()
+    zero_useful_count = 0
+    zero_index_candidate_count = 0
     source_matching = 0
     source_tokens = 0
     calibre_matching = 0
@@ -462,6 +492,21 @@ def _summary(
         source_tokens += int(source_similarity["reference_token_count"])
         calibre_matching += int(calibre_similarity["matching_token_count"])
         calibre_tokens += int(calibre_similarity["reference_token_count"])
+        parse_quality = book.get("parse_quality") or {}
+        quality_status_counts[
+            str(parse_quality.get("quality_status") or "unknown")
+        ] += 1
+        metrics = parse_quality.get("metrics") or {}
+        if isinstance(metrics, dict) and metrics.get("useful_unit_count") == 0:
+            zero_useful_count += 1
+        projection = comparison.get("production_projection") or {}
+        if (
+            int(projection.get("article_count") or 0) > 0
+            and int(projection.get("index_entry_count") or 0) == 0
+        ):
+            zero_index_candidate_count += 1
+    execution_failure_count = len(books) - len(completed)
+    hard_failure_count = execution_failure_count + len(fidelity_failures)
     return {
         "input_path_count": len(inputs),
         "unique_checksum_count": len(inventory),
@@ -472,6 +517,11 @@ def _summary(
         "completed_count": len(completed),
         "fidelity_pass_count": len(fidelity_passes),
         "fidelity_fail_count": len(fidelity_failures),
+        "execution_failure_count": execution_failure_count,
+        "hard_failure_count": hard_failure_count,
+        "quality_status_counts": dict(sorted(quality_status_counts.items())),
+        "zero_useful_count": zero_useful_count,
+        "zero_index_candidate_count": zero_index_candidate_count,
         "gate_totals": dict(sorted(gate_totals.items())),
         "lost_semantic_totals": dict(sorted(lost_semantics.items())),
         "source_reference_token_coverage": source_matching / max(source_tokens, 1),
@@ -498,6 +548,8 @@ def _markdown(
         f"- Input paths / unique checksums / duplicates: {summary['input_path_count']} / {summary['unique_checksum_count']} / {summary['duplicate_path_count']}",
         f"- Selected / completed: {summary['selected_checksum_count']} / {summary['completed_count']}",
         f"- Fidelity pass / fail: {summary['fidelity_pass_count']} / {summary['fidelity_fail_count']}",
+        f"- Execution / hard failures: {summary['execution_failure_count']} / {summary['hard_failure_count']}",
+        f"- Zero-useful / zero-index candidates: {summary['zero_useful_count']} / {summary['zero_index_candidate_count']}",
         f"- Source token coverage: {summary['source_reference_token_coverage']:.4%}",
         f"- Calibre token coverage: {summary['calibre_reference_token_coverage']:.4%}",
         f"- Wall time: {summary['total_elapsed_seconds']:.2f}s",
@@ -509,6 +561,14 @@ def _markdown(
         f"- `{status}`: {count}"
         for status, count in summary["execution_status_counts"].items()
     )
+    lines.extend(["", "## Parse quality", ""])
+    if summary["quality_status_counts"]:
+        lines.extend(
+            f"- `{status}`: {count}"
+            for status, count in summary["quality_status_counts"].items()
+        )
+    else:
+        lines.append("None.")
     lines.extend(["", "## Gate totals", ""])
     lines.extend(
         f"- `{gate}`: {count}" for gate, count in summary["gate_totals"].items()
@@ -544,11 +604,46 @@ def _markdown(
         lines.append(
             f"| {alias} | {book.get('unit_count', 0)} | "
             f"{comparison['calibre_text_similarity']['reference_coverage']:.2%} | "
-            f"{gates['unexplained_missing_source_blocks']} | "
-            f"{gates['lost_supported_semantic_events']} | "
-            f"{gates['unexplained_linear_spine_documents']} | "
-            f"{gates['protected_sentence_boundary_failures']} |"
+            f"{gates.get('unexplained_missing_source_blocks', 0)} | "
+            f"{gates.get('lost_supported_semantic_events', 0)} | "
+            f"{gates.get('unexplained_linear_spine_documents', 0)} | "
+            f"{gates.get('protected_sentence_boundary_failures', 0)} |"
         )
+    zero_books = []
+    for book in books:
+        if book.get("execution_status") != "completed":
+            continue
+        parse_quality = book.get("parse_quality") or {}
+        metrics = parse_quality.get("metrics") or {}
+        projection = (book.get("comparison") or {}).get("production_projection") or {}
+        useful_units = (
+            metrics.get("useful_unit_count") if isinstance(metrics, dict) else None
+        )
+        article_count = int(projection.get("article_count") or 0)
+        index_entry_count = int(projection.get("index_entry_count") or 0)
+        if useful_units == 0 or (article_count > 0 and index_entry_count == 0):
+            zero_books.append((book, parse_quality, projection, useful_units))
+    lines.extend(
+        [
+            "",
+            "## Zero-useful or zero-index books",
+            "",
+            "| Book | Quality | Articles | Index entries | Raw images | Useful units |",
+            "| --- | --- | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    if not zero_books:
+        lines.append("| None |  |  |  |  |  |")
+    else:
+        for book, parse_quality, projection, useful_units in zero_books:
+            alias = str(book["aliases"][0]).replace("|", "\\|")
+            lines.append(
+                f"| {alias} | {parse_quality.get('quality_status') or 'unknown'} | "
+                f"{int(projection.get('article_count') or 0)} | "
+                f"{int(projection.get('index_entry_count') or 0)} | "
+                f"{int(projection.get('raw_image_count') or 0)} | "
+                f"{useful_units if useful_units is not None else 'unknown'} |"
+            )
     errors = [book for book in books if book.get("execution_status") != "completed"]
     lines.extend(["", "## Execution failures", ""])
     if not errors:
@@ -635,6 +730,7 @@ def run_reference_corpus(
     )
     report = {
         "schema_version": 1,
+        "status": _reference_run_outcome(summary, assert_gates=False)[0],
         "ledger_schema_version": LEDGER_SCHEMA_VERSION,
         "normalization_schema_version": NORMALIZATION_SCHEMA_VERSION,
         "calibre_version": calibre_version,

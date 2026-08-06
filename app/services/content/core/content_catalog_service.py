@@ -211,8 +211,10 @@ def _build_valid_epub_articles(
     filename: str,
     *,
     include_index_metadata: bool = False,
+    articles_payload: list[dict] | None = None,
 ) -> list[dict]:
-    articles_payload = provider.get_articles(filename)
+    if articles_payload is None:
+        articles_payload = provider.get_articles(filename)
     if not articles_payload:
         raise HTTPException(status_code=404, detail=f"EPUB not found: {filename}")
     artifact_source_item_ids = {

@@ -34,6 +34,7 @@ Run one book, a bounded pilot, or the checksum-deduplicated corpus:
 uv run python scripts/benchmarks/run_ab.py epub-reference --file <NAME_SUBSTRING>
 uv run python scripts/benchmarks/run_ab.py epub-reference --sample-manifest .local/benchmarks/epub-reference-smoke.json
 uv run python scripts/benchmarks/run_ab.py epub-reference --jobs 2
+uv run python scripts/benchmarks/run_ab.py epub-reference --jobs 2 --assert-gates
 ```
 
 Useful options:
@@ -44,12 +45,21 @@ Useful options:
 - `--jobs <COUNT>` processes independent checksums concurrently; start with one.
 - `--retain-ledgers all|failures|none` controls compressed normalized ledgers.
 - `--calibre-timeout-seconds <SECONDS>` bounds each external preparation.
+- `--assert-gates` makes every selected execution/fidelity/production-projection failure return non-zero.
 - `--force` intentionally bypasses exact-run reuse.
 
-The report has independent `execution_status` and `fidelity_status` fields. A
-known-bad parser result can therefore be archived successfully while retaining
-a red fidelity result. Expanded Calibre working directories are removed after
-each book; compressed ledgers and reports remain local.
+The report has independent `execution_status`, `fidelity_status`, and production
+projection evidence. In addition to Calibre/source structure, the Lumora ledger
+records retained/projected image provenance, article profiles/raw images, the
+canonical production index-candidate count, and source identity consistency.
+An exploratory known-bad result is archived as `completed_with_failures`; a
+strict red run is `failed`. Expanded Calibre working directories are removed
+after each book; compressed ledgers and reports remain local.
+
+For Git baseline/candidate EPUB runs, use `--assert-no-regressions` to fail on
+index-entry collapse/removal, new parser errors, quality downgrade, or durable
+unit identity changes without a model-version bump. Reports always include old
+and new index totals, unmatched entries, and migration coverage.
 
 Start with the
 [content import benchmarking playbook](../../docs/playbooks/content-import-benchmarking.md).

@@ -1,3 +1,5 @@
+import logging
+
 import pytest
 from sqlalchemy import func, select
 
@@ -61,11 +63,124 @@ async def test_index_reading_content_creates_units_for_completed_remote_download
     assert unit.source_id == build_epub_source_id("stable-book", 0)
     assert item.detail_json["index_status"] == "indexed"
     assert item.detail_json["indexed_epub_book_id"] == "stable-book"
-    assert item.detail_json["epub_unit_model_version"] == 6
-    assert item.detail_json["epub_index_schema_version"] == 3
+    assert item.detail_json["epub_unit_model_version"] == 7
+    assert item.detail_json["epub_index_schema_version"] == 4
     assert item.active_epub_artifact_key == "a" * 64
     assert unit.detail_json["artifact_key"] == item.active_epub_artifact_key
     assert item.detail_json["epub_artifact_activation"]["result"] == "activated"
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_rejects_zero_index_candidate_with_diagnostics(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    add_completed_download(db_session, source, item)
+    old_artifact_key = "b" * 64
+    item.active_epub_artifact_key = old_artifact_key
+    item.detail_json = {
+        "filename": "remote-book.epub",
+        "index_status": "indexed",
+        "index_fingerprint": "previous",
+    }
+    old_source_id = build_epub_source_id("stable-book", 0)
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id=old_source_id,
+            source_type="epub",
+            unit_index=0,
+            title="Existing chapter",
+            progress_unit="sentence",
+            progress_total=10,
+            detail_json={"artifact_key": old_artifact_key},
+            status="active",
+            indexed_generation=0,
+        )
+    )
+    await db_session.flush()
+    parse_report = {
+        "quality_status": "degraded",
+        "metrics": {"unit_count": 160, "useful_unit_count": 0},
+    }
+    calls = []
+    patch_epub_indexing(
+        monkeypatch,
+        calls,
+        {"remote-book.epub": []},
+        candidate_details_by_filename={
+            "remote-book.epub": {
+                "source_item_id": "stable-book",
+                "article_count": 160,
+                "parse_quality_status": "degraded",
+                "parse_report": parse_report,
+            }
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=1)
+
+    await db_session.refresh(item)
+    unit = await db_session.scalar(select(SourceItemUnit))
+    candidate = item.detail_json["epub_artifact_candidate"]
+    assert calls == ["remote-book.epub"]
+    assert stats["failed"] == 1
+    assert stats["indexed_items"] == 0
+    assert item.active_epub_artifact_key == old_artifact_key
+    assert item.detail_json["index_status"] == "indexed"
+    assert candidate["status"] == "failed"
+    assert candidate["error"] == (
+        "EPUB produced zero indexable units: articles=160 "
+        "quality=degraded useful_units=0"
+    )
+    assert candidate["parse_quality_status"] == "degraded"
+    assert candidate["parse_report"] == parse_report
+    assert unit is not None
+    assert unit.source_id == old_source_id
+    assert unit.status == "active"
+    assert unit.detail_json["artifact_key"] == old_artifact_key
+
+
+@pytest.mark.asyncio
+async def test_index_reading_content_marks_first_zero_index_candidate_failed(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    add_completed_download(db_session, source, item)
+    parse_report = {
+        "quality_status": "degraded",
+        "metrics": {"unit_count": 1, "useful_unit_count": 0},
+    }
+    patch_epub_indexing(
+        monkeypatch,
+        [],
+        {"remote-book.epub": []},
+        candidate_details_by_filename={
+            "remote-book.epub": {
+                "source_item_id": "stable-book",
+                "article_count": 1,
+                "parse_quality_status": "degraded",
+                "parse_report": parse_report,
+            }
+        },
+    )
+
+    stats = await index_reading_content(db_session, generation=1)
+
+    await db_session.refresh(item)
+    unit = await db_session.scalar(select(SourceItemUnit))
+    assert stats["failed"] == 1
+    assert item.active_epub_artifact_key is None
+    assert item.detail_json["index_status"] == "failed"
+    assert item.detail_json["indexed_units"] == 0
+    assert item.detail_json["index_error"] == (
+        "EPUB produced zero indexable units: articles=1 quality=degraded useful_units=0"
+    )
+    assert item.detail_json["epub_parse_quality_status"] == "degraded"
+    assert item.detail_json["epub_parse_report"] == parse_report
+    assert unit is None
 
 
 @pytest.mark.asyncio
@@ -205,7 +320,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
     assert content_review_item.content_scope_id == current_second_source_id
     assert legacy_unit is not None
     assert legacy_unit.status == "inactive"
-    assert aliases["target_unit_model_version"] == 6
+    assert aliases["target_unit_model_version"] == 7
     assert (
         aliases["aliases"]["epub:stable-remote-book.epub@u2:4"]["default_source_id"]
         == current_second_source_id
@@ -378,11 +493,15 @@ async def test_index_reading_content_rehearses_v5_migration_with_learning_refere
 
 
 @pytest.mark.asyncio
-async def test_index_reading_content_aborts_when_review_migration_conflicts(
-    db_session, monkeypatch
+async def test_index_reading_content_isolates_review_migration_conflict(
+    db_session, monkeypatch, caplog
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    healthy_item = await create_book_item(
+        db_session, source, item_id="healthy-book.epub"
+    )
+    add_completed_download(db_session, source, healthy_item)
     old_artifact_key = "b" * 64
     item.active_epub_artifact_key = old_artifact_key
     item.detail_json = {
@@ -447,22 +566,42 @@ async def test_index_reading_content_aborts_when_review_migration_conflicts(
                         "physical_sentence_end": 20,
                     },
                 }
-            ]
+            ],
+            "healthy-book.epub": [
+                epub_unit_entry(
+                    item_id="healthy-book",
+                    artifact_key="c" * 64,
+                    title="Healthy Chapter",
+                )
+            ],
         },
     )
+    caplog.set_level(
+        logging.INFO,
+        logger="app.services.content.reading.reading_content_indexer",
+    )
 
-    with pytest.raises(RuntimeError, match="EPUB reference migration cannot commit"):
-        await index_reading_content(db_session, generation=1)
+    stats = await index_reading_content(db_session, generation=1)
 
     old_unit = await db_session.scalar(
         select(SourceItemUnit).where(SourceItemUnit.unit_index == 2)
     )
+    healthy_unit = await db_session.scalar(
+        select(SourceItemUnit).where(SourceItemUnit.source_item_id == healthy_item.id)
+    )
+    assert stats["failed"] == 1
+    assert stats["indexed_items"] == 1
     assert item.active_epub_artifact_key == old_artifact_key
     assert item.detail_json["index_status"] == "indexed"
-    assert item.detail_json["epub_artifact_candidate"]["status"] == "building"
+    candidate = item.detail_json["epub_artifact_candidate"]
+    assert candidate["status"] == "failed"
+    assert "EPUB reference migration cannot commit" in candidate["error"]
     assert old_unit is not None
     assert old_unit.source_id == old_source_id
     assert old_unit.detail_json["artifact_key"] == old_artifact_key
+    assert healthy_unit is not None
+    assert healthy_unit.title == "Healthy Chapter"
+    assert "outcome=completed_with_failures" in caplog.text
 
 
 @pytest.mark.asyncio

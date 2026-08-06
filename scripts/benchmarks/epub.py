@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 from typing import Any
 
 from _core import alternating_order, python_command, run_command
+from _epub_compare import _comparison_outcome
 from _epub_runner import _iter_inputs
 
 
@@ -13,12 +15,21 @@ class EpubAdapter:
     input_config_key = "content_root"
     input_description = "real content_root containing EPUB inputs"
 
+    def __init__(self) -> None:
+        self.completion_status = "completed"
+        self.exit_code = 0
+
     def add_arguments(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--content-root", type=Path)
         parser.add_argument("--suite-timeout-seconds", type=float, default=7200.0)
         parser.add_argument("--performance-rounds", type=int, default=4)
         parser.add_argument("--performance-samples", type=int, default=5)
         parser.add_argument("--performance-file", action="append", default=[])
+        parser.add_argument(
+            "--assert-no-regressions",
+            action="store_true",
+            help="Return non-zero when protected correctness regressions are found.",
+        )
 
     def explicit_input_root(self, args: argparse.Namespace) -> Path | None:
         return args.content_root
@@ -38,6 +49,7 @@ class EpubAdapter:
             "performance_rounds": args.performance_rounds,
             "performance_samples": args.performance_samples,
             "performance_files": list(args.performance_file),
+            "assert_no_regressions": bool(args.assert_no_regressions),
         }
 
     def run(
@@ -75,13 +87,10 @@ class EpubAdapter:
                 outcome.stderr, encoding="utf-8", newline="\n"
             )
             if outcome.timed_out:
-                raise TimeoutError(
-                    f"EPUB {label} run exceeded {timeout} seconds"
-                )
+                raise TimeoutError(f"EPUB {label} run exceeded {timeout} seconds")
             if outcome.returncode not in {0, 2}:
                 raise RuntimeError(
-                    f"EPUB {label} runner failed with exit code "
-                    f"{outcome.returncode}"
+                    f"EPUB {label} runner failed with exit code {outcome.returncode}"
                 )
 
         report = run_directory / "comparison.json"
@@ -101,13 +110,25 @@ class EpubAdapter:
                 baseline_ref,
                 "--candidate-label",
                 candidate_ref,
+                *(
+                    ["--assert-no-regressions"]
+                    if options.get("assert_no_regressions")
+                    else []
+                ),
             ),
             timeout_seconds=300.0,
         )
-        if compare.timed_out or compare.returncode != 0:
+        if compare.timed_out or compare.returncode not in {0, 1}:
             raise RuntimeError(
                 "EPUB comparison failed; inspect the local run logs for details"
             )
+        comparison_payload = json.loads(report.read_text(encoding="utf-8"))
+        self.completion_status, self.exit_code = _comparison_outcome(
+            comparison_payload["summary"],
+            assert_no_regressions=bool(options.get("assert_no_regressions")),
+        )
+        if compare.returncode != self.exit_code:
+            raise RuntimeError("EPUB comparison exit status did not match its report")
 
         migration = run_directory / "migration-coverage.json"
         migration_result = run_command(

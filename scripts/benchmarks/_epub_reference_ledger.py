@@ -16,12 +16,14 @@ from typing import Any
 from zipfile import ZipFile
 
 from bs4 import BeautifulSoup, NavigableString, Tag, XMLParsedAsHTMLWarning
+from bs4.element import Comment, Declaration, Doctype, ProcessingInstruction
 
 
 LEDGER_SCHEMA_VERSION = 1
-NORMALIZATION_SCHEMA_VERSION = 2
+NORMALIZATION_SCHEMA_VERSION = 4
 
 _IGNORED_TAGS = {"head", "script", "style", "template", "noscript"}
+_NON_BODY_TEXT_NODES = (Comment, Declaration, Doctype, ProcessingInstruction)
 _BLOCK_TAGS = {
     "address",
     "aside",
@@ -185,12 +187,19 @@ def _build_tag_paths(root: Tag) -> dict[int, str]:
     return paths
 
 
+def _is_body_text_node(node: Any) -> bool:
+    return isinstance(node, NavigableString) and not isinstance(
+        node, _NON_BODY_TEXT_NODES
+    )
+
+
 def _raw_visible_text(tag: Tag) -> str:
     parts: list[str] = []
 
     def walk(node: Any, *, is_root: bool = False) -> None:
         if isinstance(node, NavigableString):
-            parts.append(str(node))
+            if _is_body_text_node(node):
+                parts.append(str(node))
             return
         if not isinstance(node, Tag):
             return
@@ -201,9 +210,6 @@ def _raw_visible_text(tag: Tag) -> str:
             parts.append("\n")
             return
         if name in {"img", "image"}:
-            alt = str(node.get("alt") or "")
-            if alt:
-                parts.append(alt)
             return
         is_block = not is_root and name in _BLOCK_TAGS
         if is_block:
@@ -249,6 +255,8 @@ def _semantic_events(
     def walk(node: Any, excluded_by: str | None = None) -> None:
         nonlocal text_offset
         if isinstance(node, NavigableString):
+            if not _is_body_text_node(node):
+                return
             raw = str(node)
             normalized = normalize_text(raw)
             if not normalized:
@@ -347,7 +355,8 @@ def _block_visible_text(
 
     def walk(node: Any, *, is_root: bool = False) -> None:
         if isinstance(node, NavigableString):
-            parts.append(str(node))
+            if _is_body_text_node(node):
+                parts.append(str(node))
             return
         if not isinstance(node, Tag) or _exclusion_reason(node):
             return
@@ -358,7 +367,6 @@ def _block_visible_text(
             parts.append("\n")
             return
         if name in {"img", "image"}:
-            parts.append(str(node.get("alt") or ""))
             return
         for child in node.children:
             walk(child)
@@ -368,6 +376,17 @@ def _block_visible_text(
     return (
         _preserve_preformatted_text(raw) if preserve_whitespace else normalize_text(raw)
     )
+
+
+def _has_excluded_ancestor(tag: Tag, *, root: Tag) -> bool:
+    for parent in tag.parents:
+        if not isinstance(parent, Tag):
+            continue
+        if _exclusion_reason(parent):
+            return True
+        if parent is root:
+            break
+    return False
 
 
 def _extract_blocks(
@@ -389,7 +408,31 @@ def _extract_blocks(
             contains_leaf_block.add(id(parent))
     for tag in all_tags:
         name = str(tag.name or "").lower()
-        if name in _IGNORED_TAGS or _exclusion_reason(tag):
+        if (
+            name in _IGNORED_TAGS
+            or _exclusion_reason(tag)
+            or _has_excluded_ancestor(tag, root=root)
+        ):
+            continue
+        if name in {"img", "image"}:
+            resource = _resource_value(tag, document=document)
+            if resource:
+                empty_digest = hashlib.sha256(b"").hexdigest()
+                blocks.append(
+                    {
+                        "document": document,
+                        "order": len(blocks),
+                        "tag": name,
+                        "text": "",
+                        "text_sha256": empty_digest,
+                        "text_length": 0,
+                        "source_path": tag_paths.get(id(tag), "body/unknown"),
+                        "semantics": {"image": 1},
+                        "hard_break_offsets": [],
+                        "resource": resource,
+                        "alt": str(tag.get("alt") or ""),
+                    }
+                )
             continue
         if any(
             id(parent) in claimed for parent in tag.parents if isinstance(parent, Tag)
@@ -419,7 +462,7 @@ def _extract_blocks(
         hard_break_offsets: list[int] = []
         running = 0
         for descendant in tag.descendants:
-            if isinstance(descendant, NavigableString):
+            if _is_body_text_node(descendant):
                 running += len(normalize_text(descendant))
             elif isinstance(descendant, Tag) and descendant.name == "br":
                 hard_break_offsets.append(running)
@@ -450,7 +493,10 @@ def _parse_markup(content: bytes) -> tuple[BeautifulSoup, str, list[str]]:
     soup = BeautifulSoup(content, "xml")
     strict_body = soup.find("body")
     strict_text = normalize_text(_raw_visible_text(strict_body or soup))
-    if strict_body is not None and strict_text:
+    strict_has_image = bool(
+        strict_body is not None and strict_body.find(["img", "image"])
+    )
+    if strict_body is not None and (strict_text or strict_has_image):
         return soup, "xhtml", warnings
     warnings.append("strict_xhtml_missing_or_empty_body")
     with warnings_module.catch_warnings():
@@ -568,6 +614,11 @@ def build_source_ledger(epub_path: Path) -> dict[str, Any]:
 
 
 def _json_tree_to_markup(node: dict[str, Any]) -> str:
+    # Calibre serializes comments ("c") and processing instructions/other
+    # metadata ("o") as non-element nodes. Their payload is not rendered body
+    # text; preserve only the visible tail that follows the special node.
+    if not node.get("n") and node.get("s") in {"c", "o"}:
+        return html.escape(str(node.get("l") or ""), quote=False)
     name = re.sub(r"[^A-Za-z0-9:_-]", "", str(node.get("n") or "span")) or "span"
     attrs: list[str] = []
     seen: set[str] = set()
@@ -774,13 +825,134 @@ def _sentences_reconstruct_block(block: Any) -> bool:
 
 
 def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
+    from app.services.content.reading.epub_index_builder import (
+        build_epub_index_candidate,
+    )
     from app.services.content_providers.epub.artifact import build_parsed_epub_artifact
+    from app.services.content_providers.epub.artifact_store import (
+        InMemoryEpubArtifactStore,
+    )
+    from app.services.content_providers.epub.document_parser import (
+        compare_image_projection,
+    )
     from app.services.content_providers.epub.package_reader import read_epub_package
+    from app.services.content_providers.epub_provider import EpubProvider
+    from app.services.core.source_id import parse_source_id
 
     started = time.perf_counter()
     package = read_epub_package(epub_path)
     artifact = build_parsed_epub_artifact(package)
     articles = artifact.articles
+    provider = EpubProvider(artifact_store=InMemoryEpubArtifactStore())
+    provider.EPUB_DIR = epub_path.parent
+    provider.LOCAL_CACHE_EPUB_DIR = epub_path.parent
+    candidate = build_epub_index_candidate(provider, epub_path.name)
+
+    retained_supported_image_events: list[dict[str, str]] = []
+    projected_image_blocks: list[dict[str, str]] = []
+    unprojected_supported_image_events: list[dict[str, str]] = []
+    unexpected_projected_image_blocks: list[dict[str, str]] = []
+    for document in artifact.documents:
+        retained_supported_image_events.extend(
+            {
+                "document": document.document_path,
+                "path": event.source_path,
+                "resource": str(event.resource),
+            }
+            for event in document.events
+            if event.semantic == "image" and event.resource
+        )
+        projected_image_blocks.extend(
+            {
+                "document": document.document_path,
+                "path": block.source_path,
+                "resource": str(block.resource),
+            }
+            for block in document.blocks
+            if block.kind == "image" and block.resource
+        )
+        image_comparison = compare_image_projection(document)
+        unprojected_supported_image_events.extend(
+            {
+                "document": document.document_path,
+                "path": path,
+                "resource": resource,
+            }
+            for path, resource in image_comparison.unprojected_events
+        )
+        unexpected_projected_image_blocks.extend(
+            {
+                "document": document.document_path,
+                "path": path,
+                "resource": resource,
+            }
+            for path, resource in image_comparison.unexpected_blocks
+        )
+
+    profile_counts = Counter(
+        str(article.get("content_profile") or "unknown") for article in articles
+    )
+    image_only_non_image_profile_articles = []
+    for unit_index, article in enumerate(articles):
+        raw_images = article.get("raw_images") or []
+        sentence_count = int(article.get("block_sentence_count") or 0)
+        content_profile = str(article.get("content_profile") or "unknown")
+        if (
+            raw_images
+            and sentence_count == 0
+            and content_profile not in {"image_pages", "fixed_layout"}
+        ):
+            image_only_non_image_profile_articles.append(
+                {
+                    "unit_index": unit_index,
+                    "title": str(article.get("title") or ""),
+                    "content_profile": content_profile,
+                    "image_count": len(raw_images),
+                    "documents": [
+                        str(span.get("document_path"))
+                        for span in article.get("document_spans") or []
+                        if isinstance(span, dict) and span.get("document_path")
+                    ],
+                }
+            )
+    entry_source_item_ids = sorted(
+        {
+            parsed.item_id
+            for entry in candidate.entries
+            if (parsed := parse_source_id(str(entry.get("source_id") or "")))
+            is not None
+            and parsed.source_type == "epub"
+        }
+    )
+    parse_metrics = candidate.parse_report.get("metrics")
+    production_projection = {
+        "retained_supported_image_events": retained_supported_image_events,
+        "projected_image_blocks": projected_image_blocks,
+        "unprojected_supported_image_events": unprojected_supported_image_events,
+        "unexpected_projected_image_blocks": unexpected_projected_image_blocks,
+        "article_count": candidate.article_count,
+        "content_profile_counts": dict(sorted(profile_counts.items())),
+        "raw_image_count": sum(
+            len(article.get("raw_images") or []) for article in articles
+        ),
+        "parse_quality_status": candidate.parse_quality_status,
+        "useful_unit_count": (
+            parse_metrics.get("useful_unit_count")
+            if isinstance(parse_metrics, dict)
+            else None
+        ),
+        "index_entry_count": len(candidate.entries),
+        "index_source_item_id": candidate.source_item_id,
+        "index_entry_source_item_ids": entry_source_item_ids,
+        "index_source_item_identity_mismatches": [
+            source_item_id
+            for source_item_id in entry_source_item_ids
+            if source_item_id != candidate.source_item_id
+        ],
+        "image_only_non_image_profile_articles": (
+            image_only_non_image_profile_articles
+        ),
+    }
     selected_documents: list[str] = []
     sentence_reconstruction_failures: list[dict[str, Any]] = []
     unit_spans: list[dict[str, Any]] = []
@@ -907,6 +1079,7 @@ def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
             "selected_documents": sorted(selected_set),
             "document_dispositions": document_dispositions,
             "sentence_reconstruction_failures": sentence_reconstruction_failures,
+            "production_projection": production_projection,
         },
     )
     ledger["elapsed_seconds"] = time.perf_counter() - started
@@ -1505,6 +1678,19 @@ def compare_ledgers(
     )
     missing_calibre_resources = sorted(calibre_resources - lumora_resources)
     added_calibre_resources = sorted(lumora_resources - calibre_resources)
+    production_projection = metadata.get("production_projection") or {}
+
+    def evidence_count(key: str) -> int:
+        value = production_projection.get(key)
+        if isinstance(value, list):
+            return len(value)
+        try:
+            return max(int(value or 0), 0)
+        except (TypeError, ValueError):
+            return 0
+
+    article_count = evidence_count("article_count")
+    index_entry_count = evidence_count("index_entry_count")
     gates = {
         "unexplained_missing_source_blocks": len(unexplained_missing),
         "duplicated_source_blocks": len(unexplained_duplicated),
@@ -1528,6 +1714,21 @@ def compare_ledgers(
         "missing_calibre_resources": len(missing_calibre_resources),
         "added_calibre_resources": len(added_calibre_resources),
         "non_monotonic_logical_unit_spans": len(unit_span_anomalies),
+        "unprojected_supported_image_events": evidence_count(
+            "unprojected_supported_image_events"
+        ),
+        "unexpected_projected_image_blocks": evidence_count(
+            "unexpected_projected_image_blocks"
+        ),
+        "parsed_articles_without_index_entries": int(
+            article_count > 0 and index_entry_count == 0
+        ),
+        "index_source_item_identity_mismatches": evidence_count(
+            "index_source_item_identity_mismatches"
+        ),
+        "image_dominant_content_without_image_profile": evidence_count(
+            "image_only_non_image_profile_articles"
+        ),
     }
     fidelity_status = "pass" if not any(gates.values()) else "fail"
     return {
@@ -1570,6 +1771,7 @@ def compare_ledgers(
         "unexplained_added_resources": added_resources,
         "missing_calibre_resources": missing_calibre_resources,
         "added_calibre_resources": added_calibre_resources,
+        "production_projection": production_projection,
     }
 
 

@@ -21,6 +21,26 @@ PUBLIC_BENCHMARK_FILES = (
 
 
 @pytest.fixture(scope="module")
+def epub_compare_module():
+    sys.path.insert(0, str(BENCHMARK_ROOT))
+    try:
+        yield importlib.import_module("_epub_compare")
+    finally:
+        sys.path.remove(str(BENCHMARK_ROOT))
+        sys.modules.pop("_epub_compare", None)
+
+
+@pytest.fixture(scope="module")
+def epub_reference_module():
+    sys.path.insert(0, str(BENCHMARK_ROOT))
+    try:
+        yield importlib.import_module("epub_reference")
+    finally:
+        sys.path.remove(str(BENCHMARK_ROOT))
+        sys.modules.pop("epub_reference", None)
+
+
+@pytest.fixture(scope="module")
 def core():
     sys.path.insert(0, str(BENCHMARK_ROOT))
     try:
@@ -188,6 +208,226 @@ def test_cli_lists_empty_local_archive(tmp_path: Path) -> None:
     assert json.loads(result.stdout) == {"schema_version": 1, "runs": []}
 
 
+def test_epub_compare_treats_index_collapse_and_new_errors_as_regressions(
+    epub_compare_module,
+):
+    def unit(index: int) -> dict:
+        return {
+            "source_id": f"epub:book@u6:{index}",
+            "unit_index": index,
+            "title": f"Unit {index}",
+            "detail_json": {"document_path": f"Text/{index}.xhtml"},
+        }
+
+    def book(filename: str, count: int, quality: str = "ready") -> dict:
+        return {
+            "kind": "book",
+            "filename": filename,
+            "sha256": filename,
+            "article_count": 1,
+            "parse_seconds": 1.0,
+            "parse_report": {"quality_status": quality},
+            "articles": [],
+            "index_entries": [unit(index) for index in range(count)],
+            "toc": [],
+            "assets": {},
+        }
+
+    old_books = {
+        "fourteen.epub": book("fourteen.epub", 14),
+        "one-sixty-one.epub": book("one-sixty-one.epub", 161),
+        "new-error.epub": book("new-error.epub", 1),
+    }
+    new_books = {
+        "fourteen.epub": book("fourteen.epub", 0, "degraded"),
+        "one-sixty-one.epub": book("one-sixty-one.epub", 0),
+        "new-error.epub": {
+            **book("new-error.epub", 0),
+            "error_type": "RuntimeError",
+            "error": "candidate failed",
+        },
+    }
+    old_run = {
+        "summary": {"input_count": 3},
+        "completed": {},
+        "books": old_books,
+    }
+    new_run = {
+        "summary": {"input_count": 3},
+        "completed": {},
+        "books": new_books,
+    }
+
+    report = epub_compare_module._build_report(old_run, new_run)
+    markdown = epub_compare_module._markdown(
+        report, baseline_label="old", candidate_label="new"
+    )
+
+    assert report["books"][0]["changed"] is True
+    assert report["summary"]["old_index_entry_count"] == 176
+    assert report["summary"]["new_index_entry_count"] == 0
+    assert report["summary"]["index_count_drop_book_count"] == 2
+    assert report["summary"]["index_unmatched_old_count"] == 175
+    assert report["summary"]["zero_index_regression_count"] == 2
+    assert report["summary"]["new_error_regression_count"] == 1
+    assert report["summary"]["quality_regression_count"] == 1
+    assert report["summary"]["regression_book_count"] == 3
+    assert epub_compare_module._comparison_outcome(
+        report["summary"], assert_no_regressions=False
+    ) == ("completed_with_failures", 0)
+    assert epub_compare_module._comparison_outcome(
+        report["summary"], assert_no_regressions=True
+    ) == ("failed", 1)
+    assert "14→0" in markdown
+    assert "161→0" in markdown
+    assert "new-error.epub" in markdown
+
+
+def test_epub_compare_requires_model_bump_for_durable_identity_change(
+    epub_compare_module,
+):
+    def unit(source_id: str, version: int) -> dict:
+        return {
+            "source_id": source_id,
+            "unit_index": 0,
+            "title": "Chapter",
+            "detail_json": {
+                "document_path": "Text/chapter.xhtml",
+                "unit_model_version": version,
+                "physical_sentence_start": 0,
+                "physical_sentence_end": 3,
+            },
+        }
+
+    def run(entry: dict) -> dict:
+        book = {
+            "kind": "book",
+            "filename": "book.epub",
+            "sha256": "same",
+            "article_count": 1,
+            "parse_seconds": 1.0,
+            "parse_report": {"quality_status": "ready"},
+            "articles": [],
+            "index_entries": [entry],
+            "toc": [],
+            "assets": {},
+        }
+        return {
+            "summary": {"input_count": 1},
+            "completed": {},
+            "books": {"book.epub": book},
+        }
+
+    same_version = epub_compare_module._build_report(
+        run(unit("epub:old-book@u6:0", 6)),
+        run(unit("epub:new-book@u6:0", 6)),
+    )
+    bumped_version = epub_compare_module._build_report(
+        run(unit("epub:book@u6:0", 6)),
+        run(unit("epub:book@u7:0", 7)),
+    )
+
+    assert same_version["summary"]["durable_identity_change_book_count"] == 1
+    assert same_version["summary"]["unversioned_identity_change_book_count"] == 1
+    assert same_version["books"][0]["index"]["model_version_bumped"] is False
+    assert (
+        "durable_identity_change_without_model_version_bump"
+        in same_version["books"][0]["regression_reasons"]
+    )
+    assert same_version["summary"]["regression_book_count"] == 1
+
+    assert bumped_version["summary"]["durable_identity_change_book_count"] == 1
+    assert bumped_version["summary"]["unversioned_identity_change_book_count"] == 0
+    assert bumped_version["books"][0]["index"]["model_version_bumped"] is True
+    assert bumped_version["summary"]["regression_book_count"] == 0
+
+
+def test_epub_reference_summary_surfaces_quality_and_zero_index_books(
+    epub_reference_module,
+):
+    books = [
+        {
+            "aliases": ["corpus/degraded.epub"],
+            "execution_status": "completed",
+            "fidelity_status": "fail",
+            "unit_count": 1,
+            "elapsed_seconds": 1.0,
+            "calibre_prepare_seconds": 0.5,
+            "parse_quality": {
+                "quality_status": "degraded",
+                "metrics": {"useful_unit_count": 0},
+            },
+            "comparison": {
+                "gates": {"parsed_articles_without_index_entries": 1},
+                "lost_semantics": {},
+                "source_text_similarity": {
+                    "matching_token_count": 1,
+                    "reference_token_count": 1,
+                    "reference_coverage": 1.0,
+                },
+                "calibre_text_similarity": {
+                    "matching_token_count": 1,
+                    "reference_token_count": 1,
+                    "reference_coverage": 1.0,
+                },
+                "production_projection": {
+                    "article_count": 1,
+                    "index_entry_count": 0,
+                    "raw_image_count": 0,
+                },
+            },
+        },
+        {
+            "aliases": ["corpus/calibre-failed.epub"],
+            "execution_status": "calibre_failed",
+            "fidelity_status": "not_run",
+            "elapsed_seconds": 0.25,
+            "error_type": "CalibreRenderError",
+            "error": "failed",
+        },
+    ]
+
+    summary = epub_reference_module._summary(
+        inputs=[("first", Path("first.epub")), ("second", Path("second.epub"))],
+        inventory=[{"aliases": ["first"]}, {"aliases": ["second"]}],
+        selected=[{"aliases": ["first"]}, {"aliases": ["second"]}],
+        books=books,
+        elapsed_seconds=2.0,
+    )
+    markdown = epub_reference_module._markdown(
+        summary, books, calibre_version="calibre 1"
+    )
+
+    assert summary["quality_status_counts"] == {"degraded": 1}
+    assert summary["zero_useful_count"] == 1
+    assert summary["zero_index_candidate_count"] == 1
+    assert summary["execution_failure_count"] == 1
+    assert summary["hard_failure_count"] == 2
+    assert "## Parse quality" in markdown
+    assert "## Zero-useful or zero-index books" in markdown
+    assert "corpus/degraded.epub" in markdown
+    assert "Articles" in markdown
+    assert "Index entries" in markdown
+
+
+def test_epub_reference_strict_and_exploratory_outcomes(epub_reference_module):
+    clean = {"hard_failure_count": 0}
+    red = {"hard_failure_count": 2}
+
+    assert epub_reference_module._reference_run_outcome(clean, assert_gates=False) == (
+        "completed",
+        0,
+    )
+    assert epub_reference_module._reference_run_outcome(red, assert_gates=False) == (
+        "completed_with_failures",
+        0,
+    )
+    assert epub_reference_module._reference_run_outcome(red, assert_gates=True) == (
+        "failed",
+        1,
+    )
+
+
 def test_cli_exposes_epub_reference_without_git_baseline() -> None:
     result = subprocess.run(
         [
@@ -205,7 +445,21 @@ def test_cli_exposes_epub_reference_without_git_baseline() -> None:
 
     assert "--calibre-debug" in result.stdout
     assert "--sample-manifest" in result.stdout
+    assert "--assert-gates" in result.stdout
     assert "--baseline-ref" not in result.stdout
+
+
+def test_cli_exposes_epub_no_regression_assertion() -> None:
+    result = subprocess.run(
+        [sys.executable, str(BENCHMARK_ROOT / "run_ab.py"), "epub", "--help"],
+        cwd=REPO_ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+
+    assert "--assert-no-regressions" in result.stdout
 
 
 def test_cli_requests_missing_real_dictionary_root(tmp_path: Path) -> None:

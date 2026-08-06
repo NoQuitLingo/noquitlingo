@@ -90,6 +90,29 @@ async def test_run_now_logs_start_and_completion(caplog):
 
 
 @pytest.mark.asyncio
+async def test_run_now_reports_completion_with_item_failures(caplog):
+    repo = FakeStateRepository()
+
+    async def scanner(context: ContentIndexRunContext) -> dict:
+        return {"indexed": 3, "failed": 2}
+
+    coordinator = ContentIndexCoordinator(repo)
+    coordinator.register_scanner("reading", scanner)
+    caplog.set_level(
+        logging.INFO,
+        logger="app.services.content.index.content_index_coordinator",
+    )
+
+    result = await coordinator.run_now("reading", reason="startup")
+
+    assert result["status"] == "completed_with_failures"
+    assert result["stats"]["failed"] == 2
+    assert "outcome=completed_with_failures" in caplog.text
+    assert repo.failed == []
+    assert repo.finished == [("reading", 1, {"indexed": 3, "failed": 2})]
+
+
+@pytest.mark.asyncio
 async def test_trigger_during_running_scan_coalesces_one_follow_up_run():
     repo = FakeStateRepository()
     running = 0

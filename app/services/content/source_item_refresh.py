@@ -668,7 +668,8 @@ async def refresh_reading_source_items(
             size_bytes = entry["size_bytes"]
 
         existing = existing_items.get(item_id)
-        checksum = _resolve_local_entry_checksum(
+        checksum = await run_in_threadpool(
+            _resolve_local_entry_checksum,
             entry,
             existing,
             detail=detail,
@@ -727,11 +728,9 @@ async def refresh_reading_source_items(
             summary["created"] += 1
             continue
 
-        stored_size_bytes = (
-            existing.size_bytes
-            if existing.size_bytes is None and existing.checksum == checksum
-            else size_bytes
-        )
+        # Heal legacy rows after the one required checksum pass. A known size is
+        # checksum-reuse metadata, not a source-identity change by itself.
+        stored_size_bytes = size_bytes
         source_identity_changed = (
             is_builtin_local_source
             and _local_source_identity_changed(

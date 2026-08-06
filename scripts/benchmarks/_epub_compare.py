@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--markdown", type=Path, required=True)
     parser.add_argument("--baseline-label", default="baseline")
     parser.add_argument("--candidate-label", default="candidate")
+    parser.add_argument("--assert-no-regressions", action="store_true")
     return parser.parse_args()
 
 
@@ -37,7 +39,9 @@ def _read_run(path: Path) -> dict[str, Any]:
             elif kind == "book":
                 filename = str(item["filename"])
                 if filename in books:
-                    raise ValueError(f"duplicate book at {path}:{line_number}: {filename}")
+                    raise ValueError(
+                        f"duplicate book at {path}:{line_number}: {filename}"
+                    )
                 books[filename] = item
             else:
                 raise ValueError(f"unknown record kind at {path}:{line_number}: {kind}")
@@ -147,12 +151,24 @@ def _range_overlap(old: dict[str, Any], new: dict[str, Any]) -> bool:
     return max(old_start, new_start) < min(old_end, new_end)
 
 
+def _unit_model_version(unit: dict[str, Any]) -> int | None:
+    payload = unit.get("detail_json") if "detail_json" in unit else unit
+    payload = payload or {}
+    try:
+        version = int(payload.get("unit_model_version"))
+    except (TypeError, ValueError):
+        match = re.search(r"@u(\d+):", str(unit.get("source_id") or ""))
+        version = int(match.group(1)) if match else 0
+    return version if version > 0 else None
+
+
 def _compare_units(
     old_units: list[dict[str, Any]], new_units: list[dict[str, Any]]
 ) -> dict[str, Any]:
     matches, ambiguous = _unique_locator_matches(old_units, new_units)
     matched_new = set(matches.values())
     moved: list[dict[str, Any]] = []
+    source_id_changed: list[dict[str, Any]] = []
     text_changed: list[dict[str, Any]] = []
     metadata_changed: list[dict[str, Any]] = []
     unchanged = 0
@@ -161,6 +177,13 @@ def _compare_units(
         new = new_units[new_index]
         if old_index != new_index:
             moved.append(
+                {
+                    "old": _display_unit(old, old_index),
+                    "new": _display_unit(new, new_index),
+                }
+            )
+        if old.get("source_id") != new.get("source_id"):
+            source_id_changed.append(
                 {
                     "old": _display_unit(old, old_index),
                     "new": _display_unit(new, new_index),
@@ -200,6 +223,7 @@ def _compare_units(
             )
         if (
             old_index == new_index
+            and old.get("source_id") == new.get("source_id")
             and not changed_text_fields
             and not changed_metadata
         ):
@@ -240,12 +264,53 @@ def _compare_units(
                 }
             )
 
+    old_model_versions = sorted(
+        {
+            version
+            for unit in old_units
+            if (version := _unit_model_version(unit)) is not None
+        }
+    )
+    new_model_versions = sorted(
+        {
+            version
+            for unit in new_units
+            if (version := _unit_model_version(unit)) is not None
+        }
+    )
+    durable_metadata_fields = {
+        "physical_article_index",
+        "physical_sentence_start",
+        "physical_sentence_end",
+    }
+    durable_identity_changed = bool(
+        source_id_changed
+        or unmatched_old
+        or unmatched_new
+        or ordinal_collisions
+        or any(
+            durable_metadata_fields.intersection(change.get("fields") or [])
+            for change in metadata_changed
+        )
+    )
+    model_version_bumped = bool(
+        durable_identity_changed
+        and old_model_versions
+        and new_model_versions
+        and min(new_model_versions) > max(old_model_versions)
+    )
+
     return {
         "old_count": len(old_units),
         "new_count": len(new_units),
+        "old_unit_model_versions": old_model_versions,
+        "new_unit_model_versions": new_model_versions,
+        "durable_identity_changed": durable_identity_changed,
+        "model_version_bumped": model_version_bumped,
         "unique_locator_match_count": len(matches),
         "unchanged_count": unchanged,
         "moved": moved,
+        "source_id_changed": source_id_changed,
         "text_changed": text_changed,
         "metadata_changed": metadata_changed,
         "ambiguous_locators": ambiguous,
@@ -310,8 +375,12 @@ def _compare_book(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
     result: dict[str, Any] = {
         "filename": old["filename"],
         "same_input_sha256": old.get("sha256") == new.get("sha256"),
-        "old_error": {key: old.get(key) for key in ("error_type", "error") if old.get(key)},
-        "new_error": {key: new.get(key) for key in ("error_type", "error") if new.get(key)},
+        "old_error": {
+            key: old.get(key) for key in ("error_type", "error") if old.get(key)
+        },
+        "new_error": {
+            key: new.get(key) for key in ("error_type", "error") if new.get(key)
+        },
     }
     if result["old_error"] or result["new_error"]:
         result["changed"] = result["old_error"] != result["new_error"]
@@ -355,7 +424,9 @@ def _compare_book(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
         "old_sha256": _sha(_toc_projection(old_toc, True)),
         "new_sha256": _sha(_toc_projection(new_toc, True)),
     }
-    result["articles"] = _compare_units(old.get("articles") or [], new.get("articles") or [])
+    result["articles"] = _compare_units(
+        old.get("articles") or [], new.get("articles") or []
+    )
     result["index"] = _compare_units(
         old.get("index_entries") or [], new.get("index_entries") or []
     )
@@ -370,6 +441,13 @@ def _compare_book(old: dict[str, Any], new: dict[str, Any]) -> dict[str, Any]:
         or result["articles"]["metadata_changed"]
         or result["articles"]["unmatched_old"]
         or result["articles"]["unmatched_new"]
+        or result["index"]["old_count"] != result["index"]["new_count"]
+        or result["index"]["moved"]
+        or result["index"]["source_id_changed"]
+        or result["index"]["text_changed"]
+        or result["index"]["metadata_changed"]
+        or result["index"]["unmatched_old"]
+        or result["index"]["unmatched_new"]
         or result["index"]["ordinal_collisions"]
         or result["assets"]["removed_paths"]
         or result["assets"]["added_paths"]
@@ -382,18 +460,70 @@ def _sum_nested(books: list[dict[str, Any]], section: str, field: str) -> int:
     return sum(len(book.get(section, {}).get(field, [])) for book in books)
 
 
+def _quality_status(value: Any) -> str:
+    if not isinstance(value, dict):
+        return "unknown"
+    return str(value.get("quality_status") or "unknown")
+
+
+def _book_regression_reasons(book: dict[str, Any]) -> list[str]:
+    if book.get("new_error") and not book.get("old_error"):
+        return ["new_runner_error"]
+    if book.get("old_error") or book.get("new_error"):
+        return []
+
+    reasons: list[str] = []
+    index = book["index"]
+    if int(index["new_count"]) < int(index["old_count"]):
+        reasons.append("index_entry_count_drop")
+    if int(index["old_count"]) > 0 and int(index["new_count"]) == 0:
+        reasons.append("zero_index_regression")
+    if index["unmatched_old"]:
+        reasons.append("index_entries_removed")
+    if index["durable_identity_changed"] and not index["model_version_bumped"]:
+        reasons.append("durable_identity_change_without_model_version_bump")
+
+    old_quality = _quality_status(book["parse_report"]["old"])
+    new_quality = _quality_status(book["parse_report"]["new"])
+    quality_rank = {
+        "ready": 0,
+        "ready_with_warnings": 1,
+        "unknown": 1,
+        "degraded": 2,
+        "failed": 3,
+    }
+    if new_quality in {"degraded", "failed"} and quality_rank.get(
+        new_quality, 1
+    ) > quality_rank.get(old_quality, 1):
+        reasons.append("parse_quality_regression")
+    return reasons
+
+
+def _comparison_outcome(
+    summary: dict[str, Any], *, assert_no_regressions: bool
+) -> tuple[str, int]:
+    has_regressions = int(summary.get("regression_book_count") or 0) > 0
+    if not has_regressions:
+        return "completed", 0
+    if assert_no_regressions:
+        return "failed", 1
+    return "completed_with_failures", 0
+
+
 def _build_report(old_run: dict[str, Any], new_run: dict[str, Any]) -> dict[str, Any]:
     old_names = set(old_run["books"])
     new_names = set(new_run["books"])
     if old_names != new_names:
         raise ValueError(
-            f"input filenames differ: old-only={sorted(old_names-new_names)}, "
-            f"new-only={sorted(new_names-old_names)}"
+            f"input filenames differ: old-only={sorted(old_names - new_names)}, "
+            f"new-only={sorted(new_names - old_names)}"
         )
     books = [
         _compare_book(old_run["books"][name], new_run["books"][name])
         for name in sorted(old_names)
     ]
+    for book in books:
+        book["regression_reasons"] = _book_regression_reasons(book)
     valid = [book for book in books if not book["old_error"] and not book["new_error"]]
     ratios = [
         book["performance"]["new_over_old"]
@@ -413,6 +543,38 @@ def _build_report(old_run: dict[str, Any], new_run: dict[str, Any]) -> dict[str,
     ]
     input_hash_mismatches = [
         book["filename"] for book in books if not book["same_input_sha256"]
+    ]
+    index_count_drop_books = [
+        book["filename"]
+        for book in valid
+        if int(book["index"]["new_count"]) < int(book["index"]["old_count"])
+    ]
+    zero_index_regression_books = [
+        book["filename"]
+        for book in valid
+        if int(book["index"]["old_count"]) > 0 and int(book["index"]["new_count"]) == 0
+    ]
+    new_error_regression_books = [
+        book["filename"]
+        for book in books
+        if "new_runner_error" in book["regression_reasons"]
+    ]
+    quality_regression_books = [
+        book["filename"]
+        for book in books
+        if "parse_quality_regression" in book["regression_reasons"]
+    ]
+    regression_books = [
+        book["filename"] for book in books if book["regression_reasons"]
+    ]
+    durable_identity_change_books = [
+        book["filename"] for book in valid if book["index"]["durable_identity_changed"]
+    ]
+    unversioned_identity_change_books = [
+        book["filename"]
+        for book in valid
+        if book["index"]["durable_identity_changed"]
+        and not book["index"]["model_version_bumped"]
     ]
     return {
         "old_run": {"summary": old_run["summary"], "completed": old_run["completed"]},
@@ -441,9 +603,41 @@ def _build_report(old_run: dict[str, Any], new_run: dict[str, Any]) -> dict[str,
                 for (old, new), count in sorted(quality_transitions.items())
             },
             "article_moved_count": _sum_nested(valid, "articles", "moved"),
-            "article_text_changed_count": _sum_nested(valid, "articles", "text_changed"),
-            "article_unmatched_old_count": _sum_nested(valid, "articles", "unmatched_old"),
-            "article_unmatched_new_count": _sum_nested(valid, "articles", "unmatched_new"),
+            "article_text_changed_count": _sum_nested(
+                valid, "articles", "text_changed"
+            ),
+            "article_unmatched_old_count": _sum_nested(
+                valid, "articles", "unmatched_old"
+            ),
+            "article_unmatched_new_count": _sum_nested(
+                valid, "articles", "unmatched_new"
+            ),
+            "old_index_entry_count": sum(
+                len(book.get("index_entries") or [])
+                for book in old_run["books"].values()
+            ),
+            "new_index_entry_count": sum(
+                len(book.get("index_entries") or [])
+                for book in new_run["books"].values()
+            ),
+            "index_count_drop_book_count": len(index_count_drop_books),
+            "index_count_drop_books": index_count_drop_books,
+            "index_unmatched_old_count": _sum_nested(valid, "index", "unmatched_old"),
+            "index_unmatched_new_count": _sum_nested(valid, "index", "unmatched_new"),
+            "zero_index_regression_count": len(zero_index_regression_books),
+            "zero_index_regression_books": zero_index_regression_books,
+            "new_error_regression_count": len(new_error_regression_books),
+            "new_error_regression_books": new_error_regression_books,
+            "quality_regression_count": len(quality_regression_books),
+            "quality_regression_books": quality_regression_books,
+            "regression_book_count": len(regression_books),
+            "regression_books": regression_books,
+            "durable_identity_change_book_count": len(durable_identity_change_books),
+            "durable_identity_change_books": durable_identity_change_books,
+            "unversioned_identity_change_book_count": len(
+                unversioned_identity_change_books
+            ),
+            "unversioned_identity_change_books": unversioned_identity_change_books,
             "index_ordinal_collision_count": _sum_nested(
                 valid, "index", "ordinal_collisions"
             ),
@@ -475,6 +669,9 @@ def _markdown(
         and not book.get("new_error")
         and (
             book["index"]["ordinal_collisions"]
+            or book["index"]["old_count"] != book["index"]["new_count"]
+            or book["index"]["unmatched_old"]
+            or book["index"]["unmatched_new"]
             or book["articles"]["unmatched_old"]
             or book["articles"]["unmatched_new"]
             or not book["toc"]["structure_equal"]
@@ -489,6 +686,12 @@ def _markdown(
         f"- TOC structure changes: {summary['toc_structure_changed_count']}",
         f"- Body hash changes: {summary['body_hash_changed_count']}",
         f"- Article-count changes: {summary['article_count_changed_count']}",
+        f"- Index entries old/new: {summary['old_index_entry_count']}/{summary['new_index_entry_count']}",
+        f"- Books with index-count drops / zero-index regressions: {summary['index_count_drop_book_count']}/{summary['zero_index_regression_count']}",
+        f"- Unmatched old/new index entries: {summary['index_unmatched_old_count']}/{summary['index_unmatched_new_count']}",
+        f"- New runner errors / quality regressions: {summary['new_error_regression_count']}/{summary['quality_regression_count']}",
+        f"- Regression books: {summary['regression_book_count']}",
+        f"- Durable identity changes / missing model bumps: {summary['durable_identity_change_book_count']}/{summary['unversioned_identity_change_book_count']}",
         f"- Books with ordinal/source-id collisions: {summary['index_ordinal_collision_book_count']}",
         f"- Total ordinal/source-id collisions: {summary['index_ordinal_collision_count']}",
         f"- Article locators moved: {summary['article_moved_count']}",
@@ -507,7 +710,9 @@ def _markdown(
     if not risky:
         lines.append("None.")
     else:
-        lines.append("| Book | old→new units | ordinal collisions | unmatched old/new | TOC changed |")
+        lines.append(
+            "| Book | old→new units | ordinal collisions | unmatched old/new | TOC changed |"
+        )
         lines.append("| --- | ---: | ---: | ---: | --- |")
         for book in risky:
             lines.append(
@@ -518,6 +723,20 @@ def _markdown(
                 + f" | {len(book['articles']['unmatched_old'])}/{len(book['articles']['unmatched_new'])}"
                 + f" | {'yes' if not book['toc']['structure_equal'] else 'no'} |"
             )
+    errors = [
+        book
+        for book in report["books"]
+        if book.get("old_error") or book.get("new_error")
+    ]
+    lines.extend(["", "## Runner errors", ""])
+    if not errors:
+        lines.append("None.")
+    else:
+        for book in errors:
+            lines.append(
+                f"- `{book['filename']}` — old={book.get('old_error') or 'ok'} "
+                f"new={book.get('new_error') or 'ok'}"
+            )
     lines.append("")
     return "\n".join(lines)
 
@@ -527,6 +746,9 @@ def main() -> int:
     old_run = _read_run(args.old)
     new_run = _read_run(args.new)
     report = _build_report(old_run, new_run)
+    report["status"] = _comparison_outcome(
+        report["summary"], assert_no_regressions=False
+    )[0]
     args.report.parent.mkdir(parents=True, exist_ok=True)
     args.report.write_text(
         json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -540,7 +762,10 @@ def main() -> int:
         encoding="utf-8",
     )
     print(json.dumps(report["summary"], ensure_ascii=False, indent=2))
-    return 0
+    return _comparison_outcome(
+        report["summary"],
+        assert_no_regressions=bool(args.assert_no_regressions),
+    )[1]
 
 
 if __name__ == "__main__":

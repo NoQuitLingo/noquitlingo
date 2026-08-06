@@ -1,6 +1,8 @@
-from types import SimpleNamespace
+import asyncio
 import hashlib
 import logging
+import threading
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
@@ -265,6 +267,169 @@ async def test_refresh_reading_source_items_scans_user_library_folders(
     assert user_item.detail_json["library_root_kind"] == "folder"
     assert user_item.detail_json["library_folder_key"] == "自建/英语"
     assert user_item.detail_json["library_rel_path"] == "自建/英语/book.epub"
+
+
+@pytest.mark.asyncio
+async def test_refresh_reading_source_items_hashes_without_blocking_event_loop(
+    db_session,
+    monkeypatch,
+    tmp_path,
+):
+    book_path = tmp_path / "book.epub"
+    book_path.write_bytes(b"epub-content")
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    monkeypatch.setattr(
+        source_item_refresh,
+        "_local_book_entries_for_builtin_library",
+        lambda _existing_cover_metadata=None: [
+            {
+                "item_id": "local-book",
+                "item_type": "book",
+                "title": "Local Book",
+                "resources": {"native": []},
+                "mode_capabilities": {"reading": "native"},
+                "size_bytes": book_path.stat().st_size,
+                "detail_json": {
+                    "local_book_id": "local-book",
+                    "source_format": "epub",
+                    "source_mtime_ns": book_path.stat().st_mtime_ns,
+                },
+                "_primary_path": str(book_path),
+            }
+        ],
+    )
+    checksum_started = threading.Event()
+    release_checksum = threading.Event()
+    loop_callback_ran = threading.Event()
+    loop_was_blocked = threading.Event()
+
+    def slow_checksum(_path):
+        checksum_started.set()
+        assert release_checksum.wait(timeout=2)
+        return "sha256:slow"
+
+    monkeypatch.setattr(source_item_refresh, "_path_checksum", slow_checksum)
+    loop = asyncio.get_running_loop()
+
+    def coordinate_events():
+        assert checksum_started.wait(timeout=2)
+        loop.call_soon_threadsafe(loop_callback_ran.set)
+        if not loop_callback_ran.wait(timeout=1):
+            loop_was_blocked.set()
+        release_checksum.set()
+
+    controller = threading.Thread(target=coordinate_events, daemon=True)
+    controller.start()
+
+    await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={},
+        builtin_local_provider="builtin_local",
+    )
+    await asyncio.to_thread(controller.join, 2)
+
+    assert loop_callback_ran.is_set()
+    assert not loop_was_blocked.is_set()
+
+
+@pytest.mark.asyncio
+async def test_refresh_reading_source_items_heals_legacy_missing_size_once(
+    db_session,
+    monkeypatch,
+    tmp_path,
+):
+    book_path = tmp_path / "book.epub"
+    content = b"epub-content"
+    book_path.write_bytes(content)
+    checksum = "sha256:" + hashlib.sha256(content).hexdigest()
+    mtime_ns = book_path.stat().st_mtime_ns
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    existing = SourceItem(
+        source_db_id=source.id,
+        item_id="local-book",
+        title="Local Book",
+        item_type="book",
+        size_bytes=None,
+        checksum=checksum,
+        status="active",
+        capabilities_json={"reading": "native"},
+        resources_json={"native": []},
+        detail_json={
+            "local_book_id": "local-book",
+            "source_format": "epub",
+            "source_mtime_ns": mtime_ns,
+            "index_status": "indexed",
+            "index_fingerprint": "preserve-me",
+        },
+    )
+    db_session.add(existing)
+    await db_session.flush()
+    monkeypatch.setattr(
+        source_item_refresh,
+        "_local_book_entries_for_builtin_library",
+        lambda _existing_cover_metadata=None: [
+            {
+                "item_id": "local-book",
+                "item_type": "book",
+                "title": "Local Book",
+                "resources": {"native": []},
+                "mode_capabilities": {"reading": "native"},
+                "size_bytes": len(content),
+                "detail_json": {
+                    "local_book_id": "local-book",
+                    "source_format": "epub",
+                    "source_mtime_ns": mtime_ns,
+                },
+                "_primary_path": str(book_path),
+            }
+        ],
+    )
+    checksum_calls = []
+    original_checksum = source_item_refresh._path_checksum
+
+    def count_checksum(path):
+        checksum_calls.append(path)
+        return original_checksum(path)
+
+    monkeypatch.setattr(source_item_refresh, "_path_checksum", count_checksum)
+
+    first_changed, _ = await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={"local-book": existing},
+        builtin_local_provider="builtin_local",
+    )
+    second_changed, _ = await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={"local-book": existing},
+        builtin_local_provider="builtin_local",
+    )
+
+    assert first_changed == 1
+    assert second_changed == 0
+    assert checksum_calls == [book_path]
+    assert existing.size_bytes == len(content)
+    assert existing.checksum == checksum
+    assert existing.detail_json["index_status"] == "indexed"
+    assert existing.detail_json["index_fingerprint"] == "preserve-me"
 
 
 @pytest.mark.asyncio
@@ -533,7 +698,8 @@ async def test_refresh_reading_source_items_preserves_indexed_local_cache_when_s
         builtin_local_provider="builtin_local",
     )
 
-    assert changed == 0
+    assert changed == 1
+    assert existing.size_bytes == 12
     assert existing.detail_json["index_status"] == "indexed"
     assert existing.detail_json["epub_filename"] == "local-cache/local-book.epub"
     assert existing.detail_json["indexed_epub_book_id"] == "stable-local-book"

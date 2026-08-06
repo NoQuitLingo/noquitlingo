@@ -1538,7 +1538,7 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
 
     study_rows = [
         SimpleNamespace(
-            source_id="epub:book-1@u6:1",
+            source_id="epub:book-1@u7:1",
             studied_count=2,
             clear_count=1,
             unclear_count=1,
@@ -1546,7 +1546,7 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
             last_studied_at=datetime(2026, 1, 2, 9, 0, 0),
         ),
         SimpleNamespace(
-            source_id="epub:book-1@u6:3",
+            source_id="epub:book-1@u7:3",
             studied_count=6,
             clear_count=6,
             unclear_count=0,
@@ -1556,13 +1556,13 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     ]
     progress_rows = [
         SimpleNamespace(
-            source_id="epub:book-1@u6:2",
+            source_id="epub:book-1@u7:2",
             anchor_kind="sentence",
             anchor_index=3,
             updated_at=datetime(2026, 1, 4, 9, 0, 0),
         ),
         SimpleNamespace(
-            source_id="epub:book-1@u6:3",
+            source_id="epub:book-1@u7:3",
             anchor_kind="sentence",
             anchor_index=1,
             updated_at=datetime(2026, 1, 5, 9, 0, 0),

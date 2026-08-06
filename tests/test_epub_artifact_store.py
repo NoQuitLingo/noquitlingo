@@ -26,9 +26,11 @@ from app.services.content_providers.epub_provider import (
     EpubArtifactConsistencyError,
     EpubProvider,
 )
+from app.services.core.source_id import parse_epub_source_id
 from tests.helpers.epub_fixtures import (
     EpubDocument,
     EpubFixtureSpec,
+    EpubResource,
     write_epub_fixture,
 )
 
@@ -122,6 +124,113 @@ def test_index_and_bundle_are_consistent_projections_of_one_artifact(
         assert bundle.metadata["artifact_key"] == detail["artifact_key"]
         assert entry["progress_total"] == bundle_sentence_count
         assert bundle.metadata["document_spans"] == detail["document_spans"]
+
+
+def test_nested_alt_image_pages_survive_artifact_and_index_projection(
+    tmp_path: Path,
+) -> None:
+    documents = [
+        EpubDocument(
+            item_id=f"page-{index}",
+            href=f"Text/page-{index}.xhtml",
+            title=f"Illustration {index}",
+            body=(
+                "<div><div>"
+                f'<img src="../Images/page-{index}.jpg" alt="Comic Book Images"/>'
+                "</div></div>"
+            ),
+        )
+        for index in range(1, 4)
+    ]
+    resources = [
+        EpubResource(
+            item_id=f"image-{index}",
+            href=f"Images/page-{index}.jpg",
+            data=f"fixture-image-{index}".encode(),
+            media_type="image/jpeg",
+        )
+        for index in range(1, 4)
+    ]
+    write_epub_fixture(
+        tmp_path / "image-pages.epub",
+        EpubFixtureSpec(
+            documents=documents,
+            resources=resources,
+            spine_ids=[document.item_id for document in documents],
+        ),
+    )
+    store = InMemoryEpubArtifactStore()
+    _clear_provider_caches()
+    provider = EpubProvider(artifact_store=store)
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+
+    articles = provider.get_articles("image-pages.epub")
+    entries = build_epub_unit_index_entries(provider, "image-pages.epub")
+
+    assert articles
+    assert sum(len(article["raw_images"]) for article in articles) == 3
+    assert {article["content_profile"] for article in articles} == {"image_pages"}
+    assert {article["progress_unit"] for article in articles} == {"page"}
+    assert entries
+    assert {entry["progress_unit"] for entry in entries} == {"page"}
+    assert all(
+        entry["capabilities_json"]["supports_sentence_study"] is False
+        for entry in entries
+    )
+    parsed_source_ids = [parse_epub_source_id(entry["source_id"]) for entry in entries]
+    assert all(parsed is not None for parsed in parsed_source_ids)
+    assert {parsed[0] for parsed in parsed_source_ids if parsed} == {
+        provider.get_book_id("image-pages.epub")
+    }
+
+
+def test_mixed_cjk_image_epub_indexes_as_prose_without_lowering_threshold(
+    tmp_path: Path,
+) -> None:
+    write_epub_fixture(
+        tmp_path / "mixed-cjk.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="Text/chapter.xhtml",
+                    title="正文",
+                    body=(
+                        "<div><div>第一句。第二句！第三句？</div>"
+                        '<div><img src="../Images/figure.jpg" alt="Figure"/></div>'
+                        "</div>"
+                    ),
+                )
+            ],
+            resources=[
+                EpubResource(
+                    item_id="figure",
+                    href="Images/figure.jpg",
+                    data=b"fixture-image",
+                    media_type="image/jpeg",
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+    store = InMemoryEpubArtifactStore()
+    _clear_provider_caches()
+    provider = EpubProvider(artifact_store=store)
+    provider.EPUB_DIR = tmp_path
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache"
+
+    articles = provider.get_articles("mixed-cjk.epub")
+    entries = build_epub_unit_index_entries(provider, "mixed-cjk.epub")
+
+    assert len(articles) == 1
+    assert articles[0]["block_sentence_count"] == 3
+    assert articles[0]["content_profile"] == "prose"
+    assert len(articles[0]["raw_images"]) == 1
+    assert len(entries) == 1
+    assert entries[0]["progress_unit"] == "sentence"
+    assert entries[0]["progress_total"] == 3
+    assert entries[0]["capabilities_json"]["supports_sentence_study"] is True
 
 
 def test_artifact_store_rejects_tampered_addressed_bytes(tmp_path: Path) -> None:

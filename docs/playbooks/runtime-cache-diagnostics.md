@@ -43,6 +43,12 @@ The process also emits a census during shutdown, before clearing the caches.
 
 One delayed sample can be caused by process suspension or host contention. Repeated lag with rising `major_fault_delta` and non-zero swap strongly indicates memory paging rather than a slow database query.
 
+### Local Reading Source Refresh
+
+Built-in Reading source discovery runs metadata work in a worker thread. Any checksum still required after `(source_mtime_ns, size_bytes)` reuse checks also runs in the bounded thread pool; never call `_path_checksum` on the asyncio event-loop thread.
+
+Legacy rows with a checksum and matching mtime but `size_bytes = NULL` require one final hash because reuse cannot prove the file is unchanged. That refresh must persist the discovered size without invalidating the existing index when the checksum and source identity match. The next refresh then reuses the checksum. If startup repeatedly logs multi-second lag immediately after `Reading source refresh discovered local entries`, verify that size metadata heals and that the second unchanged refresh does not invoke hashing.
+
 ### Podcast Bundle Stages
 
 Every Podcast player response logs `Podcast player bundle built:` with:
@@ -77,7 +83,8 @@ On Linux it samples process RSS from `/proc` in a separate thread and enforces p
 3. Check `major_fault_delta` and `swap_mb`. A jump during the request means the process waited for paged-out memory.
 4. Check cache bytes, namespaces, largest entries, and `capacity_evictions`. A cache near its budget with repeated evictions is under pressure but remains bounded.
 5. If RSS or swap continues rising while both cache footprints remain stable, investigate non-cache Python objects, native allocators, model runtimes, and concurrent request working sets.
-6. If cache pressure is confirmed, first reduce payload size or TTL. Increase a byte budget only when the host has measured headroom.
+6. When lag aligns with local Reading source refresh, inspect whether legacy `source_items.size_bytes` values are null. Confirm hashing runs in a worker and repeat the unchanged refresh once; persistent rehashing indicates metadata did not heal.
+7. If cache pressure is confirmed, first reduce payload size or TTL. Increase a byte budget only when the host has measured headroom.
 
 ## Container Commands
 

@@ -6,9 +6,11 @@ import unicodedata
 import warnings as warnings_module
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from typing import Any
 
 from bs4 import BeautifulSoup, NavigableString, Tag, XMLParsedAsHTMLWarning
+from bs4.element import Comment, Declaration, Doctype, ProcessingInstruction
 from lxml import etree
 
 from app.services.content_providers.epub.asset_service import resolve_document_href
@@ -24,6 +26,7 @@ from app.services.content_providers.epub.rich_content import (
 
 
 _IGNORED_TAGS = {"head", "script", "style", "template", "noscript"}
+_NON_BODY_TEXT_NODES = (Comment, Declaration, Doctype, ProcessingInstruction)
 _BLOCK_TAGS = {
     "address",
     "aside",
@@ -125,9 +128,10 @@ _INLINE_SEMANTICS = {
     "sup": "superscript",
     "u": "underline",
 }
-_CLOSING_PUNCTUATION = "\"'’”)]}»"
+_CLOSING_PUNCTUATION = "\"'’”)]}»」』】）》〕〗〙〛"
 _SENTENCE_BOUNDARY_RE = re.compile(
-    rf"(?P<terminal>[.!?]+[{re.escape(_CLOSING_PUNCTUATION)}]*)\s+"
+    rf"(?P<ascii_terminal>[.!?]+[{re.escape(_CLOSING_PUNCTUATION)}]*)\s+"
+    rf"|(?P<cjk_terminal>[。！？]+[{re.escape(_CLOSING_PUNCTUATION)}]*)\s*"
 )
 _TITLE_ABBREVIATIONS = {
     "capt",
@@ -173,6 +177,45 @@ _SENTENCE_STARTERS = {
 }
 
 
+@dataclass(frozen=True)
+class ImageProjectionComparison:
+    """Image provenance lost or invented by canonical block projection."""
+
+    unprojected_events: tuple[tuple[str, str], ...]
+    unexpected_blocks: tuple[tuple[str, str], ...]
+
+    @property
+    def conserved(self) -> bool:
+        return not self.unprojected_events and not self.unexpected_blocks
+
+
+def compare_image_projection(document: RichDocument) -> ImageProjectionComparison:
+    """Compare retained image events with projected blocks by source provenance."""
+
+    event_identities = Counter(
+        (event.source_path, event.resource)
+        for event in document.events
+        if event.semantic == "image" and event.resource
+    )
+    block_identities = Counter(
+        (block.source_path, block.resource)
+        for block in document.blocks
+        if block.kind == "image" and block.resource
+    )
+
+    def expand(counter: Counter[tuple[str, str]]) -> tuple[tuple[str, str], ...]:
+        return tuple(
+            identity
+            for identity, count in sorted(counter.items())
+            for _ in range(count)
+        )
+
+    return ImageProjectionComparison(
+        unprojected_events=expand(event_identities - block_identities),
+        unexpected_blocks=expand(block_identities - event_identities),
+    )
+
+
 def normalize_text(value: Any) -> str:
     text = unicodedata.normalize("NFC", str(value or ""))
     text = text.replace("\u00ad", "").replace("\u00a0", " ")
@@ -195,11 +238,13 @@ def split_sentence_spans(text: str) -> tuple[RichSentenceSpan, ...]:
     spans: list[RichSentenceSpan] = []
     start = 0
     for match in _SENTENCE_BOUNDARY_RE.finditer(normalized):
-        terminal_end = match.end("terminal")
+        is_cjk_boundary = match.group("cjk_terminal") is not None
+        terminal_group = "cjk_terminal" if is_cjk_boundary else "ascii_terminal"
+        terminal_end = match.end(terminal_group)
         next_start = match.end()
         before = normalized[start:terminal_end]
         after = normalized[next_start:]
-        if _is_protected_boundary(before, after):
+        if not is_cjk_boundary and _is_protected_boundary(before, after):
             continue
         spans.append(RichSentenceSpan(start=start, end=terminal_end))
         start = next_start
@@ -701,12 +746,19 @@ def _build_tag_paths(root: Tag) -> dict[int, str]:
     return paths
 
 
+def _is_body_text_node(node: Any) -> bool:
+    return isinstance(node, NavigableString) and not isinstance(
+        node, _NON_BODY_TEXT_NODES
+    )
+
+
 def _raw_visible_text(tag: Tag, *, include_image_alt: bool = True) -> str:
     parts: list[str] = []
 
     def walk(node: Any) -> None:
         if isinstance(node, NavigableString):
-            parts.append(str(node))
+            if _is_body_text_node(node):
+                parts.append(str(node))
             return
         if not isinstance(node, Tag) or _exclusion_reason(node):
             return
@@ -759,6 +811,8 @@ def _document_events(
     def walk(node: Any, parent_path: str) -> None:
         nonlocal text_offset
         if isinstance(node, NavigableString):
+            if not _is_body_text_node(node):
+                return
             text = normalize_text(node)
             if not text:
                 return
@@ -919,7 +973,8 @@ def _inline_content(
     def walk(node: Any, *, is_root: bool = False) -> None:
         nonlocal raw_length
         if isinstance(node, NavigableString):
-            append(str(node))
+            if _is_body_text_node(node):
+                append(str(node))
             return
         if not isinstance(node, Tag) or _exclusion_reason(node):
             return
@@ -940,9 +995,7 @@ def _inline_content(
                 attributes[attribute] = str(value)
         if name == "br":
             append("\n")
-        elif name in {"img", "image"}:
-            append(str(node.get("alt") or ""))
-        else:
+        elif name not in {"img", "image"}:
             for child in node.children:
                 walk(child)
         end = raw_length
@@ -999,7 +1052,7 @@ def _extract_fragment(tag: Tag) -> str | None:
     sibling = tag.previous_sibling
     while sibling is not None:
         if isinstance(sibling, NavigableString):
-            if str(sibling).strip():
+            if _is_body_text_node(sibling) and str(sibling).strip():
                 break
             sibling = sibling.previous_sibling
             continue
@@ -1062,6 +1115,43 @@ def _block_semantic_role(tag: Tag, name: str) -> str | None:
     return None
 
 
+def _has_excluded_ancestor(tag: Tag, *, root: Tag) -> bool:
+    for parent in tag.parents:
+        if not isinstance(parent, Tag):
+            continue
+        if _exclusion_reason(parent):
+            return True
+        if parent is root:
+            break
+    return False
+
+
+def _first_projected_text_order(
+    tag: Tag,
+    *,
+    dom_order: dict[int, int],
+    skip_nested_blocks: bool,
+) -> int:
+    for descendant in tag.descendants:
+        if not _is_body_text_node(descendant) or not normalize_text(descendant):
+            continue
+        current = descendant.parent
+        excluded = False
+        while isinstance(current, Tag) and current is not tag:
+            name = _local_tag_name(current)
+            if (
+                _exclusion_reason(current)
+                or name in {"img", "image"}
+                or (skip_nested_blocks and name in _BLOCK_TAGS)
+            ):
+                excluded = True
+                break
+            current = current.parent
+        if not excluded and current is tag:
+            return dom_order.get(id(descendant), dom_order.get(id(tag), 0))
+    return dom_order.get(id(tag), 0)
+
+
 def _extract_rich_blocks(
     root: Tag,
     *,
@@ -1069,6 +1159,7 @@ def _extract_rich_blocks(
     tag_paths: dict[int, str],
 ) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
+    dom_order = {id(node): index for index, node in enumerate(root.descendants)}
     tags = list(root.find_all(True))
     contains_leaf: set[int] = set()
     for leaf in tags:
@@ -1082,12 +1173,16 @@ def _extract_rich_blocks(
     claimed: set[int] = set()
     for tag in tags:
         name = _local_tag_name(tag)
-        if name in _IGNORED_TAGS or _exclusion_reason(tag):
-            continue
-        if any(
-            id(parent) in claimed for parent in tag.parents if isinstance(parent, Tag)
+        if (
+            name in _IGNORED_TAGS
+            or _exclusion_reason(tag)
+            or _has_excluded_ancestor(tag, root=root)
         ):
             continue
+        # Presentation blocks retain their own source identity even when a
+        # fallback text block owns an ancestor subtree. Otherwise a wrapper's
+        # visible text (including mixed text/image layouts) can suppress the
+        # descendant resource from the canonical projection.
         if name in {"img", "image"}:
             resource = _resource_value(tag, document_path=document_path)
             if resource:
@@ -1102,6 +1197,7 @@ def _extract_rich_blocks(
                         "resource": resource,
                         "alt": str(tag.get("alt") or ""),
                         "caption": _find_caption(tag),
+                        "_dom_order": dom_order.get(id(tag), 0),
                     }
                 )
             continue
@@ -1114,9 +1210,14 @@ def _extract_rich_blocks(
                     "inline_spans": (),
                     "sentence_spans": (),
                     "source_fragment": _extract_fragment(tag),
+                    "_dom_order": dom_order.get(id(tag), 0),
                 }
             )
             claimed.add(id(tag))
+            continue
+        if any(
+            id(parent) in claimed for parent in tag.parents if isinstance(parent, Tag)
+        ):
             continue
         is_leaf = name in _LEAF_BLOCK_TAGS
         has_nested_leaf = id(tag) in contains_leaf
@@ -1159,8 +1260,16 @@ def _extract_rich_blocks(
                 "list_index": list_index,
                 "semantic_role": _block_semantic_role(tag, name),
                 "white_space": "pre" if preserve_whitespace else "normal",
+                "_dom_order": _first_projected_text_order(
+                    tag,
+                    dom_order=dom_order,
+                    skip_nested_blocks=is_leaf and has_nested_leaf,
+                ),
             }
         )
+    result.sort(key=lambda payload: int(payload.get("_dom_order") or 0))
+    for payload in result:
+        payload.pop("_dom_order", None)
     return result
 
 

@@ -42,8 +42,8 @@ from app.services.core.source_id import (
 # The format controls persisted envelope/codec compatibility. The parser schema
 # controls semantic output and must change whenever normalization, provenance,
 # rich-tree, or compatibility projection semantics change.
-EPUB_ARTIFACT_SCHEMA_VERSION = 2
-EPUB_PARSER_SCHEMA_VERSION = 2
+EPUB_ARTIFACT_SCHEMA_VERSION = 3
+EPUB_PARSER_SCHEMA_VERSION = 3
 
 
 def compute_source_sha256(path: str | Path) -> str:

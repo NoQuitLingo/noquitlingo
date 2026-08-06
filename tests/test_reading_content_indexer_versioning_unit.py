@@ -22,6 +22,14 @@ def _skip_builtin_reading_refresh(monkeypatch):
     skip_builtin_reading_refresh(monkeypatch)
 
 
+def test_epub_semantic_versions_cover_cjk_and_image_projection_change():
+    assert reading_content_indexer.EPUB_UNIT_MODEL_VERSION == 7
+    assert epub_artifact.EPUB_ARTIFACT_SCHEMA_VERSION == 3
+    assert epub_artifact.EPUB_PARSER_SCHEMA_VERSION == 3
+    assert epub_artifact.EPUB_RICH_DOCUMENT_SCHEMA_VERSION == 3
+    assert reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION == 4
+
+
 @pytest.mark.parametrize(
     "version_name",
     [

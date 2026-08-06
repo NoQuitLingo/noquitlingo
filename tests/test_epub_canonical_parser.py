@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from app.models.content.content_schemas import BlockType
-from app.services.content_providers.epub.document_parser import parse_epub_document
+from app.services.content_providers.epub.document_parser import (
+    compare_image_projection,
+    parse_epub_document,
+)
 from app.services.content_providers.epub.projection import project_rich_blocks
 
 
@@ -131,6 +134,34 @@ def test_sentence_splitter_keeps_examples_after_eg_and_ie_in_one_sentence():
     )
 
 
+def test_sentence_splitter_handles_cjk_terminals_without_whitespace():
+    document = _parse("<p>第一句。第二句！第三句？</p>")
+
+    paragraph = _block(document, "第一句。第二句！第三句？")
+
+    assert paragraph.sentences == ("第一句。", "第二句！", "第三句？")
+    assert [
+        paragraph.text[span.start : span.end] for span in paragraph.sentence_spans
+    ] == list(paragraph.sentences)
+
+
+def test_sentence_splitter_keeps_closing_quote_with_cjk_terminal():
+    document = _parse("<p>他说：“第一句。”然后继续。Final sentence.</p>")
+
+    paragraph = _block(document, "他说：“第一句。”然后继续。Final sentence.")
+
+    assert paragraph.sentences == (
+        "他说：“第一句。”",
+        "然后继续。",
+        "Final sentence.",
+    )
+    cursor = 0
+    for span in paragraph.sentence_spans:
+        assert not paragraph.text[cursor : span.start].strip()
+        cursor = span.end
+    assert not paragraph.text[cursor:].strip()
+
+
 def test_parser_preserves_nested_list_metadata_without_duplicate_text():
     document = _parse(
         '<ol start="3"><li>Outer<ul><li>Inner one.</li><li>Inner two.</li></ul>'
@@ -182,6 +213,83 @@ def test_parser_does_not_turn_standalone_image_alt_text_into_a_sentence():
     assert [block.kind for block in document.blocks] == ["image"]
     assert document.blocks[0].sentences == ()
     assert document.text == ""
+
+
+def test_parser_does_not_project_processing_instructions_as_body_text():
+    document = _parse(
+        '<p>Every <?pagebreak number="3"?><a id="p3"/>author should remain.</p>'
+    )
+
+    assert document.text == "Every author should remain."
+    assert [block.text for block in document.blocks] == ["Every author should remain."]
+    assert "pagebreak" not in " ".join(block.text for block in document.blocks)
+
+
+def test_parser_does_not_project_image_nested_under_hidden_ancestor():
+    document = _parse(
+        '<div aria-hidden="true"><span><img alt="hidden diagram" '
+        'src="../Images/hidden.jpg"/></span></div><p>Visible text.</p>'
+    )
+
+    assert document.resources == ()
+    assert not [event for event in document.events if event.semantic == "image"]
+    assert not [block for block in document.blocks if block.kind == "image"]
+    assert document.text == "Visible text."
+    conservation = compare_image_projection(document)
+    assert conservation.unprojected_events == ()
+    assert conservation.unexpected_blocks == ()
+
+
+def test_parser_preserves_wrapped_image_alt_as_presentation_metadata():
+    document = _parse(
+        '<div><div><img src="../Images/page.jpg" alt="Comic Book Images"/></div></div>'
+    )
+
+    image_events = [
+        event
+        for event in document.events
+        if event.semantic == "image" and event.resource
+    ]
+    image_blocks = [block for block in document.blocks if block.kind == "image"]
+
+    assert [(block.source_path, block.resource) for block in image_blocks] == [
+        (event.source_path, event.resource) for event in image_events
+    ]
+    assert image_blocks[0].alt == "Comic Book Images"
+    assert image_blocks[0].sentences == ()
+    assert document.text == ""
+    conservation = compare_image_projection(document)
+    assert conservation.unprojected_events == ()
+    assert conservation.unexpected_blocks == ()
+
+
+def test_parser_preserves_mixed_wrapper_text_and_image_in_dom_order():
+    document = _parse(
+        "<div><div>Paragraph text.</div>"
+        '<div><img src="../Images/figure.jpg" alt="Figure"/></div></div>'
+    )
+
+    text_blocks = [block for block in document.blocks if block.text]
+    image = next(block for block in document.blocks if block.kind == "image")
+
+    assert [block.text for block in text_blocks] == ["Paragraph text."]
+    assert document.blocks.index(text_blocks[0]) < document.blocks.index(image)
+    assert image.resource == "Images/figure.jpg"
+    assert image.alt == "Figure"
+    assert document.text == "Paragraph text."
+
+
+def test_parser_orders_wrapped_image_before_following_wrapper_text():
+    document = _parse(
+        '<div><div><img src="../Images/figure.jpg" alt="Figure"/></div>'
+        "<div>Following text.</div></div>"
+    )
+
+    image = next(block for block in document.blocks if block.kind == "image")
+    text = next(block for block in document.blocks if block.text)
+
+    assert document.blocks.index(image) < document.blocks.index(text)
+    assert text.text == "Following text."
 
 
 def test_parser_resolves_prefixed_svg_image_resources_as_presentation_blocks():

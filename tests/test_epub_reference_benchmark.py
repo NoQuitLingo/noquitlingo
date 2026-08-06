@@ -279,6 +279,74 @@ def test_prepared_dom_ledger_preserves_preformatted_indentation(
     assert document["blocks"][0]["text"] == "<p>\n  indented\n</p>"
 
 
+@pytest.mark.parametrize("prepared_dom", [False, True])
+def test_reference_normalization_keeps_image_alt_out_of_body_text(
+    ledger_module, prepared_dom: bool
+) -> None:
+    document = ledger_module._document_ledger(
+        b'<html><body><p>Visible text.</p><div><img src="picture.jpg" '
+        b'alt="Diagram accessibility label"/></div></body></html>',
+        document="chapter.xhtml",
+        spine_index=0,
+        prepared_dom=prepared_dom,
+    )
+
+    assert document["text"] == "Visible text."
+    assert [block["text"] for block in document["blocks"]] == ["Visible text.", ""]
+    assert document["blocks"][1]["tag"] == "img"
+    assert document["blocks"][1]["resource"] == "picture.jpg"
+
+
+@pytest.mark.parametrize("prepared_dom", [False, True])
+def test_reference_normalization_ignores_processing_instructions(
+    ledger_module, prepared_dom: bool
+) -> None:
+    document = ledger_module._document_ledger(
+        b'<html><body><p>Every <?pagebreak number="3"?>author remains.</p>'
+        b"</body></html>",
+        document="chapter.xhtml",
+        spine_index=0,
+        prepared_dom=prepared_dom,
+    )
+
+    assert document["text"] == "Every author remains."
+    assert [block["text"] for block in document["blocks"]] == ["Every author remains."]
+
+
+@pytest.mark.parametrize(
+    ("special_node", "expected"),
+    [
+        ({"s": "o", "x": 'number="3"'}, "Every author remains."),
+        (
+            {"s": "c", "x": "editor-only comment", "l": "visible tail"},
+            "Every visible tailauthor remains.",
+        ),
+    ],
+)
+def test_calibre_json_projection_discards_non_rendered_special_nodes(
+    ledger_module, special_node: dict, expected: str
+) -> None:
+    markup = ledger_module._json_tree_to_markup(
+        {
+            "n": "p",
+            "x": "Every ",
+            "c": [
+                special_node,
+                {"n": "a", "a": [["id", "p3"]], "l": "author remains."},
+            ],
+        }
+    )
+    document = ledger_module._document_ledger(
+        f"<html><body>{markup}</body></html>".encode(),
+        document="chapter.xhtml",
+        spine_index=0,
+        prepared_dom=True,
+    )
+
+    assert document["text"] == expected
+    assert [block["text"] for block in document["blocks"]] == [expected]
+
+
 def test_strict_diff_detects_unexplained_added_text(
     ledger_module, tmp_path: Path
 ) -> None:
@@ -309,6 +377,225 @@ def test_strict_diff_detects_unexplained_added_text(
     assert comparison["source_to_lumora"]["added"][0]["example"].startswith(
         "Text synthesized"
     )
+
+
+def test_lumora_ledger_records_production_image_and_index_projection(
+    ledger_module, tmp_path: Path
+) -> None:
+    epub = write_epub_fixture(
+        tmp_path / "production-projection.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="page",
+                    href="Text/page.xhtml",
+                    title="Illustration",
+                    body=(
+                        '<div><div><img src="../Images/page.jpg" '
+                        'alt="Comic Book Images"/></div></div>'
+                    ),
+                )
+            ],
+            resources=[
+                EpubResource(
+                    item_id="page-image",
+                    href="Images/page.jpg",
+                    data=b"fixture-image",
+                    media_type="image/jpeg",
+                )
+            ],
+        ),
+    )
+
+    lumora = ledger_module.build_lumora_ledger(epub)
+    projection = lumora["metadata"]["production_projection"]
+
+    assert len(projection["retained_supported_image_events"]) == 1
+    assert (
+        projection["retained_supported_image_events"]
+        == projection["projected_image_blocks"]
+    )
+    assert projection["unprojected_supported_image_events"] == []
+    assert projection["unexpected_projected_image_blocks"] == []
+    assert projection["article_count"] == 1
+    assert projection["content_profile_counts"] == {"image_pages": 1}
+    assert projection["raw_image_count"] == 1
+    assert projection["index_entry_count"] == 1
+    assert projection["index_source_item_identity_mismatches"] == []
+    assert projection["image_only_non_image_profile_articles"] == []
+    assert projection["parse_quality_status"] in {
+        "ready",
+        "ready_with_warnings",
+    }
+
+
+def test_image_alt_metadata_does_not_create_reference_text_failures(
+    ledger_module, tmp_path: Path
+) -> None:
+    epub = write_epub_fixture(
+        tmp_path / "alt-metadata.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="page",
+                    href="Text/page.xhtml",
+                    title="Page",
+                    body=(
+                        '<div><div><img src="../Images/page.jpg" '
+                        'alt="Comic Book Images"/></div></div>'
+                    ),
+                )
+            ],
+            resources=[
+                EpubResource(
+                    item_id="page-image",
+                    href="Images/page.jpg",
+                    data=b"fixture-image",
+                    media_type="image/jpeg",
+                )
+            ],
+        ),
+    )
+    source = ledger_module.build_source_ledger(epub)
+    calibre = copy.deepcopy(source)
+    calibre["kind"] = "calibre"
+    lumora = ledger_module.build_lumora_ledger(epub)
+
+    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+
+    assert comparison["gates"]["unexplained_missing_source_blocks"] == 0
+    assert comparison["gates"]["missing_calibre_blocks"] == 0
+    assert comparison["gates"]["unexplained_added_text_blocks"] == 0
+    assert comparison["gates"]["added_calibre_text_blocks"] == 0
+    assert comparison["fidelity_status"] == "pass"
+
+
+def test_business_gates_reject_structurally_retained_but_unusable_images(
+    ledger_module, tmp_path: Path
+) -> None:
+    epub = write_epub_fixture(
+        tmp_path / "image-projection.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="page",
+                    href="Text/page.xhtml",
+                    title="Page",
+                    body=(
+                        '<div><div><img src="../Images/page.jpg" '
+                        'alt="Comic Book Images"/></div></div>'
+                    ),
+                )
+            ],
+            resources=[
+                EpubResource(
+                    item_id="page-image",
+                    href="Images/page.jpg",
+                    data=b"fixture-image",
+                    media_type="image/jpeg",
+                )
+            ],
+        ),
+    )
+    source = ledger_module.build_source_ledger(epub)
+    calibre = copy.deepcopy(source)
+    calibre["kind"] = "calibre"
+    lumora = _lumora_from_reference(source)
+    lumora["metadata"]["production_projection"] = {
+        "retained_supported_image_events": [
+            {
+                "document": "Text/page.xhtml",
+                "path": "body/div:1/div:1/img:1",
+                "resource": "Images/page.jpg",
+            }
+        ],
+        "projected_image_blocks": [],
+        "unprojected_supported_image_events": [
+            {
+                "document": "Text/page.xhtml",
+                "path": "body/div:1/div:1/img:1",
+                "resource": "Images/page.jpg",
+            }
+        ],
+        "unexpected_projected_image_blocks": [],
+        "article_count": 1,
+        "content_profile_counts": {"mixed": 1},
+        "raw_image_count": 0,
+        "index_entry_count": 0,
+        "index_source_item_identity_mismatches": [],
+        "image_only_non_image_profile_articles": [
+            {
+                "unit_index": 0,
+                "title": "Page",
+                "content_profile": "mixed",
+                "image_count": 1,
+            }
+        ],
+    }
+
+    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+
+    assert comparison["gates"]["lost_supported_semantic_events"] == 0
+    assert comparison["gates"]["missing_calibre_resources"] == 0
+    assert comparison["gates"]["unprojected_supported_image_events"] == 1
+    assert comparison["gates"]["parsed_articles_without_index_entries"] == 1
+    assert comparison["gates"]["image_dominant_content_without_image_profile"] == 1
+    assert comparison["fidelity_status"] == "fail"
+
+
+def test_image_profile_gate_uses_explicit_article_evidence(
+    ledger_module, tmp_path: Path
+) -> None:
+    epub = write_epub_fixture(
+        tmp_path / "illustrated-prose.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="chapter.xhtml",
+                    title="Chapter",
+                    body="<p>Ordinary prose with one illustration.</p>",
+                )
+            ]
+        ),
+    )
+    source = ledger_module.build_source_ledger(epub)
+    calibre = copy.deepcopy(source)
+    calibre["kind"] = "calibre"
+    lumora = _lumora_from_reference(source)
+    projection = {
+        "retained_supported_image_events": [
+            {
+                "document": "chapter.xhtml",
+                "path": "body/img:1",
+                "resource": "picture.jpg",
+            }
+        ],
+        "projected_image_blocks": [],
+        "unprojected_supported_image_events": [],
+        "unexpected_projected_image_blocks": [],
+        "article_count": 1,
+        "content_profile_counts": {"mixed": 1},
+        "raw_image_count": 1,
+        "index_entry_count": 1,
+        "index_source_item_identity_mismatches": [],
+        "image_only_non_image_profile_articles": [],
+    }
+    lumora["metadata"]["production_projection"] = projection
+
+    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    assert comparison["gates"]["image_dominant_content_without_image_profile"] == 0
+
+    projection["image_only_non_image_profile_articles"] = [
+        {
+            "unit_index": 0,
+            "title": "Broken image page",
+            "content_profile": "mixed",
+            "image_count": 1,
+        }
+    ]
+    comparison = ledger_module.compare_ledgers(source, calibre, lumora)
+    assert comparison["gates"]["image_dominant_content_without_image_profile"] == 1
 
 
 def test_source_resources_are_package_normalized_and_strictly_compared(

@@ -123,6 +123,68 @@ def test_retained_alias_chain_resolves_across_split_then_merge():
     assert resolved.anchor_index == 70
 
 
+def test_v6_to_v7_image_page_identity_uses_stable_locator_mapping():
+    old = {
+        "source_id": "epub:book@u6:0",
+        "source_type": "epub",
+        "unit_index": 0,
+        "title": "Page 1",
+        "progress_unit": "page",
+        "progress_total": 1,
+        "detail_json": {
+            "document_path": "Text/page-1.xhtml",
+            "href": "Text/page-1.xhtml",
+        },
+    }
+    current = {
+        **old,
+        "source_id": "epub:book@u7:0",
+    }
+
+    payload = build_epub_unit_alias_payload([old], [current])
+
+    alias = payload["aliases"][old["source_id"]]
+    assert payload["target_unit_model_version"] == 7
+    assert alias["default_source_id"] == current["source_id"]
+    assert alias["segments"] == [
+        {
+            "old_start": 0,
+            "old_end": 1,
+            "source_id": current["source_id"],
+            "new_start": 0,
+            "new_total": 1,
+            "reason": "stable_locator",
+            "document_path": "Text/page-1.xhtml",
+            "href": "Text/page-1.xhtml",
+        }
+    ]
+
+
+def test_v6_to_v7_cjk_sentence_change_is_explicitly_approximate():
+    old = _unit(
+        "epub:book@u6:0",
+        0,
+        document_path="Text/chapter.xhtml",
+        start=0,
+        end=1,
+    )
+    current = _unit(
+        "epub:book@u7:0",
+        0,
+        document_path="Text/chapter.xhtml",
+        start=0,
+        end=3,
+    )
+
+    payload = build_epub_unit_alias_payload([old], [current])
+
+    alias = payload["aliases"][old["source_id"]]
+    assert alias["default_source_id"] == current["source_id"]
+    assert alias["segments"][0]["reason"] == "approximate_sentence_position"
+    assert alias["segments"][0]["mapping_mode"] == "proportional"
+    assert payload["stats"]["approximate_sentence_anchors"] == 1
+
+
 def test_alias_resolution_rejects_cycles_and_excessive_depth():
     cycle_payload = {
         "schema_version": 1,

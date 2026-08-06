@@ -1,8 +1,12 @@
+import pytest
+
 from app.services.content.core.content_catalog_service import (
     _build_valid_epub_articles,
     build_article_capabilities,
 )
 from app.services.content.reading.epub_index_builder import (
+    EpubIndexSourceIdentityError,
+    build_epub_index_candidate,
     build_epub_unit_index_entries,
 )
 
@@ -64,6 +68,89 @@ class FakeEpubProvider:
         return [part.strip() + "." for part in full_text.split(".") if part.strip()]
 
 
+class FakeZeroIndexableEpubProvider:
+    parse_report = {
+        "quality_status": "degraded",
+        "metrics": {"unit_count": 1, "useful_unit_count": 0},
+    }
+
+    def get_book_id(self, filename):
+        assert filename == "book.epub"
+        return "stable-book"
+
+    def get_articles(self, filename):
+        assert filename == "book.epub"
+        return [
+            {
+                "title": "Short Chapter",
+                "source_item_id": "stable-book",
+                "full_text": "Only one sentence.",
+                "blocks": [
+                    {
+                        "type": "paragraph",
+                        "sentences": ["Only one sentence."],
+                    }
+                ],
+                "parse_report": self.parse_report,
+                "parse_quality_status": "degraded",
+            }
+        ]
+
+    def get_block_sentence_count(self, article):
+        return 1
+
+    def split_sentences(self, full_text):
+        return [full_text]
+
+    def get_parse_report(self, filename):
+        assert filename == "book.epub"
+        return self.parse_report
+
+
+def test_build_epub_index_candidate_retains_identity_when_no_units_are_indexable():
+    candidate = build_epub_index_candidate(FakeZeroIndexableEpubProvider(), "book.epub")
+
+    assert candidate.source_item_id == "stable-book"
+    assert candidate.article_count == 1
+    assert candidate.entries == ()
+    assert candidate.parse_quality_status == "degraded"
+    assert candidate.parse_report == FakeZeroIndexableEpubProvider.parse_report
+
+
+def test_build_epub_index_candidate_projects_one_coherent_article_snapshot():
+    class OneShotProvider(FakeEpubProvider):
+        def __init__(self):
+            self.article_calls = 0
+
+        def get_articles(self, filename):
+            self.article_calls += 1
+            if self.article_calls > 1:
+                raise AssertionError("candidate loaded the EPUB artifact twice")
+            return super().get_articles(filename)
+
+    provider = OneShotProvider()
+
+    candidate = build_epub_index_candidate(provider, "book.epub")
+
+    assert candidate.entries
+    assert provider.article_calls == 1
+
+
+def test_build_epub_index_candidate_rejects_multiple_artifact_source_identities():
+    class MultipleSourceProvider(FakeEpubProvider):
+        def get_articles(self, filename):
+            articles = super().get_articles(filename)
+            articles[1]["source_item_id"] = "first-book"
+            articles[2]["source_item_id"] = "second-book"
+            return articles
+
+    with pytest.raises(
+        EpubIndexSourceIdentityError,
+        match="multiple artifact source items",
+    ):
+        build_epub_index_candidate(MultipleSourceProvider(), "book.epub")
+
+
 def test_build_epub_unit_index_entries_skips_toc_and_preserves_source_ids():
     entries = build_epub_unit_index_entries(FakeEpubProvider(), "book.epub")
 
@@ -74,9 +161,9 @@ def test_build_epub_unit_index_entries_skips_toc_and_preserves_source_ids():
         "Fixed Layout",
     ]
     assert [entry["source_id"] for entry in entries] == [
-        "epub:stable-book@u6:1",
-        "epub:stable-book@u6:2",
-        "epub:stable-book@u6:3",
+        "epub:stable-book@u7:1",
+        "epub:stable-book@u7:2",
+        "epub:stable-book@u7:3",
     ]
 
 

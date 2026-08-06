@@ -59,6 +59,9 @@ Callers should not access private EPUB internals outside the provider:
 - Bundle requests resolve the active key from the database and may only load that artifact. Missing bytes may be repaired from current source bytes only when the rebuilt content hash equals the expected active key. Mismatch or corruption returns a consistency failure and schedules reindexing; request paths never activate candidates.
 - Before replacing an active pointer, refresh the previous artifact's retirement timestamp. Garbage collection must protect all database-active keys and retain unprotected keys for the configured in-flight grace period.
 - Candidate failures must not make an existing active local-book artifact unreadable. Keep the active index status and record candidate diagnostics separately.
+- `app/services/content/reading/epub_index_builder.py` owns the canonical `EpubIndexCandidate` interface. It returns one artifact source-item identity, article count, immutable entries, parse-quality status, and parse report even when no entries are eligible. Runtime indexers and benchmark gates must consume this interface instead of reconstructing projection rules.
+- Parsed articles with zero index entries are a failed candidate, not a missing-source-id condition. Record article count, quality, and `useful_unit_count`; preserve an active artifact/index when present, and mark a first-time candidate failed without activating an empty index.
+- A per-book parser, candidate, or reference-migration failure is isolated. The scan continues, records `failed`, and reports `completed_with_failures`; it does not make backend startup unavailable.
 
 ## EPUB Contract
 
@@ -68,6 +71,10 @@ Callers should not access private EPUB internals outside the provider:
 - EPUB resources should be read lazily from the EPUB container.
 - `/api/content/asset` must preserve the same EPUB access checks as bundle reads.
 - EPUB list items remain learnable `paragraph` blocks and carry additive `list_kind`, `list_level`, and `list_index` presentation metadata. Parsers must preserve `<ol start>` and `<li value>` while clients keep sentence interactions and progress behavior unchanged.
+- Every retained safe image semantic event must survive as a projected image block with matching document/source provenance, or carry an explicit unsupported/excluded disposition. Resource/event counts alone are not evidence that Reading can render or index the image.
+- Image `alt` is accessibility metadata. It must not turn an image-only wrapper into prose, contribute to `document.text`, or create sentence anchors.
+- XML/HTML comments, declarations, doctypes, and processing instructions are non-rendered metadata. Their payload must not contribute to document text, block text, sentence anchors, or source ranges.
+- Sentence spans recognize `.?!。！？`, repeated terminal punctuation, and common closing punctuation. CJK terminals may end a sentence without following whitespace; English abbreviation, domain, and decimal protections remain stricter. Spans must stay ordered, non-overlapping, and reconstructable.
 
 ## EPUB Profile And Progress Contract
 
@@ -82,7 +89,7 @@ Callers should not access private EPUB internals outside the provider:
 
 ### EPUB Unit Identity And Migration
 
-- The current logical-unit identity is v6 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u6:{unit_index}`. Unversioned ids and explicit lower-version ids are legacy.
+- The current logical-unit identity is v7 and must be generated through `build_epub_source_id`, producing `epub:{item_id}@u7:{unit_index}`. Unversioned ids and explicit lower-version ids are legacy.
 - When Calibre or another converter splits one official TOC chapter across consecutive spine documents, expose one logical unit for the full TOC range. Preserve each source document's physical and merged logical sentence span in `document_spans` so legacy progress can migrate into the merged unit.
 - Changing persisted unit ids, boundaries, order, or sentence-anchor semantics is a data migration, not merely a parser refactor. Increment `EPUB_UNIT_MODEL_VERSION` before a parser-driven identity change.
 - Bump `EPUB_INDEX_SCHEMA_VERSION` for any parser or index projection change that requires persisted units to rebuild. If sentence-anchor semantics also change, bump both the index schema and `EPUB_UNIT_MODEL_VERSION`.
@@ -96,6 +103,7 @@ Callers should not access private EPUB internals outside the provider:
 - Sentence cursor locators should carry the canonical source id plus available `document_path`, fragment fields, and `physical_sentence_index`, so later unit-model migrations can recover the same reading position.
 - Persist sentence-anchor digests on units and merged `document_spans`. Same-version rebuilds use them to reject semantic drift even when sentence counts stay unchanged; migrations leave changed physical documents unmapped instead of shifting anchors by ordinal.
 - V6 entries persist ordered `[old_index, new_index]` `previous_sentence_anchor_pairs` for exact, unambiguous v5-to-v6 correspondence and retain `previous_sentence_anchor_map` as a compatibility projection. Pairs use whole-physical-document ordinals so split and merged logical-unit spans can filter them by physical range. If pair order, uniqueness, declared model, or span evidence is invalid, fail closed; never synthesize an ordinal fallback.
+- V7 adds CJK sentence boundaries and corrected image projection. Image-page locators remain stable across v6-to-v7 migration. CJK sentence expansion may require the existing uniquely matched-unit proportional fallback; tests must characterize this approximation explicitly rather than claiming exact anchor equivalence.
 - Runtime old-id resolution continues to use persisted aliases. A normal same-model reindex must not discard them.
 
 ### EPUB OCR Reservation

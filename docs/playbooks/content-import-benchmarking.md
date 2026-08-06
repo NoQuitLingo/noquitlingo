@@ -104,7 +104,7 @@ Use placeholders in shared documentation and replace them only at execution
 time or through the ignored local configuration.
 
 ```powershell
-uv run python scripts/benchmarks/run_ab.py epub --baseline-ref <BASELINE_REF> --content-root <CONTENT_ROOT>
+uv run python scripts/benchmarks/run_ab.py epub --baseline-ref <BASELINE_REF> --content-root <CONTENT_ROOT> --assert-no-regressions
 uv run python scripts/benchmarks/run_ab.py mdict --baseline-ref <BASELINE_REF> --dictionary-root <DICTIONARY_ROOT>
 ```
 
@@ -130,16 +130,26 @@ start with one checksum and grow the sample only after it completes:
 uv run python scripts/benchmarks/run_ab.py epub-reference --file <NAME_SUBSTRING>
 uv run python scripts/benchmarks/run_ab.py epub-reference --sample-manifest .local/benchmarks/epub-reference-smoke.json
 uv run python scripts/benchmarks/run_ab.py epub-reference --jobs 2
+uv run python scripts/benchmarks/run_ab.py epub-reference --jobs 2 --assert-gates
 ```
 
 The mode inventories every path, deduplicates execution by SHA-256 while
 preserving aliases, reports corrupt inputs separately, and archives compressed
-source/Calibre/Lumora ledgers. `execution_status=completed` does not imply
-`fidelity_status=pass`; known parser gaps are successful red baselines. Do not
-weaken a structural gate to make a baseline green. Use `--retain-ledgers
-failures` after the immutable pre-change run if disk usage matters. The Calibre
-executable is a local development oracle and must never become a production
-runtime dependency.
+source/Calibre/Lumora ledgers. It compares Calibre structural evidence and also
+runs the canonical production `EpubIndexCandidate`. Reference normalization
+excludes image `alt` and non-rendered comments/processing instructions from body
+text. Calibre prepared-DOM special nodes (`s=c`/`s=o`) discard their metadata
+payload while preserving visible tail text. Hard gates include retained
+image-event/block conservation, image-profile projection, non-empty index output
+for parsed articles, and source-item identity consistency.
+
+`execution_status=completed` does not imply `fidelity_status=pass`. An
+exploratory red run archives its report as `completed_with_failures` and exits
+zero; `--assert-gates` marks the run failed and exits non-zero on any selected
+execution, fidelity, or production-projection failure. Do not weaken a gate to
+make a baseline green. Use `--retain-ledgers failures` after the immutable
+pre-change run if disk usage matters. The Calibre executable is a local
+development oracle and must never become a production runtime dependency.
 
 Useful MDict options:
 
@@ -165,8 +175,11 @@ Correctness comes before speed:
 - MDict compares completion/error status, record counts, ordered content
   hashes, and optional reference parity before reporting speedups.
 - EPUB compares input hashes, parse errors, body and article hashes, TOC and
-  locator structure, assets, source-id collisions, and migration coverage
-  before running interleaved performance samples.
+  locator structure, production index-entry counts/unmatched entries, assets,
+  source-id collisions, unit-model evidence, and migration coverage before
+  running interleaved performance samples. `--assert-no-regressions` fails on
+  index collapse/removal, new runner errors, quality downgrade, or durable
+  identity changes without a model-version bump.
 - Performance samples warm both implementations, clear parser caches, alternate
   execution order, repeat runs, and report medians. Treat results from another
   machine or dependency environment as historical evidence, not a current

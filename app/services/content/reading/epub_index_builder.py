@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any
 
 from app.services.content.core.content_catalog_service import (
@@ -6,25 +10,47 @@ from app.services.content.core.content_catalog_service import (
     _build_valid_epub_articles,
     count_article_words,
 )
+from app.services.core.source_id import parse_source_id
 
 
-def build_epub_unit_index_entries(provider: Any, filename: str) -> list[dict[str, Any]]:
+class EpubIndexCandidateError(RuntimeError):
+    """Base error for an invalid production EPUB index candidate."""
+
+
+class EpubIndexSourceIdentityError(EpubIndexCandidateError):
+    """The artifact, articles, or entries disagree about source identity."""
+
+
+@dataclass(frozen=True)
+class EpubIndexCandidate:
+    """One validated EPUB projection, including diagnostics when entries are empty."""
+
+    source_item_id: str
+    article_count: int
+    entries: tuple[dict[str, Any], ...]
+    parse_quality_status: str | None
+    parse_report: Mapping[str, Any]
+
+
+def _project_epub_unit_index_entries(
+    provider: Any,
+    filename: str,
+    *,
+    articles: list[dict[str, Any]],
+    provider_parse_report: Mapping[str, Any],
+) -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
-    provider_parse_report = (
-        provider.get_parse_report(filename)
-        if hasattr(provider, "get_parse_report")
-        else {}
-    )
     for article in _build_valid_epub_articles(
         provider,
         filename,
         include_index_metadata=True,
+        articles_payload=articles,
     ):
         word_count = int(article.get("word_count") or count_article_words(article))
         article_parse_report = article.get("parse_report") or provider_parse_report
         parse_quality_status = article.get("parse_quality_status") or (
             article_parse_report.get("quality_status")
-            if isinstance(article_parse_report, dict)
+            if isinstance(article_parse_report, Mapping)
             else None
         )
         detail_json = {
@@ -35,8 +61,8 @@ def build_epub_unit_index_entries(provider: Any, filename: str) -> list[dict[str
         }
         if parse_quality_status:
             detail_json["epub_parse_quality_status"] = parse_quality_status
-        if isinstance(article_parse_report, dict) and article_parse_report:
-            detail_json["epub_parse_report"] = article_parse_report
+        if isinstance(article_parse_report, Mapping) and article_parse_report:
+            detail_json["epub_parse_report"] = dict(article_parse_report)
         for field in (*EPUB_UNIT_METADATA_FIELDS, *EPUB_UNIT_INDEX_METADATA_FIELDS):
             if field in article:
                 detail_json[field] = article.get(field)
@@ -59,3 +85,99 @@ def build_epub_unit_index_entries(provider: Any, filename: str) -> list[dict[str
             entry["_migration_sentence_texts"] = list(migration_sentence_texts)
         entries.append(entry)
     return entries
+
+
+def _artifact_source_item_id(
+    provider: Any,
+    filename: str,
+    articles: list[dict[str, Any]],
+) -> str:
+    article_source_item_ids = {
+        source_item_id
+        for article in articles
+        if (source_item_id := str(article.get("source_item_id") or "").strip())
+    }
+    if len(article_source_item_ids) > 1:
+        raise EpubIndexSourceIdentityError(
+            "EPUB articles came from multiple artifact source items"
+        )
+    source_item_id = (
+        next(iter(article_source_item_ids))
+        if article_source_item_ids
+        else str(provider.get_book_id(filename) or "").strip()
+    )
+    if not source_item_id:
+        raise EpubIndexSourceIdentityError(
+            "EPUB index candidate has no artifact source item id"
+        )
+    return source_item_id
+
+
+def build_epub_index_candidate(provider: Any, filename: str) -> EpubIndexCandidate:
+    """Build and validate the production EPUB index projection."""
+
+    raw_articles = provider.get_articles(filename)
+    articles = [article for article in raw_articles if isinstance(article, dict)]
+    source_item_id = _artifact_source_item_id(provider, filename, articles)
+    provider_parse_report = (
+        provider.get_parse_report(filename)
+        if hasattr(provider, "get_parse_report")
+        else {}
+    )
+    parse_report = (
+        dict(provider_parse_report)
+        if isinstance(provider_parse_report, Mapping)
+        else {}
+    )
+    if not parse_report:
+        parse_report = next(
+            (
+                dict(article_parse_report)
+                for article in articles
+                if isinstance(
+                    (article_parse_report := article.get("parse_report")), Mapping
+                )
+                and article_parse_report
+            ),
+            {},
+        )
+    entries = _project_epub_unit_index_entries(
+        provider,
+        filename,
+        articles=articles,
+        provider_parse_report=parse_report,
+    )
+    for entry in entries:
+        parsed = parse_source_id(str(entry.get("source_id") or ""))
+        if (
+            parsed is None
+            or parsed.source_type != "epub"
+            or parsed.item_id != source_item_id
+        ):
+            raise EpubIndexSourceIdentityError(
+                "EPUB index entry source identity does not match its artifact"
+            )
+
+    parse_quality_status = parse_report.get("quality_status")
+    if not isinstance(parse_quality_status, str):
+        parse_quality_status = next(
+            (
+                str(article.get("parse_quality_status"))
+                for article in articles
+                if article.get("parse_quality_status")
+            ),
+            None,
+        )
+    return EpubIndexCandidate(
+        source_item_id=source_item_id,
+        article_count=sum(1 for article in articles if not article.get("is_toc")),
+        entries=tuple(entries),
+        parse_quality_status=parse_quality_status,
+        parse_report=parse_report,
+    )
+
+
+def build_epub_unit_index_entries(provider: Any, filename: str) -> list[dict[str, Any]]:
+    """Compatibility wrapper for callers that only consume projected entries."""
+
+    return list(build_epub_index_candidate(provider, filename).entries)
