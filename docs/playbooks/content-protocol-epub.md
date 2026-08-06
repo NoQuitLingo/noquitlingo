@@ -43,6 +43,7 @@ Callers should not access private EPUB internals outside the provider:
 ### Load and cache concurrency
 
 - `EpubProvider` is used from thread-pool request paths. Never add provider-instance “current book” package, article, filename, or parse-report state.
+- Full production index-candidate builds are CPU- and memory-heavy and must not run in an API-process thread. The Reading indexer runs each build in one fresh spawned child process, returns only `EpubIndexCandidate`, and recycles the child after that candidate so GIL stalls, provider caches, and parser working memory cannot accumulate in the API process. Database reads, migration, and activation remain in the parent process.
 - Build a complete per-file `EpubLoadResult` in local variables and pass it through each operation. Publish it only after package reading, article extraction, and parse reporting complete.
 - Failed parse-quality results may be returned to the current caller for diagnostics, but must not enter the load cache; a same-file retry must parse again.
 - Module-level load, identity, cover, and catalog caches share one synchronization boundary. Slow misses use per-key single-flight locks rather than holding the global cache lock while parsing.
@@ -61,7 +62,7 @@ Callers should not access private EPUB internals outside the provider:
 - Candidate failures must not make an existing active local-book artifact unreadable. Keep the active index status and record candidate diagnostics separately.
 - `app/services/content/reading/epub_index_builder.py` owns the canonical `EpubIndexCandidate` interface. It returns one artifact source-item identity, article count, immutable entries, parse-quality status, and parse report even when no entries are eligible. Runtime indexers and benchmark gates must consume this interface instead of reconstructing projection rules.
 - Parsed articles with zero index entries are a failed candidate, not a missing-source-id condition. Record article count, quality, and `useful_unit_count`; preserve an active artifact/index when present, and mark a first-time candidate failed without activating an empty index.
-- A per-book parser, candidate, or reference-migration failure is isolated. The scan continues, records `failed`, and reports `completed_with_failures`; it does not make backend startup unavailable.
+- A per-book parser, candidate, child-process, or reference-migration failure is isolated. The scan continues, records `failed`, and reports `completed_with_failures`; it does not make backend startup unavailable.
 
 ## EPUB Contract
 

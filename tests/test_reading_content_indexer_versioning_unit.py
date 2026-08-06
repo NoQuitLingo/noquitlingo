@@ -412,11 +412,13 @@ async def test_index_reading_content_does_not_mark_word_count_version_on_failed_
     )
     await db_session.flush()
 
-    def raise_builder(_filename):
+    async def raise_builder(_filename):
         raise RuntimeError("boom")
 
     monkeypatch.setattr(
-        reading_content_indexer, "_build_entries_for_filename", raise_builder
+        reading_content_indexer,
+        "_build_epub_candidate_in_fresh_process",
+        raise_builder,
     )
 
     stats = await index_reading_content(db_session, generation=7)

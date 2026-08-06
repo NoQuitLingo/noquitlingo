@@ -164,7 +164,16 @@ def patch_epub_indexing(
     def fake_entries_builder(provider, filename):
         return list(fake_candidate_builder(provider, filename).entries)
 
+    async def fake_process_builder(filename):
+        return fake_candidate_builder(FakeProvider(), filename)
+
     monkeypatch.setattr(reading_content_indexer, "EpubProvider", FakeProvider)
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "_build_epub_candidate_in_fresh_process",
+        fake_process_builder,
+        raising=False,
+    )
     monkeypatch.setattr(
         reading_content_indexer,
         "build_epub_index_candidate",

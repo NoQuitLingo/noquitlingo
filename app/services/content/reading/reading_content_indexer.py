@@ -1,7 +1,11 @@
+import asyncio
 import hashlib
 import json
 import logging
-from typing import Any
+import multiprocessing
+from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
+from typing import Any, TypeVar
 
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select
@@ -61,6 +65,22 @@ BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 EPUB_WORD_COUNT_MODEL_VERSION = 1
 PDF_UNIT_MODEL_VERSION = 1
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
+
+_ProcessResult = TypeVar("_ProcessResult")
+_SPAWN_CONTEXT = multiprocessing.get_context("spawn")
+
+
+async def _run_in_fresh_process(
+    func: Callable[..., _ProcessResult], *args: Any
+) -> _ProcessResult:
+    """Run memory-heavy CPU work outside the API process, then recycle the worker."""
+
+    executor = ProcessPoolExecutor(max_workers=1, mp_context=_SPAWN_CONTEXT)
+    try:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(executor, func, *args)
+    finally:
+        await asyncio.to_thread(executor.shutdown, wait=True, cancel_futures=True)
 
 
 def _retain_epub_artifact_for_grace(artifact_key: str) -> None:
@@ -319,6 +339,12 @@ def _build_entries_for_filename(filename: str) -> EpubIndexCandidate:
     """Build one coherent EPUB candidate without inferring identity from entries."""
 
     return build_epub_index_candidate(EpubProvider(), filename)
+
+
+async def _build_epub_candidate_in_fresh_process(
+    filename: str,
+) -> EpubIndexCandidate:
+    return await _run_in_fresh_process(_build_entries_for_filename, filename)
 
 
 def _zero_indexable_candidate_error(candidate: EpubIndexCandidate) -> str:
@@ -821,9 +847,7 @@ async def index_reading_content(
                     item.title,
                     filename,
                 )
-                epub_candidate = await run_in_threadpool(
-                    _build_entries_for_filename, filename
-                )
+                epub_candidate = await _build_epub_candidate_in_fresh_process(filename)
                 book_id = epub_candidate.source_item_id
                 entries = list(epub_candidate.entries)
         except Exception as exc:

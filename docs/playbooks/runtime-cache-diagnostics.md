@@ -43,11 +43,15 @@ The process also emits a census during shutdown, before clearing the caches.
 
 One delayed sample can be caused by process suspension or host contention. Repeated lag with rising `major_fault_delta` and non-zero swap strongly indicates memory paging rather than a slow database query.
 
-### Local Reading Source Refresh
+### Local Reading Source Refresh And EPUB Indexing
 
 Built-in Reading source discovery runs metadata work in a worker thread. Any checksum still required after `(source_mtime_ns, size_bytes)` reuse checks also runs in the bounded thread pool; never call `_path_checksum` on the asyncio event-loop thread.
 
 Legacy rows with a checksum and matching mtime but `size_bytes = NULL` require one final hash because reuse cannot prove the file is unchanged. That refresh must persist the discovered size without invalidating the existing index when the checksum and source identity match. The next refresh then reuses the checksum. If startup repeatedly logs multi-second lag immediately after `Reading source refresh discovered local entries`, verify that size metadata heals and that the second unchanged refresh does not invoke hashing.
+
+A thread pool is not a sufficient boundary for full EPUB candidate builds: parser work can monopolize the GIL and its provider caches can retain hundreds of MiB in the API process during a version-driven rebuild. `reading_content_indexer` therefore builds each production EPUB candidate in a fresh spawned process and joins that worker off-loop after the candidate returns. Keep database access and activation in the parent. Do not replace this with `run_in_threadpool`, and do not reuse one parser worker across the full corpus without a measured memory budget and an explicit recycling policy.
+
+When lag aligns with `Reading index building EPUB units`, compare the next `activated EPUB artifact` timestamp, RSS/swap, and page-fault deltas. Verify the parser PID differs from the API PID through the process-boundary regression test, then reproduce with a large production-shape EPUB while an asyncio ticker runs. Parent RSS should remain stable after the child exits; transient child memory remains visible in container-level metrics.
 
 ### Podcast Bundle Stages
 
@@ -84,7 +88,8 @@ On Linux it samples process RSS from `/proc` in a separate thread and enforces p
 4. Check cache bytes, namespaces, largest entries, and `capacity_evictions`. A cache near its budget with repeated evictions is under pressure but remains bounded.
 5. If RSS or swap continues rising while both cache footprints remain stable, investigate non-cache Python objects, native allocators, model runtimes, and concurrent request working sets.
 6. When lag aligns with local Reading source refresh, inspect whether legacy `source_items.size_bytes` values are null. Confirm hashing runs in a worker and repeat the unchanged refresh once; persistent rehashing indicates metadata did not heal.
-7. If cache pressure is confirmed, first reduce payload size or TTL. Increase a byte budget only when the host has measured headroom.
+7. When lag aligns with EPUB unit building, confirm production candidate work still crosses the fresh-process boundary and that the worker exits after each candidate. A thread-pool call is a regression even though it appears off-loop in code.
+8. If cache pressure is confirmed, first reduce payload size or TTL. Increase a byte budget only when the host has measured headroom.
 
 ## Container Commands
 
