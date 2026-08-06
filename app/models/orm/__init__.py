@@ -34,8 +34,6 @@ from app.models.learning.learning_orm import (
 )
 from app.models.voice.voice_orm import VoiceSession, WordProficiency
 from app.models.ai_tools.cache_orm import (
-    ArticleOverviewCache,
-    ArticleAnalysisFailure,
     SentenceCollocationCache,
     ContextExplanationCache,
     GeneratedImage,
@@ -88,8 +86,6 @@ __all__ = [
     "UserWordbookEntry",
     "VoiceSession",
     "WordProficiency",
-    "ArticleOverviewCache",
-    "ArticleAnalysisFailure",
     "SentenceCollocationCache",
     "ContextExplanationCache",
     "GeneratedImage",

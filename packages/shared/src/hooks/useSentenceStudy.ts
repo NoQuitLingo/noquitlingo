@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { contentProgressApi, sentenceStudyApi, readingApi } from "@lumoralingo/api";
-import { parseJSONSSEStream, parseTextSSEStream } from "../utils/sseParser";
+import { parseJSONSSEStream } from "../utils/sseParser";
 import {
   getSentenceStudySentenceCount,
   isSentenceStudyCapableBundle,
@@ -15,12 +15,7 @@ export interface StudyProgress {
   unclear_count: number;
 }
 
-export type ViewState =
-  | "LOADING"
-  | "OVERVIEW"
-  | "STUDYING"
-  | "COMPLETED"
-  | "ERROR";
+export type ViewState = "LOADING" | "STUDYING" | "COMPLETED" | "ERROR";
 
 function getLocalDateString(date = new Date()): string {
   const year = date.getFullYear();
@@ -57,8 +52,6 @@ export function useSentenceStudy(sourceId: string) {
     unclear_count: 0,
   });
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [overview, setOverview] = useState<any>(null);
-  const [overviewStream, setOverviewStream] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Simplification State
@@ -204,52 +197,14 @@ export function useSentenceStudy(sourceId: string) {
       }
 
       setCurrentIndex(resumeIndex);
-      updateView("OVERVIEW");
-
-      // Start Overview Stream
-      const res = await sentenceStudyApi.getOverview(
-        art.title,
-        art.full_text,
-        total,
-      );
-
-      // Check if response is SSE stream (text/event-stream)
-      const contentType = res.headers?.get?.("content-type") || "";
-      const isStream =
-        contentType.includes("text/event-stream") || res.body !== null;
-
-      if (isStream) {
-        // Handle SSE stream
-        try {
-          await parseJSONSSEStream(res, {
-            onChunk: (c) => setOverviewStream((p) => p + c),
-            onDone: (d) => setOverview(d.overview),
-          });
-        } catch (e) {
-          console.error("[useSentenceStudy] SSE parse error:", e);
-          // Fallback: use stream content directly
-          setOverview({
-            overview: overviewStream || "Overview generation failed.",
-          });
-        }
-      } else {
-        // Handle JSON response
-        const json = await res.json();
-        console.log("[useSentenceStudy] Overview JSON:", json);
-        setOverview(json);
-      }
+      resetStudyStartTime();
+      updateView("STUDYING");
     } catch (e) {
       console.error("[useSentenceStudy] Full error:", e);
       setErrorMessage("Failed to load this Sentence Study session.");
       updateView("ERROR");
     }
-  }, [sourceId, updateView]);
-
-  // Start Studying
-  const startStudying = useCallback(() => {
-    resetStudyStartTime();
-    updateView("STUDYING");
-  }, [resetStudyStartTime, updateView]);
+  }, [resetStudyStartTime, sourceId, updateView]);
 
   const persistContentProgress = useCallback(
     async (index: number) => {
@@ -553,7 +508,6 @@ export function useSentenceStudy(sourceId: string) {
   return {
     view,
     article,
-    overview: overview || { overview: overviewStream }, // Fallback to stream content
     errorMessage,
     progress,
     currentSentence,
@@ -564,7 +518,6 @@ export function useSentenceStudy(sourceId: string) {
     simplifiedText,
     simplifyStage,
     // Actions
-    startStudying,
     handleWordClick,
     handleClear,
     handleSimplify,

@@ -48,7 +48,6 @@ const ArticleListView = (props: ArticleListViewProps) => {
       title="Sentence Study"
       icon={BookOpen}
       showSearch={true}
-      showRecommend={true}
       showStats={true}
       // Prop Mapping
       isLoading={props.loading}

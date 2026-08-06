@@ -31,7 +31,7 @@ import {
 import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
-import { parseJSONSSEStream, isSSEResponse } from "../../utils/sseParser";
+import { parseJSONSSEStream } from "../../utils/sseParser";
 import { useToast } from "../../components/ui/Toast";
 import { navigateBackOr } from "../../utils/navigation";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
@@ -53,7 +53,6 @@ import { useLearningContextSource } from "../../utils/learningContext";
 import {
   BookShelfView,
   ArticleListView,
-  OverviewView,
   StudyingView,
   CompletedView,
 } from "./views";
@@ -115,59 +114,6 @@ interface StudyHighlights {
   clear_count?: number;
 }
 
-interface OverviewData {
-  summary_en?: string;
-  summary_zh?: string;
-  key_topics?: string[];
-  difficulty_hint?: string;
-}
-
-const buildOverviewFallback = (errorMessage?: string): OverviewData => {
-  const isContentRisk = /content exists risk/i.test(errorMessage || "");
-
-  if (isContentRisk) {
-    return {
-      summary_en:
-        "Overview is unavailable because this article was flagged by content safety checks. You can still start sentence study now.",
-      summary_zh:
-        "Content safety blocked overview generation. You can still start sentence-by-sentence study.",
-      key_topics: [],
-      difficulty_hint:
-        "Overview skipped due to content risk. Continue with sentence-by-sentence practice.",
-    };
-  }
-
-  return {
-    summary_en:
-      "Overview is temporarily unavailable. You can still start sentence study and learn from each sentence directly.",
-    summary_zh:
-      "Overview is temporarily unavailable. You can still start sentence-by-sentence study.",
-    key_topics: [],
-    difficulty_hint:
-      "Overview failed to generate. Continue with sentence-by-sentence practice.",
-  };
-};
-
-const tryParseOverviewJSON = (raw: string): OverviewData | null => {
-  if (!raw) return null;
-  try {
-    const data = JSON.parse(raw);
-    if (!data || typeof data !== "object") return null;
-    const hasSummary =
-      typeof data.summary_en === "string" ||
-      typeof data.summary_zh === "string";
-    if (!hasSummary) return null;
-    return {
-      summary_en: data.summary_en,
-      summary_zh: data.summary_zh,
-      key_topics: Array.isArray(data.key_topics) ? data.key_topics : [],
-      difficulty_hint: data.difficulty_hint,
-    };
-  } catch {
-    return null;
-  }
-};
-
 interface LastSession {
   source_id?: string;
 }
@@ -213,11 +159,6 @@ const SentenceStudy = () => {
   const [simplifyingType, setSimplifyingType] = useState<string | null>(null);
   const [simplifyStage, setSimplifyStage] = useState(1);
   const [isSimplifying, setIsSimplifying] = useState(false);
-
-  // Overview state
-  const [overview, setOverview] = useState<OverviewData | null>(null);
-
-  const [overviewStreamContent, setOverviewStreamContent] = useState("");
 
   // Global difficult words (for highlighting)
   const [sessionDifficultItems, setSessionDifficultItems] = useState<
@@ -314,7 +255,6 @@ const SentenceStudy = () => {
   const sessionEpochRef = useRef(0);
   const simplifyEpochRef = useRef(0);
   const collocationEpochRef = useRef(0);
-  const overviewAbortRef = useRef<AbortController | null>(null);
   const simplifyAbortRef = useRef<AbortController | null>(null);
   const startStudyingRef = useRef<(sourceId: string) => Promise<void>>(
     async () => {},
@@ -322,11 +262,6 @@ const SentenceStudy = () => {
   const advanceToNextRef = useRef<
     (result: "clear" | "unclear") => Promise<void>
   >(async () => {});
-
-  const cancelOverviewRequest = useCallback(() => {
-    overviewAbortRef.current?.abort();
-    overviewAbortRef.current = null;
-  }, []);
 
   const cancelSimplifyRequest = useCallback(() => {
     simplifyAbortRef.current?.abort();
@@ -419,9 +354,8 @@ const SentenceStudy = () => {
 
   const nextSessionEpoch = useCallback(() => {
     sessionEpochRef.current += 1;
-    cancelOverviewRequest();
     return sessionEpochRef.current;
-  }, [cancelOverviewRequest]);
+  }, []);
 
   const nextSimplifyEpoch = useCallback(() => {
     simplifyEpochRef.current += 1;
@@ -753,15 +687,9 @@ const SentenceStudy = () => {
       sessionEpochRef.current += 1;
       simplifyEpochRef.current += 1;
       collocationEpochRef.current += 1;
-      cancelOverviewRequest();
       cancelSimplifyRequest();
     };
-  }, [
-    cancelOverviewRequest,
-    cancelSimplifyRequest,
-    flushContentProgress,
-    flushStudyActivity,
-  ]);
+  }, [cancelSimplifyRequest, flushContentProgress, flushStudyActivity]);
 
   useEffect(() => {
     if (view !== VIEW_STATES.STUDYING || !currentArticle?.id) {
@@ -912,8 +840,6 @@ const SentenceStudy = () => {
         setCurrentArticle(null);
         setCurrentIndex(0);
         setWordClicks([]);
-        setOverviewStreamContent("");
-        setOverview(null);
         setView(VIEW_STATES.ARTICLE_LIST);
         addToast(
           "This content is not available for Sentence Study. Open it in Reading instead.",
@@ -932,8 +858,6 @@ const SentenceStudy = () => {
       });
       setWordClicks([]);
       // setSimplifiedText(null);
-      setOverviewStreamContent("");
-      setOverview(null);
 
       const initialIndex = resolveSentenceStudyInitialIndex({
         totalSentences,
@@ -963,121 +887,8 @@ const SentenceStudy = () => {
       }
 
       setCurrentIndex(initialIndex);
-      setView(VIEW_STATES.OVERVIEW);
-
-      // Stream overview
-      const overviewController = new AbortController();
-      overviewAbortRef.current = overviewController;
-      const res = await sentenceStudyApi.getOverview(
-        article.title,
-        article.full_text,
-        totalSentences,
-        overviewController.signal,
-      );
-
-      if (isUnmountedRef.current || sessionEpoch !== sessionEpochRef.current) {
-        return;
-      }
-
-      if (!res.ok && !isSSEResponse(res)) {
-        let errorMessage = "";
-        try {
-          const errorData = await res.json();
-          errorMessage =
-            errorData?.error?.message ||
-            errorData?.detail ||
-            errorData?.message ||
-            "";
-        } catch {
-          try {
-            errorMessage = await res.text();
-          } catch {
-            errorMessage = "";
-          }
-        }
-
-        setOverview(buildOverviewFallback(errorMessage));
-        addToast(
-          /content exists risk/i.test(errorMessage)
-            ? "Article overview blocked by content risk. You can start study directly."
-            : "Failed to generate article overview. You can start study directly.",
-          "warning",
-        );
-        return;
-      }
-
-      if (isSSEResponse(res)) {
-        let streamContent = "";
-        let hasDoneOverview = false;
-        let streamErrorMessage = "";
-
-        await parseJSONSSEStream(res, {
-          onChunk: (content) => {
-            streamContent += content;
-            setOverviewStreamContent((prev) => prev + content);
-          },
-          onDone: (data) => {
-            if (
-              isUnmountedRef.current ||
-              sessionEpoch !== sessionEpochRef.current
-            ) {
-              return;
-            }
-            if (data?.overview) {
-              hasDoneOverview = true;
-              setOverview((data.overview || null) as OverviewData);
-            }
-          },
-          onError: (error) => {
-            if (
-              isUnmountedRef.current ||
-              sessionEpoch !== sessionEpochRef.current
-            ) {
-              return;
-            }
-            streamErrorMessage = error.message || "";
-            setOverview(buildOverviewFallback(streamErrorMessage));
-            addToast(
-              /content exists risk/i.test(streamErrorMessage)
-                ? "Article overview blocked by content risk. You can start study directly."
-                : "Failed to generate article overview. You can start study directly.",
-              "warning",
-            );
-          },
-        });
-
-        if (!hasDoneOverview && !streamErrorMessage) {
-          if (
-            isUnmountedRef.current ||
-            sessionEpoch !== sessionEpochRef.current
-          ) {
-            return;
-          }
-          const parsedOverview = tryParseOverviewJSON(streamContent);
-          setOverview(parsedOverview || buildOverviewFallback());
-        }
-      } else {
-        const data = await res.json();
-        if (
-          isUnmountedRef.current ||
-          sessionEpoch !== sessionEpochRef.current
-        ) {
-          return;
-        }
-        if (data?.summary_en || data?.summary_zh) {
-          setOverview(data as OverviewData);
-        } else {
-          const errorMessage =
-            data?.error?.message || data?.detail || data?.message || "";
-          setOverview(buildOverviewFallback(errorMessage));
-          addToast(
-            /content exists risk/i.test(errorMessage)
-              ? "Article overview blocked by content risk. You can start study directly."
-              : "Failed to generate article overview. You can start study directly.",
-            "warning",
-          );
-        }
-      }
+      setStartTime(Date.now());
+      setView(VIEW_STATES.STUDYING);
     } catch (e) {
       if (
         e instanceof Error &&
@@ -1087,7 +898,9 @@ const SentenceStudy = () => {
         return;
       }
       console.error("Failed to load article:", e);
-      setOverview(buildOverviewFallback(String(e)));
+      setCurrentArticle(null);
+      setView(VIEW_STATES.ARTICLE_LIST);
+      addToast("Failed to load this Sentence Study article.", "error");
     } finally {
       if (sessionEpoch === sessionEpochRef.current && !isUnmountedRef.current) {
         setLoading(false);
@@ -1096,11 +909,6 @@ const SentenceStudy = () => {
   }
 
   startStudyingRef.current = startStudying;
-
-  const startSentenceStudy = useCallback(() => {
-    setStartTime(Date.now());
-    setView(VIEW_STATES.STUDYING);
-  }, []);
 
   // Track word/phrase clicks and delegate to hook
   const handleWordClick = useCallback(
@@ -1387,11 +1195,7 @@ const SentenceStudy = () => {
   const handleBack = useCallback(async () => {
     nextSessionEpoch();
     nextSimplifyEpoch();
-    if (
-      view === VIEW_STATES.STUDYING ||
-      view === VIEW_STATES.OVERVIEW ||
-      view === VIEW_STATES.COMPLETED
-    ) {
+    if (view === VIEW_STATES.STUDYING || view === VIEW_STATES.COMPLETED) {
       await flushContentProgress();
       await flushStudyActivity();
       setView(VIEW_STATES.ARTICLE_LIST);
@@ -1490,16 +1294,6 @@ const SentenceStudy = () => {
             onSelectArticle={startStudying}
             books={books}
             onSelectBook={selectBook}
-          />
-        );
-      case VIEW_STATES.OVERVIEW:
-        return (
-          <OverviewView
-            article={currentArticle}
-            overview={overview}
-            overviewStreamContent={overviewStreamContent}
-            onBack={handleBack}
-            onStartStudying={startSentenceStudy}
           />
         );
       case VIEW_STATES.COMPLETED:

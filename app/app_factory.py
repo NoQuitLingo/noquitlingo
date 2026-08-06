@@ -304,19 +304,6 @@ async def lifespan(app: FastAPI):
                 "Skipping subscribed podcast feed auto-refresh because the database was unavailable at startup."
             )
 
-    from app.services.content.core.content_analysis import content_analysis_service
-
-    async def run_content_analysis():
-        await asyncio.sleep(30)
-        try:
-            stats = await content_analysis_service.analyze_all_epubs()
-            logger.info(f"Content analysis complete: {stats}")
-        except Exception as e:
-            logger.error(f"Content analysis failed: {e}")
-
-    content_analysis_task = asyncio.create_task(run_content_analysis())
-    background_tasks.append(("content_analysis", content_analysis_task))
-
     content_index_scan_interval = int(settings.CONTENT_INDEX_SCAN_INTERVAL_SECONDS or 0)
     if database_ready:
         from app.services.content.index.content_index_service import (

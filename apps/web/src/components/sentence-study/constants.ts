@@ -7,7 +7,6 @@
 export const VIEW_STATES = {
   BOOK_SHELF: "book_shelf",
   ARTICLE_LIST: "article_list",
-  OVERVIEW: "overview", // Show article overview before studying
   STUDYING: "studying",
   COMPLETED: "completed", // Show full article with highlights after completion
 };

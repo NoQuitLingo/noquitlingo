@@ -9,7 +9,6 @@ const { readingApi, sentenceStudyApi, contentProgressApi } = vi.hoisted(() => ({
   },
   sentenceStudyApi: {
     getProgress: vi.fn(),
-    getOverview: vi.fn(),
     getStudyHighlights: vi.fn(),
     recordLearning: vi.fn(),
     detectCollocations: vi.fn(),
@@ -80,14 +79,6 @@ const article = {
   ],
 };
 
-function overviewResponse() {
-  return {
-    headers: { get: () => "application/json" },
-    body: null,
-    json: async () => ({ overview: { summary_en: "Summary" } }),
-  } as any;
-}
-
 describe("useSentenceStudy content progress", () => {
   let visibilityCallback: ((isVisible: boolean) => void) | null = null;
 
@@ -95,7 +86,6 @@ describe("useSentenceStudy content progress", () => {
     vi.useFakeTimers();
     readingApi.getArticleDetail.mockReset();
     sentenceStudyApi.getProgress.mockReset();
-    sentenceStudyApi.getOverview.mockReset();
     sentenceStudyApi.getStudyHighlights.mockReset();
     sentenceStudyApi.recordLearning.mockReset();
     sentenceStudyApi.detectCollocations.mockReset();
@@ -110,7 +100,6 @@ describe("useSentenceStudy content progress", () => {
       clear_count: 0,
       unclear_count: 0,
     });
-    sentenceStudyApi.getOverview.mockResolvedValue(overviewResponse());
     sentenceStudyApi.getStudyHighlights.mockResolvedValue({ clear_count: 0 });
     sentenceStudyApi.recordLearning.mockResolvedValue({ success: true });
     sentenceStudyApi.detectCollocations.mockResolvedValue({ collocations: [] });
@@ -214,7 +203,7 @@ describe("useSentenceStudy content progress", () => {
 
     expect(study.currentIndex).toBe(0);
     expect(study.currentSentence?.text).toBe("One.");
-    expect(study.view).toBe("OVERVIEW");
+    expect(study.view).toBe("STUDYING");
   });
 
   it("writes content progress and sentence-study activity when advancing", async () => {
@@ -237,7 +226,6 @@ describe("useSentenceStudy content progress", () => {
     });
 
     act(() => {
-      study.startStudying();
       vi.advanceTimersByTime(4000);
     });
 
@@ -317,7 +305,6 @@ describe("useSentenceStudy content progress", () => {
     expect(study.currentSentence?.text).toBe("First sentence has words.");
     expect(study.collocations).toEqual(previousCollocations);
 
-    act(() => study.startStudying());
     await act(async () => {
       await study.handleClear();
       await flushPromises();
@@ -348,7 +335,6 @@ describe("useSentenceStudy content progress", () => {
     });
 
     act(() => {
-      study.startStudying();
       vi.advanceTimersByTime(400_000);
     });
 
@@ -386,7 +372,6 @@ describe("useSentenceStudy content progress", () => {
     });
 
     act(() => {
-      study.startStudying();
       vi.advanceTimersByTime(12_000);
       visibilityCallback?.(false);
     });

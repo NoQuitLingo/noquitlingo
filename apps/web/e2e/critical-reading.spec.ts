@@ -382,7 +382,6 @@ async function mockSentenceStudyApis(page: Page) {
   const progressWrites: Array<Record<string, unknown>> = [];
   const records: Array<Record<string, unknown>> = [];
   const simplifyRequests: Array<Record<string, unknown>> = [];
-  const overviewRequests: Array<Record<string, unknown>> = [];
   const collocationRequests: Array<Record<string, unknown>> = [];
 
   await installAuthenticatedSession(page);
@@ -452,17 +451,6 @@ async function mockSentenceStudyApis(page: Page) {
           return true;
         case "/api/content/activity":
           await fulfillJson(route, { ok: true });
-          return true;
-        case "/api/sentence-study/overview":
-          overviewRequests.push(await readJsonBody(route));
-          await fulfillJson(route, {
-            summary_en:
-              "The article shows how context helps readers infer meaning from sentence-level clues.",
-            summary_zh: "这篇文章展示语境如何帮助读者推断句子含义。",
-            key_topics: ["context", "inference"],
-            difficulty_hint:
-              "Watch how each sentence narrows the meaning of unfamiliar wording.",
-          });
           return true;
         case "/api/sentence-study/detect-collocations":
           collocationRequests.push(await readJsonBody(route));
@@ -536,7 +524,6 @@ async function mockSentenceStudyApis(page: Page) {
 
   return {
     collocationRequests,
-    overviewRequests,
     progressWrites,
     records,
     simplifyRequests,
@@ -637,33 +624,15 @@ test("source library blocks failed indexed books and refreshes the reading shelf
   expect(openRequests).toHaveLength(0);
 });
 
-test("sentence study completes an article through overview and unclear scaffolding", async ({
+test("sentence study completes an article through unclear scaffolding", async ({
   page,
 }) => {
-  const { collocationRequests, overviewRequests, records, simplifyRequests } =
+  const { collocationRequests, records, simplifyRequests } =
     await mockSentenceStudyApis(page);
 
   await page.goto(
     `/sentence-study?source_id=${encodeURIComponent(sentenceStudySourceId)}`,
   );
-
-  await expect(
-    page.getByRole("heading", { name: "Critical Sentence Study Article" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText(/context helps readers infer meaning/),
-  ).toBeVisible();
-  await expect
-    .poll(() => overviewRequests)
-    .toEqual([
-      {
-        title: "Critical Sentence Study Article",
-        full_text: sentenceStudySentences.join(" "),
-        total_sentences: sentenceStudySentences.length,
-      },
-    ]);
-
-  await page.getByRole("button", { name: "Start Deep Study" }).click();
 
   await expect(page.getByText("1 / 2")).toBeVisible();
   await expect(page.getByText(sentenceStudySentences[0])).toBeVisible();

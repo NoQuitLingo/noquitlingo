@@ -612,6 +612,8 @@ async def test_units_query_endpoint_paginates_lightweight_reading_payload(db_ses
                     "filename": "book-1.epub",
                     "sentence_count": 6,
                     "epub_parse_report": {"large": "x" * 4096},
+                    "topics": ["retired-topic"],
+                    "difficulty_hint": "retired hint",
                 },
                 status="active",
                 indexed_generation=1,
@@ -667,6 +669,8 @@ async def test_units_query_endpoint_paginates_lightweight_reading_payload(db_ses
     assert [unit["title"] for unit in payload["units"]] == ["Unit B", "Unit C"]
     assert payload["units"][0]["status"] == "in_progress"
     assert "epub_parse_report" not in payload["units"][0]
+    assert "topics" not in payload["units"][0]
+    assert "difficulty_hint" not in payload["units"][0]
 
 
 @pytest.mark.asyncio
@@ -1525,17 +1529,6 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
 
     _patch_epub_provider(monkeypatch, _Provider)
 
-    import app.services.content.core.content_analysis as analysis_module
-
-    class _AnalysisService:
-        async def get_cached_overviews(self, _titles):
-            import hashlib
-
-            h = hashlib.md5("B".encode("utf-8")).hexdigest()
-            return {h: {"key_topics": ["topic-b"], "difficulty_hint": "medium"}}
-
-    monkeypatch.setattr(analysis_module, "content_analysis_service", _AnalysisService())
-
     study_rows = [
         SimpleNamespace(
             source_id="epub:book-1@u7:1",
@@ -1589,8 +1582,8 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
     assert statuses["E"] == "not_started"
 
     b = next(a for a in result["articles"] if a["title"] == "B")
-    assert b["topics"] == ["topic-b"]
-    assert b["difficulty_hint"] == "medium"
+    assert "topics" not in b
+    assert "difficulty_hint" not in b
     assert "reading_sessions" not in b
 
     c = next(a for a in result["articles"] if a["title"] == "C")
@@ -1600,9 +1593,6 @@ async def test_list_epub_articles_with_status_success(monkeypatch):
         "total": 4,
         "updated_at": "2026-01-04T09:00:00",
     }
-    assert c["topics"] == []
-    assert c["difficulty_hint"] == ""
-
     d = next(a for a in result["articles"] if a["title"] == "D")
     assert d["content_progress"]["current_index"] == 2
     assert d["content_progress"]["total"] == 6
@@ -1641,14 +1631,6 @@ async def test_list_epub_articles_with_status_uses_cached_preview_sentence(monke
             return []
 
     _patch_epub_provider(monkeypatch, _Provider)
-
-    import app.services.content.core.content_analysis as analysis_module
-
-    class _AnalysisService:
-        async def get_cached_overviews(self, _titles):
-            return {}
-
-    monkeypatch.setattr(analysis_module, "content_analysis_service", _AnalysisService())
 
     db = cast(Any, _FakeDB([_ExecResult([]), _ExecResult([])]))
     result = await router.list_epub_articles_with_status("book-1", "u1", db)
@@ -1701,14 +1683,6 @@ async def test_list_epub_articles_with_status_empty_404_and_500(monkeypatch):
             return ["A"]
 
     _patch_epub_provider(monkeypatch, _ProviderError)
-
-    import app.services.content.core.content_analysis as analysis_module
-
-    class _AnalysisService:
-        async def get_cached_overviews(self, _titles):
-            return {}
-
-    monkeypatch.setattr(analysis_module, "content_analysis_service", _AnalysisService())
 
     class _ExplodingDB:
         async def execute(self, _stmt):

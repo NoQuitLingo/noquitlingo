@@ -99,28 +99,6 @@ class SimplifyResponse(BaseModel):
 
 
 # ============================================================
-# Overview Models
-# ============================================================
-
-
-class OverviewRequest(BaseModel):
-    """Request to generate article overview with context."""
-
-    title: str
-    full_text: str  # First ~500 words for context
-    total_sentences: int
-
-
-class OverviewResponse(BaseModel):
-    """Article overview with English summary and Chinese translation."""
-
-    summary_en: str  # 2-3 sentence English summary
-    summary_zh: str  # Chinese translation
-    key_topics: List[str]  # 3-5 key topics/themes
-    difficulty_hint: str  # e.g. "Advanced vocabulary, complex sentences"
-
-
-# ============================================================
 # Word Explanation Models
 # ============================================================
 

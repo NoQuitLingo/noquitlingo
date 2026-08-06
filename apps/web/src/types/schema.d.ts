@@ -3094,27 +3094,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sentence-study/overview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Generate Overview
-         * @description Generate article overview with English summary and Chinese translation.
-         *     Cache priority: in-memory -> DB -> LLM generation.
-         */
-        post: operations["generate_overview_api_sentence_study_overview_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/sentence-study/explain-word": {
         parameters: {
             query?: never;
@@ -7688,18 +7667,6 @@ export interface components {
             query?: {
                 [key: string]: string;
             };
-        };
-        /**
-         * OverviewRequest
-         * @description Request to generate article overview with context.
-         */
-        OverviewRequest: {
-            /** Title */
-            title: string;
-            /** Full Text */
-            full_text: string;
-            /** Total Sentences */
-            total_sentences: number;
         };
         /**
          * PasswordChange
@@ -16155,41 +16122,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SimplifyRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    generate_overview_api_sentence_study_overview_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OverviewRequest"];
             };
         };
         responses: {

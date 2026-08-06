@@ -81,7 +81,6 @@ class _AsyncStream:
 def _clear_caches():
     ss_mod._simplify_cache.clear()
     ss_mod._explain_cache.clear()
-    ss_mod._overview_cache.clear()
     ss_mod._collocation_cache.clear()
 
 
@@ -817,45 +816,6 @@ async def test_detect_image_suitability_success_and_parse_failure():
     service.llm.create_primary_json_completion = AsyncMock(return_value="not json")
     bad = await service.detect_image_suitability("x", "y")
     assert bad == {"suitable": False, "image_prompt": None}
-
-
-@pytest.mark.asyncio
-async def test_overview_cache_db_and_stream_generation():
-    service = ss_mod.SentenceStudyService()
-
-    # DB cache path
-    db_cache = SimpleNamespace(
-        summary_en="en",
-        summary_zh="zh",
-        key_topics=["a"],
-        difficulty_hint="easy",
-    )
-    db = _FakeDB([_ExecResult(scalar_one_or_none=db_cache)])
-    cached = await service.get_or_generate_overview(db, "Title", "x y", 2)
-    assert cached["summary_en"] == "en"
-
-    # Streaming generation path
-    stream = _AsyncStream(
-        [
-            _chunk(
-                '{"summary_en":"S","summary_zh":"中","key_topics":["t"],"difficulty_hint":"d"}'
-            )
-        ]
-    )
-    service.llm = SimpleNamespace(
-        model_name="m",
-        create_primary_chat_completion=AsyncMock(return_value=stream),
-    )
-    db2 = _FakeDB([_ExecResult(scalar_one_or_none=None)])
-    events = [
-        json.loads(x)
-        async for x in service.stream_overview_generation(
-            db2, "T2", "many words " * 700, 10
-        )
-    ]
-    assert events[-1]["type"] == "done"
-    assert events[-1]["overview"]["summary_en"] == "S"
-    assert db2.commits == 1
 
 
 @pytest.mark.asyncio

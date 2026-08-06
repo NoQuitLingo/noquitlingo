@@ -32,7 +32,6 @@ async def reset_all_data():
         # Main tables
         "sentence_learning_records",
         "sentence_collocation_cache",
-        "article_overview_cache",
         "reading_sessions",
         "voice_sessions",
         "vocab_learning_logs",

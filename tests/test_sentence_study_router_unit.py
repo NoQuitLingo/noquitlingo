@@ -482,9 +482,6 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
         yield '{"type":"chunk","text":"a"}'
         yield '{"type":"done"}'
 
-    async def _stream_overview_generation(**kwargs):
-        yield '{"type":"overview","text":"summary"}'
-
     async def _stream_word_explanation(**kwargs):
         yield '{"type":"explain","text":"detail"}'
         yield '{"type":"done"}'
@@ -507,11 +504,6 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
     )
     monkeypatch.setattr(
         router.sentence_study_service,
-        "stream_overview_generation",
-        _stream_overview_generation,
-    )
-    monkeypatch.setattr(
-        router.sentence_study_service,
         "stream_word_explanation",
         _stream_word_explanation,
     )
@@ -526,13 +518,6 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
     simplify_text = "".join(simplify_chunks)
     assert "chunk" in simplify_text
     assert simplify_resp.headers["x-accel-buffering"] == "no"
-
-    db = _FakeDB([])
-    overview_resp = await router.generate_overview(
-        router.OverviewRequest(title="T", full_text="F", total_sentences=1), db=db
-    )
-    overview_chunks = [chunk async for chunk in overview_resp.body_iterator]
-    assert "overview" in "".join(overview_chunks)
 
     explain_resp = await router.explain_word_in_context(
         router.ExplainWordRequest(word="take off", sentence="They take off at noon.")

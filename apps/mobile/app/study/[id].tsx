@@ -22,7 +22,6 @@ import { useSettingsStore } from "@lumoralingo/store";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer"; // Use mobile-specific version
 import {
   ChevronLeft,
-  Play,
   CheckCircle,
   HelpCircle,
   Sparkles,
@@ -46,84 +45,6 @@ import { nativeWindFallbacks } from "../../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../../src/styles/tokens";
 import { useFocusedLearningContextSource } from "../../src/learningContext/useFocusedLearningContextSource";
-
-const OverviewView = ({ data, isLoading, onStart }: any) => {
-  // data.overview can be:
-  // 1. An object with {summary_en, summary_zh, key_topics, difficulty_hint}
-  // 2. data.overviewStream is raw JSON being streamed (not displayable)
-  const overview = data?.overview;
-  const hasOverview = overview && (overview.summary_en || overview.summary_zh);
-
-  return (
-    <View className="flex-1 p-6">
-      <Text className="text-2xl font-serif font-bold text-text-primary mb-4">
-        Overview
-      </Text>
-      <ScrollView
-        className="flex-1 mb-6 bg-surface-card p-4 rounded-xl border border-border-default"
-        style={nativeWindFallbacks.borderDefault}
-      >
-        {isLoading && !hasOverview ? (
-          <View className="items-center py-8">
-            <ActivityIndicator color={colorTokens.text.primary} size="large" />
-            <Text className="text-text-muted mt-4 text-sm">
-              Generating overview...
-            </Text>
-          </View>
-        ) : hasOverview ? (
-          <View>
-            <Text className="text-text-primary leading-relaxed text-base font-serif mb-4">
-              {overview.summary_en}
-            </Text>
-            {overview.summary_zh && (
-              <Text className="text-text-secondary leading-relaxed text-sm font-serif mb-4">
-                {overview.summary_zh}
-              </Text>
-            )}
-            {overview.key_topics && overview.key_topics.length > 0 && (
-              <View className="flex-row flex-wrap gap-2 mt-2">
-                {overview.key_topics.map((topic: string, i: number) => (
-                  <View
-                    key={i}
-                    className="bg-action-primary-bg/10 px-3 py-1 rounded-full"
-                  >
-                    <Text className="text-action-primary-bg text-xs">
-                      {topic}
-                    </Text>
-                  </View>
-                ))}
-              </View>
-            )}
-            {overview.difficulty_hint && (
-              <Text className="text-text-muted text-xs mt-4 italic">
-                {overview.difficulty_hint}
-              </Text>
-            )}
-          </View>
-        ) : (
-          <Text className="text-text-secondary leading-relaxed text-base font-serif">
-            Loading article overview...
-          </Text>
-        )}
-      </ScrollView>
-      <TouchableOpacity
-        className="bg-action-primary-bg py-4 rounded-full flex-row items-center justify-center"
-        onPress={onStart}
-        disabled={isLoading}
-        style={{ opacity: isLoading ? 0.5 : 1 }}
-      >
-        <Play
-          size={20}
-          color={colorTokens.text.inverse}
-          fill={colorTokens.text.inverse}
-        />
-        <Text className="text-action-primary-fg font-bold ml-2 text-lg">
-          START STUDYING
-        </Text>
-      </TouchableOpacity>
-    </View>
-  );
-};
 
 const STAGE_CONFIG: any = {
   1: {
@@ -597,119 +518,6 @@ function useStreamingSimplify() {
   };
 }
 
-// --- Streaming Overview Hook using react-native-sse ---
-function useStreamingOverview() {
-  const [overviewStream, setOverviewStream] = useState("");
-  const [overview, setOverview] = useState<any>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const eventSourceRef = useRef<EventSource | null>(null);
-  const overviewRef = useRef("");
-
-  const fetchOverview = useCallback(
-    async (
-      title: string,
-      fullText: string,
-      totalSentences: number,
-      onUpdate: (stream: string, done: boolean) => void,
-    ) => {
-      if (eventSourceRef.current) {
-        eventSourceRef.current.removeAllEventListeners();
-        eventSourceRef.current.close();
-        eventSourceRef.current = null;
-      }
-
-      setIsLoading(true);
-      overviewRef.current = "";
-      setOverviewStream("");
-      setOverview(null);
-
-      const url = `${getApiBaseUrl()}/api/sentence-study/overview`;
-
-      const es = new EventSource(
-        url,
-        await buildAuthenticatedSseOptions({
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Accept: "text/event-stream",
-          },
-          body: JSON.stringify({
-            title,
-            full_text: fullText,
-            total_sentences: totalSentences,
-          }),
-          pollingInterval: 0,
-        }),
-      );
-
-      eventSourceRef.current = es;
-
-      es.addEventListener("message", (event) => {
-        const data = event.data;
-        if (!data) return;
-
-        try {
-          const parsed = JSON.parse(data);
-
-          if (parsed.type === "chunk") {
-            const newText = (overviewRef.current || "") + parsed.content;
-            overviewRef.current = newText;
-            setOverviewStream(newText);
-            onUpdate(newText, false);
-          } else if (parsed.type === "done") {
-            // parsed.overview is the full object {summary_en, summary_zh, ...}
-            if (parsed.overview) {
-              setOverview({ overview: parsed.overview });
-            }
-            setIsLoading(false);
-            onUpdate(overviewRef.current, true);
-            // Close connection after done
-            if (eventSourceRef.current) {
-              eventSourceRef.current.close();
-            }
-          } else if (parsed.type === "error") {
-            console.error("[streaming-overview] Server error:", parsed.message);
-            setIsLoading(false);
-          }
-        } catch (e) {
-          console.error("[streaming-overview] Parse error:", e, "data:", data);
-          setIsLoading(false);
-        }
-      });
-
-      es.addEventListener("error", (event: any) => {
-        console.error("[streaming-overview] Error:", event.message);
-        setIsLoading(false);
-      });
-
-      es.addEventListener("close" as any, () => {
-        setIsLoading(false);
-      });
-    },
-    [],
-  );
-
-  const reset = useCallback(() => {
-    if (eventSourceRef.current) {
-      eventSourceRef.current.removeAllEventListeners();
-      eventSourceRef.current.close();
-      eventSourceRef.current = null;
-    }
-    overviewRef.current = "";
-    setOverviewStream("");
-    setOverview(null);
-    setIsLoading(false);
-  }, []);
-
-  return {
-    overviewStream,
-    overview,
-    isLoading,
-    fetchOverview,
-    reset,
-  };
-}
-
 export default function StudyScreen() {
   const params = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
@@ -768,7 +576,6 @@ export default function StudyScreen() {
     currentSentence,
     currentIndex,
     totalSentences,
-    startStudying,
     handleClear,
     studyHighlights,
     collocations,
@@ -885,38 +692,22 @@ export default function StudyScreen() {
     reset: resetSimplify,
   } = useStreamingSimplify();
 
-  const {
-    overviewStream,
-    overview: streamingOverview,
-    isLoading: isLoadingOverview,
-    fetchOverview: streamOverview,
-  } = useStreamingOverview();
-
   const [modalVisible, setModalVisible] = useState(false);
+  const trackedStudySourceRef = useRef<string | null>(null);
 
-  // Fetch overview when entering OVERVIEW view
-  const overviewRequested = useRef(false);
   useEffect(() => {
-    if (view === "OVERVIEW" && article?.title && article?.full_text) {
-      if (!overviewRequested.current) {
-        overviewRequested.current = true;
-        streamOverview(
-          article.title,
-          article.full_text,
-          totalSentences || 0,
-          () => {},
-        );
-      }
-    } else if (view !== "OVERVIEW") {
-      overviewRequested.current = false;
+    if (view !== "STUDYING" || trackedStudySourceRef.current === sourceId) {
+      return;
     }
-  }, [
-    view,
-    article?.title,
-    article?.full_text,
-    totalSentences,
-    streamOverview,
-  ]);
+    trackedStudySourceRef.current = sourceId;
+    trackEvent({
+      event_name: "sentence_study_start",
+      module: "sentence_study",
+      action: "start_session",
+      source_type: "sentence_study",
+      content_id: sourceId,
+    });
+  }, [sourceId, view]);
 
   const openStudyLookup = useCallback(
     (word: string, keyWord?: string, lookupOrigin?: LookupOrigin) => {
@@ -972,17 +763,6 @@ export default function StudyScreen() {
     setModalVisible(false);
     explainer.closeInspector();
   };
-
-  const handleStartStudying = useCallback(() => {
-    trackEvent({
-      event_name: "sentence_study_start",
-      module: "sentence_study",
-      action: "start_session",
-      source_type: "sentence_study",
-      content_id: sourceId,
-    });
-    startStudying();
-  }, [sourceId, startStudying]);
 
   const handleMarkAsKnown = useCallback(async (word: string) => {
     const lowerWord = word.toLowerCase();
@@ -1133,14 +913,6 @@ export default function StudyScreen() {
               </Text>
             </TouchableOpacity>
           </View>
-        )}
-
-        {view === "OVERVIEW" && (
-          <OverviewView
-            data={streamingOverview || { overviewStream }}
-            isLoading={isLoadingOverview}
-            onStart={handleStartStudying}
-          />
         )}
 
         {view === "STUDYING" && (

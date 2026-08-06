@@ -163,7 +163,6 @@ app/
 |   |   |   |-- content_note_locator_migration.py
 |   |   |   `-- epub_unit_migration.py
 |   |   |-- __init__.py
-|   |   |-- content_analysis.py
 |   |   |-- content_feeder.py
 |   |   |-- content_service.py
 |   |   |-- podcast_service.py
@@ -358,7 +357,6 @@ app/
 - `app/services/content/core/content_note_service.py`: 编排阅读笔记规范化、权限、版本、墓碑与本地变更事务。
 - `app/services/content/reading/content_note_locator_migration.py`: 在 EPUB 重建索引时安全迁移笔记定位器。
 - `app/services/content/reading/epub_unit_migration.py`: 迁移 EPUB 单元引用并在不安全映射时阻止激活。
-- `app/services/content/content_analysis.py`: 实现内容分析与特征提取。
 - `app/services/content/content_feeder.py`: 组织学习场景内容与示例。
 - `app/services/content/content_service.py`: 编排内容域主流程。
 - `app/services/content/podcast_service.py`: 实现播客业务主流程。

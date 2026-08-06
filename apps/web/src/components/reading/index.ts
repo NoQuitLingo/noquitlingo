@@ -15,7 +15,6 @@ export { default as WordInspector } from "./WordInspector";
 export { default as Lightbox } from "./Lightbox";
 export { default as MemoizedSentence } from "./MemoizedSentence";
 export { default as MemoizedImage } from "./MemoizedImage";
-export { default as RecommendModal } from "./RecommendModal";
 
 // Constants
 export { BATCH_SIZE, HIGHLIGHT_OPTIONS } from "./constants";

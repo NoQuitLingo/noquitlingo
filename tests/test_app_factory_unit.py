@@ -304,11 +304,6 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
-    class _ContentAnalysisService:
-        async def analyze_all_epubs(self):
-            calls.append("analyze_all_epubs")
-            raise RuntimeError("analysis failed")
-
     monkeypatch.setattr(
         app_factory,
         "dictionary_resource_service",
@@ -323,11 +318,6 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
         sys.modules,
         "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "app.services.content.core.content_analysis",
-        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
     )
 
     async def _sleep(_seconds):
@@ -424,10 +414,6 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}:{initial_delay}")
 
-    class _ContentAnalysisService:
-        async def analyze_all_epubs(self):
-            calls.append("analyze_all_epubs")
-
     monkeypatch.setattr(
         app_factory,
         "dictionary_resource_service",
@@ -460,11 +446,6 @@ async def test_lifespan_skips_db_backed_startup_tasks_when_database_unavailable(
         sys.modules,
         "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "app.services.content.core.content_analysis",
-        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
     )
 
     class _PendingTask:
@@ -539,10 +520,6 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
-    class _ContentAnalysisService:
-        async def analyze_all_epubs(self):
-            calls.append("analyze_all_epubs")
-
     monkeypatch.setattr(
         app_factory,
         "dictionary_resource_service",
@@ -564,11 +541,6 @@ async def test_lifespan_starts_and_stops_managed_dictionary_service(monkeypatch)
         sys.modules,
         "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "app.services.content.core.content_analysis",
-        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
     )
 
     async def _sleep(_seconds):
@@ -615,10 +587,6 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
-    class _ContentAnalysisService:
-        async def analyze_all_epubs(self):
-            calls.append("analyze_all_epubs")
-
     def _factory():
         raise AssertionError("controller should not be created")
 
@@ -644,11 +612,6 @@ async def test_lifespan_skips_managed_dictionary_service_when_disabled(monkeypat
         sys.modules,
         "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "app.services.content.core.content_analysis",
-        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
     )
 
     async def _sleep(_seconds):
@@ -694,10 +657,6 @@ async def test_lifespan_skips_aui_listener_when_disabled(monkeypatch, caplog):
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
-    class _ContentAnalysisService:
-        async def analyze_all_epubs(self):
-            calls.append("analyze_all_epubs")
-
     monkeypatch.setattr(
         app_factory,
         "dictionary_resource_service",
@@ -714,11 +673,6 @@ async def test_lifespan_skips_aui_listener_when_disabled(monkeypatch, caplog):
         sys.modules,
         "app.services.content.podcast.podcast_service",
         SimpleNamespace(podcast_service=_PodcastService()),
-    )
-    monkeypatch.setitem(
-        sys.modules,
-        "app.services.content.core.content_analysis",
-        SimpleNamespace(content_analysis_service=_ContentAnalysisService()),
     )
 
     async def _sleep(_seconds):

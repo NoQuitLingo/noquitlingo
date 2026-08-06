@@ -75,6 +75,10 @@ describe("sentenceStudyApi content progress", () => {
     });
   });
 
+  it("does not expose the retired article overview endpoint", () => {
+    expect(sentenceStudyApi).not.toHaveProperty("getOverview");
+  });
+
   it("infers source type and item id from source ids", () => {
     expect(getSentenceStudySourceType("plain_text:item-1:0")).toBe(
       "plain_text",
@@ -321,7 +325,6 @@ describe("sentenceStudyApi content progress", () => {
       sentence: "One sentence.",
       stage: 2,
     });
-    const overview = await sentenceStudyApi.getOverview("Local", "One sentence.", 1);
     const collocations = await sentenceStudyApi.detectCollocations(
       "One sentence.",
     );
@@ -332,7 +335,6 @@ describe("sentenceStudyApi content progress", () => {
 
     expect(simplified).toEqual({ simplified: "One clear sentence." });
     expect(simplifyStream.headers.get("content-type")).toContain("text/event-stream");
-    expect(overview.ok).toBe(true);
     expect(explanation.ok).toBe(true);
     expect(collocations).toEqual({ collocations: [{ text: "one sentence" }] });
     expect(apiPostMock).toHaveBeenCalledWith("/api/sentence-study/simplify", {
@@ -344,10 +346,6 @@ describe("sentenceStudyApi content progress", () => {
     );
     expect(authFetchMock).toHaveBeenCalledWith(
       "/api/sentence-study/simplify",
-      expect.objectContaining({ method: "POST" }),
-    );
-    expect(authFetchMock).toHaveBeenCalledWith(
-      "/api/sentence-study/overview",
       expect.objectContaining({ method: "POST" }),
     );
     expect(authFetchMock).toHaveBeenCalledWith(

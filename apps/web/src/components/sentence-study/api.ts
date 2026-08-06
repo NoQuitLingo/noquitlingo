@@ -169,24 +169,6 @@ export const sentenceStudyApi = {
     return apiGet(`${BASE_URL}/api/content/bundle?${params}`);
   },
 
-  async getOverview(
-    title: string,
-    fullText: string | undefined,
-    totalSentences: number,
-    signal?: AbortSignal,
-  ) {
-    return authFetch(`${BASE_URL}/api/sentence-study/overview`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title,
-        full_text: fullText || "",
-        total_sentences: totalSentences,
-      }),
-      signal,
-    });
-  },
-
   async getLastSession() {
     try {
       return await apiGet(`${BASE_URL}/api/sentence-study/last-session`);

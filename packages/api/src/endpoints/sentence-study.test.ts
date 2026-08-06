@@ -17,6 +17,10 @@ describe("sentenceStudyApi", () => {
     vi.clearAllMocks();
   });
 
+  it("does not expose the retired article overview endpoint", () => {
+    expect(sentenceStudyApi).not.toHaveProperty("getOverview");
+  });
+
   it("surfaces batch collocation request failures so loaders can retry", async () => {
     const error = new Error("network unavailable");
     apiPostMock.mockRejectedValue(error);

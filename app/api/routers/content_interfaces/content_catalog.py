@@ -29,8 +29,6 @@ READING_UNIT_SUMMARY_FIELDS = {
     "study_progress",
     "status",
     "last_studied_at",
-    "topics",
-    "difficulty_hint",
     "has_review_items",
 }
 

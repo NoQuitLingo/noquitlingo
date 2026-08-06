@@ -18,7 +18,6 @@ from sqlalchemy import select, func, delete
 
 from app.core.datetime_utils import utc_now
 from app.models.orm import (
-    ArticleOverviewCache,
     ContextExplanationCache,
     SentenceCollocationCache,
 )
@@ -32,7 +31,6 @@ from app.services.learning.sentence_study_prompts import (
     EXPLAIN_PROMPTS,
     COLLOCATION_PROMPT,
     COLLOCATION_RETRY_PROMPT,
-    OVERVIEW_PROMPT,
     IMAGE_DETECTION_PROMPT,
 )
 from app.services.learning import sentence_study_diagnosis as diagnosis_ops
@@ -153,11 +151,6 @@ _simplify_cache = TTLCache(maxsize=300, ttl=86400)  # 300 entries, 24h TTL
 # Cache for word/phrase explanations (key: hash(word+sentence+style), value: explanation text)
 _explain_cache = TTLCache(maxsize=500, ttl=86400)  # 500 entries, 24h TTL
 
-# Cache for article overviews (key: title hash, value: overview dict)
-_overview_cache = TTLCache(
-    maxsize=100, ttl=3600
-)  # 100 entries, 1h TTL (lower: summary is time-sensitive)
-
 # Cache for collocation detection (key: sentence hash, value: collocations list)
 _collocation_cache = TTLCache(maxsize=300, ttl=86400)  # 300 entries, 24h TTL
 
@@ -171,7 +164,6 @@ def sweep_in_memory_caches() -> dict[str, int]:
     counts = {
         "simplify": len(_simplify_cache.expire()),
         "explain": len(_explain_cache.expire()),
-        "overview": len(_overview_cache.expire()),
         "collocation": len(_collocation_cache.expire()),
     }
     return counts
@@ -224,9 +216,6 @@ class SentenceStudyService:
             separators=(",", ":"),
         ).encode()
         return hashlib.md5(encoded).hexdigest()
-
-    def get_overview_cache_key(self, title: str) -> str:
-        return hashlib.md5(title.encode()).hexdigest()
 
     def get_collocation_cache_key(self, sentence: str) -> str:
         return hashlib.md5(f"collocation|{sentence}".encode()).hexdigest()
@@ -1340,222 +1329,6 @@ class SentenceStudyService:
     # -------------------------------------------------------------------------
     # SRS Interval Calculation
     # -------------------------------------------------------------------------
-
-    # -------------------------------------------------------------------------
-    # Overview Generation
-    # -------------------------------------------------------------------------
-
-    async def get_or_generate_overview(
-        self, db: AsyncSession, title: str, full_text: str, total_sentences: int
-    ) -> Dict[str, Any]:
-        """
-        Generate article overview with English summary and Chinese translation.
-        Cache priority: in-memory -> DB -> LLM generation.
-        """
-        cache_key = self.get_overview_cache_key(title)
-
-        # 1. Check in-memory cache (hot path)
-        if cache_key in _overview_cache:
-            return _overview_cache[cache_key]
-
-        # 2. Check DB cache
-        db_result = await db.execute(
-            select(ArticleOverviewCache).where(
-                ArticleOverviewCache.title_hash == cache_key
-            )
-        )
-        db_cache = db_result.scalar_one_or_none()
-        if db_cache:
-            cached = {
-                "summary_en": db_cache.summary_en,
-                "summary_zh": db_cache.summary_zh,
-                "key_topics": db_cache.key_topics,
-                "difficulty_hint": db_cache.difficulty_hint,
-            }
-            _overview_cache[cache_key] = cached  # Warm in-memory cache
-            return cached
-
-        # 3. Generate via LLM (streaming)
-        # Truncate to first ~500 words for efficiency
-        words = full_text.split()
-        text_excerpt = " ".join(words[:500]) + ("..." if len(words) > 500 else "")
-
-        prompt = OVERVIEW_PROMPT.format(
-            title=title, total_sentences=total_sentences, excerpt=text_excerpt
-        )
-
-        full_content = ""
-        try:
-            stream = await self.llm.create_primary_chat_completion(
-                model=self.llm.model_name,
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=500,
-                temperature=0.3,
-                stream=True,
-            )
-
-            async for chunk in stream:
-                if chunk.choices and chunk.choices[0].delta.content:
-                    text = chunk.choices[0].delta.content
-                    full_content += text
-                    # We are not streaming back to the router here directly in this method structure,
-                    # but the router expects a generator if it wants to stream.
-                    # However, to simplify, let's just await the full result for the service method
-                    # OR we can change the design.
-                    # The original router streamed the overview generation.
-                    # For now, let's keep it simple: collect and return.
-                    # If streaming is strictly required for UX, we might need a separate stream method.
-                    # But typically overview is fast enough or we can live with a short wait.
-                    # Wait, the router implementation `generate_overview` returns a StreamingResponse.
-                    # If I move this to service, I should probably expose a generator.
-
-            # Parse the accumulated content
-            content = full_content.strip()
-            if content.startswith("```"):
-                content = content.split("\n", 1)[1].rsplit("```", 1)[0]
-
-            try:
-                data = json.loads(content)
-                result = {
-                    "summary_en": data.get("summary_en", "Unable to generate summary."),
-                    "summary_zh": data.get("summary_zh", "无法生成摘要。"),
-                    "key_topics": data.get("key_topics", []),
-                    "difficulty_hint": data.get("difficulty_hint", ""),
-                }
-            except json.JSONDecodeError:
-                result = {
-                    "summary_en": "This article covers various topics. Study the sentences to learn more.",
-                    "summary_zh": "本文涵盖多个主题。通过逐句学习了解更多。",
-                    "key_topics": [],
-                    "difficulty_hint": "Unable to analyze difficulty.",
-                }
-
-            # Cache in-memory
-            _overview_cache[cache_key] = result
-
-            # Persist to DB
-            try:
-                db.add(
-                    ArticleOverviewCache(
-                        title_hash=cache_key,
-                        title=title,
-                        summary_en=result["summary_en"],
-                        summary_zh=result["summary_zh"],
-                        key_topics=result["key_topics"],
-                        difficulty_hint=result["difficulty_hint"],
-                    )
-                )
-                await db.commit()
-            except Exception:
-                await db.rollback()  # Ignore duplicate key errors
-
-            return result
-
-        except Exception as e:
-            logger.error(f"Overview generation error: {e}")
-            raise e
-
-    async def stream_overview_generation(
-        self, db: AsyncSession, title: str, full_text: str, total_sentences: int
-    ):
-        """
-        Streams overview generation chunks.
-        Yields:
-            - JSON string for cached result (immediate done)
-            - OR JSON chunks for streaming generation
-        """
-        cache_key = self.get_overview_cache_key(title)
-
-        # 1. Check caches
-        result = None
-        if cache_key in _overview_cache:
-            result = _overview_cache[cache_key]
-        else:
-            db_result = await db.execute(
-                select(ArticleOverviewCache).where(
-                    ArticleOverviewCache.title_hash == cache_key
-                )
-            )
-            db_cache = db_result.scalar_one_or_none()
-            if db_cache:
-                result = {
-                    "summary_en": db_cache.summary_en,
-                    "summary_zh": db_cache.summary_zh,
-                    "key_topics": db_cache.key_topics,
-                    "difficulty_hint": db_cache.difficulty_hint,
-                }
-                _overview_cache[cache_key] = result
-
-        if result:
-            yield json.dumps({"type": "done", "overview": result, "cached": True})
-            return
-
-        # 2. Generate
-        words = full_text.split()
-        text_excerpt = " ".join(words[:500]) + ("..." if len(words) > 500 else "")
-        prompt = OVERVIEW_PROMPT.format(
-            title=title, total_sentences=total_sentences, excerpt=text_excerpt
-        )
-
-        full_content = ""
-        try:
-            stream = await self.llm.create_primary_chat_completion(
-                model=self.llm.model_name,
-                messages=[{"role": "user", "content": prompt}],
-                max_tokens=500,
-                temperature=0.3,
-                stream=True,
-            )
-
-            async for chunk in stream:
-                if chunk.choices and chunk.choices[0].delta.content:
-                    text = chunk.choices[0].delta.content
-                    full_content += text
-                    yield json.dumps({"type": "chunk", "content": text})
-
-            # Parse and Save
-            content = full_content.strip()
-            if content.startswith("```"):
-                content = content.split("\n", 1)[1].rsplit("```", 1)[0]
-
-            try:
-                data = json.loads(content)
-                final_result = {
-                    "summary_en": data.get("summary_en", "Unable to generate summary."),
-                    "summary_zh": data.get("summary_zh", "无法生成摘要。"),
-                    "key_topics": data.get("key_topics", []),
-                    "difficulty_hint": data.get("difficulty_hint", ""),
-                }
-            except json.JSONDecodeError:
-                final_result = {
-                    "summary_en": "This article covers various topics. Study the sentences to learn more.",
-                    "summary_zh": "本文涵盖多个主题。通过逐句学习了解更多。",
-                    "key_topics": [],
-                    "difficulty_hint": "Unable to analyze difficulty.",
-                }
-
-            _overview_cache[cache_key] = final_result
-
-            try:
-                db.add(
-                    ArticleOverviewCache(
-                        title_hash=cache_key,
-                        title=title,
-                        summary_en=final_result["summary_en"],
-                        summary_zh=final_result["summary_zh"],
-                        key_topics=final_result["key_topics"],
-                        difficulty_hint=final_result["difficulty_hint"],
-                    )
-                )
-                await db.commit()
-            except Exception:
-                await db.rollback()
-
-            yield json.dumps({"type": "done", "overview": final_result})
-
-        except Exception as e:
-            logger.error(f"Overview stream error: {e}")
-            yield json.dumps({"type": "error", "message": str(e)})
 
     # -------------------------------------------------------------------------
     # Collocation Detection

@@ -48,26 +48,6 @@ export const sentenceStudyApi = {
     });
   },
 
-  // Get article overview (streaming handled by parser)
-  async getOverview(title: string, fullText: string, totalSentences: number) {
-    console.log("[sentenceStudyApi.getOverview] Requesting overview...");
-    const res = await authFetch("/api/sentence-study/overview", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title,
-        full_text: fullText,
-        total_sentences: totalSentences,
-      }),
-    });
-    console.log("[sentenceStudyApi.getOverview] Status:", res.status);
-    console.log(
-      "[sentenceStudyApi.getOverview] Content-Type:",
-      res.headers.get("content-type"),
-    );
-    return res;
-  },
-
   // Get completed session highlights
   async getStudyHighlights(sourceId: string, totalSentences: number) {
     try {

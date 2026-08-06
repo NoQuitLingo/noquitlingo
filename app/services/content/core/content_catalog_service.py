@@ -1,5 +1,4 @@
 from typing import Optional
-import hashlib
 import re
 
 from fastapi import HTTPException
@@ -300,7 +299,6 @@ async def list_epub_articles_with_status(
     db: AsyncSession,
 ) -> dict:
     try:
-        from app.services.content.core.content_analysis import content_analysis_service
         from app.services.content_providers.epub_provider import EpubProvider
 
         provider = EpubProvider()
@@ -329,13 +327,6 @@ async def list_epub_articles_with_status(
             }
 
         source_ids = [article["source_id"] for article in valid_articles]
-
-        article_titles = [article["title"] for article in valid_articles]
-        overviews = await content_analysis_service.get_cached_overviews(article_titles)
-        title_to_hash = {
-            title: hashlib.md5(title.encode("utf-8")).hexdigest()
-            for title in article_titles
-        }
 
         study_stats_result = await db.execute(
             select(
@@ -431,15 +422,6 @@ async def list_epub_articles_with_status(
             }
             article["content_progress"] = content_progress
             article["status"] = status
-
-            title_hash = title_to_hash.get(article["title"])
-            if title_hash and title_hash in overviews:
-                overview = overviews[title_hash]
-                article["topics"] = overview["key_topics"]
-                article["difficulty_hint"] = overview["difficulty_hint"]
-            else:
-                article["topics"] = []
-                article["difficulty_hint"] = ""
 
         return {
             "filename": filename,

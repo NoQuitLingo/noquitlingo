@@ -291,25 +291,6 @@ Rules:
 """
 
 
-OVERVIEW_PROMPT = """Analyze this article and provide a brief overview to help a learner understand the context before studying it sentence by sentence.
-
-Article Title: {title}
-Total Sentences: {total_sentences}
-
-Article Excerpt:
-{excerpt}
-
-Respond in this exact JSON format:
-{{
-  "summary_en": "2-3 sentence summary of what this article is about",
-  "summary_zh": "中文翻译：2-3句话概括文章内容",
-  "key_topics": ["topic1", "topic2", "topic3"],
-  "difficulty_hint": "Brief note about vocabulary/grammar complexity"
-}}
-
-Return ONLY the JSON, no markdown formatting."""
-
-
 IMAGE_DETECTION_PROMPT = """You are helping an English learner understand the word "{word}" in the following sentence.
 
 Sentence: "{sentence}"

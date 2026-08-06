@@ -26,7 +26,6 @@ from app.models.learning.sentence_study_schemas import (
     StudyProgressResponse,
     RecordRequest,
     SimplifyRequest,
-    OverviewRequest,
     ExplainWordRequest,
     LastSessionResponse,
     UnclearSentenceInfo,
@@ -337,38 +336,6 @@ async def simplify_sentence(
             stage=req.stage,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
-        ):
-            yield f"data: {chunk_json}\n\n"
-
-    return StreamingResponse(
-        generate(),
-        media_type="text/event-stream",
-        headers={
-            "Cache-Control": "no-cache",
-            "Connection": "keep-alive",
-            "X-Accel-Buffering": "no",
-        },
-    )
-
-
-@router.post("/overview")
-async def generate_overview(
-    req: OverviewRequest,
-    db: AsyncSession = Depends(get_db),
-    user_id: str = Depends(get_current_user_id),
-):
-    """
-    Generate article overview with English summary and Chinese translation.
-    Cache priority: in-memory -> DB -> LLM generation.
-    """
-    _ = user_id
-
-    async def generate():
-        async for chunk_json in sentence_study_service.stream_overview_generation(
-            db=db,
-            title=req.title,
-            full_text=req.full_text,
-            total_sentences=req.total_sentences,
         ):
             yield f"data: {chunk_json}\n\n"
 
