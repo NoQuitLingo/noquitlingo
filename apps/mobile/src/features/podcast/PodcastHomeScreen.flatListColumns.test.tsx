@@ -11,7 +11,7 @@ const routerMocks = vi.hoisted(() => ({
 }));
 
 const podcastDiscoveryMocks = vi.hoisted(() => ({
-  categories: [] as Array<{ id: string; name: string }>,
+  categories: [] as Array<{ id: string; slug: string; name: string }>,
   searchLimit: null as number | null,
   trending: [] as Array<Record<string, unknown>>,
   trendingLimit: null as number | null,
@@ -326,8 +326,8 @@ describe("PodcastHomeScreen FlatList layout", () => {
   it("matches web discovery structure without duplicate footer actions", () => {
     routerMocks.params = { tab: "search" };
     podcastDiscoveryMocks.categories = [
-      { id: "1304", name: "Education" },
-      { id: "1318", name: "Technology" },
+      { id: "education", slug: "education", name: "Education" },
+      { id: "technology", slug: "technology", name: "Technology" },
     ];
     podcastDiscoveryMocks.trending = [
       {
@@ -337,6 +337,7 @@ describe("PodcastHomeScreen FlatList layout", () => {
         episode_count: 88,
         is_subscribed: false,
         rss_url: "https://example.com/slow-english.xml",
+        categories: [],
       },
     ];
 

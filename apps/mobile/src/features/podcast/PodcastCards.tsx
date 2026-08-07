@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { type ItunesSearchResult, type PodcastFeed } from "@lumoralingo/api";
+import { type PodcastDirectoryEntry, type PodcastFeed } from "@lumoralingo/api";
 import { Check, MoreHorizontal, Plus, Trash2 } from "lucide-react-native";
 
 import { Chip } from "../../components/ui";
@@ -21,7 +21,7 @@ import {
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { resolvePodcastArtworkImageUrls } from "./podcastHomeHelpers";
 
-export type PodcastCardItem = PodcastFeed | ItunesSearchResult;
+export type PodcastCardItem = PodcastFeed | PodcastDirectoryEntry;
 
 export const CARD_IMAGE_PLACEHOLDER = "";
 
@@ -155,7 +155,12 @@ export const PodcastDiscoveryCard = memo(function PodcastDiscoveryCard({
         <Text className="mt-1 text-text-muted text-xs" numberOfLines={1}>
           {item.author || "Unknown Author"}
         </Text>
-        <Chip label={getEpisodeLabel(item)} className="mt-2 self-start" />
+        <View className="mt-2 flex-row flex-wrap gap-2">
+          <Chip label={getEpisodeLabel(item)} />
+          {"explicit" in item && item.explicit === true ? (
+            <Chip label="EXPLICIT" />
+          ) : null}
+        </View>
       </View>
     </TouchableOpacity>
   );

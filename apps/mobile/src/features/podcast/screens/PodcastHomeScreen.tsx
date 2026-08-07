@@ -287,7 +287,7 @@ export function PodcastHomeScreen() {
   );
   const [searchInput, setSearchInput] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedPodcastCategoryId, setSelectedPodcastCategoryId] = useState<
+  const [selectedPodcastCategorySlug, setSelectedPodcastCategorySlug] = useState<
     string | null
   >(null);
   const downloadScopeKey = useActiveMobilePersistenceScopeKey();
@@ -298,11 +298,11 @@ export function PodcastHomeScreen() {
   const podcastDiscoveryQueryOptions = useMemo(
     () => ({
       ...podcastQueryOptions,
-      category: selectedPodcastCategoryId,
+      category: selectedPodcastCategorySlug,
       limit: PODCAST_DISCOVERY_LIMIT,
       enabled: podcastQueryOptions.enabled && activeTab === "search",
     }),
-    [activeTab, podcastQueryOptions, selectedPodcastCategoryId],
+    [activeTab, podcastQueryOptions, selectedPodcastCategorySlug],
   );
 
   useEffect(() => {
@@ -324,7 +324,12 @@ export function PodcastHomeScreen() {
   const { categories: podcastCategories } = usePodcastCategories(
     podcastDiscoveryQueryOptions,
   );
-  const { trending, isLoading: trendingLoading } = useTrendingPodcasts(
+  const {
+    trending,
+    isLoading: trendingLoading,
+    error: trendingError,
+    errorCode: trendingErrorCode,
+  } = useTrendingPodcasts(
     PODCAST_DISCOVERY_LIMIT,
     podcastDiscoveryQueryOptions,
   );
@@ -332,6 +337,7 @@ export function PodcastHomeScreen() {
     results: searchResults,
     isLoading: searchLoading,
     error: searchError,
+    errorCode: searchErrorCode,
   } = usePodcastSearch(searchQuery, podcastDiscoveryQueryOptions);
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
@@ -350,17 +356,28 @@ export function PodcastHomeScreen() {
   const selectedPodcastCategory = useMemo(
     () =>
       podcastCategories.find(
-        (category) => category.id === selectedPodcastCategoryId,
+        (category) => category.slug === selectedPodcastCategorySlug,
       ) ?? null,
-    [podcastCategories, selectedPodcastCategoryId],
+    [podcastCategories, selectedPodcastCategorySlug],
   );
   const isDiscoverySearchMode = searchQuery.trim().length > 0;
   const discoveryItems = isDiscoverySearchMode ? searchResults : trending;
   const discoveryLoading = isDiscoverySearchMode
     ? searchLoading
     : trendingLoading;
+  const discoveryError = isDiscoverySearchMode ? searchError : trendingError;
+  const discoveryErrorCode = isDiscoverySearchMode
+    ? searchErrorCode
+    : trendingErrorCode;
+  const discoveryErrorMessage = discoveryError
+    ? discoveryErrorCode === "directory_rate_limited"
+      ? "The podcast directory is temporarily rate limited. Try again shortly."
+      : discoveryError
+    : null;
   const discoveryTitle = isDiscoverySearchMode
-    ? "Search Results"
+    ? selectedPodcastCategory
+      ? `Search Results in ${selectedPodcastCategory.name}`
+      : "Search Results"
     : selectedPodcastCategory
       ? `Trending in ${selectedPodcastCategory.name}`
       : "Trending Podcasts";
@@ -1306,17 +1323,17 @@ export function PodcastHomeScreen() {
                 contentContainerStyle={styles.discoveryCategoryContent}
               >
                 <Pressable
-                  onPress={() => setSelectedPodcastCategoryId(null)}
+                  onPress={() => setSelectedPodcastCategorySlug(null)}
                   className="rounded-full border px-3 py-1.5"
                   style={
-                    selectedPodcastCategoryId === null
+                    selectedPodcastCategorySlug === null
                       ? styles.discoveryCategoryActive
                       : styles.discoveryCategoryInactive
                   }
                 >
                   <Text
                     className={`text-xs font-bold uppercase ${
-                      selectedPodcastCategoryId === null
+                      selectedPodcastCategorySlug === null
                         ? "text-text-inverse"
                         : "text-text-secondary"
                     }`}
@@ -1325,12 +1342,12 @@ export function PodcastHomeScreen() {
                   </Text>
                 </Pressable>
                 {podcastCategories.map((category) => {
-                  const active = selectedPodcastCategoryId === category.id;
+                  const active = selectedPodcastCategorySlug === category.slug;
                   return (
                     <Pressable
-                      key={category.id}
+                      key={category.slug}
                       onPress={() =>
-                        setSelectedPodcastCategoryId(category.id)
+                        setSelectedPodcastCategorySlug(category.slug)
                       }
                       className="rounded-full border px-3 py-1.5"
                       style={
@@ -1361,13 +1378,7 @@ export function PodcastHomeScreen() {
             data={discoveryItems}
             numColumns={2}
             columnWrapperStyle={styles.libraryColumnWrapper}
-            keyExtractor={(item, index) =>
-              item.rss_url
-                ? `rss-${item.rss_url}`
-                : "itunes_id" in item && item.itunes_id
-                  ? `itunes-${item.itunes_id}`
-                  : `search-${item.title || "unknown"}-${index}`
-            }
+            keyExtractor={(item) => `rss-${item.rss_url}`}
             renderItem={renderDiscoveryItem}
             showsVerticalScrollIndicator={false}
             contentContainerStyle={styles.libraryListContent}
@@ -1389,7 +1400,7 @@ export function PodcastHomeScreen() {
                     color={colorTokens.action.primaryBg}
                   />
                   <Text className="mt-3 text-text-muted text-xs font-mono uppercase">
-                    Searching iTunes...
+                    Searching podcast directory...
                   </Text>
                 </View>
               ) : (
@@ -1398,9 +1409,10 @@ export function PodcastHomeScreen() {
                   style={styles.discoveryEmptyState}
                 >
                   <Text className="text-center text-text-muted text-sm">
-                    {isDiscoverySearchMode
-                      ? searchError || `No results found for "${searchQuery}".`
-                      : "No channels found"}
+                    {discoveryErrorMessage ||
+                      (isDiscoverySearchMode
+                        ? `No results found for "${searchQuery}".`
+                        : "No channels found")}
                   </Text>
                 </View>
               )

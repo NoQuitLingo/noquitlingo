@@ -7,27 +7,16 @@ import {
   type MouseEvent,
 } from "react";
 import { Check, Headphones, Loader2, Plus, Search } from "lucide-react";
+import type {
+  PodcastCategory,
+  PodcastDirectoryEntry,
+} from "@lumoralingo/api";
 
 import * as podcastApi from "../../api/podcast";
 import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
 
 type NotifyType = "success" | "error" | "info";
-
-interface PodcastCategory {
-  id: string;
-  name: string;
-}
-
-interface PodcastSearchItem {
-  itunes_id: number;
-  title: string;
-  author?: string;
-  genre?: string;
-  episode_count: number;
-  rss_url?: string;
-  is_subscribed?: boolean;
-  artwork_url?: string;
-}
+type PodcastSearchItem = PodcastDirectoryEntry;
 
 interface PodcastChannelDiscoveryApi {
   getCategories: () => Promise<PodcastCategory[]>;
@@ -42,12 +31,10 @@ interface PodcastChannelDiscoveryApi {
 }
 
 const defaultPodcastDiscoveryApi: PodcastChannelDiscoveryApi = {
-  getCategories: podcastApi.getCategories as PodcastChannelDiscoveryApi["getCategories"],
-  getTrendingPodcasts:
-    podcastApi.getTrendingPodcasts as PodcastChannelDiscoveryApi["getTrendingPodcasts"],
-  searchPodcasts: podcastApi.searchPodcasts as PodcastChannelDiscoveryApi["searchPodcasts"],
-  subscribeToPodcast:
-    podcastApi.subscribeToPodcast as PodcastChannelDiscoveryApi["subscribeToPodcast"],
+  getCategories: podcastApi.getCategories,
+  getTrendingPodcasts: podcastApi.getTrendingPodcasts,
+  searchPodcasts: podcastApi.searchPodcasts,
+  subscribeToPodcast: podcastApi.subscribeToPodcast,
 };
 
 const NETWORK_REQUIRED_MESSAGE =
@@ -61,6 +48,28 @@ const isNetworkUnavailable = () =>
 const getErrorMessage = (error: unknown): string => {
   if (error instanceof Error) return error.message;
   return "Unknown error";
+};
+
+const getDirectoryErrorMessage = (error: unknown): string => {
+  const status =
+    error && typeof error === "object" && "status" in error
+      ? Number(error.status)
+      : 0;
+  const details =
+    error && typeof error === "object" && "details" in error
+      ? error.details
+      : null;
+  const code =
+    details && typeof details === "object" && "code" in details
+      ? String(details.code)
+      : "";
+  if (status === 429 || code === "directory_rate_limited") {
+    return "The podcast directory is temporarily rate limited. Please try again shortly.";
+  }
+  if (status === 503 || code.startsWith("directory_")) {
+    return "The podcast directory is temporarily unavailable. Please try again shortly.";
+  }
+  return getErrorMessage(error);
 };
 
 interface PodcastChannelDiscoveryProps {
@@ -83,8 +92,9 @@ export default function PodcastChannelDiscovery({
   const [query, setQuery] = useState(initialQuery);
   const [results, setResults] = useState<PodcastSearchItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [subscribing, setSubscribing] = useState<Record<number, boolean>>({});
-  const [subscribed, setSubscribed] = useState<Record<number, boolean>>({});
+  const [subscribing, setSubscribing] = useState<Record<string, boolean>>({});
+  const [subscribed, setSubscribed] = useState<Record<string, boolean>>({});
+  const [discoveryError, setDiscoveryError] = useState<string | null>(null);
   const [categories, setCategories] = useState<PodcastCategory[]>([]);
   const [selectedCategory, setSelectedCategory] =
     useState<PodcastCategory | null>(null);
@@ -148,17 +158,7 @@ export default function PodcastChannelDiscovery({
       });
   }, [api, ensureNetworkAvailable, onNotify]);
 
-  useEffect(() => {
-    const trimmed = query.trim();
-    if (trimmed) {
-      void performSearch(trimmed);
-    } else {
-      void loadTrending();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCategory]);
-
-  async function loadTrending() {
+  const loadTrending = useCallback(async () => {
     if (!ensureNetworkAvailable()) {
       setLoading(false);
       setTrending([]);
@@ -166,35 +166,57 @@ export default function PodcastChannelDiscovery({
     }
     try {
       setLoading(true);
-      const data = (await api.getTrendingPodcasts({
-        category: selectedCategory?.id,
-      })) as PodcastSearchItem[];
+      setDiscoveryError(null);
+      const data = await api.getTrendingPodcasts({
+        category: selectedCategory?.slug,
+      });
       setTrending(Array.isArray(data) ? data : []);
     } catch (error) {
-      onNotify?.(`Failed to load trending: ${getErrorMessage(error)}`, "error");
+      const message = getDirectoryErrorMessage(error);
+      setTrending([]);
+      setDiscoveryError(message);
+      onNotify?.(message, "error");
     } finally {
       setLoading(false);
     }
-  }
+  }, [api, ensureNetworkAvailable, onNotify, selectedCategory]);
 
-  async function performSearch(searchQuery: string) {
-    if (!ensureNetworkAvailable()) {
-      setLoading(false);
-      setResults([]);
-      return;
+  const performSearch = useCallback(
+    async (searchQuery: string) => {
+      if (!ensureNetworkAvailable()) {
+        setLoading(false);
+        setResults([]);
+        return;
+      }
+      try {
+        setLoading(true);
+        setDiscoveryError(null);
+        const data = await api.searchPodcasts(searchQuery, {
+          category: selectedCategory?.slug,
+        });
+        setResults(Array.isArray(data) ? data : []);
+      } catch (error) {
+        const message = getDirectoryErrorMessage(error);
+        setResults([]);
+        setDiscoveryError(message);
+        onNotify?.(message, "error");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [api, ensureNetworkAvailable, onNotify, selectedCategory],
+  );
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (trimmed) {
+      void performSearch(trimmed);
+    } else {
+      void loadTrending();
     }
-    try {
-      setLoading(true);
-      const data = (await api.searchPodcasts(searchQuery, {
-        category: selectedCategory?.id,
-      })) as PodcastSearchItem[];
-      setResults(Array.isArray(data) ? data : []);
-    } catch (error) {
-      onNotify?.(`Search failed: ${getErrorMessage(error)}`, "error");
-    } finally {
-      setLoading(false);
-    }
-  }
+    // Search is submitted explicitly; category changes refresh the active view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedCategory]);
 
   async function handleSearch(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -212,18 +234,19 @@ export default function PodcastChannelDiscovery({
     podcast: PodcastSearchItem,
   ) {
     e.stopPropagation();
-    if (!podcast.rss_url || subscribing[podcast.itunes_id]) return;
+    const rssUrl = podcast.rss_url.trim();
+    if (!rssUrl || subscribing[rssUrl]) return;
     if (!ensureNetworkAvailable()) return;
 
     try {
-      setSubscribing((prev) => ({ ...prev, [podcast.itunes_id]: true }));
-      await api.subscribeToPodcast(podcast.rss_url);
-      setSubscribed((prev) => ({ ...prev, [podcast.itunes_id]: true }));
+      setSubscribing((prev) => ({ ...prev, [rssUrl]: true }));
+      await api.subscribeToPodcast(rssUrl);
+      setSubscribed((prev) => ({ ...prev, [rssUrl]: true }));
       onNotify?.(`Subscribed to ${podcast.title}`, "success");
     } catch (error) {
       onNotify?.(`Subscribe failed: ${getErrorMessage(error)}`, "error");
     } finally {
-      setSubscribing((prev) => ({ ...prev, [podcast.itunes_id]: false }));
+      setSubscribing((prev) => ({ ...prev, [rssUrl]: false }));
     }
   }
 
@@ -302,10 +325,10 @@ export default function PodcastChannelDiscovery({
           </button>
           {categories.map((cat) => (
             <button
-              key={cat.id}
+              key={cat.slug}
               onClick={() => setSelectedCategory(cat)}
               className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-all border ${
-                selectedCategory?.id === cat.id
+                selectedCategory?.slug === cat.slug
                   ? "bg-action-primary-bg text-text-inverse border-action-primary-bg"
                   : "bg-surface-card border-border text-text-secondary hover:text-text-primary hover:bg-surface-raised"
               }`}
@@ -321,7 +344,7 @@ export default function PodcastChannelDiscovery({
           <div className="py-12 text-center flex flex-col items-center gap-3">
             <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
             <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
-              Searching iTunes...
+              Searching podcast directory...
             </span>
           </div>
         ) : networkUnavailable ? (
@@ -330,6 +353,13 @@ export default function PodcastChannelDiscovery({
               Podcast discovery needs a network connection. Your local podcast
               library is still available.
             </p>
+          </div>
+        ) : discoveryError ? (
+          <div
+            role="alert"
+            className="text-center py-12 border border-dashed border-action-destructive-bg/50 rounded-2xl"
+          >
+            <p className="text-text-secondary text-sm">{discoveryError}</p>
           </div>
         ) : displayList.length > 0 ? (
           <>
@@ -347,12 +377,14 @@ export default function PodcastChannelDiscovery({
                 ? selectedCategory
                   ? `Trending in ${selectedCategory.name}`
                   : "Trending Podcasts"
-                : "Search Results"}
+                : selectedCategory
+                  ? `Search Results in ${selectedCategory.name}`
+                  : "Search Results"}
             </h2>
             <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
               {displayList.map((podcast) => (
                 <div
-                  key={podcast.itunes_id}
+                  key={podcast.rss_url}
                   onClick={() => void handlePreview(podcast)}
                   className={`group block overflow-hidden rounded-2xl border border-border bg-surface-card/95 backdrop-blur-md transition-all duration-300 ${
                     onPreview
@@ -379,27 +411,24 @@ export default function PodcastChannelDiscovery({
                       <button
                         type="button"
                         aria-label={`${
-                          subscribed[podcast.itunes_id] ||
-                          podcast.is_subscribed
+                          subscribed[podcast.rss_url] || podcast.is_subscribed
                             ? "Subscribed to"
                             : "Subscribe to"
                         } ${podcast.title}`}
-                        aria-busy={
-                          subscribing[podcast.itunes_id] || undefined
-                        }
+                        aria-busy={subscribing[podcast.rss_url] || undefined}
                         onClick={(event) =>
                           void handleSubscribe(event, podcast)
                         }
                         disabled={
-                          subscribing[podcast.itunes_id] ||
-                          subscribed[podcast.itunes_id] ||
+                          subscribing[podcast.rss_url] ||
+                          subscribed[podcast.rss_url] ||
                           podcast.is_subscribed
                         }
                         className={`absolute right-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
                       >
-                        {subscribing[podcast.itunes_id] ? (
+                        {subscribing[podcast.rss_url] ? (
                           <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : subscribed[podcast.itunes_id] ||
+                        ) : subscribed[podcast.rss_url] ||
                           podcast.is_subscribed ? (
                           <Check className="h-4 w-4" />
                         ) : (
@@ -419,11 +448,18 @@ export default function PodcastChannelDiscovery({
                     <p className="mb-3 truncate font-mono text-xs text-text-muted">
                       {podcast.author || "Unknown Author"}
                     </p>
-                    <span className="rounded border border-border bg-surface-card px-2 py-1 font-mono text-[10px] text-text-muted">
-                      {podcast.episode_count > 0
-                        ? `${podcast.episode_count} EPS`
-                        : "NEW"}
-                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      <span className="rounded border border-border bg-surface-card px-2 py-1 font-mono text-[10px] text-text-muted">
+                        {(podcast.episode_count ?? 0) > 0
+                          ? `${podcast.episode_count} EPS`
+                          : "NEW"}
+                      </span>
+                      {podcast.explicit === true ? (
+                        <span className="rounded border border-border bg-surface-raised px-2 py-1 font-mono text-[10px] text-text-secondary">
+                          EXPLICIT
+                        </span>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
               ))}

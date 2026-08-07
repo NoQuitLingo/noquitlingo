@@ -6,8 +6,8 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
+  ApiError,
   podcastApi,
-  ItunesSearchResult,
   PodcastFeed,
   FeedDetailResponse,
   apiPost,
@@ -35,6 +35,34 @@ const normalizePodcastScopeKey = (scopeKey?: string | null) =>
 
 const isQueryEnabled = (options?: PodcastQueryScopeOptions) =>
   options?.enabled ?? true;
+
+function getPodcastDirectoryError(error: unknown): {
+  message: string;
+  code: string | null;
+  retryAfter: number | null;
+} | null {
+  if (!error) return null;
+  if (!(error instanceof ApiError)) {
+    return {
+      message:
+        error instanceof Error
+          ? error.message
+          : "Podcast directory unavailable",
+      code: null,
+      retryAfter: null,
+    };
+  }
+  const details =
+    error.details && typeof error.details === "object"
+      ? (error.details as Record<string, unknown>)
+      : null;
+  return {
+    message: error.message,
+    code: typeof details?.code === "string" ? details.code : null,
+    retryAfter:
+      typeof details?.retry_after === "number" ? details.retry_after : null,
+  };
+}
 
 export const podcastQueryKeys = {
   all: (scopeKey?: string | null) =>
@@ -105,11 +133,14 @@ export function usePodcastSearch(
       podcastApi.search(query, options.limit, options.category),
     enabled: !!query && isQueryEnabled(options),
   });
+  const error = getPodcastDirectoryError(q.error);
 
   return {
     results: q.data || [],
     isLoading: q.isLoading,
-    error: q.error ? (q.error as Error).message : null,
+    error: error?.message ?? null,
+    errorCode: error?.code ?? null,
+    retryAfter: error?.retryAfter ?? null,
   };
 }
 
@@ -126,11 +157,14 @@ export function useTrendingPodcasts(
     queryFn: () => podcastApi.getTrending(limit, options.category),
     enabled: isQueryEnabled(options),
   });
+  const error = getPodcastDirectoryError(q.error);
 
   return {
     trending: q.data || [],
     isLoading: q.isLoading,
-    error: q.error ? (q.error as Error).message : null,
+    error: error?.message ?? null,
+    errorCode: error?.code ?? null,
+    retryAfter: error?.retryAfter ?? null,
   };
 }
 

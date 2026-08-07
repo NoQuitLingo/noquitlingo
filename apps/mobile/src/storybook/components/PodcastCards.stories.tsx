@@ -1,5 +1,5 @@
 import { View } from "react-native";
-import type { ItunesSearchResult, PodcastFeed } from "@lumoralingo/api";
+import type { PodcastDirectoryEntry, PodcastFeed } from "@lumoralingo/api";
 
 import { PodcastArtworkImage } from "../../features/podcast/PodcastArtworkImage";
 import {
@@ -17,7 +17,7 @@ export default meta;
 const localArtworkDataUri =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAFgwJ/l7T7NwAAAABJRU5ErkJggg==";
 
-const searchResult: ItunesSearchResult = {
+const searchResult: PodcastDirectoryEntry = {
   itunes_id: 1001,
   title: "Slow English Lab",
   author: "Lumora Radio",
@@ -26,6 +26,7 @@ const searchResult: ItunesSearchResult = {
   is_subscribed: false,
   artwork_url: localArtworkDataUri,
   rss_url: "https://example.com/slow-english.xml",
+  categories: [{ slug: "education", name: "Education" }],
 };
 
 const feed: PodcastFeed & { is_subscribed?: boolean } = {

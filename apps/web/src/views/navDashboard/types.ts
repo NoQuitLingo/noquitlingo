@@ -76,17 +76,6 @@ export interface PodcastFeedItem {
   episode_count?: number;
 }
 
-export interface PodcastTrendingRaw {
-  itunes_id: number;
-  title?: string;
-  author?: string;
-  genre?: string;
-  episode_count: number;
-  rss_url?: string;
-  artwork_url?: string;
-  is_subscribed?: boolean;
-}
-
 export interface SourceSummaryPreviewItem {
   id: string;
   source_type: SourceType;

@@ -17,6 +17,7 @@ import {
   getFavoriteEpisodeIds,
   getRecentlyPlayed,
   getSubscriptions,
+  getCategories,
   getPodcastPlaylists,
   getPodcastTranscriptionJobsBatch,
   importPodcastPlaylists,
@@ -25,6 +26,8 @@ import {
   saveTranscriptionJobResult,
   startPodcastTranscriptionJob,
   startListeningSessionV2,
+  getTrendingPodcasts,
+  searchPodcasts,
 } from "./podcast";
 import type { PodcastPlaybackSourceOrder } from "./podcast";
 
@@ -151,6 +154,32 @@ describe("podcast API request dedupe", () => {
       response,
       response,
     ]);
+  });
+
+  it("calls provider-neutral discovery and supplement endpoints", async () => {
+    mockedApiGet
+      .mockResolvedValueOnce([{ id: "education", slug: "education" }])
+      .mockResolvedValueOnce([{ title: "Trending" }])
+      .mockResolvedValueOnce([{ title: "Search result" }]);
+
+    await expect(getCategories()).resolves.toEqual([
+      { id: "education", slug: "education" },
+    ]);
+    await expect(
+      getTrendingPodcasts({ category: "education", limit: 4 }),
+    ).resolves.toEqual([{ title: "Trending" }]);
+    await expect(
+      searchPodcasts("science", { category: "education", limit: 3 }),
+    ).resolves.toEqual([{ title: "Search result" }]);
+    expect(mockedApiGet).toHaveBeenNthCalledWith(1, "/api/podcast/categories");
+    expect(mockedApiGet).toHaveBeenNthCalledWith(
+      2,
+      "/api/podcast/trending?limit=4&country=US&category=education",
+    );
+    expect(mockedApiGet).toHaveBeenNthCalledWith(
+      3,
+      "/api/podcast/search?q=science&limit=3&country=US&category=education",
+    );
   });
 
   it("calls server-backed playlist endpoints", async () => {

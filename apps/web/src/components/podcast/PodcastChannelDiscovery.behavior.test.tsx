@@ -12,7 +12,11 @@ const setOnline = (online: boolean) => {
 };
 
 const createApi = () => ({
-  getCategories: vi.fn().mockResolvedValue([]),
+  getCategories: vi
+    .fn()
+    .mockResolvedValue([
+      { id: "education", slug: "education", name: "Education" },
+    ]),
   getTrendingPodcasts: vi.fn().mockResolvedValue([]),
   searchPodcasts: vi.fn().mockResolvedValue([
     {
@@ -21,6 +25,8 @@ const createApi = () => ({
       author: "Lumora",
       episode_count: 12,
       rss_url: "https://example.test/feed.xml",
+      categories: [{ slug: "education", name: "Education" }],
+      is_subscribed: false,
     },
   ]),
   subscribeToPodcast: vi.fn().mockResolvedValue({}),
@@ -84,6 +90,8 @@ describe("PodcastChannelDiscovery network behavior", () => {
         episode_count: 24,
         rss_url: "https://example.test/library-style.xml",
         artwork_url: "https://example.test/artwork.jpg",
+        categories: [],
+        is_subscribed: false,
       },
     ]);
     const onPreview = vi.fn();
@@ -108,5 +116,46 @@ describe("PodcastChannelDiscovery network behavior", () => {
         name: "Subscribed to Library Style Podcast",
       }),
     ).toBeDisabled();
+  });
+
+  it("uses stable category slugs", async () => {
+    const api = createApi();
+    api.getTrendingPodcasts.mockResolvedValue([
+      {
+        title: "Education Show",
+        author: "Lumora",
+        episode_count: 1,
+        rss_url: "https://example.test/education.xml",
+        categories: [{ slug: "education", name: "Education" }],
+        is_subscribed: false,
+      },
+    ]);
+
+    render(<PodcastChannelDiscovery api={api} />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Education" }),
+    );
+
+    await waitFor(() =>
+      expect(api.getTrendingPodcasts).toHaveBeenLastCalledWith({
+        category: "education",
+      }),
+    );
+    expect(screen.getByText("Trending in Education")).toBeInTheDocument();
+  });
+
+  it("maps directory rate limits to a user-facing alert", async () => {
+    const api = createApi();
+    api.getTrendingPodcasts.mockRejectedValue({
+      status: 429,
+      details: { code: "directory_rate_limited", retry_after: 10 },
+    });
+
+    render(<PodcastChannelDiscovery api={api} />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "The podcast directory is temporarily rate limited. Please try again shortly.",
+    );
   });
 });

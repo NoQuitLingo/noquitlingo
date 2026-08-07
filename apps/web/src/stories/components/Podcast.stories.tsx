@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { tokens as generatedTokens } from "@lumoralingo/ui-tokens/generated/ts";
 import { ChevronDown, ChevronRight, Download, Heart, ListPlus } from "lucide-react";
+import type { PodcastDirectoryEntry } from "@lumoralingo/api";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
@@ -207,6 +208,8 @@ const channelFixtures = [
     episode_count: 214,
     rss_url: "https://example.test/clear-speech.xml",
     artwork_url: podcastArtwork,
+    categories: [{ slug: "education", name: "Education" }],
+    is_subscribed: false,
   },
   {
     itunes_id: 1002,
@@ -216,6 +219,8 @@ const channelFixtures = [
     episode_count: 88,
     rss_url: "https://example.test/workplace.xml",
     artwork_url: podcastArtwork,
+    categories: [{ slug: "education", name: "Education" }],
+    is_subscribed: false,
   },
   {
     itunes_id: 1003,
@@ -224,6 +229,7 @@ const channelFixtures = [
     genre: "News",
     episode_count: 146,
     rss_url: "https://example.test/slow-news.xml",
+    categories: [{ slug: "news", name: "News" }],
     is_subscribed: true,
   },
   {
@@ -233,14 +239,16 @@ const channelFixtures = [
     genre: "Education",
     episode_count: 52,
     rss_url: "https://example.test/grammar.xml",
+    categories: [{ slug: "education", name: "Education" }],
+    is_subscribed: false,
   },
-];
+] satisfies PodcastDirectoryEntry[];
 
 const discoveryApi = {
   getCategories: async () => [
-    { id: "education", name: "Education" },
-    { id: "news", name: "News" },
-    { id: "language", name: "Language" },
+    { slug: "education", id: "education", name: "Education" },
+    { slug: "news", id: "news", name: "News" },
+    { slug: "science", id: "science", name: "Science" },
   ],
   getTrendingPodcasts: async () => channelFixtures,
   searchPodcasts: async () => channelFixtures.slice(0, 2),

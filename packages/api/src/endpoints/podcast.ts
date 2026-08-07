@@ -37,20 +37,37 @@ export function buildPodcastEpisodeArtworkPath(
   return `/api/podcast/episode/${episodeId}/artwork?variant=${variant}`;
 }
 
-export interface ItunesSearchResult {
-  itunes_id?: number;
-  title: string;
-  author?: string;
-  rss_url?: string;
-  artwork_url?: string;
-  genre?: string;
-  episode_count?: number;
-  is_subscribed: boolean;
+export interface PodcastDirectoryCategory {
+  slug: string;
+  name: string;
 }
 
+export interface PodcastDirectoryEntry {
+  title: string;
+  rss_url: string;
+  author?: string | null;
+  artwork_url?: string | null;
+  description?: string | null;
+  categories: PodcastDirectoryCategory[];
+  language?: string | null;
+  episode_count?: number | null;
+  explicit?: boolean | null;
+  is_subscribed: boolean;
+  /** @deprecated Discovery identity is rss_url. */
+  itunes_id?: number | null;
+  /** @deprecated Use categories. */
+  genre?: string | null;
+}
+
+/** @deprecated Use PodcastDirectoryEntry. Keep legacy callers permissive. */
+export type ItunesSearchResult = Partial<PodcastDirectoryEntry> &
+  Pick<PodcastDirectoryEntry, "title">;
+
 export interface PodcastCategory {
-  id: string;
+  slug: string;
   name: string;
+  /** @deprecated Use slug. */
+  id: string;
 }
 
 export interface PodcastFeed {
@@ -458,9 +475,9 @@ export const podcastApi = {
     if (category) {
       params.set("category", category);
     }
-    return apiGet(
-      `/api/podcast/search?${params.toString()}`,
-    ) as Promise<ItunesSearchResult[]>;
+    return apiGet(`/api/podcast/search?${params.toString()}`) as Promise<
+      PodcastDirectoryEntry[]
+    >;
   },
 
   async getTrending(limit = 20, category?: string | null) {
@@ -469,7 +486,7 @@ export const podcastApi = {
       params.set("category", category);
     }
     return apiGet(`/api/podcast/trending?${params.toString()}`) as Promise<
-      ItunesSearchResult[]
+      PodcastDirectoryEntry[]
     >;
   },
 
