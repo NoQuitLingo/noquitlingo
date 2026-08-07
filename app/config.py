@@ -209,12 +209,53 @@ class Settings(BaseSettings):
     CONTENT_INDEX_STARTUP_PREWARM_ENABLED: bool = True
     CONTENT_INDEX_SCAN_INTERVAL_SECONDS: int = 60 * 60
     CONTENT_INDEX_STARTUP_DELAY_SECONDS: int = 3
+    # Podcast discovery directories. Credentials remain server-side only.
+    PODCAST_DIRECTORY_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = ["apple"]
+    PODCAST_DIRECTORY_DEFAULT_PROVIDER: str = "apple"
+    PODCAST_DIRECTORY_FALLBACK_PROVIDER: str = "apple"
+    PODCAST_DIRECTORY_TIMEOUT_SECONDS: float = 12.0
+    PODCAST_DIRECTORY_MAX_RESULTS: int = 50
+    PODCAST_DIRECTORY_ALLOW_EXPLICIT: bool = False
+    PODCAST_INDEX_API_KEY: str = ""
+    PODCAST_INDEX_API_SECRET: str = ""
+    PODCAST_INDEX_USER_AGENT: str = "LumoraLingo/1.0 (podcast-directory)"
     # Private RSS endpoints are an explicit self-host opt-in because they widen SSRF exposure.
     PODCAST_ALLOW_PRIVATE_FEED_URLS: bool = False
+
     # Periodic backend refresh for subscribed podcast RSS feeds.
     PODCAST_AUTO_REFRESH_ENABLED: bool = True
     PODCAST_AUTO_REFRESH_INTERVAL_SECONDS: int = 12 * 60 * 60
     PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS: int = 300
+
+    @field_validator("PODCAST_DIRECTORY_ENABLED_PROVIDERS", mode="before")
+    @classmethod
+    def parse_podcast_directory_enabled_providers(cls, v):
+        return _parse_string_list(v)
+
+    @field_validator("PODCAST_DIRECTORY_ENABLED_PROVIDERS")
+    @classmethod
+    def validate_podcast_directory_enabled_providers(cls, v):
+        allowed = {"apple", "podcast_index"}
+        normalized = list(dict.fromkeys(str(item).strip().lower() for item in v))
+        invalid = [item for item in normalized if item not in allowed]
+        if invalid:
+            raise ValueError(
+                "PODCAST_DIRECTORY_ENABLED_PROVIDERS contains unsupported providers"
+            )
+        if not normalized:
+            raise ValueError("PODCAST_DIRECTORY_ENABLED_PROVIDERS cannot be empty")
+        return normalized
+
+    @field_validator(
+        "PODCAST_DIRECTORY_DEFAULT_PROVIDER",
+        "PODCAST_DIRECTORY_FALLBACK_PROVIDER",
+    )
+    @classmethod
+    def validate_podcast_directory_provider(cls, v):
+        normalized = str(v or "").strip().lower()
+        if normalized not in {"", "apple", "podcast_index"}:
+            raise ValueError("Unsupported podcast directory provider")
+        return normalized
 
     # CORS Settings
     # WARNING: Setting to true is insecure for production!

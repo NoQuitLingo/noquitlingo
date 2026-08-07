@@ -14,8 +14,6 @@ from datetime import datetime
 from typing import List, Optional, Dict, Any, Tuple
 from xml.etree import ElementTree as ET
 
-import httpx
-
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -33,6 +31,10 @@ from app.services.content.podcast.podcast_upstream import (
     normalize_podcast_audio_url,
     send_upstream_request_with_retry,
 )
+from app.services.content.podcast.url_policy import (
+    UnsafePodcastUrlError,
+    normalize_podcast_url_identity,
+)
 from app.services.content.podcast.podcast_favorite_service import PodcastFavoriteService
 from app.services.content.podcast.podcast_feed_service import (
     PodcastFeedService,
@@ -45,12 +47,8 @@ from app.services.content.podcast.podcast_playback_context_service import (
     podcast_playback_context_service,
 )
 from app.services.content.podcast.podcast_session_service import PodcastSessionService
-from app.services.content.podcast.podcast_trending import podcast_trending_service
 
 logger = logging.getLogger(__name__)
-
-# iTunes Search API
-ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
 
 
 @dataclass(frozen=True)
@@ -105,72 +103,48 @@ class PodcastService:
         limit: int = 20,
         country: str = "US",
     ) -> List[Dict[str, Any]]:
-        """
-        Search podcasts via iTunes Search API.
-        Returns a list of podcast results with rss_url, title, author, artwork,
-        AND is_subscribed status if user_id and db are provided.
-        """
-        params = {
-            "term": query,
-            "media": "podcast",
-            "entity": "podcast",
-            "limit": limit,
-            "country": country,
-        }
+        """Compatibility wrapper over the provider-neutral directory service."""
 
         try:
-            proxies = settings.PROXY_URL if settings.PROXY_URL else None
-            async with httpx.AsyncClient(timeout=15.0, proxy=proxies) as client:
-                response = await client.get(ITUNES_SEARCH_URL, params=params)
-                response.raise_for_status()
-                data = response.json()
+            from app.services.content.podcast.directory.models import (
+                PodcastSearchQuery,
+            )
+            from app.services.content.podcast.directory.policy import (
+                podcast_directory_policy_resolver,
+            )
+            from app.services.content.podcast.directory.service import (
+                podcast_directory_service,
+            )
 
-            results = []
-            rss_urls = []
-
-            for item in data.get("results", []):
-                rss_url = item.get("feedUrl")
-                results.append(
-                    {
-                        "itunes_id": item.get("collectionId"),
-                        "title": item.get("collectionName"),
-                        "author": item.get("artistName"),
-                        "rss_url": rss_url,
-                        "artwork_url": item.get("artworkUrl600")
-                        or item.get("artworkUrl100"),
-                        "genre": item.get("primaryGenreName"),
-                        "episode_count": item.get("trackCount"),
-                        "is_subscribed": False,  # Default
-                    }
-                )
-                if rss_url:
-                    rss_urls.append(rss_url)
-
-            # Enrich with subscription status if user_id is provided
-            if user_id and rss_urls and db:
-                # Find which of these RSS URLs are subscribed by the user
-                stmt = (
-                    select(PodcastFeed.rss_url)
-                    .join(
-                        PodcastFeedSubscription,
-                        PodcastFeedSubscription.feed_id == PodcastFeed.id,
-                    )
-                    .where(
-                        PodcastFeedSubscription.user_id == user_id,
-                        PodcastFeed.rss_url.in_(rss_urls),
-                    )
-                )
-                result = await db.execute(stmt)
-                subscribed_urls = set(result.scalars().all())
-
-                for r in results:
-                    if r.get("rss_url") in subscribed_urls:
-                        r["is_subscribed"] = True
-
-            return results
-
-        except Exception as e:
-            logger.error(f"iTunes search failed: {e}")
+            policy = await podcast_directory_policy_resolver.resolve(db, user_id)
+            entries = await podcast_directory_service.search(
+                db,
+                user_id or "",
+                policy,
+                PodcastSearchQuery(
+                    query=query,
+                    limit=max(int(limit), 1),
+                    category_slug=None,
+                    allowed_languages=policy.allowed_languages,
+                    allow_explicit=policy.allow_explicit,
+                    country=country.upper(),
+                ),
+            )
+            return [
+                {
+                    "itunes_id": entry.itunes_id,
+                    "title": entry.title,
+                    "author": entry.author,
+                    "rss_url": entry.rss_url,
+                    "artwork_url": entry.artwork_url,
+                    "genre": entry.categories[0].name if entry.categories else None,
+                    "episode_count": entry.episode_count,
+                    "is_subscribed": entry.is_subscribed,
+                }
+                for entry in entries
+            ]
+        except Exception as error:
+            logger.warning("Podcast directory search failed: %s", type(error).__name__)
             return []
 
     # --- Feed Parsing ---
@@ -455,7 +429,11 @@ class PodcastService:
     # --- Trending / Top Charts ---
 
     async def start_cache_refresher(self, initial_delay: int = 0):
-        await podcast_trending_service.start_cache_refresher(
+        from app.services.content.podcast.directory.service import (
+            podcast_directory_service,
+        )
+
+        await podcast_directory_service.start_apple_cache_refresher(
             initial_delay=initial_delay
         )
 
@@ -470,7 +448,11 @@ class PodcastService:
         )
 
     async def refresh_trending_cache(self):
-        await podcast_trending_service.refresh_trending_cache()
+        from app.services.content.podcast.directory.service import (
+            podcast_directory_service,
+        )
+
+        await podcast_directory_service.refresh_apple_cache()
 
     async def _fetch_trending_upstream(
         self,
@@ -478,7 +460,11 @@ class PodcastService:
         limit: int = 20,
         force_refresh: bool = False,
     ) -> List[Dict[str, Any]]:
-        return await podcast_trending_service._fetch_trending_upstream(
+        from app.services.content.podcast.directory.service import (
+            podcast_directory_service,
+        )
+
+        return await podcast_directory_service.fetch_apple_trending_raw(
             category_id=category_id,
             limit=limit,
             force_refresh=force_refresh,
@@ -491,12 +477,51 @@ class PodcastService:
         category_id: Optional[str] = None,
         limit: int = 20,
     ) -> List[Dict[str, Any]]:
-        return await podcast_trending_service.get_trending_podcasts(
-            db=db,
-            user_id=user_id,
+        results = await self._fetch_trending_upstream(
             category_id=category_id,
             limit=limit,
         )
+        final_results = [dict(result) for result in results]
+        if not user_id or not final_results:
+            return final_results
+
+        try:
+            subscribed_result = await db.execute(
+                select(PodcastFeed.rss_url)
+                .join(
+                    PodcastFeedSubscription,
+                    PodcastFeedSubscription.feed_id == PodcastFeed.id,
+                )
+                .where(PodcastFeedSubscription.user_id == user_id)
+            )
+            subscribed_identities: set[str] = set()
+            for rss_url in subscribed_result.scalars().all():
+                try:
+                    subscribed_identities.add(
+                        normalize_podcast_url_identity(
+                            rss_url,
+                            allow_private=settings.PODCAST_ALLOW_PRIVATE_FEED_URLS,
+                        )
+                    )
+                except UnsafePodcastUrlError:
+                    continue
+            for result in final_results:
+                rss_url = result.get("rss_url")
+                try:
+                    result["is_subscribed"] = (
+                        normalize_podcast_url_identity(
+                            rss_url,
+                            allow_private=settings.PODCAST_ALLOW_PRIVATE_FEED_URLS,
+                        )
+                        in subscribed_identities
+                    )
+                except (TypeError, UnsafePodcastUrlError):
+                    result["is_subscribed"] = False
+        except Exception as error:
+            logger.warning(
+                "Failed to check podcast chart subscriptions: %s", type(error).__name__
+            )
+        return final_results
 
     async def refresh_feed(self, db: AsyncSession, user_id: str, feed_id: int) -> int:
         return await self.feed.refresh_feed(db=db, user_id=user_id, feed_id=feed_id)

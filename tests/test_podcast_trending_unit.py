@@ -1,4 +1,5 @@
 import json
+from contextlib import asynccontextmanager
 
 import pytest
 
@@ -43,11 +44,15 @@ def _build_fake_client(
     class FakeResponse:
         def __init__(self, payload):
             self.status_code = 200
-            self.headers = {}
             self._payload = payload
+            self._body = json.dumps(payload).encode("utf-8")
+            self.headers = {"Content-Length": str(len(self._body))}
 
         def raise_for_status(self):
             return None
+
+        async def aiter_bytes(self, chunk_size=65536):
+            yield self._body
 
         def json(self):
             return self._payload
@@ -64,6 +69,11 @@ def _build_fake_client(
 
         async def __aexit__(self, exc_type, exc, traceback):
             return False
+
+        @asynccontextmanager
+        async def stream(self, method, url, **kwargs):
+            _ = method, kwargs
+            yield await self.get(url)
 
         async def get(self, url):
             if "/podcasts/top/" in url:
@@ -254,3 +264,65 @@ async def test_corrupt_trending_snapshot_does_not_block_online_refresh(
     assert len(results) == 20
     assert all(result["rss_url"] for result in results)
     assert json.loads(snapshot_path.read_text(encoding="utf-8"))["schema_version"] == 1
+
+
+@pytest.mark.asyncio
+async def test_trending_raise_on_failure_does_not_silently_return_empty_results(
+    monkeypatch,
+    tmp_path,
+):
+    failing_client = _build_fake_client(
+        _build_chart_items(),
+        _build_lookup_items(),
+        chart_failure=True,
+    )
+    monkeypatch.setattr(podcast_trending.httpx, "AsyncClient", failing_client)
+    service = PodcastTrendingService(snapshot_path=tmp_path / "no-cache.json")
+
+    with pytest.raises(RuntimeError, match="chart unavailable"):
+        await service._fetch_trending_upstream(
+            category_id=None,
+            limit=5,
+            raise_on_failure=True,
+        )
+
+
+@pytest.mark.asyncio
+async def test_compat_trending_marks_normalized_subscription_identity(
+    monkeypatch,
+    tmp_path,
+):
+    service = PodcastTrendingService(snapshot_path=tmp_path / "cache.json")
+
+    async def fake_fetch(**_kwargs):
+        return [
+            {
+                "rss_url": "https://EXAMPLE.com:443/show.xml#fragment",
+                "is_subscribed": False,
+            },
+            {
+                "rss_url": "https://other.example.com/show.xml",
+                "is_subscribed": False,
+            },
+        ]
+
+    class FakeScalars:
+        @staticmethod
+        def all():
+            return ["https://example.com/show.xml"]
+
+    class FakeResult:
+        @staticmethod
+        def scalars():
+            return FakeScalars()
+
+    class FakeDb:
+        @staticmethod
+        async def execute(_statement):
+            return FakeResult()
+
+    monkeypatch.setattr(service, "fetch", fake_fetch)
+
+    results = await service.get_trending_podcasts(FakeDb(), user_id="user-1")
+
+    assert [result["is_subscribed"] for result in results] == [True, False]
