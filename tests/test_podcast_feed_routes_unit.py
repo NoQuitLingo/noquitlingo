@@ -120,8 +120,19 @@ async def test_proxy_and_image_endpoints(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
-    async def fake_search(*args, **kwargs):
-        return [{"title": "t", "is_subscribed": False}]
+    from app.services.content.podcast.directory.models import (
+        PodcastDirectoryEntry,
+        PodcastDirectoryPolicy,
+    )
+
+    async def fake_directory_search(*args, **kwargs):
+        return [
+            PodcastDirectoryEntry(
+                title="t",
+                rss_url="https://feeds.example.com/t.xml",
+                is_subscribed=False,
+            )
+        ]
 
     async def fake_preview(db, rss_url):
         if rss_url == "bad":
@@ -146,8 +157,22 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
             "total_episodes": 0,
         }
 
-    async def fake_trending(*args, **kwargs):
-        return [{"title": "trend", "is_subscribed": True}]
+    async def fake_directory_trending(*args, **kwargs):
+        return [
+            PodcastDirectoryEntry(
+                title="trend",
+                rss_url="https://feeds.example.com/trend.xml",
+                is_subscribed=True,
+            )
+        ]
+
+    async def fake_directory_policy(*args, **kwargs):
+        return PodcastDirectoryPolicy(
+            primary_provider="apple",
+            fallback_provider=None,
+            allowed_languages=("en",),
+            allow_explicit=False,
+        )
 
     async def fake_subscribe(db, user_id, rss_url):
         if rss_url == "bad":
@@ -169,12 +194,25 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
     async def fake_unsubscribe(db, user_id, feed_id):
         return feed_id != 404
 
-    monkeypatch.setattr(router.podcast_service, "search_itunes", fake_search)
+    monkeypatch.setattr(
+        router.podcast_directory_policy_resolver,
+        "resolve",
+        fake_directory_policy,
+    )
+    monkeypatch.setattr(
+        router.podcast_directory_service,
+        "search",
+        fake_directory_search,
+    )
+    monkeypatch.setattr(
+        router.podcast_directory_service,
+        "trending",
+        fake_directory_trending,
+    )
     monkeypatch.setattr(router.podcast_service, "preview_feed", fake_preview)
     monkeypatch.setattr(
         router.podcast_service, "get_feed_with_episodes", fake_feed_with_episodes
     )
-    monkeypatch.setattr(router.podcast_service, "get_trending_podcasts", fake_trending)
     monkeypatch.setattr(router.podcast_service, "subscribe", fake_subscribe)
     monkeypatch.setattr(
         router.podcast_service, "get_feed_episode_count", fake_episode_count
@@ -433,3 +471,47 @@ async def test_import_opml_streaming(monkeypatch):
     bad_file = UploadFile(filename="bad.opml", file=BytesIO(b"\xff\xfe"))
     with pytest.raises(HTTPException):
         await router.import_opml_streaming(file=bad_file, user_id="u1", db=object())
+
+
+@pytest.mark.asyncio
+async def test_directory_routes_map_rate_limit_and_unavailable_errors(monkeypatch):
+    from app.services.content.podcast.directory.models import PodcastDirectoryPolicy
+    from app.services.content.podcast.directory.provider import (
+        DirectoryRateLimited,
+        DirectoryUnavailable,
+    )
+
+    async def fake_policy(*_args, **_kwargs):
+        return PodcastDirectoryPolicy(
+            primary_provider="apple",
+            fallback_provider=None,
+            allowed_languages=("en",),
+            allow_explicit=False,
+        )
+
+    monkeypatch.setattr(
+        router.podcast_directory_policy_resolver,
+        "resolve",
+        fake_policy,
+    )
+
+    async def rate_limited(*_args, **_kwargs):
+        raise DirectoryRateLimited("provider is busy", retry_after=19)
+
+    monkeypatch.setattr(router.podcast_directory_service, "search", rate_limited)
+
+    with pytest.raises(HTTPException) as rate_exc:
+        await router.search_podcasts("science", user_id="u1", db=object())
+    assert rate_exc.value.status_code == 429
+    assert rate_exc.value.headers["Retry-After"] == "19"
+    assert rate_exc.value.detail["code"] == "directory_rate_limited"
+
+    async def unavailable(*_args, **_kwargs):
+        raise DirectoryUnavailable("provider is unavailable")
+
+    monkeypatch.setattr(router.podcast_directory_service, "trending", unavailable)
+
+    with pytest.raises(HTTPException) as unavailable_exc:
+        await router.get_trending_podcasts(user_id="u1", db=object())
+    assert unavailable_exc.value.status_code == 503
+    assert unavailable_exc.value.detail["code"] == "directory_unavailable"

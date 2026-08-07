@@ -15,6 +15,7 @@ from typing import List, Optional, Dict, Any, Tuple
 from xml.etree import ElementTree as ET
 
 from sqlalchemy import and_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -155,38 +156,33 @@ class PodcastService:
     # --- Subscription Management (Shared Feed Model) ---
 
     async def get_or_create_feed(self, db: AsyncSession, rss_url: str) -> PodcastFeed:
-        """
-        Get existing feed or parse and create new one (Shared Feed Model).
-        Does NOT create subscription.
-        """
-        # Check if feed exists globally
-        stmt = select(PodcastFeed).where(PodcastFeed.rss_url == rss_url)
-        result = await db.execute(stmt)
-        feed = result.scalar_one_or_none()
+        """Get an existing feed by normalized URL or create it from RSS."""
 
-        if not feed:
-            # Parse the feed and create global record
-            parsed = await self.parse_feed(rss_url)
-            feed_data = parsed["feed"]
-            episodes_data = parsed["episodes"]
+        requested_url = str(rss_url or "").strip()
+        feed = await self._find_feed_by_url_identity(db, requested_url)
+        if feed is not None:
+            return feed
 
-            feed = PodcastFeed(
-                rss_url=rss_url,
-                title=feed_data["title"],
-                description=feed_data["description"],
-                author=feed_data["author"],
-                image_url=feed_data["image_url"],
-                website_url=feed_data["website_url"],
-                category=feed_data["category"],
-                episode_count=len(episodes_data),
-                last_fetched_at=utc_now(),
-            )
-            db.add(feed)
-            await db.flush()  # Get feed.id
+        parsed = await self.parse_feed(requested_url)
+        feed_data = parsed["feed"]
+        episodes_data = parsed["episodes"]
+        feed = PodcastFeed(
+            rss_url=requested_url,
+            title=feed_data["title"],
+            description=feed_data["description"],
+            author=feed_data["author"],
+            image_url=feed_data["image_url"],
+            website_url=feed_data["website_url"],
+            category=feed_data["category"],
+            episode_count=len(episodes_data),
+            last_fetched_at=utc_now(),
+        )
+        db.add(feed)
+        await db.flush()
 
-            # Add episodes
-            for ep_data in episodes_data:
-                episode = PodcastEpisode(
+        for ep_data in episodes_data:
+            db.add(
+                PodcastEpisode(
                     feed_id=feed.id,
                     guid=ep_data["guid"],
                     title=ep_data["title"],
@@ -197,9 +193,42 @@ class PodcastService:
                     image_url=ep_data["image_url"],
                     published_at=ep_data["published_at"],
                 )
-                db.add(episode)
-
+            )
         return feed
+
+    async def _find_feed_by_url_identity(
+        self,
+        db: AsyncSession,
+        rss_url: str,
+    ) -> PodcastFeed | None:
+        """Find equivalent legacy URL spellings without changing stored data."""
+
+        try:
+            identity = normalize_podcast_url_identity(
+                rss_url,
+                allow_private=settings.PODCAST_ALLOW_PRIVATE_FEED_URLS,
+            )
+        except UnsafePodcastUrlError:
+            return None
+
+        exact = await db.scalar(
+            select(PodcastFeed).where(PodcastFeed.rss_url == rss_url)
+        )
+        if exact is not None:
+            return exact
+
+        result = await db.execute(select(PodcastFeed).order_by(PodcastFeed.id))
+        for candidate in result.scalars().all():
+            try:
+                candidate_identity = normalize_podcast_url_identity(
+                    candidate.rss_url,
+                    allow_private=settings.PODCAST_ALLOW_PRIVATE_FEED_URLS,
+                )
+            except UnsafePodcastUrlError:
+                continue
+            if candidate_identity == identity:
+                return candidate
+        return None
 
     async def subscribe(
         self, db: AsyncSession, user_id: str, rss_url: str
@@ -226,13 +255,32 @@ class PodcastService:
             return feed, False
 
         # Create subscription
+        feed_id = int(feed.id)
         subscription = PodcastFeedSubscription(
             user_id=user_id,
-            feed_id=feed.id,
+            feed_id=feed_id,
         )
         db.add(subscription)
 
-        await db.commit()
+        try:
+            await db.commit()
+        except IntegrityError:
+            # A concurrent request for the same user/feed may have committed
+            # after the read above. Roll back the failed transaction and only
+            # convert the collision to an idempotent result when that exact
+            # subscription now exists.
+            await db.rollback()
+            recovered_feed = await db.get(PodcastFeed, feed_id)
+            recovered_subscription = await db.scalar(
+                select(PodcastFeedSubscription).where(
+                    PodcastFeedSubscription.user_id == user_id,
+                    PodcastFeedSubscription.feed_id == feed_id,
+                )
+            )
+            if recovered_feed is None or recovered_subscription is None:
+                raise
+            return recovered_feed, False
+
         await db.refresh(feed)
         return feed, True
 

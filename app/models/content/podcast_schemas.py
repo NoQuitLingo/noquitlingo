@@ -116,15 +116,28 @@ class DeviceListResponse(BaseModel):
     devices: List[DeviceInfo]
 
 
-class ItunesSearchResult(BaseModel):
-    itunes_id: Optional[int] = None
+class PodcastDirectoryCategory(BaseModel):
+    slug: str
+    name: str
+
+
+class PodcastDirectoryEntry(BaseModel):
     title: str
+    rss_url: str
     author: Optional[str] = None
-    rss_url: Optional[str] = None
     artwork_url: Optional[str] = None
-    genre: Optional[str] = None
+    description: Optional[str] = None
+    categories: List[PodcastDirectoryCategory] = Field(default_factory=list)
+    language: Optional[str] = None
     episode_count: Optional[int] = None
+    explicit: Optional[bool] = None
     is_subscribed: bool = False
+    itunes_id: Optional[int] = Field(default=None, deprecated=True)
+    genre: Optional[str] = Field(default=None, deprecated=True)
+
+
+class ItunesSearchResult(PodcastDirectoryEntry):
+    """Deprecated Apple-shaped compatibility wrapper."""
 
 
 class PodcastArtworkResource(BaseModel):
@@ -134,8 +147,9 @@ class PodcastArtworkResource(BaseModel):
 
 
 class Category(BaseModel):
-    id: str
+    slug: str
     name: str
+    id: str = Field(deprecated=True)
 
 
 class SubscribeRequest(BaseModel):

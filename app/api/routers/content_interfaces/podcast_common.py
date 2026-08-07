@@ -11,6 +11,9 @@ from app.models.content.podcast_schemas import (
     FeedResponse,
     PodcastArtworkResource,
 )
+from app.services.content.podcast.directory.categories import (
+    PRODUCT_PODCAST_CATEGORIES,
+)
 from app.services.content.podcast.podcast_artwork_cache_service import (
     download_artwork_bytes,
 )
@@ -34,28 +37,8 @@ __all__ = [
 ]
 
 PODCAST_CATEGORIES = [
-    Category(id="1301", name="Arts"),
-    Category(id="1303", name="Comedy"),
-    Category(id="1304", name="Education"),
-    Category(id="1305", name="Kids & Family"),
-    Category(id="1309", name="TV & Film"),
-    Category(id="1310", name="Music"),
-    Category(id="1311", name="News"),
-    Category(id="1314", name="Religion & Spirituality"),
-    Category(id="1315", name="Science"),
-    Category(id="1316", name="Sports"),
-    Category(id="1318", name="Technology"),
-    Category(id="1321", name="Business"),
-    Category(id="1323", name="Games"),
-    Category(id="1324", name="Society & Culture"),
-    Category(id="1325", name="Government"),
-    Category(id="1482", name="Health & Fitness"),
-    Category(id="1483", name="Fiction"),
-    Category(id="1484", name="History"),
-    Category(id="1486", name="True Crime"),
-    Category(id="1487", name="Leisure"),
-    Category(id="1488", name="Science Fiction"),
-    Category(id="1489", name="Drama"),
+    Category(slug=category.slug, id=category.slug, name=category.name)
+    for category in PRODUCT_PODCAST_CATEGORIES
 ]
 
 

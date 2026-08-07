@@ -4619,10 +4619,15 @@ export interface components {
         };
         /** Category */
         Category: {
-            /** Id */
-            id: string;
+            /** Slug */
+            slug: string;
             /** Name */
             name: string;
+            /**
+             * Id
+             * @deprecated
+             */
+            id: string;
         };
         /** CheckSizeRequest */
         CheckSizeRequest: {
@@ -6838,28 +6843,6 @@ export interface components {
             unfamiliar: components["schemas"]["HighlightEntries"];
             mastered: components["schemas"]["HighlightEntries"];
         };
-        /** ItunesSearchResult */
-        ItunesSearchResult: {
-            /** Itunes Id */
-            itunes_id?: number | null;
-            /** Title */
-            title: string;
-            /** Author */
-            author?: string | null;
-            /** Rss Url */
-            rss_url?: string | null;
-            /** Artwork Url */
-            artwork_url?: string | null;
-            /** Genre */
-            genre?: string | null;
-            /** Episode Count */
-            episode_count?: number | null;
-            /**
-             * Is Subscribed
-             * @default false
-             */
-            is_subscribed: boolean;
-        };
         /** LastSessionResponse */
         LastSessionResponse: {
             /** Source Id */
@@ -7780,6 +7763,49 @@ export interface components {
             items: components["schemas"]["PodcastCurrentListItemResponse"][];
             /** Is Complete */
             is_complete: boolean;
+        };
+        /** PodcastDirectoryCategory */
+        PodcastDirectoryCategory: {
+            /** Slug */
+            slug: string;
+            /** Name */
+            name: string;
+        };
+        /** PodcastDirectoryEntry */
+        PodcastDirectoryEntry: {
+            /** Title */
+            title: string;
+            /** Rss Url */
+            rss_url: string;
+            /** Author */
+            author?: string | null;
+            /** Artwork Url */
+            artwork_url?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Categories */
+            categories?: components["schemas"]["PodcastDirectoryCategory"][];
+            /** Language */
+            language?: string | null;
+            /** Episode Count */
+            episode_count?: number | null;
+            /** Explicit */
+            explicit?: boolean | null;
+            /**
+             * Is Subscribed
+             * @default false
+             */
+            is_subscribed: boolean;
+            /**
+             * Itunes Id
+             * @deprecated
+             */
+            itunes_id?: number | null;
+            /**
+             * Genre
+             * @deprecated
+             */
+            genre?: string | null;
         };
         /** PodcastPlaybackContextResponse */
         PodcastPlaybackContextResponse: {
@@ -11954,6 +11980,7 @@ export interface operations {
                 q: string;
                 limit?: number;
                 country?: string;
+                category?: string | null;
             };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
@@ -11969,7 +11996,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ItunesSearchResult"][];
+                    "application/json": components["schemas"]["PodcastDirectoryEntry"][];
                 };
             };
             /** @description Validation Error */
@@ -12043,6 +12070,7 @@ export interface operations {
             query?: {
                 category?: string | null;
                 limit?: number;
+                country?: string;
             };
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
@@ -12058,7 +12086,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ItunesSearchResult"][];
+                    "application/json": components["schemas"]["PodcastDirectoryEntry"][];
                 };
             };
             /** @description Validation Error */

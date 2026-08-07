@@ -1,7 +1,7 @@
 import json
-from typing import List, Literal, Optional
+from typing import Annotated, List, Literal, NoReturn, Optional
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,11 +16,30 @@ from app.models.content.podcast_schemas import (
     FavoriteToggleResponse,
     FeedDetailResponse,
     FeedResponse,
-    ItunesSearchResult,
     OPMLImportResult,
+    PodcastDirectoryCategory,
+    PodcastDirectoryEntry,
     PreviewRequest,
     SubscribeRequest,
 )
+from app.services.content.podcast.directory.categories import (
+    PRODUCT_PODCAST_CATEGORIES,
+    normalize_category_slug,
+)
+from app.services.content.podcast.directory.models import (
+    PodcastDirectoryEntry as DirectoryEntry,
+    PodcastSearchQuery,
+    PodcastTrendingQuery,
+)
+from app.services.content.podcast.directory.policy import (
+    get_podcast_directory_runtime_config,
+    podcast_directory_policy_resolver,
+)
+from app.services.content.podcast.directory.provider import (
+    DirectoryError,
+    DirectoryRateLimited,
+)
+from app.services.content.podcast.directory.service import podcast_directory_service
 from app.services.content.podcast.podcast_service import podcast_service
 from app.services.content.podcast.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
@@ -33,7 +52,6 @@ from app.services.desktop_local_mutation_service import (
 )
 
 from .podcast_common import (
-    PODCAST_CATEGORIES,
     build_feed_detail_response,
     build_feed_artwork,
     proxy_image,
@@ -53,6 +71,39 @@ def _podcast_artwork_unavailable_response() -> Response:
 
 def _feed_payload(feed: FeedResponse) -> dict:
     return feed.model_dump(mode="json")
+
+
+def _directory_entry_response(entry: DirectoryEntry) -> PodcastDirectoryEntry:
+    categories = [
+        PodcastDirectoryCategory(slug=category.slug, name=category.name)
+        for category in entry.categories
+    ]
+    return PodcastDirectoryEntry(
+        title=entry.title,
+        rss_url=entry.rss_url,
+        author=entry.author,
+        artwork_url=entry.artwork_url,
+        description=entry.description,
+        categories=categories,
+        language=entry.language,
+        episode_count=entry.episode_count,
+        explicit=entry.explicit,
+        is_subscribed=entry.is_subscribed,
+        itunes_id=entry.itunes_id,
+        genre=categories[0].name if categories else None,
+    )
+
+
+def _raise_directory_http_error(error: DirectoryError) -> NoReturn:
+    status_code = 429 if isinstance(error, DirectoryRateLimited) else 503
+    headers = None
+    if error.retry_after is not None:
+        headers = {"Retry-After": str(error.retry_after)}
+    raise HTTPException(
+        status_code=status_code,
+        detail=error.to_detail(),
+        headers=headers,
+    ) from error
 
 
 @router.get("/proxy/image")
@@ -138,25 +189,46 @@ async def get_episode_artwork(
 
 @router.get("/search")
 async def search_podcasts(
-    q: str,
-    limit: int = 20,
-    country: str = "US",
+    q: Annotated[str, Query(min_length=1, max_length=300)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    country: Annotated[str, Query(min_length=2, max_length=2)] = "US",
+    category: Annotated[Optional[str], Query(max_length=80)] = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
-) -> List[ItunesSearchResult]:
-    results = await podcast_service.search_itunes(
-        db,
-        q,
-        user_id,
-        limit=limit,
-        country=country,
-    )
-    return [ItunesSearchResult(**item) for item in results]
+) -> List[PodcastDirectoryEntry]:
+    try:
+        normalized_query = q.strip()
+        if not normalized_query:
+            raise ValueError("Podcast search query cannot be empty")
+        category_slug = normalize_category_slug(category)
+        policy = await podcast_directory_policy_resolver.resolve(db, user_id)
+        runtime = get_podcast_directory_runtime_config()
+        results = await podcast_directory_service.search(
+            db,
+            user_id,
+            policy,
+            PodcastSearchQuery(
+                query=normalized_query,
+                limit=min(limit, runtime.max_results),
+                category_slug=category_slug,
+                allowed_languages=policy.allowed_languages,
+                allow_explicit=policy.allow_explicit,
+                country=country.upper(),
+            ),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except DirectoryError as exc:
+        _raise_directory_http_error(exc)
+    return [_directory_entry_response(item) for item in results]
 
 
 @router.get("/categories")
 async def get_categories() -> List[Category]:
-    return PODCAST_CATEGORIES
+    return [
+        Category(slug=category.slug, id=category.slug, name=category.name)
+        for category in PRODUCT_PODCAST_CATEGORIES
+    ]
 
 
 @router.post("/preview")
@@ -177,18 +249,33 @@ async def preview_podcast(
 
 @router.get("/trending")
 async def get_trending_podcasts(
-    category: Optional[str] = None,
-    limit: int = 20,
+    category: Annotated[Optional[str], Query(max_length=80)] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    country: Annotated[str, Query(min_length=2, max_length=2)] = "US",
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
-) -> List[ItunesSearchResult]:
-    results = await podcast_service.get_trending_podcasts(
-        db,
-        user_id,
-        category,
-        limit=limit,
-    )
-    return [ItunesSearchResult(**item) for item in results]
+) -> List[PodcastDirectoryEntry]:
+    try:
+        category_slug = normalize_category_slug(category)
+        policy = await podcast_directory_policy_resolver.resolve(db, user_id)
+        runtime = get_podcast_directory_runtime_config()
+        results = await podcast_directory_service.trending(
+            db,
+            user_id,
+            policy,
+            PodcastTrendingQuery(
+                limit=min(limit, runtime.max_results),
+                category_slug=category_slug,
+                allowed_languages=policy.allowed_languages,
+                allow_explicit=policy.allow_explicit,
+                country=country.upper(),
+            ),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except DirectoryError as exc:
+        _raise_directory_http_error(exc)
+    return [_directory_entry_response(item) for item in results]
 
 
 @router.post("/subscribe")
