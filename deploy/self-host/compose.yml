@@ -24,6 +24,9 @@ services:
   app:
     image: ${APP_IMAGE_REF:?APP_IMAGE_REF must come from the Release}
     pull_policy: never
+    # All backend settings, including server-only Podcast Index credentials, are
+    # loaded from the operator-owned env file. Do not mirror secrets as Compose
+    # interpolations because `docker compose config` would render their values.
     env_file:
       - path: ${LUMORA_USER_ENV_PATH:?LUMORA_USER_ENV_PATH must be set}
         required: true

@@ -49,7 +49,7 @@ image IDs and platform.
 
 ```text
 /opt/lumoralingo/
-  active-runtime -> runtimes/1.0.0
+  active-runtime -> runtimes/1.0.1
   runtimes/
   current -> releases/v0.2.0
   previous -> releases/v0.1.0
@@ -309,6 +309,39 @@ unconfigured and invalid states. The root `registry.json` must list every
 source manifest. See
 [`docs/playbooks/dictionary-runtime.md`](../../docs/playbooks/dictionary-runtime.md)
 for the artifact contract.
+
+## Podcast Directory
+
+The default Self-host configuration uses Apple discovery only. Podcast Index
+credentials stay in the operator-owned `/opt/lumoralingo/shared/.env`; never add
+them to Web/Mobile public variables or Release descriptors. To enable Podcast
+Index after its external-use requirements are approved, set a recognizable
+User-Agent and update the enabled provider list, for example:
+
+```env
+PODCAST_DIRECTORY_ENABLED_PROVIDERS=apple,podcast_index
+PODCAST_DIRECTORY_DEFAULT_PROVIDER=podcast_index
+PODCAST_DIRECTORY_FALLBACK_PROVIDER=apple
+PODCAST_INDEX_API_KEY=<secret>
+PODCAST_INDEX_API_SECRET=<secret>
+PODCAST_INDEX_USER_AGENT=LumoraLingo/<deployed-version> (<operator-contact>)
+```
+
+An App update never rewrites the existing user-owned environment. Compare it
+with the active Runtime's `.env.example` when adopting new settings, edit the
+shared file explicitly, then recreate the App and verify status:
+
+```bash
+sudo lumora compose up -d --no-build --no-deps app
+sudo lumora status
+```
+
+The current integration is discovery-only: it does not fetch Publisher
+transcripts or chapters. Existing server-generated AI transcripts remain the
+player contract. Allowing private RSS feeds is a separate trust decision and
+does not grant directory or artwork fetches private-network access. See
+[`docs/playbooks/environment-configuration.md`](../../docs/playbooks/environment-configuration.md)
+and [`docs/playbooks/podcast-system-runtime.md`](../../docs/playbooks/podcast-system-runtime.md).
 
 ## Remote Transcription
 

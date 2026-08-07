@@ -32,13 +32,30 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Web feed detail uses `q` for paginated filter consistency.
 - Target source-context contract: normal podcast Continue should open/resume the podcast player directly and restore the active podcast source context; avoid routing through playlist detail only to trigger playback as a side effect.
 
+## Podcast Directory Contract
+
+- Discovery endpoints (`/api/podcast/search`, `/trending`, and `/categories`) expose provider-neutral models. Clients use the returned `rss_url` as the actionable identity and do not choose a directory provider.
+- Apple is the default backend provider. Operators can change the provider or configure a technical fallback through `PODCAST_DIRECTORY_*` environment variables; there is no account-level provider preference or settings UI.
+- English filtering and explicit-content filtering are backend policy decisions. Podcast Index credentials and request signing stay on the server, and search terms must not appear in logs or metric labels.
+- Apple chart snapshots remain Apple-specific. Podcast Index responses use the directory service cache and are not written into the Apple snapshot.
+- `app/services/content/podcast/directory/metrics.py` is an internal, exporter-neutral process-local metrics sink. Labels are bounded provider/operation/status values only; URLs, queries, user IDs, exception text, and response bodies are excluded.
+- Discovery only supplies podcast metadata and RSS URLs. Episode subscription, playback, progress, and the existing server-generated AI transcript fields keep their existing contracts.
+
+Configuration details and URL-fetch boundaries live in [Environment Configuration](environment-configuration.md).
+
+## Podcast RSS and outbound URL safety
+
+- RSS, artwork, and audio-related outbound fetches use the shared URL policy. HTTP/HTTPS schemes are checked, private/loopback/metadata destinations are blocked by default, redirects are checked hop by hop, and the approved DNS answer is used for the connection while the logical hostname remains in HTTP `Host` and TLS SNI.
+- `PODCAST_ALLOW_PRIVATE_FEED_URLS=true` is a self-host-only opt-in for operator-supplied RSS feeds; directory and artwork requests remain public-network-only.
+- The current product does not fetch Publisher transcript or chapter bodies from RSS references. Existing episode `transcript_text`, `transcript_segments`, and `transcript_status` remain the AI transcription contract.
+
 ## Subscribed Feed Auto-Refresh
 
 Phase 1 of the memory-bounded refresh design is active:
 
 - Backend startup still schedules the refresher in the API process when `PODCAST_AUTO_REFRESH_ENABLED=true`. The dedicated worker, distributed schedule, conditional validators, and parser process remain later phases and must not be assumed to exist yet.
 - Default cadence remains 12 hours via `PODCAST_AUTO_REFRESH_INTERVAL_SECONDS=43200`; first run delay defaults to `PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS=300`.
-- These three existing settings are the complete user-facing configuration surface. RSS body, elapsed-time, and database batch guardrails are intentionally internal until production measurements justify exposing them.
+- These three settings are the complete auto-refresh tuning surface. RSS body, elapsed-time, and database batch guardrails are intentionally internal until production measurements justify exposing them.
 - `PodcastFeedRefreshRunner` discovers scalar IDs for shared feeds that have a subscription and whose `last_fetched_at` is stale. Discovery closes before feed work begins.
 - Every feed gets separate source-read and reconcile sessions. Network fetch and `feedparser` execution happen without an open row transaction; reconciliation locks and rechecks the feed only after parsing.
 - RSS transport streams bounded bytes (currently a fixed internal 32 MiB ceiling) and passes bytes—not `response.text`—to `feedparser` in a worker thread. Phase 1 threads avoid event-loop CPU blocking but are not a memory-reclamation boundary.

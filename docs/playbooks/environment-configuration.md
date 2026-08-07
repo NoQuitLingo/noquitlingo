@@ -32,6 +32,54 @@ ALLOW_REGISTRATION=true
   user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
+## Podcast Directory (Discovery Only)
+
+Podcast discovery defaults to Apple. Podcast Index credentials are backend-only:
+never place them in `VITE_*`, `EXPO_PUBLIC_*`, browser, Mobile, generated API
+responses, logs, or diagnostics.
+
+```env
+PODCAST_DIRECTORY_ENABLED_PROVIDERS=apple
+PODCAST_DIRECTORY_DEFAULT_PROVIDER=apple
+PODCAST_DIRECTORY_FALLBACK_PROVIDER=apple
+PODCAST_DIRECTORY_TIMEOUT_SECONDS=12
+PODCAST_DIRECTORY_MAX_RESULTS=50
+PODCAST_INDEX_API_KEY=
+PODCAST_INDEX_API_SECRET=
+PODCAST_INDEX_USER_AGENT=LumoraLingo/<version> (<contact>)
+```
+
+`PODCAST_DIRECTORY_ENABLED_PROVIDERS` accepts a comma-separated list. The
+backend uses `PODCAST_DIRECTORY_DEFAULT_PROVIDER` as the primary directory and
+may use `PODCAST_DIRECTORY_FALLBACK_PROVIDER` after an eligible technical
+failure. There is currently no account-level provider switch in the clients.
+Add `podcast_index` only after its commercial-use, quota, caching, and
+attribution requirements are approved and credentials are injected securely.
+Before doing so, replace the User-Agent placeholders with the deployed product
+version and a monitored contact.
+
+`PODCAST_ALLOW_PRIVATE_FEED_URLS=true` is a self-host-only trust decision for
+operator-supplied RSS URLs. It permits RFC1918, IPv6 ULA, and loopback RSS
+destinations, but still blocks link-local/cloud-metadata, multicast, and
+unspecified addresses. Directory and artwork requests remain public-network-only.
+The current integration stores and renders the existing server-generated AI
+transcript fields; it does not fetch Publisher transcript or chapter bodies.
+
+Podcast metadata fetchers honor only explicit `PROXY_URL`; ambient `HTTP_PROXY`
+and related environment variables are disabled. Treat that proxy as a trusted
+egress security boundary. DNS is still resolved locally and the validated IP is
+sent as the proxy target. A domain's `198.18.0.0/15` fake-IP answer is accepted
+only with an explicit proxy; a literal fake-IP URL and direct fallback are
+blocked.
+
+The subscribed-feed scheduler remains independently configurable:
+
+```env
+PODCAST_AUTO_REFRESH_ENABLED=true
+PODCAST_AUTO_REFRESH_INTERVAL_SECONDS=43200
+PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS=300
+```
+
 ## Related Playbooks
 
 - Database setup and migrations: `docs/playbooks/database-management.md`

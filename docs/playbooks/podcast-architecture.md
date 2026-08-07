@@ -1,6 +1,19 @@
-# Podcast Architecture & Apple API Strategy
+# Podcast Architecture & Directory Provider Strategy
 
-This document outlines the architecture choices and "gotchas" discovered while implementing the Podcast Service, specifically regarding Apple's RSS APIs.
+Podcast discovery is a provider-neutral backend boundary. Apple and Podcast Index
+are adapters used to find Publisher RSS URLs; they are not playback, episode, or
+subscription fact sources. After subscription, Publisher RSS plus the persisted
+`PodcastFeed`/`PodcastEpisode` graph remains authoritative.
+
+## Provider-Neutral Discovery Boundary
+
+- API, Web, Mobile, and shared packages consume `PodcastDirectoryEntry`; they do not consume raw Apple/Podcast Index payloads or auth fields.
+- A result's business identity is normalized `rss_url`. Apple/Podcast Index IDs are optional provider metadata and must not be used as React keys or subscription identity.
+- Stable product category slugs are mapped to provider-specific category values inside adapters. Legacy Apple numeric IDs are compatibility input only.
+- `auto` resolves to the server default and may use the configured fallback for eligible technical failures within one total deadline. Explicit provider choices are strict, and successful empty results never trigger fallback.
+- Provider credentials, signing, retries, cache directives, response bounds, normalization, and typed failures stay behind `app/services/content/podcast/directory/`.
+- The production-safe provider configuration remains Apple-only until Podcast Index external terms and credentials are approved. See [Environment Configuration](environment-configuration.md).
+- Directory request safety and the backend-only enablement boundary are documented in [Environment Configuration](environment-configuration.md) and [Podcast System Runtime](podcast-system-runtime.md).
 
 ## Apple RSS API Strategy (Hybrid Approach)
 
@@ -20,7 +33,7 @@ We use a **Hybrid Strategy** combining Apple's Legacy V1 API and the modern V2 A
 *   **Recommendation**: We set our internal `CACHE_SIZE = 100` as a safe common denominator.
 
 ### 3. Data Normalization
-The two APIs return drastically different JSON structures. The `PodcastService` includes a normalization layer to handle both:
+The two APIs return drastically different JSON structures. The Apple directory Adapter includes a normalization layer to handle both before returning the provider-neutral model:
 
 | Feature | V1 (Legacy) | V2 (Modern) |
 | :--- | :--- | :--- |
@@ -42,14 +55,13 @@ Both Top Charts APIs often **omit the direct RSS Feed URL**, providing only the 
 
 To ensure instant response times and avoid hitting API rate limits:
 
-1.  **Background Refresher**: A `start_cache_refresher` task runs on server startup and every **12 hours**.
-2.  **Scope**: It proactively fetches the **Top 100** podcasts for:
-    *   Global Top Charts
-    *   All 22 supported Categories (Arts, Business, Comedy, etc.)
-3.  **Memory Cache**: Data is stored in `PodcastService._trending_cache` (process-local memory) for fast reads.
-4.  **Last-Known-Good Snapshot**: Complete global/category results are atomically persisted to `USER_HOME/cache/podcast-trending-v1.json`. Startup loads this versioned snapshot before the delayed refresher, and a failed refresh must never overwrite it.
-5.  **Fallback**: A cold service fetches upstream on demand. If upstream refresh fails after a snapshot was loaded, serve the stale complete snapshot indefinitely rather than unresolved chart rows.
-6.  **Completeness**: Reject cache and snapshot entries containing unresolved RSS URLs. Record the upstream request limit separately from the final actionable result count because Apple can omit RSS URLs for a small number of chart entries. Persist only global discovery data with `is_subscribed=false`; user subscription state remains database-derived per request.
+1.  **Background Refresh**: The existing API-process `start_cache_refresher` task warms the Apple snapshot after startup and every 12 hours; requests can still refresh a cold or expired entry on demand.
+2.  **Scope**: Global charts and all 22 supported Apple categories retain independent entries.
+3.  **Memory Cache**: Apple trending data stays in the Apple service's process-local `_trending_cache`.
+4.  **Last-Known-Good Snapshot**: Complete Apple global/category results are atomically persisted to `USER_HOME/cache/podcast-trending-v1.json`. A failed refresh must never overwrite it.
+5.  **Fallback**: A cold service fetches upstream on demand. If upstream refresh fails after a snapshot was loaded, serve the stale complete Apple snapshot rather than unresolved chart rows.
+6.  **Completeness**: Reject Apple cache and snapshot entries containing unresolved RSS URLs. Record the upstream request limit separately from the final actionable result count because Apple can omit RSS URLs for a small number of chart entries. Persist only provider-global data with `is_subscribed=false`; user subscription state remains database-derived per request.
+7.  **Provider Isolation**: Podcast Index data never enters the Apple snapshot. Its cache is bounded, process-local, and honors upstream cache directives.
 
 ## Development Tips
 
