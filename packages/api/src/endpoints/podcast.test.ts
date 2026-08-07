@@ -115,6 +115,33 @@ describe("podcastApi", () => {
     expect(detail.episodes[0]?.feed_title).toBe("Acquired");
   });
 
+  it("forwards AbortSignal cancellation to player content requests", async () => {
+    const controller = new AbortController();
+    const abortError = new Error("aborted");
+    abortError.name = "AbortError";
+    apiGetMock.mockImplementationOnce(
+      (_path: string, options?: RequestInit) =>
+        new Promise<never>((_, reject) => {
+          options?.signal?.addEventListener(
+            "abort",
+            () => reject(abortError),
+            { once: true },
+          );
+        }),
+    );
+
+    const request = podcastApi.getPlayerContent(42, {
+      signal: controller.signal,
+    });
+    controller.abort();
+
+    await expect(request).rejects.toBe(abortError);
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/content/player/podcast/42",
+      { signal: controller.signal },
+    );
+  });
+
   it("uses the feed image as the episode image fallback", async () => {
     apiPostMock.mockResolvedValue([
       {

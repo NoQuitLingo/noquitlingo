@@ -48,7 +48,8 @@ export function useUnifiedPlayerContent({
 
   const podcastQuery = useQuery({
     queryKey: buildPodcastPlayerQueryKey(podcastScopeKey, contentId),
-    queryFn: () => podcastApi.getPlayerContent(Number(contentId)),
+    queryFn: ({ signal }) =>
+      podcastApi.getPlayerContent(Number(contentId), { signal }),
     enabled:
       normalizedSourceType === "podcast" &&
       podcastScopeKey !== null &&

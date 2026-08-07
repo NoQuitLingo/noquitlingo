@@ -764,9 +764,10 @@ export const podcastApi = {
     return response.json() as Promise<PodcastTranscriptionJobResponse>;
   },
 
-  async getPlayerContent(episodeId: number) {
+  async getPlayerContent(episodeId: number, options?: RequestInit) {
     return apiGet(
       `/api/content/player/podcast/${episodeId}`,
+      options,
     ) as Promise<PodcastPlayerBundle>;
   },
 
