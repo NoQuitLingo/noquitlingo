@@ -1,5 +1,6 @@
 import asyncio
 import threading
+from contextlib import asynccontextmanager
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -11,6 +12,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.services.content.podcast import podcast_artwork_cache_service as service
+from app.services.content.podcast.podcast_outbound import PinnedPodcastResponse
+from app.services.content.podcast.url_policy import UnsafePodcastUrlError
 
 
 def _jpeg_bytes() -> bytes:
@@ -207,43 +210,23 @@ async def test_podcast_artwork_retries_direct_after_proxy_transport_failure(
     source_url = "https://cdn.example.com/art.jpg"
     proxy_url = "socks5://proxy.example.com:1080"
     monkeypatch.setattr(service.settings, "PROXY_URL", proxy_url)
-    clients = []
+    calls: list[str | None] = []
 
-    class FakeResponse:
-        url = source_url
-        headers = {"content-type": "image/jpeg"}
-        content = _jpeg_bytes()
+    async def fake_download_once(url: str, *, proxy_url: str | None, headers):
+        assert url == source_url
+        assert headers["Accept"].startswith("image/")
+        calls.append(proxy_url)
+        if proxy_url is not None:
+            raise httpx.ConnectError("proxy transport failed")
+        return _jpeg_bytes(), "image/jpeg"
 
-        def raise_for_status(self):
-            return None
-
-    class FakeClient:
-        def __init__(self, **kwargs):
-            self.kwargs = kwargs
-            clients.append(self)
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return False
-
-        async def get(self, url: str):
-            assert url == source_url
-            if len(clients) == 1:
-                raise httpx.ConnectError("proxy transport failed")
-            return FakeResponse()
-
-    monkeypatch.setattr(service.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(service, "_download_artwork_bytes_once", fake_download_once)
 
     data, content_type = await service.download_artwork_bytes(source_url)
 
-    assert data == FakeResponse.content
+    assert data == _jpeg_bytes()
     assert content_type == "image/jpeg"
-    assert len(clients) == 2
-    assert clients[0].kwargs["proxy"] == proxy_url
-    assert clients[1].kwargs["proxy"] is None
-    assert clients[1].kwargs["trust_env"] is False
+    assert calls == [proxy_url, None]
 
 
 @pytest.mark.asyncio
@@ -251,47 +234,27 @@ async def test_podcast_artwork_does_not_retry_direct_for_http_status(
     monkeypatch,
 ):
     source_url = "https://cdn.example.com/missing.jpg"
-    monkeypatch.setattr(
-        service.settings,
-        "PROXY_URL",
-        "socks5://proxy.example.com:1080",
-    )
-    clients = []
+    proxy_url = "socks5://proxy.example.com:1080"
+    monkeypatch.setattr(service.settings, "PROXY_URL", proxy_url)
+    calls: list[str | None] = []
 
-    class FakeResponse:
-        url = source_url
-        headers = {"content-type": "text/plain"}
-        content = b"missing"
+    async def fake_download_once(url: str, *, proxy_url: str | None, headers):
+        assert url == source_url
+        calls.append(proxy_url)
+        request = httpx.Request("GET", source_url)
+        response = httpx.Response(404, request=request)
+        raise httpx.HTTPStatusError(
+            "not found",
+            request=request,
+            response=response,
+        )
 
-        def raise_for_status(self):
-            request = httpx.Request("GET", source_url)
-            response = httpx.Response(404, request=request)
-            raise httpx.HTTPStatusError(
-                "not found",
-                request=request,
-                response=response,
-            )
-
-    class FakeClient:
-        def __init__(self, **kwargs):
-            clients.append(kwargs)
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return False
-
-        async def get(self, url: str):
-            assert url == source_url
-            return FakeResponse()
-
-    monkeypatch.setattr(service.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(service, "_download_artwork_bytes_once", fake_download_once)
 
     with pytest.raises(httpx.HTTPStatusError):
         await service.download_artwork_bytes(source_url)
 
-    assert len(clients) == 1
+    assert calls == [proxy_url]
 
 
 @pytest.mark.asyncio
@@ -342,29 +305,11 @@ async def test_podcast_artwork_generates_thumbnail_for_moderately_large_source(
     source_url = "https://8.8.8.8/large-artwork.png"
     image_data = _moderately_large_png_bytes()
 
-    class FakeResponse:
-        url = source_url
-        headers = {"content-type": "image/png"}
-        content = image_data
+    async def fake_download(url: str) -> tuple[bytes, str]:
+        assert url == source_url
+        return image_data, "image/png"
 
-        def raise_for_status(self):
-            return None
-
-    class FakeClient:
-        def __init__(self, **_kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return False
-
-        async def get(self, url: str):
-            assert url == source_url
-            return FakeResponse()
-
-    monkeypatch.setattr(service.httpx, "AsyncClient", FakeClient)
+    monkeypatch.setattr(service, "download_artwork_bytes", fake_download)
 
     result = await service.get_or_create_podcast_artwork_thumbnail(source_url)
 
@@ -373,7 +318,7 @@ async def test_podcast_artwork_generates_thumbnail_for_moderately_large_source(
 
 
 @pytest.mark.asyncio
-async def test_podcast_artwork_allows_proxy_fake_ip_domain_resolution(
+async def test_podcast_artwork_allows_public_hostname_before_download(
     monkeypatch, tmp_path
 ):
     monkeypatch.setattr(
@@ -381,10 +326,6 @@ async def test_podcast_artwork_allows_proxy_fake_ip_domain_resolution(
         "content_paths",
         SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
     )
-
-    def fake_getaddrinfo(host, *args, **kwargs):
-        assert host == "image.simplecastcdn.com"
-        return [(None, None, None, "", ("198.18.1.130", 443))]
 
     calls = 0
 
@@ -394,7 +335,6 @@ async def test_podcast_artwork_allows_proxy_fake_ip_domain_resolution(
         assert url == "https://image.simplecastcdn.com/art.jpg"
         return _jpeg_bytes(), "image/jpeg"
 
-    monkeypatch.setattr(service.socket, "getaddrinfo", fake_getaddrinfo)
     monkeypatch.setattr(service, "download_artwork_bytes", fake_download)
 
     result = await service.get_or_create_podcast_artwork_thumbnail(
@@ -404,32 +344,21 @@ async def test_podcast_artwork_allows_proxy_fake_ip_domain_resolution(
     assert calls == 1
     assert result is not None
     assert result[1] == "image/webp"
-    assert service._is_allowed_artwork_url("https://198.18.1.130/art.jpg") is False
 
 
 @pytest.mark.asyncio
-async def test_podcast_artwork_hostname_validation_does_not_block_event_loop(
-    monkeypatch, tmp_path
-):
-    monkeypatch.setattr(
-        service,
-        "content_paths",
-        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
-    )
+async def test_podcast_artwork_hostname_validation_does_not_block_event_loop():
     lookup_started = threading.Event()
     release_lookup = threading.Event()
     heartbeat_ran = threading.Event()
     heartbeat_seen_before_release: list[bool] = []
 
-    def blocking_getaddrinfo(host, *args, **kwargs):
+    def blocking_getaddrinfo(host):
         assert host == "slow.example.com"
         lookup_started.set()
         if not release_lookup.wait(timeout=1):
             raise RuntimeError("test DNS lookup was not released")
         return [(None, None, None, "", ("8.8.8.8", 443))]
-
-    async def fail_download(_url: str) -> tuple[bytes, str]:
-        raise ValueError("remote image unavailable")
 
     def release_lookup_after_heartbeat():
         if lookup_started.wait(timeout=1):
@@ -439,57 +368,58 @@ async def test_podcast_artwork_hostname_validation_does_not_block_event_loop(
     async def mark_heartbeat():
         heartbeat_ran.set()
 
-    monkeypatch.setattr(service.socket, "getaddrinfo", blocking_getaddrinfo)
-    monkeypatch.setattr(service, "download_artwork_bytes", fail_download)
+    from app.services.content.podcast import url_policy
+
     release_thread = threading.Thread(
         target=release_lookup_after_heartbeat, daemon=True
     )
     release_thread.start()
-
     artwork_task = asyncio.create_task(
-        service.get_or_create_podcast_artwork_thumbnail(
-            "https://slow.example.com/art.jpg"
+        url_policy.resolve_podcast_url(
+            "https://slow.example.com/art.jpg",
+            resolver=blocking_getaddrinfo,
         )
     )
     heartbeat_task = asyncio.create_task(mark_heartbeat())
     try:
         await asyncio.wait_for(heartbeat_task, timeout=1)
-        assert await asyncio.wait_for(artwork_task, timeout=1) is None
+        resolved = await asyncio.wait_for(artwork_task, timeout=1)
     finally:
         release_lookup.set()
         if not artwork_task.done():
             artwork_task.cancel()
         release_thread.join(timeout=1)
 
+    assert resolved.targets[0].address == "8.8.8.8"
     assert lookup_started.is_set()
     assert heartbeat_seen_before_release == [True]
 
 
 @pytest.mark.asyncio
 async def test_podcast_artwork_rejects_private_redirect(monkeypatch):
-    class FakeResponse:
-        url = "http://127.0.0.1/private.jpg"
-        headers = {"content-type": "image/jpeg"}
-        content = _jpeg_bytes()
+    source_url = "https://example.com/art.jpg"
+    redirect_url = "http://127.0.0.1/private.jpg"
+    calls = []
 
-        def raise_for_status(self):
-            return None
+    @asynccontextmanager
+    async def fake_open(client, method, url, **kwargs):
+        calls.append(url)
+        if url == redirect_url:
+            raise UnsafePodcastUrlError("redirect target is unsafe")
+        response = httpx.Response(
+            302,
+            headers={"location": redirect_url},
+            request=httpx.Request(method, url),
+        )
+        yield PinnedPodcastResponse(
+            response=response,
+            logical_url=url,
+            connected_address="93.184.216.34",
+        )
 
-    class FakeClient:
-        def __init__(self, **_kwargs):
-            pass
+    monkeypatch.setattr(service, "open_pinned_podcast_stream", fake_open)
 
-        async def __aenter__(self):
-            return self
+    with pytest.raises(UnsafePodcastUrlError, match="redirect target"):
+        await service.download_artwork_bytes(source_url)
 
-        async def __aexit__(self, exc_type, exc, tb):
-            return False
-
-        async def get(self, url: str):
-            assert url == "https://example.com/art.jpg"
-            return FakeResponse()
-
-    monkeypatch.setattr(service.httpx, "AsyncClient", FakeClient)
-
-    with pytest.raises(ValueError, match="redirect target"):
-        await service.download_artwork_bytes("https://example.com/art.jpg")
+    assert calls == [source_url, redirect_url]

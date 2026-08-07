@@ -865,6 +865,9 @@ async def test_run_transcription_job_streams_download_and_writes_chunks_via_thre
             return _FakeSession()
 
     class _FakeResponse:
+        status_code = 200
+        headers = {}
+
         def raise_for_status(self):
             pass
 
@@ -872,34 +875,12 @@ async def test_run_transcription_job_streams_download_and_writes_chunks_via_thre
             yield b"abc"
             yield b"def"
 
-    class _FakeStreamContext:
-        def __init__(self):
-            self.response = _FakeResponse()
+        async def aclose(self):
+            pass
 
-        async def __aenter__(self):
-            return self.response
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return False
-
-    class _FakeAsyncClient:
-        def __init__(self, **kwargs):
-            _ = kwargs
-            self.get_called = False
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return False
-
-        def stream(self, method, url):
-            assert method == "GET"
-            assert url == "https://example.com/audio.mp3"
-            return _FakeStreamContext()
-
-        async def get(self, _url):  # pragma: no cover - guardrail
-            raise AssertionError("download must use streaming, not full response buffering")
+    class _FakeUpstreamClient:
+        async def aclose(self):
+            pass
 
     class _FakeSegment:
         def to_dict(self):
@@ -929,12 +910,23 @@ async def test_run_transcription_job_streams_download_and_writes_chunks_via_thre
             return _FakeResult()
         return func(*args, **kwargs)
 
-    monkeypatch.setattr(transcription_service.tempfile, "mkdtemp", lambda prefix: str(temp_dir))
-    monkeypatch.setattr(transcription_service, "update", lambda _model: _FakeUpdateResult())
+    monkeypatch.setattr(
+        transcription_service.tempfile, "mkdtemp", lambda prefix: str(temp_dir)
+    )
+    monkeypatch.setattr(
+        transcription_service, "update", lambda _model: _FakeUpdateResult()
+    )
 
-    import httpx
+    async def fake_send_upstream_request(**kwargs):
+        assert kwargs["method"] == "GET"
+        assert kwargs["audio_url"] == "https://example.com/audio.mp3"
+        return _FakeUpstreamClient(), _FakeResponse()
 
-    monkeypatch.setattr(httpx, "AsyncClient", _FakeAsyncClient)
+    monkeypatch.setattr(
+        transcription_service,
+        "send_upstream_request_with_retry",
+        fake_send_upstream_request,
+    )
 
     await transcription_service.run_transcription_job(
         episode_id=42,

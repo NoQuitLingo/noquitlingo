@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import socket
 from types import SimpleNamespace
 
 import httpx
@@ -7,8 +8,33 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routers.content_interfaces import podcast_download_routes as router
+from app.services.content.podcast import podcast_outbound
 from app.services.content.podcast import podcast_slice_proxy
 from app.services.content.podcast import podcast_upstream
+from app.services.content.podcast import url_policy
+
+
+@pytest.fixture(autouse=True)
+def bypass_audio_dns(monkeypatch):
+    def fake_dns(_hostname):
+        return [
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                socket.IPPROTO_TCP,
+                "",
+                ("93.184.216.34", 0),
+            )
+        ]
+
+    async def fake_resolve(value, **kwargs):
+        return await url_policy.resolve_podcast_url(
+            value,
+            resolver=fake_dns,
+            **kwargs,
+        )
+
+    monkeypatch.setattr(podcast_outbound, "resolve_podcast_url", fake_resolve)
 
 
 def _patch_internal_media_identity(
@@ -638,6 +664,54 @@ async def test_podcast_upstream_logs_structured_timings_without_credentials(
 
 
 @pytest.mark.asyncio
+async def test_audio_redirects_are_checked_and_re_pinned_per_hop(monkeypatch):
+    _patch_httpx(monkeypatch)
+    first = _FakeStreamResponse(
+        status_code=302,
+        headers={"location": "https://cdn2.example.com/final.mp3"},
+    )
+    second = _FakeStreamResponse(status_code=200, headers={}, chunks=[b"ok"])
+    _FakeClient.send_results = [first, second]
+
+    client, response = await podcast_upstream.send_upstream_request_with_retry(
+        method="GET",
+        audio_url="https://cdn.example.com/redirect.mp3",
+        headers={"Range": "bytes=0-1"},
+        episode_id=42,
+    )
+
+    assert _FakeClient.requests[0]["url"] == ("https://93.184.216.34/redirect.mp3")
+    assert _FakeClient.requests[0]["headers"]["Host"] == "cdn.example.com"
+    assert _FakeClient.requests[1]["url"] == ("https://93.184.216.34/final.mp3")
+    assert _FakeClient.requests[1]["headers"]["Host"] == "cdn2.example.com"
+    await response.aclose()
+    await client.aclose()
+    assert first.closed is True
+
+
+@pytest.mark.asyncio
+async def test_audio_redirect_to_private_target_is_rejected(monkeypatch):
+    _patch_httpx(monkeypatch)
+    redirect = _FakeStreamResponse(
+        status_code=302,
+        headers={"location": "http://127.0.0.1:8000/metadata"},
+    )
+    _FakeClient.send_results = [redirect]
+
+    with pytest.raises(HTTPException) as exc:
+        await podcast_upstream.send_upstream_request_with_retry(
+            method="GET",
+            audio_url="https://cdn.example.com/redirect.mp3",
+            headers={"Range": "bytes=0-1"},
+            episode_id=42,
+        )
+
+    assert exc.value.status_code == 502
+    assert redirect.closed is True
+    assert _FakeClient.instances[0].closed is True
+
+
+@pytest.mark.asyncio
 async def test_download_episode_head_paths(monkeypatch):
     _patch_httpx(monkeypatch)
 
@@ -828,8 +902,9 @@ async def test_download_episode_normalizes_spotify_megaphone_tracking_url(monkey
         chunks.append(chunk)
 
     assert _FakeClient.requests[0]["url"] == (
-        "https://traffic.megaphone.fm/SIXMSB8901989881.mp3"
+        "https://93.184.216.34/SIXMSB8901989881.mp3"
     )
+    assert _FakeClient.requests[0]["headers"]["Host"] == "traffic.megaphone.fm"
 
 
 @pytest.mark.asyncio
@@ -857,8 +932,9 @@ async def test_download_episode_forwards_range_when_tracking_url_is_normalized(
     )
 
     assert _FakeClient.requests[0]["url"] == (
-        "https://traffic.megaphone.fm/SIXMSB8901989881.mp3"
+        "https://93.184.216.34/SIXMSB8901989881.mp3"
     )
+    assert _FakeClient.requests[0]["headers"]["Host"] == "traffic.megaphone.fm"
     assert _FakeClient.requests[0]["headers"]["Range"] == "bytes=100-199"
     assert _FakeClient.instances[0].kwargs["proxy"] is None
 
@@ -881,8 +957,9 @@ async def test_download_episode_leaves_unrelated_audio_url_unchanged(monkeypatch
         chunks.append(chunk)
 
     assert _FakeClient.requests[0]["url"] == (
-        "https://cdn.example.com/audio/episode.mp3?keep=1"
+        "https://93.184.216.34/audio/episode.mp3?keep=1"
     )
+    assert _FakeClient.requests[0]["headers"]["Host"] == "cdn.example.com"
 
 
 @pytest.mark.asyncio
@@ -952,8 +1029,9 @@ async def test_download_episode_no_range_consumes_normalized_upstream_chunks(
 
     assert chunks == [b"x", b"y"]
     assert _FakeClient.requests[0]["url"] == (
-        "https://traffic.megaphone.fm/SIXMSB8901989881.mp3"
+        "https://93.184.216.34/SIXMSB8901989881.mp3"
     )
+    assert _FakeClient.requests[0]["headers"]["Host"] == "traffic.megaphone.fm"
     assert _FakeClient.requests[0]["headers"]["Range"].startswith("bytes=0-")
     assert _FakeClient.instances[0].closed is True
 

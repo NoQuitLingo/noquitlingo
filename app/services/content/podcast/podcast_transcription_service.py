@@ -24,6 +24,9 @@ from app.models.content.podcast_orm import (
     PodcastFeedSubscription,
     PodcastTranscriptionJob,
 )
+from app.services.content.podcast.podcast_upstream import (
+    send_upstream_request_with_retry,
+)
 from app.services.transcription import AudioInput
 from app.services.transcription.job_limiter import (
     BoundedJobLimiter,
@@ -795,7 +798,6 @@ async def run_transcription_job(
     job_reservation: JobReservation | None = None,
     job_id: str | None = None,
 ) -> None:
-    import httpx
     from urllib.parse import urlparse
 
     audio_input: Optional[AudioInput] = None
@@ -880,23 +882,35 @@ async def run_transcription_job(
             original_ext = Path(parsed_url.path).suffix or ".mp3"
             audio_path = temp_dir / f"audio{original_ext}"
 
-            proxies = settings.PROXY_URL if settings.PROXY_URL else None
-            async with httpx.AsyncClient(
-                timeout=300.0,
-                follow_redirects=True,
-                proxy=proxies,
-                headers={"User-Agent": BROWSER_USER_AGENT},
-            ) as client:
+            upstream_client = None
+            upstream_response = None
+            try:
                 await run_in_threadpool_fn(audio_path.write_bytes, b"")
-                async with client.stream("GET", audio_url) as response:
-                    response.raise_for_status()
-                    async for chunk in response.aiter_bytes():
-                        if chunk:
-                            await run_in_threadpool_fn(
-                                _append_bytes_to_file,
-                                audio_path,
-                                chunk,
-                            )
+                (
+                    upstream_client,
+                    upstream_response,
+                ) = await send_upstream_request_with_retry(
+                    method="GET",
+                    audio_url=audio_url,
+                    headers={
+                        "Accept-Encoding": "identity",
+                        "User-Agent": BROWSER_USER_AGENT,
+                    },
+                    episode_id=episode_id,
+                )
+                upstream_response.raise_for_status()
+                async for chunk in upstream_response.aiter_bytes():
+                    if chunk:
+                        await run_in_threadpool_fn(
+                            _append_bytes_to_file,
+                            audio_path,
+                            chunk,
+                        )
+            finally:
+                if upstream_response is not None:
+                    await upstream_response.aclose()
+                if upstream_client is not None:
+                    await upstream_client.aclose()
             logger.info(
                 "Episode %s downloaded audio to %s (%d bytes)",
                 episode_id,

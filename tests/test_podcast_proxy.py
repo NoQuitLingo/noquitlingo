@@ -1,8 +1,12 @@
-import pytest
 import shutil
 from pathlib import Path
-from unittest.mock import MagicMock, patch, AsyncMock
+from unittest.mock import patch
+
+import httpx
+import pytest
 from fastapi import HTTPException
+
+from app.api.routers.content_interfaces import podcast_common
 from app.api.routers.content_interfaces.podcast import _proxy_image
 
 # Test setup
@@ -35,61 +39,36 @@ def clean_cache():
 
 
 @pytest.mark.asyncio
-async def test_proxy_image_cache_miss_then_hit():
+async def test_proxy_image_cache_miss_then_hit(monkeypatch):
     """Test that image is fetched, cached, and then served from cache."""
 
     url = "http://example.com/image.jpg"
     dummy_content = b"\xff\xd8\xff\xe0\x00\x10JFIF"  # Fake JPEG header
+    calls = []
 
-    # Mock httpx.AsyncClient
-    with patch("httpx.AsyncClient") as mock_client_cls:
-        # Create an AsyncMock for the client instance
-        mock_client = AsyncMock()
+    async def fake_download(source_url: str) -> tuple[bytes, str]:
+        calls.append(source_url)
+        return dummy_content, "image/jpeg"
 
-        # Configure __aenter__ to return the mock client itself
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.__aexit__.return_value = None
+    monkeypatch.setattr(podcast_common, "download_artwork_bytes", fake_download)
 
-        # Mock Response
-        mock_response = MagicMock()
-        mock_response.status_code = 200
-        mock_response.content = dummy_content
-        mock_response.headers = {"content-type": "image/jpeg"}
+    response = await _proxy_image(url)
 
-        # Ensure client.get returns the mock response
-        mock_client.get.return_value = mock_response
+    assert response.status_code == 200
+    assert "image.jpg" in response.headers["content-disposition"]
+    assert calls == [url]
 
-        # Configure the class to return our mock instance
-        mock_client_cls.return_value = mock_client
+    import hashlib
 
-        # 1. First Call: Cache Miss
-        response = await _proxy_image(url)
+    url_hash = hashlib.md5(url.encode("utf-8")).hexdigest()
+    expected_path = TEST_CACHE_DIR / f"{url_hash}.jpg"
+    assert expected_path.exists()
+    assert expected_path.read_bytes() == dummy_content
 
-        # Verify response
-        assert response.status_code == 200  # FileResponse usually sets 200
-        assert "image.jpg" in response.headers["content-disposition"]
+    response2 = await _proxy_image(url)
 
-        # Verify network call
-        mock_client.get.assert_called_once_with(url)
-
-        # Verify file creation
-        import hashlib
-
-        url_hash = hashlib.md5(url.encode("utf-8")).hexdigest()
-        expected_path = TEST_CACHE_DIR / f"{url_hash}.jpg"
-        assert expected_path.exists()
-        assert expected_path.read_bytes() == dummy_content
-
-        # 2. Second Call: Cache Hit
-        mock_client.get.reset_mock()
-
-        response2 = await _proxy_image(url)
-
-        # Verify response
-        assert str(response2.path) == str(expected_path)
-
-        # Verify NO network call
-        mock_client.get.assert_not_called()
+    assert str(response2.path) == str(expected_path)
+    assert calls == [url]
 
 
 @pytest.mark.asyncio
@@ -101,20 +80,21 @@ async def test_proxy_image_invalid_url():
 
 
 @pytest.mark.asyncio
-async def test_proxy_image_upstream_404():
+async def test_proxy_image_upstream_404(monkeypatch):
     """Test upstream 404 handling."""
     url = "http://example.com/notfound.jpg"
+    request = httpx.Request("GET", url)
+    response = httpx.Response(404, request=request)
 
-    with patch("httpx.AsyncClient") as mock_client_cls:
-        mock_client = AsyncMock()
-        mock_client.__aenter__.return_value = mock_client
-        mock_client.__aexit__.return_value = None
+    async def fake_download(_source_url: str) -> tuple[bytes, str]:
+        raise httpx.HTTPStatusError(
+            "upstream returned 404",
+            request=request,
+            response=response,
+        )
 
-        mock_response = MagicMock()
-        mock_response.status_code = 404
-        mock_client.get.return_value = mock_response
-        mock_client_cls.return_value = mock_client
+    monkeypatch.setattr(podcast_common, "download_artwork_bytes", fake_download)
 
-        with pytest.raises(HTTPException) as exc:
-            await _proxy_image(url)
-        assert exc.value.status_code == 404
+    with pytest.raises(HTTPException) as exc:
+        await _proxy_image(url)
+    assert exc.value.status_code == 404

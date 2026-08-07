@@ -28,6 +28,11 @@ from app.models.content.podcast_orm import (
     PodcastEpisodeProgress,
     PodcastListeningSession,
 )
+from app.services.content.podcast.podcast_upstream import (
+    BROWSER_USER_AGENT,
+    normalize_podcast_audio_url,
+    send_upstream_request_with_retry,
+)
 from app.services.content.podcast.podcast_favorite_service import PodcastFavoriteService
 from app.services.content.podcast.podcast_feed_service import (
     PodcastFeedService,
@@ -520,26 +525,37 @@ class PodcastService:
             return {}
 
         semaphore = asyncio.Semaphore(10)  # 10 concurrent requests
-        proxies = settings.PROXY_URL if settings.PROXY_URL else None
 
-        async with httpx.AsyncClient(
-            timeout=10.0, follow_redirects=True, proxy=proxies
-        ) as client:
+        async def check_size(ep):
+            async with semaphore:
+                client = None
+                response = None
+                try:
+                    client, response = await send_upstream_request_with_retry(
+                        method="HEAD",
+                        audio_url=normalize_podcast_audio_url(ep.audio_url),
+                        headers={"User-Agent": BROWSER_USER_AGENT},
+                        episode_id=int(ep.id),
+                    )
+                    if response.status_code == 200:
+                        cl = response.headers.get("content-length")
+                        if cl and cl.isdigit():
+                            size = int(cl)
+                            ep.file_size = size
+                            updated_sizes[ep.id] = size
+                except Exception as error:
+                    logger.warning(
+                        "Failed to check size for ep %s: %s",
+                        ep.id,
+                        type(error).__name__,
+                    )
+                finally:
+                    if response is not None:
+                        await response.aclose()
+                    if client is not None:
+                        await client.aclose()
 
-            async def check_size(ep):
-                async with semaphore:
-                    try:
-                        resp = await client.head(ep.audio_url)
-                        if resp.status_code == 200:
-                            cl = resp.headers.get("content-length")
-                            if cl and cl.isdigit():
-                                size = int(cl)
-                                ep.file_size = size
-                                updated_sizes[ep.id] = size
-                    except Exception as e:
-                        logger.warning(f"Failed to check size for ep {ep.id}: {e}")
-
-            await asyncio.gather(*(check_size(ep) for ep in to_check))
+        await asyncio.gather(*(check_size(ep) for ep in to_check))
 
         if updated_sizes:
             await db.commit()

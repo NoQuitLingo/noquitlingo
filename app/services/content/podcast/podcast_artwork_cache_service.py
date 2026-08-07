@@ -1,15 +1,12 @@
 from __future__ import annotations
 
-import asyncio
 import hashlib
-import ipaddress
 import logging
-import socket
 import time
 from io import BytesIO
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 from PIL import Image, ImageOps
@@ -19,6 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.services.content.core.resource_paths import content_paths
+from app.services.content.podcast.podcast_outbound import (
+    open_pinned_podcast_stream,
+)
+from app.services.content.podcast.url_policy import (
+    UnsafePodcastUrlError,
+    validate_podcast_url,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -33,7 +37,8 @@ PODCAST_ARTWORK_MAX_BYTES = 10 * 1024 * 1024
 PODCAST_ARTWORK_CACHE_CONTROL = "public, max-age=604800, stale-while-revalidate=86400"
 PODCAST_ARTWORK_FAILURE_TTL_SECONDS = 15 * 60
 _ALLOWED_OUTPUT_MIME = "image/webp"
-_PROXY_FAKE_IP_NETWORK = ipaddress.ip_network("198.18.0.0/15")
+_ARTWORK_REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
+_ARTWORK_MAX_REDIRECTS = 3
 
 
 async def get_podcast_artwork_asset(
@@ -69,8 +74,12 @@ async def get_or_create_podcast_artwork_variant(
     max_size = PODCAST_ARTWORK_VARIANT_SIZES.get(variant)
     if max_size is None:
         return None
-    # SSRF validation resolves DNS synchronously; resolver stalls must not block the API loop.
-    if not await asyncio.to_thread(_is_allowed_artwork_url, source_url):
+    try:
+        # This rejects malformed schemes, credentials, and private literal IPs
+        # before cache lookup. The actual download performs DNS validation and
+        # pins the approved address to the TCP connection.
+        validate_podcast_url(source_url)
+    except UnsafePodcastUrlError:
         return None
     asset_path = _podcast_artwork_cache_path(source_url, variant=variant)
     if asset_path.is_file():
@@ -83,9 +92,9 @@ async def get_or_create_podcast_artwork_variant(
         variant_data = _build_variant_bytes(image_data, max_size=max_size)
     except Exception as exc:
         logger.warning(
-            "Podcast artwork generation failed for %s: %r",
-            source_url,
-            exc,
+            "Podcast artwork generation failed: origin=%s error_type=%s",
+            _origin_hostname(source_url),
+            type(exc).__name__,
         )
         _record_generation_failure(failure_path)
         return None
@@ -96,65 +105,111 @@ async def get_or_create_podcast_artwork_variant(
     return asset_path.read_bytes(), _ALLOWED_OUTPUT_MIME
 
 
+def _origin_hostname(url: str) -> str:
+    try:
+        return urlsplit(url).hostname or "unknown"
+    except ValueError:
+        return "unknown"
+
+
 async def download_artwork_bytes(source_url: str) -> tuple[bytes, str]:
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
+        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
     }
-    proxy = settings.PROXY_URL if settings.PROXY_URL else None
+    proxy_url = settings.PROXY_URL or None
     try:
-        response = await _request_artwork_response(
+        return await _download_artwork_bytes_once(
             source_url,
-            proxy=proxy,
+            proxy_url=proxy_url,
             headers=headers,
         )
     except httpx.TransportError as exc:
-        if proxy is None:
+        if proxy_url is None:
             raise
         logger.warning(
-            "Podcast artwork proxy transport failed for %s; retrying direct: %r",
-            source_url,
-            exc,
+            "Podcast artwork proxy transport failed; retrying direct: origin=%s error_type=%s",
+            _origin_hostname(source_url),
+            type(exc).__name__,
         )
-        response = await _request_artwork_response(
+        return await _download_artwork_bytes_once(
             source_url,
-            proxy=None,
+            proxy_url=None,
             headers=headers,
-            trust_env=False,
         )
 
-    final_url = str(response.url)
-    if final_url != source_url and not await asyncio.to_thread(
-        _is_allowed_artwork_url, final_url
-    ):
-        raise ValueError("Artwork redirect target is not allowed")
-    content_type = response.headers.get("content-type", "").split(";", 1)[0].lower()
-    if content_type and not content_type.startswith("image/"):
-        raise ValueError("Artwork response is not an image")
-    data = response.content
-    if not data or len(data) > PODCAST_ARTWORK_MAX_BYTES:
-        raise ValueError("Artwork response is too large")
-    return data, content_type or "image/jpeg"
 
-
-async def _request_artwork_response(
+async def _download_artwork_bytes_once(
     source_url: str,
     *,
-    proxy: str | None,
+    proxy_url: str | None,
     headers: dict[str, str],
-    trust_env: bool = True,
-) -> httpx.Response:
+) -> tuple[bytes, str]:
     async with httpx.AsyncClient(
         timeout=10.0,
-        follow_redirects=True,
-        max_redirects=3,
-        proxy=proxy,
+        follow_redirects=False,
+        proxy=proxy_url,
         verify=settings.OUTBOUND_SSL_VERIFY,
         headers=headers,
-        trust_env=trust_env,
+        trust_env=False,
+        http2=False,
     ) as client:
-        response = await client.get(source_url)
-        response.raise_for_status()
-        return response
+        current_url = source_url
+        for redirect_count in range(_ARTWORK_MAX_REDIRECTS + 1):
+            async with open_pinned_podcast_stream(
+                client,
+                "GET",
+                current_url,
+                headers=headers,
+                allow_private_feed=False,
+                proxy_url=proxy_url,
+            ) as pinned:
+                response = pinned.response
+                if response.status_code in _ARTWORK_REDIRECT_CODES:
+                    location = response.headers.get("location")
+                    if not location:
+                        raise ValueError("Artwork redirect omitted Location")
+                    if redirect_count >= _ARTWORK_MAX_REDIRECTS:
+                        raise ValueError("Artwork origin redirected too often")
+                    current_url = urljoin(pinned.logical_url, location)
+                    continue
+
+                response.raise_for_status()
+                content_type = (
+                    response.headers.get("content-type", "")
+                    .split(";", 1)[0]
+                    .strip()
+                    .lower()
+                )
+                if content_type and not content_type.startswith("image/"):
+                    raise ValueError("Artwork response is not an image")
+                declared_length = response.headers.get("content-length")
+                if declared_length:
+                    try:
+                        declared_bytes = int(declared_length)
+                    except ValueError:
+                        declared_bytes = None
+                    if (
+                        declared_bytes is not None
+                        and declared_bytes > PODCAST_ARTWORK_MAX_BYTES
+                    ):
+                        raise ValueError("Artwork response is too large")
+
+                chunks: list[bytes] = []
+                downloaded = 0
+                async for chunk in response.aiter_bytes(chunk_size=64 * 1024):
+                    if not chunk:
+                        continue
+                    downloaded += len(chunk)
+                    if downloaded > PODCAST_ARTWORK_MAX_BYTES:
+                        raise ValueError("Artwork response is too large")
+                    chunks.append(chunk)
+                data = b"".join(chunks)
+                if not data:
+                    raise ValueError("Artwork response was empty")
+                return data, content_type or "image/jpeg"
+
+    raise ValueError("Artwork origin redirected too often")
 
 
 async def _resolve_artwork_url(
@@ -236,54 +291,3 @@ def _build_variant_bytes(image_data: bytes, *, max_size: tuple[int, int]) -> byt
         output = BytesIO()
         normalized.save(output, format="WEBP", quality=82, method=4)
         return output.getvalue()
-
-
-def _is_allowed_artwork_url(source_url: str) -> bool:
-    parsed = urlparse(source_url)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        return False
-    host = parsed.hostname.strip().lower()
-    if host in {"localhost", "localhost.localdomain"}:
-        return False
-    if _is_private_host(host):
-        return False
-    return True
-
-
-def _is_private_host(host: str) -> bool:
-    try:
-        return _is_private_ip(ipaddress.ip_address(host), allow_proxy_fake_ip=False)
-    except ValueError:
-        pass
-    try:
-        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
-    except OSError:
-        return False
-    return any(
-        _is_private_ip(
-            ipaddress.ip_address(info[4][0]),
-            allow_proxy_fake_ip=True,
-        )
-        for info in infos
-    )
-
-
-def _is_private_ip(
-    address: ipaddress._BaseAddress,
-    *,
-    allow_proxy_fake_ip: bool,
-) -> bool:
-    # Some local proxies resolve public domains into 198.18/15 fake IPs.
-    # Keep literal 198.18.x.x URLs blocked, but allow domain resolutions.
-    if allow_proxy_fake_ip and address in _PROXY_FAKE_IP_NETWORK:
-        return False
-    return any(
-        [
-            address.is_private,
-            address.is_loopback,
-            address.is_link_local,
-            address.is_multicast,
-            address.is_reserved,
-            address.is_unspecified,
-        ]
-    )

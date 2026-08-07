@@ -11,7 +11,11 @@ from app.models.content.podcast_schemas import (
     FeedResponse,
     PodcastArtworkResource,
 )
+from app.services.content.podcast.podcast_artwork_cache_service import (
+    download_artwork_bytes,
+)
 from app.services.content.podcast.podcast_upstream import BROWSER_USER_AGENT
+from app.services.content.podcast.url_policy import UnsafePodcastUrlError
 from app.services.content.core.resource_paths import content_paths
 
 logger = logging.getLogger(__name__)
@@ -124,7 +128,7 @@ def build_feed_detail_response(data: dict) -> FeedDetailResponse:
 
 
 async def proxy_image(url: str, filename: str = "image.jpg"):
-    """Stream an image from a remote URL through the server with cache."""
+    """Serve a bounded image fetched through the shared podcast URL policy."""
     import hashlib
     import mimetypes
 
@@ -134,9 +138,6 @@ async def proxy_image(url: str, filename: str = "image.jpg"):
 
     if not url:
         raise HTTPException(status_code=404, detail="No image URL")
-
-    if not url.startswith("http"):
-        raise HTTPException(status_code=400, detail="Invalid URL protocol")
 
     cache_dir = content_paths.downloaded_podcasts
     url_hash = hashlib.md5(url.encode("utf-8")).hexdigest()
@@ -150,57 +151,57 @@ async def proxy_image(url: str, filename: str = "image.jpg"):
                 headers={"Cache-Control": "public, max-age=604800, immutable"},
             )
     except Exception as exc:
-        logger.warning("Cache lookup failed for %s: %s", url, exc)
-
-    proxies = settings.PROXY_URL if settings.PROXY_URL else None
-    headers = {"User-Agent": BROWSER_USER_AGENT}
+        logger.warning(
+            "Podcast image cache lookup failed: key=%s error_type=%s",
+            url_hash,
+            type(exc).__name__,
+        )
 
     try:
-        async with httpx.AsyncClient(
-            timeout=10.0,
-            follow_redirects=True,
-            proxy=proxies,
-            verify=settings.OUTBOUND_SSL_VERIFY,
-            headers=headers,
-        ) as client:
-            response = await client.get(url)
+        content, content_type = await download_artwork_bytes(url)
+        ext = mimetypes.guess_extension(content_type) or ".jpg"
+        if ext == ".jpe":
+            ext = ".jpg"
+        save_path = cache_dir / f"{url_hash}{ext}"
 
-            if response.status_code != 200:
-                logger.warning(
-                    "Proxy upstream returned %s for %s", response.status_code, url
-                )
-                raise HTTPException(status_code=404, detail="Image not found upstream")
+        def write_file() -> None:
+            with open(save_path, "wb") as file_obj:
+                file_obj.write(content)
 
-            content_type = response.headers.get("content-type", "image/jpeg")
-            ext = mimetypes.guess_extension(content_type) or ".jpg"
-            if ext == ".jpe":
-                ext = ".jpg"
-
-            save_path = cache_dir / f"{url_hash}{ext}"
-            content = response.content
-
-            def write_file() -> None:
-                with open(save_path, "wb") as file_obj:
-                    file_obj.write(content)
-
-            await run_in_threadpool(write_file)
-
-            return FileResponse(
-                path=save_path,
-                media_type=content_type,
-                filename=filename,
-                headers={"Cache-Control": "public, max-age=604800, immutable"},
-            )
-    except HTTPException:
-        raise
-    except httpx.RequestError as exc:
-        logger.warning("Proxy fetch failed for %s: %s", url, exc)
+        await run_in_threadpool(write_file)
+        return FileResponse(
+            path=save_path,
+            media_type=content_type,
+            filename=filename,
+            headers={"Cache-Control": "public, max-age=604800, immutable"},
+        )
+    except UnsafePodcastUrlError as exc:
+        raise HTTPException(status_code=400, detail="Invalid image URL") from exc
+    except httpx.HTTPStatusError as exc:
+        logger.warning(
+            "Podcast image upstream rejected request: status=%s",
+            exc.response.status_code,
+        )
+        raise HTTPException(status_code=404, detail="Image not found upstream") from exc
+    except httpx.TransportError as exc:
+        logger.warning(
+            "Podcast image upstream transport failed: error_type=%s",
+            type(exc).__name__,
+        )
         raise HTTPException(
-            status_code=502,
-            detail=f"Failed to fetch upstream image: {str(exc)}",
+            status_code=502, detail="Failed to fetch upstream image"
         ) from exc
+    except ValueError as exc:
+        logger.warning(
+            "Podcast image upstream response rejected: error_type=%s",
+            type(exc).__name__,
+        )
+        raise HTTPException(status_code=404, detail="Invalid upstream image") from exc
     except Exception as exc:
-        logger.error("Proxy unexpected error for %s: %s", url, exc)
+        logger.error(
+            "Podcast image proxy failed: error_type=%s",
+            type(exc).__name__,
+        )
         raise HTTPException(status_code=500, detail="Internal proxy error") from exc
 
 

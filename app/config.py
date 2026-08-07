@@ -209,6 +209,8 @@ class Settings(BaseSettings):
     CONTENT_INDEX_STARTUP_PREWARM_ENABLED: bool = True
     CONTENT_INDEX_SCAN_INTERVAL_SECONDS: int = 60 * 60
     CONTENT_INDEX_STARTUP_DELAY_SECONDS: int = 3
+    # Private RSS endpoints are an explicit self-host opt-in because they widen SSRF exposure.
+    PODCAST_ALLOW_PRIVATE_FEED_URLS: bool = False
     # Periodic backend refresh for subscribed podcast RSS feeds.
     PODCAST_AUTO_REFRESH_ENABLED: bool = True
     PODCAST_AUTO_REFRESH_INTERVAL_SECONDS: int = 12 * 60 * 60

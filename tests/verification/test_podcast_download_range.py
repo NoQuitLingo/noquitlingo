@@ -9,7 +9,34 @@ path runs, and the upstream HEAD probe goes through GET-with-Range
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import socket
+
 import pytest
+
+from app.services.content.podcast import podcast_outbound, url_policy
+
+
+@pytest.fixture(autouse=True)
+def bypass_audio_dns(monkeypatch):
+    def fake_dns(_hostname):
+        return [
+            (
+                socket.AF_INET,
+                socket.SOCK_STREAM,
+                socket.IPPROTO_TCP,
+                "",
+                ("93.184.216.34", 0),
+            )
+        ]
+
+    async def fake_resolve(value, **kwargs):
+        return await url_policy.resolve_podcast_url(
+            value,
+            resolver=fake_dns,
+            **kwargs,
+        )
+
+    monkeypatch.setattr(podcast_outbound, "resolve_podcast_url", fake_resolve)
 
 
 @pytest.mark.asyncio
