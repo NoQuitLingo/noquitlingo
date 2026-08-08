@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
+import tempfile
 import time
 from io import BytesIO
 from pathlib import Path
@@ -9,6 +11,7 @@ from typing import Literal
 from urllib.parse import urljoin, urlsplit
 
 import httpx
+from fastapi.concurrency import run_in_threadpool
 from PIL import Image, ImageOps
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -60,6 +63,26 @@ async def get_podcast_artwork_asset(
     return await get_or_create_podcast_artwork_variant(source_url, variant=variant)
 
 
+async def get_cached_podcast_artwork_asset(
+    db: AsyncSession,
+    *,
+    scope: Literal["feed", "episode"],
+    scope_id: int,
+    variant: str = "thumb",
+) -> tuple[bytes, str] | None:
+    """Read only an already-generated asset without touching the network."""
+
+    if variant not in PODCAST_ARTWORK_VARIANT_SIZES:
+        return None
+    try:
+        source_url = await _resolve_artwork_url(db, scope=scope, scope_id=scope_id)
+    finally:
+        await db.rollback()
+    if not source_url:
+        return None
+    return _read_cached_podcast_artwork_variant(source_url, variant=variant)
+
+
 async def get_or_create_podcast_artwork_thumbnail(
     source_url: str,
 ) -> tuple[bytes, str] | None:
@@ -82,14 +105,19 @@ async def get_or_create_podcast_artwork_variant(
     except UnsafePodcastUrlError:
         return None
     asset_path = _podcast_artwork_cache_path(source_url, variant=variant)
-    if asset_path.is_file():
-        return asset_path.read_bytes(), _ALLOWED_OUTPUT_MIME
+    cached = _read_cached_podcast_artwork_variant(source_url, variant=variant)
+    if cached is not None:
+        return cached
     failure_path = _podcast_artwork_failure_path(asset_path)
     if _has_recent_generation_failure(failure_path):
         return None
     try:
         image_data, _mime = await download_artwork_bytes(source_url)
-        variant_data = _build_variant_bytes(image_data, max_size=max_size)
+        variant_data = await run_in_threadpool(
+            _build_variant_bytes,
+            image_data,
+            max_size=max_size,
+        )
     except Exception as exc:
         logger.warning(
             "Podcast artwork generation failed: origin=%s error_type=%s",
@@ -100,9 +128,55 @@ async def get_or_create_podcast_artwork_variant(
         return None
     asset_path.parent.mkdir(parents=True, exist_ok=True)
     if not asset_path.is_file():
-        asset_path.write_bytes(variant_data)
+        _write_artwork_atomically(asset_path, variant_data)
     _clear_generation_failure(failure_path)
-    return asset_path.read_bytes(), _ALLOWED_OUTPUT_MIME
+    cached = _read_cached_podcast_artwork_variant(source_url, variant=variant)
+    return cached or (variant_data, _ALLOWED_OUTPUT_MIME)
+
+
+def _write_artwork_atomically(asset_path: Path, data: bytes) -> None:
+    """Publish a complete variant so readers never observe a partial file."""
+
+    temporary_path: str | None = None
+    try:
+        file_descriptor, temporary_path = tempfile.mkstemp(
+            prefix=f".{asset_path.name}.",
+            suffix=".tmp",
+            dir=asset_path.parent,
+        )
+        with os.fdopen(file_descriptor, "wb") as file_obj:
+            file_obj.write(data)
+            file_obj.flush()
+            os.fsync(file_obj.fileno())
+        os.replace(temporary_path, asset_path)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            try:
+                os.unlink(temporary_path)
+            except FileNotFoundError:
+                pass
+
+
+def _read_cached_podcast_artwork_variant(
+    source_url: str,
+    *,
+    variant: str,
+) -> tuple[bytes, str] | None:
+    if variant not in PODCAST_ARTWORK_VARIANT_SIZES:
+        return None
+    asset_path = _podcast_artwork_cache_path(source_url, variant=variant)
+    if not asset_path.is_file():
+        return None
+    try:
+        return asset_path.read_bytes(), _ALLOWED_OUTPUT_MIME
+    except OSError as exc:
+        logger.warning(
+            "Podcast artwork cache read failed: source_host=%s error_type=%s",
+            _origin_hostname(source_url),
+            type(exc).__name__,
+        )
+        return None
 
 
 def _origin_hostname(url: str) -> str:
@@ -219,7 +293,9 @@ async def _resolve_artwork_url(
     scope_id: int,
 ) -> str | None:
     if scope == "feed":
-        result = await db.execute(select(PodcastFeed.image_url).where(PodcastFeed.id == scope_id))
+        result = await db.execute(
+            select(PodcastFeed.image_url).where(PodcastFeed.id == scope_id)
+        )
         value = result.scalar_one_or_none()
         return value if isinstance(value, str) and value.strip() else None
 
@@ -250,7 +326,12 @@ async def get_episode_artwork_fallback_feed_id(
 
 def _podcast_artwork_cache_path(source_url: str, *, variant: str = "thumb") -> Path:
     url_hash = hashlib.sha256(source_url.encode("utf-8")).hexdigest()
-    return content_paths.cover_cache / "podcast" / url_hash[:2] / f"{url_hash}-{variant}.webp"
+    return (
+        content_paths.cover_cache
+        / "podcast"
+        / url_hash[:2]
+        / f"{url_hash}-{variant}.webp"
+    )
 
 
 def _podcast_artwork_failure_path(asset_path: Path) -> Path:

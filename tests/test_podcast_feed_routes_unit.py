@@ -1,3 +1,4 @@
+import asyncio
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -116,6 +117,56 @@ async def test_proxy_and_image_endpoints(monkeypatch):
         2, variant="large", db=object()
     )
     assert episode_large_artwork.body == b"episode-large"
+
+
+@pytest.mark.asyncio
+async def test_episode_artwork_returns_cached_feed_cover_before_native_timeout(
+    monkeypatch,
+):
+    cancelled = False
+
+    async def slow_artwork(*_args, **_kwargs):
+        nonlocal cancelled
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            cancelled = True
+            raise
+
+    async def fallback_feed_id(_db, episode_id):
+        assert episode_id == 12
+        return 7
+
+    async def cached_feed_artwork(_db, *, scope, scope_id, variant):
+        assert scope == "feed"
+        assert scope_id == 7
+        assert variant == "thumb"
+        return b"feed-fallback", "image/webp"
+
+    monkeypatch.setattr(router, "get_podcast_artwork_asset", slow_artwork)
+    monkeypatch.setattr(
+        router,
+        "get_episode_artwork_fallback_feed_id",
+        fallback_feed_id,
+    )
+    monkeypatch.setattr(
+        router,
+        "get_cached_podcast_artwork_asset",
+        cached_feed_artwork,
+    )
+    monkeypatch.setattr(router, "PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS", 0.01)
+
+    response = await router.get_episode_artwork(12, db=object())
+
+    assert response.status_code == 200
+    assert response.body == b"feed-fallback"
+    assert response.media_type == "image/webp"
+    assert response.headers["cache-control"] == "no-store"
+    assert cancelled is True
+    assert (
+        router.PODCAST_ARTWORK_EPISODE_FALLBACK_BUDGET_SECONDS
+        < router.PODCAST_ARTWORK_NATIVE_REQUEST_TIMEOUT_SECONDS
+    )
 
 
 @pytest.mark.asyncio

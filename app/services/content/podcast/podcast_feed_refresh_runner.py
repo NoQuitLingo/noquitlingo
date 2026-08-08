@@ -8,7 +8,7 @@ import weakref
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
-from typing import Any, AsyncContextManager, AsyncIterator, Literal, Protocol
+from typing import Any, AsyncContextManager, AsyncIterator, Callable, Literal, Protocol
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -115,7 +115,12 @@ class _ReconcileStats:
     query_ms: float
     reconcile_ms: float
     commit_ms: float
+    feed_artwork_source_url: str | None = None
+    episode_artwork_source_urls: tuple[str, ...] = ()
     skipped: bool = False
+
+
+ArtworkPrewarmScheduler = Callable[..., int]
 
 
 class FeedRefreshOwnership(Protocol):
@@ -190,6 +195,17 @@ def _deduplicate_episodes(episodes: list[dict[str, Any]]) -> list[dict[str, Any]
     return list(unique.values())
 
 
+def _clean_artwork_source(value: object) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip()
+    return normalized or None
+
+
+def _noop_artwork_prewarm_scheduler(**_kwargs: Any) -> int:
+    return 0
+
+
 class PodcastFeedRefreshRunner:
     """Bound one feed refresh by one RSS body and fixed Episode batches."""
 
@@ -203,6 +219,7 @@ class PodcastFeedRefreshRunner:
         ownership: FeedRefreshOwnership | None = None,
         clock: Any = utc_now,
         yield_control: Any = None,
+        artwork_prewarm_scheduler: ArtworkPrewarmScheduler | None = None,
     ) -> None:
         if session_factory is None:
             from app.core.db import AsyncSessionLocal
@@ -215,6 +232,9 @@ class PodcastFeedRefreshRunner:
         self._ownership = ownership or InProcessFeedRefreshOwnership()
         self._clock = clock
         self._yield_control = yield_control or self._default_yield
+        self._artwork_prewarm_scheduler = (
+            artwork_prewarm_scheduler or _noop_artwork_prewarm_scheduler
+        )
 
     @staticmethod
     async def _default_yield() -> None:
@@ -407,6 +427,8 @@ class PodcastFeedRefreshRunner:
             parsed=parsed,
             max_age_seconds=max_age_seconds,
         )
+        if not reconcile.skipped:
+            self._schedule_artwork_prewarm(reconcile)
         if reconcile.skipped:
             return FeedRefreshResult(
                 feed_id=feed_id,
@@ -435,6 +457,27 @@ class PodcastFeedRefreshRunner:
             reconcile_ms=reconcile.reconcile_ms,
             commit_ms=reconcile.commit_ms,
         )
+
+    def _schedule_artwork_prewarm(self, reconcile: _ReconcileStats) -> None:
+        try:
+            scheduled = self._artwork_prewarm_scheduler(
+                feed_source_url=reconcile.feed_artwork_source_url,
+                episode_source_urls=reconcile.episode_artwork_source_urls,
+            )
+        except Exception as exc:
+            # Artwork is optional enrichment. A scheduler failure must never
+            # turn a successful RSS transaction into a failed refresh.
+            logger.warning(
+                "Podcast artwork prewarm scheduling failed: error_type=%s",
+                type(exc).__name__,
+            )
+            return
+        if scheduled:
+            logger.info(
+                "Podcast artwork prewarm scheduled: feed_source_present=%s tasks=%s",
+                bool(reconcile.feed_artwork_source_url),
+                scheduled,
+            )
 
     async def _hydrate_chapters(
         self,
@@ -584,6 +627,7 @@ class PodcastFeedRefreshRunner:
         reconcile_ms = 0.0
         matched_existing = 0
         inserted = 0
+        episode_artwork_source_urls: list[str] = []
 
         async with self._session_factory() as db:
             try:
@@ -682,10 +726,18 @@ class PodcastFeedRefreshRunner:
                             existing.duration_seconds = episode_data.get(
                                 "duration_seconds"
                             )
-                            if episode_data.get("image_url"):
-                                existing.image_url = episode_data["image_url"]
+                            image_url = _clean_artwork_source(
+                                episode_data.get("image_url")
+                            )
+                            if image_url:
+                                if image_url != existing.image_url:
+                                    episode_artwork_source_urls.append(image_url)
+                                existing.image_url = image_url
                             continue
 
+                        image_url = _clean_artwork_source(episode_data.get("image_url"))
+                        if image_url:
+                            episode_artwork_source_urls.append(image_url)
                         db.add(
                             PodcastEpisode(
                                 feed_id=source.feed_id,
@@ -701,7 +753,7 @@ class PodcastFeedRefreshRunner:
                                     if episode_data.get("chapters_source_url")
                                     else None
                                 ),
-                                image_url=episode_data.get("image_url"),
+                                image_url=image_url,
                                 published_at=episode_data.get("published_at"),
                             )
                         )
@@ -711,9 +763,10 @@ class PodcastFeedRefreshRunner:
 
                 reconcile_started = time.perf_counter()
                 feed_data = parsed.get("feed") or {}
-                image_url = feed_data.get("image_url")
-                if isinstance(image_url, str) and image_url.strip():
-                    feed.image_url = image_url.strip()
+                image_url = _clean_artwork_source(feed_data.get("image_url"))
+                if image_url:
+                    feed.image_url = image_url
+                feed_source_url = _clean_artwork_source(feed.image_url)
                 feed.last_fetched_at = self._clock()
                 await db.flush()
                 reconcile_ms += _duration_ms(reconcile_started)
@@ -741,6 +794,10 @@ class PodcastFeedRefreshRunner:
             query_ms=query_ms,
             reconcile_ms=reconcile_ms,
             commit_ms=commit_ms,
+            feed_artwork_source_url=feed_source_url,
+            episode_artwork_source_urls=tuple(
+                dict.fromkeys(episode_artwork_source_urls)
+            ),
         )
 
     async def select_due_feed_ids(self, *, max_age_seconds: int) -> list[int]:

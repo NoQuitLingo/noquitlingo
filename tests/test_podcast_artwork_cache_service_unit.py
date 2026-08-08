@@ -116,6 +116,35 @@ async def test_podcast_artwork_lazy_generates_thumbnail(monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_podcast_artwork_pillow_conversion_uses_threadpool(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
+    )
+
+    async def fake_download(_url: str) -> tuple[bytes, str]:
+        return _jpeg_bytes(), "image/jpeg"
+
+    threadpool_calls = 0
+
+    async def fake_threadpool(function, *args, **kwargs):
+        nonlocal threadpool_calls
+        threadpool_calls += 1
+        return function(*args, **kwargs)
+
+    monkeypatch.setattr(service, "download_artwork_bytes", fake_download)
+    monkeypatch.setattr(service, "run_in_threadpool", fake_threadpool)
+
+    result = await service.get_or_create_podcast_artwork_thumbnail(
+        "https://8.8.8.8/threadpool-art.jpg"
+    )
+
+    assert result is not None
+    assert threadpool_calls == 1
+
+
+@pytest.mark.asyncio
 async def test_podcast_artwork_large_variant_uses_separate_cached_size(
     monkeypatch, tmp_path
 ):
@@ -157,7 +186,9 @@ async def test_podcast_artwork_large_variant_uses_separate_cached_size(
 
 
 @pytest.mark.asyncio
-async def test_podcast_artwork_rejects_private_host_without_download(monkeypatch, tmp_path):
+async def test_podcast_artwork_rejects_private_host_without_download(
+    monkeypatch, tmp_path
+):
     monkeypatch.setattr(
         service,
         "content_paths",
@@ -169,7 +200,10 @@ async def test_podcast_artwork_rejects_private_host_without_download(monkeypatch
 
     monkeypatch.setattr(service, "download_artwork_bytes", fail_download)
 
-    assert await service.get_or_create_podcast_artwork_thumbnail("http://127.0.0.1/a.jpg") is None
+    assert (
+        await service.get_or_create_podcast_artwork_thumbnail("http://127.0.0.1/a.jpg")
+        is None
+    )
 
 
 @pytest.mark.asyncio

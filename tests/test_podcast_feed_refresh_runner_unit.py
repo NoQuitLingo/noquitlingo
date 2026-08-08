@@ -300,6 +300,50 @@ async def test_refresh_queries_only_incoming_guids_and_preserves_large_columns(
 
 
 @pytest.mark.asyncio
+async def test_refresh_schedules_artwork_prewarm_after_reconcile_commit(
+    refresh_database,
+):
+    _, factory = refresh_database
+    feed_id = await _seed_feed(
+        factory,
+        rss_url="https://feeds.example.com/artwork-prewarm.xml",
+    )
+    document = b"artwork-prewarm"
+    scheduled: list[dict] = []
+
+    def schedule_artwork(**kwargs):
+        scheduled.append(kwargs)
+        return 2
+
+    runner = PodcastFeedRefreshRunner(
+        session_factory=factory,
+        fetcher=_FixtureFetcher(
+            {"https://feeds.example.com/artwork-prewarm.xml": document}
+        ),
+        parser=_FixtureParser(
+            {
+                document: _payload(
+                    _episode("guid-1"),
+                    image_url="https://cdn.example.com/feed.jpg",
+                )
+            }
+        ),
+        artwork_prewarm_scheduler=schedule_artwork,
+        clock=lambda: _NOW,
+    )
+
+    result = await runner.refresh_one(feed_id, reason="manual")
+
+    assert result.status == "refreshed"
+    assert scheduled == [
+        {
+            "feed_source_url": "https://cdn.example.com/feed.jpg",
+            "episode_source_urls": ("https://cdn.example.com/guid-1.jpg",),
+        }
+    ]
+
+
+@pytest.mark.asyncio
 async def test_refresh_resolves_persists_and_reuses_publisher_chapters(
     refresh_database,
 ):

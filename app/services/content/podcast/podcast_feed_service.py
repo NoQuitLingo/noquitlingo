@@ -11,7 +11,12 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
-from app.services.content.podcast.podcast_progress_service import calculate_progress_percent
+from app.services.content.podcast.podcast_progress_service import (
+    calculate_progress_percent,
+)
+from app.services.content.podcast.podcast_artwork_prewarm_service import (
+    schedule_podcast_artwork_prewarm,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -47,12 +52,17 @@ def build_episode_progress_fields(
 
 
 class PodcastFeedService:
-    def __init__(self, refresh_runner=None) -> None:
+    def __init__(self, refresh_runner=None, artwork_prewarm_scheduler=None) -> None:
         from app.services.content.podcast.podcast_feed_refresh_runner import (
             PodcastFeedRefreshRunner,
         )
 
-        self.refresh_runner = refresh_runner or PodcastFeedRefreshRunner()
+        self._artwork_prewarm_scheduler = (
+            artwork_prewarm_scheduler or schedule_podcast_artwork_prewarm
+        )
+        self.refresh_runner = refresh_runner or PodcastFeedRefreshRunner(
+            artwork_prewarm_scheduler=self._artwork_prewarm_scheduler
+        )
 
     async def parse_feed(self, rss_url: str) -> Dict[str, Any]:
         return await self.refresh_runner.parse_url(rss_url)
@@ -80,6 +90,13 @@ class PodcastFeedService:
 
         if not feed:
             return None
+
+        # Also cover feeds created before the prewarm feature was deployed:
+        # opening the feed detail schedules its fallback thumb without delaying
+        # the response or requiring a playback request first.
+        self._schedule_artwork_prewarm(
+            feed_source_url=getattr(feed, "image_url", None),
+        )
 
         search_text = (query or "").strip()
         progress_filter = (
@@ -162,6 +179,15 @@ class PodcastFeedService:
             "episodes": episodes,
             "total_episodes": total_episodes,
         }
+
+    def _schedule_artwork_prewarm(self, *, feed_source_url: str | None) -> None:
+        try:
+            self._artwork_prewarm_scheduler(feed_source_url=feed_source_url)
+        except Exception as exc:
+            logger.warning(
+                "Podcast artwork prewarm scheduling failed: error_type=%s",
+                type(exc).__name__,
+            )
 
     async def refresh_feed(
         self,

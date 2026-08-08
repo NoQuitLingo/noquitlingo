@@ -48,6 +48,9 @@ from app.services.content.podcast.podcast_playback_context_service import (
     podcast_playback_context_service,
 )
 from app.services.content.podcast.podcast_session_service import PodcastSessionService
+from app.services.content.podcast.podcast_artwork_prewarm_service import (
+    schedule_podcast_artwork_prewarm,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -88,8 +91,13 @@ def _build_episode_artwork_dict(
 class PodcastService:
     """Service for podcast management."""
 
-    def __init__(self) -> None:
-        self.feed = PodcastFeedService()
+    def __init__(self, artwork_prewarm_scheduler=None) -> None:
+        self._artwork_prewarm_scheduler = (
+            artwork_prewarm_scheduler or schedule_podcast_artwork_prewarm
+        )
+        self.feed = PodcastFeedService(
+            artwork_prewarm_scheduler=self._artwork_prewarm_scheduler,
+        )
         self.playback = PodcastPlaybackStateService()
         self.favorites = PodcastFavoriteService()
         self.sessions = PodcastSessionService(self.update_episode_state)
@@ -196,6 +204,14 @@ class PodcastService:
                     published_at=ep_data["published_at"],
                 )
             )
+
+        # The caller still owns the transaction. The prewarm only consumes
+        # source URLs and writes the independent file cache, so it is safe to
+        # schedule now without holding the DB session or delaying commit.
+        self._schedule_artwork_prewarm(
+            feed_source_url=feed.image_url,
+            episode_source_urls=[ep_data.get("image_url") for ep_data in episodes_data],
+        )
         return feed
 
     async def _find_feed_by_url_identity(
@@ -253,7 +269,9 @@ class PodcastService:
         existing_sub = sub_result.scalar_one_or_none()
 
         if existing_sub:
-            # Already subscribed
+            # Already subscribed; still make sure the fallback feed thumb is
+            # scheduled for older feeds created before artwork prewarm existed.
+            self._schedule_artwork_prewarm(feed_source_url=feed.image_url)
             return feed, False
 
         # Create subscription
@@ -281,9 +299,11 @@ class PodcastService:
             )
             if recovered_feed is None or recovered_subscription is None:
                 raise
+            self._schedule_artwork_prewarm(feed_source_url=recovered_feed.image_url)
             return recovered_feed, False
 
         await db.refresh(feed)
+        self._schedule_artwork_prewarm(feed_source_url=feed.image_url)
         return feed, True
 
     async def preview_feed(self, db: AsyncSession, rss_url: str) -> PodcastFeed:
@@ -294,7 +314,25 @@ class PodcastService:
         feed = await self.get_or_create_feed(db, rss_url)
         await db.commit()
         await db.refresh(feed)
+        self._schedule_artwork_prewarm(feed_source_url=feed.image_url)
         return feed
+
+    def _schedule_artwork_prewarm(
+        self,
+        *,
+        feed_source_url: str | None = None,
+        episode_source_urls: list[str | None] | None = None,
+    ) -> None:
+        try:
+            self._artwork_prewarm_scheduler(
+                feed_source_url=feed_source_url,
+                episode_source_urls=episode_source_urls or (),
+            )
+        except Exception as exc:
+            logger.warning(
+                "Podcast artwork prewarm scheduling failed: error_type=%s",
+                type(exc).__name__,
+            )
 
     async def unsubscribe(self, db: AsyncSession, user_id: str, feed_id: int) -> bool:
         """Remove user's subscription to a feed."""

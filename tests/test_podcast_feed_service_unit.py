@@ -280,6 +280,45 @@ async def test_get_feed_with_episodes_applies_query_and_pagination():
 
 
 @pytest.mark.asyncio
+async def test_feed_detail_schedules_existing_feed_artwork_prewarm():
+    scheduled: list[dict] = []
+    service = PodcastFeedService(
+        artwork_prewarm_scheduler=lambda **kwargs: scheduled.append(kwargs) or 1,
+    )
+    feed = SimpleNamespace(id=1, image_url="https://cdn.example.com/feed.jpg")
+    episode = SimpleNamespace(
+        id=9,
+        guid="guid-9",
+        title="Episode",
+        description="desc",
+        audio_url="https://audio.mp3",
+        file_size=123,
+        duration_seconds=45,
+        chapters=[],
+        image_url=None,
+        published_at=datetime.utcnow(),
+        transcript_status="none",
+    )
+    state = SimpleNamespace(
+        position_seconds=0,
+        duration_seconds=45.0,
+        is_finished=False,
+    )
+    db = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none=SimpleNamespace(id=1)),
+            _ExecResult(scalar_one_or_none=feed),
+            _ExecResult(scalar_one=1),
+            _ExecResult(all_rows=[(episode, state)]),
+        ]
+    )
+
+    await service.get_feed_with_episodes(db=db, user_id="u1", feed_id=1)
+
+    assert scheduled == [{"feed_source_url": "https://cdn.example.com/feed.jpg"}]
+
+
+@pytest.mark.asyncio
 async def test_get_feed_with_episodes_filters_finished_rows_in_count_and_page_queries():
     service = PodcastFeedService()
 
