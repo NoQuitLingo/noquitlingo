@@ -99,4 +99,22 @@ describe("Lumora Media3 native bridge contract", () => {
       releasePlayback!.indexOf("activePlayer?.release()"),
     );
   });
+  it("updates current Media3 metadata in place", () => {
+    const kotlinSource = readNativeMedia3Source();
+    const methodStart = kotlinSource.indexOf(
+      "internal fun updateCurrentMetadata",
+    );
+    const methodEnd = kotlinSource.indexOf(
+      "internal fun setPcmEnabled",
+      methodStart,
+    );
+    const method = kotlinSource.slice(methodStart, methodEnd);
+    expect(method).toContain("currentItem.mediaId != metadata.episodeId");
+    expect(method).toContain(
+      "activePlayer.replaceMediaItem(currentIndex, updatedItem)",
+    );
+    expect(method).toContain('"mediaItemCount" to activePlayer.mediaItemCount');
+    expect(method).toContain("positionMsBefore");
+    expect(method).not.toContain("setMediaItems(");
+  });
 });

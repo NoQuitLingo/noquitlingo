@@ -11,6 +11,8 @@ import type {
   LumoraMedia3AudioQueueItem,
   LumoraMedia3AudioStartOptions,
   LumoraMedia3AudioStats,
+  LumoraMedia3CurrentMetadata,
+  LumoraMedia3CurrentMetadataUpdateResult,
   LumoraMedia3PlaybackLedgerEvent,
   LumoraMedia3PodcastCompletionFact,
   LumoraMedia3PodcastProgressAck,
@@ -42,6 +44,9 @@ export type Media3PcmPlaybackStatus = LumoraMedia3AudioPlaybackStatusEvent;
 export type Media3AudioQueueItem = LumoraMedia3AudioQueueItem;
 
 export type Media3AppendQueueResult = LumoraMedia3AudioAppendQueueResult;
+export type Media3CurrentMetadata = LumoraMedia3CurrentMetadata;
+export type Media3CurrentMetadataUpdateResult =
+  LumoraMedia3CurrentMetadataUpdateResult;
 
 export type Media3PlaybackLedgerEvent = LumoraMedia3PlaybackLedgerEvent;
 
@@ -81,6 +86,9 @@ export type Media3AudioSession = {
   seek: (seconds: number) => void;
   setPcmEnabled: (enabled: boolean) => void;
   setPlaybackRate: (rate: number) => void;
+  updateCurrentMetadata: (
+    metadata: Media3CurrentMetadata,
+  ) => Promise<Media3CurrentMetadataUpdateResult>;
 };
 
 type EventSubscription = { remove: () => void };
@@ -155,6 +163,25 @@ function normalizePlaybackCacheInfo(
 
 function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback;
+}
+
+function normalizeCurrentMetadataUpdateResult(
+  value: unknown,
+): Media3CurrentMetadataUpdateResult {
+  if (!value || typeof value !== "object") {
+    return { updated: false, reason: "player_missing" };
+  }
+  const payload = value as Record<string, unknown>;
+  const reason =
+    payload.reason === "updated" ||
+    payload.reason === "not_current" ||
+    payload.reason === "player_missing"
+      ? payload.reason
+      : undefined;
+  return {
+    updated: payload.updated === true,
+    ...(reason ? { reason } : {}),
+  };
 }
 
 export function isMedia3AudioAvailable(): boolean {
@@ -313,7 +340,23 @@ export async function startMedia3Audio(
     resume: () => nativeModule.resume?.(),
     seek: (seconds) => nativeModule.seekTo?.(seconds),
     setPcmEnabled: (enabled) => nativeModule.setPcmEnabled?.(enabled),
-    setPlaybackRate: (rate) => nativeModule.setPlaybackRate?.(rate),
+    setPlaybackRate: (rate: number) => nativeModule.setPlaybackRate?.(rate),
+    updateCurrentMetadata: async (metadata: Media3CurrentMetadata) => {
+      if (!nativeModule.updateCurrentMetadata) {
+        return { updated: false, reason: "player_missing" };
+      }
+      try {
+        return normalizeCurrentMetadataUpdateResult(
+          await nativeModule.updateCurrentMetadata(metadata),
+        );
+      } catch (error) {
+        console.warn("[Media3Audio] Native metadata update failed", {
+          episodeId: metadata.episodeId,
+          message: errorMessage(error, "Unknown metadata update error."),
+        });
+        return { updated: false, reason: "player_missing" };
+      }
+    },
   };
 }
 

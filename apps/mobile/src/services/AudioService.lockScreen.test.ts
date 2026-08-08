@@ -640,7 +640,9 @@ describe("AudioService lock screen", () => {
       seek: vi.fn(),
       setPcmEnabled: vi.fn(),
       setPlaybackRate: vi.fn(),
-      updateMetadata: vi.fn(),
+      updateCurrentMetadata: vi
+        .fn()
+        .mockResolvedValue({ updated: true, reason: "updated" }),
     };
     (audioService as any).player = null;
     (audioService as any).media3PlaybackSession = media3Session;
@@ -669,8 +671,71 @@ describe("AudioService lock screen", () => {
         }),
       }),
     );
-    expect(media3Session.updateMetadata).not.toHaveBeenCalled();
+    expect(media3Session.updateCurrentMetadata).toHaveBeenCalledWith(
+      expect.objectContaining({
+        artist: "Feed title",
+        artworkUrl: "https://example.com/feed.jpg",
+        episodeId: "44",
+        title: "Status bar episode",
+      }),
+    );
     expect(player.updateLockScreenMetadata).not.toHaveBeenCalled();
+  });
+  it("ignores a late Media3 metadata result after playback generation changes", async () => {
+    let resolveUpdate:
+      | ((result: { updated: boolean; reason?: string }) => void)
+      | undefined;
+    const updateCurrentMetadata = vi.fn(
+      () =>
+        new Promise<{ updated: boolean; reason?: string }>((resolve) => {
+          resolveUpdate = resolve;
+        }),
+    );
+    const media3Session = {
+      getStats: vi.fn(() => null),
+      pause: vi.fn(),
+      remove: vi.fn(),
+      resume: vi.fn(),
+      seek: vi.fn(),
+      setPcmEnabled: vi.fn(),
+      setPlaybackRate: vi.fn(),
+      updateCurrentMetadata,
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      (audioService as any).player = null;
+      (audioService as any).media3PlaybackSession = media3Session;
+      (audioService as any).media3PlaybackGeneration = 7;
+      usePodcastStore.getState().setEpisode({
+        id: 44,
+        title: "Old episode",
+        audio_url: "https://example.com/old.mp3",
+      } as any);
+      audioService.updateEpisodeMetadata({
+        id: 44,
+        title: "Old episode",
+        audio_url: "https://example.com/old.mp3",
+        feed: { title: "Old feed", image_url: "https://example.com/old.jpg" },
+      } as any);
+      expect(updateCurrentMetadata).toHaveBeenCalledWith(
+        expect.objectContaining({
+          episodeId: "44",
+          playbackGeneration: 7,
+        }),
+      );
+      (audioService as any).media3PlaybackGeneration = 8;
+      usePodcastStore.getState().setEpisode({
+        id: 45,
+        title: "New episode",
+        audio_url: "https://example.com/new.mp3",
+      } as any);
+      resolveUpdate?.({ updated: false, reason: "player_missing" });
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it("does not expose background buffering as a blocking loading state while audio is playing", async () => {

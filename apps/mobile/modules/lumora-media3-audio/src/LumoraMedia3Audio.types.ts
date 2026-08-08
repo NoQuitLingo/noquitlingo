@@ -165,6 +165,20 @@ export type LumoraMedia3AudioPlaybackCacheInfo = {
   sizeBytes: number;
 };
 
+export type LumoraMedia3CurrentMetadata = {
+  artist?: string;
+  artworkUrl?: string;
+  durationSeconds?: number;
+  episodeId: string;
+  playbackGeneration?: number;
+  title?: string;
+};
+
+export type LumoraMedia3CurrentMetadataUpdateResult = {
+  updated: boolean;
+  reason?: "updated" | "not_current" | "player_missing";
+};
+
 export type LumoraMedia3AudioStartOptions = {
   artist?: string;
   artworkUrl?: string;
@@ -173,6 +187,7 @@ export type LumoraMedia3AudioStartOptions = {
   episodeId?: string;
   isPlaying?: boolean;
   playbackRate?: number;
+  playbackGeneration?: number;
   queue?: LumoraMedia3AudioQueueItem[];
   replayRunId?: string;
   startPositionSeconds?: number;
@@ -205,6 +220,9 @@ export type LumoraMedia3AudioNativeModuleContract = {
   seekTo: (seconds: number) => void;
   setPcmEnabled: (enabled: boolean) => void;
   setPlaybackRate: (rate: number) => void;
+  updateCurrentMetadata: (
+    metadata: LumoraMedia3CurrentMetadata,
+  ) => Promise<LumoraMedia3CurrentMetadataUpdateResult>;
   start: (options: LumoraMedia3AudioStartOptions) => Promise<void>;
   stop: () => Promise<void>;
 };

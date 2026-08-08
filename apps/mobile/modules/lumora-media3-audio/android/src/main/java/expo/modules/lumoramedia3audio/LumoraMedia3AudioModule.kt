@@ -40,6 +40,9 @@ class LumoraMedia3AudioModule : Module() {
             uri = uri,
             startPositionMs = (startPositionSeconds * MILLIS_PER_SECOND).toLong(),
             playbackRate = playbackRate,
+            clientPlaybackGeneration = options.getDouble("playbackGeneration", 0.0)
+              .toInt()
+              .takeIf { it > 0 },
             isPlaying = isPlaying,
             emitPcm = emitPcm,
             episodeId = options.getString("episodeId", null),
@@ -64,6 +67,29 @@ class LumoraMedia3AudioModule : Module() {
       val queueParse = parseQueue(options)
       runOnMainForResult {
         LumoraMedia3AudioPlaybackBridge.appendQueue(queueParse.items)
+      }
+    }
+
+    AsyncFunction("updateCurrentMetadata") { options: ReadableArguments ->
+      val episodeId = options.getString("episodeId", "") ?: ""
+      require(episodeId.isNotBlank()) { "An episode ID is required for metadata updates." }
+      val durationSeconds = options.getDouble("durationSeconds", 0.0)
+      val playbackGeneration = options.getDouble("playbackGeneration", 0.0)
+        .toInt()
+        .takeIf { it > 0 }
+      runOnMainForResult {
+        LumoraMedia3AudioPlaybackBridge.updateCurrentMetadata(
+          Media3CurrentMetadataUpdate(
+            episodeId = episodeId,
+            title = options.getString("title", null),
+            artist = options.getString("artist", null),
+            artworkUrl = options.getString("artworkUrl", null),
+            durationMs = (durationSeconds * MILLIS_PER_SECOND)
+              .toLong()
+              .takeIf { it > 0 },
+            clientPlaybackGeneration = playbackGeneration,
+          ),
+        )
       }
     }
 
@@ -243,6 +269,7 @@ internal data class Media3AudioPlaybackRequest(
   val uri: String,
   val startPositionMs: Long,
   val playbackRate: Double,
+  val clientPlaybackGeneration: Int?,
   val isPlaying: Boolean,
   val emitPcm: Boolean,
   val episodeId: String?,
@@ -256,6 +283,15 @@ internal data class Media3AudioPlaybackRequest(
   val queue: List<Media3AudioQueueItem> = emptyList(),
   val suppliedQueueCount: Int = 0,
   val sourceGeneration: Int = 0
+)
+
+internal data class Media3CurrentMetadataUpdate(
+  val episodeId: String,
+  val title: String?,
+  val artist: String?,
+  val artworkUrl: String?,
+  val durationMs: Long?,
+  val clientPlaybackGeneration: Int?,
 )
 
 internal class Media3PlaybackRecoveryPolicy(

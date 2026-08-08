@@ -51,6 +51,7 @@ import type {
 } from "../features/podcast/mobileLiveCaptionController";
 import {
   buildLockScreenMetadata,
+  buildMedia3PodcastMetadata,
   buildPodcastMetadataFingerprint,
   cleanMetadataText,
   getDurationMillis,
@@ -612,11 +613,7 @@ class AudioService {
         buildPodcastMetadataFingerprint(store.currentEpisode)
       ) {
         store.setEpisode(episode);
-        if (this.player) {
-          this.updateEpisodeMetadata(episode);
-        }
-        // Media3 currently accepts metadata only at session start; keep store
-        // metadata fresh, but do not imply native lock-screen metadata changed.
+        this.updateEpisodeMetadata(episode);
       }
       if (!store.isPlaying) {
         void this.resume();
@@ -1089,6 +1086,7 @@ class AudioService {
           );
         },
         playbackRate,
+        playbackGeneration,
         queue: nativeQueue,
         replayRunId,
         startPositionSeconds: resolvedStartPosition,
@@ -1137,6 +1135,10 @@ class AudioService {
     this.currentPlaybackAudioUri = uri;
     this.isLoaded = true;
     this.player = null;
+    const latestEpisode = usePodcastStore.getState().currentEpisode;
+    if (latestEpisode?.id === episode.id) {
+      this.updateEpisodeMetadata(latestEpisode);
+    }
 
     await this.startPodcastListeningSession({
       episode,
@@ -1337,6 +1339,61 @@ class AudioService {
 
   updateEpisodeMetadata(episode: PodcastEpisode) {
     const currentEpisode = usePodcastStore.getState().currentEpisode;
+    if (currentEpisode?.id !== episode.id) {
+      return;
+    }
+
+    if (this.media3PlaybackSession) {
+      const session = this.media3PlaybackSession;
+      const playbackGeneration = this.media3PlaybackGeneration;
+      const updateMetadata =
+        this.playbackHandle?.updateCurrentMetadata ??
+        session.updateCurrentMetadata;
+      if (!updateMetadata) {
+        return;
+      }
+
+      const metadata = buildMedia3PodcastMetadata(episode);
+      void (async () => {
+        try {
+          const result = await updateMetadata({
+            ...metadata,
+            episodeId: String(episode.id),
+            ...(playbackGeneration > 0 ? { playbackGeneration } : {}),
+          });
+          if (
+            this.media3PlaybackSession !== session ||
+            this.media3PlaybackGeneration !== playbackGeneration ||
+            usePodcastStore.getState().currentEpisode?.id !== episode.id
+          ) {
+            return;
+          }
+          if (
+            !result.updated &&
+            result.reason !== "not_current" &&
+            result.reason !== "player_missing"
+          ) {
+            console.warn("[AudioService] Media3 metadata update declined", {
+              episodeId: episode.id,
+              reason: result.reason,
+            });
+          }
+        } catch (error) {
+          if (
+            this.media3PlaybackSession !== session ||
+            this.media3PlaybackGeneration !== playbackGeneration
+          ) {
+            return;
+          }
+          console.warn(
+            "[AudioService] Failed to update Media3 metadata:",
+            this.describeSyncError(error),
+          );
+        }
+      })();
+      return;
+    }
+
     if (
       !this.shouldUseExpoLockScreenControls() ||
       this.lockScreenControlsUnavailable ||

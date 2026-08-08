@@ -1,9 +1,7 @@
-import {
-  buildPodcastEpisodeArtworkPath,
-  type PodcastEpisode,
-} from "@lumoralingo/api";
+import type { PodcastEpisode } from "@lumoralingo/api";
 
 import { resolveAssetUrl } from "../../utils/navHelpers";
+import { resolvePodcastArtworkDescriptor } from "./podcastArtworkMetadata";
 import { resolvePodcastArtworkImageUrl } from "./podcastHomeHelpers";
 
 type ResolvePodcastPlayerDisplayEpisodeArgs = {
@@ -17,13 +15,7 @@ type ResolvePodcastPlayerDisplayEpisodeArgs = {
 
 export const resolvePodcastPlayerArtworkUrls = (
   episode: Pick<PodcastEpisode, "id" | "image_url">,
-) => {
-  const urls = [
-    resolveAssetUrl(buildPodcastEpisodeArtworkPath(episode.id, "large")),
-    resolveAssetUrl(episode.image_url),
-  ];
-  return urls.filter((url): url is string => Boolean(url));
-};
+) => resolvePodcastArtworkDescriptor(episode).displayUrls;
 
 export const resolvePodcastPlayerDisplayEpisode = ({
   currentEpisode,

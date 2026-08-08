@@ -1132,7 +1132,7 @@ describe("AudioService startup and commands", () => {
           podcastLiveCaptionSource: "media3-pcm-tap",
           remoteCache: true,
           remoteUrlPlayback: true,
-          supportsLockScreenMetadataUpdates: false,
+          supportsLockScreenMetadataUpdates: true,
           supportsNativeQueue: true,
           supportsRemotePlaybackCache: true,
         },

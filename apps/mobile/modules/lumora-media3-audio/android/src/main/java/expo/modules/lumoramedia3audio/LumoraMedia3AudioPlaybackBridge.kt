@@ -89,6 +89,15 @@ internal object LumoraMedia3AudioPlaybackBridge {
     return service.appendQueue(items)
   }
 
+  fun updateCurrentMetadata(
+    metadata: Media3CurrentMetadataUpdate,
+  ): Map<String, Any?> {
+    val service = currentService ?: return mapOf(
+      "updated" to false,
+      "reason" to "player_missing",
+    )
+    return service.updateCurrentMetadata(metadata)
+  }
   fun getStats(): Map<String, Any> = currentService?.snapshotStats() ?: emptyStats()
 
   fun stop(context: Context) {

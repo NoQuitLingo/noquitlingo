@@ -61,6 +61,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
   private var currentReplayRunId: String? = null
   private var currentStartedFromFinished = false
   private var sourceGeneration = 0
+  private var clientPlaybackGeneration: Int? = null
   private var activeRequest: Media3AudioPlaybackRequest? = null
   private var recoveryPolicy: Media3PlaybackRecoveryPolicy? = null
   private var terminalPlaybackState: Media3TerminalPlaybackState? = null
@@ -124,7 +125,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
       terminalPlaybackState = null
     }
     activeRequest = request
-
+    clientPlaybackGeneration = request.clientPlaybackGeneration
     val serviceContext = applicationContext
     sourceGeneration = request.sourceGeneration
     nativeRunId = "${request.sourceGeneration}:${SystemClock.elapsedRealtime()}"
@@ -358,6 +359,87 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     tap?.markDiscontinuity("playback_rate")
     player?.setPlaybackParameters(PlaybackParameters(rate, 1f))
     activeRequest = activeRequest?.copy(playbackRate = rate.toDouble())
+  }
+
+  internal fun updateCurrentMetadata(
+    metadata: Media3CurrentMetadataUpdate,
+  ): Map<String, Any?> {
+    val activePlayer = player ?: return mapOf(
+      "updated" to false,
+      "reason" to "player_missing",
+    )
+    val requestedGeneration = metadata.clientPlaybackGeneration
+    if (
+      requestedGeneration != null &&
+      requestedGeneration != clientPlaybackGeneration
+    ) {
+      return mapOf(
+        "updated" to false,
+        "reason" to "not_current",
+      )
+    }
+
+    val currentIndex = activePlayer.currentMediaItemIndex
+    val currentItem = activePlayer.currentMediaItem
+    if (
+      currentItem == null ||
+      currentIndex < 0 ||
+      currentIndex >= activePlayer.mediaItemCount ||
+      currentItem.mediaId != metadata.episodeId
+    ) {
+      return mapOf(
+        "updated" to false,
+        "reason" to "not_current",
+      )
+    }
+
+    return try {
+      val metadataBuilder = currentItem.mediaMetadata.buildUpon()
+      metadata.title?.takeIf { it.isNotBlank() }?.let {
+        metadataBuilder.setTitle(it)
+      }
+      metadata.artist?.takeIf { it.isNotBlank() }?.let {
+        metadataBuilder.setArtist(it)
+      }
+      metadata.artworkUrl?.trim()?.takeIf(::isRemoteUri)?.let {
+        metadataBuilder.setArtworkUri(Uri.parse(it))
+      }
+      metadata.durationMs?.takeIf { it > 0 }?.let {
+        metadataBuilder.setDurationMs(it)
+      }
+      val updatedItem = currentItem.buildUpon()
+        .setMediaMetadata(metadataBuilder.build())
+        .build()
+      val positionBefore = max(0L, activePlayer.currentPosition)
+      activePlayer.replaceMediaItem(currentIndex, updatedItem)
+      val payload = mapOf(
+        "mediaId" to currentItem.mediaId,
+        "mediaItemIndex" to currentIndex,
+        "mediaItemCount" to activePlayer.mediaItemCount,
+        "positionMsBefore" to positionBefore,
+        "sourceGeneration" to sourceGeneration,
+      )
+      recordPlaybackLedgerEvent("media_metadata_updated", activePlayer, payload)
+      callbacks?.emitProbeEvent?.invoke("media_metadata_updated", payload)
+      emitPlaybackStatus("metadata_updated")
+      mapOf(
+        "updated" to true,
+        "reason" to "updated",
+      )
+    } catch (error: Throwable) {
+      callbacks?.emitProbeEvent?.invoke(
+        "media_metadata_update_failed",
+        mapOf(
+          "mediaId" to currentItem.mediaId,
+          "message" to (error.message ?: "Failed to update Media3 metadata."),
+          "sourceGeneration" to sourceGeneration,
+        ),
+      )
+      mapOf(
+        "updated" to false,
+        "reason" to "player_missing",
+      )
+    }
   }
 
   internal fun setPcmEnabled(enabled: Boolean) {
@@ -1265,6 +1347,7 @@ class LumoraMedia3AudioPlaybackService : MediaSessionService() {
     mediaSession = null
     tap = null
     sourceGeneration = 0
+    clientPlaybackGeneration = null
     nativeRunId = ""
     currentSyncScopeId = null
     currentReplayRunId = null

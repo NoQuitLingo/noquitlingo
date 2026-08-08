@@ -83,6 +83,9 @@ function createMedia3Session() {
     seek: vi.fn(),
     setPcmEnabled: vi.fn(),
     setPlaybackRate: vi.fn(),
+    updateCurrentMetadata: vi
+      .fn()
+      .mockResolvedValue({ updated: true, reason: "updated" }),
   };
 }
 
@@ -158,7 +161,7 @@ describe("podcast playback backend capabilities", () => {
         nativeQueue: true,
         podcastLiveCaptionSource: "media3-pcm-tap",
         remoteCache: true,
-        supportsLockScreenMetadataUpdates: false,
+        supportsLockScreenMetadataUpdates: true,
         supportsNativeQueue: true,
         supportsRemotePlaybackCache: true,
       }),
@@ -301,12 +304,20 @@ describe("Media3PodcastBackend", () => {
     handle.resume();
     await handle.seek(25);
     handle.setPlaybackRate(1.75);
+    await handle.updateCurrentMetadata?.({
+      episodeId: "42",
+      title: "Updated title",
+    });
     handle.remove();
 
     expect(session.pause).toHaveBeenCalledOnce();
     expect(session.resume).toHaveBeenCalledOnce();
     expect(session.seek).toHaveBeenCalledWith(25);
     expect(session.setPlaybackRate).toHaveBeenCalledWith(1.75);
+    expect(session.updateCurrentMetadata).toHaveBeenCalledWith({
+      episodeId: "42",
+      title: "Updated title",
+    });
     expect(session.remove).toHaveBeenCalledOnce();
   });
 
