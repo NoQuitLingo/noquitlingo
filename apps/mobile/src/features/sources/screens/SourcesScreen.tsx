@@ -662,7 +662,13 @@ export function SourcesScreen({
   const [loadedLibraryCollectionKey, setLoadedLibraryCollectionKey] = useState<
     string | null
   >(() => initialShelfSessionRef.current?.loadedLibraryCollectionKey ?? null);
+  const shelfPageRequestGenerationRef = useRef(0);
   const shelfPageRequestInFlightRef = useRef(false);
+  const invalidateShelfPageRequests = useCallback(() => {
+    shelfPageRequestGenerationRef.current += 1;
+    shelfPageRequestInFlightRef.current = false;
+    setLoadingMoreShelf(false);
+  }, []);
   const shelfScrollOffsetRef = useRef(
     initialShelfSessionRef.current?.scrollOffset ?? 0,
   );
@@ -746,7 +752,10 @@ export function SourcesScreen({
       replace: boolean;
       sourceId: string;
     }) => {
-      if (shelfPageRequestInFlightRef.current) return;
+      if (shelfPageRequestInFlightRef.current && !replace) return;
+      const requestGeneration = ++shelfPageRequestGenerationRef.current;
+      const isCurrentRequest = () =>
+        shelfPageRequestGenerationRef.current === requestGeneration;
       shelfPageRequestInFlightRef.current = true;
       setLoadingMoreShelf(true);
       setMessage(null);
@@ -757,6 +766,7 @@ export function SourcesScreen({
           itemsOffset: offset,
           sourceId,
         });
+        if (!isCurrentRequest()) return;
         const nextSource = Array.isArray(library.sources)
           ? library.sources.find((source) => source.source_id === sourceId)
           : null;
@@ -786,14 +796,18 @@ export function SourcesScreen({
         });
         if (replace) setLoadedLibraryCollectionKey(collectionKey);
       } catch (error) {
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "Failed to load shelf items.",
-        );
+        if (isCurrentRequest()) {
+          setMessage(
+            error instanceof Error
+              ? error.message
+              : "Failed to load shelf items.",
+          );
+        }
       } finally {
-        shelfPageRequestInFlightRef.current = false;
-        setLoadingMoreShelf(false);
+        if (isCurrentRequest()) {
+          shelfPageRequestInFlightRef.current = false;
+          setLoadingMoreShelf(false);
+        }
       }
     },
     [],
@@ -957,9 +971,14 @@ export function SourcesScreen({
         (option) => option.key === activeLibraryCollectionKey,
       )
     ) {
+      invalidateShelfPageRequests();
       setActiveLibraryCollectionKey(null);
     }
-  }, [activeLibraryCollectionKey, libraryCollectionOptions]);
+  }, [
+    activeLibraryCollectionKey,
+    invalidateShelfPageRequests,
+    libraryCollectionOptions,
+  ]);
 
   useEffect(() => {
     if (!shouldPollReadingIndex) {
@@ -1014,14 +1033,18 @@ export function SourcesScreen({
     };
   }, [loadData, shouldPollReadingIndex]);
 
-  const handleSelectSource = useCallback((sourceId: string) => {
-    shelfScrollOffsetRef.current = 0;
-    setActiveSourceId(sourceId);
-    setActiveLibraryCollectionKey(null);
-    setLoadedLibraryCollectionKey(null);
-    setSelectedItemId(null);
-    setShelfSearchQuery("");
-  }, []);
+  const handleSelectSource = useCallback(
+    (sourceId: string) => {
+      invalidateShelfPageRequests();
+      shelfScrollOffsetRef.current = 0;
+      setActiveSourceId(sourceId);
+      setActiveLibraryCollectionKey(null);
+      setLoadedLibraryCollectionKey(null);
+      setSelectedItemId(null);
+      setShelfSearchQuery("");
+    },
+    [invalidateShelfPageRequests],
+  );
 
   const selectSourceWithMotion = useCallback(
     (sourceId: string) => {
@@ -1047,6 +1070,7 @@ export function SourcesScreen({
 
   const handleSelectLibraryCollection = useCallback(
     (collectionKey: string | null) => {
+      invalidateShelfPageRequests();
       const nextCollection = collectionKey
         ? (libraryCollectionOptions.find(
             (option) => option.key === collectionKey,
@@ -1081,6 +1105,7 @@ export function SourcesScreen({
       activeSourceId,
       libraryCollectionOptions,
       loadedLibraryCollectionKey,
+      invalidateShelfPageRequests,
       loadSourcePage,
     ],
   );
@@ -1133,6 +1158,7 @@ export function SourcesScreen({
   });
 
   const handleRefreshShelf = useCallback(async () => {
+    invalidateShelfPageRequests();
     setRefreshing(true);
     setMessage(null);
     try {
@@ -1148,9 +1174,10 @@ export function SourcesScreen({
     } finally {
       setRefreshing(false);
     }
-  }, [loadData]);
+  }, [invalidateShelfPageRequests, loadData]);
 
   const handleLibraryCollectionsApplied = useCallback(async () => {
+    invalidateShelfPageRequests();
     shelfScrollOffsetRef.current = 0;
     setActiveLibraryCollectionKey(null);
     setLoadedLibraryCollectionKey(null);
@@ -1159,7 +1186,7 @@ export function SourcesScreen({
     setMessage(null);
     setLibraryCollectionFilterResetVersion((current) => current + 1);
     await loadData("silent");
-  }, [loadData]);
+  }, [invalidateShelfPageRequests, loadData]);
 
   const handleSelectItem = useCallback(
     (item: SourceShelfItem) => {

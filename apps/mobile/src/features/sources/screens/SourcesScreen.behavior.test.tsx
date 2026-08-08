@@ -785,6 +785,108 @@ describe("SourcesScreen local library", () => {
     expect(sourcesScreenMocks.legendListScrollToOffset).not.toHaveBeenCalled();
     expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledTimes(1);
   });
+  it("keeps the latest collection shelf when selections change during paging", async () => {
+    const technologyCollection = {
+      collection_db_id: 11,
+      collection_key: "intent:technology",
+      title: "Technology",
+      item_count: 1,
+      origin: "intent_llm" as const,
+      pinned_home: false,
+      match_rules: { item_ids: ["book-one"] },
+    };
+    const unclassifiedCollection = {
+      collection_db_id: 12,
+      collection_key: "system:unclassified",
+      title: "Unclassified",
+      item_count: 1,
+      origin: "fallback" as const,
+      pinned_home: false,
+      match_rules: { item_ids: ["pdf-one"] },
+    };
+    const initialLibrary = {
+      ...localLibrary,
+      sources: localLibrary.sources.map((source) =>
+        source.source_id === "builtin:reading:local"
+          ? {
+              ...source,
+              item_count: 2,
+              has_more_items: true,
+              items: [source.items[0]],
+              library_collections: [
+                technologyCollection,
+                unclassifiedCollection,
+              ],
+            }
+          : source,
+      ),
+    };
+    const pageLibrary = (item: LocalSourceLibrarySource["items"][number]) => ({
+      ...initialLibrary,
+      sources: initialLibrary.sources.map((source) =>
+        source.source_id === "builtin:reading:local"
+          ? {
+              ...source,
+              has_more_items: false,
+              item_count: 1,
+              items: [item],
+            }
+          : source,
+      ),
+    });
+    const createDeferred = () => {
+      let resolve!: (value: typeof initialLibrary) => void;
+      const promise = new Promise<typeof initialLibrary>((resolvePromise) => {
+        resolve = resolvePromise;
+      });
+      return { promise, resolve };
+    };
+    const technologyPage = createDeferred();
+    const unclassifiedPage = createDeferred();
+
+    sourcesScreenMocks.getLocalSourceLibrary.mockImplementation((request) => {
+      if (request.itemsLimit === 0) return Promise.resolve(initialLibrary);
+      if (request.collectionKey === technologyCollection.collection_key) {
+        return technologyPage.promise;
+      }
+      if (request.collectionKey === unclassifiedCollection.collection_key) {
+        return unclassifiedPage.promise;
+      }
+      return Promise.reject(new Error("Unexpected shelf request"));
+    });
+
+    await renderSourcesScreen();
+
+    fireEvent.press(screen.getByLabelText("Technology, 1 item"));
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
+      collectionKey: technologyCollection.collection_key,
+      itemsLimit: 36,
+      itemsOffset: 0,
+      sourceId: "builtin:reading:local",
+    });
+
+    fireEvent.press(screen.getByLabelText("Unclassified, 1 item"));
+    expect(sourcesScreenMocks.getLocalSourceLibrary).toHaveBeenCalledWith({
+      collectionKey: unclassifiedCollection.collection_key,
+      itemsLimit: 36,
+      itemsOffset: 0,
+      sourceId: "builtin:reading:local",
+    });
+
+    await act(async () => {
+      unclassifiedPage.resolve(pageLibrary(localLibrary.sources[0].items[1]));
+      await Promise.resolve();
+    });
+    await act(async () => {
+      technologyPage.resolve(pageLibrary(localLibrary.sources[0].items[0]));
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Open PDF One details")).toBeTruthy();
+    });
+    expect(screen.queryByText("No items in this source shelf yet.")).toBeNull();
+  });
 
   it("replaces protected cover tokens after auth rotation and app resume", async () => {
     let currentToken = "initial-token";
