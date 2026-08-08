@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { type PodcastDirectoryEntry, type PodcastFeed } from "@lumoralingo/api";
+import { type PodcastDiscoveryEntry, type PodcastFeed } from "@lumoralingo/api";
 import { Check, MoreHorizontal, Plus, Trash2 } from "lucide-react-native";
 
 import { Chip } from "../../components/ui";
@@ -21,7 +21,7 @@ import {
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
 import { resolvePodcastArtworkImageUrls } from "./podcastHomeHelpers";
 
-export type PodcastCardItem = PodcastFeed | PodcastDirectoryEntry;
+export type PodcastCardItem = PodcastFeed | PodcastDiscoveryEntry;
 
 export const CARD_IMAGE_PLACEHOLDER = "";
 

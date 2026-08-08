@@ -32,13 +32,13 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 - Web feed detail uses `q` for paginated filter consistency.
 - Target source-context contract: normal podcast Continue should open/resume the podcast player directly and restore the active podcast source context; avoid routing through playlist detail only to trigger playback as a side effect.
 
-## Podcast Directory Contract
+## Podcast Discovery Contract
 
-- Discovery endpoints (`/api/podcast/search`, `/trending`, and `/categories`) expose provider-neutral models. Clients use the returned `rss_url` as the actionable identity and do not choose a directory provider.
-- Apple is the default backend provider. Operators can change the provider or configure a technical fallback through `PODCAST_DIRECTORY_*` environment variables; there is no account-level provider preference or settings UI.
+- Discovery endpoints (`/api/podcast/search`, `/trending`, and `/categories`) expose provider-neutral models. Clients use the returned `rss_url` as the actionable identity and do not choose a discovery provider.
+- Apple is the default backend provider. Operators can change the provider or configure a technical fallback through `PODCAST_DISCOVERY_*` environment variables; there is no account-level provider preference or settings UI.
 - English filtering and explicit-content filtering are backend policy decisions. Podcast Index credentials and request signing stay on the server, and search terms must not appear in logs or metric labels.
-- Apple chart snapshots remain Apple-specific. Podcast Index responses use the directory service cache and are not written into the Apple snapshot.
-- `app/services/content/podcast/directory/metrics.py` is an internal, exporter-neutral process-local metrics sink. Labels are bounded provider/operation/status values only; URLs, queries, user IDs, exception text, and response bodies are excluded.
+- Apple chart snapshots remain Apple-specific. Podcast Index responses use the discovery service cache and are not written into the Apple snapshot.
+- `app/services/content/podcast/discovery/metrics.py` is an internal, exporter-neutral process-local metrics sink. Labels are bounded provider/operation/status values only; URLs, queries, user IDs, exception text, and response bodies are excluded.
 - Discovery only supplies podcast metadata and RSS URLs. Episode subscription, playback, progress, and the existing server-generated AI transcript fields keep their existing contracts.
 
 Configuration details and URL-fetch boundaries live in [Environment Configuration](environment-configuration.md).
@@ -46,7 +46,7 @@ Configuration details and URL-fetch boundaries live in [Environment Configuratio
 ## Podcast RSS and outbound URL safety
 
 - RSS, artwork, and audio-related outbound fetches use the shared URL policy. HTTP/HTTPS schemes are checked, private/loopback/metadata destinations are blocked by default, redirects are checked hop by hop, and the approved DNS answer is used for the connection while the logical hostname remains in HTTP `Host` and TLS SNI.
-- `PODCAST_ALLOW_PRIVATE_FEED_URLS=true` is a self-host-only opt-in for operator-supplied RSS feeds; directory and artwork requests remain public-network-only.
+- `PODCAST_ALLOW_PRIVATE_FEED_URLS=true` is a self-host-only opt-in for operator-supplied RSS feeds; discovery and artwork requests remain public-network-only.
 - The current product does not fetch Publisher transcript or chapter bodies from RSS references. Existing episode `transcript_text`, `transcript_segments`, and `transcript_status` remain the AI transcription contract.
 
 ## Subscribed Feed Auto-Refresh

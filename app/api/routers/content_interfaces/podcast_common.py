@@ -11,7 +11,7 @@ from app.models.content.podcast_schemas import (
     FeedResponse,
     PodcastArtworkResource,
 )
-from app.services.content.podcast.directory.categories import (
+from app.services.content.podcast.discovery.categories import (
     PRODUCT_PODCAST_CATEGORIES,
 )
 from app.services.content.podcast.podcast_artwork_cache_service import (
@@ -59,7 +59,11 @@ def build_feed_response(feed: Any, episode_count: int) -> FeedResponse:
 def build_feed_artwork(feed: Any) -> PodcastArtworkResource | None:
     image_url = getattr(feed, "image_url", None)
     feed_id = getattr(feed, "id", None)
-    if not isinstance(feed_id, int) or not isinstance(image_url, str) or not image_url.strip():
+    if (
+        not isinstance(feed_id, int)
+        or not isinstance(image_url, str)
+        or not image_url.strip()
+    ):
         return None
     return PodcastArtworkResource(
         thumbnail_url=f"/api/podcast/feed/{feed_id}/artwork?variant=thumb",
@@ -70,7 +74,11 @@ def build_feed_artwork(feed: Any) -> PodcastArtworkResource | None:
 def build_episode_artwork(ep: dict) -> PodcastArtworkResource | None:
     image_url = ep.get("image_url")
     episode_id = ep.get("id")
-    if not isinstance(episode_id, int) or not isinstance(image_url, str) or not image_url.strip():
+    if (
+        not isinstance(episode_id, int)
+        or not isinstance(image_url, str)
+        or not image_url.strip()
+    ):
         return None
     return PodcastArtworkResource(
         thumbnail_url=f"/api/podcast/episode/{episode_id}/artwork?variant=thumb",

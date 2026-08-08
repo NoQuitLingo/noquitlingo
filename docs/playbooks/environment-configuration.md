@@ -32,37 +32,37 @@ ALLOW_REGISTRATION=true
   user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
-## Podcast Directory (Discovery Only)
+## Podcast Discovery (Discovery Only)
 
 Podcast discovery defaults to Apple. Podcast Index credentials are backend-only:
 never place them in `VITE_*`, `EXPO_PUBLIC_*`, browser, Mobile, generated API
 responses, logs, or diagnostics.
 
 ```env
-PODCAST_DIRECTORY_ENABLED_PROVIDERS=apple
-PODCAST_DIRECTORY_DEFAULT_PROVIDER=apple
-PODCAST_DIRECTORY_FALLBACK_PROVIDER=apple
-PODCAST_DIRECTORY_TIMEOUT_SECONDS=12
-PODCAST_DIRECTORY_MAX_RESULTS=50
-PODCAST_DIRECTORY_ALLOW_EXPLICIT=false
+PODCAST_DISCOVERY_ENABLED_PROVIDERS=apple
+PODCAST_DISCOVERY_DEFAULT_PROVIDER=apple
+PODCAST_DISCOVERY_FALLBACK_PROVIDER=apple
+PODCAST_DISCOVERY_TIMEOUT_SECONDS=12
+PODCAST_DISCOVERY_MAX_RESULTS=50
+PODCAST_DISCOVERY_ALLOW_EXPLICIT=false
 PODCAST_INDEX_API_KEY=
 PODCAST_INDEX_API_SECRET=
 PODCAST_INDEX_USER_AGENT=LumoraLingo/<version> (<contact>)
 ```
 
-`PODCAST_DIRECTORY_ENABLED_PROVIDERS` accepts a comma-separated list. The
-backend uses `PODCAST_DIRECTORY_DEFAULT_PROVIDER` as the primary directory and
-may use `PODCAST_DIRECTORY_FALLBACK_PROVIDER` after an eligible technical
+`PODCAST_DISCOVERY_ENABLED_PROVIDERS` accepts a comma-separated list. The
+backend uses `PODCAST_DISCOVERY_DEFAULT_PROVIDER` as the primary discovery provider and
+may use `PODCAST_DISCOVERY_FALLBACK_PROVIDER` after an eligible technical
 failure. There is currently no account-level provider switch in the clients.
 Add `podcast_index` only after its commercial-use, quota, caching, and
 attribution requirements are approved and credentials are injected securely.
 Before doing so, replace the User-Agent placeholders with the deployed product
 version and a monitored contact.
 
-Directory discovery is English-only. Apple uses the US storefront and requests
+Podcast discovery is English-only. Apple uses the US storefront and requests
 English response metadata; when Apple includes a feed language tag, the backend
 filters it to English. Podcast Index requests use `lang=en` and normalize
-results to English language tags. `PODCAST_DIRECTORY_ALLOW_EXPLICIT` defaults
+results to English language tags. `PODCAST_DISCOVERY_ALLOW_EXPLICIT` defaults
 to `false`, which asks providers to omit feeds marked explicit. Setting it to
 `true` only changes discovery results; it does not alter subscribed feeds or
 episode playback.
@@ -70,7 +70,7 @@ episode playback.
 `PODCAST_ALLOW_PRIVATE_FEED_URLS=true` is a self-host-only trust decision for
 operator-supplied RSS URLs. It permits RFC1918, IPv6 ULA, and loopback RSS
 destinations, but still blocks link-local/cloud-metadata, multicast, and
-unspecified addresses. Directory and artwork requests remain public-network-only.
+unspecified addresses. Discovery and artwork requests remain public-network-only.
 The current integration stores and renders the existing server-generated AI
 transcript fields; it does not fetch Publisher transcript or chapter bodies.
 

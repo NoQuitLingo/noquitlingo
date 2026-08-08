@@ -104,21 +104,21 @@ class PodcastService:
         limit: int = 20,
         country: str = "US",
     ) -> List[Dict[str, Any]]:
-        """Compatibility wrapper over the provider-neutral directory service."""
+        """Compatibility wrapper over the provider-neutral discovery service."""
 
         try:
-            from app.services.content.podcast.directory.models import (
+            from app.services.content.podcast.discovery.models import (
                 PodcastSearchQuery,
             )
-            from app.services.content.podcast.directory.policy import (
-                podcast_directory_policy_resolver,
+            from app.services.content.podcast.discovery.policy import (
+                podcast_discovery_policy_resolver,
             )
-            from app.services.content.podcast.directory.service import (
-                podcast_directory_service,
+            from app.services.content.podcast.discovery.service import (
+                podcast_discovery_service,
             )
 
-            policy = await podcast_directory_policy_resolver.resolve(db, user_id)
-            entries = await podcast_directory_service.search(
+            policy = await podcast_discovery_policy_resolver.resolve(db, user_id)
+            entries = await podcast_discovery_service.search(
                 db,
                 user_id or "",
                 policy,
@@ -145,7 +145,7 @@ class PodcastService:
                 for entry in entries
             ]
         except Exception as error:
-            logger.warning("Podcast directory search failed: %s", type(error).__name__)
+            logger.warning("Podcast discovery search failed: %s", type(error).__name__)
             return []
 
     # --- Feed Parsing ---
@@ -478,11 +478,11 @@ class PodcastService:
     # --- Trending / Top Charts ---
 
     async def start_cache_refresher(self, initial_delay: int = 0):
-        from app.services.content.podcast.directory.service import (
-            podcast_directory_service,
+        from app.services.content.podcast.discovery.service import (
+            podcast_discovery_service,
         )
 
-        await podcast_directory_service.start_cache_refreshers(
+        await podcast_discovery_service.start_cache_refreshers(
             initial_delay=initial_delay
         )
 
@@ -497,11 +497,11 @@ class PodcastService:
         )
 
     async def refresh_trending_cache(self):
-        from app.services.content.podcast.directory.service import (
-            podcast_directory_service,
+        from app.services.content.podcast.discovery.service import (
+            podcast_discovery_service,
         )
 
-        await podcast_directory_service.refresh_apple_cache()
+        await podcast_discovery_service.refresh_apple_cache()
 
     async def _fetch_trending_upstream(
         self,
@@ -509,11 +509,11 @@ class PodcastService:
         limit: int = 20,
         force_refresh: bool = False,
     ) -> List[Dict[str, Any]]:
-        from app.services.content.podcast.directory.service import (
-            podcast_directory_service,
+        from app.services.content.podcast.discovery.service import (
+            podcast_discovery_service,
         )
 
-        return await podcast_directory_service.fetch_apple_trending_raw(
+        return await podcast_discovery_service.fetch_apple_trending_raw(
             category_id=category_id,
             limit=limit,
             force_refresh=force_refresh,

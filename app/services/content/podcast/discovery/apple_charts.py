@@ -103,7 +103,7 @@ class AppleChartCache:
     @classmethod
     def _cache_key(cls, country: str, category_id: str | None) -> str:
         # Keep the historical US keys readable so an existing snapshot remains
-        # useful after the provider moved behind the directory adapter.
+        # useful after the provider moved behind the discovery adapter.
         scope = str(category_id) if category_id else "global"
         return scope if country == "US" else f"{country}:{scope}"
 
@@ -534,7 +534,7 @@ class AppleChartCache:
         ]
         if not user_id or not results:
             return results
-        # The provider-neutral directory service owns the normalized identity
+        # The provider-neutral discovery service owns the normalized identity
         # path. This method only remains for old service imports.
         return results
 

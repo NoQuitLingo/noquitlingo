@@ -4,17 +4,17 @@ from dataclasses import dataclass
 from typing import Literal
 
 
-PodcastDirectoryProviderId = Literal["apple", "podcast_index"]
+PodcastDiscoveryProviderId = Literal["apple", "podcast_index"]
 
 
 @dataclass(frozen=True, slots=True)
-class PodcastDirectoryCategoryRef:
+class PodcastDiscoveryCategoryRef:
     slug: str
     name: str
 
 
 @dataclass(frozen=True, slots=True)
-class PodcastDirectoryEntry:
+class PodcastDiscoveryEntry:
     """Provider-neutral, actionable podcast discovery result.
 
     ``rss_url`` is deliberately the only discovery identity. Provider IDs may be
@@ -27,7 +27,7 @@ class PodcastDirectoryEntry:
     author: str | None = None
     artwork_url: str | None = None
     description: str | None = None
-    categories: tuple[PodcastDirectoryCategoryRef, ...] = ()
+    categories: tuple[PodcastDiscoveryCategoryRef, ...] = ()
     language: str | None = None
     episode_count: int | None = None
     explicit: bool | None = None
@@ -56,16 +56,16 @@ class PodcastTrendingQuery:
 
 
 @dataclass(frozen=True, slots=True)
-class PodcastDirectoryPolicy:
-    primary_provider: PodcastDirectoryProviderId
-    fallback_provider: PodcastDirectoryProviderId | None
+class PodcastDiscoveryPolicy:
+    primary_provider: PodcastDiscoveryProviderId
+    fallback_provider: PodcastDiscoveryProviderId | None
     allowed_languages: tuple[str, ...]
     allow_explicit: bool
 
 
 @dataclass(frozen=True, slots=True)
-class PodcastDirectoryProviderDescriptor:
+class PodcastDiscoveryProviderDescriptor:
     """Internal provider state; not a client-facing provider catalog."""
 
-    id: PodcastDirectoryProviderId
+    id: PodcastDiscoveryProviderId
     configured: bool

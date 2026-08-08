@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { tokens as generatedTokens } from "@lumoralingo/ui-tokens/generated/ts";
 import { ChevronDown, ChevronRight, Download, Heart, ListPlus } from "lucide-react";
-import type { PodcastDirectoryEntry } from "@lumoralingo/api";
+import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
 
 import EpisodeSwipeCard from "../../components/podcast/EpisodeSwipeCard";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
@@ -242,7 +242,7 @@ const channelFixtures = [
     categories: [{ slug: "education", name: "Education" }],
     is_subscribed: false,
   },
-] satisfies PodcastDirectoryEntry[];
+] satisfies PodcastDiscoveryEntry[];
 
 const discoveryApi = {
   getCategories: async () => [

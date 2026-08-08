@@ -1,4 +1,4 @@
-# Podcast Architecture & Directory Provider Strategy
+# Podcast Architecture & Discovery Provider Strategy
 
 Podcast discovery is a provider-neutral backend boundary. Apple and Podcast Index
 are adapters used to find Publisher RSS URLs; they are not playback, episode, or
@@ -7,13 +7,13 @@ subscription fact sources. After subscription, Publisher RSS plus the persisted
 
 ## Provider-Neutral Discovery Boundary
 
-- API, Web, Mobile, and shared packages consume `PodcastDirectoryEntry`; they do not consume raw Apple/Podcast Index payloads or auth fields.
+- API, Web, Mobile, and shared packages consume `PodcastDiscoveryEntry`; they do not consume raw Apple/Podcast Index payloads or auth fields.
 - A result's business identity is normalized `rss_url`. Apple/Podcast Index IDs are optional provider metadata and must not be used as React keys or subscription identity.
 - Stable product category slugs are mapped to provider-specific category values inside adapters. Legacy Apple numeric IDs are compatibility input only.
 - `auto` resolves to the server default and may use the configured fallback for eligible technical failures within one total deadline. Explicit provider choices are strict, and successful empty results never trigger fallback.
-- Provider credentials, signing, retries, cache directives, response bounds, normalization, and typed failures stay behind `app/services/content/podcast/directory/`.
+- Provider credentials, signing, retries, cache directives, response bounds, normalization, and typed failures stay behind `app/services/content/podcast/discovery/`.
 - The production-safe provider configuration remains Apple-only until Podcast Index external terms and credentials are approved. See [Environment Configuration](environment-configuration.md).
-- Directory request safety and the backend-only enablement boundary are documented in [Environment Configuration](environment-configuration.md) and [Podcast System Runtime](podcast-system-runtime.md).
+- Discovery request safety and the backend-only enablement boundary are documented in [Environment Configuration](environment-configuration.md) and [Podcast System Runtime](podcast-system-runtime.md).
 
 ## Apple RSS API Strategy (Hybrid Approach)
 
@@ -33,7 +33,7 @@ We use a **Hybrid Strategy** combining Apple's Legacy V1 API and the modern V2 A
 *   **Recommendation**: We set our internal `CACHE_SIZE = 100` as a safe common denominator.
 
 ### 3. Data Normalization
-The two APIs return drastically different JSON structures. The Apple directory Adapter includes a normalization layer to handle both before returning the provider-neutral model:
+The two APIs return drastically different JSON structures. The Apple discovery adapter includes a normalization layer to handle both before returning the provider-neutral model:
 
 | Feature | V1 (Legacy) | V2 (Modern) |
 | :--- | :--- | :--- |

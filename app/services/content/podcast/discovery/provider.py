@@ -3,15 +3,15 @@ from __future__ import annotations
 from typing import Any, Protocol, runtime_checkable
 
 from .models import (
-    PodcastDirectoryEntry,
-    PodcastDirectoryProviderDescriptor,
+    PodcastDiscoveryEntry,
+    PodcastDiscoveryProviderDescriptor,
     PodcastSearchQuery,
     PodcastTrendingQuery,
 )
 
 
-class DirectoryError(RuntimeError):
-    code = "directory_error"
+class DiscoveryError(RuntimeError):
+    code = "discovery_error"
     fallback_eligible = False
 
     def __init__(
@@ -37,54 +37,54 @@ class DirectoryError(RuntimeError):
         return detail
 
 
-class DirectoryNotConfigured(DirectoryError):
-    code = "directory_not_configured"
+class DiscoveryNotConfigured(DiscoveryError):
+    code = "discovery_not_configured"
     fallback_eligible = True
 
 
-class DirectoryProviderUnavailable(DirectoryError):
-    code = "directory_provider_unavailable"
+class DiscoveryProviderUnavailable(DiscoveryError):
+    code = "discovery_provider_unavailable"
 
 
-class DirectoryAuthenticationFailed(DirectoryError):
-    code = "directory_authentication_failed"
+class DiscoveryAuthenticationFailed(DiscoveryError):
+    code = "discovery_authentication_failed"
     fallback_eligible = True
 
 
-class DirectoryRateLimited(DirectoryError):
-    code = "directory_rate_limited"
+class DiscoveryRateLimited(DiscoveryError):
+    code = "discovery_rate_limited"
     fallback_eligible = True
 
 
-class DirectoryUnavailable(DirectoryError):
-    code = "directory_unavailable"
+class DiscoveryUnavailable(DiscoveryError):
+    code = "discovery_unavailable"
     fallback_eligible = True
 
 
-class DirectoryInvalidResponse(DirectoryError):
-    code = "directory_invalid_response"
+class DiscoveryInvalidResponse(DiscoveryError):
+    code = "discovery_invalid_response"
     fallback_eligible = True
 
 
-class DirectoryRequestRejected(DirectoryError):
-    code = "directory_request_rejected"
+class DiscoveryRequestRejected(DiscoveryError):
+    code = "discovery_request_rejected"
 
 
-class PodcastDirectoryProvider(Protocol):
+class PodcastDiscoveryProvider(Protocol):
     @property
-    def descriptor(self) -> PodcastDirectoryProviderDescriptor: ...
+    def descriptor(self) -> PodcastDiscoveryProviderDescriptor: ...
 
     async def search(
         self, query: PodcastSearchQuery
-    ) -> list[PodcastDirectoryEntry]: ...
+    ) -> list[PodcastDiscoveryEntry]: ...
 
     async def trending(
         self, query: PodcastTrendingQuery
-    ) -> list[PodcastDirectoryEntry]: ...
+    ) -> list[PodcastDiscoveryEntry]: ...
 
     async def aclose(self) -> None: ...
 
 
 @runtime_checkable
-class PodcastDirectoryCacheRefresher(Protocol):
+class PodcastDiscoveryCacheRefresher(Protocol):
     async def start_cache_refresher(self, *, initial_delay: int = 0) -> None: ...

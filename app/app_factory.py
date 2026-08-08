@@ -273,8 +273,8 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("AUI is disabled; skipping AUI Postgres listener startup.")
 
-    from app.services.content.podcast.directory.service import (
-        podcast_directory_service,
+    from app.services.content.podcast.discovery.service import (
+        podcast_discovery_service,
     )
     from app.services.content.podcast.podcast_service import podcast_service
     from app.services.content.comic.comic_page_variant_service import (
@@ -510,7 +510,7 @@ async def lifespan(app: FastAPI):
         await aui_input_service.stop_listener()
     if managed_dictionary_controller is not None:
         await managed_dictionary_controller.stop()
-    await podcast_directory_service.aclose()
+    await podcast_discovery_service.aclose()
     await dictionary_resource_service.shutdown()
 
 

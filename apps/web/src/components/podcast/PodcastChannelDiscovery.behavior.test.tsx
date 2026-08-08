@@ -144,18 +144,18 @@ describe("PodcastChannelDiscovery network behavior", () => {
     expect(screen.getByText("Trending in Education")).toBeInTheDocument();
   });
 
-  it("maps directory rate limits to a user-facing alert", async () => {
+  it("maps discovery rate limits to a user-facing alert", async () => {
     const api = createApi();
     api.getTrendingPodcasts.mockRejectedValue({
       status: 429,
-      details: { code: "directory_rate_limited", retry_after: 10 },
+      details: { code: "discovery_rate_limited", retry_after: 10 },
     });
 
     render(<PodcastChannelDiscovery api={api} />);
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "The podcast directory is temporarily rate limited. Please try again shortly.",
+      "The podcast discovery is temporarily rate limited. Please try again shortly.",
     );
   });
 });

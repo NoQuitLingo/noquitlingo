@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterable
 
-from .models import PodcastDirectoryCategoryRef
+from .models import PodcastDiscoveryCategoryRef
 
 
 @dataclass(frozen=True, slots=True)
@@ -262,8 +262,8 @@ def get_product_category(slug: str | None) -> ProductPodcastCategory | None:
 
 def map_provider_categories(
     values: Iterable[object],
-) -> tuple[PodcastDirectoryCategoryRef, ...]:
-    mapped: list[PodcastDirectoryCategoryRef] = []
+) -> tuple[PodcastDiscoveryCategoryRef, ...]:
+    mapped: list[PodcastDiscoveryCategoryRef] = []
     seen: set[str] = set()
     for raw_value in values:
         if not isinstance(raw_value, str):
@@ -273,20 +273,20 @@ def map_provider_categories(
             continue
         seen.add(category.slug)
         mapped.append(
-            PodcastDirectoryCategoryRef(slug=category.slug, name=category.name)
+            PodcastDiscoveryCategoryRef(slug=category.slug, name=category.name)
         )
     return tuple(mapped)
 
 
-def category_refs_for_slug(slug: str | None) -> tuple[PodcastDirectoryCategoryRef, ...]:
+def category_refs_for_slug(slug: str | None) -> tuple[PodcastDiscoveryCategoryRef, ...]:
     category = get_product_category(slug)
     if category is None:
         return ()
-    return (PodcastDirectoryCategoryRef(slug=category.slug, name=category.name),)
+    return (PodcastDiscoveryCategoryRef(slug=category.slug, name=category.name),)
 
 
 def entry_matches_category(
-    categories: tuple[PodcastDirectoryCategoryRef, ...],
+    categories: tuple[PodcastDiscoveryCategoryRef, ...],
     category_slug: str | None,
 ) -> bool:
     if category_slug is None:

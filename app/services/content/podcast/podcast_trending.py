@@ -1,8 +1,8 @@
-"""Backward-compatible names for the Apple directory chart cache.
+"""Backward-compatible names for the Apple discovery chart cache.
 
-The provider implementation lives under ``podcast.directory``. This module
+The provider implementation lives under ``podcast.discovery``. This module
 remains only because a few older internal imports and maintenance tests still
-refer to the historical path.
+refer to the historical service facade.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.core.datetime_utils import utc_now
 from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
-from app.services.content.podcast.directory.apple_charts import (
+from app.services.content.podcast.discovery.apple_charts import (
     AppleChartCache,
     enrich_trending_results_from_lookup,
 )

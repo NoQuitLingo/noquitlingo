@@ -7764,15 +7764,15 @@ export interface components {
             /** Is Complete */
             is_complete: boolean;
         };
-        /** PodcastDirectoryCategory */
-        PodcastDirectoryCategory: {
+        /** PodcastDiscoveryCategory */
+        PodcastDiscoveryCategory: {
             /** Slug */
             slug: string;
             /** Name */
             name: string;
         };
-        /** PodcastDirectoryEntry */
-        PodcastDirectoryEntry: {
+        /** PodcastDiscoveryEntry */
+        PodcastDiscoveryEntry: {
             /** Title */
             title: string;
             /** Rss Url */
@@ -7784,7 +7784,7 @@ export interface components {
             /** Description */
             description?: string | null;
             /** Categories */
-            categories?: components["schemas"]["PodcastDirectoryCategory"][];
+            categories?: components["schemas"]["PodcastDiscoveryCategory"][];
             /** Language */
             language?: string | null;
             /** Episode Count */
@@ -11996,7 +11996,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PodcastDirectoryEntry"][];
+                    "application/json": components["schemas"]["PodcastDiscoveryEntry"][];
                 };
             };
             /** @description Validation Error */
@@ -12086,7 +12086,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PodcastDirectoryEntry"][];
+                    "application/json": components["schemas"]["PodcastDiscoveryEntry"][];
                 };
             };
             /** @description Validation Error */

@@ -6,35 +6,35 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
-from app.services.content.podcast.directory.metrics import (
-    PODCAST_DIRECTORY_FALLBACK_TOTAL,
-    PODCAST_DIRECTORY_REQUESTS_TOTAL,
-    InMemoryPodcastDirectoryMetricSink,
-    PodcastDirectoryMetrics,
+from app.services.content.podcast.discovery.metrics import (
+    PODCAST_DISCOVERY_FALLBACK_TOTAL,
+    PODCAST_DISCOVERY_REQUESTS_TOTAL,
+    InMemoryPodcastDiscoveryMetricSink,
+    PodcastDiscoveryMetrics,
 )
-from app.services.content.podcast.directory.models import (
-    PodcastDirectoryEntry,
-    PodcastDirectoryPolicy,
-    PodcastDirectoryProviderDescriptor,
+from app.services.content.podcast.discovery.models import (
+    PodcastDiscoveryEntry,
+    PodcastDiscoveryPolicy,
+    PodcastDiscoveryProviderDescriptor,
     PodcastSearchQuery,
 )
-from app.services.content.podcast.directory.policy import (
-    PodcastDirectoryRuntimeConfig,
+from app.services.content.podcast.discovery.policy import (
+    PodcastDiscoveryRuntimeConfig,
 )
-from app.services.content.podcast.directory.provider import DirectoryUnavailable
-from app.services.content.podcast.directory.service import PodcastDirectoryService
+from app.services.content.podcast.discovery.provider import DiscoveryUnavailable
+from app.services.content.podcast.discovery.service import PodcastDiscoveryService
 
 
 @dataclass
 class _Provider:
     provider_id: str
-    entries: list[PodcastDirectoryEntry]
+    entries: list[PodcastDiscoveryEntry]
     error: Exception | None = None
     calls: int = 0
 
     @property
     def descriptor(self):
-        return PodcastDirectoryProviderDescriptor(
+        return PodcastDiscoveryProviderDescriptor(
             id=self.provider_id,
             configured=True,
         )
@@ -61,7 +61,7 @@ class _RefreshingProvider(_Provider):
 
 
 def _policy(primary="apple", fallback=None):
-    return PodcastDirectoryPolicy(
+    return PodcastDiscoveryPolicy(
         primary_provider=primary,
         fallback_provider=fallback,
         allowed_languages=("en",),
@@ -70,7 +70,7 @@ def _policy(primary="apple", fallback=None):
 
 
 def _entry(url: str, title: str = "Show"):
-    return PodcastDirectoryEntry(
+    return PodcastDiscoveryEntry(
         title=title,
         rss_url=url,
         language="en",
@@ -82,8 +82,8 @@ async def test_service_returns_zero_results_without_fallback(monkeypatch):
     primary = _Provider("apple", [])
     fallback = _Provider("podcast_index", [_entry("https://fallback.example/feed")])
     monkeypatch.setattr(
-        "app.services.content.podcast.directory.service.get_podcast_directory_runtime_config",
-        lambda: PodcastDirectoryRuntimeConfig(
+        "app.services.content.podcast.discovery.service.get_podcast_discovery_runtime_config",
+        lambda: PodcastDiscoveryRuntimeConfig(
             enabled_providers=("apple", "podcast_index"),
             default_provider="apple",
             fallback_provider="podcast_index",
@@ -91,7 +91,7 @@ async def test_service_returns_zero_results_without_fallback(monkeypatch):
             max_results=20,
         ),
     )
-    service = PodcastDirectoryService({"apple": primary, "podcast_index": fallback})
+    service = PodcastDiscoveryService({"apple": primary, "podcast_index": fallback})
 
     result = await service.search(
         object(),
@@ -119,15 +119,15 @@ async def test_service_fallback_shares_one_total_budget_and_records_metrics(
         async def search(self, query):
             self.calls += 1
             clock[0] = 3.0
-            raise DirectoryUnavailable("temporary")
+            raise DiscoveryUnavailable("temporary")
 
     primary = _SlowPrimary("apple", [])
     fallback = _Provider("podcast_index", [_entry("https://fallback.example/feed")])
-    sink = InMemoryPodcastDirectoryMetricSink()
-    metrics = PodcastDirectoryMetrics(sink)
+    sink = InMemoryPodcastDiscoveryMetricSink()
+    metrics = PodcastDiscoveryMetrics(sink)
     monkeypatch.setattr(
-        "app.services.content.podcast.directory.service.get_podcast_directory_runtime_config",
-        lambda: PodcastDirectoryRuntimeConfig(
+        "app.services.content.podcast.discovery.service.get_podcast_discovery_runtime_config",
+        lambda: PodcastDiscoveryRuntimeConfig(
             enabled_providers=("apple", "podcast_index"),
             default_provider="apple",
             fallback_provider="podcast_index",
@@ -135,7 +135,7 @@ async def test_service_fallback_shares_one_total_budget_and_records_metrics(
             max_results=20,
         ),
     )
-    service = PodcastDirectoryService(
+    service = PodcastDiscoveryService(
         {"apple": primary, "podcast_index": fallback},
         monotonic_fn=monotonic,
         metrics=metrics,
@@ -151,11 +151,11 @@ async def test_service_fallback_shares_one_total_budget_and_records_metrics(
     assert [item.rss_url for item in result] == ["https://fallback.example/feed"]
     snapshot = sink.snapshot()
     request_keys = [
-        key for key in snapshot.counters if key[0] == PODCAST_DIRECTORY_REQUESTS_TOTAL
+        key for key in snapshot.counters if key[0] == PODCAST_DISCOVERY_REQUESTS_TOTAL
     ]
     assert len(request_keys) == 2
     fallback_key = next(
-        key for key in snapshot.counters if key[0] == PODCAST_DIRECTORY_FALLBACK_TOTAL
+        key for key in snapshot.counters if key[0] == PODCAST_DISCOVERY_FALLBACK_TOTAL
     )
     assert snapshot.counters[fallback_key] == 1
 
@@ -192,7 +192,7 @@ async def test_service_normalizes_rss_deduplicates_and_enriches_subscriptions(
         _entry("ftp://unsafe.example/feed", "Unsafe"),
     ]
     provider = _Provider("apple", entries)
-    service = PodcastDirectoryService({"apple": provider})
+    service = PodcastDiscoveryService({"apple": provider})
 
     result = await service.search(
         db_session,
@@ -210,8 +210,8 @@ async def test_service_starts_cache_refreshers_only_for_enabled_providers(monkey
     apple = _RefreshingProvider("apple", [])
     podcast_index = _RefreshingProvider("podcast_index", [])
     monkeypatch.setattr(
-        "app.services.content.podcast.directory.service.get_podcast_directory_runtime_config",
-        lambda: PodcastDirectoryRuntimeConfig(
+        "app.services.content.podcast.discovery.service.get_podcast_discovery_runtime_config",
+        lambda: PodcastDiscoveryRuntimeConfig(
             enabled_providers=("podcast_index",),
             default_provider="podcast_index",
             fallback_provider=None,
@@ -219,7 +219,7 @@ async def test_service_starts_cache_refreshers_only_for_enabled_providers(monkey
             max_results=20,
         ),
     )
-    service = PodcastDirectoryService({"apple": apple, "podcast_index": podcast_index})
+    service = PodcastDiscoveryService({"apple": apple, "podcast_index": podcast_index})
 
     await service.start_cache_refreshers(initial_delay=10)
 

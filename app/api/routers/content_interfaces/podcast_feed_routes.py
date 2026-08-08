@@ -17,29 +17,29 @@ from app.models.content.podcast_schemas import (
     FeedDetailResponse,
     FeedResponse,
     OPMLImportResult,
-    PodcastDirectoryCategory,
-    PodcastDirectoryEntry,
+    PodcastDiscoveryCategory,
+    PodcastDiscoveryEntry,
     PreviewRequest,
     SubscribeRequest,
 )
-from app.services.content.podcast.directory.categories import (
+from app.services.content.podcast.discovery.categories import (
     PRODUCT_PODCAST_CATEGORIES,
     normalize_category_slug,
 )
-from app.services.content.podcast.directory.models import (
-    PodcastDirectoryEntry as DirectoryEntry,
+from app.services.content.podcast.discovery.models import (
+    PodcastDiscoveryEntry as DiscoveryEntry,
     PodcastSearchQuery,
     PodcastTrendingQuery,
 )
-from app.services.content.podcast.directory.policy import (
-    get_podcast_directory_runtime_config,
-    podcast_directory_policy_resolver,
+from app.services.content.podcast.discovery.policy import (
+    get_podcast_discovery_runtime_config,
+    podcast_discovery_policy_resolver,
 )
-from app.services.content.podcast.directory.provider import (
-    DirectoryError,
-    DirectoryRateLimited,
+from app.services.content.podcast.discovery.provider import (
+    DiscoveryError,
+    DiscoveryRateLimited,
 )
-from app.services.content.podcast.directory.service import podcast_directory_service
+from app.services.content.podcast.discovery.service import podcast_discovery_service
 from app.services.content.podcast.podcast_service import podcast_service
 from app.services.content.podcast.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_CACHE_CONTROL,
@@ -73,12 +73,12 @@ def _feed_payload(feed: FeedResponse) -> dict:
     return feed.model_dump(mode="json")
 
 
-def _directory_entry_response(entry: DirectoryEntry) -> PodcastDirectoryEntry:
+def _discovery_entry_response(entry: DiscoveryEntry) -> PodcastDiscoveryEntry:
     categories = [
-        PodcastDirectoryCategory(slug=category.slug, name=category.name)
+        PodcastDiscoveryCategory(slug=category.slug, name=category.name)
         for category in entry.categories
     ]
-    return PodcastDirectoryEntry(
+    return PodcastDiscoveryEntry(
         title=entry.title,
         rss_url=entry.rss_url,
         author=entry.author,
@@ -94,8 +94,8 @@ def _directory_entry_response(entry: DirectoryEntry) -> PodcastDirectoryEntry:
     )
 
 
-def _raise_directory_http_error(error: DirectoryError) -> NoReturn:
-    status_code = 429 if isinstance(error, DirectoryRateLimited) else 503
+def _raise_discovery_http_error(error: DiscoveryError) -> NoReturn:
+    status_code = 429 if isinstance(error, DiscoveryRateLimited) else 503
     headers = None
     if error.retry_after is not None:
         headers = {"Retry-After": str(error.retry_after)}
@@ -172,10 +172,7 @@ async def get_episode_artwork(
         if fallback_feed_id is None:
             return _podcast_artwork_unavailable_response()
         return RedirectResponse(
-            url=(
-                f"/api/podcast/feed/{fallback_feed_id}/artwork"
-                f"?variant={variant}"
-            ),
+            url=(f"/api/podcast/feed/{fallback_feed_id}/artwork?variant={variant}"),
             status_code=307,
             headers={"Cache-Control": PODCAST_ARTWORK_UNAVAILABLE_CACHE_CONTROL},
         )
@@ -195,15 +192,15 @@ async def search_podcasts(
     category: Annotated[Optional[str], Query(max_length=80)] = None,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
-) -> List[PodcastDirectoryEntry]:
+) -> List[PodcastDiscoveryEntry]:
     try:
         normalized_query = q.strip()
         if not normalized_query:
             raise ValueError("Podcast search query cannot be empty")
         category_slug = normalize_category_slug(category)
-        policy = await podcast_directory_policy_resolver.resolve(db, user_id)
-        runtime = get_podcast_directory_runtime_config()
-        results = await podcast_directory_service.search(
+        policy = await podcast_discovery_policy_resolver.resolve(db, user_id)
+        runtime = get_podcast_discovery_runtime_config()
+        results = await podcast_discovery_service.search(
             db,
             user_id,
             policy,
@@ -218,9 +215,9 @@ async def search_podcasts(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except DirectoryError as exc:
-        _raise_directory_http_error(exc)
-    return [_directory_entry_response(item) for item in results]
+    except DiscoveryError as exc:
+        _raise_discovery_http_error(exc)
+    return [_discovery_entry_response(item) for item in results]
 
 
 @router.get("/categories")
@@ -254,12 +251,12 @@ async def get_trending_podcasts(
     country: Annotated[str, Query(min_length=2, max_length=2)] = "US",
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
-) -> List[PodcastDirectoryEntry]:
+) -> List[PodcastDiscoveryEntry]:
     try:
         category_slug = normalize_category_slug(category)
-        policy = await podcast_directory_policy_resolver.resolve(db, user_id)
-        runtime = get_podcast_directory_runtime_config()
-        results = await podcast_directory_service.trending(
+        policy = await podcast_discovery_policy_resolver.resolve(db, user_id)
+        runtime = get_podcast_discovery_runtime_config()
+        results = await podcast_discovery_service.trending(
             db,
             user_id,
             policy,
@@ -273,9 +270,9 @@ async def get_trending_podcasts(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except DirectoryError as exc:
-        _raise_directory_http_error(exc)
-    return [_directory_entry_response(item) for item in results]
+    except DiscoveryError as exc:
+        _raise_discovery_http_error(exc)
+    return [_discovery_entry_response(item) for item in results]
 
 
 @router.post("/subscribe")

@@ -4,7 +4,7 @@
 
 import type {
   PodcastCategory,
-  PodcastDirectoryEntry,
+  PodcastDiscoveryEntry,
 } from "@lumoralingo/api";
 import { authFetch, apiDelete, apiGet, apiPatch, apiPost } from "./auth";
 
@@ -275,7 +275,7 @@ function dedupeInFlightRead<T>(
 export async function searchPodcasts(
   query: string,
   { limit = 20, country = "US", category = null }: SearchPodcastsOptions = {},
-): Promise<PodcastDirectoryEntry[]> {
+): Promise<PodcastDiscoveryEntry[]> {
   const params = new URLSearchParams({
     q: query,
     limit: String(limit),
@@ -289,7 +289,7 @@ export async function getTrendingPodcasts({
   limit = 100,
   country = "US",
   category = null,
-}: SearchPodcastsOptions = {}): Promise<PodcastDirectoryEntry[]> {
+}: SearchPodcastsOptions = {}): Promise<PodcastDiscoveryEntry[]> {
   const params = new URLSearchParams({ limit: String(limit), country });
   if (category) params.append("category", category);
   return apiGet(`${BASE_URL}/trending?${params}`);

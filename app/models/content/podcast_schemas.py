@@ -116,18 +116,18 @@ class DeviceListResponse(BaseModel):
     devices: List[DeviceInfo]
 
 
-class PodcastDirectoryCategory(BaseModel):
+class PodcastDiscoveryCategory(BaseModel):
     slug: str
     name: str
 
 
-class PodcastDirectoryEntry(BaseModel):
+class PodcastDiscoveryEntry(BaseModel):
     title: str
     rss_url: str
     author: Optional[str] = None
     artwork_url: Optional[str] = None
     description: Optional[str] = None
-    categories: List[PodcastDirectoryCategory] = Field(default_factory=list)
+    categories: List[PodcastDiscoveryCategory] = Field(default_factory=list)
     language: Optional[str] = None
     episode_count: Optional[int] = None
     explicit: Optional[bool] = None
@@ -136,7 +136,7 @@ class PodcastDirectoryEntry(BaseModel):
     genre: Optional[str] = Field(default=None, deprecated=True)
 
 
-class ItunesSearchResult(PodcastDirectoryEntry):
+class ItunesSearchResult(PodcastDiscoveryEntry):
     """Deprecated Apple-shaped compatibility wrapper."""
 
 

@@ -36,7 +36,7 @@ const normalizePodcastScopeKey = (scopeKey?: string | null) =>
 const isQueryEnabled = (options?: PodcastQueryScopeOptions) =>
   options?.enabled ?? true;
 
-function getPodcastDirectoryError(error: unknown): {
+function getPodcastDiscoveryError(error: unknown): {
   message: string;
   code: string | null;
   retryAfter: number | null;
@@ -47,7 +47,7 @@ function getPodcastDirectoryError(error: unknown): {
       message:
         error instanceof Error
           ? error.message
-          : "Podcast directory unavailable",
+          : "Podcast discovery unavailable",
       code: null,
       retryAfter: null,
     };
@@ -133,7 +133,7 @@ export function usePodcastSearch(
       podcastApi.search(query, options.limit, options.category),
     enabled: !!query && isQueryEnabled(options),
   });
-  const error = getPodcastDirectoryError(q.error);
+  const error = getPodcastDiscoveryError(q.error);
 
   return {
     results: q.data || [],
@@ -157,7 +157,7 @@ export function useTrendingPodcasts(
     queryFn: () => podcastApi.getTrending(limit, options.category),
     enabled: isQueryEnabled(options),
   });
-  const error = getPodcastDirectoryError(q.error);
+  const error = getPodcastDiscoveryError(q.error);
 
   return {
     trending: q.data || [],

@@ -4,13 +4,13 @@ import logging
 import httpx
 import pytest
 
-from app.services.content.podcast.directory.models import PodcastSearchQuery
-from app.services.content.podcast.directory.podcast_index import (
-    PodcastIndexDirectoryAdapter,
+from app.services.content.podcast.discovery.models import PodcastSearchQuery
+from app.services.content.podcast.discovery.podcast_index import (
+    PodcastIndexDiscoveryAdapter,
     build_podcast_index_auth_headers,
 )
-from app.services.content.podcast.directory.provider import (
-    DirectoryAuthenticationFailed,
+from app.services.content.podcast.discovery.provider import (
+    DiscoveryAuthenticationFailed,
 )
 
 
@@ -41,10 +41,10 @@ async def test_authentication_failure_never_exposes_credentials(caplog):
 
     caplog.set_level(
         logging.WARNING,
-        logger="app.services.content.podcast.directory.podcast_index",
+        logger="app.services.content.podcast.discovery.podcast_index",
     )
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    adapter = PodcastIndexDirectoryAdapter(
+    adapter = PodcastIndexDiscoveryAdapter(
         api_key="private-key",
         api_secret="private-secret",
         user_agent="LumoraLingo/test",
@@ -55,7 +55,7 @@ async def test_authentication_failure_never_exposes_credentials(caplog):
     )
 
     try:
-        with pytest.raises(DirectoryAuthenticationFailed) as exc_info:
+        with pytest.raises(DiscoveryAuthenticationFailed) as exc_info:
             await adapter.search(
                 PodcastSearchQuery(
                     query="synthetic",

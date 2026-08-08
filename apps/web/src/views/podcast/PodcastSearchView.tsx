@@ -3,7 +3,7 @@
  */
 
 import { useNavigate, useSearchParams } from "react-router-dom";
-import type { PodcastDirectoryEntry } from "@lumoralingo/api";
+import type { PodcastDiscoveryEntry } from "@lumoralingo/api";
 import * as podcastApi from "../../api/podcast";
 import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastChannelDiscovery from "../../components/podcast/PodcastChannelDiscovery";
@@ -20,7 +20,7 @@ export default function PodcastSearchView() {
   const { addToast } = useToast();
   const navigate = useNavigate();
 
-  async function handlePreview(podcast: PodcastDirectoryEntry) {
+  async function handlePreview(podcast: PodcastDiscoveryEntry) {
     if (!podcast.rss_url) {
       throw new Error("Cannot preview this podcast (missing RSS)");
     }

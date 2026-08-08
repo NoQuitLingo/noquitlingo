@@ -13,24 +13,24 @@ T = TypeVar("T")
 
 
 @dataclass(frozen=True, slots=True)
-class DirectoryCacheLoad(Generic[T]):
+class DiscoveryCacheLoad(Generic[T]):
     value: T
     ttl_seconds: float | None
 
 
 @dataclass(frozen=True, slots=True)
-class DirectoryCacheResult(Generic[T]):
+class DiscoveryCacheResult(Generic[T]):
     value: T
     cache_hit: bool
 
 
 @dataclass(slots=True)
-class _DirectoryCacheInFlight:
-    task: asyncio.Task[DirectoryCacheLoad[object]]
+class _DiscoveryCacheInFlight:
+    task: asyncio.Task[DiscoveryCacheLoad[object]]
     waiters: int = 0
 
 
-def build_directory_cache_key(provider: str, operation: str, payload: object) -> str:
+def build_discovery_cache_key(provider: str, operation: str, payload: object) -> str:
     serialized = json.dumps(
         payload,
         ensure_ascii=True,
@@ -39,10 +39,10 @@ def build_directory_cache_key(provider: str, operation: str, payload: object) ->
         default=str,
     )
     digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
-    return f"podcast-directory:{provider}:{operation}:{digest}"
+    return f"podcast-discovery:{provider}:{operation}:{digest}"
 
 
-class DirectoryResponseCache:
+class DiscoveryResponseCache:
     """Cache-Control-bounded memory cache with request-level single-flight."""
 
     def __init__(self, *, max_entries: int = 128, max_bytes: int = 8 * 1024 * 1024):
@@ -50,23 +50,23 @@ class DirectoryResponseCache:
             max_entries=max_entries,
             max_bytes=max_bytes,
         )
-        self._inflight: dict[str, _DirectoryCacheInFlight] = {}
+        self._inflight: dict[str, _DiscoveryCacheInFlight] = {}
         self._lock = asyncio.Lock()
 
     async def get_or_load(
         self,
         key: str,
-        loader: Callable[[], Awaitable[DirectoryCacheLoad[T]]],
-    ) -> DirectoryCacheResult[T]:
+        loader: Callable[[], Awaitable[DiscoveryCacheLoad[T]]],
+    ) -> DiscoveryCacheResult[T]:
         cached = await self._cache.get(key)
         if cached is not None:
-            return DirectoryCacheResult(value=cached, cache_hit=True)
+            return DiscoveryCacheResult(value=cached, cache_hit=True)
 
         async with self._lock:
             flight = self._inflight.get(key)
             if flight is None:
                 task = asyncio.create_task(loader())  # type: ignore[arg-type]
-                flight = _DirectoryCacheInFlight(task=task)
+                flight = _DiscoveryCacheInFlight(task=task)
                 self._inflight[key] = flight
                 task.add_done_callback(
                     lambda _completed,
@@ -85,7 +85,7 @@ class DirectoryResponseCache:
                     loaded.value,
                     ttl_seconds=loaded.ttl_seconds,
                 )
-            return DirectoryCacheResult(  # type: ignore[arg-type]
+            return DiscoveryCacheResult(  # type: ignore[arg-type]
                 value=loaded.value,
                 cache_hit=False,
             )
@@ -95,7 +95,7 @@ class DirectoryResponseCache:
     async def _release_inflight(
         self,
         key: str,
-        flight: _DirectoryCacheInFlight,
+        flight: _DiscoveryCacheInFlight,
     ) -> None:
         async with self._lock:
             if self._inflight.get(key) is not flight:
@@ -113,7 +113,7 @@ class DirectoryResponseCache:
     async def _remove_inflight(
         self,
         key: str,
-        flight: _DirectoryCacheInFlight,
+        flight: _DiscoveryCacheInFlight,
     ) -> None:
         async with self._lock:
             if (

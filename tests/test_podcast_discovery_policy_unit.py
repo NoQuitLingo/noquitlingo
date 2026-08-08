@@ -1,13 +1,13 @@
 import pytest
 
 from app.config import Settings
-from app.services.content.podcast.directory import policy
+from app.services.content.podcast.discovery import policy
 
 
 def test_runtime_defaults_to_apple_only(monkeypatch):
     monkeypatch.setattr(policy, "settings", Settings(_env_file=None))
 
-    runtime = policy.get_podcast_directory_runtime_config()
+    runtime = policy.get_podcast_discovery_runtime_config()
 
     assert runtime.enabled_providers == ("apple",)
     assert runtime.default_provider == "apple"
@@ -21,14 +21,14 @@ async def test_policy_uses_backend_default_and_fallback_only(monkeypatch):
         "settings",
         Settings(
             _env_file=None,
-            PODCAST_DIRECTORY_ENABLED_PROVIDERS=["podcast_index", "apple"],
-            PODCAST_DIRECTORY_DEFAULT_PROVIDER="podcast_index",
-            PODCAST_DIRECTORY_FALLBACK_PROVIDER="apple",
-            PODCAST_DIRECTORY_ALLOW_EXPLICIT=True,
+            PODCAST_DISCOVERY_ENABLED_PROVIDERS=["podcast_index", "apple"],
+            PODCAST_DISCOVERY_DEFAULT_PROVIDER="podcast_index",
+            PODCAST_DISCOVERY_FALLBACK_PROVIDER="apple",
+            PODCAST_DISCOVERY_ALLOW_EXPLICIT=True,
         ),
     )
 
-    resolved = await policy.PodcastDirectoryPolicyResolver().resolve()
+    resolved = await policy.PodcastDiscoveryPolicyResolver().resolve()
 
     assert resolved.primary_provider == "podcast_index"
     assert resolved.fallback_provider == "apple"
@@ -45,13 +45,13 @@ async def test_policy_falls_back_to_first_enabled_provider_for_invalid_default(
         "settings",
         Settings(
             _env_file=None,
-            PODCAST_DIRECTORY_ENABLED_PROVIDERS=["apple"],
-            PODCAST_DIRECTORY_DEFAULT_PROVIDER="podcast_index",
-            PODCAST_DIRECTORY_FALLBACK_PROVIDER="",
+            PODCAST_DISCOVERY_ENABLED_PROVIDERS=["apple"],
+            PODCAST_DISCOVERY_DEFAULT_PROVIDER="podcast_index",
+            PODCAST_DISCOVERY_FALLBACK_PROVIDER="",
         ),
     )
 
-    resolved = await policy.PodcastDirectoryPolicyResolver().resolve(object(), "user-1")
+    resolved = await policy.PodcastDiscoveryPolicyResolver().resolve(object(), "user-1")
 
     assert resolved.primary_provider == "apple"
     assert resolved.fallback_provider is None

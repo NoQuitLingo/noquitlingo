@@ -310,7 +310,7 @@ source manifest. See
 [`docs/playbooks/dictionary-runtime.md`](../../docs/playbooks/dictionary-runtime.md)
 for the artifact contract.
 
-## Podcast Directory
+## Podcast Discovery
 
 The default Self-host configuration uses Apple discovery only. Podcast Index
 credentials stay in the operator-owned `/opt/lumoralingo/shared/.env`; never add
@@ -319,9 +319,9 @@ Index after its external-use requirements are approved, set a recognizable
 User-Agent and update the enabled provider list, for example:
 
 ```env
-PODCAST_DIRECTORY_ENABLED_PROVIDERS=apple,podcast_index
-PODCAST_DIRECTORY_DEFAULT_PROVIDER=podcast_index
-PODCAST_DIRECTORY_FALLBACK_PROVIDER=apple
+PODCAST_DISCOVERY_ENABLED_PROVIDERS=apple,podcast_index
+PODCAST_DISCOVERY_DEFAULT_PROVIDER=podcast_index
+PODCAST_DISCOVERY_FALLBACK_PROVIDER=apple
 PODCAST_INDEX_API_KEY=<secret>
 PODCAST_INDEX_API_SECRET=<secret>
 PODCAST_INDEX_USER_AGENT=LumoraLingo/<deployed-version> (<operator-contact>)
@@ -339,7 +339,7 @@ sudo lumora status
 The current integration is discovery-only: it does not fetch Publisher
 transcripts or chapters. Existing server-generated AI transcripts remain the
 player contract. Allowing private RSS feeds is a separate trust decision and
-does not grant directory or artwork fetches private-network access. See
+does not grant discovery or artwork fetches private-network access. See
 [`docs/playbooks/environment-configuration.md`](../../docs/playbooks/environment-configuration.md)
 and [`docs/playbooks/podcast-system-runtime.md`](../../docs/playbooks/podcast-system-runtime.md).
 

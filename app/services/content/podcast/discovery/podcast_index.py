@@ -16,19 +16,19 @@ import httpx
 from app.config import settings
 
 from .cache import (
-    DirectoryCacheLoad,
-    DirectoryResponseCache,
-    build_directory_cache_key,
+    DiscoveryCacheLoad,
+    DiscoveryResponseCache,
+    build_discovery_cache_key,
 )
 from .categories import (
     entry_matches_category,
     get_product_category,
     map_provider_categories,
 )
-from .metrics import PodcastDirectoryMetrics, podcast_directory_metrics
+from .metrics import PodcastDiscoveryMetrics, podcast_discovery_metrics
 from .models import (
-    PodcastDirectoryEntry,
-    PodcastDirectoryProviderDescriptor,
+    PodcastDiscoveryEntry,
+    PodcastDiscoveryProviderDescriptor,
     PodcastSearchQuery,
     PodcastTrendingQuery,
 )
@@ -44,12 +44,12 @@ from .normalization import (
     provider_category_values,
 )
 from .provider import (
-    DirectoryAuthenticationFailed,
-    DirectoryInvalidResponse,
-    DirectoryNotConfigured,
-    DirectoryRateLimited,
-    DirectoryRequestRejected,
-    DirectoryUnavailable,
+    DiscoveryAuthenticationFailed,
+    DiscoveryInvalidResponse,
+    DiscoveryNotConfigured,
+    DiscoveryRateLimited,
+    DiscoveryRequestRejected,
+    DiscoveryUnavailable,
 )
 
 
@@ -79,7 +79,7 @@ def build_podcast_index_auth_headers(
     }
 
 
-class PodcastIndexDirectoryAdapter:
+class PodcastIndexDiscoveryAdapter:
     def __init__(
         self,
         *,
@@ -89,7 +89,7 @@ class PodcastIndexDirectoryAdapter:
         client: httpx.AsyncClient | None = None,
         base_url: str = PODCAST_INDEX_BASE_URL,
         allow_test_base_url: bool = False,
-        cache: DirectoryResponseCache | None = None,
+        cache: DiscoveryResponseCache | None = None,
         time_fn: Callable[[], float] = time.time,
         sleep_fn: Callable[[float], Awaitable[None]] = asyncio.sleep,
         jitter_fn: Callable[[float, float], float] = random.uniform,
@@ -98,7 +98,7 @@ class PodcastIndexDirectoryAdapter:
         max_cache_ttl_seconds: int = 12 * 3600,
         default_cache_ttl_seconds: int = 12 * 3600,
         retry_count: int = 2,
-        metrics: PodcastDirectoryMetrics | None = None,
+        metrics: PodcastDiscoveryMetrics | None = None,
     ) -> None:
         self._api_key = (
             api_key if api_key is not None else settings.PODCAST_INDEX_API_KEY
@@ -116,12 +116,12 @@ class PodcastIndexDirectoryAdapter:
         self._client = client
         self._owns_client = client is None
         self._client_lock = asyncio.Lock()
-        self._cache = cache or DirectoryResponseCache()
+        self._cache = cache or DiscoveryResponseCache()
         self._time = time_fn
         self._sleep = sleep_fn
         self._jitter = jitter_fn
         self._max_results = max(
-            int(max_results or settings.PODCAST_DIRECTORY_MAX_RESULTS), 1
+            int(max_results or settings.PODCAST_DISCOVERY_MAX_RESULTS), 1
         )
         self._max_response_bytes = max(int(max_response_bytes), 1024)
         self._max_cache_ttl_seconds = max(int(max_cache_ttl_seconds), 0)
@@ -129,11 +129,11 @@ class PodcastIndexDirectoryAdapter:
             max(int(default_cache_ttl_seconds), 0), self._max_cache_ttl_seconds
         )
         self._retry_count = max(int(retry_count), 0)
-        self._metrics = metrics or podcast_directory_metrics
+        self._metrics = metrics or podcast_discovery_metrics
 
     @property
-    def descriptor(self) -> PodcastDirectoryProviderDescriptor:
-        return PodcastDirectoryProviderDescriptor(
+    def descriptor(self) -> PodcastDiscoveryProviderDescriptor:
+        return PodcastDiscoveryProviderDescriptor(
             id="podcast_index",
             configured=bool(self._api_key and self._api_secret and self._user_agent),
         )
@@ -144,7 +144,7 @@ class PodcastIndexDirectoryAdapter:
         async with self._client_lock:
             if self._client is None:
                 timeout_seconds = max(
-                    float(settings.PODCAST_DIRECTORY_TIMEOUT_SECONDS), 1.0
+                    float(settings.PODCAST_DISCOVERY_TIMEOUT_SECONDS), 1.0
                 )
                 self._client = httpx.AsyncClient(
                     base_url=self._base_url,
@@ -163,11 +163,11 @@ class PodcastIndexDirectoryAdapter:
 
     def _ensure_configured(self) -> None:
         if not self.descriptor.configured:
-            raise DirectoryNotConfigured(
+            raise DiscoveryNotConfigured(
                 "Podcast Index is not configured on this server."
             )
 
-    async def search(self, query: PodcastSearchQuery) -> list[PodcastDirectoryEntry]:
+    async def search(self, query: PodcastSearchQuery) -> list[PodcastDiscoveryEntry]:
         self._ensure_configured()
         requires_filtering = bool(query.category_slug or query.allowed_languages)
         candidate_limit = (
@@ -196,7 +196,7 @@ class PodcastIndexDirectoryAdapter:
 
     async def trending(
         self, query: PodcastTrendingQuery
-    ) -> list[PodcastDirectoryEntry]:
+    ) -> list[PodcastDiscoveryEntry]:
         self._ensure_configured()
         category = get_product_category(query.category_slug)
         params: dict[str, object] = {
@@ -230,17 +230,17 @@ class PodcastIndexDirectoryAdapter:
         path: str,
         params: Mapping[str, object],
     ) -> dict[str, Any]:
-        cache_key = build_directory_cache_key(
+        cache_key = build_discovery_cache_key(
             "podcast_index", operation, {"path": path, "params": dict(params)}
         )
 
-        async def load() -> DirectoryCacheLoad[dict[str, Any]]:
+        async def load() -> DiscoveryCacheLoad[dict[str, Any]]:
             payload, ttl_seconds = await self._request_json_uncached(
                 operation=operation,
                 path=path,
                 params=params,
             )
-            return DirectoryCacheLoad(value=payload, ttl_seconds=ttl_seconds)
+            return DiscoveryCacheLoad(value=payload, ttl_seconds=ttl_seconds)
 
         result = await self._cache.get_or_load(cache_key, load)
         self._metrics.record_cache(
@@ -248,7 +248,7 @@ class PodcastIndexDirectoryAdapter:
             hit=result.cache_hit,
         )
         logger.info(
-            "Podcast directory cache: provider=podcast_index operation=%s hit=%s",
+            "Podcast discovery cache: provider=podcast_index operation=%s hit=%s",
             operation,
             result.cache_hit,
         )
@@ -263,7 +263,7 @@ class PodcastIndexDirectoryAdapter:
     ) -> tuple[dict[str, Any], float | None]:
         client = await self._get_client()
         request_url = f"{self._base_url}/{path.lstrip('/')}"
-        last_error: DirectoryUnavailable | DirectoryRateLimited | None = None
+        last_error: DiscoveryUnavailable | DiscoveryRateLimited | None = None
 
         for attempt in range(self._retry_count + 1):
             headers = build_podcast_index_auth_headers(
@@ -278,14 +278,14 @@ class PodcastIndexDirectoryAdapter:
                 ) as response:
                     status_code = response.status_code
                     if status_code in {401, 403}:
-                        raise DirectoryAuthenticationFailed(
+                        raise DiscoveryAuthenticationFailed(
                             "Podcast Index authentication failed. Check server credentials and UTC clock synchronization."
                         )
                     if status_code == 429:
                         retry_after = _parse_retry_after(
                             response.headers.get("Retry-After"), now=self._time()
                         )
-                        last_error = DirectoryRateLimited(
+                        last_error = DiscoveryRateLimited(
                             "Podcast Index is temporarily rate limited.",
                             retry_after=retry_after,
                         )
@@ -300,7 +300,7 @@ class PodcastIndexDirectoryAdapter:
                             continue
                         raise last_error
                     if status_code in _RETRYABLE_STATUS_CODES:
-                        last_error = DirectoryUnavailable(
+                        last_error = DiscoveryUnavailable(
                             "Podcast Index is temporarily unavailable."
                         )
                         if attempt < self._retry_count:
@@ -314,12 +314,12 @@ class PodcastIndexDirectoryAdapter:
                             continue
                         raise last_error
                     if 300 <= status_code < 400:
-                        raise DirectoryInvalidResponse(
+                        raise DiscoveryInvalidResponse(
                             "Podcast Index returned an unexpected redirect."
                         )
                     if status_code >= 400:
-                        raise DirectoryRequestRejected(
-                            "Podcast Index rejected the directory request."
+                        raise DiscoveryRequestRejected(
+                            "Podcast Index rejected the discovery request."
                         )
 
                     body = await _read_bounded_body(
@@ -332,15 +332,15 @@ class PodcastIndexDirectoryAdapter:
                         default=self._default_cache_ttl_seconds,
                     )
             except (
-                DirectoryAuthenticationFailed,
-                DirectoryInvalidResponse,
-                DirectoryRequestRejected,
-                DirectoryRateLimited,
-                DirectoryUnavailable,
+                DiscoveryAuthenticationFailed,
+                DiscoveryInvalidResponse,
+                DiscoveryRequestRejected,
+                DiscoveryRateLimited,
+                DiscoveryUnavailable,
             ):
                 raise
             except (httpx.TimeoutException, httpx.TransportError) as exc:
-                last_error = DirectoryUnavailable("Podcast Index could not be reached.")
+                last_error = DiscoveryUnavailable("Podcast Index could not be reached.")
                 if attempt < self._retry_count:
                     await self._sleep(
                         _retry_delay(
@@ -355,21 +355,21 @@ class PodcastIndexDirectoryAdapter:
             try:
                 payload = json.loads(body)
             except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-                raise DirectoryInvalidResponse(
+                raise DiscoveryInvalidResponse(
                     "Podcast Index returned invalid JSON."
                 ) from exc
             _validate_json_shape(payload)
             if not isinstance(payload, dict):
-                raise DirectoryInvalidResponse(
+                raise DiscoveryInvalidResponse(
                     "Podcast Index returned an invalid response."
                 )
             upstream_status = payload.get("status")
             if upstream_status not in {None, "true", True}:
-                raise DirectoryInvalidResponse(
+                raise DiscoveryInvalidResponse(
                     "Podcast Index reported an unsuccessful response."
                 )
             logger.info(
-                "Podcast directory upstream: provider=podcast_index operation=%s status=%s",
+                "Podcast discovery upstream: provider=podcast_index operation=%s status=%s",
                 operation,
                 status_code,
             )
@@ -377,7 +377,7 @@ class PodcastIndexDirectoryAdapter:
 
         if last_error is not None:
             raise last_error
-        raise DirectoryUnavailable("Podcast Index is temporarily unavailable.")
+        raise DiscoveryUnavailable("Podcast Index is temporarily unavailable.")
 
     def _normalize_feeds(
         self,
@@ -386,14 +386,14 @@ class PodcastIndexDirectoryAdapter:
         category_slug: str | None,
         allowed_languages: tuple[str, ...],
         allow_explicit: bool,
-    ) -> list[PodcastDirectoryEntry]:
+    ) -> list[PodcastDiscoveryEntry]:
         raw_feeds = payload.get("feeds")
         if not isinstance(raw_feeds, list):
-            raise DirectoryInvalidResponse(
+            raise DiscoveryInvalidResponse(
                 "Podcast Index returned an invalid feed list."
             )
 
-        entries: list[PodcastDirectoryEntry] = []
+        entries: list[PodcastDiscoveryEntry] = []
         seen_urls: set[str] = set()
         for raw_feed in raw_feeds:
             if not isinstance(raw_feed, Mapping):
@@ -425,7 +425,7 @@ class PodcastIndexDirectoryAdapter:
 
             seen_urls.add(rss_url)
             entries.append(
-                PodcastDirectoryEntry(
+                PodcastDiscoveryEntry(
                     title=title,
                     rss_url=rss_url,
                     author=clean_text(
@@ -459,7 +459,7 @@ async def _read_bounded_body(response: httpx.Response, *, maximum: int) -> bytes
     if raw_length:
         try:
             if int(raw_length) > maximum:
-                raise DirectoryInvalidResponse(
+                raise DiscoveryInvalidResponse(
                     "Podcast Index response exceeded the size limit."
                 )
         except ValueError:
@@ -469,7 +469,7 @@ async def _read_bounded_body(response: httpx.Response, *, maximum: int) -> bytes
     async for chunk in response.aiter_bytes():
         downloaded += len(chunk)
         if downloaded > maximum:
-            raise DirectoryInvalidResponse(
+            raise DiscoveryInvalidResponse(
                 "Podcast Index response exceeded the size limit."
             )
         chunks.append(chunk)
@@ -485,7 +485,7 @@ def _validate_json_shape(
         current, depth = stack.pop()
         nodes += 1
         if nodes > max_nodes or depth > max_depth:
-            raise DirectoryInvalidResponse(
+            raise DiscoveryInvalidResponse(
                 "Podcast Index response exceeded structural limits."
             )
         if isinstance(current, dict):

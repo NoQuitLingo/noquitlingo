@@ -9,14 +9,14 @@ import {
 import { Check, Headphones, Loader2, Plus, Search } from "lucide-react";
 import type {
   PodcastCategory,
-  PodcastDirectoryEntry,
+  PodcastDiscoveryEntry,
 } from "@lumoralingo/api";
 
 import * as podcastApi from "../../api/podcast";
 import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
 
 type NotifyType = "success" | "error" | "info";
-type PodcastSearchItem = PodcastDirectoryEntry;
+type PodcastSearchItem = PodcastDiscoveryEntry;
 
 interface PodcastChannelDiscoveryApi {
   getCategories: () => Promise<PodcastCategory[]>;
@@ -50,7 +50,7 @@ const getErrorMessage = (error: unknown): string => {
   return "Unknown error";
 };
 
-const getDirectoryErrorMessage = (error: unknown): string => {
+const getDiscoveryErrorMessage = (error: unknown): string => {
   const status =
     error && typeof error === "object" && "status" in error
       ? Number(error.status)
@@ -63,11 +63,11 @@ const getDirectoryErrorMessage = (error: unknown): string => {
     details && typeof details === "object" && "code" in details
       ? String(details.code)
       : "";
-  if (status === 429 || code === "directory_rate_limited") {
-    return "The podcast directory is temporarily rate limited. Please try again shortly.";
+  if (status === 429 || code === "discovery_rate_limited") {
+    return "The podcast discovery is temporarily rate limited. Please try again shortly.";
   }
-  if (status === 503 || code.startsWith("directory_")) {
-    return "The podcast directory is temporarily unavailable. Please try again shortly.";
+  if (status === 503 || code.startsWith("discovery_")) {
+    return "The podcast discovery is temporarily unavailable. Please try again shortly.";
   }
   return getErrorMessage(error);
 };
@@ -172,7 +172,7 @@ export default function PodcastChannelDiscovery({
       });
       setTrending(Array.isArray(data) ? data : []);
     } catch (error) {
-      const message = getDirectoryErrorMessage(error);
+      const message = getDiscoveryErrorMessage(error);
       setTrending([]);
       setDiscoveryError(message);
       onNotify?.(message, "error");
@@ -196,7 +196,7 @@ export default function PodcastChannelDiscovery({
         });
         setResults(Array.isArray(data) ? data : []);
       } catch (error) {
-        const message = getDirectoryErrorMessage(error);
+        const message = getDiscoveryErrorMessage(error);
         setResults([]);
         setDiscoveryError(message);
         onNotify?.(message, "error");
@@ -344,7 +344,7 @@ export default function PodcastChannelDiscovery({
           <div className="py-12 text-center flex flex-col items-center gap-3">
             <Loader2 className="w-8 h-8 animate-spin text-action-primary-bg" />
             <span className="text-xs font-mono uppercase tracking-widest text-text-muted">
-              Searching podcast directory...
+              Searching podcast discovery...
             </span>
           </div>
         ) : networkUnavailable ? (

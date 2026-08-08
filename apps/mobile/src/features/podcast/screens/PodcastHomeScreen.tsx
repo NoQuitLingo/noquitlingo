@@ -370,8 +370,8 @@ export function PodcastHomeScreen() {
     ? searchErrorCode
     : trendingErrorCode;
   const discoveryErrorMessage = discoveryError
-    ? discoveryErrorCode === "directory_rate_limited"
-      ? "The podcast directory is temporarily rate limited. Try again shortly."
+    ? discoveryErrorCode === "discovery_rate_limited"
+      ? "The podcast discovery is temporarily rate limited. Try again shortly."
       : discoveryError
     : null;
   const discoveryTitle = isDiscoverySearchMode
@@ -1400,7 +1400,7 @@ export function PodcastHomeScreen() {
                     color={colorTokens.action.primaryBg}
                   />
                   <Text className="mt-3 text-text-muted text-xs font-mono uppercase">
-                    Searching podcast directory...
+                    Searching podcast discovery...
                   </Text>
                 </View>
               ) : (

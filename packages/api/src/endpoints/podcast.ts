@@ -37,18 +37,18 @@ export function buildPodcastEpisodeArtworkPath(
   return `/api/podcast/episode/${episodeId}/artwork?variant=${variant}`;
 }
 
-export interface PodcastDirectoryCategory {
+export interface PodcastDiscoveryCategory {
   slug: string;
   name: string;
 }
 
-export interface PodcastDirectoryEntry {
+export interface PodcastDiscoveryEntry {
   title: string;
   rss_url: string;
   author?: string | null;
   artwork_url?: string | null;
   description?: string | null;
-  categories: PodcastDirectoryCategory[];
+  categories: PodcastDiscoveryCategory[];
   language?: string | null;
   episode_count?: number | null;
   explicit?: boolean | null;
@@ -59,9 +59,9 @@ export interface PodcastDirectoryEntry {
   genre?: string | null;
 }
 
-/** @deprecated Use PodcastDirectoryEntry. Keep legacy callers permissive. */
-export type ItunesSearchResult = Partial<PodcastDirectoryEntry> &
-  Pick<PodcastDirectoryEntry, "title">;
+/** @deprecated Use PodcastDiscoveryEntry. Keep legacy callers permissive. */
+export type ItunesSearchResult = Partial<PodcastDiscoveryEntry> &
+  Pick<PodcastDiscoveryEntry, "title">;
 
 export interface PodcastCategory {
   slug: string;
@@ -476,7 +476,7 @@ export const podcastApi = {
       params.set("category", category);
     }
     return apiGet(`/api/podcast/search?${params.toString()}`) as Promise<
-      PodcastDirectoryEntry[]
+      PodcastDiscoveryEntry[]
     >;
   },
 
@@ -486,7 +486,7 @@ export const podcastApi = {
       params.set("category", category);
     }
     return apiGet(`/api/podcast/trending?${params.toString()}`) as Promise<
-      PodcastDirectoryEntry[]
+      PodcastDiscoveryEntry[]
     >;
   },
 

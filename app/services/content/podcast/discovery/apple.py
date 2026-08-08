@@ -17,8 +17,8 @@ from .categories import (
     map_provider_categories,
 )
 from .models import (
-    PodcastDirectoryEntry,
-    PodcastDirectoryProviderDescriptor,
+    PodcastDiscoveryEntry,
+    PodcastDiscoveryProviderDescriptor,
     PodcastSearchQuery,
     PodcastTrendingQuery,
 )
@@ -33,10 +33,10 @@ from .normalization import (
     provider_category_values,
 )
 from .provider import (
-    DirectoryInvalidResponse,
-    DirectoryRateLimited,
-    DirectoryRequestRejected,
-    DirectoryUnavailable,
+    DiscoveryInvalidResponse,
+    DiscoveryRateLimited,
+    DiscoveryRequestRejected,
+    DiscoveryUnavailable,
 )
 
 
@@ -45,7 +45,7 @@ _APPLE_SEARCH_URL = "https://itunes.apple.com/search"
 _MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
-class AppleDirectoryAdapter:
+class AppleDiscoveryAdapter:
     def __init__(
         self,
         *,
@@ -58,8 +58,8 @@ class AppleDirectoryAdapter:
         self._chart_cache = chart_cache or AppleChartCache()
 
     @property
-    def descriptor(self) -> PodcastDirectoryProviderDescriptor:
-        return PodcastDirectoryProviderDescriptor(id="apple", configured=True)
+    def descriptor(self) -> PodcastDiscoveryProviderDescriptor:
+        return PodcastDiscoveryProviderDescriptor(id="apple", configured=True)
 
     async def _get_client(self) -> httpx.AsyncClient:
         if self._client is not None:
@@ -85,45 +85,45 @@ class AppleDirectoryAdapter:
                     retry_after = _parse_retry_after(
                         response.headers.get("Retry-After")
                     )
-                    raise DirectoryRateLimited(
-                        "The selected podcast directory is temporarily rate limited.",
+                    raise DiscoveryRateLimited(
+                        "The selected podcast discovery is temporarily rate limited.",
                         retry_after=retry_after,
                     )
                 if response.status_code >= 500:
-                    raise DirectoryUnavailable(
-                        "The selected podcast directory is temporarily unavailable."
+                    raise DiscoveryUnavailable(
+                        "The selected podcast discovery is temporarily unavailable."
                     )
                 if response.status_code >= 400:
-                    raise DirectoryRequestRejected(
-                        "The podcast directory rejected this request."
+                    raise DiscoveryRequestRejected(
+                        "The podcast discovery rejected this request."
                     )
                 body = await _read_bounded_body(response, _MAX_RESPONSE_BYTES)
-        except DirectoryRateLimited:
+        except DiscoveryRateLimited:
             raise
-        except (DirectoryUnavailable, DirectoryRequestRejected):
+        except (DiscoveryUnavailable, DiscoveryRequestRejected):
             raise
         except httpx.TimeoutException as exc:
-            raise DirectoryUnavailable(
-                "The selected podcast directory timed out."
+            raise DiscoveryUnavailable(
+                "The selected podcast discovery timed out."
             ) from exc
         except httpx.TransportError as exc:
-            raise DirectoryUnavailable(
-                "The selected podcast directory could not be reached."
+            raise DiscoveryUnavailable(
+                "The selected podcast discovery could not be reached."
             ) from exc
 
         try:
             payload = json.loads(body)
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise DirectoryInvalidResponse(
-                "The selected podcast directory returned an invalid response."
+            raise DiscoveryInvalidResponse(
+                "The selected podcast discovery returned an invalid response."
             ) from exc
         if not isinstance(payload, dict):
-            raise DirectoryInvalidResponse(
-                "The selected podcast directory returned an invalid response."
+            raise DiscoveryInvalidResponse(
+                "The selected podcast discovery returned an invalid response."
             )
         return payload
 
-    async def search(self, query: PodcastSearchQuery) -> list[PodcastDirectoryEntry]:
+    async def search(self, query: PodcastSearchQuery) -> list[PodcastDiscoveryEntry]:
         product_category = get_product_category(query.category_slug)
         params: dict[str, object] = {
             "term": query.query,
@@ -140,14 +140,14 @@ class AppleDirectoryAdapter:
         payload = await self._get_json(_APPLE_SEARCH_URL, params=params)
         raw_results = payload.get("results")
         if not isinstance(raw_results, list):
-            raise DirectoryInvalidResponse(
-                "The selected podcast directory returned an invalid response."
+            raise DiscoveryInvalidResponse(
+                "The selected podcast discovery returned an invalid response."
             )
         return self._normalize_items(raw_results, query=query)[: query.limit]
 
     async def trending(
         self, query: PodcastTrendingQuery
-    ) -> list[PodcastDirectoryEntry]:
+    ) -> list[PodcastDiscoveryEntry]:
         category = get_product_category(query.category_slug)
         try:
             raw_results = await self._chart_cache.fetch(
@@ -157,12 +157,12 @@ class AppleDirectoryAdapter:
                 raise_on_failure=True,
             )
         except Exception as exc:
-            raise DirectoryUnavailable(
-                "The selected podcast directory is temporarily unavailable."
+            raise DiscoveryUnavailable(
+                "The selected podcast discovery is temporarily unavailable."
             ) from exc
         if not isinstance(raw_results, list):
-            raise DirectoryInvalidResponse(
-                "The selected podcast directory returned an invalid response."
+            raise DiscoveryInvalidResponse(
+                "The selected podcast discovery returned an invalid response."
             )
         return self._normalize_items(raw_results, query=query)[: query.limit]
 
@@ -200,8 +200,8 @@ class AppleDirectoryAdapter:
         raw_items: list[object],
         *,
         query: PodcastSearchQuery | PodcastTrendingQuery,
-    ) -> list[PodcastDirectoryEntry]:
-        entries: list[PodcastDirectoryEntry] = []
+    ) -> list[PodcastDiscoveryEntry]:
+        entries: list[PodcastDiscoveryEntry] = []
         seen_urls: set[str] = set()
         selected_refs = category_refs_for_slug(query.category_slug)
 
@@ -247,7 +247,7 @@ class AppleDirectoryAdapter:
 
             seen_urls.add(rss_url)
             entries.append(
-                PodcastDirectoryEntry(
+                PodcastDiscoveryEntry(
                     title=title,
                     rss_url=rss_url,
                     author=clean_text(
@@ -289,8 +289,8 @@ async def _read_bounded_body(response: httpx.Response, maximum: int) -> bytes:
     if raw_length:
         try:
             if int(raw_length) > maximum:
-                raise DirectoryInvalidResponse(
-                    "The selected podcast directory response was too large."
+                raise DiscoveryInvalidResponse(
+                    "The selected podcast discovery response was too large."
                 )
         except ValueError:
             pass
@@ -299,8 +299,8 @@ async def _read_bounded_body(response: httpx.Response, maximum: int) -> bytes:
     async for chunk in response.aiter_bytes():
         downloaded += len(chunk)
         if downloaded > maximum:
-            raise DirectoryInvalidResponse(
-                "The selected podcast directory response was too large."
+            raise DiscoveryInvalidResponse(
+                "The selected podcast discovery response was too large."
             )
         chunks.append(chunk)
     return b"".join(chunks)

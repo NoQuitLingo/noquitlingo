@@ -17,50 +17,50 @@ from app.services.content.podcast.url_policy import (
     validate_podcast_url,
 )
 
-from .apple import AppleDirectoryAdapter
-from .metrics import PodcastDirectoryMetrics, podcast_directory_metrics
+from .apple import AppleDiscoveryAdapter
+from .metrics import PodcastDiscoveryMetrics, podcast_discovery_metrics
 from .models import (
-    PodcastDirectoryEntry,
-    PodcastDirectoryPolicy,
-    PodcastDirectoryProviderId,
+    PodcastDiscoveryEntry,
+    PodcastDiscoveryPolicy,
+    PodcastDiscoveryProviderId,
     PodcastSearchQuery,
     PodcastTrendingQuery,
 )
-from .podcast_index import PodcastIndexDirectoryAdapter
-from .policy import get_podcast_directory_runtime_config
+from .podcast_index import PodcastIndexDiscoveryAdapter
+from .policy import get_podcast_discovery_runtime_config
 from .provider import (
-    DirectoryError,
-    DirectoryProviderUnavailable,
-    DirectoryUnavailable,
-    PodcastDirectoryCacheRefresher,
-    PodcastDirectoryProvider,
+    DiscoveryError,
+    DiscoveryProviderUnavailable,
+    DiscoveryUnavailable,
+    PodcastDiscoveryCacheRefresher,
+    PodcastDiscoveryProvider,
 )
 
 
 logger = logging.getLogger(__name__)
 
 
-class PodcastDirectoryService:
+class PodcastDiscoveryService:
     """Provider-neutral podcast discovery orchestration boundary."""
 
     def __init__(
         self,
-        providers: dict[PodcastDirectoryProviderId, PodcastDirectoryProvider],
+        providers: dict[PodcastDiscoveryProviderId, PodcastDiscoveryProvider],
         *,
         monotonic_fn: Callable[[], float] = time.monotonic,
-        metrics: PodcastDirectoryMetrics | None = None,
+        metrics: PodcastDiscoveryMetrics | None = None,
     ) -> None:
         self._providers = dict(providers)
         self._monotonic = monotonic_fn
-        self._metrics = metrics or podcast_directory_metrics
+        self._metrics = metrics or podcast_discovery_metrics
 
     async def search(
         self,
         db: AsyncSession,
         user_id: str,
-        policy: PodcastDirectoryPolicy,
+        policy: PodcastDiscoveryPolicy,
         query: PodcastSearchQuery,
-    ) -> list[PodcastDirectoryEntry]:
+    ) -> list[PodcastDiscoveryEntry]:
         entries = await self._execute(
             policy,
             operation="search",
@@ -72,9 +72,9 @@ class PodcastDirectoryService:
         self,
         db: AsyncSession,
         user_id: str,
-        policy: PodcastDirectoryPolicy,
+        policy: PodcastDiscoveryPolicy,
         query: PodcastTrendingQuery,
-    ) -> list[PodcastDirectoryEntry]:
+    ) -> list[PodcastDiscoveryEntry]:
         entries = await self._execute(
             policy,
             operation="trending",
@@ -83,22 +83,22 @@ class PodcastDirectoryService:
         return await self._normalize_and_enrich(db, user_id, entries, query.limit)
 
     async def start_cache_refreshers(self, *, initial_delay: int = 0) -> None:
-        runtime = get_podcast_directory_runtime_config()
+        runtime = get_podcast_discovery_runtime_config()
         for provider_id in runtime.enabled_providers:
             provider = self._providers.get(provider_id)
-            if isinstance(provider, PodcastDirectoryCacheRefresher):
+            if isinstance(provider, PodcastDiscoveryCacheRefresher):
                 await provider.start_cache_refresher(initial_delay=initial_delay)
 
     async def _execute(
         self,
-        policy: PodcastDirectoryPolicy,
+        policy: PodcastDiscoveryPolicy,
         *,
         operation: str,
         invoke: Callable[
-            [PodcastDirectoryProvider], Awaitable[list[PodcastDirectoryEntry]]
+            [PodcastDiscoveryProvider], Awaitable[list[PodcastDiscoveryEntry]]
         ],
-    ) -> list[PodcastDirectoryEntry]:
-        runtime = get_podcast_directory_runtime_config()
+    ) -> list[PodcastDiscoveryEntry]:
+        runtime = get_podcast_discovery_runtime_config()
         deadline = self._monotonic() + runtime.timeout_seconds
         primary = self._get_provider(policy.primary_provider)
 
@@ -110,7 +110,7 @@ class PodcastDirectoryService:
                 invoke=invoke,
                 deadline=deadline,
             )
-        except DirectoryError as primary_error:
+        except DiscoveryError as primary_error:
             fallback_id = policy.fallback_provider
             if fallback_id is None or not primary_error.fallback_eligible:
                 raise
@@ -122,7 +122,7 @@ class PodcastDirectoryService:
                 reason=primary_error.code,
             )
             logger.warning(
-                "Podcast directory fallback: from=%s to=%s operation=%s reason=%s",
+                "Podcast discovery fallback: from=%s to=%s operation=%s reason=%s",
                 policy.primary_provider,
                 fallback_id,
                 operation,
@@ -136,20 +136,20 @@ class PodcastDirectoryService:
                     invoke=invoke,
                     deadline=deadline,
                 )
-            except DirectoryError as fallback_error:
+            except DiscoveryError as fallback_error:
                 raise fallback_error from primary_error
 
     async def _invoke_observed(
         self,
-        provider_id: PodcastDirectoryProviderId,
-        provider: PodcastDirectoryProvider,
+        provider_id: PodcastDiscoveryProviderId,
+        provider: PodcastDiscoveryProvider,
         *,
         operation: str,
         invoke: Callable[
-            [PodcastDirectoryProvider], Awaitable[list[PodcastDirectoryEntry]]
+            [PodcastDiscoveryProvider], Awaitable[list[PodcastDiscoveryEntry]]
         ],
         deadline: float,
-    ) -> list[PodcastDirectoryEntry]:
+    ) -> list[PodcastDiscoveryEntry]:
         started_at = self._monotonic()
         try:
             results = await self._invoke_with_budget(
@@ -157,7 +157,7 @@ class PodcastDirectoryService:
                 invoke=invoke,
                 deadline=deadline,
             )
-        except DirectoryError as error:
+        except DiscoveryError as error:
             self._metrics.record_request(
                 provider=provider_id,
                 operation=operation,
@@ -165,7 +165,7 @@ class PodcastDirectoryService:
                 duration_seconds=self._monotonic() - started_at,
             )
             logger.warning(
-                "Podcast directory request: provider=%s operation=%s outcome=%s",
+                "Podcast discovery request: provider=%s operation=%s outcome=%s",
                 provider_id,
                 operation,
                 error.code,
@@ -180,7 +180,7 @@ class PodcastDirectoryService:
             result_count=len(results),
         )
         logger.info(
-            "Podcast directory request: provider=%s operation=%s outcome=success results=%s",
+            "Podcast discovery request: provider=%s operation=%s outcome=success results=%s",
             provider_id,
             operation,
             len(results),
@@ -188,56 +188,56 @@ class PodcastDirectoryService:
         return results
 
     def _get_provider(
-        self, provider_id: PodcastDirectoryProviderId
-    ) -> PodcastDirectoryProvider:
+        self, provider_id: PodcastDiscoveryProviderId
+    ) -> PodcastDiscoveryProvider:
         provider = self._providers.get(provider_id)
         if provider is None:
-            raise DirectoryProviderUnavailable(
-                "The selected podcast directory is unavailable on this server.",
+            raise DiscoveryProviderUnavailable(
+                "The selected podcast discovery is unavailable on this server.",
                 metadata={"provider": provider_id},
             )
         return provider
 
     async def _invoke_with_budget(
         self,
-        provider: PodcastDirectoryProvider,
+        provider: PodcastDiscoveryProvider,
         *,
         invoke: Callable[
-            [PodcastDirectoryProvider], Awaitable[list[PodcastDirectoryEntry]]
+            [PodcastDiscoveryProvider], Awaitable[list[PodcastDiscoveryEntry]]
         ],
         deadline: float,
-    ) -> list[PodcastDirectoryEntry]:
+    ) -> list[PodcastDiscoveryEntry]:
         remaining = deadline - self._monotonic()
         if remaining <= 0:
-            raise DirectoryUnavailable(
-                "The podcast directory request exceeded its total time budget."
+            raise DiscoveryUnavailable(
+                "The podcast discovery request exceeded its total time budget."
             )
         try:
             return await asyncio.wait_for(invoke(provider), timeout=remaining)
         except TimeoutError as exc:
-            raise DirectoryUnavailable(
-                "The podcast directory request exceeded its total time budget."
+            raise DiscoveryUnavailable(
+                "The podcast discovery request exceeded its total time budget."
             ) from exc
-        except DirectoryError:
+        except DiscoveryError:
             raise
         except Exception as exc:
             logger.exception(
-                "Unexpected podcast directory adapter error: provider=%s error_type=%s",
+                "Unexpected podcast discovery adapter error: provider=%s error_type=%s",
                 provider.descriptor.id,
                 type(exc).__name__,
             )
-            raise DirectoryUnavailable(
-                "The selected podcast directory is temporarily unavailable."
+            raise DiscoveryUnavailable(
+                "The selected podcast discovery is temporarily unavailable."
             ) from exc
 
     async def _normalize_and_enrich(
         self,
         db: AsyncSession,
         user_id: str,
-        entries: list[PodcastDirectoryEntry],
+        entries: list[PodcastDiscoveryEntry],
         limit: int,
-    ) -> list[PodcastDirectoryEntry]:
-        normalized: list[PodcastDirectoryEntry] = []
+    ) -> list[PodcastDiscoveryEntry]:
+        normalized: list[PodcastDiscoveryEntry] = []
         identity_by_url: dict[str, str] = {}
         seen_identities: set[str] = set()
         maximum = max(int(limit), 1)
@@ -319,8 +319,8 @@ class PodcastDirectoryService:
         provider = self._providers.get("apple")
         fetch_raw = getattr(provider, "fetch_trending_raw", None)
         if fetch_raw is None:
-            raise DirectoryProviderUnavailable(
-                "The Apple podcast directory is unavailable on this server."
+            raise DiscoveryProviderUnavailable(
+                "The Apple podcast discovery is unavailable on this server."
             )
         return await fetch_raw(
             category_id=category_id,
@@ -334,8 +334,8 @@ class PodcastDirectoryService:
         provider = self._providers.get("apple")
         refresh_cache = getattr(provider, "refresh_cache", None)
         if refresh_cache is None:
-            raise DirectoryProviderUnavailable(
-                "The Apple podcast directory is unavailable on this server."
+            raise DiscoveryProviderUnavailable(
+                "The Apple podcast discovery is unavailable on this server."
             )
         await refresh_cache(country=country)
 
@@ -349,9 +349,9 @@ class PodcastDirectoryService:
             await provider.aclose()
 
 
-podcast_directory_service = PodcastDirectoryService(
+podcast_discovery_service = PodcastDiscoveryService(
     {
-        "apple": AppleDirectoryAdapter(),
-        "podcast_index": PodcastIndexDirectoryAdapter(),
+        "apple": AppleDiscoveryAdapter(),
+        "podcast_index": PodcastIndexDiscoveryAdapter(),
     }
 )

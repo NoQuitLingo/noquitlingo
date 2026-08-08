@@ -2,20 +2,20 @@ import asyncio
 
 import pytest
 
-from app.services.content.podcast.directory.cache import (
-    DirectoryCacheLoad,
-    DirectoryResponseCache,
-    build_directory_cache_key,
+from app.services.content.podcast.discovery.cache import (
+    DiscoveryCacheLoad,
+    DiscoveryResponseCache,
+    build_discovery_cache_key,
 )
 
 
-def test_directory_cache_key_is_stable_and_does_not_contain_query_text():
-    first = build_directory_cache_key(
+def test_discovery_cache_key_is_stable_and_does_not_contain_query_text():
+    first = build_discovery_cache_key(
         "podcast_index",
         "search",
         {"params": {"q": "private search"}, "limit": 20},
     )
-    second = build_directory_cache_key(
+    second = build_discovery_cache_key(
         "podcast_index",
         "search",
         {"limit": 20, "params": {"q": "private search"}},
@@ -23,19 +23,19 @@ def test_directory_cache_key_is_stable_and_does_not_contain_query_text():
 
     assert first == second
     assert "private search" not in first
-    assert first.startswith("podcast-directory:podcast_index:search:")
+    assert first.startswith("podcast-discovery:podcast_index:search:")
 
 
 async def _drain_callbacks():
-    # DirectoryResponseCache removes completed single-flight tasks through a
+    # DiscoveryResponseCache removes completed single-flight tasks through a
     # scheduled callback rather than while holding the waiter lock.
     await asyncio.sleep(0)
     await asyncio.sleep(0)
 
 
 @pytest.mark.asyncio
-async def test_directory_cache_single_flight_and_ttl(monkeypatch):
-    cache = DirectoryResponseCache(max_entries=4, max_bytes=10_000)
+async def test_discovery_cache_single_flight_and_ttl(monkeypatch):
+    cache = DiscoveryResponseCache(max_entries=4, max_bytes=10_000)
     now = 100.0
     monkeypatch.setattr(cache._cache, "_time", lambda: now)
     calls = 0
@@ -47,7 +47,7 @@ async def test_directory_cache_single_flight_and_ttl(monkeypatch):
         calls += 1
         started.set()
         await release.wait()
-        return DirectoryCacheLoad(value={"count": calls}, ttl_seconds=10)
+        return DiscoveryCacheLoad(value={"count": calls}, ttl_seconds=10)
 
     first = asyncio.create_task(cache.get_or_load("key", loader))
     await started.wait()
@@ -72,7 +72,7 @@ async def test_directory_cache_single_flight_and_ttl(monkeypatch):
         "key",
         lambda: asyncio.sleep(
             0,
-            result=DirectoryCacheLoad(value={"count": 2}, ttl_seconds=None),
+            result=DiscoveryCacheLoad(value={"count": 2}, ttl_seconds=None),
         ),
     )
     assert expired.cache_hit is False
@@ -80,8 +80,8 @@ async def test_directory_cache_single_flight_and_ttl(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_directory_cache_cancels_loader_when_last_waiter_is_cancelled():
-    cache = DirectoryResponseCache()
+async def test_discovery_cache_cancels_loader_when_last_waiter_is_cancelled():
+    cache = DiscoveryResponseCache()
     started = asyncio.Event()
     cancelled = asyncio.Event()
 
@@ -106,14 +106,14 @@ async def test_directory_cache_cancels_loader_when_last_waiter_is_cancelled():
 
 
 @pytest.mark.asyncio
-async def test_directory_cache_does_not_store_uncacheable_responses():
-    cache = DirectoryResponseCache()
+async def test_discovery_cache_does_not_store_uncacheable_responses():
+    cache = DiscoveryResponseCache()
     calls = 0
 
     async def loader():
         nonlocal calls
         calls += 1
-        return DirectoryCacheLoad(value=[calls], ttl_seconds=None)
+        return DiscoveryCacheLoad(value=[calls], ttl_seconds=None)
 
     first = await cache.get_or_load("uncacheable", loader)
     await _drain_callbacks()
@@ -125,14 +125,14 @@ async def test_directory_cache_does_not_store_uncacheable_responses():
 
 
 @pytest.mark.asyncio
-async def test_directory_cache_is_bounded_by_entries():
-    cache = DirectoryResponseCache(max_entries=1, max_bytes=10_000)
+async def test_discovery_cache_is_bounded_by_entries():
+    cache = DiscoveryResponseCache(max_entries=1, max_bytes=10_000)
     calls = 0
 
     async def load(value):
         nonlocal calls
         calls += 1
-        return DirectoryCacheLoad(value=value, ttl_seconds=60)
+        return DiscoveryCacheLoad(value=value, ttl_seconds=60)
 
     await cache.get_or_load("first", lambda: load("one"))
     await _drain_callbacks()

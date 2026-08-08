@@ -1,32 +1,32 @@
 import httpx
 import pytest
 
-from app.services.content.podcast.directory import apple_charts
-from app.services.content.podcast.directory.apple import AppleDirectoryAdapter
-from app.services.content.podcast.directory.apple_charts import AppleChartCache
-from app.services.content.podcast.directory.categories import (
+from app.services.content.podcast.discovery import apple_charts
+from app.services.content.podcast.discovery.apple import AppleDiscoveryAdapter
+from app.services.content.podcast.discovery.apple_charts import AppleChartCache
+from app.services.content.podcast.discovery.categories import (
     entry_matches_category,
     map_provider_categories,
     normalize_category_slug,
 )
-from app.services.content.podcast.directory.models import (
+from app.services.content.podcast.discovery.models import (
     PodcastSearchQuery,
     PodcastTrendingQuery,
 )
-from app.services.content.podcast.directory.normalization import (
+from app.services.content.podcast.discovery.normalization import (
     clean_text,
     coerce_explicit,
     language_matches,
     provider_category_values,
 )
-from app.services.content.podcast.directory.podcast_index import (
-    PodcastIndexDirectoryAdapter,
+from app.services.content.podcast.discovery.podcast_index import (
+    PodcastIndexDiscoveryAdapter,
     _cache_ttl_from_headers,
     _parse_retry_after,
 )
-from app.services.content.podcast.directory.provider import (
-    DirectoryAuthenticationFailed,
-    DirectoryInvalidResponse,
+from app.services.content.podcast.discovery.provider import (
+    DiscoveryAuthenticationFailed,
+    DiscoveryInvalidResponse,
 )
 
 
@@ -82,7 +82,7 @@ async def test_apple_search_maps_params_filters_explicit_and_requires_rss():
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        adapter = AppleDirectoryAdapter(client=client)
+        adapter = AppleDiscoveryAdapter(client=client)
         entries = await adapter.search(
             PodcastSearchQuery(
                 query="learn",
@@ -120,7 +120,7 @@ async def test_apple_trending_uses_category_adapter_and_surfaces_provider_errors
                 }
             ]
 
-    adapter = AppleDirectoryAdapter(chart_cache=_ChartCache())
+    adapter = AppleDiscoveryAdapter(chart_cache=_ChartCache())
     entries = await adapter.trending(
         PodcastTrendingQuery(
             limit=5,
@@ -191,7 +191,7 @@ async def test_podcast_index_search_filters_language_category_explicit_dead_dupl
         )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        adapter = PodcastIndexDirectoryAdapter(
+        adapter = PodcastIndexDiscoveryAdapter(
             api_key="key",
             api_secret="secret",
             user_agent="test",
@@ -228,7 +228,7 @@ async def test_podcast_index_trending_maps_category_language_and_since():
         return httpx.Response(200, request=request, json={"feeds": []})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        adapter = PodcastIndexDirectoryAdapter(
+        adapter = PodcastIndexDiscoveryAdapter(
             api_key="key",
             api_secret="secret",
             user_agent="test",
@@ -264,7 +264,7 @@ async def test_podcast_index_uses_twelve_hour_cache_without_upstream_directives(
         return httpx.Response(200, request=request, json={"feeds": []})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        adapter = PodcastIndexDirectoryAdapter(
+        adapter = PodcastIndexDiscoveryAdapter(
             api_key="key",
             api_secret="secret",
             user_agent="test",
@@ -302,7 +302,7 @@ async def test_podcast_index_retries_rate_limit_and_parses_retry_after():
         return httpx.Response(200, request=request, json={"feeds": []})
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        adapter = PodcastIndexDirectoryAdapter(
+        adapter = PodcastIndexDiscoveryAdapter(
             api_key="key",
             api_secret="secret",
             user_agent="test",
@@ -333,7 +333,7 @@ async def test_podcast_index_auth_and_invalid_json_are_typed_errors():
         return httpx.Response(403, request=request)
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(auth_handler)) as client:
-        adapter = PodcastIndexDirectoryAdapter(
+        adapter = PodcastIndexDiscoveryAdapter(
             api_key="key",
             api_secret="secret",
             user_agent="test",
@@ -342,7 +342,7 @@ async def test_podcast_index_auth_and_invalid_json_are_typed_errors():
             base_url="https://test.invalid/api/1.0",
             retry_count=0,
         )
-        with pytest.raises(DirectoryAuthenticationFailed):
+        with pytest.raises(DiscoveryAuthenticationFailed):
             await adapter.trending(
                 PodcastTrendingQuery(
                     limit=1,
@@ -358,7 +358,7 @@ async def test_podcast_index_auth_and_invalid_json_are_typed_errors():
     async with httpx.AsyncClient(
         transport=httpx.MockTransport(invalid_handler)
     ) as client:
-        adapter = PodcastIndexDirectoryAdapter(
+        adapter = PodcastIndexDiscoveryAdapter(
             api_key="key",
             api_secret="secret",
             user_agent="test",
@@ -367,7 +367,7 @@ async def test_podcast_index_auth_and_invalid_json_are_typed_errors():
             base_url="https://test.invalid/api/1.0",
             retry_count=0,
         )
-        with pytest.raises(DirectoryInvalidResponse):
+        with pytest.raises(DiscoveryInvalidResponse):
             await adapter.trending(
                 PodcastTrendingQuery(
                     limit=1,

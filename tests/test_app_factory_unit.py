@@ -304,14 +304,14 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
         ):
             calls.append(f"podcast_auto_refresh:{interval_seconds}")
 
-    class _DirectoryService:
+    class _DiscoveryService:
         async def aclose(self):
-            calls.append("podcast_directory_close")
+            calls.append("podcast_discovery_close")
 
     monkeypatch.setitem(
         sys.modules,
-        "app.services.content.podcast.directory.service",
-        SimpleNamespace(podcast_directory_service=_DirectoryService()),
+        "app.services.content.podcast.discovery.service",
+        SimpleNamespace(podcast_discovery_service=_DiscoveryService()),
     )
     monkeypatch.setattr(
         app_factory,
@@ -390,7 +390,7 @@ async def test_lifespan_startup_and_shutdown(monkeypatch):
     assert "reconcile_stale_jobs" in calls
     assert "stop_listener" in calls
     assert "dictionary_resource_shutdown" in calls
-    assert "podcast_directory_close" in calls
+    assert "podcast_discovery_close" in calls
     assert "runtime_census:shutdown" in calls
     assert len(tasks) >= 3
 

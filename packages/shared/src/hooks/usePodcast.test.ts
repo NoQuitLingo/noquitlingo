@@ -256,7 +256,7 @@ describe("usePodcastMutations", () => {
   });
 });
 
-describe("podcast directory query errors", () => {
+describe("podcast discovery query errors", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useQueryMock.mockImplementation((options: any) => ({
@@ -269,9 +269,9 @@ describe("podcast directory query errors", () => {
     }));
   });
 
-  it("returns typed directory error details and revisions query keys", () => {
+  it("returns typed discovery error details and revisions query keys", () => {
     const error = new ApiErrorMock(429, "Rate limited", {
-      code: "directory_rate_limited",
+      code: "discovery_rate_limited",
       retry_after: 12,
     });
     useQueryMock.mockReturnValueOnce({
@@ -294,7 +294,7 @@ describe("podcast directory query errors", () => {
       null,
       null,
     ]);
-    expect(result.errorCode).toBe("directory_rate_limited");
+    expect(result.errorCode).toBe("discovery_rate_limited");
     expect(result.retryAfter).toBe(12);
     expect(result.error).toBe("Rate limited");
   });

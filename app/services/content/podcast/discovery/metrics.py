@@ -6,19 +6,19 @@ from dataclasses import dataclass
 from typing import Mapping, Protocol
 
 
-PODCAST_DIRECTORY_REQUESTS_TOTAL = "podcast_directory_requests_total"
-PODCAST_DIRECTORY_DURATION_SECONDS = "podcast_directory_duration_seconds"
-PODCAST_DIRECTORY_RESULTS_COUNT = "podcast_directory_results_count"
-PODCAST_DIRECTORY_CACHE_TOTAL = "podcast_directory_cache_total"
-PODCAST_DIRECTORY_FALLBACK_TOTAL = "podcast_directory_fallback_total"
-PODCAST_DIRECTORY_AUTH_FAILURES_TOTAL = "podcast_directory_auth_failures_total"
-PODCAST_DIRECTORY_RATE_LIMITED_TOTAL = "podcast_directory_rate_limited_total"
+PODCAST_DISCOVERY_REQUESTS_TOTAL = "podcast_discovery_requests_total"
+PODCAST_DISCOVERY_DURATION_SECONDS = "podcast_discovery_duration_seconds"
+PODCAST_DISCOVERY_RESULTS_COUNT = "podcast_discovery_results_count"
+PODCAST_DISCOVERY_CACHE_TOTAL = "podcast_discovery_cache_total"
+PODCAST_DISCOVERY_FALLBACK_TOTAL = "podcast_discovery_fallback_total"
+PODCAST_DISCOVERY_AUTH_FAILURES_TOTAL = "podcast_discovery_auth_failures_total"
+PODCAST_DISCOVERY_RATE_LIMITED_TOTAL = "podcast_discovery_rate_limited_total"
 
 
 MetricLabels = Mapping[str, str]
 
 
-class PodcastDirectoryMetricSink(Protocol):
+class PodcastDiscoveryMetricSink(Protocol):
     def increment(
         self,
         name: str,
@@ -42,7 +42,7 @@ class MetricObservationSummary:
 
 
 @dataclass(frozen=True, slots=True)
-class PodcastDirectoryMetricsSnapshot:
+class PodcastDiscoveryMetricsSnapshot:
     counters: dict[tuple[str, tuple[tuple[str, str], ...]], float]
     observations: dict[
         tuple[str, tuple[tuple[str, str], ...]],
@@ -50,8 +50,8 @@ class PodcastDirectoryMetricsSnapshot:
     ]
 
 
-class InMemoryPodcastDirectoryMetricSink:
-    """Small process-local sink behind the directory metrics seam.
+class InMemoryPodcastDiscoveryMetricSink:
+    """Small process-local sink behind the discovery metrics seam.
 
     The project does not currently expose a process-wide Prometheus registry.
     Keeping instrumentation behind this sink makes the metric contract usable
@@ -109,7 +109,7 @@ class InMemoryPodcastDirectoryMetricSink:
                 normalized,
             )
 
-    def snapshot(self) -> PodcastDirectoryMetricsSnapshot:
+    def snapshot(self) -> PodcastDiscoveryMetricsSnapshot:
         with self._lock:
             counters = dict(self._counters)
             observations = {
@@ -120,7 +120,7 @@ class InMemoryPodcastDirectoryMetricSink:
                 )
                 for key, count in self._observation_count.items()
             }
-        return PodcastDirectoryMetricsSnapshot(
+        return PodcastDiscoveryMetricsSnapshot(
             counters=counters,
             observations=observations,
         )
@@ -133,7 +133,7 @@ class InMemoryPodcastDirectoryMetricSink:
             self._observation_maximum.clear()
 
 
-class PodcastDirectoryMetrics:
+class PodcastDiscoveryMetrics:
     """Bounded-label instrumentation facade.
 
     Search terms, RSS URLs, user IDs, and upstream response text are not
@@ -141,7 +141,7 @@ class PodcastDirectoryMetrics:
     metric labels accidentally.
     """
 
-    def __init__(self, sink: PodcastDirectoryMetricSink) -> None:
+    def __init__(self, sink: PodcastDiscoveryMetricSink) -> None:
         self._sink = sink
 
     def record_request(
@@ -158,32 +158,32 @@ class PodcastDirectoryMetrics:
             "operation": operation,
             "outcome": outcome,
         }
-        self._sink.increment(PODCAST_DIRECTORY_REQUESTS_TOTAL, request_labels)
+        self._sink.increment(PODCAST_DISCOVERY_REQUESTS_TOTAL, request_labels)
         self._sink.observe(
-            PODCAST_DIRECTORY_DURATION_SECONDS,
+            PODCAST_DISCOVERY_DURATION_SECONDS,
             {"provider": provider, "operation": operation},
             duration_seconds,
         )
         if result_count is not None:
             self._sink.observe(
-                PODCAST_DIRECTORY_RESULTS_COUNT,
+                PODCAST_DISCOVERY_RESULTS_COUNT,
                 {"provider": provider, "operation": operation},
                 max(int(result_count), 0),
             )
-        if outcome == "directory_authentication_failed":
+        if outcome == "discovery_authentication_failed":
             self._sink.increment(
-                PODCAST_DIRECTORY_AUTH_FAILURES_TOTAL,
+                PODCAST_DISCOVERY_AUTH_FAILURES_TOTAL,
                 {"reason": outcome},
             )
-        if outcome == "directory_rate_limited":
+        if outcome == "discovery_rate_limited":
             self._sink.increment(
-                PODCAST_DIRECTORY_RATE_LIMITED_TOTAL,
+                PODCAST_DISCOVERY_RATE_LIMITED_TOTAL,
                 {"provider": provider},
             )
 
     def record_cache(self, *, provider: str, hit: bool) -> None:
         self._sink.increment(
-            PODCAST_DIRECTORY_CACHE_TOTAL,
+            PODCAST_DISCOVERY_CACHE_TOTAL,
             {"provider": provider, "hit": "true" if hit else "false"},
         )
 
@@ -195,7 +195,7 @@ class PodcastDirectoryMetrics:
         reason: str,
     ) -> None:
         self._sink.increment(
-            PODCAST_DIRECTORY_FALLBACK_TOTAL,
+            PODCAST_DISCOVERY_FALLBACK_TOTAL,
             {
                 "from": from_provider,
                 "to": to_provider,
@@ -204,5 +204,5 @@ class PodcastDirectoryMetrics:
         )
 
 
-podcast_directory_metric_sink = InMemoryPodcastDirectoryMetricSink()
-podcast_directory_metrics = PodcastDirectoryMetrics(podcast_directory_metric_sink)
+podcast_discovery_metric_sink = InMemoryPodcastDiscoveryMetricSink()
+podcast_discovery_metrics = PodcastDiscoveryMetrics(podcast_discovery_metric_sink)
