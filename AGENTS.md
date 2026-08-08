@@ -21,6 +21,7 @@ LumoraLingo is an AI-powered English learning platform with hybrid dictionaries,
 - Desktop: Electron shell under `apps/desktop/`.
 - Shared packages: `packages/api`, `packages/shared`, `packages/store`, `packages/ui-tokens`.
 - Dictionary resources: `resources/dictionaries/`; shared dictionary code: `packages/python/lumoralingo_dictionary/`.
+- Browser extension: sibling repository `../lumoralingo-chrome-extension` (same parent directory); If sibling repository exists, read its own `AGENTS.md` before changing it.
 
 ## Agent Constraints
 
@@ -168,7 +169,7 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 - Self-host production is an internal manifest-driven single-host runtime: build App/Gateway locally, transfer one optional Docker image archive plus the Release descriptor, and install/update only through `lumora`. Ordinary deployment does not run a DIND smoke or require a clean worktree. See `docs/playbooks/self-host-release.md`.
 - Self-host HTTPS is optional: `USE_HTTPS=true` makes `lumora` include `compose.https.yml`; Gateway terminates TLS and user-owned certificates stay read-only under `TLS_CERTS_PATH`.
 - Self-host `lumora rollback` targets only local `previous`; same-revision rollback switches images directly, while cross-revision rollback creates a safety backup and runs Alembic downgrade. It never lowers the active PostgreSQL image.
-- In Self-host env files, keep CORS/WS JSON arrays wrapped in outer single quotes, for example `CORS_ALLOWED_ORIGINS='["http://127.0.0.1:5173"]'`, so Compose preserves valid JSON values.
+- In Self-host env files, wrap CORS/WS JSON arrays and secrets containing `$`, `#`, or spaces in outer single quotes so Compose preserves literal values. After editing `shared/.env`, recreate the affected service with `lumora compose up`; `docker restart` does not reload container environment.
 - Self-host App Releases contain only manifest/bootstrap metadata. The versioned host Runtime is independent, and persistent data defaults under `/opt/lumoralingo/shared/{data,cache,backups}`.
 - Bump `deploy/self-host/runtime-version` whenever installed `lumora`, Compose, environment template, or backup Runtime behavior changes; installed Runtime versions are immutable.
 - Production Docker images use Debian `p7zip-full` for Visual Reading CBR/RAR support; keep final-image probes checking both `Rar` and `Rar5` support.
