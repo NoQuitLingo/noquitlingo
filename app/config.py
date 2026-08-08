@@ -210,11 +210,9 @@ class Settings(BaseSettings):
     CONTENT_INDEX_SCAN_INTERVAL_SECONDS: int = 60 * 60
     CONTENT_INDEX_STARTUP_DELAY_SECONDS: int = 3
     # Podcast discovery. Credentials remain server-side only.
+    # Every listed provider participates in podcast search. For example,
+    # `apple,podcast_index` enables aggregate discovery across both sources.
     PODCAST_DISCOVERY_ENABLED_PROVIDERS: Annotated[list[str], NoDecode] = ["apple"]
-    PODCAST_DISCOVERY_DEFAULT_PROVIDER: str = "apple"
-    PODCAST_DISCOVERY_FALLBACK_PROVIDER: str = "apple"
-    PODCAST_DISCOVERY_TIMEOUT_SECONDS: float = 12.0
-    PODCAST_DISCOVERY_MAX_RESULTS: int = 50
     PODCAST_DISCOVERY_ALLOW_EXPLICIT: bool = False
     PODCAST_INDEX_API_KEY: str = ""
     PODCAST_INDEX_API_SECRET: str = ""
@@ -244,17 +242,6 @@ class Settings(BaseSettings):
             )
         if not normalized:
             raise ValueError("PODCAST_DISCOVERY_ENABLED_PROVIDERS cannot be empty")
-        return normalized
-
-    @field_validator(
-        "PODCAST_DISCOVERY_DEFAULT_PROVIDER",
-        "PODCAST_DISCOVERY_FALLBACK_PROVIDER",
-    )
-    @classmethod
-    def validate_podcast_discovery_provider(cls, v):
-        normalized = str(v or "").strip().lower()
-        if normalized not in {"", "apple", "podcast_index"}:
-            raise ValueError("Unsupported podcast discovery provider")
         return normalized
 
     # CORS Settings

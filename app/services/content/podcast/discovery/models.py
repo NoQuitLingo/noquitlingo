@@ -57,8 +57,9 @@ class PodcastTrendingQuery:
 
 @dataclass(frozen=True, slots=True)
 class PodcastDiscoveryPolicy:
-    primary_provider: PodcastDiscoveryProviderId
-    fallback_provider: PodcastDiscoveryProviderId | None
+    """Provider-neutral discovery policy resolved from server configuration."""
+
+    providers: tuple[PodcastDiscoveryProviderId, ...]
     allowed_languages: tuple[str, ...]
     allow_explicit: bool
 

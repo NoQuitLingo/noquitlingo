@@ -17,6 +17,7 @@ from app.services.content.podcast.discovery.models import (
     PodcastDiscoveryPolicy,
     PodcastDiscoveryProviderDescriptor,
     PodcastSearchQuery,
+    PodcastTrendingQuery,
 )
 from app.services.content.podcast.discovery.policy import (
     PodcastDiscoveryRuntimeConfig,
@@ -60,10 +61,9 @@ class _RefreshingProvider(_Provider):
         self.refresh_calls += 1
 
 
-def _policy(primary="apple", fallback=None):
+def _policy(*providers: str):
     return PodcastDiscoveryPolicy(
-        primary_provider=primary,
-        fallback_provider=fallback,
+        providers=tuple(providers) or ("apple",),
         allowed_languages=("en",),
         allow_explicit=False,
     )
@@ -78,90 +78,135 @@ def _entry(url: str, title: str = "Show"):
 
 
 @pytest.mark.asyncio
-async def test_service_returns_zero_results_without_fallback(monkeypatch):
-    primary = _Provider("apple", [])
-    fallback = _Provider("podcast_index", [_entry("https://fallback.example/feed")])
+async def test_search_aggregates_enabled_providers_and_deduplicates_by_rss(
+    db_session,
+    monkeypatch,
+):
+    apple = _Provider(
+        "apple",
+        [
+            _entry("https://feeds.example.com/shared.xml", "Apple shared"),
+            _entry("https://feeds.example.com/apple.xml", "Apple only"),
+        ],
+    )
+    podcast_index = _Provider(
+        "podcast_index",
+        [
+            _entry("https://feeds.example.com:443/shared.xml", "Index shared"),
+            _entry("https://feeds.example.com/index.xml", "Index only"),
+        ],
+    )
     monkeypatch.setattr(
         "app.services.content.podcast.discovery.service.get_podcast_discovery_runtime_config",
         lambda: PodcastDiscoveryRuntimeConfig(
             enabled_providers=("apple", "podcast_index"),
-            default_provider="apple",
-            fallback_provider="podcast_index",
             timeout_seconds=10,
             max_results=20,
         ),
     )
-    service = PodcastDiscoveryService({"apple": primary, "podcast_index": fallback})
+    service = PodcastDiscoveryService({"apple": apple, "podcast_index": podcast_index})
 
     result = await service.search(
-        object(),
+        db_session,
         "u1",
-        _policy(fallback="podcast_index"),
-        PodcastSearchQuery("none", 5, None, ("en",), False),
+        _policy("apple", "podcast_index"),
+        PodcastSearchQuery("learn", 10, None, ("en",), False),
     )
 
-    assert result == []
-    assert primary.calls == 1
-    assert fallback.calls == 0
+    assert [item.title for item in result] == [
+        "Apple shared",
+        "Apple only",
+        "Index only",
+    ]
+    assert apple.calls == 1
+    assert podcast_index.calls == 1
 
 
 @pytest.mark.asyncio
-async def test_service_fallback_shares_one_total_budget_and_records_metrics(
+async def test_search_returns_partial_results_when_one_provider_fails(
     db_session,
     monkeypatch,
 ):
-    clock = [0.0]
-
-    def monotonic():
-        return clock[0]
-
-    class _SlowPrimary(_Provider):
-        async def search(self, query):
-            self.calls += 1
-            clock[0] = 3.0
-            raise DiscoveryUnavailable("temporary")
-
-    primary = _SlowPrimary("apple", [])
-    fallback = _Provider("podcast_index", [_entry("https://fallback.example/feed")])
+    apple = _Provider("apple", [], error=DiscoveryUnavailable("temporary"))
+    podcast_index = _Provider(
+        "podcast_index",
+        [_entry("https://feeds.example.com/index.xml")],
+    )
     sink = InMemoryPodcastDiscoveryMetricSink()
     metrics = PodcastDiscoveryMetrics(sink)
     monkeypatch.setattr(
         "app.services.content.podcast.discovery.service.get_podcast_discovery_runtime_config",
         lambda: PodcastDiscoveryRuntimeConfig(
             enabled_providers=("apple", "podcast_index"),
-            default_provider="apple",
-            fallback_provider="podcast_index",
             timeout_seconds=5,
             max_results=20,
         ),
     )
     service = PodcastDiscoveryService(
-        {"apple": primary, "podcast_index": fallback},
-        monotonic_fn=monotonic,
+        {"apple": apple, "podcast_index": podcast_index},
         metrics=metrics,
     )
 
     result = await service.search(
         db_session,
         "u1",
-        _policy(fallback="podcast_index"),
+        _policy("apple", "podcast_index"),
         PodcastSearchQuery("q", 5, None, ("en",), False),
     )
 
-    assert [item.rss_url for item in result] == ["https://fallback.example/feed"]
+    assert [item.rss_url for item in result] == ["https://feeds.example.com/index.xml"]
     snapshot = sink.snapshot()
     request_keys = [
         key for key in snapshot.counters if key[0] == PODCAST_DISCOVERY_REQUESTS_TOTAL
     ]
     assert len(request_keys) == 2
-    fallback_key = next(
-        key for key in snapshot.counters if key[0] == PODCAST_DISCOVERY_FALLBACK_TOTAL
+    assert not any(
+        key[0] == PODCAST_DISCOVERY_FALLBACK_TOTAL for key in snapshot.counters
     )
-    assert snapshot.counters[fallback_key] == 1
 
 
 @pytest.mark.asyncio
-async def test_service_normalizes_rss_deduplicates_and_enriches_subscriptions(
+async def test_trending_prefers_apple_and_falls_back_without_extra_config(
+    db_session,
+    monkeypatch,
+):
+    apple = _Provider("apple", [], error=DiscoveryUnavailable("temporary"))
+    podcast_index = _Provider(
+        "podcast_index",
+        [_entry("https://feeds.example.com/index.xml")],
+    )
+    sink = InMemoryPodcastDiscoveryMetricSink()
+    metrics = PodcastDiscoveryMetrics(sink)
+    monkeypatch.setattr(
+        "app.services.content.podcast.discovery.service.get_podcast_discovery_runtime_config",
+        lambda: PodcastDiscoveryRuntimeConfig(
+            enabled_providers=("apple", "podcast_index"),
+            timeout_seconds=5,
+            max_results=20,
+        ),
+    )
+    service = PodcastDiscoveryService(
+        {"apple": apple, "podcast_index": podcast_index},
+        metrics=metrics,
+    )
+
+    result = await service.trending(
+        db_session,
+        "u1",
+        _policy("podcast_index", "apple"),
+        PodcastTrendingQuery(5, None, ("en",), False),
+    )
+
+    assert [item.rss_url for item in result] == ["https://feeds.example.com/index.xml"]
+    assert apple.calls == 1
+    assert podcast_index.calls == 1
+    assert any(
+        key[0] == PODCAST_DISCOVERY_FALLBACK_TOTAL for key in sink.snapshot().counters
+    )
+
+
+@pytest.mark.asyncio
+async def test_search_normalizes_rss_deduplicates_and_enriches_subscriptions(
     db_session,
 ):
     current_feed = PodcastFeed(
@@ -197,12 +242,37 @@ async def test_service_normalizes_rss_deduplicates_and_enriches_subscriptions(
     result = await service.search(
         db_session,
         "u1",
-        _policy(fallback=None),
+        _policy("apple"),
         PodcastSearchQuery("q", 10, None, (), False),
     )
 
     assert [item.title for item in result] == ["Current", "Alias"]
     assert all(item.is_subscribed for item in result)
+
+
+@pytest.mark.asyncio
+async def test_search_raises_when_every_enabled_provider_fails(monkeypatch):
+    apple = _Provider("apple", [], error=DiscoveryUnavailable("apple down"))
+    podcast_index = _Provider(
+        "podcast_index", [], error=DiscoveryUnavailable("index down")
+    )
+    monkeypatch.setattr(
+        "app.services.content.podcast.discovery.service.get_podcast_discovery_runtime_config",
+        lambda: PodcastDiscoveryRuntimeConfig(
+            enabled_providers=("apple", "podcast_index"),
+            timeout_seconds=5,
+            max_results=20,
+        ),
+    )
+    service = PodcastDiscoveryService({"apple": apple, "podcast_index": podcast_index})
+
+    with pytest.raises(DiscoveryUnavailable, match="apple down"):
+        await service.search(
+            object(),
+            "u1",
+            _policy("apple", "podcast_index"),
+            PodcastSearchQuery("q", 5, None, ("en",), False),
+        )
 
 
 @pytest.mark.asyncio
@@ -213,8 +283,6 @@ async def test_service_starts_cache_refreshers_only_for_enabled_providers(monkey
         "app.services.content.podcast.discovery.service.get_podcast_discovery_runtime_config",
         lambda: PodcastDiscoveryRuntimeConfig(
             enabled_providers=("podcast_index",),
-            default_provider="podcast_index",
-            fallback_provider=None,
             timeout_seconds=5,
             max_results=20,
         ),

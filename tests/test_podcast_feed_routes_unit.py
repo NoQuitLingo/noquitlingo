@@ -168,8 +168,7 @@ async def test_search_preview_trending_subscribe_unsubscribe(monkeypatch):
 
     async def fake_discovery_policy(*args, **kwargs):
         return PodcastDiscoveryPolicy(
-            primary_provider="apple",
-            fallback_provider=None,
+            providers=("apple",),
             allowed_languages=("en",),
             allow_explicit=False,
         )
@@ -483,8 +482,7 @@ async def test_discovery_routes_map_rate_limit_and_unavailable_errors(monkeypatc
 
     async def fake_policy(*_args, **_kwargs):
         return PodcastDiscoveryPolicy(
-            primary_provider="apple",
-            fallback_provider=None,
+            providers=("apple",),
             allowed_languages=("en",),
             allow_explicit=False,
         )

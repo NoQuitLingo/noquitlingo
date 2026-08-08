@@ -10,7 +10,8 @@ subscription fact sources. After subscription, Publisher RSS plus the persisted
 - API, Web, Mobile, and shared packages consume `PodcastDiscoveryEntry`; they do not consume raw Apple/Podcast Index payloads or auth fields.
 - A result's business identity is normalized `rss_url`. Apple/Podcast Index IDs are optional provider metadata and must not be used as React keys or subscription identity.
 - Stable product category slugs are mapped to provider-specific category values inside adapters. Legacy Apple numeric IDs are compatibility input only.
-- `auto` resolves to the server default and may use the configured fallback for eligible technical failures within one total deadline. Explicit provider choices are strict, and successful empty results never trigger fallback.
+- `PODCAST_DISCOVERY_ENABLED_PROVIDERS` is the single provider-selection seam. Search invokes every listed adapter within one total deadline, merges successful result sets in configuration order, and deduplicates by normalized RSS URL. A partial provider failure does not hide the other provider's results; an all-provider failure is surfaced.
+- Trending is intentionally single-source: Apple charts are preferred when enabled, and the next enabled provider is used only after an eligible technical failure. Apple storefront ranking and Podcast Index global ranking are not mixed into one chart.
 - Provider credentials, signing, retries, cache directives, response bounds, normalization, and typed failures stay behind `app/services/content/podcast/discovery/`.
 - The production-safe provider configuration remains Apple-only until Podcast Index external terms and credentials are approved. See [Environment Configuration](environment-configuration.md).
 - Discovery request safety and the backend-only enablement boundary are documented in [Environment Configuration](environment-configuration.md) and [Podcast System Runtime](podcast-system-runtime.md).
@@ -50,6 +51,14 @@ Both Top Charts APIs often **omit the direct RSS Feed URL**, providing only the 
 *   **Endpoint**: `https://itunes.apple.com/lookup?id=ID1,ID2,ID3...`
 *   **Actionability Contract**: Trending results must complete lookup enrichment before they are returned or cached. Retry transient lookup failures, discard unresolved entries, and never expose low-resolution cards without an RSS URL because clients cannot open or subscribe to them.
 *   **Artwork Contract**: Prefer `artworkUrl600` from the lookup response over the 100px/170px chart artwork.
+
+## Podcasting 2.0 Chapters
+
+- RSS parsing extracts the `podcast:chapters` URL but performs no network work in the parser.
+- `PodcastChapterResolver` reuses the shared DNS-pinned outbound boundary, checks every redirect, bounds the document to 2 MiB, validates JSON structure, and normalizes the standard fields (`startTime`, `title`, `url`, `img`, `toc`).
+- Normalized entries use seconds (`start_time_seconds`) and retain `start` as the existing compatibility field. The source URL is persisted in `PodcastEpisode.chapters_source_url`; the resolved list is persisted in `PodcastEpisode.chapters`.
+- Feed creation and refresh resolve only missing chapters or episodes whose source URL changed, before the reconciliation write transaction. Successful documents and short-lived failures use bounded process-local caching with request single-flight. Chapter UI/UX is a later client phase.
+- Chapter fetching follows `PODCAST_ALLOW_PRIVATE_FEED_URLS`; it does not make discovery or artwork targets private-network capable.
 
 ## Caching Strategy
 

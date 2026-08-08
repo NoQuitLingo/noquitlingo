@@ -9,6 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.services.content.podcast.podcast_feed_parsing import (
     parse_chapters,
+    parse_chapters_source_url,
     parse_duration,
 )
 
@@ -42,9 +43,7 @@ def _episode_audio(entry: Any) -> tuple[str | None, int | None]:
         if not audio_url:
             continue
         try:
-            file_size = (
-                int(enclosure["length"]) if enclosure.get("length") else None
-            )
+            file_size = int(enclosure["length"]) if enclosure.get("length") else None
         except (TypeError, ValueError):
             file_size = None
         return str(audio_url), file_size
@@ -142,6 +141,7 @@ def normalize_feed_document(document: bytes) -> dict[str, Any]:
                 "image_url": _episode_image_url(entry),
                 "published_at": published_at,
                 "chapters": parse_chapters(entry),
+                "chapters_source_url": parse_chapters_source_url(entry),
             }
         )
 

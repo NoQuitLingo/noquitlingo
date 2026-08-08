@@ -13,3 +13,4 @@ def test_podcast_episode_model_declares_feed_published_index():
 
     assert index is not None
     assert [column.name for column in index.columns] == ["feed_id", "published_at"]
+    assert PodcastEpisode.__table__.c.chapters_source_url.nullable is True

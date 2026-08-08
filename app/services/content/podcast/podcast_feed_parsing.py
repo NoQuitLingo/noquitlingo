@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from typing import Any, Dict, List, Optional
 
 
@@ -18,6 +19,30 @@ def parse_duration(duration_str: Optional[str]) -> Optional[int]:
         return None
     except (ValueError, TypeError):
         return None
+
+
+def parse_chapters_source_url(entry: Any) -> Optional[str]:
+    """Extract a Podcasting 2.0 ``podcast:chapters`` JSON URL.
+
+    Feedparser normally exposes the namespaced element as
+    ``podcast_chapters``. The colon-form and a few feedparser-version-specific
+    shapes are accepted as a compatibility seam; URL validation belongs to the
+    outbound chapter resolver, not the RSS parser.
+    """
+
+    if not hasattr(entry, "get"):
+        return None
+    raw = entry.get("podcast_chapters")
+    if raw is None:
+        raw = entry.get("podcast:chapters")
+    if isinstance(raw, list):
+        raw = next((item for item in raw if isinstance(item, Mapping)), None)
+    if isinstance(raw, Mapping):
+        raw = raw.get("url") or raw.get("href")
+    if not isinstance(raw, str):
+        return None
+    value = raw.strip()
+    return value or None
 
 
 def parse_chapters(entry: Any) -> Optional[List[Dict[str, Any]]]:

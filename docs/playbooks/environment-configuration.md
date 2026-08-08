@@ -32,32 +32,43 @@ ALLOW_REGISTRATION=true
   user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
-## Podcast Discovery (Discovery Only)
+## Podcast Discovery and Publisher Chapters
 
 Podcast discovery defaults to Apple. Podcast Index credentials are backend-only:
 never place them in `VITE_*`, `EXPO_PUBLIC_*`, browser, Mobile, generated API
 responses, logs, or diagnostics.
 
 ```env
+# Apple-only search (default)
 PODCAST_DISCOVERY_ENABLED_PROVIDERS=apple
-PODCAST_DISCOVERY_DEFAULT_PROVIDER=apple
-PODCAST_DISCOVERY_FALLBACK_PROVIDER=apple
-PODCAST_DISCOVERY_TIMEOUT_SECONDS=12
-PODCAST_DISCOVERY_MAX_RESULTS=50
 PODCAST_DISCOVERY_ALLOW_EXPLICIT=false
 PODCAST_INDEX_API_KEY=
 PODCAST_INDEX_API_SECRET=
 PODCAST_INDEX_USER_AGENT=LumoraLingo/<version> (<contact>)
 ```
 
-`PODCAST_DISCOVERY_ENABLED_PROVIDERS` accepts a comma-separated list. The
-backend uses `PODCAST_DISCOVERY_DEFAULT_PROVIDER` as the primary discovery provider and
-may use `PODCAST_DISCOVERY_FALLBACK_PROVIDER` after an eligible technical
-failure. There is currently no account-level provider switch in the clients.
+`PODCAST_DISCOVERY_ENABLED_PROVIDERS` is the only provider-selection setting and
+accepts a comma-separated list. Every listed provider participates in search,
+so `apple,podcast_index` enables concurrent aggregate search. Results keep the
+configured provider order, deduplicate by normalized RSS URL, and remain usable
+when one provider has a technical/configuration failure. An error is returned
+only when every enabled provider fails. Credentials alone do not enable
+Podcast Index; it must also appear in the enabled list. There is no
+account-level provider switch in the clients.
+
+Trending is deliberately not aggregated because Apple storefront charts and
+Podcast Index global trending use different ranking semantics. Apple remains
+the canonical trending provider when enabled, with the next enabled provider
+used only after an eligible technical failure. Client category values remain
+stable product slugs such as `education`; each adapter maps that slug to its
+Apple genre ID or Podcast Index category name.
+
 Add `podcast_index` only after its commercial-use, quota, caching, and
 attribution requirements are approved and credentials are injected securely.
 Before doing so, replace the User-Agent placeholders with the deployed product
-version and a monitored contact.
+version and a monitored contact. Request timeout, result cap, retry, response
+size, and cache guardrails are internal code defaults rather than operator
+configuration.
 
 Podcast discovery is English-only. Apple uses the US storefront and requests
 English response metadata; when Apple includes a feed language tag, the backend
@@ -70,9 +81,17 @@ episode playback.
 `PODCAST_ALLOW_PRIVATE_FEED_URLS=true` is a self-host-only trust decision for
 operator-supplied RSS URLs. It permits RFC1918, IPv6 ULA, and loopback RSS
 destinations, but still blocks link-local/cloud-metadata, multicast, and
-unspecified addresses. Discovery and artwork requests remain public-network-only.
-The current integration stores and renders the existing server-generated AI
-transcript fields; it does not fetch Publisher transcript or chapter bodies.
+unspecified addresses. Discovery and artwork requests remain public-network-only. RSS-advertised
+Podcasting 2.0 chapter documents use the same feed trust boundary: private
+chapter URLs are allowed only with this explicit self-host opt-in, while
+link-local/cloud-metadata targets remain blocked.
+
+The backend now extracts `podcast:chapters` references, fetches bounded JSON
+chapter documents before feed reconciliation, and persists normalized chapter
+entries on `PodcastEpisode.chapters`. Chapter data contains a seconds-based
+start, title, and optional link/image/TOC metadata. Publisher transcript bodies
+are still not fetched; the existing server-generated AI transcript fields
+remain the transcript contract. Chapter UI/UX is intentionally deferred.
 
 Podcast metadata fetchers honor only explicit `PROXY_URL`; ambient `HTTP_PROXY`
 and related environment variables are disabled. Treat that proxy as a trusted

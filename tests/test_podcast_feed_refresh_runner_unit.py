@@ -75,6 +75,18 @@ class _FixtureParser:
         return payload
 
 
+class _FixtureChapterResolver:
+    def __init__(self, responses: dict[str, list[dict] | None]):
+        self.responses = responses
+        self.calls: list[tuple[str, ...]] = []
+
+    async def resolve_many(self, source_urls, *, client):
+        _ = client
+        normalized = tuple(source_urls)
+        self.calls.append(normalized)
+        return {url: self.responses.get(url) for url in normalized}
+
+
 class _DeniedOwnership:
     @asynccontextmanager
     async def acquire(self, _feed_id: int):
@@ -147,6 +159,13 @@ def _episode(guid: str, *, description: str = "new description"):
     }
 
 
+def _remote_episode(guid: str, source_url: str):
+    episode = _episode(guid)
+    episode["chapters"] = None
+    episode["chapters_source_url"] = source_url
+    return episode
+
+
 @pytest.mark.asyncio
 async def test_due_selection_returns_only_stale_subscribed_scalar_ids(
     refresh_database,
@@ -211,9 +230,7 @@ async def test_refresh_queries_only_incoming_guids_and_preserves_large_columns(
     event.listen(engine.sync_engine, "before_cursor_execute", record_statement)
     factory = _RecordingSessionFactory(base_factory)
     document = b"changed"
-    fetcher = _FixtureFetcher(
-        {"https://feeds.example.com/large-history.xml": document}
-    )
+    fetcher = _FixtureFetcher({"https://feeds.example.com/large-history.xml": document})
     parser = _FixtureParser(
         {
             document: _payload(
@@ -283,6 +300,68 @@ async def test_refresh_queries_only_incoming_guids_and_preserves_large_columns(
 
 
 @pytest.mark.asyncio
+async def test_refresh_resolves_persists_and_reuses_publisher_chapters(
+    refresh_database,
+):
+    _, factory = refresh_database
+    rss_url = "https://feeds.example.com/chapters.xml"
+    source_url = "https://cdn.example.com/episode.chapters.json"
+    replacement_url = "https://cdn.example.com/replacement.chapters.json"
+    feed_id = await _seed_feed(factory, rss_url=rss_url)
+    document = b"chapters"
+    fetcher = _FixtureFetcher({rss_url: document})
+    parser = _FixtureParser({document: _payload(_remote_episode("guid-1", source_url))})
+    resolver = _FixtureChapterResolver(
+        {
+            source_url: [{"start": 0, "start_time_seconds": 0, "title": "Intro"}],
+            replacement_url: None,
+        }
+    )
+    runner = PodcastFeedRefreshRunner(
+        session_factory=factory,
+        fetcher=fetcher,
+        parser=parser,
+        chapter_resolver=resolver,
+        clock=lambda: _NOW,
+    )
+
+    first = await runner.refresh_one(feed_id, reason="manual")
+
+    assert first.status == "refreshed"
+    assert resolver.calls == [(source_url,)]
+    async with factory() as db:
+        episode = await db.scalar(
+            select(PodcastEpisode).where(PodcastEpisode.guid == "guid-1")
+        )
+    assert episode is not None
+    assert episode.chapters_source_url == source_url
+    assert episode.chapters == [{"start": 0, "start_time_seconds": 0, "title": "Intro"}]
+
+    # A fresh parser payload with the same source proves the persisted chapter
+    # state, rather than an in-memory mutated payload, suppresses another fetch.
+    parser.payloads[document] = _payload(_remote_episode("guid-1", source_url))
+    second = await runner.refresh_one(feed_id, reason="manual")
+
+    assert second.status == "refreshed"
+    assert resolver.calls == [(source_url,)]
+
+    # A publisher source change invalidates old chapter JSON. If the new
+    # document is unavailable, the source remains persisted for a later retry.
+    parser.payloads[document] = _payload(_remote_episode("guid-1", replacement_url))
+    third = await runner.refresh_one(feed_id, reason="manual")
+
+    assert third.status == "refreshed"
+    assert resolver.calls == [(source_url,), (replacement_url,)]
+    async with factory() as db:
+        episode = await db.scalar(
+            select(PodcastEpisode).where(PodcastEpisode.guid == "guid-1")
+        )
+    assert episode is not None
+    assert episode.chapters_source_url == replacement_url
+    assert episode.chapters is None
+
+
+@pytest.mark.asyncio
 async def test_run_due_uses_new_sessions_and_continues_after_failure(refresh_database):
     _, base_factory = refresh_database
     failed_id = await _seed_feed(
@@ -330,9 +409,7 @@ async def test_lock_contention_returns_skipped_without_fetch(refresh_database):
         factory,
         rss_url="https://feeds.example.com/locked.xml",
     )
-    fetcher = _FixtureFetcher(
-        {"https://feeds.example.com/locked.xml": b"unused"}
-    )
+    fetcher = _FixtureFetcher({"https://feeds.example.com/locked.xml": b"unused"})
     runner = PodcastFeedRefreshRunner(
         session_factory=factory,
         fetcher=fetcher,
@@ -356,9 +433,7 @@ async def test_scheduled_refresh_rechecks_freshness_before_fetch(refresh_databas
         rss_url="https://feeds.example.com/fresh-again.xml",
         last_fetched_at=_NOW - timedelta(minutes=5),
     )
-    fetcher = _FixtureFetcher(
-        {"https://feeds.example.com/fresh-again.xml": b"unused"}
-    )
+    fetcher = _FixtureFetcher({"https://feeds.example.com/fresh-again.xml": b"unused"})
     runner = PodcastFeedRefreshRunner(
         session_factory=factory,
         fetcher=fetcher,
@@ -389,12 +464,8 @@ async def test_malformed_document_keeps_previous_success_state(refresh_database)
     document = b"malformed"
     runner = PodcastFeedRefreshRunner(
         session_factory=factory,
-        fetcher=_FixtureFetcher(
-            {"https://feeds.example.com/malformed.xml": document}
-        ),
-        parser=_FixtureParser(
-            {document: FeedParseError("rss_malformed", "invalid")}
-        ),
+        fetcher=_FixtureFetcher({"https://feeds.example.com/malformed.xml": document}),
+        parser=_FixtureParser({document: FeedParseError("rss_malformed", "invalid")}),
         clock=lambda: _NOW,
     )
 
@@ -431,9 +502,7 @@ async def test_reconcile_splits_incoming_guids_into_fixed_batches(refresh_databa
 
     runner = PodcastFeedRefreshRunner(
         session_factory=factory,
-        fetcher=_FixtureFetcher(
-            {"https://feeds.example.com/batches.xml": document}
-        ),
+        fetcher=_FixtureFetcher({"https://feeds.example.com/batches.xml": document}),
         parser=_FixtureParser(
             {document: _payload(*[_episode(f"guid-{i}") for i in range(401)])}
         ),
@@ -471,9 +540,7 @@ async def test_feed_elapsed_budget_returns_categorized_failure(refresh_database)
 
     runner = PodcastFeedRefreshRunner(
         session_factory=factory,
-        fetcher=_FixtureFetcher(
-            {"https://feeds.example.com/slow.xml": b"slow"}
-        ),
+        fetcher=_FixtureFetcher({"https://feeds.example.com/slow.xml": b"slow"}),
         parser=_SlowParser(),
         clock=lambda: _NOW,
     )
@@ -496,15 +563,9 @@ async def test_cancellation_rolls_back_active_feed(refresh_database):
         rss_url="https://feeds.example.com/cancel.xml",
     )
     document = b"cancel"
-    fetcher = _FixtureFetcher(
-        {"https://feeds.example.com/cancel.xml": document}
-    )
+    fetcher = _FixtureFetcher({"https://feeds.example.com/cancel.xml": document})
     parser = _FixtureParser(
-        {
-            document: _payload(
-                *[_episode(f"new-{index}") for index in range(401)]
-            )
-        }
+        {document: _payload(*[_episode(f"new-{index}") for index in range(401)])}
     )
     yields = 0
 

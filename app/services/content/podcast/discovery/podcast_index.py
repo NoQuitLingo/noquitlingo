@@ -43,6 +43,10 @@ from .normalization import (
     normalize_language,
     provider_category_values,
 )
+from .policy import (
+    DEFAULT_DISCOVERY_MAX_RESULTS,
+    DEFAULT_DISCOVERY_TIMEOUT_SECONDS,
+)
 from .provider import (
     DiscoveryAuthenticationFailed,
     DiscoveryInvalidResponse,
@@ -120,9 +124,10 @@ class PodcastIndexDiscoveryAdapter:
         self._time = time_fn
         self._sleep = sleep_fn
         self._jitter = jitter_fn
-        self._max_results = max(
-            int(max_results or settings.PODCAST_DISCOVERY_MAX_RESULTS), 1
+        configured_max_results = (
+            DEFAULT_DISCOVERY_MAX_RESULTS if max_results is None else max_results
         )
+        self._max_results = max(int(configured_max_results), 1)
         self._max_response_bytes = max(int(max_response_bytes), 1024)
         self._max_cache_ttl_seconds = max(int(max_cache_ttl_seconds), 0)
         self._default_cache_ttl_seconds = min(
@@ -143,9 +148,7 @@ class PodcastIndexDiscoveryAdapter:
             return self._client
         async with self._client_lock:
             if self._client is None:
-                timeout_seconds = max(
-                    float(settings.PODCAST_DISCOVERY_TIMEOUT_SECONDS), 1.0
-                )
+                timeout_seconds = max(DEFAULT_DISCOVERY_TIMEOUT_SECONDS, 1.0)
                 self._client = httpx.AsyncClient(
                     base_url=self._base_url,
                     timeout=httpx.Timeout(

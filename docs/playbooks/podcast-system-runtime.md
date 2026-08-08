@@ -35,11 +35,11 @@ description: Use when modifying podcast favorites, feed detail behavior, playlis
 ## Podcast Discovery Contract
 
 - Discovery endpoints (`/api/podcast/search`, `/trending`, and `/categories`) expose provider-neutral models. Clients use the returned `rss_url` as the actionable identity and do not choose a discovery provider.
-- Apple is the default backend provider. Operators can change the provider or configure a technical fallback through `PODCAST_DISCOVERY_*` environment variables; there is no account-level provider preference or settings UI.
+- `PODCAST_DISCOVERY_ENABLED_PROVIDERS` is the only provider-selection setting. Search concurrently queries every listed provider and deduplicates by normalized RSS URL; there is no account-level provider preference or settings UI.
 - English filtering and explicit-content filtering are backend policy decisions. Podcast Index credentials and request signing stay on the server, and search terms must not appear in logs or metric labels.
-- Apple chart snapshots remain Apple-specific. Podcast Index responses use the discovery service cache and are not written into the Apple snapshot.
+- Apple chart snapshots remain Apple-specific. Trending is not aggregated: Apple is preferred when enabled, with the next enabled provider used only after an eligible technical failure. Podcast Index responses use the discovery service cache and are not written into the Apple snapshot.
 - `app/services/content/podcast/discovery/metrics.py` is an internal, exporter-neutral process-local metrics sink. Labels are bounded provider/operation/status values only; URLs, queries, user IDs, exception text, and response bodies are excluded.
-- Discovery only supplies podcast metadata and RSS URLs. Episode subscription, playback, progress, and the existing server-generated AI transcript fields keep their existing contracts.
+- Discovery only supplies podcast metadata and RSS URLs. Episode subscription, playback, progress, and the existing server-generated AI transcript fields keep their existing contracts. Product category slugs are mapped inside each provider adapter, so Apple/Podcast Index aggregation does not change Web/Mobile category values.
 
 Configuration details and URL-fetch boundaries live in [Environment Configuration](environment-configuration.md).
 
@@ -47,7 +47,8 @@ Configuration details and URL-fetch boundaries live in [Environment Configuratio
 
 - RSS, artwork, and audio-related outbound fetches use the shared URL policy. HTTP/HTTPS schemes are checked, private/loopback/metadata destinations are blocked by default, redirects are checked hop by hop, and the approved DNS answer is used for the connection while the logical hostname remains in HTTP `Host` and TLS SNI.
 - `PODCAST_ALLOW_PRIVATE_FEED_URLS=true` is a self-host-only opt-in for operator-supplied RSS feeds; discovery and artwork requests remain public-network-only.
-- The current product does not fetch Publisher transcript or chapter bodies from RSS references. Existing episode `transcript_text`, `transcript_segments`, and `transcript_status` remain the AI transcription contract.
+- The backend extracts Podcasting 2.0 `podcast:chapters` references, fetches chapter JSON through the same DNS-pinned/redirect-validated feed boundary, and persists normalized entries in `PodcastEpisode.chapters`. Documents are bounded to an internal 2 MiB limit, structurally validated, cached in memory (including short negative caching), and fetched only for missing data or a changed source URL. Chapter UI/UX remains deferred.
+- Publisher transcript bodies are still not fetched. Existing episode `transcript_text`, `transcript_segments`, and `transcript_status` remain the AI transcription contract.
 
 ## Subscribed Feed Auto-Refresh
 
@@ -67,7 +68,7 @@ Phase 1 of the memory-bounded refresh design is active:
 Focused verification:
 
 ```powershell
-uv run pytest tests/test_podcast_feed_fetch_unit.py tests/test_podcast_feed_refresh_runner_unit.py tests/test_podcast_feed_service_unit.py tests/test_podcast_feed_routes_unit.py -q
+uv run pytest tests/test_podcast_chapter_service_unit.py tests/test_podcast_feed_fetch_unit.py tests/test_podcast_feed_refresh_runner_unit.py tests/test_podcast_feed_service_unit.py tests/test_podcast_feed_routes_unit.py -q
 uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 ```
 

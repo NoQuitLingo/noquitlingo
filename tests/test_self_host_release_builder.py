@@ -158,7 +158,12 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
     assert manifest["runtime_contract"] == "single-host-v1"
     assert manifest["release"]["version"] == version
     assert isinstance(manifest["release"]["source_dirty"], bool)
-    assert manifest["runtime"] == {"minimum_lumora_version": "1.0.1"}
+    runtime_version = (
+        (REPO_ROOT / "deploy" / "self-host" / "runtime-version")
+        .read_text(encoding="utf-8")
+        .strip()
+    )
+    assert manifest["runtime"] == {"minimum_lumora_version": runtime_version}
     assert manifest["images"]["postgres"] == {
         "ref": "lumoralingo/postgres:16-test-amd64",
         "image_id": f"sha256:{'3' * 64}",
@@ -167,7 +172,7 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
 
     bootstrap = bootstrap_path.read_text(encoding="utf-8")
     assert "RUNTIME_CONTRACT=single-host-v1" in bootstrap
-    assert "MINIMUM_LUMORA_VERSION=1.0.1" in bootstrap
+    assert f"MINIMUM_LUMORA_VERSION={runtime_version}" in bootstrap
     assert "RELEASE_VERSION=v0.2.0" in bootstrap
     assert "IMAGE_ARCHIVE=" not in bootstrap
     assert gzip.decompress(image_archive.read_bytes()) == b"fake docker image archive\n"

@@ -360,6 +360,7 @@ app/
 - `app/services/content/content_feeder.py`: 组织学习场景内容与示例。
 - `app/services/content/content_service.py`: 编排内容域主流程。
 - `app/services/content/podcast_service.py`: 实现播客业务主流程。
+- `app/services/content/podcast/podcast_chapter_service.py`: 安全抓取、规范化并缓存 Podcasting 2.0 章节文档。
 - `app/services/content/source_subscription_service.py`: 编排内容源详情解析、订阅、书架缓存与下载记录。
 - `app/services/content/subscription/library_collection_intent_service.py`: 编排本地电子书自然语言分类的两阶段预览、结果复核/降级、确认保存，以及新书的手动 Preview/Apply 归类。
 - `app/services/content_providers/audiobook_provider.py`: 实现该子域服务逻辑。

@@ -61,11 +61,7 @@ class PodcastDiscoveryService:
         policy: PodcastDiscoveryPolicy,
         query: PodcastSearchQuery,
     ) -> list[PodcastDiscoveryEntry]:
-        entries = await self._execute(
-            policy,
-            operation="search",
-            invoke=lambda provider: provider.search(query),
-        )
+        entries = await self._execute_search(policy, query)
         return await self._normalize_and_enrich(db, user_id, entries, query.limit)
 
     async def trending(
@@ -75,11 +71,12 @@ class PodcastDiscoveryService:
         policy: PodcastDiscoveryPolicy,
         query: PodcastTrendingQuery,
     ) -> list[PodcastDiscoveryEntry]:
-        entries = await self._execute(
-            policy,
-            operation="trending",
-            invoke=lambda provider: provider.trending(query),
-        )
+        # Apple charts remain the product's canonical trending surface. If
+        # Apple is disabled, or temporarily unavailable, the next explicitly
+        # enabled provider is used as a compatibility fallback. Trending is
+        # intentionally not merged because the upstream ranking semantics are
+        # not comparable (Apple storefront charts vs Podcast Index global data).
+        entries = await self._execute_trending(policy, query)
         return await self._normalize_and_enrich(db, user_id, entries, query.limit)
 
     async def start_cache_refreshers(self, *, initial_delay: int = 0) -> None:
@@ -89,55 +86,133 @@ class PodcastDiscoveryService:
             if isinstance(provider, PodcastDiscoveryCacheRefresher):
                 await provider.start_cache_refresher(initial_delay=initial_delay)
 
-    async def _execute(
+    @staticmethod
+    def _provider_ids(
+        policy: PodcastDiscoveryPolicy,
+        runtime_providers: tuple[PodcastDiscoveryProviderId, ...],
+    ) -> tuple[PodcastDiscoveryProviderId, ...]:
+        configured = policy.providers or runtime_providers
+        return tuple(dict.fromkeys(configured))
+
+    async def _execute_search(
         self,
         policy: PodcastDiscoveryPolicy,
-        *,
-        operation: str,
-        invoke: Callable[
-            [PodcastDiscoveryProvider], Awaitable[list[PodcastDiscoveryEntry]]
-        ],
+        query: PodcastSearchQuery,
     ) -> list[PodcastDiscoveryEntry]:
+        """Search every enabled provider and merge successful result sets.
+
+        Provider failures are isolated: one missing credential or rate limit
+        must not hide results from another configured provider. The caller only
+        receives an error when every provider failed, while URL identity
+        deduplication and subscription enrichment remain centralized in
+        ``_normalize_and_enrich``.
+        """
+
         runtime = get_podcast_discovery_runtime_config()
+        provider_ids = self._provider_ids(policy, runtime.enabled_providers)
+        if not provider_ids:
+            raise DiscoveryProviderUnavailable(
+                "No podcast discovery provider is enabled on this server."
+            )
         deadline = self._monotonic() + runtime.timeout_seconds
-        primary = self._get_provider(policy.primary_provider)
 
-        try:
-            return await self._invoke_observed(
-                policy.primary_provider,
-                primary,
-                operation=operation,
-                invoke=invoke,
-                deadline=deadline,
-            )
-        except DiscoveryError as primary_error:
-            fallback_id = policy.fallback_provider
-            if fallback_id is None or not primary_error.fallback_eligible:
-                raise
-
-            fallback = self._get_provider(fallback_id)
-            self._metrics.record_fallback(
-                from_provider=policy.primary_provider,
-                to_provider=fallback_id,
-                reason=primary_error.code,
-            )
-            logger.warning(
-                "Podcast discovery fallback: from=%s to=%s operation=%s reason=%s",
-                policy.primary_provider,
-                fallback_id,
-                operation,
-                primary_error.code,
-            )
+        async def invoke_one(
+            provider_id: PodcastDiscoveryProviderId,
+        ) -> tuple[
+            PodcastDiscoveryProviderId,
+            list[PodcastDiscoveryEntry] | DiscoveryError,
+        ]:
             try:
-                return await self._invoke_observed(
-                    fallback_id,
-                    fallback,
-                    operation=operation,
-                    invoke=invoke,
+                provider = self._get_provider(provider_id)
+                results = await self._invoke_observed(
+                    provider_id,
+                    provider,
+                    operation="search",
+                    invoke=lambda selected: selected.search(query),
                     deadline=deadline,
                 )
-            except DiscoveryError as fallback_error:
-                raise fallback_error from primary_error
+                return provider_id, results
+            except DiscoveryError as error:
+                return provider_id, error
+
+        outcomes = await asyncio.gather(
+            *(invoke_one(provider_id) for provider_id in provider_ids)
+        )
+        successful: list[list[PodcastDiscoveryEntry]] = []
+        failures: list[tuple[PodcastDiscoveryProviderId, DiscoveryError]] = []
+        for provider_id, outcome in outcomes:
+            if isinstance(outcome, DiscoveryError):
+                failures.append((provider_id, outcome))
+            else:
+                successful.append(outcome)
+
+        if not successful:
+            if failures:
+                raise failures[0][1]
+            return []
+
+        if failures:
+            logger.warning(
+                "Podcast discovery aggregate search had partial failures: providers=%s",
+                ",".join(
+                    f"{provider_id}:{error.code}" for provider_id, error in failures
+                ),
+            )
+
+        merged: list[PodcastDiscoveryEntry] = []
+        for provider_results in successful:
+            merged.extend(provider_results)
+        return merged
+
+    async def _execute_trending(
+        self,
+        policy: PodcastDiscoveryPolicy,
+        query: PodcastTrendingQuery,
+    ) -> list[PodcastDiscoveryEntry]:
+        runtime = get_podcast_discovery_runtime_config()
+        provider_ids = self._provider_ids(policy, runtime.enabled_providers)
+        if not provider_ids:
+            raise DiscoveryProviderUnavailable(
+                "No podcast discovery provider is enabled on this server."
+            )
+        if "apple" in provider_ids:
+            provider_ids = ("apple",) + tuple(
+                provider_id for provider_id in provider_ids if provider_id != "apple"
+            )
+
+        deadline = self._monotonic() + runtime.timeout_seconds
+        previous_error: DiscoveryError | None = None
+        for index, provider_id in enumerate(provider_ids):
+            try:
+                provider = self._get_provider(provider_id)
+                return await self._invoke_observed(
+                    provider_id,
+                    provider,
+                    operation="trending",
+                    invoke=lambda selected: selected.trending(query),
+                    deadline=deadline,
+                )
+            except DiscoveryError as error:
+                previous_error = error
+                is_last = index == len(provider_ids) - 1
+                if is_last or not error.fallback_eligible:
+                    raise
+                next_provider = provider_ids[index + 1]
+                self._metrics.record_fallback(
+                    from_provider=provider_id,
+                    to_provider=next_provider,
+                    reason=error.code,
+                )
+                logger.warning(
+                    "Podcast trending fallback: from=%s to=%s reason=%s",
+                    provider_id,
+                    next_provider,
+                    error.code,
+                )
+
+        if previous_error is not None:
+            raise previous_error
+        return []
 
     async def _invoke_observed(
         self,

@@ -21,6 +21,9 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
+from app.services.content.podcast.podcast_chapter_service import (
+    podcast_chapter_resolver,
+)
 from app.services.content.podcast.podcast_feed_fetch import (
     BoundedPodcastFeedFetcher,
     FeedFetchError,
@@ -43,6 +46,8 @@ RefreshStatus = Literal["refreshed", "skipped", "failed"]
 _MAX_RSS_BODY_BYTES = 32 * 1024 * 1024
 _MAX_FEED_ELAPSED_SECONDS = 90.0
 _EPISODE_QUERY_BATCH_SIZE = 400
+_MAX_CHAPTER_SOURCES_PER_REFRESH = 50
+_MAX_CHAPTER_ENRICHMENT_SECONDS = 30.0
 _CIRCUIT_BREAKER_SWAP_GROWTH_BYTES = 32 * 1024 * 1024
 _CIRCUIT_BREAKER_MAJOR_FAULT_GROWTH = 8192
 
@@ -194,6 +199,7 @@ class PodcastFeedRefreshRunner:
         session_factory: async_sessionmaker[AsyncSession] | Any | None = None,
         fetcher: BoundedPodcastFeedFetcher | Any | None = None,
         parser: PodcastFeedParser | None = None,
+        chapter_resolver: Any | None = None,
         ownership: FeedRefreshOwnership | None = None,
         clock: Any = utc_now,
         yield_control: Any = None,
@@ -205,6 +211,7 @@ class PodcastFeedRefreshRunner:
         self._session_factory = session_factory
         self._fetcher = fetcher or BoundedPodcastFeedFetcher()
         self._parser = parser or InProcessPodcastFeedParser()
+        self._chapter_resolver = chapter_resolver or podcast_chapter_resolver
         self._ownership = ownership or InProcessFeedRefreshOwnership()
         self._clock = clock
         self._yield_control = yield_control or self._default_yield
@@ -236,7 +243,8 @@ class PodcastFeedRefreshRunner:
                 rss_url,
                 max_body_bytes=max(int(selected_budget.max_body_bytes), 1),
             )
-        return await self._parser.parse(fetched.body)
+            parsed = await self._parser.parse(fetched.body)
+            return await self._hydrate_chapters(parsed, client=client)
 
     async def refresh_one(
         self,
@@ -388,6 +396,11 @@ class PodcastFeedRefreshRunner:
                 "rss_parser_protocol_error",
                 "RSS parser omitted its episode list",
             )
+        parsed = await self._hydrate_chapters(
+            parsed,
+            client=http_client,
+            feed_id=source.feed_id,
+        )
 
         reconcile = await self._reconcile(
             source,
@@ -423,6 +436,111 @@ class PodcastFeedRefreshRunner:
             commit_ms=reconcile.commit_ms,
         )
 
+    async def _hydrate_chapters(
+        self,
+        parsed: dict[str, Any],
+        *,
+        client: Any,
+        feed_id: int | None = None,
+    ) -> dict[str, Any]:
+        """Resolve only chapters that are absent or backed by a new source.
+
+        RSS parsing and chapter HTTP work happen before reconciliation opens its
+        write transaction. Existing persisted chapter JSON therefore avoids an
+        outbound request on every scheduled feed refresh, while new episodes
+        still become immediately usable by the backend.
+        """
+
+        raw_episodes = parsed.get("episodes")
+        if not isinstance(raw_episodes, list):
+            return parsed
+
+        candidates: list[tuple[dict[str, Any], str, str]] = []
+        for episode in raw_episodes:
+            if not isinstance(episode, dict) or episode.get("chapters") is not None:
+                continue
+            source_url = episode.get("chapters_source_url")
+            if not isinstance(source_url, str) or not source_url.strip():
+                continue
+            candidates.append(
+                (
+                    episode,
+                    str(episode.get("guid") or ""),
+                    source_url.strip(),
+                )
+            )
+        if not candidates:
+            return parsed
+
+        persisted_sources: dict[str, str | None] = {}
+        if feed_id is not None:
+            guids = list(dict.fromkeys(guid for _, guid, _ in candidates if guid))
+            if guids:
+                async with self._session_factory() as db:
+                    for start in range(0, len(guids), _EPISODE_QUERY_BATCH_SIZE):
+                        result = await db.execute(
+                            select(
+                                PodcastEpisode.guid,
+                                PodcastEpisode.chapters_source_url,
+                            ).where(
+                                PodcastEpisode.feed_id == feed_id,
+                                PodcastEpisode.guid.in_(
+                                    guids[start : start + _EPISODE_QUERY_BATCH_SIZE]
+                                ),
+                                PodcastEpisode.chapters.is_not(None),
+                            )
+                        )
+                        persisted_sources.update(
+                            {str(guid): source_url for guid, source_url in result.all()}
+                        )
+
+        source_urls = list(
+            dict.fromkeys(
+                source_url
+                for _, guid, source_url in candidates
+                if not (
+                    feed_id is not None
+                    and guid in persisted_sources
+                    and (persisted_sources[guid] or "").strip() == source_url
+                )
+            )
+        )[:_MAX_CHAPTER_SOURCES_PER_REFRESH]
+        if not source_urls:
+            return parsed
+
+        try:
+            async with asyncio.timeout(_MAX_CHAPTER_ENRICHMENT_SECONDS):
+                resolved = await self._chapter_resolver.resolve_many(
+                    source_urls,
+                    client=client,
+                )
+        except TimeoutError:
+            logger.warning(
+                "Podcast chapter enrichment timed out: sources=%s",
+                len(source_urls),
+            )
+            return parsed
+        except Exception as exc:
+            # A chapter publisher document is an optional enrichment. It must
+            # never turn an otherwise valid RSS refresh into a feed failure.
+            logger.warning(
+                "Podcast chapter enrichment failed: error_type=%s",
+                type(exc).__name__,
+            )
+            return parsed
+
+        for episode, guid, source_url in candidates:
+            if (
+                feed_id is not None
+                and guid in persisted_sources
+                and (persisted_sources[guid] or "").strip() == source_url
+            ):
+                continue
+            chapters = resolved.get(source_url)
+            if chapters is not None:
+                episode["chapters"] = chapters
+        return parsed
+
     async def _load_feed_source(self, feed_id: int) -> _FeedSource | None:
         async with self._session_factory() as db:
             result = await db.execute(
@@ -451,9 +569,7 @@ class PodcastFeedRefreshRunner:
         last_fetched = ensure_utc_datetime(last_fetched_at)
         if last_fetched is None:
             return False
-        cutoff = self._clock() - timedelta(
-            seconds=max(int(max_age_seconds), 1)
-        )
+        cutoff = self._clock() - timedelta(seconds=max(int(max_age_seconds), 1))
         return last_fetched >= cutoff
 
     async def _reconcile(
@@ -525,6 +641,7 @@ class PodcastFeedRefreshRunner:
                                 PodcastEpisode.file_size,
                                 PodcastEpisode.duration_seconds,
                                 PodcastEpisode.chapters,
+                                PodcastEpisode.chapters_source_url,
                                 PodcastEpisode.image_url,
                             )
                         )
@@ -547,7 +664,21 @@ class PodcastFeedRefreshRunner:
                         if existing is not None:
                             matched_existing += 1
                             existing.file_size = episode_data.get("file_size")
-                            existing.chapters = episode_data.get("chapters")
+                            incoming_chapters = episode_data.get("chapters")
+                            if "chapters_source_url" in episode_data:
+                                raw_source_url = episode_data.get("chapters_source_url")
+                                source_url = (
+                                    raw_source_url.strip()
+                                    if isinstance(raw_source_url, str)
+                                    and raw_source_url.strip()
+                                    else None
+                                )
+                                if source_url != existing.chapters_source_url:
+                                    existing.chapters_source_url = source_url
+                                    if incoming_chapters is None:
+                                        existing.chapters = None
+                            if incoming_chapters is not None:
+                                existing.chapters = incoming_chapters
                             existing.duration_seconds = episode_data.get(
                                 "duration_seconds"
                             )
@@ -559,15 +690,17 @@ class PodcastFeedRefreshRunner:
                             PodcastEpisode(
                                 feed_id=source.feed_id,
                                 guid=guid,
-                                title=episode_data.get("title")
-                                or "Untitled Episode",
+                                title=episode_data.get("title") or "Untitled Episode",
                                 description=episode_data.get("description"),
                                 audio_url=episode_data["audio_url"],
                                 file_size=episode_data.get("file_size"),
-                                duration_seconds=episode_data.get(
-                                    "duration_seconds"
-                                ),
+                                duration_seconds=episode_data.get("duration_seconds"),
                                 chapters=episode_data.get("chapters"),
+                                chapters_source_url=(
+                                    str(episode_data["chapters_source_url"]).strip()
+                                    if episode_data.get("chapters_source_url")
+                                    else None
+                                ),
                                 image_url=episode_data.get("image_url"),
                                 published_at=episode_data.get("published_at"),
                             )
@@ -642,9 +775,7 @@ class PodcastFeedRefreshRunner:
         selected_budget = budget or RefreshBudget()
         run_started = time.perf_counter()
         run_memory = capture_process_memory_snapshot()
-        feed_ids = await self.select_due_feed_ids(
-            max_age_seconds=max_age_seconds
-        )
+        feed_ids = await self.select_due_feed_ids(max_age_seconds=max_age_seconds)
         results: list[FeedRefreshResult] = []
 
         async with self._fetcher.client() as client:

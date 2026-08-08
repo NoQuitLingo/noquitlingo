@@ -320,8 +320,6 @@ User-Agent and update the enabled provider list, for example:
 
 ```env
 PODCAST_DISCOVERY_ENABLED_PROVIDERS=apple,podcast_index
-PODCAST_DISCOVERY_DEFAULT_PROVIDER=podcast_index
-PODCAST_DISCOVERY_FALLBACK_PROVIDER=apple
 PODCAST_INDEX_API_KEY=<secret>
 PODCAST_INDEX_API_SECRET=<secret>
 PODCAST_INDEX_USER_AGENT=LumoraLingo/<deployed-version> (<operator-contact>)
@@ -336,9 +334,10 @@ sudo lumora compose up -d --no-build --no-deps app
 sudo lumora status
 ```
 
-The current integration is discovery-only: it does not fetch Publisher
-transcripts or chapters. Existing server-generated AI transcripts remain the
-player contract. Allowing private RSS feeds is a separate trust decision and
+The current integration keeps discovery provider-neutral and also resolves
+RSS-advertised Podcasting 2.0 chapter documents into episode data. Chapter UI
+is not part of this rollout; existing server-generated AI transcripts remain
+the player contract. Allowing private RSS feeds is a separate trust decision and
 does not grant discovery or artwork fetches private-network access. See
 [`docs/playbooks/environment-configuration.md`](../../docs/playbooks/environment-configuration.md)
 and [`docs/playbooks/podcast-system-runtime.md`](../../docs/playbooks/podcast-system-runtime.md).

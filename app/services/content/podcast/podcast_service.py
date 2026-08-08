@@ -191,6 +191,7 @@ class PodcastService:
                     file_size=ep_data.get("file_size"),
                     duration_seconds=ep_data["duration_seconds"],
                     chapters=ep_data.get("chapters"),
+                    chapters_source_url=ep_data.get("chapters_source_url"),
                     image_url=ep_data["image_url"],
                     published_at=ep_data["published_at"],
                 )
