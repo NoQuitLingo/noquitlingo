@@ -482,7 +482,7 @@ class PodcastService:
             podcast_directory_service,
         )
 
-        await podcast_directory_service.start_apple_cache_refresher(
+        await podcast_directory_service.start_cache_refreshers(
             initial_delay=initial_delay
         )
 

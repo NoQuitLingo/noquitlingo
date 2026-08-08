@@ -44,6 +44,7 @@ PODCAST_DIRECTORY_DEFAULT_PROVIDER=apple
 PODCAST_DIRECTORY_FALLBACK_PROVIDER=apple
 PODCAST_DIRECTORY_TIMEOUT_SECONDS=12
 PODCAST_DIRECTORY_MAX_RESULTS=50
+PODCAST_DIRECTORY_ALLOW_EXPLICIT=false
 PODCAST_INDEX_API_KEY=
 PODCAST_INDEX_API_SECRET=
 PODCAST_INDEX_USER_AGENT=LumoraLingo/<version> (<contact>)
@@ -57,6 +58,14 @@ Add `podcast_index` only after its commercial-use, quota, caching, and
 attribution requirements are approved and credentials are injected securely.
 Before doing so, replace the User-Agent placeholders with the deployed product
 version and a monitored contact.
+
+Directory discovery is English-only. Apple uses the US storefront and requests
+English response metadata; when Apple includes a feed language tag, the backend
+filters it to English. Podcast Index requests use `lang=en` and normalize
+results to English language tags. `PODCAST_DIRECTORY_ALLOW_EXPLICIT` defaults
+to `false`, which asks providers to omit feeds marked explicit. Setting it to
+`true` only changes discovery results; it does not alter subscribed feeds or
+episode playback.
 
 `PODCAST_ALLOW_PRIVATE_FEED_URLS=true` is a self-host-only trust decision for
 operator-supplied RSS URLs. It permits RFC1918, IPv6 ULA, and loopback RSS

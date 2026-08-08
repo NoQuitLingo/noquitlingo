@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Protocol
+from typing import Any, Protocol, runtime_checkable
 
 from .models import (
     PodcastDirectoryEntry,
@@ -83,3 +83,8 @@ class PodcastDirectoryProvider(Protocol):
     ) -> list[PodcastDirectoryEntry]: ...
 
     async def aclose(self) -> None: ...
+
+
+@runtime_checkable
+class PodcastDirectoryCacheRefresher(Protocol):
+    async def start_cache_refresher(self, *, initial_delay: int = 0) -> None: ...

@@ -32,6 +32,7 @@ from .provider import (
     DirectoryError,
     DirectoryProviderUnavailable,
     DirectoryUnavailable,
+    PodcastDirectoryCacheRefresher,
     PodcastDirectoryProvider,
 )
 
@@ -80,6 +81,13 @@ class PodcastDirectoryService:
             invoke=lambda provider: provider.trending(query),
         )
         return await self._normalize_and_enrich(db, user_id, entries, query.limit)
+
+    async def start_cache_refreshers(self, *, initial_delay: int = 0) -> None:
+        runtime = get_podcast_directory_runtime_config()
+        for provider_id in runtime.enabled_providers:
+            provider = self._providers.get(provider_id)
+            if isinstance(provider, PodcastDirectoryCacheRefresher):
+                await provider.start_cache_refresher(initial_delay=initial_delay)
 
     async def _execute(
         self,
@@ -321,17 +329,6 @@ class PodcastDirectoryService:
             force_refresh=force_refresh,
             raise_on_failure=raise_on_failure,
         )
-
-    async def start_apple_cache_refresher(self, *, initial_delay: int = 0) -> None:
-        """Warm the Apple-specific chart snapshot owned by its adapter."""
-
-        provider = self._providers.get("apple")
-        start_refresher = getattr(provider, "start_cache_refresher", None)
-        if start_refresher is None:
-            raise DirectoryProviderUnavailable(
-                "The Apple podcast directory is unavailable on this server."
-            )
-        await start_refresher(initial_delay=initial_delay)
 
     async def refresh_apple_cache(self, *, country: str = "US") -> None:
         provider = self._providers.get("apple")

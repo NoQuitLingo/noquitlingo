@@ -95,7 +95,8 @@ class PodcastIndexDirectoryAdapter:
         jitter_fn: Callable[[float, float], float] = random.uniform,
         max_results: int | None = None,
         max_response_bytes: int = _DEFAULT_MAX_RESPONSE_BYTES,
-        max_cache_ttl_seconds: int = 15 * 60,
+        max_cache_ttl_seconds: int = 12 * 3600,
+        default_cache_ttl_seconds: int = 12 * 3600,
         retry_count: int = 2,
         metrics: PodcastDirectoryMetrics | None = None,
     ) -> None:
@@ -124,6 +125,9 @@ class PodcastIndexDirectoryAdapter:
         )
         self._max_response_bytes = max(int(max_response_bytes), 1024)
         self._max_cache_ttl_seconds = max(int(max_cache_ttl_seconds), 0)
+        self._default_cache_ttl_seconds = min(
+            max(int(default_cache_ttl_seconds), 0), self._max_cache_ttl_seconds
+        )
         self._retry_count = max(int(retry_count), 0)
         self._metrics = metrics or podcast_directory_metrics
 
@@ -174,8 +178,9 @@ class PodcastIndexDirectoryAdapter:
         params: dict[str, object] = {
             "q": query.query,
             "max": candidate_limit,
-            "clean": "false" if query.allow_explicit else "true",
         }
+        if not query.allow_explicit:
+            params["clean"] = ""
         payload = await self._request_json(
             operation="search",
             path="/search/byterm",
@@ -196,8 +201,9 @@ class PodcastIndexDirectoryAdapter:
         category = get_product_category(query.category_slug)
         params: dict[str, object] = {
             "max": query.limit,
-            "clean": "false" if query.allow_explicit else "true",
         }
+        if not query.allow_explicit:
+            params["clean"] = ""
         if query.allowed_languages:
             params["lang"] = ",".join(query.allowed_languages)
         if category is not None:
@@ -323,6 +329,7 @@ class PodcastIndexDirectoryAdapter:
                         response.headers,
                         now=self._time(),
                         maximum=self._max_cache_ttl_seconds,
+                        default=self._default_cache_ttl_seconds,
                     )
             except (
                 DirectoryAuthenticationFailed,
@@ -492,6 +499,7 @@ def _cache_ttl_from_headers(
     *,
     now: float,
     maximum: int,
+    default: float | None = None,
 ) -> float | None:
     if maximum <= 0:
         return None
@@ -516,7 +524,7 @@ def _cache_ttl_from_headers(
 
     expires = headers.get("Expires")
     if not expires:
-        return None
+        return min(max(float(default or 0), 0.0), float(maximum)) or None
     try:
         expires_at = parsedate_to_datetime(expires)
         if expires_at.tzinfo is None:

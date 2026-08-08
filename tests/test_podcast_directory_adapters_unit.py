@@ -72,6 +72,11 @@ async def test_apple_search_maps_params_filters_explicit_and_requires_rss():
                         "collectionExplicitness": "explicit",
                     },
                     {"collectionName": "No RSS", "collectionId": 99},
+                    {
+                        "collectionName": "Wrong language",
+                        "feedUrl": "https://feeds.example.com/zh.xml",
+                        "language": "zh-CN",
+                    },
                 ]
             },
         )
@@ -97,6 +102,7 @@ async def test_apple_search_maps_params_filters_explicit_and_requires_rss():
     assert requests[0].url.params["genreId"] == "1304"
     assert requests[0].url.params["explicit"] == "No"
     assert requests[0].url.params["media"] == "podcast"
+    assert requests[0].url.params["lang"] == "en_us"
 
 
 @pytest.mark.asyncio
@@ -208,7 +214,7 @@ async def test_podcast_index_search_filters_language_category_explicit_dead_dupl
     assert entries[0].language == "en-us"
     assert entries[0].episode_count == 4
     assert requests[0].url.params["q"] == "learn"
-    assert requests[0].url.params["clean"] == "true"
+    assert requests[0].url.params["clean"] == ""
     # Category/language filtering uses a bounded candidate expansion.
     assert requests[0].url.params["max"] == "20"
 
@@ -246,7 +252,37 @@ async def test_podcast_index_trending_maps_category_language_and_since():
     assert params["lang"] == "en"
     assert params["cat"] == "Science"
     assert params["since"] == "123"
-    assert params["clean"] == "false"
+    assert "clean" not in params
+
+
+@pytest.mark.asyncio
+async def test_podcast_index_uses_twelve_hour_cache_without_upstream_directives():
+    requests = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, request=request, json={"feeds": []})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        adapter = PodcastIndexDirectoryAdapter(
+            api_key="key",
+            api_secret="secret",
+            user_agent="test",
+            client=client,
+            allow_test_base_url=True,
+            base_url="https://test.invalid/api/1.0",
+            retry_count=0,
+        )
+        query = PodcastTrendingQuery(
+            limit=7,
+            category_slug="science",
+            allowed_languages=("en",),
+            allow_explicit=False,
+        )
+        await adapter.trending(query)
+        await adapter.trending(query)
+
+    assert len(requests) == 1
 
 
 @pytest.mark.asyncio

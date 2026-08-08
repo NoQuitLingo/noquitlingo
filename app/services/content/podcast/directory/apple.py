@@ -29,6 +29,7 @@ from .normalization import (
     coerce_explicit,
     coerce_non_negative_int,
     coerce_positive_int,
+    language_matches,
     provider_category_values,
 )
 from .provider import (
@@ -130,6 +131,7 @@ class AppleDirectoryAdapter:
             "entity": "podcast",
             "limit": query.limit,
             "country": query.country,
+            "lang": "en_us",
             "explicit": "Yes" if query.allow_explicit else "No",
         }
         if product_category is not None:
@@ -222,6 +224,17 @@ class AppleDirectoryAdapter:
             if explicit is True and not query.allow_explicit:
                 continue
 
+            language = clean_text(
+                raw_item.get("language") or raw_item.get("languageCode"),
+                max_length=32,
+            )
+            if (
+                language
+                and query.allowed_languages
+                and not language_matches(language, query.allowed_languages)
+            ):
+                continue
+
             category_values = provider_category_values(raw_item.get("genres"))
             category_values.extend(
                 provider_category_values(
@@ -250,7 +263,7 @@ class AppleDirectoryAdapter:
                         raw_item.get("description"), max_length=2000
                     ),
                     categories=categories,
-                    language=None,
+                    language=language.lower() if language else None,
                     episode_count=coerce_non_negative_int(
                         raw_item.get("trackCount")
                         if "trackCount" in raw_item

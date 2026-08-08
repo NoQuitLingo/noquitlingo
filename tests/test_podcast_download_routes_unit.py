@@ -690,6 +690,34 @@ async def test_audio_redirects_are_checked_and_re_pinned_per_hop(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_audio_redirect_rebuilds_client_when_proxy_mode_changes(monkeypatch):
+    _patch_httpx(monkeypatch)
+    monkeypatch.setattr(
+        podcast_upstream.settings, "PROXY_URL", "socks5://127.0.0.1:1080"
+    )
+    first = _FakeStreamResponse(
+        status_code=302,
+        headers={"location": "https://traffic.megaphone.fm/final.mp3"},
+    )
+    second = _FakeStreamResponse(status_code=200, headers={}, chunks=[b"ok"])
+    _FakeClient.send_results = [first, second]
+
+    client, response = await podcast_upstream.send_upstream_request_with_retry(
+        method="GET",
+        audio_url="https://cdn.example.com/redirect.mp3",
+        headers={"Range": "bytes=0-1"},
+        episode_id=42,
+    )
+
+    assert len(_FakeClient.instances) == 2
+    assert _FakeClient.instances[0].kwargs["proxy"] == "socks5://127.0.0.1:1080"
+    assert _FakeClient.instances[0].closed is True
+    assert _FakeClient.instances[1].kwargs["proxy"] is None
+    await response.aclose()
+    await client.aclose()
+
+
+@pytest.mark.asyncio
 async def test_audio_redirect_to_private_target_is_rejected(monkeypatch):
     _patch_httpx(monkeypatch)
     redirect = _FakeStreamResponse(

@@ -52,6 +52,14 @@ class _Provider:
         return None
 
 
+@dataclass
+class _RefreshingProvider(_Provider):
+    refresh_calls: int = 0
+
+    async def start_cache_refresher(self, *, initial_delay: int = 0):
+        self.refresh_calls += 1
+
+
 def _policy(primary="apple", fallback=None):
     return PodcastDirectoryPolicy(
         primary_provider=primary,
@@ -195,3 +203,25 @@ async def test_service_normalizes_rss_deduplicates_and_enriches_subscriptions(
 
     assert [item.title for item in result] == ["Current", "Alias"]
     assert all(item.is_subscribed for item in result)
+
+
+@pytest.mark.asyncio
+async def test_service_starts_cache_refreshers_only_for_enabled_providers(monkeypatch):
+    apple = _RefreshingProvider("apple", [])
+    podcast_index = _RefreshingProvider("podcast_index", [])
+    monkeypatch.setattr(
+        "app.services.content.podcast.directory.service.get_podcast_directory_runtime_config",
+        lambda: PodcastDirectoryRuntimeConfig(
+            enabled_providers=("podcast_index",),
+            default_provider="podcast_index",
+            fallback_provider=None,
+            timeout_seconds=5,
+            max_results=20,
+        ),
+    )
+    service = PodcastDirectoryService({"apple": apple, "podcast_index": podcast_index})
+
+    await service.start_cache_refreshers(initial_delay=10)
+
+    assert apple.refresh_calls == 0
+    assert podcast_index.refresh_calls == 1

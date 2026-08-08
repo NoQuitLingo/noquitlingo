@@ -61,7 +61,7 @@ To ensure instant response times and avoid hitting API rate limits:
 4.  **Last-Known-Good Snapshot**: Complete Apple global/category results are atomically persisted to `USER_HOME/cache/podcast-trending-v1.json`. A failed refresh must never overwrite it.
 5.  **Fallback**: A cold service fetches upstream on demand. If upstream refresh fails after a snapshot was loaded, serve the stale complete Apple snapshot rather than unresolved chart rows.
 6.  **Completeness**: Reject Apple cache and snapshot entries containing unresolved RSS URLs. Record the upstream request limit separately from the final actionable result count because Apple can omit RSS URLs for a small number of chart entries. Persist only provider-global data with `is_subscribed=false`; user subscription state remains database-derived per request.
-7.  **Provider Isolation**: Podcast Index data never enters the Apple snapshot. Its cache is bounded, process-local, and honors upstream cache directives.
+7.  **Provider Isolation**: Podcast Index data never enters the Apple snapshot. Its cache is bounded and process-local. It honors usable upstream cache directives and falls back to the Apple-equivalent 12-hour TTL when the response provides none.
 
 ## Development Tips
 

@@ -318,16 +318,17 @@ def should_bypass_proxy_for_audio_url(audio_url: str) -> bool:
     return host in _PROXY_BYPASS_HOSTS
 
 
+def proxy_for_audio_url(audio_url: str) -> str | None:
+    if should_bypass_proxy_for_audio_url(audio_url):
+        return None
+    return settings.PROXY_URL or None
+
+
 def build_upstream_client(audio_url: str) -> httpx.AsyncClient:
-    proxy = (
-        None
-        if should_bypass_proxy_for_audio_url(audio_url)
-        else (settings.PROXY_URL or None)
-    )
     return httpx.AsyncClient(
         timeout=PODCAST_MEDIA_TIMEOUT,
         follow_redirects=False,
-        proxy=proxy,
+        proxy=proxy_for_audio_url(audio_url),
         verify=settings.OUTBOUND_SSL_VERIFY,
         trust_env=False,
         http2=False,
@@ -397,6 +398,7 @@ async def send_upstream_request_with_retry(
             )
 
         client = build_upstream_client(audio_url)
+        client_proxy_url = proxy_for_audio_url(audio_url)
         current_url = audio_url
         trace_timings = _UpstreamTraceTimings()
         started_at = time.monotonic()
@@ -405,11 +407,11 @@ async def send_upstream_request_with_retry(
                 remaining_first_byte_seconds = first_byte_deadline - time.monotonic()
                 if remaining_first_byte_seconds <= 0:
                     raise TimeoutError
-                proxy_url = (
-                    None
-                    if should_bypass_proxy_for_audio_url(current_url)
-                    else (settings.PROXY_URL or None)
-                )
+                proxy_url = proxy_for_audio_url(current_url)
+                if proxy_url != client_proxy_url:
+                    await client.aclose()
+                    client = build_upstream_client(current_url)
+                    client_proxy_url = proxy_url
                 pinned = await asyncio.wait_for(
                     send_pinned_podcast_request(
                         client,
