@@ -58,9 +58,12 @@ The installer creates:
 replace the Runtime. A Release manifest declares its minimum compatible Runtime
 version. Bump `deploy/self-host/runtime-version` whenever installed Runtime
 files or lifecycle behavior change; an existing Runtime version is immutable.
-Runtime versions are stable numeric `MAJOR.MINOR.PATCH` values. The installer
-refuses changed content under an existing version and never activates an older
-Runtime over a newer one.
+Runtime text files are compared and installed with canonical LF line endings so
+a Windows CRLF checkout does not create false content drift. Substantive
+content changes under an existing version are still refused, and the installer
+reports the differing file. Runtime versions are stable numeric
+`MAJOR.MINOR.PATCH` values, and the installer never activates an older Runtime
+over a newer one.
 
 ## Build
 
@@ -87,6 +90,10 @@ dist/self-host/lumoralingo-self-host-v0.2.0-linux-amd64/
 The image archive is one gzip-compressed `docker save` stream containing only
 App and Gateway. It is transport, not the Release identity. Registry-backed
 deployment may omit it.
+
+A local Release directory without a manifest is an interrupted build artifact;
+deployment automation may discard and rebuild that incomplete directory. A
+manifest-backed Release is never overwritten automatically.
 
 An existing dirty-worktree version is never auto-reused because `HEAD` alone
 cannot identify uncommitted content. Retain and retry the exact generated

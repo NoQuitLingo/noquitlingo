@@ -103,6 +103,43 @@ def test_runtime_installer_refuses_same_version_content_drift(tmp_path: Path) ->
 
     assert second.returncode != 0
     assert "bump runtime-version" in second.stderr
+    assert "compose.yml" in second.stderr
+
+
+@pytest.mark.skipif(
+    os.name == "nt", reason="The runtime installer targets Linux hosts."
+)
+def test_runtime_installer_ignores_line_ending_only_drift(tmp_path: Path) -> None:
+    root = tmp_path / "lumora"
+    binary = tmp_path / "bin" / "lumora"
+    environment = {
+        **os.environ,
+        "LUMORA_ROOT": str(root),
+        "LUMORA_BIN_PATH": str(binary),
+    }
+    first = subprocess.run(
+        ["bash", str(INSTALLER), str(RUNTIME_SOURCE)],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert first.returncode == 0, first.stderr
+
+    changed_source = tmp_path / "line-ending-runtime"
+    shutil.copytree(RUNTIME_SOURCE, changed_source)
+    version = (RUNTIME_SOURCE / "runtime-version").read_text(encoding="utf-8").strip()
+    (changed_source / "runtime-version").write_bytes(f"{version}\r\n".encode("ascii"))
+    second = subprocess.run(
+        ["bash", str(INSTALLER), str(changed_source)],
+        env=environment,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert second.returncode == 0, second.stderr
+    assert (root / "active-runtime").resolve().name == version
 
 
 @pytest.mark.skipif(
@@ -138,4 +175,5 @@ def test_runtime_installer_keeps_newer_active_runtime(tmp_path: Path) -> None:
 
     assert second.returncode == 0, second.stderr
     assert "Kept newer Lumora runtime" in second.stdout
-    assert (root / "active-runtime").resolve().name == "1.0.0"
+    version = (RUNTIME_SOURCE / "runtime-version").read_text(encoding="utf-8").strip()
+    assert (root / "active-runtime").resolve().name == version

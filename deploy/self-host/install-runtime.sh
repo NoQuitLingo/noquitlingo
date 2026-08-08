@@ -59,21 +59,37 @@ if [[ "$selected_version" == "$version" && ! -d "$target" ]]; then
   staging=$(mktemp -d "$runtimes_root/.runtime.XXXXXX")
   trap 'rm -rf -- "${staging:-}"' EXIT
   mkdir -p -- "$staging/scripts"
-  cp -- \
-    "$source_root/runtime-version" \
-    "$source_root/lumora" \
-    "$source_root/compose.yml" \
-    "$source_root/compose.https.yml" \
-    "$source_root/compose.override.yml.example" \
-    "$source_root/.env.example" \
-    "$staging/"
-  cp -- "$source_root/scripts/backup.sh" "$staging/scripts/backup.sh"
+  copy_runtime_file() {
+    local source=$1 target=$2
+    # Runtime sources may come from a Windows checkout. Keep installed files
+    # canonical so CRLF/LF does not create a false content drift.
+    sed 's/\r$//' "$source" > "$target"
+  }
+  for required in \
+    runtime-version \
+    lumora \
+    compose.yml \
+    compose.https.yml \
+    compose.override.yml.example \
+    .env.example; do
+    copy_runtime_file "$source_root/$required" "$staging/$required"
+  done
+  copy_runtime_file "$source_root/scripts/backup.sh" "$staging/scripts/backup.sh"
   chmod 0755 "$staging" "$staging/scripts"
   chmod 0555 "$staging/lumora" "$staging/scripts/backup.sh"
   mv -- "$staging" "$target"
   staging=
   trap - EXIT
 fi
+
+runtime_files_match() {
+  local source=$1 target_file=$2
+  cmp -s -- "$source" "$target_file" && return 0
+  # Compare canonical text as a compatibility guard for CRLF checkouts.
+  cmp -s \
+    <(sed 's/\r$//' "$source") \
+    <(sed 's/\r$//' "$target_file")
+}
 
 if [[ "$selected_version" == "$version" ]]; then
   for required in \
@@ -84,8 +100,8 @@ if [[ "$selected_version" == "$version" ]]; then
     compose.override.yml.example \
     .env.example \
     scripts/backup.sh; do
-    cmp -s -- "$source_root/$required" "$target/$required" || {
-      echo "Lumora runtime $version already exists with different content; bump runtime-version." >&2
+    runtime_files_match "$source_root/$required" "$target/$required" || {
+      echo "Lumora runtime $version already exists with different content in $required; bump runtime-version." >&2
       exit 1
     }
   done
