@@ -1,7 +1,9 @@
 # Master Design: Antigravity Proficiency System
 **Date**: 2025-12-31
 **Topic**: proficiency-system-architecture
-**Status**: Approved
+**Status**: Superseded
+
+> Superseded by `docs/plans/2026-08-08-lexical-mastery-clean-cut-design.md`. This document is retained only as historical context; do not implement or extend its Proficiency, Sweep, band-inference, or Proficiency Lab contracts.
 
 ## 1. Executive Summary
 A unified system to manage User Vocabulary Proficiency and Reading Comprehension. It solves the "Cold Start" problem via an intelligent **Placement Lab**, reduces noise via **Smart Highlighting**, and diagnoses "Understanding" gaps (Syntax vs Vocab) using **LLM Analysis**.

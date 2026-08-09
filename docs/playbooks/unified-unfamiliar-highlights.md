@@ -7,6 +7,8 @@ description: Use when modifying unfamiliar word collection, cross-material highl
 
 > **When to use**: 处理 Reading / Sentence Study / Podcast / Audiobook 的“不懂词收集、全局高亮、Mark Known 回收”时。
 
+> **Transition notice (2026-08-08)**: `docs/plans/2026-08-08-lexical-mastery-clean-cut-design.md` 已批准删除 `WordProficiency` 和跨领域物理清理，改用 Explicit Mastery、effective Review targets 与 `enrollment_reasons`。当前代码仍处于旧合同，所以下文暂时记录现行 runtime；不要新增对旧 proficiency/Sweep/Review 删除语义的依赖。实施 clean cut 时，必须把本 playbook 与代码在同一变更中切换到新合同。
+
 ## Product Contract (Non-negotiable)
 
 - All unfamiliar items are collected into one global pool across materials.
