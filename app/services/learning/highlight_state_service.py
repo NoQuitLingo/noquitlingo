@@ -169,15 +169,32 @@ async def _collect_unfamiliar_and_mastered(
     )
 
 
-def _canonical_entries(words: Iterable[object], phrases: Iterable[object]) -> HighlightEntries:
+def _canonical_entries(
+    words: Iterable[object], phrases: Iterable[object]
+) -> HighlightEntries:
     canonical_words: set[str] = set()
     canonical_phrases: set[str] = set()
     for identity in canonicalize_unique_lexical_items([*words, *phrases]):
-        target = canonical_phrases if identity.item_type == "phrase" else canonical_words
+        target = (
+            canonical_phrases if identity.item_type == "phrase" else canonical_words
+        )
         target.add(identity.canonical_text)
     return HighlightEntries(
         words=sorted(canonical_words),
         phrases=sorted(canonical_phrases),
+    )
+
+
+def _project_wordbook_entries(
+    wordbook: HighlightEntries,
+    unfamiliar: HighlightEntries,
+    mastered: HighlightEntries,
+) -> HighlightEntries:
+    return HighlightEntries(
+        words=sorted(set(wordbook.words) - set(unfamiliar.words) - set(mastered.words)),
+        phrases=sorted(
+            set(wordbook.phrases) - set(unfamiliar.phrases) - set(mastered.phrases)
+        ),
     )
 
 
@@ -240,9 +257,10 @@ class HighlightStateService:
             if cached is not None:
                 return HighlightStateResponse.model_validate(cached)
 
-            wordbook_words, wordbook_phrases = (
-                await wordbook_settings_service.get_active_entries(db, user_id)
-            )
+            (
+                wordbook_words,
+                wordbook_phrases,
+            ) = await wordbook_settings_service.get_active_entries(db, user_id)
             (
                 unfamiliar_words,
                 unfamiliar_phrases,
@@ -250,9 +268,17 @@ class HighlightStateService:
                 mastered_phrases,
             ) = await _collect_unfamiliar_and_mastered(db, user_id)
 
-            wordbook = _canonical_entries(wordbook_words, wordbook_phrases)
+            wordbook_candidates = _canonical_entries(
+                wordbook_words,
+                wordbook_phrases,
+            )
             unfamiliar = _canonical_entries(unfamiliar_words, unfamiliar_phrases)
             mastered = _canonical_entries(mastered_words, mastered_phrases)
+            wordbook = _project_wordbook_entries(
+                wordbook_candidates,
+                unfamiliar,
+                mastered,
+            )
             snapshot = HighlightStateResponse(
                 revision=_revision_payload(
                     wordbook=wordbook,

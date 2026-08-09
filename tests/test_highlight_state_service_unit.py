@@ -61,11 +61,62 @@ async def test_highlight_snapshot_is_cached_by_highlight_version(monkeypatch):
     assert calls[-1][2] == 300
 
 
-def test_highlight_state_etag_uses_v2_namespace():
-    assert (
-        module.highlight_state_etag("v2:sha256:abc")
-        == 'W/"highlight-state-v2-abc"'
+@pytest.mark.asyncio
+async def test_highlight_snapshot_projects_mastered_and_unfamiliar_out_of_wordbook(
+    monkeypatch,
+):
+    class FakeCache:
+        async def get_version(self, _domain, _user_id):
+            return 0
+
+        def namespaced(self, *parts):
+            return ":".join(parts)
+
+        async def get(self, _key):
+            return None
+
+        async def set(self, _key, _value, ttl_seconds):
+            _ = ttl_seconds
+            return None
+
+    async def active_entries(_db, _user_id):
+        return (
+            ["BookOnly", "MasteredWord", "UnfamiliarWord"],
+            ["Book Phrase", "Mastered Phrase", "Unfamiliar Phrase"],
+        )
+
+    async def collect(_db, _user_id):
+        return (
+            {"unfamiliarword"},
+            {"unfamiliar phrase"},
+            {"masteredword"},
+            {"mastered phrase"},
+        )
+
+    monkeypatch.setattr(module, "cache_service", FakeCache())
+    monkeypatch.setattr(
+        module.wordbook_settings_service, "get_active_entries", active_entries
     )
+    monkeypatch.setattr(module, "_collect_unfamiliar_and_mastered", collect)
+
+    snapshot = await module.HighlightStateService().get_snapshot(object(), "u1")
+
+    assert snapshot.wordbook == HighlightEntries(
+        words=["bookonly"],
+        phrases=["book phrase"],
+    )
+    assert snapshot.unfamiliar == HighlightEntries(
+        words=["unfamiliarword"],
+        phrases=["unfamiliar phrase"],
+    )
+    assert snapshot.mastered == HighlightEntries(
+        words=["masteredword"],
+        phrases=["mastered phrase"],
+    )
+
+
+def test_highlight_state_etag_uses_v2_namespace():
+    assert module.highlight_state_etag("v2:sha256:abc") == 'W/"highlight-state-v2-abc"'
 
 
 @pytest.mark.asyncio
