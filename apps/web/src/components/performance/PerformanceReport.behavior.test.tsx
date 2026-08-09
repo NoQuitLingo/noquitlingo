@@ -113,6 +113,16 @@ describe("PerformanceReport loading", () => {
     expect(screen.getByText("1h 30m")).toBeVisible();
     expect(screen.getByText("1.3k")).toBeVisible();
     expect(screen.getByText("80%")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Export Learning Trends" }),
+    ).toBeVisible();
+    for (const retiredPanel of [
+      "Visual Reading",
+      "Problem Distribution",
+      "Memory Curve",
+    ]) {
+      expect(screen.queryByText(retiredPanel)).not.toBeInTheDocument();
+    }
   });
 
   it("returns to the skeleton while a granularity refetch is pending", async () => {

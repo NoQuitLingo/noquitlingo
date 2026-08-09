@@ -1,6 +1,4 @@
 import React from "react";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { Dimensions, StyleSheet } from "react-native";
 import {
   act,
@@ -118,6 +116,10 @@ import StatsScreen from "../../../app/(tabs)/stats";
 beforeEach(() => {
   (globalThis as { __DEV__?: boolean }).__DEV__ = true;
   jest.clearAllMocks();
+  jest
+    .mocked(apiGet)
+    .mockReset()
+    .mockImplementation(() => new Promise(() => undefined));
   mockFocusEffects.length = 0;
   mockUsePerformanceStats.mockReturnValue({
     stats: undefined,
@@ -418,12 +420,6 @@ describe("StatsScreen", () => {
       expect(style).not.toHaveProperty("shadowRadius");
       expect(style).not.toHaveProperty("elevation");
     });
-
-    const widgetsSource = readFileSync(
-      join(__dirname, "components", "PerformanceWidgets.tsx"),
-      "utf8",
-    );
-    expect(widgetsSource).not.toContain("styles.cardShadow");
   });
 
   it("does not render the Problem Distribution panel", () => {

@@ -89,7 +89,7 @@ function ControlledPodcastDetailView() {
   );
 }
 
-describe("PodcastDetailView search input", () => {
+describe("PodcastDetailView controls", () => {
   it("keeps the native input mounted while typing and deleting", () => {
     render(<ControlledPodcastDetailView />);
 
@@ -105,5 +105,24 @@ describe("PodcastDetailView search input", () => {
     expect(
       screen.getByPlaceholderText("Search episodes by keyword") === input,
     ).toBe(true);
+  });
+
+  it("exposes progress filters and reports the selected filter", () => {
+    const onProgressFilterChange = jest.fn();
+
+    render(
+      <PodcastDetailView
+        data={detail as never}
+        onPlayEpisode={jest.fn()}
+        progressFilter="all"
+        onProgressFilterChange={onProgressFilterChange}
+      />,
+    );
+
+    expect(screen.getByText("All")).toBeTruthy();
+    expect(screen.getByText("Unfinished")).toBeTruthy();
+    fireEvent.press(screen.getByText("Finished"));
+
+    expect(onProgressFilterChange).toHaveBeenCalledWith("finished");
   });
 });
