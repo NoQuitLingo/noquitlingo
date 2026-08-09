@@ -63,7 +63,6 @@ const renderReader = ({
         setMarkerModeEnabled={() => undefined}
         onBackToLibrary={() => undefined}
         onImageClick={() => undefined}
-        onSweep={() => undefined}
         reviewWorkspaceHeader={reviewWorkspaceHeader}
       />
     </MemoryRouter>,
@@ -92,6 +91,11 @@ describe("ReaderView toolbar", () => {
     expect(
       within(actions).getByRole("button", { name: /TOC/i }),
     ).toBeInTheDocument();
+    expect(
+      within(actions).queryByRole("button", {
+        name: /mark remaining as known|sweep/i,
+      }),
+    ).not.toBeInTheDocument();
 
     await user.click(toggle);
     expect(setShowWordlistHighlights).toHaveBeenCalledWith(true);

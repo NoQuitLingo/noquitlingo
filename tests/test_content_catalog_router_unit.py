@@ -1750,7 +1750,13 @@ async def test_get_article_status_success_and_errors(monkeypatch):
             updated_at=datetime(2026, 1, 7, 11, 0, 0),
         ),
     ]
-    review_rows = [SimpleNamespace(source_id="epub:book.epub:0", review_count=3)]
+    review_rows = [
+        SimpleNamespace(
+            source_id="epub:book.epub:0",
+            highlighted_items=[],
+            enrollment_reasons=["legacy"],
+        )
+    ]
 
     db = cast(
         Any,
@@ -1759,6 +1765,7 @@ async def test_get_article_status_success_and_errors(monkeypatch):
                 _ExecResult(study_rows),
                 _ExecResult(progress_rows),
                 _ExecResult(review_rows),
+                _ExecResult([]),
             ]
         ),
     )

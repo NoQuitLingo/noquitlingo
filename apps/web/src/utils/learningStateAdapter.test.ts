@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { authMock } = vi.hoisted(() => ({
+const { authMock, masteryMock } = vi.hoisted(() => ({
+  masteryMock: vi.fn(),
   authMock: {
     apiDelete: vi.fn(),
     apiGet: vi.fn(),
@@ -10,13 +11,14 @@ const { authMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("../api/auth", () => authMock);
+vi.mock("../api/client", () => ({ setLexicalMastery: masteryMock }));
 
 import {
   createReviewItem,
   getReviewQueue,
   getUnfamiliarItems,
   logVocabularyLookup,
-  updateWordProficiency,
+  setLexicalMastery,
 } from "./learningStateAdapter";
 
 describe("learningStateAdapter", () => {
@@ -40,12 +42,10 @@ describe("learningStateAdapter", () => {
         offset: 0,
       })
       .mockResolvedValueOnce({ items: [], count: 0 });
-    authMock.apiPut.mockResolvedValueOnce({
-      status: "success",
-      word: "focus",
-      new_status: "mastered",
-      review_items_updated: 0,
-      review_items_removed: 0,
+    masteryMock.mockResolvedValueOnce({
+      canonical_text: "focus",
+      item_type: "word",
+      mastered: true,
     });
 
     await logVocabularyLookup(
@@ -59,11 +59,12 @@ describe("learningStateAdapter", () => {
         sentence_index: 0,
         sentence_text: "Keep focus.",
         highlighted_items: ["focus"],
+        enrollment_reason: "lookup",
       },
       settings,
     );
     await getReviewQueue(20, settings);
-    await updateWordProficiency({ word: "focus", status: "mastered" }, settings);
+    await setLexicalMastery({ text: "focus", mastered: true }, settings);
 
     expect(authMock.apiPost).toHaveBeenCalledWith("/api/vocabulary/log", {
       source_type: "reading",
@@ -77,11 +78,12 @@ describe("learningStateAdapter", () => {
       sentence_index: 0,
       sentence_text: "Keep focus.",
       highlighted_items: ["focus"],
+      enrollment_reason: "lookup",
     });
     expect(authMock.apiGet).toHaveBeenCalledWith("/api/review/queue?limit=20");
-    expect(authMock.apiPut).toHaveBeenCalledWith("/api/proficiency/word", {
-      word: "focus",
-      status: "mastered",
+    expect(masteryMock).toHaveBeenCalledWith({
+      text: "focus",
+      mastered: true,
     });
   });
 });

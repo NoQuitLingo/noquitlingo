@@ -1,16 +1,12 @@
-import {
-  apiDelete,
-  apiGet,
-  apiPost,
-  apiPut,
-} from "../api/auth";
+import { apiDelete, apiGet, apiPost } from "../api/auth";
+import { setLexicalMastery as requestLexicalMastery } from "../api/client";
 
 type RuntimeSettingsSnapshot = Record<string, unknown> & {
   desktopRuntimeMode?: string;
 };
 
 export type UnfamiliarItemType = "all" | "word" | "phrase";
-export type UnfamiliarSortType = "recent" | "count" | "difficulty";
+export type UnfamiliarSortType = "recent" | "count";
 
 export interface VocabularyLogRequest {
   word: string;
@@ -57,10 +53,6 @@ export interface UnfamiliarItem {
   in_review_queue: boolean;
   next_review_at?: string | null;
   review_repetition: number;
-  difficulty_score?: number | null;
-  proficiency_status?: string | null;
-  exposure_count: number;
-  huh_count: number;
   sample_contexts: UnfamiliarItemContext[];
 }
 
@@ -95,6 +87,7 @@ export interface ReviewCreateRequest {
   sentence_text: string;
   highlighted_items?: string[];
   difficulty_type?: string;
+  enrollment_reason: "lookup" | "explicit_sentence";
 }
 
 export interface ReviewCreateResponse {
@@ -117,9 +110,9 @@ export interface ReviewContextResponse {
   chapter_title?: string | null;
 }
 
-export interface WordProficiencyUpdateRequest {
-  word: string;
-  status?: "mastered" | "learning" | "unseen" | "known";
+export interface LexicalMasteryRequest {
+  text: string;
+  mastered: boolean;
 }
 
 export async function shouldUseDesktopLocalLearning(
@@ -170,12 +163,12 @@ export async function deleteVocabularyLookup(
   ) as Promise<VocabularyDeleteResponse>;
 }
 
-export async function updateWordProficiency(
-  payload: WordProficiencyUpdateRequest,
+export async function setLexicalMastery(
+  payload: LexicalMasteryRequest,
   settings?: RuntimeSettingsSnapshot | null,
 ): Promise<unknown> {
   void settings;
-  return apiPut("/api/proficiency/word", payload);
+  return requestLexicalMastery(payload);
 }
 
 export async function getUnfamiliarItems(

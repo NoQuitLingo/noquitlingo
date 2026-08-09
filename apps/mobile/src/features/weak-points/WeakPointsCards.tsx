@@ -17,7 +17,6 @@ export interface WeakPointItem {
   item_type: WeakPointItemType;
   encounter_count: number;
   last_seen_at?: string | null;
-  difficulty_score?: number | null;
   in_review_queue: boolean;
   source_types: string[];
   next_review_at?: string | null;
@@ -116,14 +115,6 @@ export function WeakPointItemCard({
         <Text className="text-xs" style={styles.mutedText}>
           {formatDate(item.last_seen_at)}
         </Text>
-        {item.difficulty_score != null ? (
-          <View className="flex-row items-center gap-1">
-            <Link2 size={12} color={colorTokens.status.info} />
-            <Text className="font-mono text-xs" style={styles.infoText}>
-              {item.difficulty_score.toFixed(2)}
-            </Text>
-          </View>
-        ) : null}
       </View>
 
       {expanded ? (

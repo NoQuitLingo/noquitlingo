@@ -16,7 +16,6 @@ export {
   useVocabularyHighlight,
   HIGHLIGHT_OPTIONS,
 } from "./useVocabularyHighlight";
-export { useLearningIntegration } from "./useLearningIntegration";
 
 // New (Phase 2)
 export {

@@ -1,13 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import desc, select, tuple_
-from typing import List, Literal, Optional, Set
+from typing import List, Literal, Optional
 from datetime import datetime
 import hashlib
 
 from app.core.db import get_db
 from app.core.datetime_utils import ensure_utc_datetime
-from app.models.orm import VocabLearningLog, ReviewItem, WordProficiency
+from app.models.orm import VocabLearningLog, ReviewItem
 from app.services.learning.vocabulary_service import (
     fetch_word_contexts,
     fetch_word_usages,
@@ -36,6 +36,13 @@ from app.services.core.cache_invalidation import (
 from app.services.core.cache_service import cache_service
 from app.services.desktop_local_mutation_service import (
     record_desktop_local_mutation_if_enabled,
+)
+from app.services.learning.lexical_item import (
+    LexicalItemValidationError,
+    try_canonicalize_lexical_item,
+)
+from app.services.learning.lexical_mastery_service import (
+    get_mastered_lexical_item_keys,
 )
 from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
 
@@ -73,16 +80,19 @@ async def log_vocabulary_lookup(
     user_id: str = Depends(get_current_user_id),
 ):
     """Create or update one vocabulary lookup record per source context."""
-    result = await record_vocabulary_lookup(
-        db=db,
-        user_id=user_id,
-        word=payload.word,
-        source_type=payload.source_type,
-        source_id=payload.source_id,
-        context_sentence=payload.context_sentence,
-        source_title=payload.source_title,
-        chapter_title=payload.chapter_title,
-    )
+    try:
+        result = await record_vocabulary_lookup(
+            db=db,
+            user_id=user_id,
+            word=payload.word,
+            source_type=payload.source_type,
+            source_id=payload.source_id,
+            context_sentence=payload.context_sentence,
+            source_title=payload.source_title,
+            chapter_title=payload.chapter_title,
+        )
+    except LexicalItemValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     response = VocabularyLogWriteResponse(
         status=result.status,
         id=result.record_id,
@@ -134,7 +144,8 @@ async def delete_lookup_log(
     review_item_updated = False
     review_item_deleted = False
 
-    normalized_word = (log_entry.word or "").strip().lower()
+    log_identity = try_canonicalize_lexical_item(log_entry.word)
+    normalized_word = log_identity.canonical_text if log_identity else ""
     normalized_sentence = (log_entry.context_sentence or "").strip()
     source_id = (log_entry.source_id or "").strip()
     current_source_id_value = str(
@@ -185,16 +196,16 @@ async def delete_lookup_log(
             filtered_items = [
                 item
                 for item in current_items
-                if (item or "").strip().lower() != normalized_word
+                if (
+                    (item_identity := try_canonicalize_lexical_item(item)) is None
+                    or log_identity is None
+                    or item_identity.key != log_identity.key
+                )
             ]
 
             if len(filtered_items) != len(current_items):
-                if filtered_items:
-                    review_item.highlighted_items = filtered_items
-                    review_item_updated = True
-                else:
-                    await db.delete(review_item)
-                    review_item_deleted = True
+                review_item.highlighted_items = filtered_items
+                review_item_updated = True
 
     await db.delete(log_entry)
     await db.commit()
@@ -333,22 +344,7 @@ async def get_lookup_logs(
         result = await db.execute(page_stmt.limit(limit_value))
         rows = list(result.scalars().all())
 
-    mastered_words: Set[str] = set()
-    lookup_words = {
-        (row.word or "").strip().lower() for row in rows if (row.word or "").strip()
-    }
-    if lookup_words:
-        mastered_stmt = select(WordProficiency.word).where(
-            WordProficiency.user_id == user_id,
-            WordProficiency.status == "mastered",
-            WordProficiency.word.in_(lookup_words),
-        )
-        mastered_result = await db.execute(mastered_stmt)
-        mastered_words = {
-            (word or "").strip().lower()
-            for (word,) in mastered_result.all()
-            if (word or "").strip()
-        }
+    mastered_keys = await get_mastered_lexical_item_keys(db, user_id)
 
     unresolved_podcast_rows = [
         {
@@ -403,7 +399,10 @@ async def get_lookup_logs(
                 lookup_count=max(1, int(row.lookup_count or 1)),
                 first_looked_up_at=row.first_looked_up_at,
                 last_looked_up_at=row.last_looked_up_at,
-                is_mastered=(row.word or "").strip().lower() in mastered_words,
+                is_mastered=(
+                    (identity := try_canonicalize_lexical_item(row.word)) is not None
+                    and identity.key in mastered_keys
+                ),
             )
         )
     return items
@@ -509,7 +508,7 @@ async def get_unfamiliar_items(
     limit: int = Query(default=100, ge=1, le=500),
     offset: int = Query(default=0, ge=0),
     item_type: Literal["all", "word", "phrase"] = Query(default="all"),
-    sort: Literal["recent", "count", "difficulty"] = Query(default="recent"),
+    sort: Literal["recent", "count"] = Query(default="recent"),
     q: Optional[str] = Query(default=None, max_length=120),
     db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),

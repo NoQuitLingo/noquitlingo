@@ -1,4 +1,10 @@
 import {
+  lexicalMasteryApi,
+  type LexicalMasteryResponse,
+  type SetLexicalMasteryRequest,
+} from "@lumoralingo/api";
+
+import {
   LEGACY_ACCESS_TOKEN_KEY,
   readAccountRegistry,
 } from "../auth/accountProfiles";
@@ -18,17 +24,17 @@ export const apiPost = async (...args: Parameters<typeof authApiPost>) => {
   if (args[0] === "/api/review/create") {
     invalidateUnfamiliarItemsCache();
   }
-  if (args[0] === "/api/proficiency/sweep") {
-    invalidateUnfamiliarItemsCache();
-  }
   return response;
 };
 
-export const apiPut = async (...args: Parameters<typeof authApiPut>) => {
-  const response = await authApiPut(...args);
-  if (args[0] === "/api/proficiency/word") {
-    invalidateUnfamiliarItemsCache();
-  }
+export const apiPut = async (...args: Parameters<typeof authApiPut>) =>
+  authApiPut(...args);
+
+export const setLexicalMastery = async (
+  payload: SetLexicalMasteryRequest,
+): Promise<LexicalMasteryResponse> => {
+  const response = await lexicalMasteryApi.set(payload);
+  invalidateUnfamiliarItemsCache();
   return response;
 };
 
@@ -183,7 +189,7 @@ export const getDifficultWords = async () => {
 };
 
 export type UnfamiliarItemType = "all" | "word" | "phrase";
-export type UnfamiliarSortType = "recent" | "count" | "difficulty";
+export type UnfamiliarSortType = "recent" | "count";
 
 export interface UnfamiliarItemContext {
   source_type: string;
@@ -201,10 +207,6 @@ export interface UnfamiliarItem {
   in_review_queue: boolean;
   next_review_at?: string | null;
   review_repetition: number;
-  difficulty_score?: number | null;
-  proficiency_status?: string | null;
-  exposure_count: number;
-  huh_count: number;
   sample_contexts: UnfamiliarItemContext[];
 }
 

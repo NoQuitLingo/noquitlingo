@@ -161,6 +161,7 @@ async def test_review_create_complete_and_undo_record_local_mutations(
             "sentence_text": "Review me.",
             "highlighted_items": ["review"],
             "difficulty_type": "vocabulary",
+            "enrollment_reason": "explicit_sentence",
         },
     )
     item_id = created.json()["id"]
@@ -180,6 +181,7 @@ async def test_review_create_complete_and_undo_record_local_mutations(
         ("review_item", "undo_last"),
     ]
     assert all(row.mutation_class == "append_only_event" for row in rows)
+    assert rows[0].payload_json["request"]["enrollment_reason"] == "explicit_sentence"
     assert rows[1].payload_json["request"]["item_id"] == item_id
 
 

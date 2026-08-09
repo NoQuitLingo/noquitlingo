@@ -1,7 +1,7 @@
 from datetime import datetime
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ReviewQueueItem(BaseModel):
@@ -42,8 +42,9 @@ class CreateReviewRequest(BaseModel):
     source_id: str
     sentence_index: int
     sentence_text: str
-    highlighted_items: List[str] = []
+    highlighted_items: List[str] = Field(default_factory=list)
     difficulty_type: str = "vocabulary"
+    enrollment_reason: Literal["lookup", "explicit_sentence"]
 
 
 class CreateReviewResponse(BaseModel):

@@ -38,13 +38,8 @@ export interface ProfileData {
   grammar_gap_count: number;
   meaning_gap_count: number;
   collocation_gap_count: number;
-  recommendation: string;
+  recommendation: string | null;
   insights: string[];
-  words_to_review: Array<{
-    word: string;
-    difficulty_score: number;
-    exposure_count: number;
-  }>;
 }
 
 export function usePerformanceStats(

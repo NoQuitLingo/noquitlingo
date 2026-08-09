@@ -193,8 +193,10 @@ app/
 |   |   `-- ldoce_parser.py
 |   |-- learning/
 |   |   |-- __init__.py
-|   |   |-- proficiency_service.py
+|   |   |-- lexical_item.py
+|   |   |-- lexical_mastery_service.py
 |   |   |-- progress_cursor_service.py
+|   |   |-- review_projection_service.py
 |   |   |-- review_service.py
 |   |   |-- sentence_study_service.py
 |   |   |-- wordbook_parser.py
@@ -385,8 +387,10 @@ app/
 - `app/services/dictionary/dictionary.py`: 处理词典查询与聚合逻辑。
 - `app/services/dictionary/ldoce_parser.py`: 解析 LDOCE 词典条目。
 - `app/services/learning/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/services/learning/proficiency_service.py`: 实现熟练度评估逻辑。
+- `app/services/learning/lexical_item.py`: 规范化账号级单词与短语身份。
+- `app/services/learning/lexical_mastery_service.py`: 读写用户明确执行的词项掌握覆盖。
 - `app/services/learning/progress_cursor_service.py`: 封装跨内容学习进度游标 upsert 与 locator 构造。
+- `app/services/learning/review_projection_service.py`: 按明确 mastery 计算 Sentence Review 的有效目标与队列可见性。
 - `app/services/learning/review_service.py`: 实现复习调度与评分逻辑。
 - `app/services/learning/sentence_study_service.py`: 实现句子学习业务流程。
 - `app/services/learning/wordbook_parser.py`: 解析和规范化共享词书上传内容。

@@ -6,6 +6,7 @@ from app.models.learning.vocabulary_schemas import (
     UnfamiliarItem,
     UnfamiliarItemsResponse,
 )
+from app.models.orm import SentenceLearningRecord, UserMasteredLexicalItem
 from app.services.learning import unfamiliar_items_service
 
 
@@ -45,10 +46,6 @@ async def test_fetch_unfamiliar_items_uses_pipeline(monkeypatch):
                 in_review_queue=False,
                 next_review_at=None,
                 review_repetition=0,
-                difficulty_score=0.7,
-                proficiency_status=None,
-                exposure_count=2,
-                huh_count=1,
                 sample_contexts=[],
             )
         ]
@@ -97,3 +94,44 @@ async def test_fetch_unfamiliar_items_uses_pipeline(monkeypatch):
         "set",
     ]
     assert calls[-1] == ("set", "cache:key", 300)
+
+
+@pytest.mark.asyncio
+async def test_unfamiliar_items_exclude_explicit_mastery_without_losing_context(
+    db_session,
+):
+    db_session.add_all(
+        [
+            SentenceLearningRecord(
+                user_id="mastery-projection-user",
+                source_type="epub",
+                source_id="epub:book:0",
+                sentence_index=4,
+                sentence_text="Known and fresh appear together.",
+                initial_response="clear",
+                word_clicks=["KNOWN", "Fresh"],
+                phrase_clicks=[],
+            ),
+            UserMasteredLexicalItem(
+                user_id="mastery-projection-user",
+                item_type="word",
+                canonical_text="known",
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    result = await unfamiliar_items_service.fetch_unfamiliar_items(
+        db=db_session,
+        user_id="mastery-projection-user",
+        limit=10,
+        offset=0,
+        item_type="all",
+        sort="recent",
+        q=None,
+    )
+
+    assert result.total == 1
+    assert [item.text for item in result.items] == ["fresh"]
+    assert result.items[0].source_types == ["epub"]
+    assert result.items[0].sample_contexts[0].source_id == "epub:book:0"

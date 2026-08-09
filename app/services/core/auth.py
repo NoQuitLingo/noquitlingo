@@ -201,7 +201,7 @@ async def migrate_default_user_data(db: AsyncSession, new_user_id: int) -> int:
     """
     from app.models.orm import (
         ContextLearningRecord,
-        WordProficiency,
+        UserMasteredLexicalItem,
         VocabLearningLog,
         UserComprehensionProfile,
         ReadingSession,
@@ -216,7 +216,7 @@ async def migrate_default_user_data(db: AsyncSession, new_user_id: int) -> int:
     # List of models with user_id field to migrate
     models_to_migrate = [
         ContextLearningRecord,
-        WordProficiency,
+        UserMasteredLexicalItem,
         VocabLearningLog,
         UserComprehensionProfile,
         ReadingSession,

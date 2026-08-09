@@ -250,7 +250,7 @@ async def test_delete_lookup_log_removes_scoped_review_highlight():
 
 
 @pytest.mark.asyncio
-async def test_delete_lookup_log_deletes_review_item_when_empty():
+async def test_delete_lookup_log_keeps_review_item_when_targets_become_empty():
     user = SimpleNamespace(user_id_str="u1")
     log = SimpleNamespace(
         id=11,
@@ -268,9 +268,10 @@ async def test_delete_lookup_log_deletes_review_item_when_empty():
 
     out = await router.delete_lookup_log(log_id=11, db=db, user_id=user.user_id_str)
 
-    assert out.review_item_updated is False
-    assert out.review_item_deleted is True
-    assert review in db.deleted
+    assert out.review_item_updated is True
+    assert out.review_item_deleted is False
+    assert review.highlighted_items == []
+    assert review not in db.deleted
     assert log in db.deleted
     assert db.commits == 1
 
@@ -379,7 +380,12 @@ async def test_get_lookup_logs_filters_by_source_id_and_maps_rows():
             created_at=datetime(2026, 7, 1, 9, 0),
         )
     ]
-    db = _FakeDB([_ExecResult(scalars_all=rows), _ExecResult(rows=[("apple",)])])
+    db = _FakeDB(
+        [
+            _ExecResult(scalars_all=rows),
+            _ExecResult(rows=[("word", "apple")]),
+        ]
+    )
 
     out = await router.get_lookup_logs(
         source_id="epub:book:0",
@@ -438,7 +444,9 @@ async def test_get_lookup_logs_resolves_missing_podcast_title_snapshot():
 @pytest.mark.asyncio
 async def test_get_lookup_logs_supports_offset_param():
     user = SimpleNamespace(user_id_str="u1")
-    db = _FakeDB([_ExecResult(scalars_all=[])])
+    db = _FakeDB(
+        [_ExecResult(scalars_all=[]), _ExecResult(rows=[])]
+    )
 
     out = await router.get_lookup_logs(
         source_id="epub:book:0",
@@ -454,7 +462,9 @@ async def test_get_lookup_logs_supports_offset_param():
 @pytest.mark.asyncio
 async def test_get_lookup_logs_supports_stable_keyset_cursor_without_offset():
     cursor_time = datetime(2026, 7, 24, 12, 0)
-    db = _FakeDB([_ExecResult(scalars_all=[])])
+    db = _FakeDB(
+        [_ExecResult(scalars_all=[]), _ExecResult(rows=[])]
+    )
 
     out = await router.get_lookup_logs(
         source_id="",
@@ -793,23 +803,12 @@ def _build_unfamiliar_db():
         )
     ]
 
-    prof_rows = [
-        SimpleNamespace(
-            word="apple",
-            difficulty_score=0.7,
-            status="learning",
-            exposure_count=5,
-            huh_count=2,
-            last_seen_at=now - timedelta(minutes=4),
-        )
-    ]
-
     return _FakeDB(
         [
+            _ExecResult(rows=[]),
             _ExecResult(rows=slr_rows),
             _ExecResult(rows=vocab_rows),
             _ExecResult(rows=review_rows),
-            _ExecResult(rows=prof_rows),
         ]
     )
 
@@ -835,8 +834,6 @@ async def test_get_unfamiliar_items_aggregation_and_sorting():
     )
     assert apple.in_review_queue is True
     assert apple.encounter_count == 6
-    assert apple.huh_count == 2
-    assert apple.difficulty_score == 0.7
     assert len(apple.sample_contexts) <= 3
     assert phrase.item_type == "phrase"
     assert vocab_phrase.item_type == "phrase"
@@ -851,19 +848,6 @@ async def test_get_unfamiliar_items_aggregation_and_sorting():
         user_id=user.user_id_str,
     )
     assert by_count.items[0].encounter_count >= by_count.items[-1].encounter_count
-
-    by_difficulty = await router.get_unfamiliar_items(
-        limit=10,
-        offset=0,
-        item_type="all",
-        sort="difficulty",
-        q=None,
-        db=_build_unfamiliar_db(),
-        user_id=user.user_id_str,
-    )
-    assert by_difficulty.items[0].difficulty_score >= (
-        by_difficulty.items[-1].difficulty_score or 0.0
-    )
 
     filtered_phrase = await router.get_unfamiliar_items(
         limit=10,

@@ -170,8 +170,8 @@ export async function fulfillCommonAuthenticatedRoute(route: Route, url: URL) {
 
   if (url.pathname === "/api/learning/highlight-state") {
     await fulfillJson(route, {
-      schema_version: 1,
-      revision: "e2e-empty-highlight-state",
+      schema_version: 2,
+      revision: "v2:e2e-empty-highlight-state",
       generated_at: "2026-06-28T00:00:00.000Z",
       wordbook: { words: [], phrases: [] },
       unfamiliar: { words: [], phrases: [] },

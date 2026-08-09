@@ -26,7 +26,7 @@ async def fetch_unfamiliar_items(
     limit: int = 100,
     offset: int = 0,
     item_type: Literal["all", "word", "phrase"] = "all",
-    sort: Literal["recent", "count", "difficulty"] = "recent",
+    sort: Literal["recent", "count"] = "recent",
     q: Optional[str] = None,
 ) -> UnfamiliarItemsResponse:
     vocab_ver = await cache_service.get_version("vocab", user_id)

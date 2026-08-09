@@ -35,7 +35,7 @@ async def reset_all_data():
         "reading_sessions",
         "voice_sessions",
         "vocab_learning_logs",
-        "word_proficiency",
+        "user_mastered_lexical_items",
         "user_goals",
         "user_comprehension_profiles",
         "aui_inputs",

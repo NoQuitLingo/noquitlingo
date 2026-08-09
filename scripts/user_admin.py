@@ -153,7 +153,7 @@ def migrate_data(from_user: str, to_user_id: int, dry_run: bool):
         from sqlalchemy import select, update, func
         from app.models.orm import (
             ContextLearningRecord,
-            WordProficiency,
+            UserMasteredLexicalItem,
             VocabLearningLog,
             UserComprehensionProfile,
             UserGoal,
@@ -183,7 +183,7 @@ def migrate_data(from_user: str, to_user_id: int, dry_run: bool):
             # Models to migrate (with their display names)
             models_to_migrate = [
                 (ContextLearningRecord, "Context Learning Records"),
-                (WordProficiency, "Word Proficiency"),
+                (UserMasteredLexicalItem, "Explicit Lexical Mastery"),
                 (VocabLearningLog, "Vocab Learning Logs"),
                 (UserComprehensionProfile, "Comprehension Profiles"),
                 (UserGoal, "User Goals"),

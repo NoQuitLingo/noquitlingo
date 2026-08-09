@@ -29,10 +29,6 @@ const fixtureItems: UnfamiliarItem[] = [
     in_review_queue: true,
     next_review_at: "2026-06-02T09:30:00Z",
     review_repetition: 3,
-    difficulty_score: 0.84,
-    proficiency_status: "learning",
-    exposure_count: 12,
-    huh_count: 4,
     sample_contexts: [
       {
         source_type: "epub",
@@ -59,10 +55,6 @@ const fixtureItems: UnfamiliarItem[] = [
     in_review_queue: false,
     next_review_at: null,
     review_repetition: 0,
-    difficulty_score: 0.62,
-    proficiency_status: "unfamiliar",
-    exposure_count: 6,
-    huh_count: 3,
     sample_contexts: [
       {
         source_type: "podcast",
@@ -82,10 +74,6 @@ const fixtureItems: UnfamiliarItem[] = [
     in_review_queue: true,
     next_review_at: "2026-06-01T18:20:00Z",
     review_repetition: 5,
-    difficulty_score: 0.31,
-    proficiency_status: "mastered",
-    exposure_count: 18,
-    huh_count: 1,
     sample_contexts: [],
   },
 ];

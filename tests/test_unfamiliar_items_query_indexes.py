@@ -1,6 +1,6 @@
 from app.models.learning.learning_orm import SentenceLearningRecord, VocabLearningLog
 from app.models.learning.review_orm import ReviewItem
-from app.models.voice.voice_orm import WordProficiency
+from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
 
 
 def _index_names(table) -> set[str]:
@@ -10,7 +10,9 @@ def _index_names(table) -> set[str]:
 def test_unfamiliar_item_source_tables_have_recent_user_indexes():
     assert "idx_slr_user_updated" in _index_names(SentenceLearningRecord.__table__)
     assert "idx_review_user_created" in _index_names(ReviewItem.__table__)
-    assert "idx_proficiency_user" in _index_names(WordProficiency.__table__)
+    assert "idx_mastered_lexical_items_user" in _index_names(
+        UserMasteredLexicalItem.__table__
+    )
 
     vocab_index = next(
         index

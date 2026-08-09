@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Callable
 
 from sqlalchemy import func, select
@@ -10,8 +10,16 @@ from app.models.learning.review_schemas import (
     CompleteReviewRequest,
     CreateReviewRequest,
 )
-from app.models.orm import ReviewItem, ReviewLog, WordProficiency
+from app.models.orm import ReviewItem, ReviewLog
 from app.services.core.cache_invalidation import invalidate_vocab_and_review
+from app.services.learning.lexical_item import canonicalize_unique_lexical_items
+from app.services.learning.lexical_mastery_service import (
+    get_mastered_lexical_item_keys,
+)
+from app.services.learning.review_projection_service import (
+    merge_enrollment_reasons,
+    normalize_enrollment_reasons,
+)
 from app.services.learning.review_service import calculate_sm2
 
 
@@ -74,68 +82,81 @@ async def complete_review_command(
     return item
 
 
-async def create_review_item_command(
+async def upsert_review_item_command(
     *,
     db: AsyncSession,
     user_id: str,
-    req: CreateReviewRequest,
+    source_id: str,
+    sentence_index: int,
+    sentence_text: str,
+    highlighted_items: list[str],
+    difficulty_type: str,
+    enrollment_reasons: list[str],
+    next_review_at: datetime,
 ) -> ReviewItem:
-    normalized_items = []
-    for raw in req.highlighted_items or []:
-        if not isinstance(raw, str):
-            continue
-        normalized = " ".join(raw.strip().lower().split())
-        if normalized:
-            normalized_items.append(normalized)
+    incoming_reasons = normalize_enrollment_reasons(enrollment_reasons)
+    if not incoming_reasons:
+        raise ValueError("At least one valid enrollment reason is required")
 
-    filtered_highlighted_items = list(dict.fromkeys(normalized_items))
-
-    if filtered_highlighted_items:
-        mastered_stmt = select(WordProficiency.word).where(
-            WordProficiency.user_id == user_id,
-            WordProficiency.status == "mastered",
-            WordProficiency.word.in_(set(filtered_highlighted_items)),
-        )
-        mastered_result = await db.execute(mastered_stmt)
-        mastered_set = {
-            (word or "").strip().lower()
-            for (word,) in mastered_result.all()
-            if (word or "").strip()
-        }
-        filtered_highlighted_items = [
-            item for item in filtered_highlighted_items if item not in mastered_set
-        ]
+    requested_identities = canonicalize_unique_lexical_items(highlighted_items)
+    mastered_keys = await get_mastered_lexical_item_keys(db, user_id)
+    filtered_highlighted_items = [
+        identity.canonical_text
+        for identity in requested_identities
+        if identity.key not in mastered_keys
+    ]
 
     stmt = (
         select(ReviewItem)
         .where(ReviewItem.user_id == user_id)
-        .where(ReviewItem.source_id == req.source_id)
-        .where(ReviewItem.sentence_index == req.sentence_index)
+        .where(ReviewItem.source_id == source_id)
+        .where(ReviewItem.sentence_index == sentence_index)
     )
+
+    def merge_into_existing(existing: ReviewItem) -> bool:
+        current_items = list(existing.highlighted_items or [])
+        current_keys = {
+            identity.key for identity in canonicalize_unique_lexical_items(current_items)
+        }
+        for identity in requested_identities:
+            if identity.key in mastered_keys or identity.key in current_keys:
+                continue
+            current_items.append(identity.canonical_text)
+            current_keys.add(identity.key)
+
+        merged_reasons = merge_enrollment_reasons(
+            existing.enrollment_reasons,
+            incoming_reasons,
+        )
+        changed = (
+            current_items != list(existing.highlighted_items or [])
+            or merged_reasons != list(existing.enrollment_reasons or [])
+        )
+        if changed:
+            existing.highlighted_items = current_items
+            existing.enrollment_reasons = merged_reasons
+        return changed
+
     result = await db.execute(stmt)
     existing = result.scalar_one_or_none()
-
     if existing:
-        if filtered_highlighted_items:
-            current_items = set(existing.highlighted_items or [])
-            current_items.update(filtered_highlighted_items)
-            existing.highlighted_items = list(current_items)
+        if merge_into_existing(existing):
             await db.commit()
             await _bump_review_and_vocab_versions(user_id)
         return existing
 
-    now = utc_now()
     item = ReviewItem(
         user_id=user_id,
-        source_id=req.source_id,
-        sentence_index=req.sentence_index,
-        sentence_text=req.sentence_text,
+        source_id=source_id,
+        sentence_index=sentence_index,
+        sentence_text=sentence_text,
         highlighted_items=filtered_highlighted_items,
-        difficulty_type=req.difficulty_type,
+        difficulty_type=difficulty_type,
+        enrollment_reasons=incoming_reasons,
         easiness_factor=2.5,
         interval_days=1.0,
         repetition=0,
-        next_review_at=now + timedelta(days=1),
+        next_review_at=next_review_at,
     )
     db.add(item)
 
@@ -144,20 +165,36 @@ async def create_review_item_command(
         await _bump_review_and_vocab_versions(user_id)
     except IntegrityError:
         await db.rollback()
-        retry_stmt = (
-            select(ReviewItem)
-            .where(ReviewItem.user_id == user_id)
-            .where(ReviewItem.source_id == req.source_id)
-            .where(ReviewItem.sentence_index == req.sentence_index)
-        )
-        retry_result = await db.execute(retry_stmt)
+        retry_result = await db.execute(stmt)
         existing_after_conflict = retry_result.scalar_one_or_none()
-        if existing_after_conflict:
-            return existing_after_conflict
-        raise
+        if existing_after_conflict is None:
+            raise
+        if merge_into_existing(existing_after_conflict):
+            await db.commit()
+            await _bump_review_and_vocab_versions(user_id)
+        return existing_after_conflict
 
     await db.refresh(item)
     return item
+
+
+async def create_review_item_command(
+    *,
+    db: AsyncSession,
+    user_id: str,
+    req: CreateReviewRequest,
+) -> ReviewItem:
+    return await upsert_review_item_command(
+        db=db,
+        user_id=user_id,
+        source_id=req.source_id,
+        sentence_index=req.sentence_index,
+        sentence_text=req.sentence_text,
+        highlighted_items=req.highlighted_items,
+        difficulty_type=req.difficulty_type,
+        enrollment_reasons=[req.enrollment_reason],
+        next_review_at=utc_now() + timedelta(days=1),
+    )
 
 
 async def undo_last_review_command(*, db: AsyncSession, user_id: str) -> ReviewItem:

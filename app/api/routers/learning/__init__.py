@@ -6,7 +6,7 @@ from .content_review import router as content_review_router
 from .contextual_lookup import router as contextual_lookup_router
 from .practice import router as practice_router
 from .highlight_state import router as highlight_state_router
-from .proficiency import router as proficiency_router
+from .lexical_mastery import router as lexical_mastery_router
 from .review import router as review_router
 from .sentence_study import router as sentence_study_router
 from .study_basket import router as study_basket_router
@@ -20,8 +20,8 @@ router.include_router(contextual_lookup_router)
 router.include_router(dictionary_router)
 router.include_router(practice_router)
 router.include_router(highlight_state_router)
+router.include_router(lexical_mastery_router)
 router.include_router(sentence_study_router)
-router.include_router(proficiency_router)
 router.include_router(review_router)
 router.include_router(vocabulary_router)
 router.include_router(study_basket_router)

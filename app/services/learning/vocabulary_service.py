@@ -10,6 +10,7 @@ from app.models.learning.vocabulary_schemas import VocabularyContext
 from app.services.content.subscription import source_title_service
 from app.services.core.source_id import parse_podcast_episode_source_id
 from app.services.learning import vocabulary_usage_pipeline
+from app.services.learning.lexical_item import try_canonicalize_lexical_item
 
 
 def _extract_podcast_episode_id(source_id: Optional[str]) -> Optional[int]:
@@ -64,7 +65,10 @@ async def fetch_word_contexts(
     if not word or limit <= 0:
         return []
 
-    word_lower = word.lower().strip()
+    identity = try_canonicalize_lexical_item(word)
+    if identity is None:
+        return []
+    word_lower = identity.canonical_text
     fetch_limit = max(limit * 4, 80)
 
     stmt = (
@@ -184,7 +188,10 @@ async def fetch_word_usages(
     if not word:
         return []
 
-    word_lower = word.lower().strip()
+    identity = try_canonicalize_lexical_item(word)
+    if identity is None:
+        return []
+    word_lower = identity.canonical_text
     fetch_limit = max(limit * 10, 200)
     excluded_context = " ".join((exclude_sentence or "").split()).lower()
     usage_rows = await vocabulary_usage_pipeline.collect_usage_rows(

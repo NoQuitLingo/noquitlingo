@@ -4,10 +4,12 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy.exc import IntegrityError
 
+from app.core.datetime_utils import utc_now
 from app.models.learning.review_schemas import (
     CompleteReviewRequest,
     CreateReviewRequest,
 )
+from app.models.orm import UserMasteredLexicalItem
 from app.services.learning import review_command_service
 
 
@@ -107,11 +109,14 @@ async def test_complete_review_updates_sm2_and_log(monkeypatch):
 async def test_create_review_item_is_idempotent_on_conflict(monkeypatch):
     db = _FakeDB(
         [
+            _ExecResult(rows=[]),
             _ExecResult(scalar_one_or_none=None),
             _ExecResult(
                 scalar_one_or_none=SimpleNamespace(
                     id=88,
                     next_review_at=datetime.utcnow(),
+                    highlighted_items=["run"],
+                    enrollment_reasons=["lookup"],
                 )
             ),
         ]
@@ -140,6 +145,8 @@ async def test_create_review_item_is_idempotent_on_conflict(monkeypatch):
             source_id="epub:book:0",
             sentence_index=0,
             sentence_text="text",
+            highlighted_items=["Run"],
+            enrollment_reason="lookup",
         ),
     )
 
@@ -200,3 +207,81 @@ async def test_undo_last_review_restores_previous_state(monkeypatch):
     assert result.id == 77
     assert db.deleted[0] is latest_log
     assert db.committed == 1
+
+
+@pytest.mark.asyncio
+async def test_review_upsert_canonicalizes_targets_and_merges_reasons(
+    db_session, monkeypatch
+):
+    async def _noop_bump(_user_id):
+        return None
+
+    monkeypatch.setattr(
+        review_command_service,
+        "_bump_review_and_vocab_versions",
+        _noop_bump,
+    )
+
+    item = await review_command_service.upsert_review_item_command(
+        db=db_session,
+        user_id="u1",
+        source_id="epub:book:0",
+        sentence_index=4,
+        sentence_text="Run and take care.",
+        highlighted_items=[" RUN ", "take\u00a0care"],
+        difficulty_type="vocabulary",
+        enrollment_reasons=["lookup"],
+        next_review_at=utc_now(),
+    )
+    merged = await review_command_service.upsert_review_item_command(
+        db=db_session,
+        user_id="u1",
+        source_id="epub:book:0",
+        sentence_index=4,
+        sentence_text="Run and take care.",
+        highlighted_items=["run", "Figure Out"],
+        difficulty_type="vocabulary",
+        enrollment_reasons=["sentence_unclear"],
+        next_review_at=utc_now(),
+    )
+
+    assert merged.id == item.id
+    assert merged.highlighted_items == ["run", "take care", "figure out"]
+    assert merged.enrollment_reasons == ["lookup", "sentence_unclear"]
+
+
+@pytest.mark.asyncio
+async def test_review_upsert_does_not_insert_currently_mastered_target(
+    db_session, monkeypatch
+):
+    async def _noop_bump(_user_id):
+        return None
+
+    monkeypatch.setattr(
+        review_command_service,
+        "_bump_review_and_vocab_versions",
+        _noop_bump,
+    )
+    db_session.add(
+        UserMasteredLexicalItem(
+            user_id="u1",
+            item_type="word",
+            canonical_text="known",
+        )
+    )
+    await db_session.commit()
+
+    item = await review_command_service.upsert_review_item_command(
+        db=db_session,
+        user_id="u1",
+        source_id="epub:book:0",
+        sentence_index=5,
+        sentence_text="Known.",
+        highlighted_items=["KNOWN"],
+        difficulty_type="vocabulary",
+        enrollment_reasons=["lookup"],
+        next_review_at=utc_now(),
+    )
+
+    assert item.highlighted_items == []
+    assert item.enrollment_reasons == ["lookup"]

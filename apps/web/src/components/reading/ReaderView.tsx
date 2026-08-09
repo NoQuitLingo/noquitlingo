@@ -11,7 +11,6 @@ import {
   ArrowLeft,
   Zap,
   Loader2,
-  CheckCheck,
   GraduationCap,
   Highlighter,
   ArrowUp,
@@ -115,7 +114,6 @@ interface ReaderViewProps {
     depth?: number,
   ) => void;
   onImageClick: (src: string, alt?: string, caption?: string) => void;
-  onSweep: () => void;
   onVisibleSentenceRangeChange?: (range: SentenceRange | null) => void;
   trackerRef?: RefObject<ReadingTrackerRef | null>;
   customWordbookBanner?: string | null;
@@ -151,7 +149,6 @@ const ReaderView = ({
   onBackToLibrary,
   onNavigateToSource,
   onImageClick,
-  onSweep,
   onVisibleSentenceRangeChange,
   trackerRef,
   customWordbookBanner,
@@ -1119,20 +1116,6 @@ const ReaderView = ({
                       {tocNavigableCount}
                     </span>
                   )}
-                </button>
-              )}
-
-              {/* Sweep Button */}
-              {readerChromeState.showTextLearningControls && (
-                <button
-                  onClick={onSweep}
-                  className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-border text-text-secondary hover:text-action-primary-bg hover:border-action-primary-bg/50 hover:bg-action-primary-bg/10 transition-all group"
-                  title="Mark Remaining as Known"
-                >
-                  <CheckCheck className="w-3.5 h-3.5" />
-                  <span className="text-[10px] font-bold uppercase tracking-wider">
-                    Sweep
-                  </span>
                 </button>
               )}
 

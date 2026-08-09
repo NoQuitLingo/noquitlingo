@@ -4,6 +4,7 @@ export interface LookupReviewPayload {
   sentence_text: string;
   highlighted_items: string[];
   difficulty_type: "vocabulary";
+  enrollment_reason: "lookup";
 }
 
 const normalizeLookupText = (value: string) =>
@@ -34,5 +35,6 @@ export const buildLookupReviewPayload = ({
     sentence_text: sentence || normalizedText,
     highlighted_items: [normalizedText],
     difficulty_type: "vocabulary",
+    enrollment_reason: "lookup",
   };
 };

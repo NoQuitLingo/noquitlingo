@@ -1,10 +1,11 @@
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
 from app.models.learning.sentence_study_schemas import RecordRequest
-from app.models.orm import ReviewItem, SentenceLearningRecord
+from app.models.orm import SentenceLearningRecord
 from app.services.core.cache_invalidation import invalidate_vocab_review_content
+from app.services.learning import review_command_service
+from app.services.learning.lexical_item import canonicalize_unique_lexical_items
 
 
 async def record_learning_command(
@@ -14,8 +15,19 @@ async def record_learning_command(
     req: RecordRequest,
     diagnosis_service,
 ):
-    unique_word_clicks = list(dict.fromkeys(req.word_clicks))
-    unique_phrase_clicks = list(dict.fromkeys(req.phrase_clicks))
+    clicked_identities = canonicalize_unique_lexical_items(
+        [*(req.word_clicks or []), *(req.phrase_clicks or [])]
+    )
+    unique_word_clicks = [
+        identity.canonical_text
+        for identity in clicked_identities
+        if identity.item_type == "word"
+    ]
+    unique_phrase_clicks = [
+        identity.canonical_text
+        for identity in clicked_identities
+        if identity.item_type == "phrase"
+    ]
 
     record = SentenceLearningRecord(
         user_id=user_id,
@@ -75,39 +87,26 @@ async def record_learning_command(
 
     review_item_id = None
     if should_create_review and req.sentence_text:
-        existing_review = await db.execute(
-            select(ReviewItem)
-            .where(ReviewItem.user_id == user_id)
-            .where(ReviewItem.source_id == req.source_id)
-            .where(ReviewItem.sentence_index == req.sentence_index)
-        )
-        existing = existing_review.scalar_one_or_none()
+        enrollment_reasons = []
+        if unique_word_clicks or unique_phrase_clicks:
+            enrollment_reasons.append("lookup")
+        if req.initial_response == "unclear":
+            enrollment_reasons.append("sentence_unclear")
 
-        if existing:
-            current_items = set(existing.highlighted_items or [])
-            current_items.update(unique_word_clicks)
-            current_items.update(unique_phrase_clicks)
-            existing.highlighted_items = list(current_items)
-            review_item_id = existing.id
-        else:
-            highlighted = list(set(unique_word_clicks + unique_phrase_clicks))
-            review_item = ReviewItem(
-                user_id=user_id,
-                source_id=req.source_id,
-                sentence_index=req.sentence_index,
-                sentence_text=req.sentence_text,
-                highlighted_items=highlighted,
-                difficulty_type=diagnosis_result.get("gap_type")
-                or req.unclear_choice
-                or "vocabulary",
-                easiness_factor=2.5,
-                interval_days=1.0,
-                repetition=0,
-                next_review_at=utc_now(),
-            )
-            db.add(review_item)
-            await db.flush()
-            review_item_id = review_item.id
+        review_item = await review_command_service.upsert_review_item_command(
+            db=db,
+            user_id=user_id,
+            source_id=req.source_id,
+            sentence_index=req.sentence_index,
+            sentence_text=req.sentence_text,
+            highlighted_items=[*unique_word_clicks, *unique_phrase_clicks],
+            difficulty_type=diagnosis_result.get("gap_type")
+            or req.unclear_choice
+            or "vocabulary",
+            enrollment_reasons=enrollment_reasons,
+            next_review_at=utc_now(),
+        )
+        review_item_id = review_item.id
 
     await db.commit()
     await invalidate_vocab_review_content(user_id)

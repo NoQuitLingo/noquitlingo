@@ -15,11 +15,7 @@ from sqlalchemy import select, func, case
 from app.config import settings
 from app.core.db import get_db, AsyncSessionLocal
 from app.core.datetime_utils import utc_now
-from app.models.orm import (
-    SentenceLearningRecord,
-    UserComprehensionProfile,
-    WordProficiency,
-)
+from app.models.orm import SentenceLearningRecord, UserComprehensionProfile
 from app.services.learning.sentence_study_service import sentence_study_service
 from app.services.learning import sentence_study_recording_service
 from app.models.learning.sentence_study_schemas import (
@@ -37,7 +33,6 @@ from app.models.learning.sentence_study_schemas import (
     PrefetchCollocationsRequest,
     ReviewQueueItem,
     ReviewRequest,
-    WordToReview,
     ProfileResponse,
     CollocationItem,
 )
@@ -680,18 +675,7 @@ async def get_user_profile(
     clear = stats.clear or 0
     unclear = total - clear
 
-    # 2. Get words needing practice from WordProficiency
-    words_result = await db.execute(
-        select(WordProficiency)
-        .where(
-            WordProficiency.user_id == user_id, WordProficiency.difficulty_score > 0.3
-        )
-        .order_by(WordProficiency.difficulty_score.desc())
-        .limit(15)
-    )
-    difficult_words = words_result.scalars().all()
-
-    # 3. Generate insights from patterns
+    # 2. Generate insights from factual diagnosis patterns
     profile_result = await db.execute(
         select(UserComprehensionProfile).where(
             UserComprehensionProfile.user_id == user_id
@@ -715,14 +699,12 @@ async def get_user_profile(
             if pattern in pattern_translations and count >= 2:
                 insights.append(pattern_translations[pattern])
 
-    # 4. Generate recommendation
+    # 3. Generate a recommendation from sentence-level facts only
     recommendation = None
     if total == 0:
         recommendation = "开始你的第一次句子学习之旅"
     elif unclear > clear:
         recommendation = "多练习! 试试选择较简单的文章开始"
-    elif len(difficult_words) > 5:
-        recommendation = f"有 {len(difficult_words)} 个词汇需要加强（见下方列表）"
     elif stats.collocation and stats.collocation > stats.vocab:
         recommendation = "固定搭配是主要弱点，多关注短语积累"
     else:
@@ -738,14 +720,6 @@ async def get_user_profile(
         grammar_gap_count=stats.grammar or 0,
         meaning_gap_count=stats.meaning or 0,
         collocation_gap_count=stats.collocation or 0,
-        words_to_review=[
-            WordToReview(
-                word=w.word,
-                difficulty_score=round(w.difficulty_score, 2),
-                exposure_count=w.exposure_count,
-            )
-            for w in difficult_words
-        ],
         insights=insights,
         recommendation=recommendation,
     )

@@ -42,8 +42,8 @@ describe("useStudyHighlightSets", () => {
       notModified: false,
       etag: 'W/"state-1"',
       snapshot: {
-        schema_version: 1,
-        revision: "sha256:state-1",
+        schema_version: 2,
+        revision: "v2:sha256:state-1",
         generated_at: "2026-07-14T00:00:00Z",
         wordbook: { words: ["known", "overlap", "wordbook"], phrases: [] },
         unfamiliar: { words: ["overlap", "study"], phrases: [] },

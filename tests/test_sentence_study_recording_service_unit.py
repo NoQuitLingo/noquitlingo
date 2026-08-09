@@ -7,11 +7,15 @@ from app.services.learning import sentence_study_recording_service
 
 
 class _ExecResult:
-    def __init__(self, scalar_one_or_none=None):
+    def __init__(self, scalar_one_or_none=None, rows=None):
         self._scalar_one_or_none = scalar_one_or_none
+        self._rows = rows or []
 
     def scalar_one_or_none(self):
         return self._scalar_one_or_none
+
+    def all(self):
+        return list(self._rows)
 
 
 class _FakeDB:
@@ -83,7 +87,12 @@ async def test_record_learning_creates_sentence_record_and_optional_review_item(
         _noop_bump,
     )
 
-    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    db = _FakeDB(
+        [
+            _ExecResult(rows=[]),
+            _ExecResult(scalar_one_or_none=None),
+        ]
+    )
     req = RecordRequest(
         source_type="epub",
         source_id="epub:book:1",
@@ -110,7 +119,9 @@ async def test_record_learning_creates_sentence_record_and_optional_review_item(
     assert out["status"] == "ok"
     assert out["review_item_id"] is not None
     assert len(db.added) == 2
-    assert db.flushed == 1
+    review_item = db.added[1]
+    assert review_item.highlighted_items == ["take", "take off"]
+    assert review_item.enrollment_reasons == ["lookup", "sentence_unclear"]
 
 
 @pytest.mark.asyncio

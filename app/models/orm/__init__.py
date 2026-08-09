@@ -32,7 +32,8 @@ from app.models.learning.learning_orm import (
     UserWordbook,
     UserWordbookEntry,
 )
-from app.models.voice.voice_orm import VoiceSession, WordProficiency
+from app.models.voice.voice_orm import VoiceSession
+from app.models.learning.lexical_mastery_orm import UserMasteredLexicalItem
 from app.models.ai_tools.cache_orm import (
     SentenceCollocationCache,
     ContextExplanationCache,
@@ -85,7 +86,7 @@ __all__ = [
     "UserWordbook",
     "UserWordbookEntry",
     "VoiceSession",
-    "WordProficiency",
+    "UserMasteredLexicalItem",
     "SentenceCollocationCache",
     "ContextExplanationCache",
     "GeneratedImage",

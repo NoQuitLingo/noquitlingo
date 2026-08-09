@@ -5,7 +5,7 @@ import re
 
 from app.core.db import AsyncSessionLocal
 
-from app.models.orm import WordBook, WordBookEntry, WordProficiency
+from app.models.orm import UserMasteredLexicalItem, WordBook, WordBookEntry
 
 
 class WordListService:
@@ -53,7 +53,7 @@ class WordListService:
     ) -> Optional[str]:
         """
         Get the next recommended word from a book for a user.
-        Prioritizes words that are NOT in WordProficiency or status != 'mastered'.
+        Prioritizes words without an explicit mastery override.
         Uses random selection for better variety.
 
         Args:
@@ -86,14 +86,10 @@ class WordListService:
         if not book:
             return None
 
-        # 2. Find words that are NOT mastered
-        # Using LEFT JOIN to find words with no proficiency record OR status != 'mastered'
-
-        # Subquery for mastered words by this user
-        mastered_subquery = select(WordProficiency.word).where(
-            and_(
-                WordProficiency.user_id == user_id, WordProficiency.status == "mastered"
-            )
+        # 2. Find words that do not have an explicit mastery override.
+        mastered_subquery = select(UserMasteredLexicalItem.canonical_text).where(
+            UserMasteredLexicalItem.user_id == user_id,
+            UserMasteredLexicalItem.item_type == "word",
         )
 
         # Query Entries excluding mastered words
@@ -176,9 +172,10 @@ class WordListService:
         if not book:
             return []
 
-        # 3. Subquery for mastered words
-        mastered_stmt = select(WordProficiency.word).where(
-            WordProficiency.user_id == user_id, WordProficiency.status == "mastered"
+        # 3. Subquery for explicitly mastered words
+        mastered_stmt = select(UserMasteredLexicalItem.canonical_text).where(
+            UserMasteredLexicalItem.user_id == user_id,
+            UserMasteredLexicalItem.item_type == "word",
         )
 
         # 4. Query DB for these tokens within the specific book

@@ -13,7 +13,7 @@ from app.models.learning.highlight_state_schemas import (
 @pytest.mark.asyncio
 async def test_highlight_state_router_sets_etag_and_handles_304(monkeypatch):
     snapshot = HighlightStateResponse(
-        revision="sha256:abc",
+        revision="v2:sha256:abc",
         generated_at="2026-07-14T00:00:00Z",
         wordbook=HighlightEntries(words=["book"], phrases=[]),
         unfamiliar=HighlightEntries(words=["learn"], phrases=[]),
@@ -32,14 +32,14 @@ async def test_highlight_state_router_sets_etag_and_handles_304(monkeypatch):
         db=SimpleNamespace(),
         user_id="u1",
     )
-    assert result.revision == "sha256:abc"
-    assert response.headers["etag"] == 'W/"highlight-state-abc"'
+    assert result.revision == "v2:sha256:abc"
+    assert response.headers["etag"] == 'W/"highlight-state-v2-abc"'
     assert response.headers["cache-control"] == "private, no-cache"
     assert response.headers["vary"] == "Authorization"
 
     not_modified = await router.get_highlight_state(
         response=Response(),
-        if_none_match='W/"highlight-state-abc"',
+        if_none_match='W/"highlight-state-v2-abc"',
         db=SimpleNamespace(),
         user_id="u1",
     )

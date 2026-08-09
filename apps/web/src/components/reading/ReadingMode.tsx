@@ -38,6 +38,7 @@ import {
   deleteVocabularyLookup,
   getVocabularyLookupLogs,
   invalidateUnfamiliarItemsCache,
+  setLexicalMastery,
   type VocabularyLookupLogItem,
 } from "../../api/client";
 import {
@@ -103,7 +104,7 @@ import {
 
 import { useToast } from "../ui";
 
-// Simple API helper for ReadingTracker
+// Minimal API shape consumed by ReadingTracker/content progress adapters.
 const api = {
   post: apiPost,
   put: apiPut,
@@ -244,14 +245,6 @@ interface ReadingArticleData {
   wordbookPhraseSet?: Set<string>;
   knownWords?: Set<string>;
   unclearSentenceMap?: Record<number, UnclearSentenceInfo>;
-}
-
-interface SweepRecommendation {
-  bands?: number[];
-}
-
-interface SweepResponse {
-  recommendation?: SweepRecommendation;
 }
 
 interface ConfirmAction {
@@ -551,14 +544,14 @@ const ReadingMode = () => {
         return;
       }
 
-      void api
-        .post("/api/review/create", {
-          source_id: sourceId,
-          sentence_index: sentenceIndex,
-          sentence_text: sentence || normalizedText,
-          highlighted_items: [normalizedText],
-          difficulty_type: "vocabulary",
-        })
+      void apiPost("/api/review/create", {
+        source_id: sourceId,
+        sentence_index: sentenceIndex,
+        sentence_text: sentence || normalizedText,
+        highlighted_items: [normalizedText],
+        difficulty_type: "vocabulary",
+        enrollment_reason: "lookup",
+      })
         .catch((error) => {
           console.error("Failed to auto-add lookup to review:", error);
           addToast("Lookup recorded, but auto-add to review failed", "warning");
@@ -594,8 +587,6 @@ const ReadingMode = () => {
   const reviewSessionRequestEpochRef = useRef(0);
   const isUnmountedRef = useRef(false);
 
-  // Track inspected words for Sweep
-  const inspectedWordsRef = useRef<Set<string>>(new Set());
   const initializedRef = useRef(false);
   const reviewSignalsList = useMemo(
     () => Object.values(reviewSignals),
@@ -1748,7 +1739,6 @@ const ReadingMode = () => {
           }),
         );
       }
-      inspectedWordsRef.current.add(word.toLowerCase());
     },
     [
       collectArticleSentences,
@@ -1832,13 +1822,12 @@ const ReadingMode = () => {
       // 2. Close inspector
       closeInspector();
 
-      // 3. API Call
+      // 3. Persist the explicit account-level mastery override.
       try {
-        await api.put("/api/proficiency/word", {
-          word: lowerWord,
-          status: isCurrentlyKnown ? "learning" : "mastered",
+        await setLexicalMastery({
+          text: word,
+          mastered: !isCurrentlyKnown,
         });
-        invalidateUnfamiliarItemsCache();
         addToast(
           isCurrentlyKnown
             ? `Marked "${word}" as learning`
@@ -1855,84 +1844,10 @@ const ReadingMode = () => {
       closeInspector,
       isContentReviewMode,
       lookupItems,
-      invalidateUnfamiliarItemsCache,
       rebuildContentReviewStudySets,
       selectedArticle,
     ],
   );
-
-  const executeSweep = useCallback(
-    async (sweptWords: string[], inspected: string[]) => {
-      // Optimistic clear
-      setSelectedArticle((prev) => {
-        if (!prev) return prev;
-        return {
-          ...prev,
-          highlightSet: new Set(),
-        };
-      });
-
-      try {
-        const res = (await api.post("/api/proficiency/sweep", {
-          swept_words: sweptWords,
-          inspected_words: inspected,
-        })) as SweepResponse;
-
-        addToast(`Marked ${sweptWords.length} words as known`, "success");
-
-        // Show recommendation if any
-        if (res.recommendation) {
-          const { bands } = res.recommendation;
-          if (bands && bands.length > 0) {
-            // Determine range labels
-            const ranges = bands.map((b) => `${b}-${b + 1000}`).join(", ");
-
-            setConfirmAction({
-              isOpen: true,
-              title: "Expert Detected!",
-              message: `You swept most words in the ${ranges} frequency bands. Mark ALL words in these bands as Mastered?`,
-              confirmText: "Master Bands",
-              onConfirm: () => {
-                setConfirmAction(null);
-                addToast("Global mastery update coming in next phase!", "info");
-              },
-            });
-          }
-        }
-      } catch (e) {
-        console.error("Sweep failed", e);
-        const message = e instanceof Error ? e.message : String(e);
-        addToast("Sweep failed: " + message, "error");
-      }
-    },
-    [addToast],
-  );
-
-  const handleSweep = useCallback(async () => {
-    if (!selectedArticle || !selectedArticle.highlightSet) return;
-
-    const allHighlights = Array.from(selectedArticle.highlightSet);
-    const inspected = Array.from(inspectedWordsRef.current);
-    const sweptWords = allHighlights.filter(
-      (w) => !inspectedWordsRef.current.has(w),
-    );
-
-    if (sweptWords.length === 0) {
-      addToast("No words to sweep!", "info");
-      return;
-    }
-
-    setConfirmAction({
-      isOpen: true,
-      title: "Sweep Words",
-      message: `Mark ${sweptWords.length} remaining highlighted words as Known?`,
-      confirmText: "Sweep",
-      onConfirm: async () => {
-        setConfirmAction(null);
-        await executeSweep(sweptWords, inspected);
-      },
-    });
-  }, [selectedArticle, addToast, executeSweep]);
 
   const exitContentReviewTo = useCallback(
     async (href: string) => {
@@ -2388,7 +2303,6 @@ const ReadingMode = () => {
           onBackToLibrary={handleBackToLibrary}
           onNavigateToSource={handleReaderNavigateToSource}
           onImageClick={handleImageClick}
-          onSweep={handleSweep}
           trackerRef={
             isContentReviewMode
               ? undefined

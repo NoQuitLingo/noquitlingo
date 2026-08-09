@@ -18,7 +18,8 @@ import {
   type LookupOrigin,
 } from "@lumoralingo/shared";
 
-import { ApiError, apiPut } from "../../api/auth";
+import { ApiError } from "../../api/auth";
+import { setLexicalMastery } from "../../api/client";
 import {
   getComicBundle,
   getComicOcrStatus,
@@ -1528,9 +1529,9 @@ export default function ComicReaderView() {
       });
       setSessionKnownWords((previous) => new Set(previous).add(normalized));
       try {
-        await apiPut("/api/proficiency/word", {
-          word: normalized,
-          status: "mastered",
+        await setLexicalMastery({
+          text: word,
+          mastered: true,
         });
       } catch (error) {
         console.error(

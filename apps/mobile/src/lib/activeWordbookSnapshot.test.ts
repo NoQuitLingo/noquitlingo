@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   getHighlightState: vi.fn(),
   getItem: vi.fn(),
   setItem: vi.fn(),
+  removeItem: vi.fn(),
   setWords: vi.fn(),
   setPhrases: vi.fn(),
 }));
@@ -25,6 +26,7 @@ vi.mock("./mmkvStorage", () => ({
   mobileStorageAsync: {
     getItem: mocks.getItem,
     setItem: mocks.setItem,
+    removeItem: mocks.removeItem,
   },
 }));
 
@@ -45,13 +47,14 @@ describe("mobile highlight state snapshot", () => {
     vi.clearAllMocks();
     mocks.getItem.mockResolvedValue(null);
     mocks.setItem.mockResolvedValue(undefined);
+    mocks.removeItem.mockResolvedValue(undefined);
     detachActiveWordbookSnapshot();
   });
 
   it("publishes and persists the complete account-scoped snapshot", async () => {
     const snapshot = {
-      schema_version: 1,
-      revision: "sha256:state-1",
+      schema_version: 2,
+      revision: "v2:sha256:state-1",
       generated_at: "2026-07-14T00:00:00Z",
       wordbook: { words: ["book"], phrases: ["book phrase"] },
       unfamiliar: { words: ["study"], phrases: [] },
@@ -74,8 +77,11 @@ describe("mobile highlight state snapshot", () => {
     );
     expect(mocks.setWords).toHaveBeenLastCalledWith(["book"]);
     expect(mocks.setPhrases).toHaveBeenLastCalledWith(["book phrase"]);
-    expect(mocks.setItem).toHaveBeenCalledWith(
+    expect(mocks.removeItem).toHaveBeenCalledWith(
       "account-1:highlight-state-v1",
+    );
+    expect(mocks.setItem).toHaveBeenCalledWith(
+      "account-1:highlight-state-v2",
       JSON.stringify({ etag: 'W/"state-1"', snapshot }),
     );
   });

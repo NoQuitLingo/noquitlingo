@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from app.models.orm import WordProficiency
+from app.models.orm import UserMasteredLexicalItem
 
 pytestmark = pytest.mark.integration
 
@@ -17,6 +17,7 @@ async def test_create_complete_and_undo_review_flow(client):
             "sentence_text": "Integration tests protect review behavior.",
             "highlighted_items": ["protect"],
             "difficulty_type": "vocabulary",
+            "enrollment_reason": "explicit_sentence",
         },
     )
     assert create_response.status_code == 200
@@ -51,6 +52,7 @@ async def test_duplicate_review_create_merges_highlights(client):
             "sentence_text": "Review creation should merge duplicate sentence items.",
             "highlighted_items": ["Protect", " protect "],
             "difficulty_type": "vocabulary",
+            "enrollment_reason": "lookup",
         },
     )
     assert first_response.status_code == 200
@@ -64,6 +66,7 @@ async def test_duplicate_review_create_merges_highlights(client):
             "sentence_text": "Review creation should merge duplicate sentence items.",
             "highlighted_items": ["behavior", "protect"],
             "difficulty_type": "vocabulary",
+            "enrollment_reason": "lookup",
         },
     )
     assert duplicate_response.status_code == 200
@@ -80,7 +83,11 @@ async def test_duplicate_review_create_merges_highlights(client):
 @pytest.mark.asyncio
 async def test_create_review_filters_mastered_highlights(client, db_session):
     db_session.add(
-        WordProficiency(user_id="default_user", word="known", status="mastered")
+        UserMasteredLexicalItem(
+            user_id="default_user",
+            item_type="word",
+            canonical_text="known",
+        )
     )
     await db_session.flush()
 
@@ -92,6 +99,7 @@ async def test_create_review_filters_mastered_highlights(client, db_session):
             "sentence_text": "Known words should not be reintroduced into review.",
             "highlighted_items": ["known", "fresh"],
             "difficulty_type": "vocabulary",
+            "enrollment_reason": "lookup",
         },
     )
     assert create_response.status_code == 200

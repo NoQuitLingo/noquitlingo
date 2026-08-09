@@ -23,7 +23,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
-import { proficiencyApi, reviewApi } from "@lumoralingo/api";
+import { lexicalMasteryApi, reviewApi } from "@lumoralingo/api";
 import { usePodcastStore, useSettingsStore } from "@lumoralingo/store";
 import {
   type CollocationDisplayLevel,
@@ -1237,6 +1237,7 @@ export default function UnifiedPlayerRoute() {
       sentence_index: Math.max(0, item.segmentIndex),
       sentence_text: item.text.trim(),
       difficulty_type: "vocabulary",
+      enrollment_reason: "explicit_sentence" as const,
     }),
     [contentId, normalizedSourceType],
   );
@@ -1683,20 +1684,23 @@ export default function UnifiedPlayerRoute() {
 
   const onMarkAsKnown = useCallback(
     async (word: string) => {
-      const normalized = word.toLowerCase().trim();
       try {
-        await proficiencyApi.updateWordStatus(normalized, "mastered");
-        setSessionKnownWords((prev) => new Set(prev).add(normalized));
+        const mastery = await lexicalMasteryApi.set({
+          text: word,
+          mastered: true,
+        });
+        const canonicalText = mastery.canonical_text;
+        setSessionKnownWords((prev) => new Set(prev).add(canonicalText));
         setGlobalStudyWordSet((prev) => {
-          if (!prev.has(normalized)) return prev;
+          if (!prev.has(canonicalText)) return prev;
           const next = new Set(prev);
-          next.delete(normalized);
+          next.delete(canonicalText);
           return next;
         });
         setGlobalStudyPhraseSet((prev) => {
-          if (!prev.has(normalized)) return prev;
+          if (!prev.has(canonicalText)) return prev;
           const next = new Set(prev);
-          next.delete(normalized);
+          next.delete(canonicalText);
           return next;
         });
         void refreshActiveWordbookSnapshot().catch(() => undefined);
@@ -1714,10 +1718,13 @@ export default function UnifiedPlayerRoute() {
   const onAddWordToReview = useCallback(
     async (word: string) => {
       try {
-        await proficiencyApi.updateWordStatus(word.toLowerCase(), "learning");
+        const mastery = await lexicalMasteryApi.set({
+          text: word,
+          mastered: false,
+        });
         setSessionKnownWords((prev) => {
           const next = new Set(prev);
-          next.delete(word.toLowerCase().trim());
+          next.delete(mastery.canonical_text);
           return next;
         });
         void refreshActiveWordbookSnapshot().catch(() => undefined);

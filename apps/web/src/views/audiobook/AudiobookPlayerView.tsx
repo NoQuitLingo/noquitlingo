@@ -32,7 +32,7 @@ import {
   saveAudiobookProgress,
   transcribeAudiobook,
 } from "../../api/audiobook";
-import { apiPut } from "../../api/auth";
+import { setLexicalMastery } from "../../api/client";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { shouldShowAudiobookLoader } from "./loadingState";
@@ -349,9 +349,9 @@ export default function AudiobookPlayerView() {
       if (!normalizedWord) return;
 
       try {
-        await apiPut("/api/proficiency/word", {
-          word: normalizedWord,
-          status: "mastered",
+        await setLexicalMastery({
+          text: word,
+          mastered: true,
         });
         setSessionKnownWords((prev) => {
           const next = new Set(prev);

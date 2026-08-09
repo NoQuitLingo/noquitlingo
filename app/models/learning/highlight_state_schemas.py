@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -9,7 +10,7 @@ class HighlightEntries(BaseModel):
 
 
 class HighlightStateResponse(BaseModel):
-    schema_version: int = 1
+    schema_version: Literal[2] = 2
     revision: str
     generated_at: datetime
     wordbook: HighlightEntries

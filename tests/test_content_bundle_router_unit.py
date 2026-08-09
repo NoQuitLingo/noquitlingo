@@ -227,6 +227,9 @@ class _ExecResult:
     def fetchall(self):
         return list(self._rows)
 
+    def all(self):
+        return list(self._rows)
+
     def first(self):
         return self._rows[0] if self._rows else None
 
@@ -1052,7 +1055,9 @@ async def test_get_article_content_success_with_highlights_and_sentences(monkeyp
                         )
                     ]
                 ),
-                _ExecResult([("masteredword",), ("masteredlookup",)]),
+                _ExecResult(
+                    [("word", "masteredword"), ("word", "masteredlookup")]
+                ),
                 _ExecResult(
                     [
                         SimpleNamespace(

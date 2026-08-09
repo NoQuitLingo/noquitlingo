@@ -1,7 +1,7 @@
 import pytest
 import pytest_asyncio
 from app.services.learning.word_list_service import word_list_service
-from app.models.orm import WordBook, WordBookEntry, WordProficiency
+from app.models.orm import UserMasteredLexicalItem, WordBook, WordBookEntry
 from sqlalchemy import delete
 
 
@@ -12,7 +12,7 @@ async def setup_word_data(db_session):
     Depends on db_session to ensure tables are created (via db_engine -> Base.metadata.create_all).
     """
     # Cleanup
-    await db_session.execute(delete(WordProficiency))
+    await db_session.execute(delete(UserMasteredLexicalItem))
     await db_session.execute(delete(WordBookEntry))
     await db_session.execute(delete(WordBook))
 
@@ -29,9 +29,14 @@ async def setup_word_data(db_session):
     ]
     db_session.add_all(entries)
 
-    # Create Proficiency (Mastered 'apple')
-    prof = WordProficiency(user_id="default_user", word="apple", status="mastered")
-    db_session.add(prof)
+    # Create explicit mastery for 'apple'.
+    db_session.add(
+        UserMasteredLexicalItem(
+            user_id="default_user",
+            item_type="word",
+            canonical_text="apple",
+        )
+    )
 
     await db_session.commit()
     yield
@@ -49,9 +54,14 @@ async def test_get_next_word_skips_mastered(setup_word_data, db_session):
 
 @pytest.mark.asyncio
 async def test_get_next_word_sequence(setup_word_data, db_session):
-    # Mark banana as mastered too
-    prof = WordProficiency(user_id="default_user", word="banana", status="mastered")
-    db_session.add(prof)
+    # Mark banana as mastered too.
+    db_session.add(
+        UserMasteredLexicalItem(
+            user_id="default_user",
+            item_type="word",
+            canonical_text="banana",
+        )
+    )
     await db_session.commit()
 
     # Should return 'cherry'

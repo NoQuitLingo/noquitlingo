@@ -1,5 +1,5 @@
 import pytest
-from app.models.orm import WordBook, WordBookEntry, WordProficiency
+from app.models.orm import UserMasteredLexicalItem, WordBook, WordBookEntry
 from app.api.routers.ai_tools import voice_practice as voice_practice_router
 from app.services.content.core.content_feeder import FeedContent
 from sqlalchemy import delete
@@ -8,7 +8,7 @@ from sqlalchemy import delete
 @pytest.fixture(scope="function")
 async def setup_integration_data(db_session):
     # Cleanup
-    await db_session.execute(delete(WordProficiency))
+    await db_session.execute(delete(UserMasteredLexicalItem))
     await db_session.execute(delete(WordBookEntry))
     await db_session.execute(delete(WordBook))
     # Note: DictionaryExample cleanup might be needed if tests rely on DB dictionary,

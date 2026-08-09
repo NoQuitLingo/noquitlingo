@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@lumoralingo/api", () => ({
+  lexicalMasteryApi: { set: vi.fn() },
+}));
+
 vi.mock("./auth", () => ({
   apiDelete: vi.fn(),
   apiGet: vi.fn(),
@@ -13,6 +17,7 @@ vi.mock("../auth/accountProfiles", () => ({
   readAccountRegistry: vi.fn(),
 }));
 
+import { lexicalMasteryApi } from "@lumoralingo/api";
 import {
   LEGACY_ACCESS_TOKEN_KEY,
   readAccountRegistry,
@@ -33,6 +38,7 @@ import {
   getWordContexts,
   getWordUsages,
   invalidateUnfamiliarItemsCache,
+  setLexicalMastery,
   type UnfamiliarItemsResponse,
   type UnfamiliarItemType,
   type UnfamiliarSortType,
@@ -160,10 +166,6 @@ function createResponse(text: string): UnfamiliarItemsResponse {
         in_review_queue: false,
         next_review_at: null,
         review_repetition: 0,
-        difficulty_score: null,
-        proficiency_status: null,
-        exposure_count: 1,
-        huh_count: 0,
         sample_contexts: [],
       },
     ],
@@ -195,6 +197,7 @@ describe("getUnfamiliarItems request cache", () => {
   beforeEach(() => {
     vi.useRealTimers();
     vi.stubGlobal("window", { localStorage: createMemoryStorage() });
+    vi.mocked(lexicalMasteryApi.set).mockReset();
     mockedApiDelete.mockReset();
     mockedApiGet.mockReset();
     mockedApiPost.mockReset();
@@ -518,26 +521,37 @@ describe("getUnfamiliarItems request cache", () => {
     });
   });
 
-  it("posts proficiency sweep through the shared API", async () => {
-    mockedApiPost.mockResolvedValueOnce({
-      marked_count: 2,
-      recommendation: null,
+  it("sets one lexical mastery override and invalidates unfamiliar cache", async () => {
+    const cachedResponse = createResponse("before-mastery");
+    const refreshedResponse = createResponse("after-mastery");
+    mockedApiGet
+      .mockResolvedValueOnce(cachedResponse)
+      .mockResolvedValueOnce(refreshedResponse);
+    vi.mocked(lexicalMasteryApi.set).mockResolvedValueOnce({
+      canonical_text: "focus",
+      item_type: "word",
+      mastered: true,
     });
 
     await expect(
-      clientApiPost("/api/proficiency/sweep", {
-        swept_words: ["Focus", " focus ", "Deep Work"],
-        inspected_words: ["hard"],
-      }),
+      getUnfamiliarItems("all", "recent", 10, 0, "mastery"),
+    ).resolves.toBe(cachedResponse);
+    await expect(
+      setLexicalMastery({ text: "Focus", mastered: true }),
     ).resolves.toEqual({
-      marked_count: 2,
-      recommendation: null,
+      canonical_text: "focus",
+      item_type: "word",
+      mastered: true,
     });
+    await expect(
+      getUnfamiliarItems("all", "recent", 10, 0, "mastery"),
+    ).resolves.toBe(refreshedResponse);
 
-    expect(mockedApiPost).toHaveBeenCalledWith("/api/proficiency/sweep", {
-      swept_words: ["Focus", " focus ", "Deep Work"],
-      inspected_words: ["hard"],
+    expect(lexicalMasteryApi.set).toHaveBeenCalledWith({
+      text: "Focus",
+      mastered: true,
     });
+    expect(mockedApiGet).toHaveBeenCalledTimes(2);
   });
 
   it("does not invalidate cached unfamiliar items after a failed vocabulary log post", async () => {

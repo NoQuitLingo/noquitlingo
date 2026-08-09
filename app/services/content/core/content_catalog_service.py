@@ -15,6 +15,9 @@ from app.services.core.source_id import (
     EPUB_UNIT_MODEL_VERSION,
     build_epub_source_id as build_versioned_epub_source_id,
 )
+from app.services.learning.review_projection_service import (
+    project_review_items_for_user,
+)
 
 
 EPUB_UNIT_METADATA_FIELDS = (
@@ -525,18 +528,23 @@ async def get_article_status(
             row.source_id: row for row in progress_rows_result.fetchall()
         }
 
-        review_stats_result = await db.execute(
-            select(
-                ReviewItem.source_id,
-                func.count(ReviewItem.id).label("review_count"),
-            )
+        review_items_result = await db.execute(
+            select(ReviewItem)
             .where(ReviewItem.user_id == user_id)
             .where(ReviewItem.source_id.in_(source_ids))
-            .group_by(ReviewItem.source_id)
         )
-        review_stats = {
-            row.source_id: row.review_count for row in review_stats_result.fetchall()
-        }
+        projected_review_items = await project_review_items_for_user(
+            db,
+            user_id,
+            review_items_result.scalars().all(),
+        )
+        review_stats: dict[str, int] = {}
+        for review_item, projection in projected_review_items:
+            if not projection.queue_eligible:
+                continue
+            review_stats[review_item.source_id] = (
+                review_stats.get(review_item.source_id, 0) + 1
+            )
 
         articles = []
         for article in valid_articles:

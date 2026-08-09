@@ -2,7 +2,8 @@
  * Sentence Study API Client
  * Unified API calls for the SentenceStudy module.
  */
-import { authFetch, apiGet, apiPost, apiPut } from "../../api/auth";
+import { authFetch, apiGet, apiPost } from "../../api/auth";
+import { setLexicalMastery } from "../../api/client";
 import { dictionaryApi } from "../../api/dictionary";
 import { contentProgressAdapter } from "../../utils/contentProgressAdapter";
 import {
@@ -234,10 +235,7 @@ export const sentenceStudyApi = {
   },
 
   async markWordAsMastered(word: string) {
-    return apiPut(`${BASE_URL}/api/proficiency/word`, {
-      word,
-      status: "mastered",
-    });
+    return setLexicalMastery({ text: word, mastered: true });
   },
 };
 

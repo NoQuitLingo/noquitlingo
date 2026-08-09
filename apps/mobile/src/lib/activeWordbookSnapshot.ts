@@ -17,10 +17,11 @@ interface CachedSnapshot {
   snapshot: HighlightStateResponse;
 }
 
-const BASE_KEY = "highlight-state-v1";
+const BASE_KEY = "highlight-state-v2";
+const LEGACY_BASE_KEY = "highlight-state-v1";
 const EMPTY_SNAPSHOT: HighlightStateResponse = {
-  schema_version: 1,
-  revision: "empty",
+  schema_version: 2,
+  revision: "v2:empty",
   generated_at: new Date(0).toISOString(),
   wordbook: { words: [], phrases: [] },
   unfamiliar: { words: [], phrases: [] },
@@ -34,6 +35,9 @@ const readSnapshot = async (key: string): Promise<CachedSnapshot | null> => {
   try {
     const parsed = JSON.parse((await mobileStorageAsync.getItem(key)) || "null");
     if (
+      parsed?.snapshot?.schema_version !== 2 ||
+      typeof parsed?.snapshot?.revision !== "string" ||
+      !parsed.snapshot.revision.startsWith("v2:sha256:") ||
       !parsed?.snapshot?.wordbook ||
       !parsed?.snapshot?.unfamiliar ||
       !parsed?.snapshot?.mastered
@@ -85,7 +89,11 @@ export const detachActiveWordbookSnapshot = () => {
 export const refreshActiveWordbookSnapshot = async () => {
   const selectedGeneration = ++generation;
   const selectedScope = await getActiveMobilePersistenceScope();
-  const key = await resolveScopedPersistenceKey(BASE_KEY);
+  const [key, legacyKey] = await Promise.all([
+    resolveScopedPersistenceKey(BASE_KEY),
+    resolveScopedPersistenceKey(LEGACY_BASE_KEY),
+  ]);
+  await mobileStorageAsync.removeItem(legacyKey);
   const cached = await readSnapshot(key);
   if (selectedGeneration !== generation) return;
   if (cached) publish(cached.snapshot);

@@ -22,7 +22,6 @@ const wordItem: WeakPointItem = {
   item_type: "word",
   encounter_count: 4,
   last_seen_at: "2026-05-28T10:15:00Z",
-  difficulty_score: 0.68,
   in_review_queue: true,
   source_types: ["reading", "sentence_study"],
   next_review_at: "2026-06-03T09:00:00Z",
@@ -43,7 +42,6 @@ const phraseItem: WeakPointItem = {
   item_type: "phrase",
   encounter_count: 3,
   last_seen_at: "2026-05-30T16:45:00Z",
-  difficulty_score: 0.54,
   in_review_queue: false,
   source_types: ["podcast", "reading"],
   next_review_at: null,
@@ -63,7 +61,6 @@ const expandedItem: WeakPointItem = {
   ...wordItem,
   text: "negotiate",
   encounter_count: 7,
-  difficulty_score: 0.81,
   source_types: ["reading", "review", "sentence_study"],
   sample_contexts: [
     {
@@ -83,12 +80,11 @@ const expandedItem: WeakPointItem = {
   ],
 };
 
-const highDifficultyItem: WeakPointItem = {
+const highEncounterItem: WeakPointItem = {
   text: "notwithstanding",
   item_type: "word",
   encounter_count: 29,
   last_seen_at: "2026-05-31T21:10:00Z",
-  difficulty_score: 0.97,
   in_review_queue: true,
   source_types: ["reading", "audiobook", "sentence_study", "review"],
   next_review_at: "2026-06-01T22:00:00Z",
@@ -139,11 +135,11 @@ export const ExpandedContexts = {
   ),
 };
 
-export const HighDifficultyManyEncounters = {
+export const ManyEncounters = {
   render: () => (
     <View style={surfaceStyles.page} className="p-4">
       <WeakPointItemCard
-        item={highDifficultyItem}
+        item={highEncounterItem}
         expanded
         onToggleExpanded={noop}
         onToggleContextExpanded={noop}

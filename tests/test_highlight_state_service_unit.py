@@ -6,8 +6,8 @@ from app.models.learning.highlight_state_schemas import HighlightEntries
 from app.models.orm import (
     ReviewItem,
     SentenceLearningRecord,
+    UserMasteredLexicalItem,
     VocabLearningLog,
-    WordProficiency,
 )
 from app.services.learning import highlight_state_service as module
 
@@ -50,6 +50,8 @@ async def test_highlight_snapshot_is_cached_by_highlight_version(monkeypatch):
 
     snapshot = await module.HighlightStateService().get_snapshot(object(), "u1")
 
+    assert snapshot.schema_version == 2
+    assert snapshot.revision.startswith("v2:sha256:")
     assert snapshot.wordbook == HighlightEntries(words=["book"], phrases=["take care"])
     assert snapshot.unfamiliar == HighlightEntries(
         words=["learn"], phrases=["figure out"]
@@ -59,8 +61,11 @@ async def test_highlight_snapshot_is_cached_by_highlight_version(monkeypatch):
     assert calls[-1][2] == 300
 
 
-def test_highlight_state_etag_uses_semantic_revision():
-    assert module.highlight_state_etag("sha256:abc") == 'W/"highlight-state-abc"'
+def test_highlight_state_etag_uses_v2_namespace():
+    assert (
+        module.highlight_state_etag("v2:sha256:abc")
+        == 'W/"highlight-state-v2-abc"'
+    )
 
 
 @pytest.mark.asyncio
@@ -98,19 +103,24 @@ async def test_highlight_collector_reads_all_batches_and_isolates_user(
                 phrase_clicks=[],
             ),
             VocabLearningLog(
-            user_id="u1",
-            word="Lookup",
-            lookup_key="highlight-lookup",
-            source_type="podcast",
-        ),
+                user_id="u1",
+                word="Lookup",
+                lookup_key="highlight-lookup",
+                source_type="podcast",
+            ),
             ReviewItem(
                 user_id="u1",
                 source_id="podcast:1",
                 sentence_index=3,
                 sentence_text="Review phrase",
                 highlighted_items=["Figure Out"],
+                enrollment_reasons=["lookup"],
             ),
-            WordProficiency(user_id="u1", word="Known", status="mastered"),
+            UserMasteredLexicalItem(
+                user_id="u1",
+                item_type="word",
+                canonical_text="known",
+            ),
         ]
     )
     await db_session.commit()
@@ -122,7 +132,7 @@ async def test_highlight_collector_reads_all_batches_and_isolates_user(
         mastered_phrases,
     ) = await module._collect_unfamiliar_and_mastered(db_session, "u1")
 
-    assert words == {"apple", "second", "lookup", "known"}
+    assert words == {"apple", "second", "lookup"}
     assert phrases == {"take care", "figure out"}
     assert mastered_words == {"known"}
     assert mastered_phrases == set()

@@ -55,19 +55,16 @@ async def main():
             if hasattr(r, "interaction_log") and r.interaction_log:
                 print(f"  - Logs: {r.interaction_log}")
 
-        print("\n=== Word Proficiency (Recent) ===\n")
-        from app.models.orm import WordProficiency
+        print("\n=== Explicit Lexical Mastery (Recent) ===\n")
+        from app.models.orm import UserMasteredLexicalItem
 
-        wp_result = await db.execute(
-            select(WordProficiency)
-            .order_by(WordProficiency.last_seen_at.desc())
+        mastery_result = await db.execute(
+            select(UserMasteredLexicalItem)
+            .order_by(UserMasteredLexicalItem.updated_at.desc())
             .limit(5)
         )
-        wps = wp_result.scalars().all()
-        for wp in wps:
-            print(
-                f"Word: {wp.word} | Score: {wp.difficulty_score:.2f} | Status: {wp.status} | Exposure: {wp.exposure_count}"
-            )
+        for item in mastery_result.scalars().all():
+            print(f"{item.item_type}: {item.canonical_text} | Updated: {item.updated_at}")
 
 
 async def test_new_logic():

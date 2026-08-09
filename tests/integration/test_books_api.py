@@ -1,5 +1,5 @@
 import pytest
-from app.models.orm import WordBook, WordBookEntry, WordProficiency
+from app.models.orm import UserMasteredLexicalItem, WordBook, WordBookEntry
 from sqlalchemy import delete
 
 pytestmark = pytest.mark.integration
@@ -8,7 +8,7 @@ pytestmark = pytest.mark.integration
 @pytest.fixture(scope="function")
 async def setup_book_data(db_session):
     # Cleanup
-    await db_session.execute(delete(WordProficiency))
+    await db_session.execute(delete(UserMasteredLexicalItem))
     await db_session.execute(delete(WordBookEntry))
     await db_session.execute(delete(WordBook))
 

@@ -32,13 +32,7 @@ export interface CreateReviewRequest {
   sentence_text: string;
   highlighted_items?: string[];
   difficulty_type?: string;
-}
-
-export interface AddToQueueParams {
-  word: string;
-  sentence?: string;
-  source_id?: string;
-  source_type?: string;
+  enrollment_reason: "lookup" | "explicit_sentence";
 }
 
 export const reviewApi = {
@@ -53,35 +47,6 @@ export const reviewApi = {
     return apiGet(`/api/review/queue?limit=${limit}`);
   },
 
-  /**
-   * Add an item to the review queue
-   * Note: The backend expects specific fields. This helper adapts the simplified input.
-   */
-  async addToQueue(params: AddToQueueParams): Promise<any> {
-    // Determine source_id and sentence_index
-    // If not provided, we might need to fetch them or use placeholders
-    // For word-based review, we often create a "vocabulary" item
-
-    // NOTE: The current backend /api/review/create endpoint requires:
-    // source_id, sentence_index, sentence_text
-
-    // If we only have a word, we might need a different strategy or a default source
-    const source_id = params.source_id || "vocabulary:manual";
-    const sentence_text = params.sentence || params.word;
-
-    // We use a dummy index if not provided (e.g. -1 for standalone words)
-    const sentence_index = -1;
-
-    const body: CreateReviewRequest = {
-      source_id,
-      sentence_index,
-      sentence_text,
-      highlighted_items: [params.word],
-      difficulty_type: "vocabulary",
-    };
-
-    return reviewApi.create(body);
-  },
 
   /**
    * Complete a review item

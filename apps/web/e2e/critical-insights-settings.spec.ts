@@ -17,10 +17,6 @@ async function mockWeakPointsApis(page: Page) {
     in_review_queue: true,
     next_review_at: "2026-06-30T00:00:00.000Z",
     review_repetition: 2,
-    difficulty_score: 0.82,
-    proficiency_status: "learning",
-    exposure_count: 4,
-    huh_count: 2,
     sample_contexts: [
       {
         source_type: "reading",

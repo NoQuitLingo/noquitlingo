@@ -15,7 +15,8 @@ import {
 } from "react";
 import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Loader2, AlertCircle } from "lucide-react";
-import { apiPost, apiPut } from "../../api/auth";
+import { apiPost } from "../../api/auth";
+import { setLexicalMastery } from "../../api/client";
 import {
   buildAudiobookSourceId,
   getAudiobookScopedContentId,
@@ -1291,9 +1292,9 @@ export default function UnifiedPlayerView() {
       if (!normalizedWord) return;
 
       try {
-        await apiPut("/api/proficiency/word", {
-          word: normalizedWord,
-          status: "mastered",
+        await setLexicalMastery({
+          text: word,
+          mastered: true,
         });
         setSessionKnownWords((prev) => {
           const next = new Set(prev);

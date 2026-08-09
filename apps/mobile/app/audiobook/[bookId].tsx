@@ -25,7 +25,7 @@ import {
 } from "lucide-react-native";
 import {
   audiobookApi,
-  proficiencyApi,
+  lexicalMasteryApi,
   type AudiobookBundle,
   type AudiobookProgressResponse,
 } from "@lumoralingo/api";
@@ -610,9 +610,12 @@ export default function AudiobookPlayerScreen() {
   const onMarkAsKnown = useCallback(
     async (word: string) => {
       try {
-        await proficiencyApi.updateWordStatus(word.toLowerCase(), "mastered");
+        const mastery = await lexicalMasteryApi.set({
+          text: word,
+          mastered: true,
+        });
         setSessionKnownWords((previous) =>
-          new Set(previous).add(word.toLowerCase()),
+          new Set(previous).add(mastery.canonical_text),
         );
         closeInspector();
       } catch {
@@ -628,7 +631,7 @@ export default function AudiobookPlayerScreen() {
   const onAddToReview = useCallback(
     async (word: string) => {
       try {
-        await proficiencyApi.updateWordStatus(word.toLowerCase(), "learning");
+        await lexicalMasteryApi.set({ text: word, mastered: false });
         closeInspector();
       } catch {
         void showNativeAlert({

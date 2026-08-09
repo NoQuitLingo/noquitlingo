@@ -12,7 +12,7 @@ import {
   usePathname,
   Stack,
 } from "expo-router";
-import { proficiencyApi } from "@lumoralingo/api";
+import { lexicalMasteryApi } from "@lumoralingo/api";
 import {
   createFocusedSentenceLearningContextSurface,
   useSentenceStudy,
@@ -765,15 +765,20 @@ export default function StudyScreen() {
   };
 
   const handleMarkAsKnown = useCallback(async (word: string) => {
-    const lowerWord = word.toLowerCase();
     try {
-      await proficiencyApi.updateWordStatus(lowerWord, "mastered");
+      const mastery = await lexicalMasteryApi.set({
+        text: word,
+        mastered: true,
+      });
+      const canonicalText = mastery.canonical_text;
       setSessionLearningWords((previous) => {
         const next = new Set(previous);
-        next.delete(lowerWord);
+        next.delete(canonicalText);
         return next;
       });
-      setSessionKnownWords((previous) => new Set(previous).add(lowerWord));
+      setSessionKnownWords((previous) =>
+        new Set(previous).add(canonicalText),
+      );
       handleCloseModal();
     } catch (e) {
       console.error("Failed to mark as known", e);
@@ -785,15 +790,20 @@ export default function StudyScreen() {
   }, []);
 
   const handleAddToReview = useCallback(async (word: string) => {
-    const lowerWord = word.toLowerCase();
     try {
-      await proficiencyApi.updateWordStatus(lowerWord, "learning");
+      const mastery = await lexicalMasteryApi.set({
+        text: word,
+        mastered: false,
+      });
+      const canonicalText = mastery.canonical_text;
       setSessionKnownWords((previous) => {
         const next = new Set(previous);
-        next.delete(lowerWord);
+        next.delete(canonicalText);
         return next;
       });
-      setSessionLearningWords((previous) => new Set(previous).add(lowerWord));
+      setSessionLearningWords((previous) =>
+        new Set(previous).add(canonicalText),
+      );
       handleCloseModal();
     } catch (e) {
       console.error("Failed to add word to review", e);

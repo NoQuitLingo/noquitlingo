@@ -34,7 +34,6 @@ const typeOptions: { value: UnfamiliarItemType; label: string }[] = [
 const sortOptions: { value: UnfamiliarSortType; label: string }[] = [
   { value: "recent", label: "Most Recent" },
   { value: "count", label: "Most Seen" },
-  { value: "difficulty", label: "Most Difficult" },
 ];
 
 const getItemKey = (item: UnfamiliarItem) => `${item.item_type}:${item.text}`;
@@ -490,11 +489,6 @@ export const WeakPointsSurface = ({
                           <Calendar className="w-3.5 h-3.5" />
                           Last:{" "}
                           {new Date(item.last_seen_at).toLocaleDateString()}
-                        </span>
-                      )}
-                      {item.difficulty_score != null && (
-                        <span className="font-mono">
-                          Difficulty: {item.difficulty_score.toFixed(2)}
                         </span>
                       )}
                     </div>

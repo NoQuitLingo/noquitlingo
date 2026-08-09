@@ -5,18 +5,20 @@ This endpoint combines dictionary lookup with learning context recording,
 enabling "Where did I learn this word?" features during review.
 """
 
-from datetime import UTC, datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
+from app.core.datetime_utils import utc_now
 from app.core.db import get_db
 from app.models.orm import ReviewItem, VocabLearningLog
 from app.services.core.cache_invalidation import invalidate_lookup_log_write
 from app.services.dictionary.query_service import dictionary_query_service
+from app.services.learning import review_command_service
+from app.services.learning.lexical_item import LexicalItemValidationError
 from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
 
 router = APIRouter(prefix="/api", tags=["inspect"])
@@ -54,15 +56,18 @@ async def inspect_word(
     source_results = await dictionary_query_service.lookup_sources(word)
 
     # 2. Record learning context (async DB operation)
-    lookup_result = await record_vocabulary_lookup(
-        db=db,
-        user_id=user_id,
-        word=word,
-        source_type=source_type or "dictionary",
-        source_id=source_id,
-        context_sentence=context,
-        audio_timestamp=timestamp,
-    )
+    try:
+        lookup_result = await record_vocabulary_lookup(
+            db=db,
+            user_id=user_id,
+            word=word,
+            source_type=source_type or "dictionary",
+            source_id=source_id,
+            context_sentence=context,
+            audio_timestamp=timestamp,
+        )
+    except LexicalItemValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     if lookup_result.changed:
         await invalidate_lookup_log_write(user_id)
 
@@ -79,32 +84,26 @@ async def inspect_word(
         )
         lookup_count = lookup_count_result.scalar() or 0
 
-        # If looked up 2+ times, create ReviewItem (if not already exists)
+        # If looked up 2+ times, enroll the source-scoped lookup context.
         if lookup_count >= 2:
-            existing_review = await db.execute(
-                select(ReviewItem)
+            existing_review_id = await db.scalar(
+                select(ReviewItem.id)
                 .where(ReviewItem.user_id == user_id)
                 .where(ReviewItem.source_id == lookup_result.source_id)
-                .where(ReviewItem.sentence_text.contains(word))  # Approximate match
+                .where(ReviewItem.sentence_index == -1)
             )
-            if not existing_review.scalar():
-                # Create a new review item for this word
-                review_item = ReviewItem(
-                    user_id=user_id,
-                    source_id=lookup_result.source_id,
-                    sentence_index=-1,  # -1 indicates word-level review, not sentence
-                    sentence_text=context or word,  # Use context if available
-                    highlighted_items=[word.lower().strip()],
-                    difficulty_type="vocabulary",
-                    easiness_factor=2.5,
-                    interval_days=1.0,
-                    repetition=0,
-                    next_review_at=datetime.now(UTC),
-                    created_at=datetime.now(UTC),
-                )
-                db.add(review_item)
-                await db.commit()
-                review_item_created = True
+            await review_command_service.upsert_review_item_command(
+                db=db,
+                user_id=user_id,
+                source_id=lookup_result.source_id,
+                sentence_index=-1,
+                sentence_text=context or word,
+                highlighted_items=[word],
+                difficulty_type="vocabulary",
+                enrollment_reasons=["lookup"],
+                next_review_at=utc_now(),
+            )
+            review_item_created = existing_review_id is None
 
     # 4. Return combined response
     return {

@@ -2,14 +2,13 @@ from __future__ import annotations
 
 import csv
 import io
-import re
 from dataclasses import dataclass
 
 import chardet
 
+from app.services.learning.lexical_item import canonicalize_lexical_text
 
-_WHITESPACE = re.compile(r"\s+", re.UNICODE)
-_ASCII_UPPER = str.maketrans({chr(code): chr(code + 32) for code in range(65, 91)})
+
 _ENTRY_HEADERS = {"word", "term", "phrase"}
 
 
@@ -32,9 +31,7 @@ class ParsedWordbookUpload:
 
 
 def canonicalize_wordbook_entry(value: str) -> str:
-    normalized = value.strip().replace("\u2018", "'").replace("\u2019", "'")
-    normalized = _WHITESPACE.sub(" ", normalized)
-    return normalized.translate(_ASCII_UPPER)
+    return canonicalize_lexical_text(value)
 
 
 def _decode(content: bytes) -> str:
@@ -86,7 +83,7 @@ def parse_wordbook_upload(
     duplicate_count = 0
     skipped_count = 0
     for raw in values:
-        display = _WHITESPACE.sub(" ", raw.strip())
+        display = " ".join(raw.split())
         canonical = canonicalize_wordbook_entry(raw)
         if (
             len(display) < 2

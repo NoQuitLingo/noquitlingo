@@ -133,6 +133,7 @@ const apiClientMocks = vi.hoisted(() => ({
   getUnfamiliarItems: vi.fn(),
   getVocabularyLookupLogs: vi.fn(),
   invalidateUnfamiliarItemsCache: vi.fn(),
+  setLexicalMastery: vi.fn(),
 }));
 
 vi.mock("./ReaderView", async () => {
@@ -370,6 +371,12 @@ describe("ReadingMode behavior", () => {
     apiClientMocks.getUnfamiliarItems.mockReset();
     apiClientMocks.getVocabularyLookupLogs.mockReset();
     apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
+    apiClientMocks.setLexicalMastery.mockReset();
+    apiClientMocks.setLexicalMastery.mockResolvedValue({
+      canonical_text: "opaque",
+      item_type: "word",
+      mastered: true,
+    });
     window.localStorage.clear();
     readingApiMocks.getEpubUnitsWithStatus.mockResolvedValue({ units: [] });
     readingApiMocks.markReadingUnitCompleted.mockResolvedValue({
@@ -684,10 +691,9 @@ describe("ReadingMode behavior", () => {
     );
   });
 
-  it("invalidates unfamiliar items after successfully marking a word as known", async () => {
+  it("writes explicit mastery after marking a word as known", async () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
-    apiAuthMocks.apiPut.mockResolvedValueOnce({ status: "mastered" });
 
     render(
       <ToastProvider>
@@ -705,23 +711,19 @@ describe("ReadingMode behavior", () => {
     );
 
     await waitFor(() => {
-      expect(apiAuthMocks.apiPut).toHaveBeenCalledWith(
-        "/api/proficiency/word",
-        {
-          word: "opaque",
-          status: "mastered",
-        },
-      );
+      expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
+        text: "opaque",
+        mastered: true,
+      });
     });
-    expect(apiClientMocks.invalidateUnfamiliarItemsCache).toHaveBeenCalledTimes(
-      1,
-    );
   });
 
-  it("does not invalidate unfamiliar items when marking a word as known fails", async () => {
+  it("reports a failed explicit mastery write", async () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
-    apiAuthMocks.apiPut.mockRejectedValueOnce(new Error("sync failed"));
+    apiClientMocks.setLexicalMastery.mockRejectedValueOnce(
+      new Error("sync failed"),
+    );
 
     render(
       <ToastProvider>
@@ -739,17 +741,11 @@ describe("ReadingMode behavior", () => {
     );
 
     await waitFor(() => {
-      expect(apiAuthMocks.apiPut).toHaveBeenCalledWith(
-        "/api/proficiency/word",
-        {
-          word: "opaque",
-          status: "mastered",
-        },
-      );
+      expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
+        text: "opaque",
+        mastered: true,
+      });
     });
-    expect(
-      apiClientMocks.invalidateUnfamiliarItemsCache,
-    ).not.toHaveBeenCalled();
   });
 
   it("opens reading bundles without flattened sentences and tracks block-derived sentences", async () => {

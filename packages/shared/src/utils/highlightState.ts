@@ -6,7 +6,7 @@ const toCanonicalSet = (values: string[] = []): Set<string> =>
   new Set(
     values
       .map(canonicalizeWordbookEntry)
-      .filter((value) => value.length >= 2),
+      .filter((value) => value.length > 0),
   );
 
 export interface EffectiveHighlightSets {

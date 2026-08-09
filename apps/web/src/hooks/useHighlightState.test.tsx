@@ -42,14 +42,18 @@ describe("useHighlightState", () => {
       notModified: false,
       etag: 'W/"state-1"',
       snapshot: {
-        schema_version: 1,
-        revision: "sha256:state-1",
+        schema_version: 2,
+        revision: "v2:sha256:state-1",
         generated_at: "2026-07-14T00:00:00Z",
         wordbook: { words: ["known", "overlap", "wordbook"], phrases: [] },
         unfamiliar: { words: ["overlap", "government"], phrases: [] },
         mastered: { words: ["known"], phrases: [] },
       },
     });
+
+    const legacyKey =
+      "highlight-state-v1:https%3A%2F%2Fbackend.test:user-1";
+    localStorage.setItem(legacyKey, JSON.stringify({ stale: true }));
 
     const { result } = renderHook(() => useHighlightState());
 
@@ -60,6 +64,7 @@ describe("useHighlightState", () => {
     expect([...result.current.studyWordSet]).toEqual(["overlap", "government"]);
     expect([...result.current.wordbookWordSet]).toEqual(["wordbook"]);
     expect(result.current.masteredWordSet.has("known")).toBe(true);
+    expect(localStorage.getItem(legacyKey)).toBeNull();
     expect(mocks.getHighlightState).toHaveBeenCalledWith(undefined);
   });
 });

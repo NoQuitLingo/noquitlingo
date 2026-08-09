@@ -25,7 +25,6 @@ const {
     isDesktopRuntime: vi.fn(),
     loadDesktopSettingsSnapshot: vi.fn(),
     recordDesktopLocalSentenceStudyLearning: vi.fn(),
-    updateDesktopLocalWordProficiency: vi.fn(),
     getDesktopRuntimeInfo: vi.fn(),
   },
   dictionaryApiMock: {

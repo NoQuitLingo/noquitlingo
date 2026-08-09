@@ -9,7 +9,7 @@ from .core import (
     AsyncSessionLocal as AsyncSessionLocal,
     ReadingSession as ReadingSession,
     VocabLearningLog as VocabLearningLog,
-    WordProficiency as WordProficiency,
+    UserMasteredLexicalItem as UserMasteredLexicalItem,
     SentenceLearningRecord as SentenceLearningRecord,
 )
 from .performance import (

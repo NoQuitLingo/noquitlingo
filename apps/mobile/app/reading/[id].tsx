@@ -27,7 +27,7 @@ import {
 import useWordExplainer from "../../src/hooks/useWordExplainer";
 import type { LookupLoggedPayload } from "../../src/hooks/useWordExplainer";
 import {
-  proficiencyApi,
+  lexicalMasteryApi,
   apiDelete,
   apiGet,
   apiPost,
@@ -617,9 +617,9 @@ function ReadingScreen() {
   const viewableCollocationFlushTimeoutRef = useRef<ReturnType<
     typeof setTimeout
   > | null>(null);
-  // Words currently in-flight to `proficiencyApi.updateWordStatus(..., "mastered")`.
-  // Why: avoid a race where a server-side log refresh runs before the proficiency
-  // PUT commits and overwrites the optimistic "mastered" set with stale data.
+  // Words currently in-flight to an explicit mastery PUT.
+  // Why: avoid a race where a server-side log refresh runs before the mastery
+  // write commits and overwrites the optimistic mastered set with stale data.
   const pendingMasteredRef = useRef<Set<string>>(new Set());
 
   // List cells can keep older callback props; read marker mode from a ref so
@@ -2021,7 +2021,7 @@ function ReadingScreen() {
       broadcastReadingMarkerHighlightRemoval(lowerWord);
 
       try {
-        await proficiencyApi.updateWordStatus(lowerWord, "mastered");
+        await lexicalMasteryApi.set({ text: word, mastered: true });
       } catch (e) {
         console.error("Failed to mark as known", e);
         setMasteredLookupTexts((prev) => {
@@ -2056,7 +2056,7 @@ function ReadingScreen() {
       setModalVisible(false);
       closeWordInspector();
       try {
-        await proficiencyApi.updateWordStatus(lowerWord, "learning");
+        await lexicalMasteryApi.set({ text: word, mastered: false });
       } catch (e) {
         console.error("Failed to add word to review", e);
         void showNativeAlert({

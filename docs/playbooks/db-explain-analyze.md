@@ -144,13 +144,13 @@ select u.email, u.id,
        coalesce(s.cnt,0) as slr_cnt,
        coalesce(v.cnt,0) as vocab_cnt,
        coalesce(r.cnt,0) as review_cnt,
-       coalesce(p.cnt,0) as prof_cnt,
-       (coalesce(s.cnt,0)+coalesce(v.cnt,0)+coalesce(r.cnt,0)+coalesce(p.cnt,0)) as total_cnt
+       coalesce(m.cnt,0) as mastery_cnt,
+       (coalesce(s.cnt,0)+coalesce(v.cnt,0)+coalesce(r.cnt,0)+coalesce(m.cnt,0)) as total_cnt
 from users u
 left join (select user_id, count(*) cnt from sentence_learning_records group by user_id) s on s.user_id = cast(u.id as text)
 left join (select user_id, count(*) cnt from vocab_learning_logs group by user_id) v on v.user_id = cast(u.id as text)
 left join (select user_id, count(*) cnt from review_items group by user_id) r on r.user_id = cast(u.id as text)
-left join (select user_id, count(*) cnt from word_proficiency group by user_id) p on p.user_id = cast(u.id as text)
+left join (select user_id, count(*) cnt from user_mastered_lexical_items group by user_id) m on m.user_id = cast(u.id as text)
 order by total_cnt desc
 limit 10
 '''
@@ -281,7 +281,7 @@ If this is still cheap, the likely remaining bottlenecks are Python object const
 
 ### `GET /api/vocabulary/unfamiliar-items`
 
-This endpoint is not a single SQL query. It aggregates up to four user-scoped sources, merges them in Python, then sorts and slices in memory.
+This endpoint is not a single SQL query. It aggregates three user-scoped evidence sources, filters them through explicit mastery, then merges, sorts, and slices in Python.
 
 Profile these source queries individually:
 
@@ -308,10 +308,9 @@ ORDER BY created_at DESC
 LIMIT 3000;
 
 EXPLAIN (ANALYZE, BUFFERS)
-SELECT word, difficulty_score, status, exposure_count, huh_count, last_seen_at
-FROM word_proficiency
-WHERE user_id = '<user_id>'
-LIMIT 3000;
+SELECT item_type, canonical_text, updated_at
+FROM user_mastered_lexical_items
+WHERE user_id = '<user_id>';
 ```
 
 Related index expectations:
@@ -319,11 +318,11 @@ Related index expectations:
 - `sentence_learning_records`: `idx_slr_user_updated`
 - `vocab_learning_logs`: `idx_vocab_log_user_created_id` (`user_id`, `created_at`, `id`), which also supports deterministic keyset pagination
 - `review_items`: `idx_review_user_created`
-- `word_proficiency`: `idx_proficiency_user`
+- `user_mastered_lexical_items`: `idx_mastered_lexical_items_user`
 
 Interpretation note:
 
-- Even if all four SQL plans are fast, the endpoint can still be slow because the expensive part may be Python aggregation, dedupe, sorting, or response serialization.
+- Even if all four SQL plans are fast, the endpoint can still be slow because the expensive part may be Python aggregation, mastery projection, dedupe, sorting, or response serialization.
 
 ### `GET /api/content/player/podcast/{episode_id}`
 
@@ -362,7 +361,7 @@ select
   (select count(*) from sentence_learning_records) as slr_total,
   (select count(*) from vocab_learning_logs) as vocab_total,
   (select count(*) from review_items) as review_total,
-  (select count(*) from word_proficiency) as prof_total,
+  (select count(*) from user_mastered_lexical_items) as mastery_total,
   (select count(*) from user_episode_states) as ues_total
 '''
 

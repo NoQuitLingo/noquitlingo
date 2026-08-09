@@ -1,13 +1,13 @@
 import pytest
 from app.services.learning.word_list_service import word_list_service
-from app.models.orm import WordBook, WordBookEntry, WordProficiency
+from app.models.orm import UserMasteredLexicalItem, WordBook, WordBookEntry
 from sqlalchemy import delete
 
 
 @pytest.mark.asyncio
 async def test_identify_words_skips_mastered(db_session):
     # Cleanup
-    await db_session.execute(delete(WordProficiency))
+    await db_session.execute(delete(UserMasteredLexicalItem))
     await db_session.execute(delete(WordBookEntry))
     await db_session.execute(delete(WordBook))
 
@@ -24,9 +24,14 @@ async def test_identify_words_skips_mastered(db_session):
     ]
     db_session.add_all(entries)
 
-    # Master 'apple'
-    prof = WordProficiency(user_id="default_user", word="apple", status="mastered")
-    db_session.add(prof)
+    # Master 'apple'.
+    db_session.add(
+        UserMasteredLexicalItem(
+            user_id="default_user",
+            item_type="word",
+            canonical_text="apple",
+        )
+    )
 
     await db_session.commit()
 

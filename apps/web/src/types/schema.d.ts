@@ -2992,6 +2992,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vocabulary/mastery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Lexical Mastery */
+        put: operations["update_lexical_mastery_api_vocabulary_mastery_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sentence-study/last-session": {
         parameters: {
             query?: never;
@@ -3254,46 +3271,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/proficiency/word": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Update Word Proficiency
-         * @description Explicitly update a word's status (e.g., Mark as Known).
-         */
-        put: operations["update_word_proficiency_api_proficiency_word_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/proficiency/sweep": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Sweep Words
-         * @description Batch mark words as known (Sweep) and analyze frequency bands.
-         */
-        post: operations["sweep_words_api_proficiency_sweep_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/review/debug/schedule": {
         parameters: {
             query?: never;
@@ -3366,7 +3343,7 @@ export interface paths {
         };
         /**
          * Get Review Queue
-         * @description Get review items that are due for review (next_review_at <= now).
+         * @description Get mastery-projected review items that are currently due.
          */
         get: operations["get_review_queue_api_review_queue_get"];
         put?: never;
@@ -3386,7 +3363,7 @@ export interface paths {
         };
         /**
          * Get Random Review
-         * @description Get random review items for extra practice (does not affect SM-2 schedule).
+         * @description Get projected random review items without changing their schedule.
          */
         get: operations["get_random_review_api_review_random_get"];
         put?: never;
@@ -3991,30 +3968,6 @@ export interface paths {
          *         FeedContent with a real dictionary example.
          */
         get: operations["get_next_content_api_voice_practice_next_content_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/voice-practice/difficult-words": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Difficult Words
-         * @deprecated
-         * @description Get the user's most difficult words (highest HUH? rate).
-         *
-         *     Returns:
-         *         List of words sorted by difficulty score.
-         */
-        get: operations["get_difficult_words_api_voice_practice_difficult_words_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5978,16 +5931,18 @@ export interface components {
             sentence_index: number;
             /** Sentence Text */
             sentence_text: string;
-            /**
-             * Highlighted Items
-             * @default []
-             */
-            highlighted_items: string[];
+            /** Highlighted Items */
+            highlighted_items?: string[];
             /**
              * Difficulty Type
              * @default vocabulary
              */
             difficulty_type: string;
+            /**
+             * Enrollment Reason
+             * @enum {string}
+             */
+            enrollment_reason: "lookup" | "explicit_sentence";
         };
         /** CreateReviewResponse */
         CreateReviewResponse: {
@@ -6829,9 +6784,10 @@ export interface components {
         HighlightStateResponse: {
             /**
              * Schema Version
-             * @default 1
+             * @default 2
+             * @constant
              */
-            schema_version: number;
+            schema_version: 2;
             /** Revision */
             revision: string;
             /**
@@ -6863,6 +6819,25 @@ export interface components {
          * @enum {string}
          */
         LearningStatus: "unseen" | "learning" | "mastered";
+        /** LexicalMasteryRequest */
+        LexicalMasteryRequest: {
+            /** Text */
+            text: string;
+            /** Mastered */
+            mastered: boolean;
+        };
+        /** LexicalMasteryResponse */
+        LexicalMasteryResponse: {
+            /** Canonical Text */
+            canonical_text: string;
+            /**
+             * Item Type
+             * @enum {string}
+             */
+            item_type: "word" | "phrase";
+            /** Mastered */
+            mastered: boolean;
+        };
         /** LibraryCollectionAIApplyRequest */
         LibraryCollectionAIApplyRequest: {
             /**
@@ -8576,8 +8551,6 @@ export interface components {
             meaning_gap_count: number;
             /** Collocation Gap Count */
             collocation_gap_count: number;
-            /** Words To Review */
-            words_to_review: components["schemas"]["WordToReview"][];
             /** Insights */
             insights: string[];
             /** Recommendation */
@@ -8983,15 +8956,6 @@ export interface components {
             /** Rss Url */
             rss_url: string;
         };
-        /** SweepPayload */
-        SweepPayload: {
-            /** Swept Words */
-            swept_words: string[];
-            /** Inspected Words */
-            inspected_words: string[];
-            /** Book Code */
-            book_code?: string | null;
-        };
         /**
          * TokenResponse
          * @description JWT token pair response.
@@ -9069,20 +9033,6 @@ export interface components {
              * @default 0
              */
             review_repetition: number;
-            /** Difficulty Score */
-            difficulty_score?: number | null;
-            /** Proficiency Status */
-            proficiency_status?: string | null;
-            /**
-             * Exposure Count
-             * @default 0
-             */
-            exposure_count: number;
-            /**
-             * Huh Count
-             * @default 0
-             */
-            huh_count: number;
             /** Sample Contexts */
             sample_contexts: components["schemas"]["UnfamiliarItemContext"][];
         };
@@ -9546,41 +9496,6 @@ export interface components {
             unseen: number;
             /** Contexts */
             contexts?: components["schemas"]["ContextResource"][];
-        };
-        /** WordProficiencyResponse */
-        WordProficiencyResponse: {
-            /** Word */
-            word: string;
-            /** Exposure Count */
-            exposure_count: number;
-            /** Huh Count */
-            huh_count: number;
-            /** Difficulty Score */
-            difficulty_score: number;
-            /** Status */
-            status: string;
-        };
-        /**
-         * WordToReview
-         * @description A word that needs practice.
-         */
-        WordToReview: {
-            /** Word */
-            word: string;
-            /** Difficulty Score */
-            difficulty_score: number;
-            /** Exposure Count */
-            exposure_count: number;
-        };
-        /** WordUpdatePayload */
-        WordUpdatePayload: {
-            /** Word */
-            word: string;
-            /**
-             * Status
-             * @default mastered
-             */
-            status: string;
         };
         /** WordbookActiveEntriesResponse */
         WordbookActiveEntriesResponse: {
@@ -16004,6 +15919,41 @@ export interface operations {
             };
         };
     };
+    update_lexical_mastery_api_vocabulary_mastery_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LexicalMasteryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LexicalMasteryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_last_session_api_sentence_study_last_session_get: {
         parameters: {
             query?: never;
@@ -16432,76 +16382,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    update_word_proficiency_api_proficiency_word_put: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["WordUpdatePayload"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    sweep_words_api_proficiency_sweep_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SweepPayload"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -17064,7 +16944,7 @@ export interface operations {
                 limit?: number;
                 offset?: number;
                 item_type?: "all" | "word" | "phrase";
-                sort?: "recent" | "count" | "difficulty";
+                sort?: "recent" | "count";
                 q?: string | null;
             };
             header?: {
@@ -17739,39 +17619,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FeedContent"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_difficult_words_api_voice_practice_difficult_words_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WordProficiencyResponse"][];
                 };
             };
             /** @description Validation Error */

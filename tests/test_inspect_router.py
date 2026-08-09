@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.api.routers.ai_tools import inspect as router
-from app.models.orm import ReviewItem, VocabLearningLog
+from app.models.orm import VocabLearningLog
 
 
 class _Parsed:
@@ -55,6 +55,9 @@ class _FakeDB:
         if not self.execute_results:
             raise AssertionError("No queued execute result")
         return self.execute_results.pop(0)
+
+    async def scalar(self, _stmt):
+        return (await self.execute(_stmt)).scalar()
 
 
 @pytest.mark.asyncio
@@ -130,6 +133,18 @@ async def test_inspect_word_creates_review_item_for_repeated_epub_lookup(monkeyp
     monkeypatch.setattr(router, "record_vocabulary_lookup", _record_lookup)
     monkeypatch.setattr(router, "invalidate_lookup_log_write", _invalidate)
 
+    upsert_calls = []
+
+    async def _upsert_review_item(**kwargs):
+        upsert_calls.append(kwargs)
+        return SimpleNamespace(id=9)
+
+    monkeypatch.setattr(
+        router.review_command_service,
+        "upsert_review_item_command",
+        _upsert_review_item,
+    )
+
     db = _FakeDB(
         execute_results=[
             _ExecResult(scalar_value=2),
@@ -149,8 +164,8 @@ async def test_inspect_word_creates_review_item_for_repeated_epub_lookup(monkeyp
 
     assert result["review_item_created"] is True
     assert result["lookup_count"] == 2
-    assert db.commit_calls == 1
-    assert any(isinstance(item, ReviewItem) for item in db.added)
+    assert upsert_calls[0]["enrollment_reasons"] == ["lookup"]
+    assert upsert_calls[0]["sentence_index"] == -1
 
 
 @pytest.mark.asyncio

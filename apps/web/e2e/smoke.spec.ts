@@ -139,8 +139,8 @@ async function mockAuthenticatedReadingApis(page: Page) {
         return;
       case "/api/learning/highlight-state":
         await fulfillJson(route, {
-          schema_version: 1,
-          revision: "smoke-empty-highlight-state",
+          schema_version: 2,
+          revision: "v2:smoke-empty-highlight-state",
           generated_at: "2026-05-09T00:00:00.000Z",
           wordbook: { words: [], phrases: [] },
           unfamiliar: { words: [], phrases: [] },

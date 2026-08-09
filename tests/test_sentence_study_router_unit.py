@@ -27,6 +27,9 @@ class _ExecResult:
     def scalars(self):
         return SimpleNamespace(all=lambda: list(self._scalars_all))
 
+    def all(self):
+        return list(self._scalars_all)
+
 
 class _FakeDB:
     def __init__(self, results):
@@ -263,7 +266,6 @@ async def test_user_profile_recommendation_and_insights():
     stats = SimpleNamespace(
         total=6, clear=2, vocab=1, grammar=1, meaning=1, collocation=3
     )
-    words = [SimpleNamespace(word="run", difficulty_score=0.88, exposure_count=4)]
     profile = SimpleNamespace(
         common_grammar_gaps=[
             "phrase_lookup",
@@ -276,14 +278,12 @@ async def test_user_profile_recommendation_and_insights():
     db = _FakeDB(
         [
             _ExecResult(one=stats),
-            _ExecResult(scalars_all=words),
             _ExecResult(scalar_one_or_none=profile),
         ]
     )
     out = await router.get_user_profile(user_id="u1", db=db)
     assert out.total_sentences_studied == 6
     assert out.collocation_gap_count == 3
-    assert out.words_to_review[0].word == "run"
     assert any("固定搭配" in text for text in out.insights)
     assert out.recommendation is not None
 
@@ -377,8 +377,17 @@ async def test_record_learning_with_existing_review_item(monkeypatch):
         _noop_bump,
     )
 
-    existing = SimpleNamespace(id=7, highlighted_items=["known"])
-    db = _FakeDB([_ExecResult(scalar_one_or_none=existing)])
+    existing = SimpleNamespace(
+        id=7,
+        highlighted_items=["known"],
+        enrollment_reasons=[],
+    )
+    db = _FakeDB(
+        [
+            _ExecResult(scalars_all=[]),
+            _ExecResult(scalar_one_or_none=existing),
+        ]
+    )
 
     req = router.RecordRequest(
         source_type="epub",
@@ -400,7 +409,6 @@ async def test_record_learning_with_existing_review_item(monkeypatch):
     assert out["status"] == "ok"
     assert out["diagnosed_gap"] == "vocabulary"
     assert out["review_item_id"] == 7
-    assert db.commits == 1
     assert len(db.added) == 1
     record = db.added[0]
     assert record.word_clicks == ["take"]
@@ -408,6 +416,7 @@ async def test_record_learning_with_existing_review_item(monkeypatch):
     assert record.review_count == 0
     assert record.scheduled_review is not None
     assert set(existing.highlighted_items) == {"known", "take", "take off"}
+    assert existing.enrollment_reasons == ["lookup", "sentence_unclear"]
     assert updated_profiles
 
 
@@ -446,7 +455,12 @@ async def test_record_learning_creates_new_review_item_and_skips_when_not_needed
         _noop_bump,
     )
 
-    db_create = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    db_create = _FakeDB(
+        [
+            _ExecResult(scalars_all=[]),
+            _ExecResult(scalar_one_or_none=None),
+        ]
+    )
     req_create = router.RecordRequest(
         source_type="epub",
         source_id="epub:book:2",
@@ -458,8 +472,11 @@ async def test_record_learning_creates_new_review_item_and_skips_when_not_needed
     )
     out_create = await router.record_learning(req_create, user_id="u1", db=db_create)
     assert out_create["review_item_id"] is not None
-    assert db_create.flushed == 1
     assert len(db_create.added) == 2
+    review_item = next(
+        item for item in db_create.added if hasattr(item, "enrollment_reasons")
+    )
+    assert review_item.enrollment_reasons == ["lookup"]
 
     db_skip = _FakeDB([])
     req_skip = router.RecordRequest(

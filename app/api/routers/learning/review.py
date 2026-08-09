@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.datetime_utils import utc_now
+from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
 from app.core.db import get_db
 from app.models.orm import ReviewItem, ReviewLog, SourceItem, SourceItemUnit
 from app.models.learning.review_schemas import (
@@ -34,6 +34,13 @@ from app.services.learning.review_service import (
     calculate_theoretical_retention,
 )
 from app.services.learning import review_command_service
+from app.services.learning.lexical_mastery_service import (
+    get_mastered_lexical_item_keys,
+)
+from app.services.learning.review_projection_service import (
+    project_review_item,
+    project_review_items_for_user,
+)
 from app.services.core.source_id import parse_epub_source_id
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
@@ -90,6 +97,29 @@ async def _review_source_metadata_by_id(db: AsyncSession, items) -> dict[str, di
             or build_payload_cover_url(source_item),
         }
     return metadata_by_source_id
+
+
+def _build_review_queue_item(
+    item: ReviewItem,
+    highlighted_items: list[str],
+    metadata: dict | None = None,
+) -> ReviewQueueItem:
+    metadata = metadata or {}
+    return ReviewQueueItem(
+        id=item.id,
+        source_id=item.source_id,
+        sentence_index=item.sentence_index,
+        sentence_text=item.sentence_text,
+        source_title=metadata.get("source_title"),
+        chapter_title=metadata.get("chapter_title"),
+        cover_url=metadata.get("cover_url"),
+        highlighted_items=highlighted_items,
+        difficulty_type=item.difficulty_type,
+        interval_days=item.interval_days,
+        repetition=item.repetition,
+        next_review_at=item.next_review_at.isoformat(),
+        created_at=item.created_at.isoformat(),
+    )
 
 
 # ============================================================
@@ -218,9 +248,8 @@ async def get_review_queue(
     limit: int = 20,
     db: AsyncSession = Depends(get_db),
 ):
-    """Get review items that are due for review (next_review_at <= now)."""
+    """Get mastery-projected review items that are currently due."""
     now = utc_now()
-
     stmt = (
         select(ReviewItem)
         .where(ReviewItem.user_id == user_id)
@@ -228,47 +257,30 @@ async def get_review_queue(
     )
     stmt = _apply_review_queue_availability_filters(stmt).order_by(
         ReviewItem.next_review_at.asc()
-    ).limit(limit)
-
-    result = await db.execute(stmt)
-    items = result.scalars().all()
-    source_metadata = await _review_source_metadata_by_id(db, items)
-
-    # Get total count of due items
-    count_stmt = (
-        select(func.count())
-        .select_from(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-        .where(ReviewItem.next_review_at <= now)
     )
-    count_stmt = _apply_review_queue_availability_filters(count_stmt)
-    count_result = await db.execute(count_stmt)
-    total_count = count_result.scalar() or 0
+    result = await db.execute(stmt)
+    projected = await project_review_items_for_user(
+        db,
+        user_id,
+        result.scalars().all(),
+    )
+    eligible = [pair for pair in projected if pair[1].queue_eligible]
+    visible = eligible[: max(0, limit)]
+    source_metadata = await _review_source_metadata_by_id(
+        db,
+        [item for item, _projection in visible],
+    )
 
     return ReviewQueueResponse(
         items=[
-            ReviewQueueItem(
-                id=item.id,
-                source_id=item.source_id,
-                sentence_index=item.sentence_index,
-                sentence_text=item.sentence_text,
-                source_title=source_metadata.get(item.source_id, {}).get(
-                    "source_title"
-                ),
-                chapter_title=source_metadata.get(item.source_id, {}).get(
-                    "chapter_title"
-                ),
-                cover_url=source_metadata.get(item.source_id, {}).get("cover_url"),
-                highlighted_items=item.highlighted_items or [],
-                difficulty_type=item.difficulty_type,
-                interval_days=item.interval_days,
-                repetition=item.repetition,
-                next_review_at=item.next_review_at.isoformat(),
-                created_at=item.created_at.isoformat(),
+            _build_review_queue_item(
+                item,
+                projection.highlighted_items,
+                source_metadata.get(item.source_id),
             )
-            for item in items
+            for item, projection in visible
         ],
-        count=total_count,
+        count=len(eligible),
     )
 
 
@@ -278,35 +290,26 @@ async def get_random_review(
     limit: int = 20,
     db: AsyncSession = Depends(get_db),
 ):
-    """Get random review items for extra practice (does not affect SM-2 schedule)."""
-    # Use random ordering
-    stmt = (
+    """Get projected random review items without changing their schedule."""
+    result = await db.execute(
         select(ReviewItem)
         .where(ReviewItem.user_id == user_id)
         .order_by(func.random())
-        .limit(limit)
     )
-
-    result = await db.execute(stmt)
-    items = result.scalars().all()
-
+    projected = await project_review_items_for_user(
+        db,
+        user_id,
+        result.scalars().all(),
+    )
+    visible = [pair for pair in projected if pair[1].queue_eligible][
+        : max(0, limit)
+    ]
     return ReviewQueueResponse(
         items=[
-            ReviewQueueItem(
-                id=item.id,
-                source_id=item.source_id,
-                sentence_index=item.sentence_index,
-                sentence_text=item.sentence_text,
-                highlighted_items=item.highlighted_items or [],
-                difficulty_type=item.difficulty_type,
-                interval_days=item.interval_days,
-                repetition=item.repetition,
-                next_review_at=item.next_review_at.isoformat(),
-                created_at=item.created_at.isoformat(),
-            )
-            for item in items
+            _build_review_queue_item(item, projection.highlighted_items)
+            for item, projection in visible
         ],
-        count=len(items),
+        count=len(visible),
     )
 
 
@@ -328,18 +331,9 @@ async def undo_last_review(
     except review_command_service.ReviewItemNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
-    response = ReviewQueueItem(
-        id=item.id,
-        source_id=item.source_id,
-        sentence_index=item.sentence_index,
-        sentence_text=item.sentence_text,
-        highlighted_items=item.highlighted_items or [],
-        difficulty_type=item.difficulty_type,
-        interval_days=item.interval_days,
-        repetition=item.repetition,
-        next_review_at=item.next_review_at.isoformat(),
-        created_at=item.created_at.isoformat(),
-    )
+    mastered_keys = await get_mastered_lexical_item_keys(db, user_id)
+    projection = project_review_item(item, mastered_keys)
+    response = _build_review_queue_item(item, projection.highlighted_items)
     await record_desktop_local_mutation_if_enabled(
         db,
         user_id=user_id,
@@ -487,42 +481,42 @@ async def get_review_stats(
     if cached is not None:
         return cached
 
-    # Total items
-    total_stmt = (
-        select(func.count())
-        .select_from(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
+    item_result = await db.execute(
+        select(ReviewItem).where(ReviewItem.user_id == user_id)
     )
-    total_result = await db.execute(total_stmt)
-    total_items = total_result.scalar() or 0
+    projected = await project_review_items_for_user(
+        db,
+        user_id,
+        item_result.scalars().all(),
+    )
+    eligible_items = [
+        item for item, projection in projected if projection.queue_eligible
+    ]
+    eligible_ids = [item.id for item in eligible_items]
+    total_items = len(eligible_items)
 
-    # Due items
     now = utc_now()
-    due_stmt = (
-        select(func.count())
-        .select_from(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-        .where(ReviewItem.next_review_at <= now)
+    due_items = sum(
+        1
+        for item in eligible_items
+        if normalize_instant_for_ordering(item.next_review_at) <= now
     )
-    due_result = await db.execute(due_stmt)
-    due_items = due_result.scalar() or 0
 
-    # Total reviews done
-    reviews_stmt = (
-        select(func.count())
-        .select_from(ReviewLog)
-        .join(ReviewItem)
-        .where(ReviewItem.user_id == user_id)
-    )
-    reviews_result = await db.execute(reviews_stmt)
-    total_reviews = reviews_result.scalar() or 0
+    if eligible_ids:
+        reviews_result = await db.execute(
+            select(func.count())
+            .select_from(ReviewLog)
+            .where(ReviewLog.review_item_id.in_(eligible_ids))
+        )
+        total_reviews = reviews_result.scalar() or 0
+    else:
+        total_reviews = 0
 
-    # Average EF
-    avg_ef_stmt = select(func.avg(ReviewItem.easiness_factor)).where(
-        ReviewItem.user_id == user_id
+    avg_ef = (
+        sum(item.easiness_factor for item in eligible_items) / total_items
+        if total_items
+        else 2.5
     )
-    avg_ef_result = await db.execute(avg_ef_stmt)
-    avg_ef = avg_ef_result.scalar() or 2.5
 
     payload = {
         "total_items": total_items,

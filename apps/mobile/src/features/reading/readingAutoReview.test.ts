@@ -17,6 +17,7 @@ describe("buildLookupReviewPayload", () => {
       sentence_text: "Clarity matters.",
       highlighted_items: ["clarity"],
       difficulty_type: "vocabulary",
+      enrollment_reason: "lookup",
     });
   });
 

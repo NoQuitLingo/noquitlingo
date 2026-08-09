@@ -14,41 +14,87 @@ from app.models.learning.highlight_state_schemas import (
 from app.models.orm import (
     ReviewItem,
     SentenceLearningRecord,
+    UserMasteredLexicalItem,
     VocabLearningLog,
-    WordProficiency,
 )
 from app.services.core.cache_service import cache_service
-from app.services.learning.wordbook_parser import canonicalize_wordbook_entry
+from app.services.learning.lexical_item import (
+    LexicalItemKey,
+    canonicalize_unique_lexical_items,
+    try_canonicalize_lexical_item,
+)
+from app.services.learning.review_projection_service import effective_review_targets
 from app.services.learning.wordbook_settings_service import wordbook_settings_service
 
 HIGHLIGHT_STATE_CACHE_TTL_SECONDS = 300
 HIGHLIGHT_STATE_BATCH_SIZE = 500
+HIGHLIGHT_STATE_SCHEMA_VERSION = 2
 
 
 def _add_candidate(value: object, words: set[str], phrases: set[str]) -> None:
-    if not isinstance(value, str):
+    identity = try_canonicalize_lexical_item(value)
+    if identity is None:
         return
-    canonical = canonicalize_wordbook_entry(value)
-    if len(canonical) < 2:
-        return
-    target = phrases if " " in canonical else words
-    target.add(canonical)
+    target = phrases if identity.item_type == "phrase" else words
+    target.add(identity.canonical_text)
 
 
 def _add_candidates(
-    values: Iterable[object] | None, words: set[str], phrases: set[str]
+    values: Iterable[object] | None,
+    words: set[str],
+    phrases: set[str],
 ) -> None:
     for value in values or ():
         _add_candidate(value, words, phrases)
 
 
+async def _collect_mastered(
+    db: AsyncSession,
+    user_id: str,
+) -> tuple[set[LexicalItemKey], set[str], set[str]]:
+    keys: set[LexicalItemKey] = set()
+    words: set[str] = set()
+    phrases: set[str] = set()
+    cursor = 0
+    while True:
+        rows = (
+            await db.execute(
+                select(
+                    UserMasteredLexicalItem.id,
+                    UserMasteredLexicalItem.item_type,
+                    UserMasteredLexicalItem.canonical_text,
+                )
+                .where(
+                    UserMasteredLexicalItem.user_id == user_id,
+                    UserMasteredLexicalItem.id > cursor,
+                )
+                .order_by(UserMasteredLexicalItem.id)
+                .limit(HIGHLIGHT_STATE_BATCH_SIZE)
+            )
+        ).all()
+        if not rows:
+            break
+        for row in rows:
+            identity = try_canonicalize_lexical_item(row.canonical_text)
+            if identity is None:
+                continue
+            keys.add(identity.key)
+            target = phrases if identity.item_type == "phrase" else words
+            target.add(identity.canonical_text)
+        cursor = rows[-1].id
+    return keys, words, phrases
+
+
 async def _collect_unfamiliar_and_mastered(
-    db: AsyncSession, user_id: str
+    db: AsyncSession,
+    user_id: str,
 ) -> tuple[set[str], set[str], set[str], set[str]]:
     unfamiliar_words: set[str] = set()
     unfamiliar_phrases: set[str] = set()
-    mastered_words: set[str] = set()
-    mastered_phrases: set[str] = set()
+    mastered_keys, mastered_words, mastered_phrases = await _collect_mastered(
+        db,
+        user_id,
+    )
 
     cursor = 0
     while True:
@@ -80,7 +126,8 @@ async def _collect_unfamiliar_and_mastered(
             await db.execute(
                 select(VocabLearningLog.id, VocabLearningLog.word)
                 .where(
-                    VocabLearningLog.user_id == user_id, VocabLearningLog.id > cursor
+                    VocabLearningLog.user_id == user_id,
+                    VocabLearningLog.id > cursor,
                 )
                 .order_by(VocabLearningLog.id)
                 .limit(HIGHLIGHT_STATE_BATCH_SIZE)
@@ -105,32 +152,32 @@ async def _collect_unfamiliar_and_mastered(
         if not rows:
             break
         for row in rows:
-            _add_candidates(row.highlighted_items, unfamiliar_words, unfamiliar_phrases)
-        cursor = rows[-1].id
-
-    cursor = 0
-    while True:
-        rows = (
-            await db.execute(
-                select(WordProficiency.id, WordProficiency.word, WordProficiency.status)
-                .where(WordProficiency.user_id == user_id, WordProficiency.id > cursor)
-                .order_by(WordProficiency.id)
-                .limit(HIGHLIGHT_STATE_BATCH_SIZE)
+            _add_candidates(
+                effective_review_targets(row.highlighted_items, mastered_keys),
+                unfamiliar_words,
+                unfamiliar_phrases,
             )
-        ).all()
-        if not rows:
-            break
-        for row in rows:
-            _add_candidate(row.word, unfamiliar_words, unfamiliar_phrases)
-            if row.status == "mastered":
-                _add_candidate(row.word, mastered_words, mastered_phrases)
         cursor = rows[-1].id
 
+    unfamiliar_words.difference_update(mastered_words)
+    unfamiliar_phrases.difference_update(mastered_phrases)
     return (
         unfamiliar_words,
         unfamiliar_phrases,
         mastered_words,
         mastered_phrases,
+    )
+
+
+def _canonical_entries(words: Iterable[object], phrases: Iterable[object]) -> HighlightEntries:
+    canonical_words: set[str] = set()
+    canonical_phrases: set[str] = set()
+    for identity in canonicalize_unique_lexical_items([*words, *phrases]):
+        target = canonical_phrases if identity.item_type == "phrase" else canonical_words
+        target.add(identity.canonical_text)
+    return HighlightEntries(
+        words=sorted(canonical_words),
+        phrases=sorted(canonical_phrases),
     )
 
 
@@ -142,6 +189,7 @@ def _revision_payload(
 ) -> str:
     canonical = json.dumps(
         {
+            "schema_version": HIGHLIGHT_STATE_SCHEMA_VERSION,
             "wordbook": wordbook.model_dump(mode="json"),
             "unfamiliar": unfamiliar.model_dump(mode="json"),
             "mastered": mastered.model_dump(mode="json"),
@@ -150,12 +198,13 @@ def _revision_payload(
         separators=(",", ":"),
         sort_keys=True,
     )
-    return "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+    return f"v2:sha256:{digest}"
 
 
 def highlight_state_etag(revision: str) -> str:
-    digest = revision.removeprefix("sha256:")
-    return f'W/"highlight-state-{digest}"'
+    digest = revision.removeprefix("v2:sha256:")
+    return f'W/"highlight-state-v2-{digest}"'
 
 
 class HighlightStateService:
@@ -168,11 +217,18 @@ class HighlightStateService:
             return self._locks.setdefault(key, asyncio.Lock())
 
     async def get_snapshot(
-        self, db: AsyncSession, user_id: str
+        self,
+        db: AsyncSession,
+        user_id: str,
     ) -> HighlightStateResponse:
         version = await cache_service.get_version("highlight", user_id)
         key = cache_service.namespaced(
-            "learning", "highlight-state", "u", user_id, "ver", str(version)
+            "learning",
+            "highlight-state-v2",
+            "u",
+            user_id,
+            "ver",
+            str(version),
         )
         cached = await cache_service.get(key)
         if cached is not None:
@@ -184,10 +240,9 @@ class HighlightStateService:
             if cached is not None:
                 return HighlightStateResponse.model_validate(cached)
 
-            (
-                wordbook_words,
-                wordbook_phrases,
-            ) = await wordbook_settings_service.get_active_entries(db, user_id)
+            wordbook_words, wordbook_phrases = (
+                await wordbook_settings_service.get_active_entries(db, user_id)
+            )
             (
                 unfamiliar_words,
                 unfamiliar_phrases,
@@ -195,18 +250,9 @@ class HighlightStateService:
                 mastered_phrases,
             ) = await _collect_unfamiliar_and_mastered(db, user_id)
 
-            wordbook = HighlightEntries(
-                words=sorted(set(wordbook_words)),
-                phrases=sorted(set(wordbook_phrases)),
-            )
-            unfamiliar = HighlightEntries(
-                words=sorted(unfamiliar_words),
-                phrases=sorted(unfamiliar_phrases),
-            )
-            mastered = HighlightEntries(
-                words=sorted(mastered_words),
-                phrases=sorted(mastered_phrases),
-            )
+            wordbook = _canonical_entries(wordbook_words, wordbook_phrases)
+            unfamiliar = _canonical_entries(unfamiliar_words, unfamiliar_phrases)
+            mastered = _canonical_entries(mastered_words, mastered_phrases)
             snapshot = HighlightStateResponse(
                 revision=_revision_payload(
                     wordbook=wordbook,

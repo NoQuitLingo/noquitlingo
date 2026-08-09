@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import ensure_utc_datetime, utc_now
 from app.models.orm import VocabLearningLog
+from app.services.learning.lexical_item import canonicalize_lexical_item
 
 
 LOOKUP_DUPLICATE_WINDOW = timedelta(seconds=60)
@@ -120,7 +121,7 @@ def build_vocabulary_lookup_key(
     identity = json.dumps(
         [
             _LOOKUP_KEY_VERSION,
-            _identity_text(word),
+            canonicalize_lexical_item(word).canonical_text,
             _identity_text(source_type),
             canonicalize_lookup_source_id(source_id) or "",
             _identity_text(context_sentence),
@@ -146,7 +147,7 @@ async def record_vocabulary_lookup(
     _retry_on_conflict: bool = True,
 ) -> VocabularyLookupWriteResult:
     recorded_at = ensure_utc_datetime(now) or utc_now()
-    normalized_word = _identity_text(word)
+    normalized_word = canonicalize_lexical_item(word).canonical_text
     normalized_source_type = _identity_text(source_type) or "sentence_study"
     normalized_source_id = canonicalize_lookup_source_id(source_id)
     normalized_context = _display_text(context_sentence)

@@ -34,8 +34,7 @@ import {
   scanPdfOcrPage,
   type PdfBundle,
 } from "../../api/pdf";
-import { invalidateUnfamiliarItemsCache } from "../../api/client";
-import { apiPut } from "../../api/auth";
+import { setLexicalMastery } from "../../api/client";
 import { buildContentAssetUrl } from "../../utils/mediaUrl";
 import WordInspector from "../../components/reading/WordInspector";
 import type { ContentOcrResult } from "../../api/comic";
@@ -571,11 +570,10 @@ export default function PdfReaderView() {
       setSessionKnownWords((previous) => new Set(previous).add(normalized));
       closeInspector();
       try {
-        await apiPut("/api/proficiency/word", {
-          word: normalized,
-          status: "mastered",
+        await setLexicalMastery({
+          text: word,
+          mastered: true,
         });
-        invalidateUnfamiliarItemsCache();
       } catch (markError) {
         console.error(
           "[PdfReaderView] Failed to mark word as known:",

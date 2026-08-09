@@ -32,7 +32,7 @@ const highlightStateMocks = vi.hoisted(() => ({
 }));
 
 const apiClientMocks = vi.hoisted(() => ({
-  invalidateUnfamiliarItemsCache: vi.fn(),
+  setLexicalMastery: vi.fn(),
 }));
 
 const authApiMocks = vi.hoisted(() => ({
@@ -157,7 +157,12 @@ describe("PdfReaderView learning highlights and OCR", () => {
     mediaUrlMocks.buildContentAssetUrl.mockClear();
     sharedMocks.handleWordClick.mockClear();
     sharedMocks.closeInspector.mockClear();
-    apiClientMocks.invalidateUnfamiliarItemsCache.mockReset();
+    apiClientMocks.setLexicalMastery.mockReset();
+    apiClientMocks.setLexicalMastery.mockResolvedValue({
+      canonical_text: "opaque",
+      item_type: "word",
+      mastered: true,
+    });
     authApiMocks.apiPut.mockReset();
     authApiMocks.apiPut.mockResolvedValue({});
     pdfDocumentLoaderMocks.loadPdfDocument.mockReset();
@@ -446,16 +451,12 @@ describe("PdfReaderView learning highlights and OCR", () => {
     await user.click(screen.getByRole("button", { name: "Mark known" }));
 
     await waitFor(() =>
-      expect(authApiMocks.apiPut).toHaveBeenCalledWith(
-        "/api/proficiency/word",
-        {
-          word: "opaque",
-          status: "mastered",
-        },
-      ),
+      expect(apiClientMocks.setLexicalMastery).toHaveBeenCalledWith({
+        text: "opaque",
+        mastered: true,
+      }),
     );
     expect(sharedMocks.closeInspector).toHaveBeenCalled();
-    expect(apiClientMocks.invalidateUnfamiliarItemsCache).toHaveBeenCalled();
   });
 
   it("runs manual OCR for the current PDF page and renders ready regions", async () => {

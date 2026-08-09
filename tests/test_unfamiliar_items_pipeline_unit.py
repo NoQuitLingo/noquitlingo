@@ -6,14 +6,14 @@ from app.services.learning import unfamiliar_items_pipeline as pipeline
 
 def test_unfamiliar_pipeline_excludes_mastered_tokens():
     acc = pipeline.UnfamiliarAccumulator()
-    run_entry = acc.ensure_item("run", "word")
+    run_entry = acc.ensure_item("run")
     run_entry["encounter_count"] = 3
-    phrase_entry = acc.ensure_item("take off", "phrase")
+    phrase_entry = acc.ensure_item("take off")
     phrase_entry["encounter_count"] = 2
 
     items = pipeline.finalize_unfamiliar_items(
         items_map=acc.items_map,
-        mastered_items={"run"},
+        mastered_items={("word", "run")},
         item_type="all",
         q=None,
     )
@@ -22,7 +22,7 @@ def test_unfamiliar_pipeline_excludes_mastered_tokens():
     assert items[0].text == "take off"
 
 
-def test_unfamiliar_pipeline_sorts_by_difficulty_mode():
+def test_unfamiliar_pipeline_sorts_by_encounter_count():
     now = datetime.utcnow()
     items = [
         UnfamiliarItem(
@@ -34,10 +34,6 @@ def test_unfamiliar_pipeline_sorts_by_difficulty_mode():
             in_review_queue=False,
             next_review_at=None,
             review_repetition=0,
-            difficulty_score=0.3,
-            proficiency_status=None,
-            exposure_count=1,
-            huh_count=0,
             sample_contexts=[],
         ),
         UnfamiliarItem(
@@ -49,22 +45,18 @@ def test_unfamiliar_pipeline_sorts_by_difficulty_mode():
             in_review_queue=False,
             next_review_at=None,
             review_repetition=0,
-            difficulty_score=0.9,
-            proficiency_status=None,
-            exposure_count=5,
-            huh_count=2,
             sample_contexts=[],
         ),
     ]
 
-    sorted_items = pipeline.sort_unfamiliar_items(items, sort="difficulty")
+    sorted_items = pipeline.sort_unfamiliar_items(items, sort="count")
 
-    assert sorted_items[0].text == "hard"
+    assert sorted_items[0].text == "easy"
 
 
 def test_unfamiliar_pipeline_limits_contexts_to_three():
     acc = pipeline.UnfamiliarAccumulator()
-    entry = acc.ensure_item("run", "word")
+    entry = acc.ensure_item("run")
 
     now = datetime.utcnow()
     for idx in range(5):
@@ -90,7 +82,7 @@ def test_unfamiliar_pipeline_limits_contexts_to_three():
 
 def test_unfamiliar_pipeline_handles_mixed_naive_and_aware_last_seen_updates():
     acc = pipeline.UnfamiliarAccumulator()
-    entry = acc.ensure_item("run", "word")
+    entry = acc.ensure_item("run")
 
     acc.update_last_seen(entry, datetime(2026, 4, 13, 9, 0, 0, tzinfo=UTC))
     acc.update_last_seen(entry, datetime(2026, 4, 13, 9, 1, 0))
@@ -100,7 +92,7 @@ def test_unfamiliar_pipeline_handles_mixed_naive_and_aware_last_seen_updates():
 
 def test_unfamiliar_pipeline_sorts_mixed_naive_and_aware_context_times():
     acc = pipeline.UnfamiliarAccumulator()
-    entry = acc.ensure_item("run", "word")
+    entry = acc.ensure_item("run")
 
     acc.add_context(
         entry,

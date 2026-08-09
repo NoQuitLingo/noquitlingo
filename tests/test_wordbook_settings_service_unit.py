@@ -36,7 +36,7 @@ def test_parse_csv_uses_recognized_column_or_first_column():
 
 def test_parse_utf16_and_canonicalization_contract():
     parsed = parse_wordbook_upload("terms.txt", "CAFÉ\nrock’n’roll".encode("utf-16"))
-    assert [entry.comparison_value for entry in parsed.entries] == ["cafÉ", "rock'n'roll"]
+    assert [entry.comparison_value for entry in parsed.entries] == ["café", "rock'n'roll"]
     assert canonicalize_wordbook_entry("  Take\tCARE  of  ") == "take care of"
 
 

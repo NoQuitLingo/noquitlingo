@@ -49,6 +49,11 @@ class ReviewItem(Base):
     difficulty_type: Mapped[str] = mapped_column(
         Text, default="vocabulary"
     )  # vocabulary (words), grammar (structure), meaning (context), both (everything)
+    enrollment_reasons: Mapped[List[str]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=lambda: ["legacy"],
+    )
 
     # SM-2 parameters
     easiness_factor: Mapped[float] = mapped_column(Float, default=2.5)

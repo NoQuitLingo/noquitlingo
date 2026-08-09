@@ -951,20 +951,7 @@ async def test_analyze_history_diagnosis_profile_and_intervals(monkeypatch):
         weak_vocabulary_topics=["old"],
         common_grammar_gaps=[],
     )
-    wp = SimpleNamespace(
-        exposure_count=2,
-        huh_count=1,
-        last_seen_at=None,
-        difficulty_score=0.0,
-        status="new",
-    )
-    db_profile = _FakeDB(
-        [
-            _ExecResult(scalar_one_or_none=profile),
-            _ExecResult(scalar_one_or_none=wp),
-            _ExecResult(scalar_one_or_none=None),
-        ]
-    )
+    db_profile = _FakeDB([_ExecResult(scalar_one_or_none=profile)])
     await service.update_user_profile_deep(
         db_profile,
         "u1",
@@ -973,9 +960,8 @@ async def test_analyze_history_diagnosis_profile_and_intervals(monkeypatch):
     )
     assert profile.vocabulary_score == pytest.approx(0.9)
     assert "newword" in profile.weak_vocabulary_topics
-    assert wp.exposure_count == 3
-    assert wp.status in {"new", "learning"}
-    assert db_profile.added  # newly created WordProficiency for missing word
+    assert profile.common_grammar_gaps[-2:] == ["p1", "p2"]
+    assert db_profile.added == []
 
     assert service.calculate_review_interval(0).days == 1
     assert service.calculate_review_interval(3, "collocation").days == 7

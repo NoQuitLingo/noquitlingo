@@ -1,4 +1,4 @@
-import { apiGet, authFetch } from "../auth";
+import { authFetch } from "../auth";
 
 export interface HighlightEntries {
   words: string[];
@@ -6,7 +6,7 @@ export interface HighlightEntries {
 }
 
 export interface HighlightStateResponse {
-  schema_version: number;
+  schema_version: 2;
   revision: string;
   generated_at: string;
   wordbook: HighlightEntries;
@@ -18,6 +18,38 @@ export interface HighlightStateResult {
   notModified: boolean;
   etag: string | null;
   snapshot?: HighlightStateResponse;
+}
+
+const isHighlightEntries = (value: unknown): value is HighlightEntries => {
+  if (!value || typeof value !== "object") return false;
+  const entries = value as Partial<HighlightEntries>;
+  return (
+    Array.isArray(entries.words) &&
+    entries.words.every((item) => typeof item === "string") &&
+    Array.isArray(entries.phrases) &&
+    entries.phrases.every((item) => typeof item === "string")
+  );
+};
+
+export function parseHighlightStateResponse(
+  value: unknown,
+): HighlightStateResponse {
+  if (!value || typeof value !== "object") {
+    throw new Error("Highlight state response is invalid.");
+  }
+  const snapshot = value as Partial<HighlightStateResponse>;
+  if (
+    snapshot.schema_version !== 2 ||
+    typeof snapshot.revision !== "string" ||
+    !snapshot.revision.startsWith("v2:sha256:") ||
+    typeof snapshot.generated_at !== "string" ||
+    !isHighlightEntries(snapshot.wordbook) ||
+    !isHighlightEntries(snapshot.unfamiliar) ||
+    !isHighlightEntries(snapshot.mastered)
+  ) {
+    throw new Error("Highlight state schema version is unsupported.");
+  }
+  return snapshot as HighlightStateResponse;
 }
 
 export const highlightStateApi = {
@@ -35,7 +67,7 @@ export const highlightStateApi = {
     return {
       notModified: false,
       etag: responseEtag,
-      snapshot: (await response.json()) as HighlightStateResponse,
+      snapshot: parseHighlightStateResponse(await response.json()),
     };
   },
 };

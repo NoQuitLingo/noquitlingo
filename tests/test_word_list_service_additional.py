@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import delete
 
-from app.models.orm import WordBook, WordBookEntry, WordProficiency
+from app.models.orm import UserMasteredLexicalItem, WordBook, WordBookEntry
 from app.services.learning.word_list_service import WordListService
 
 
@@ -9,7 +9,7 @@ from app.services.learning.word_list_service import WordListService
 async def test_get_books_and_get_book_by_code(db_session):
     service = WordListService()
 
-    await db_session.execute(delete(WordProficiency))
+    await db_session.execute(delete(UserMasteredLexicalItem))
     await db_session.execute(delete(WordBookEntry))
     await db_session.execute(delete(WordBook))
 
@@ -30,7 +30,7 @@ async def test_get_books_and_get_book_by_code(db_session):
 async def test_get_next_word_honors_sequence_and_exclude(db_session):
     service = WordListService()
 
-    await db_session.execute(delete(WordProficiency))
+    await db_session.execute(delete(UserMasteredLexicalItem))
     await db_session.execute(delete(WordBookEntry))
     await db_session.execute(delete(WordBook))
 
@@ -79,7 +79,7 @@ async def test_identify_words_in_text_handles_empty_tokens_and_missing_book(db_s
 async def test_identify_words_applies_sequence_window(db_session):
     service = WordListService()
 
-    await db_session.execute(delete(WordProficiency))
+    await db_session.execute(delete(UserMasteredLexicalItem))
     await db_session.execute(delete(WordBookEntry))
     await db_session.execute(delete(WordBook))
 

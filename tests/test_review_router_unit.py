@@ -13,7 +13,14 @@ from app.models.content.content_schemas import (
     ContentBundle,
     SourceType,
 )
-from app.models.orm import ContentSource, ReviewItem, SourceItem, SourceItemUnit
+from app.models.orm import (
+    ContentSource,
+    ReviewItem,
+    ReviewLog,
+    SourceItem,
+    SourceItemUnit,
+    UserMasteredLexicalItem,
+)
 
 
 class _ExecResult:
@@ -71,58 +78,89 @@ class _FakeDB:
 
 
 @pytest.mark.asyncio
-async def test_queue_random_and_stats_endpoints():
-    now = datetime.utcnow()
-    item1 = SimpleNamespace(
-        id=1,
-        source_id="epub:book:0",
+async def test_queue_random_and_stats_apply_mastery_projection_before_limits(
+    db_session,
+):
+    now = utc_now()
+    db_session.add(
+        UserMasteredLexicalItem(
+            user_id="u1",
+            item_type="word",
+            canonical_text="known",
+        )
+    )
+    hidden_lookup = ReviewItem(
+        user_id="u1",
+        source_id="manual:hidden",
         sentence_index=0,
-        sentence_text="A",
-        highlighted_items=["a"],
-        difficulty_type="vocabulary",
-        interval_days=1.0,
-        repetition=0,
-        next_review_at=now,
-        created_at=now,
+        sentence_text="Known.",
+        highlighted_items=["known"],
+        enrollment_reasons=["lookup"],
+        next_review_at=now - timedelta(days=3),
     )
-    item2 = SimpleNamespace(
-        id=2,
-        source_id="epub:book:1",
+    persistent_sentence = ReviewItem(
+        user_id="u1",
+        source_id="manual:persistent",
         sentence_index=1,
-        sentence_text="B",
-        highlighted_items=None,
-        difficulty_type="grammar",
-        interval_days=2.0,
-        repetition=1,
-        next_review_at=now,
-        created_at=now,
+        sentence_text="Known in a difficult sentence.",
+        highlighted_items=["known"],
+        enrollment_reasons=["explicit_sentence"],
+        next_review_at=now - timedelta(days=2),
     )
-    db = _FakeDB(
+    active_lookup = ReviewItem(
+        user_id="u1",
+        source_id="manual:active",
+        sentence_index=2,
+        sentence_text="Fresh.",
+        highlighted_items=["fresh"],
+        enrollment_reasons=["lookup"],
+        next_review_at=now - timedelta(days=1),
+    )
+    future_sentence = ReviewItem(
+        user_id="u1",
+        source_id="manual:future",
+        sentence_index=3,
+        sentence_text="Future.",
+        highlighted_items=[],
+        enrollment_reasons=["sentence_unclear"],
+        next_review_at=now + timedelta(days=1),
+    )
+    db_session.add_all(
+        [hidden_lookup, persistent_sentence, active_lookup, future_sentence]
+    )
+    await db_session.flush()
+    db_session.add_all(
         [
-            _ExecResult(scalars_all=[item1, item2]),
-            _ExecResult(rows=[]),
-            _ExecResult(scalar=5),
-            _ExecResult(scalars_all=[item2]),
-            _ExecResult(scalar=10),
-            _ExecResult(scalar=3),
-            _ExecResult(scalar=12),
-            _ExecResult(scalar=2.345),
+            ReviewLog(
+                review_item_id=hidden_lookup.id,
+                quality=3,
+                interval_at_review=1.0,
+            ),
+            ReviewLog(
+                review_item_id=active_lookup.id,
+                quality=3,
+                interval_at_review=1.0,
+            ),
         ]
     )
+    await db_session.commit()
 
-    queue = await router.get_review_queue(user_id="u1", limit=20, db=db)
-    assert queue.count == 5
-    assert queue.items[1].highlighted_items == []
+    queue = await router.get_review_queue(user_id="u1", limit=1, db=db_session)
+    assert queue.count == 2
+    assert [item.id for item in queue.items] == [persistent_sentence.id]
+    assert queue.items[0].highlighted_items == []
 
-    rnd = await router.get_random_review(user_id="u1", limit=1, db=db)
-    assert rnd.count == 1
-    assert rnd.items[0].id == 2
+    random_items = await router.get_random_review(
+        user_id="u1", limit=20, db=db_session
+    )
+    assert random_items.count == 3
+    assert hidden_lookup.id not in {item.id for item in random_items.items}
 
-    stats = await router.get_review_stats(user_id="u1", db=db)
-    assert stats["total_items"] == 10
-    assert stats["due_items"] == 3
-    assert stats["total_reviews"] == 12
-    assert stats["average_easiness_factor"] == 2.35
+    stats = await router.get_review_stats(user_id="u1", db=db_session)
+    assert stats["total_items"] == 3
+    assert stats["due_items"] == 2
+    assert stats["total_reviews"] == 1
+    assert stats["average_easiness_factor"] == 2.5
 
 
 @pytest.mark.asyncio
@@ -250,6 +288,7 @@ async def test_create_review_item_existing_new_and_conflict(monkeypatch):
     existing = SimpleNamespace(
         id=7,
         highlighted_items=["old"],
+        enrollment_reasons=["lookup"],
         next_review_at=now,
     )
 
@@ -264,13 +303,19 @@ async def test_create_review_item_existing_new_and_conflict(monkeypatch):
         sentence_index=0,
         sentence_text="text",
         highlighted_items=["new"],
+        enrollment_reason="lookup",
     )
     out = await router.create_review_item(req, user_id="u1", db=db_existing)
     assert out.id == 7
     assert set(existing.highlighted_items) == {"old", "new"}
     assert db_existing.committed == 1
 
-    db_new = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+    db_new = _FakeDB(
+        [
+            _ExecResult(rows=[]),
+            _ExecResult(scalar_one_or_none=None),
+        ]
+    )
 
     async def _refresh_assign_id(obj):
         obj.id = 99
@@ -278,7 +323,10 @@ async def test_create_review_item_existing_new_and_conflict(monkeypatch):
     db_new.refresh = _refresh_assign_id  # type: ignore[assignment]
     out2 = await router.create_review_item(
         router.CreateReviewRequest(
-            source_id="epub:book:1", sentence_index=1, sentence_text="text"
+            source_id="epub:book:1",
+            sentence_index=1,
+            sentence_text="text",
+            enrollment_reason="explicit_sentence",
         ),
         user_id="u1",
         db=db_new,
@@ -288,10 +336,14 @@ async def test_create_review_item_existing_new_and_conflict(monkeypatch):
 
     db_conflict = _FakeDB(
         [
+            _ExecResult(rows=[]),
             _ExecResult(scalar_one_or_none=None),
             _ExecResult(
                 scalar_one_or_none=SimpleNamespace(
-                    id=88, next_review_at=datetime.utcnow()
+                    id=88,
+                    next_review_at=datetime.utcnow(),
+                    highlighted_items=[],
+                    enrollment_reasons=["explicit_sentence"],
                 )
             ),
         ]
@@ -306,7 +358,10 @@ async def test_create_review_item_existing_new_and_conflict(monkeypatch):
     db_conflict.commit = _conflict_commit  # type: ignore[assignment]
     out3 = await router.create_review_item(
         router.CreateReviewRequest(
-            source_id="epub:book:2", sentence_index=2, sentence_text="text"
+            source_id="epub:book:2",
+            sentence_index=2,
+            sentence_text="text",
+            enrollment_reason="explicit_sentence",
         ),
         user_id="u1",
         db=db_conflict,
@@ -388,6 +443,7 @@ async def test_get_memory_curve_and_context_and_undo(monkeypatch):
         sentence_index=0,
         sentence_text="s",
         highlighted_items=[],
+        enrollment_reasons=["legacy"],
         difficulty_type="vocabulary",
         interval_days=4.0,
         easiness_factor=2.5,
@@ -406,6 +462,7 @@ async def test_get_memory_curve_and_context_and_undo(monkeypatch):
             _ExecResult(scalar_one_or_none=latest_log),
             _ExecResult(scalars_all=history_logs),
             _ExecResult(scalar=datetime.utcnow() - timedelta(days=10)),
+            _ExecResult(rows=[]),
         ]
     )
     db_undo.get_map[77] = item

@@ -194,14 +194,6 @@ class ReviewRequest(BaseModel):
 # ============================================================
 
 
-class WordToReview(BaseModel):
-    """A word that needs practice."""
-
-    word: str
-    difficulty_score: float
-    exposure_count: int
-
-
 class ProfileResponse(BaseModel):
     """User comprehension profile stats."""
 
@@ -216,8 +208,6 @@ class ProfileResponse(BaseModel):
     grammar_gap_count: int
     meaning_gap_count: int
     collocation_gap_count: int
-    # Words needing practice (from WordProficiency)
-    words_to_review: List[WordToReview]
     # Learning Insights (translated patterns)
     insights: List[str]
     # Next action recommendation

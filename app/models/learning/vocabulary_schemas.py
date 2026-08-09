@@ -76,10 +76,6 @@ class UnfamiliarItem(BaseModel):
     in_review_queue: bool
     next_review_at: Optional[datetime] = None
     review_repetition: int = 0
-    difficulty_score: Optional[float] = None
-    proficiency_status: Optional[str] = None
-    exposure_count: int = 0
-    huh_count: int = 0
     sample_contexts: List[UnfamiliarItemContext]
 
 
