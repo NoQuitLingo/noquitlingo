@@ -12,6 +12,59 @@ def _compose() -> dict:
     return yaml.safe_load(COMPOSE_PATH.read_text(encoding="utf-8"))
 
 
+def _raw_env_value(path: Path, key: str) -> str:
+    prefix = f"{key}="
+    matches = [
+        line[len(prefix) :]
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.startswith(prefix)
+    ]
+    assert len(matches) == 1
+    return matches[0]
+
+
+def test_environment_templates_quote_compose_sensitive_values() -> None:
+    self_host_env = SELF_HOST_ROOT / ".env.example"
+    root_env = Path(".env.example")
+
+    for path in (self_host_env, root_env):
+        assert _raw_env_value(path, "PODCAST_INDEX_API_KEY") == "''"
+        assert _raw_env_value(path, "PODCAST_INDEX_API_SECRET") == "''"
+
+    for key in ("DB_PASSWORD", "SECRET_KEY"):
+        value = _raw_env_value(self_host_env, key)
+        assert len(value) >= 2 and value[0] == value[-1] == "'"
+    assert _raw_env_value(self_host_env, "CORS_ALLOWED_ORIGINS") == "'[]'"
+    assert _raw_env_value(self_host_env, "WS_ALLOWED_ORIGINS") == "'[]'"
+
+    runtime_version = tuple(
+        int(part)
+        for part in (SELF_HOST_ROOT / "runtime-version")
+        .read_text(encoding="utf-8")
+        .strip()
+        .split(".")
+    )
+    assert runtime_version >= (1, 0, 4)
+
+    template = self_host_env.read_text(encoding="utf-8")
+    assert "An unquoted $NAME is Compose interpolation" in template
+    assert "`docker restart` does not reload environment" in template
+
+
+def test_self_host_docs_require_recreation_after_env_edits() -> None:
+    operator_guide = (SELF_HOST_ROOT / "README.md").read_text(encoding="utf-8")
+    playbook = Path("docs/playbooks/environment-configuration.md").read_text(
+        encoding="utf-8"
+    )
+
+    for document in (operator_guide, playbook):
+        assert "PODCAST_INDEX_API_SECRET='<secret>'" in document
+        assert "docker restart" in document
+        assert (
+            "lumora compose up -d --no-build --no-deps --force-recreate app" in document
+        )
+
+
 def test_self_host_compose_uses_prebuilt_versioned_images_only() -> None:
     compose = _compose()
     services = compose["services"]

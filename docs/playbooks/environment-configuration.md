@@ -32,6 +32,31 @@ ALLOW_REGISTRATION=true
   user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
+### Self-host quoting and reload semantics
+
+The Self-host file is parsed by Docker Compose. Keep secret values inside outer
+single quotes when they may contain `$`, `#`, or spaces, and preserve the quotes
+already present in the template. For example:
+
+```env
+PODCAST_INDEX_API_SECRET='paste-the-secret-here'
+```
+
+Without the quotes, Compose treats `$NAME` as variable interpolation and replaces
+an unset name with an empty string. A following character such as `#` ends the
+variable name, which can make the middle of a secret appear to disappear. Do not
+replace literal dollars with `$$`; Compose may show `$$` only when serializing a
+correctly quoted literal dollar in `compose config` output.
+
+Container environment is fixed when the container is created. Neither
+`docker restart` nor `docker compose restart` reloads an edited env file. Apply
+an installed Self-host change with:
+
+```bash
+sudo lumora compose up -d --no-build --no-deps --force-recreate app
+sudo lumora status
+```
+
 ## Podcast Discovery and Publisher Chapters
 
 Podcast discovery defaults to Apple. Podcast Index credentials are backend-only:
@@ -42,8 +67,8 @@ responses, logs, or diagnostics.
 # Apple-only search (default)
 PODCAST_DISCOVERY_ENABLED_PROVIDERS=apple
 PODCAST_DISCOVERY_ALLOW_EXPLICIT=false
-PODCAST_INDEX_API_KEY=
-PODCAST_INDEX_API_SECRET=
+PODCAST_INDEX_API_KEY='<secret>'
+PODCAST_INDEX_API_SECRET='<secret>'
 PODCAST_INDEX_USER_AGENT=LumoraLingo/<version> (<contact>)
 ```
 

@@ -320,17 +320,23 @@ User-Agent and update the enabled provider list, for example:
 
 ```env
 PODCAST_DISCOVERY_ENABLED_PROVIDERS=apple,podcast_index
-PODCAST_INDEX_API_KEY=<secret>
-PODCAST_INDEX_API_SECRET=<secret>
+PODCAST_INDEX_API_KEY='<secret>'
+PODCAST_INDEX_API_SECRET='<secret>'
 PODCAST_INDEX_USER_AGENT=LumoraLingo/<deployed-version> (<operator-contact>)
 ```
 
+Keep the outer single quotes around credentials containing `$`, `#`, or spaces.
+Docker Compose treats an unquoted `$NAME` as variable interpolation and replaces
+an unset name with an empty string, which can silently truncate a secret.
+
 An App update never rewrites the existing user-owned environment. Compare it
-with the active Runtime's `.env.example` when adopting new settings, edit the
-shared file explicitly, then recreate the App and verify status:
+with the active Runtime's `.env.example` when adopting new settings and edit the
+shared file explicitly. Container environment is fixed at creation time, so
+`docker restart` and `docker compose restart` do not reload the file. Recreate
+the App and verify status:
 
 ```bash
-sudo lumora compose up -d --no-build --no-deps app
+sudo lumora compose up -d --no-build --no-deps --force-recreate app
 sudo lumora status
 ```
 
