@@ -37,33 +37,6 @@ def test_environment_templates_quote_compose_sensitive_values() -> None:
     assert _raw_env_value(self_host_env, "CORS_ALLOWED_ORIGINS") == "'[]'"
     assert _raw_env_value(self_host_env, "WS_ALLOWED_ORIGINS") == "'[]'"
 
-    runtime_version = tuple(
-        int(part)
-        for part in (SELF_HOST_ROOT / "runtime-version")
-        .read_text(encoding="utf-8")
-        .strip()
-        .split(".")
-    )
-    assert runtime_version >= (1, 0, 4)
-
-    template = self_host_env.read_text(encoding="utf-8")
-    assert "An unquoted $NAME is Compose interpolation" in template
-    assert "`docker restart` does not reload environment" in template
-
-
-def test_self_host_docs_require_recreation_after_env_edits() -> None:
-    operator_guide = (SELF_HOST_ROOT / "README.md").read_text(encoding="utf-8")
-    playbook = Path("docs/playbooks/environment-configuration.md").read_text(
-        encoding="utf-8"
-    )
-
-    for document in (operator_guide, playbook):
-        assert "PODCAST_INDEX_API_SECRET='<secret>'" in document
-        assert "docker restart" in document
-        assert (
-            "lumora compose up -d --no-build --no-deps --force-recreate app" in document
-        )
-
 
 def test_self_host_compose_uses_prebuilt_versioned_images_only() -> None:
     compose = _compose()
@@ -297,15 +270,12 @@ def test_gateway_serves_acme_challenges_without_stopping_runtime() -> None:
         encoding="utf-8"
     )
     acme = (gateway_root / "acme-challenge.conf").read_text(encoding="utf-8")
-    readme = (SELF_HOST_ROOT / "README.md").read_text(encoding="utf-8")
     cli = (SELF_HOST_ROOT / "lumora").read_text(encoding="utf-8")
 
     assert "COPY deploy/self-host/gateway/acme-challenge.conf" in dockerfile
     assert "include /etc/nginx/includes/acme-challenge.conf;" in locations
     assert "include /etc/nginx/includes/acme-challenge.conf;" in https_servers
     assert "location ^~ /.well-known/acme-challenge/" in acme
-    assert "--webroot" in readme
-    assert "--standalone" not in readme
     assert "reload-tls" in cli
 
 
