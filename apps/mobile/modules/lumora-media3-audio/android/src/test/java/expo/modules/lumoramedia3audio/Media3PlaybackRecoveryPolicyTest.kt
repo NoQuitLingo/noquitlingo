@@ -1,6 +1,7 @@
 package expo.modules.lumoramedia3audio
 
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -52,7 +53,176 @@ class Media3PlaybackRecoveryPolicyTest {
   }
 
   @Test
-  fun `successful rebuild completes recovery without a terminal outcome`() {
+  fun `silent startup stall shares the single automatic recovery budget`() {
+    val policy = Media3PlaybackRecoveryPolicy()
+
+    assertEquals(
+      Media3PlaybackRecoveryOutcome.SCHEDULE_RECOVERY,
+      policy.onStartupStalled()
+    )
+    assertEquals(
+      Media3PlaybackRecoveryOutcome.EMIT_TERMINAL,
+      policy.onPlayerError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)
+    )
+    assertEquals(
+      Media3PlaybackRecoveryOutcome.IGNORE,
+      policy.onStartupStalled()
+    )
+  }
+
+  @Test
+  fun `startup guard recovers only an unexpected idle player with active play intent`() {
+    assertTrue(
+      Media3StartupGuardPolicy.shouldRecoverUnexpectedIdle(
+        playWhenReady = true,
+        playbackState = Player.STATE_IDLE,
+        playbackSuppressionReason = Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+        hasConfirmedPlayback = false
+      )
+    )
+    assertFalse(
+      Media3StartupGuardPolicy.shouldRecoverUnexpectedIdle(
+        playWhenReady = false,
+        playbackState = Player.STATE_IDLE,
+        playbackSuppressionReason = Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+        hasConfirmedPlayback = false
+      )
+    )
+    assertFalse(
+      Media3StartupGuardPolicy.shouldRecoverUnexpectedIdle(
+        playWhenReady = true,
+        playbackState = Player.STATE_BUFFERING,
+        playbackSuppressionReason = Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+        hasConfirmedPlayback = false
+      )
+    )
+    assertFalse(
+      Media3StartupGuardPolicy.shouldRecoverUnexpectedIdle(
+        playWhenReady = true,
+        playbackState = Player.STATE_IDLE,
+        playbackSuppressionReason = Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS,
+        hasConfirmedPlayback = false
+      )
+    )
+    assertFalse(
+      Media3StartupGuardPolicy.shouldRecoverUnexpectedIdle(
+        playWhenReady = true,
+        playbackState = Player.STATE_IDLE,
+        playbackSuppressionReason = Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+        hasConfirmedPlayback = true
+      )
+    )
+  }
+
+  @Test
+  fun `native startup hard timeout stays outside the Media3 read timeout`() {
+    assertTrue(
+      Media3StartupGuardPolicy.HARD_TIMEOUT_MS > Media3NetworkPolicy.READ_TIMEOUT_MS
+    )
+  }
+
+  @Test
+  fun `startup hard timeout recovers only an unconfirmed active play request`() {
+    assertTrue(
+      Media3StartupGuardPolicy.shouldRecoverAtHardTimeout(
+        playWhenReady = true,
+        playbackState = Player.STATE_BUFFERING,
+        playbackSuppressionReason = Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+        hasConfirmedPlayback = false
+      )
+    )
+    assertFalse(
+      Media3StartupGuardPolicy.shouldRecoverAtHardTimeout(
+        playWhenReady = false,
+        playbackState = Player.STATE_BUFFERING,
+        playbackSuppressionReason = Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+        hasConfirmedPlayback = false
+      )
+    )
+    assertFalse(
+      Media3StartupGuardPolicy.shouldRecoverAtHardTimeout(
+        playWhenReady = true,
+        playbackState = Player.STATE_BUFFERING,
+        playbackSuppressionReason = Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS,
+        hasConfirmedPlayback = false
+      )
+    )
+    assertFalse(
+      Media3StartupGuardPolicy.shouldRecoverAtHardTimeout(
+        playWhenReady = true,
+        playbackState = Player.STATE_ENDED,
+        playbackSuppressionReason = Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+        hasConfirmedPlayback = false
+      )
+    )
+    assertFalse(
+      Media3StartupGuardPolicy.shouldRecoverAtHardTimeout(
+        playWhenReady = true,
+        playbackState = Player.STATE_BUFFERING,
+        playbackSuppressionReason = Player.PLAYBACK_SUPPRESSION_REASON_NONE,
+        hasConfirmedPlayback = true
+      )
+    )
+  }
+
+  @Test
+  fun `silent startup stall is terminally reported as recoverable unknown failure`() {
+    val failure = Media3PlaybackErrorClassifier.classifyStartupStall()
+
+    assertEquals("unknown", failure.category)
+    assertTrue(failure.recoverable)
+  }
+
+  @Test
+  fun `initial source fallback is used only before playback has ever succeeded`() {
+    assertTrue(
+      Media3InitialSourceFallbackPolicy.shouldUseFallback(
+        currentUri = "https://proxy.example/episode.mp3",
+        fallbackUri = "https://origin.example/episode.mp3",
+        hasEverConfirmedPlayback = false,
+        fallbackConsumed = false
+      )
+    )
+    assertFalse(
+      Media3InitialSourceFallbackPolicy.shouldUseFallback(
+        currentUri = "https://proxy.example/episode.mp3",
+        fallbackUri = "https://origin.example/episode.mp3",
+        hasEverConfirmedPlayback = true,
+        fallbackConsumed = false
+      )
+    )
+    assertFalse(
+      Media3InitialSourceFallbackPolicy.shouldUseFallback(
+        currentUri = "https://proxy.example/episode.mp3",
+        fallbackUri = "https://origin.example/episode.mp3",
+        hasEverConfirmedPlayback = false,
+        fallbackConsumed = true
+      )
+    )
+  }
+
+  @Test
+  fun `initial source fallback rejects missing or identical uris`() {
+    assertFalse(
+      Media3InitialSourceFallbackPolicy.shouldUseFallback(
+        currentUri = "https://origin.example/episode.mp3",
+        fallbackUri = "https://origin.example/episode.mp3",
+        hasEverConfirmedPlayback = false,
+        fallbackConsumed = false
+      )
+    )
+    assertFalse(
+      Media3InitialSourceFallbackPolicy.shouldUseFallback(
+        currentUri = "https://proxy.example/episode.mp3",
+        fallbackUri = " ",
+        hasEverConfirmedPlayback = false,
+        fallbackConsumed = false
+      )
+    )
+  }
+
+  @Test
+  fun `automatic recovery completes only after playback is confirmed`() {
     val policy = Media3PlaybackRecoveryPolicy()
 
     assertEquals(
@@ -61,7 +231,11 @@ class Media3PlaybackRecoveryPolicyTest {
     )
     assertEquals(
       Media3PlaybackRecoveryOutcome.RECOVERY_COMPLETED,
-      policy.onRecoveryRebuildFinished(succeeded = true)
+      policy.onPlaybackConfirmed()
+    )
+    assertEquals(
+      Media3PlaybackRecoveryOutcome.IGNORE,
+      policy.onPlaybackConfirmed()
     )
   }
 
@@ -80,6 +254,24 @@ class Media3PlaybackRecoveryPolicyTest {
     assertEquals(
       Media3PlaybackRecoveryOutcome.IGNORE,
       policy.onRecoveryRebuildFinished(succeeded = false)
+    )
+  }
+
+  @Test
+  fun `terminal outcome never reopens automatic recovery`() {
+    val policy = Media3PlaybackRecoveryPolicy()
+
+    assertEquals(
+      Media3PlaybackRecoveryOutcome.EMIT_TERMINAL,
+      policy.onPlayerError(PlaybackException.ERROR_CODE_DECODING_FAILED)
+    )
+    assertEquals(
+      Media3PlaybackRecoveryOutcome.IGNORE,
+      policy.onStartupStalled()
+    )
+    assertEquals(
+      Media3PlaybackRecoveryOutcome.IGNORE,
+      policy.onPlayerError(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)
     )
   }
 

@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import expo.modules.core.arguments.ReadableArguments
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -38,6 +39,9 @@ class LumoraMedia3AudioModule : Module() {
           context = resolveContext().applicationContext,
           request = Media3AudioPlaybackRequest(
             uri = uri,
+            initialFallbackUri = options.getString("initialFallbackUri", null)
+              ?.trim()
+              ?.takeIf { it.isNotEmpty() && it != uri },
             startPositionMs = (startPositionSeconds * MILLIS_PER_SECOND).toLong(),
             playbackRate = playbackRate,
             clientPlaybackGeneration = options.getDouble("playbackGeneration", 0.0)
@@ -267,6 +271,7 @@ class LumoraMedia3AudioModule : Module() {
 
 internal data class Media3AudioPlaybackRequest(
   val uri: String,
+  val initialFallbackUri: String?,
   val startPositionMs: Long,
   val playbackRate: Double,
   val clientPlaybackGeneration: Int?,
@@ -298,11 +303,18 @@ internal class Media3PlaybackRecoveryPolicy(
   private val maxAttempts: Int = 1
 ) {
   private var claimedAttempts = 0
+  private var recoveryAwaitingConfirmation = false
   private var terminalOutcomeClaimed = false
 
   fun claimRecovery(errorCode: Int): Boolean {
-    if (!isRetriable(errorCode) || claimedAttempts >= maxAttempts) return false
+    if (!isRetriable(errorCode)) return false
+    return claimRecoveryAttempt()
+  }
+
+  private fun claimRecoveryAttempt(): Boolean {
+    if (terminalOutcomeClaimed || claimedAttempts >= maxAttempts) return false
     claimedAttempts += 1
+    recoveryAwaitingConfirmation = true
     return true
   }
 
@@ -313,16 +325,32 @@ internal class Media3PlaybackRecoveryPolicy(
       claimTerminalOutcome()
     }
 
+  fun onStartupStalled(): Media3PlaybackRecoveryOutcome =
+    if (claimRecoveryAttempt()) {
+      Media3PlaybackRecoveryOutcome.SCHEDULE_RECOVERY
+    } else {
+      claimTerminalOutcome()
+    }
+
+  fun onPlaybackConfirmed(): Media3PlaybackRecoveryOutcome {
+    if (!recoveryAwaitingConfirmation || terminalOutcomeClaimed) {
+      return Media3PlaybackRecoveryOutcome.IGNORE
+    }
+    recoveryAwaitingConfirmation = false
+    return Media3PlaybackRecoveryOutcome.RECOVERY_COMPLETED
+  }
+
   fun onRecoveryRebuildFinished(
     succeeded: Boolean
   ): Media3PlaybackRecoveryOutcome = if (succeeded) {
-    Media3PlaybackRecoveryOutcome.RECOVERY_COMPLETED
+    Media3PlaybackRecoveryOutcome.IGNORE
   } else {
     claimTerminalOutcome()
   }
 
   private fun claimTerminalOutcome(): Media3PlaybackRecoveryOutcome {
     if (terminalOutcomeClaimed) return Media3PlaybackRecoveryOutcome.IGNORE
+    recoveryAwaitingConfirmation = false
     terminalOutcomeClaimed = true
     return Media3PlaybackRecoveryOutcome.EMIT_TERMINAL
   }
@@ -376,12 +404,59 @@ internal object Media3NetworkPolicy {
   const val READ_TIMEOUT_MS = 45_000
 }
 
+internal object Media3StartupGuardPolicy {
+  const val IDLE_GRACE_MS = 1_000L
+  const val HARD_TIMEOUT_MS = Media3NetworkPolicy.READ_TIMEOUT_MS + 5_000L
+
+  fun shouldRecoverUnexpectedIdle(
+    playWhenReady: Boolean,
+    playbackState: Int,
+    playbackSuppressionReason: Int,
+    hasConfirmedPlayback: Boolean
+  ): Boolean =
+    playWhenReady &&
+      playbackState == Player.STATE_IDLE &&
+      playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+      !hasConfirmedPlayback
+
+  fun shouldRecoverAtHardTimeout(
+    playWhenReady: Boolean,
+    playbackState: Int,
+    playbackSuppressionReason: Int,
+    hasConfirmedPlayback: Boolean
+  ): Boolean =
+    playWhenReady &&
+      playbackState != Player.STATE_ENDED &&
+      playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE &&
+      !hasConfirmedPlayback
+}
+
+internal object Media3InitialSourceFallbackPolicy {
+  fun shouldUseFallback(
+    currentUri: String,
+    fallbackUri: String?,
+    hasEverConfirmedPlayback: Boolean,
+    fallbackConsumed: Boolean
+  ): Boolean {
+    val candidate = fallbackUri?.trim().orEmpty()
+    return !hasEverConfirmedPlayback &&
+      !fallbackConsumed &&
+      candidate.isNotEmpty() &&
+      candidate != currentUri
+  }
+}
+
 internal data class Media3PlaybackFailureClassification(
   val category: String,
   val recoverable: Boolean
 )
 
 internal object Media3PlaybackErrorClassifier {
+  fun classifyStartupStall() = Media3PlaybackFailureClassification(
+    category = "unknown",
+    recoverable = true
+  )
+
   fun classify(errorCode: Int): Media3PlaybackFailureClassification = when (errorCode) {
     PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ->
       Media3PlaybackFailureClassification("network_timeout", true)

@@ -76,6 +76,7 @@ export type PodcastPlaybackQueueItem = {
 
 export type StartPodcastPlaybackOptions = {
   episode: PodcastEpisode;
+  initialFallbackUri?: string;
   onAudioPlayerCreated?: (player: AudioPlayer) => void;
   onBeforeRemove?: (player: AudioPlayer) => void;
   onEvent?: (event: Media3AudioEvent) => void;
@@ -356,6 +357,7 @@ export class Media3PodcastBackend {
 
   async start({
     episode,
+    initialFallbackUri,
     onEvent,
     onStatus,
     playbackRate,
@@ -372,6 +374,7 @@ export class Media3PodcastBackend {
         ...buildMedia3PodcastMetadata(episode),
         emitPcm: false,
         episodeId: String(episode.id),
+        initialFallbackUri,
         isPlaying: true,
         playbackRate: normalizePlaybackRate(playbackRate),
         playbackGeneration,

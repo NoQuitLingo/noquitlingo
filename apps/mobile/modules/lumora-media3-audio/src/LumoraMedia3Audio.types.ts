@@ -185,6 +185,7 @@ export type LumoraMedia3AudioStartOptions = {
   durationSeconds?: number;
   emitPcm?: boolean;
   episodeId?: string;
+  initialFallbackUri?: string;
   isPlaying?: boolean;
   playbackRate?: number;
   playbackGeneration?: number;

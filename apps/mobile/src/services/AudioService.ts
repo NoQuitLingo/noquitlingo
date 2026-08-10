@@ -797,9 +797,19 @@ class AudioService {
         nativeQueue,
         repairResult.underSeedReason,
       );
+      const directAudioUri =
+        typeof episode.audio_url === "string" ? episode.audio_url.trim() : "";
+      const initialFallbackUri =
+        options.allowProxyDirectFallback !== false &&
+        playbackUriKind === "proxy" &&
+        directAudioUri.length > 0 &&
+        directAudioUri !== uri
+          ? directAudioUri
+          : undefined;
 
       const startedMedia3 = await this.startMedia3PodcastPlayback({
         episode: playbackEpisode,
+        initialFallbackUri,
         listeningMode,
         localAudioUri,
         nativeQueue,
@@ -810,16 +820,6 @@ class AudioService {
       });
       if (startedMedia3) {
         if (playbackGeneration !== this.playerGeneration) return;
-        this.startInitialPlaybackProbe({
-          episode: playbackEpisode,
-          allowProxyDirectFallback: options.allowProxyDirectFallback !== false,
-          isProxyUri: playbackUriKind === "proxy",
-          listeningMode,
-          playbackContext: this.playbackContext,
-          playbackGeneration,
-          startPosition: resolvedStartPosition,
-          uri,
-        });
         return;
       }
       if (playbackGeneration !== this.playerGeneration) {
@@ -991,6 +991,7 @@ class AudioService {
 
   private async startMedia3PodcastPlayback({
     episode,
+    initialFallbackUri,
     listeningMode,
     localAudioUri,
     nativeQueue,
@@ -1000,6 +1001,7 @@ class AudioService {
     uri,
   }: {
     episode: PodcastEpisode;
+    initialFallbackUri?: string;
     listeningMode: ListeningMode;
     localAudioUri: string | null;
     nativeQueue?: PodcastPlaybackQueueItem[];
@@ -1062,6 +1064,7 @@ class AudioService {
     try {
       handle = await backend.start({
         episode,
+        initialFallbackUri,
         onEvent: (event) => {
           this.onMedia3PlaybackEvent(event, playbackGeneration);
           if (this.isMedia3CacheProbeEvent(event.type)) {

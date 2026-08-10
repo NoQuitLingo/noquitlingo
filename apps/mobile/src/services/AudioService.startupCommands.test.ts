@@ -557,6 +557,98 @@ describe("AudioService startup and commands", () => {
     }
   });
 
+  it("leaves stalled Media3 startup loading to the native recovery guard", async () => {
+    vi.useFakeTimers();
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => ({ sourceGeneration: 1 })),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Native startup guard episode",
+        audio_url: "https://cdn.example.com/native-startup-guard.mp3",
+        duration_seconds: 60,
+      } as any);
+      await vi.advanceTimersByTimeAsync(0);
+      await playPromise;
+
+      const listeners = vi.mocked(startMedia3Audio).mock.calls[0]?.[1];
+      listeners?.onStatus?.(
+        createMedia3Status({
+          isBuffering: true,
+          playbackState: 2,
+          playing: false,
+        }) as any,
+      );
+      await flushMicrotasksUntil(
+        () => usePodcastStore.getState().isBuffering === true,
+      );
+      await vi.advanceTimersByTimeAsync(16_000);
+
+      const store = usePodcastStore.getState();
+      expect(store.isBuffering).toBe(true);
+      expect(store.isPlaying).toBe(false);
+      expect(store.playbackError).toBeNull();
+      expect((audioService as any).pendingInitialPlayback).toBe(true);
+      expect(media3Session.remove).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("passes direct audio to Media3 as the one-time initial proxy fallback", async () => {
+    vi.useFakeTimers();
+    try {
+      const media3Session = {
+        getStats: vi.fn(() => null),
+        pause: vi.fn(),
+        remove: vi.fn(),
+        resume: vi.fn(),
+        seek: vi.fn(),
+        setPcmEnabled: vi.fn(),
+        setPlaybackRate: vi.fn(),
+      };
+      (Platform as any).OS = "android";
+      vi.mocked(isMedia3AudioAvailable).mockReturnValue(true);
+      vi.mocked(startMedia3Audio).mockResolvedValue(media3Session as any);
+      useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
+      (audioService as any).player = null;
+      (audioService as any).isLoaded = false;
+
+      const directUri = "https://cdn.example.com/media3-proxy-fallback.mp3";
+      const playPromise = audioService.playEpisode({
+        id: 42,
+        title: "Media3 proxy fallback episode",
+        audio_url: directUri,
+        duration_seconds: 60,
+      } as any);
+      await vi.advanceTimersByTimeAsync(0);
+      await playPromise;
+
+      expect(startMedia3Audio).toHaveBeenCalledWith(
+        expect.objectContaining({
+          initialFallbackUri: directUri,
+          uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
+        }),
+        expect.any(Object),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("uses the podcast channel name for the Android system media subtitle", async () => {
     vi.useFakeTimers();
     try {
