@@ -5,7 +5,9 @@ Revises: f2a7c9d1e4b6
 Create Date: 2026-08-08 00:00:00.000000
 """
 
+import re
 from typing import Sequence, Union
+import unicodedata
 
 from alembic import op
 import sqlalchemy as sa
@@ -15,6 +17,63 @@ revision: str = "a6d9e3f1b742"
 down_revision: Union[str, Sequence[str], None] = "f2a7c9d1e4b6"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
+
+
+_UNICODE_WHITESPACE = re.compile(r"\s+", flags=re.UNICODE)
+_QUOTE_TRANSLATION = str.maketrans({"\u2018": "'", "\u2019": "'"})
+
+
+def _canonicalize_legacy_text(value: str) -> str:
+    normalized = unicodedata.normalize("NFKC", value)
+    normalized = normalized.translate(_QUOTE_TRANSLATION)
+    normalized = _UNICODE_WHITESPACE.sub(" ", normalized).strip()
+    return normalized.casefold()
+
+
+def _backfill_legacy_mastery(connection: sa.Connection) -> None:
+    """Preserve lexical targets that the old product exposed as mastered."""
+    rows = connection.execute(
+        sa.text(
+            """
+            SELECT id, user_id, word, first_seen_at, last_seen_at
+            FROM word_proficiency
+            WHERE status = 'mastered'
+            ORDER BY id
+            """
+        )
+    ).mappings()
+    seen: set[tuple[str, str, str]] = set()
+    values: list[dict[str, object]] = []
+    for row in rows:
+        canonical_text = _canonicalize_legacy_text(row["word"])
+        if not canonical_text:
+            continue
+        item_type = "phrase" if " " in canonical_text else "word"
+        identity = (str(row["user_id"]), item_type, canonical_text)
+        if identity in seen:
+            continue
+        seen.add(identity)
+        values.append(
+            {
+                "user_id": identity[0],
+                "item_type": item_type,
+                "canonical_text": canonical_text,
+                "created_at": row["first_seen_at"],
+                "updated_at": row["last_seen_at"],
+            }
+        )
+
+    if not values:
+        return
+    mastery_table = sa.table(
+        "user_mastered_lexical_items",
+        sa.column("user_id"),
+        sa.column("item_type"),
+        sa.column("canonical_text"),
+        sa.column("created_at"),
+        sa.column("updated_at"),
+    )
+    connection.execute(mastery_table.insert(), values)
 
 
 def upgrade() -> None:
@@ -70,7 +129,10 @@ def upgrade() -> None:
         server_default=None,
     )
 
-    # Old proficiency rows are intentionally not copied into explicit mastery.
+    # Preserve the product-visible mastered set before retiring the ambiguous
+    # proficiency counters. Without this copy, old Mark Known choices return as
+    # unfamiliar highlights as soon as clients refresh their v2 snapshot.
+    _backfill_legacy_mastery(op.get_bind())
     op.drop_table("word_proficiency")
 
 
