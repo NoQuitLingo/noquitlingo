@@ -216,6 +216,8 @@ class MockAudio {
     this.dispatch("playing");
   });
 
+  load = vi.fn();
+
   pause = vi.fn(() => {
     this.paused = true;
     this.dispatch("pause");
@@ -1198,5 +1200,70 @@ describe("PodcastProvider playlist completion", () => {
 
     expect(revokeObjectUrl).toHaveBeenCalledWith("blob:episode-two");
     expect(revokeObjectUrl).toHaveBeenCalledTimes(2);
+  });
+
+  it("reloads the current source when retrying after a terminal media error", async () => {
+    await startPlaylist();
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      audio.currentTime = 37;
+      audio.dispatch("timeupdate");
+      audio.paused = true;
+      audio.dispatch("error");
+      await flushPromises();
+    });
+
+    await act(async () => {
+      latestPodcast?.togglePlayPause();
+      await flushPromises(10);
+    });
+
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(2);
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenLastCalledWith(
+      firstEpisode.id,
+      firstEpisode.audio_url,
+      { proxyPlaybackEnabled: false },
+    );
+    expect(audio.load).toHaveBeenCalledTimes(2);
+
+    await finishMetadataLoad();
+    expect(audio.currentTime).toBe(37);
+  });
+
+  it("does not heartbeat while an error retry is waiting without progress", async () => {
+    await startPlaylist();
+
+    await act(async () => {
+      audio.paused = true;
+      audio.dispatch("error");
+      await flushPromises();
+    });
+
+    audio.play.mockImplementationOnce(async () => {
+      audio.paused = false;
+      audio.dispatch("play");
+      audio.dispatch("waiting");
+    });
+
+    await act(async () => {
+      latestPodcast?.togglePlayPause();
+      await flushPromises(10);
+    });
+    await finishMetadataLoad();
+
+    const retryTracker = mocks.trackerInstances.at(-1);
+    expect(retryTracker).toBeDefined();
+    retryTracker?.ingest.mockClear();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+      await flushPromises();
+    });
+
+    expect(audio.currentTime).toBe(0);
+    expect(latestPodcast?.isPlaying).toBe(false);
+    expect(latestPodcast?.isLoading).toBe(true);
+    expect(retryTracker?.ingest).not.toHaveBeenCalledWith("heartbeat");
   });
 });
