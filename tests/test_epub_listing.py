@@ -1,10 +1,8 @@
+from types import SimpleNamespace
+
 import pytest
 
-from app.models.orm import (
-    ContentSource,
-    DownloadRecord,
-    SourceItem,
-)
+from app.models.orm import ContentSource, SourceItem
 from app.services.content_providers import epub_provider as epub_provider_module
 from app.services.content_providers.epub_provider import EpubProvider
 from tests.helpers.epub_fixtures import (
@@ -16,11 +14,11 @@ from tests.helpers.epub_fixtures import (
 
 
 @pytest.mark.asyncio
-async def test_list_epub_books_scopes_to_user_access(client, db_session):
+async def test_list_epub_books_includes_instance_library_book(client, db_session):
     source = ContentSource(
-        source_id="reading:test",
+        source_id="builtin:reading:local",
         source_type="reading",
-        title="Test Reading",
+        title="Local Books",
     )
     db_session.add(source)
     await db_session.flush()
@@ -31,19 +29,13 @@ async def test_list_epub_books_scopes_to_user_access(client, db_session):
         item_type="book",
         size_bytes=1024 * 1024,
         status="active",
-        detail_json={"filename": "test_book.epub"},
+        detail_json={
+            "filename": "test_book.epub",
+            "local_book_id": "test-book",
+            "source_format": "epub",
+        },
     )
     db_session.add(item)
-    await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id="default_user",
-            source_db_id=source.id,
-            item_db_id=item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
     await db_session.flush()
 
     response = await client.get("/api/content/catalog/epub")
@@ -66,6 +58,38 @@ async def test_list_epub_books_empty(client):
     assert response.status_code == 200
     data = response.json()
     assert data["items"] == []
+
+
+def test_epub_provider_does_not_scan_retired_reading_downloads(monkeypatch, tmp_path):
+    retired_downloads = tmp_path / "downloads" / "reading"
+    retired_downloads.mkdir(parents=True)
+    write_epub_fixture(
+        retired_downloads / "retired.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    "chapter",
+                    "Text/chapter.xhtml",
+                    "Retired",
+                    "<p>Retired remote Reading content.</p>",
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+    converted_cache = tmp_path / "cache" / "converted-epub"
+    converted_cache.mkdir(parents=True)
+    monkeypatch.setattr(
+        epub_provider_module,
+        "content_paths",
+        SimpleNamespace(converted_epub_cache=converted_cache),
+    )
+    epub_provider_module._epub_cache.clear()
+
+    provider = EpubProvider()
+
+    assert provider.list_books() == []
+    assert provider.resolve_filename("retired.epub") is None
 
 
 def test_epub_provider_lists_image_heavy_unit_with_profile(tmp_path):

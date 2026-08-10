@@ -33,26 +33,6 @@ class CoverResource(BaseModel):
     version: Optional[str] = None
 
 
-class ModeCapabilitiesResponse(BaseModel):
-    schema_version: str = "1.0"
-    item_db_id: int
-    mode_capabilities: Dict[LearningMode, ModeCapabilityState] = Field(
-        default_factory=dict
-    )
-
-
-class PrepareModeRequest(BaseModel):
-    mode: LearningMode
-
-
-class PrepareModeResponse(BaseModel):
-    schema_version: str = "1.0"
-    item_db_id: int
-    mode: LearningMode
-    status: str
-    message: str
-
-
 class OpenItemRequest(BaseModel):
     mode: LearningMode
 
@@ -61,41 +41,6 @@ class OpenItemResponse(BaseModel):
     schema_version: str = "1.0"
     path: str
     query: Dict[str, str] = Field(default_factory=dict)
-
-
-class DownloadRecordItem(BaseModel):
-    download_id: int
-    source_id: str
-    item_db_id: int
-    item_id: str
-    title: str
-    mode: Optional[LearningMode] = None
-    storage_backend: str
-    local_path: Optional[str] = None
-    status: str
-    progress_bytes: int
-    total_bytes: Optional[int] = None
-    last_verified_at: Optional[datetime] = None
-    last_error: Optional[str] = None
-    created_at: datetime
-    updated_at: datetime
-
-
-class DownloadCreateResponse(BaseModel):
-    schema_version: str = "1.0"
-    download: DownloadRecordItem
-
-
-class DownloadListResponse(BaseModel):
-    schema_version: str = "1.0"
-    items: List[DownloadRecordItem] = Field(default_factory=list)
-
-
-class DownloadVerifyResponse(BaseModel):
-    schema_version: str = "1.0"
-    download_id: int
-    status: str
-    message: str
 
 
 class SourceCollectionPreviewItem(BaseModel):
@@ -336,9 +281,7 @@ class LibraryCollectionAIPendingApplyRequest(BaseModel):
         max_length=12,
     )
 
-    @field_validator(
-        "source_id", "inventory_fingerprint", "collection_fingerprint"
-    )
+    @field_validator("source_id", "inventory_fingerprint", "collection_fingerprint")
     @classmethod
     def _strip_pending_apply_text(cls, value: str) -> str:
         cleaned = value.strip()

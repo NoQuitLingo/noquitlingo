@@ -59,7 +59,11 @@ async def test_ensure_collections_without_scheduler_does_not_leave_pending_llm(
             title="Book One",
             item_type="book",
             status="active",
-            detail_json={"library_folder_key": "Series/Book One"},
+            detail_json={
+                "library_folder_key": "Series/Book One",
+                "local_book_id": "book-one",
+                "source_format": "epub",
+            },
         ),
         SourceItem(
             source_db_id=source.id,
@@ -67,7 +71,11 @@ async def test_ensure_collections_without_scheduler_does_not_leave_pending_llm(
             title="Book Two",
             item_type="book",
             status="active",
-            detail_json={"library_folder_key": "Series/Book Two"},
+            detail_json={
+                "library_folder_key": "Series/Book Two",
+                "local_book_id": "book-two",
+                "source_format": "epub",
+            },
         ),
     ]
     db_session.add_all(items)

@@ -6,7 +6,6 @@ from app.api.routers.core import desktop_local as desktop_local_router
 from app.models.content.content_orm import (
     ContentNote,
     ContentSource,
-    DownloadRecord,
     SourceItem,
     SourceItemUnit,
 )
@@ -97,17 +96,6 @@ async def test_desktop_local_backup_exports_user_metadata_without_local_paths(
                 source_id="epub:book-1:0",
                 context_sentence="The rule was opaque.",
             ),
-            DownloadRecord(
-                user_id="local-profile-1",
-                source_db_id=source.id,
-                item_db_id=item.id,
-                mode="reading",
-                storage_backend="local",
-                local_path="C:/Users/example/private/book.epub",
-                status="completed",
-                progress_bytes=512,
-                total_bytes=1024,
-            ),
             ContentProgress(
                 user_id="other-user",
                 source_type="epub",
@@ -129,8 +117,8 @@ async def test_desktop_local_backup_exports_user_metadata_without_local_paths(
     assert payload["localProfile"]["localProfileId"] == "local-profile-1"
     assert payload["counts"]["content_progress"] == 1
     assert payload["counts"]["vocab_learning_logs"] == 1
-    assert payload["excludedMedia"]["resourceCount"] == 1
-    assert payload["excludedMedia"]["bytes"] == 1024
+    assert payload["excludedMedia"]["resourceCount"] == 0
+    assert payload["excludedMedia"]["bytes"] == 0
     assert payload["mergePreview"]["canMerge"]["count"] >= 2
 
     serialized = _dump(payload)

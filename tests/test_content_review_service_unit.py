@@ -16,7 +16,9 @@ def _load_compute_next_stage():
 
 def _load_build_podcast_signal_seed():
     try:
-        from app.services.learning.content_review_service import build_podcast_signal_seed
+        from app.services.learning.content_review_service import (
+            build_podcast_signal_seed,
+        )
     except Exception as exc:  # pragma: no cover - red phase helper
         pytest.fail(f"build_podcast_signal_seed unavailable: {exc}")
 
@@ -431,14 +433,16 @@ def test_build_review_cover_metadata_prefers_thumbnail_then_cover_url():
     metadata = build_review_cover_metadata(
         existing={"label": "Chapter"},
         cover={
-            "thumbnail_url": "/api/content/cover-asset?cover_id=abc&variant=thumb",
+            "thumbnail_url": "/api/content/asset?source_id=local-book:abc:0&path=cover-thumb",
             "image_url": "https://example.com/full.jpg",
         },
         cover_url="https://example.com/original.jpg",
     )
 
     assert metadata["label"] == "Chapter"
-    assert metadata["thumbnail_url"] == "/api/content/cover-asset?cover_id=abc&variant=thumb"
+    assert metadata["thumbnail_url"] == (
+        "/api/content/asset?source_id=local-book:abc:0&path=cover-thumb"
+    )
     assert metadata["image_url"] == "https://example.com/full.jpg"
     assert metadata["cover_url"] == "https://example.com/original.jpg"
 
@@ -742,11 +746,13 @@ async def test_start_content_review_session_recovers_from_duplicate_session_inse
         result_summary=None,
         progress_state=None,
     )
-    db = _FakeDb([
-        _FakeScalarResult(None),
-        _FakeScalarResult(None),
-        _FakeScalarResult(existing_session),
-    ])
+    db = _FakeDb(
+        [
+            _FakeScalarResult(None),
+            _FakeScalarResult(None),
+            _FakeScalarResult(existing_session),
+        ]
+    )
     finalize_calls = 0
 
     async def fake_get_item(*, db, user_id, item_id):
@@ -760,7 +766,11 @@ async def test_start_content_review_session_recovers_from_duplicate_session_inse
     monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
     monkeypatch.setattr(service, "_finalize_write", fake_finalize)
 
-    returned_item, returned_session, resumed = await service.start_content_review_session(
+    (
+        returned_item,
+        returned_session,
+        resumed,
+    ) = await service.start_content_review_session(
         db=db,
         user_id="u1",
         item_id=12,
@@ -805,7 +815,11 @@ async def test_start_content_review_session_returns_existing_active_session(
 
     monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
 
-    returned_item, returned_session, resumed = await service.start_content_review_session(
+    (
+        returned_item,
+        returned_session,
+        resumed,
+    ) = await service.start_content_review_session(
         db=db,
         user_id="u1",
         item_id=14,
@@ -843,17 +857,23 @@ async def test_start_content_review_session_seeds_new_session_from_interrupted_p
             "completed_signal_keys": ["podcast:15:2"],
         },
     )
-    db = _FakeDb([
-        _FakeScalarResult(None),
-        _FakeScalarResult(interrupted_session),
-    ])
+    db = _FakeDb(
+        [
+            _FakeScalarResult(None),
+            _FakeScalarResult(interrupted_session),
+        ]
+    )
 
     async def fake_get_item(*, db, user_id, item_id):
         return item
 
     monkeypatch.setattr(service, "get_content_review_item", fake_get_item)
 
-    returned_item, returned_session, resumed = await service.start_content_review_session(
+    (
+        returned_item,
+        returned_session,
+        resumed,
+    ) = await service.start_content_review_session(
         db=db,
         user_id="u1",
         item_id=15,

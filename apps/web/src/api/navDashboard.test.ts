@@ -29,7 +29,6 @@ vi.mock("../utils/desktopBridge", () => desktopMock);
 
 import {
   getContinueItems,
-  getDownloads,
   mergeDesktopAudiobooksIntoSourceSummary,
   getEpubCatalog,
   getEpubUnitsWithStatus,
@@ -50,14 +49,12 @@ describe("navDashboard API adapter", () => {
   it("delegates dashboard data to shared backend endpoints", async () => {
     authMock.apiGet.mockResolvedValue({ items: [] });
 
-    await getDownloads();
     await getEpubCatalog();
     await getContinueItems();
     await getSourceSummary({ collection: "reading", previewLimit: 2 });
     await getPodcastFeeds();
     await getEpubUnitsWithStatus("book-1");
 
-    expect(authMock.apiGet).toHaveBeenCalledWith("/api/downloads");
     expect(authMock.apiGet).toHaveBeenCalledWith("/api/content/catalog/epub");
     expect(authMock.apiGet).toHaveBeenCalledWith(
       "/api/content/continue?limit=20",

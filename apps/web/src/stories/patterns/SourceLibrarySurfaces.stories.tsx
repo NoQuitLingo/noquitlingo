@@ -1,7 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import type {
   LocalSourceLibrarySource,
-  SourceDownloadItem,
   SourceShelfItem,
 } from "@lumoralingo/api";
 
@@ -120,18 +119,6 @@ const sources = [
   },
 ] as unknown as LocalSourceLibrarySource[];
 
-const downloads = new Map<number, SourceDownloadItem>([
-  [
-    102,
-    {
-      item_db_id: 102,
-      status: "downloading",
-      progress_percent: 48,
-      updated_at: "2026-06-14T14:10:00Z",
-    } as unknown as SourceDownloadItem,
-  ],
-]);
-
 const collections = [
   {
     key: "graded",
@@ -170,7 +157,6 @@ export const LibraryChromeAndShelf: Story = {
           />
           <LocalShelfGrid
             activeSourceType="reading"
-            downloadByItemId={downloads}
             items={shelfItems}
             onSelectItem={noop}
           />
@@ -185,7 +171,6 @@ export const LocalShelfDetailStates: Story = {
     <div className="min-h-screen bg-surface-canvas">
       <LocalShelfDetail
         activeSourceType="reading"
-        download={downloads.get(102) ?? null}
         item={shelfItems[1]}
         onBack={noop}
         onOpen={asyncNoop}
@@ -199,7 +184,6 @@ export const LearningMigrationBlockedDetail: Story = {
     <div className="min-h-screen bg-surface-canvas">
       <LocalShelfDetail
         activeSourceType="reading"
-        download={null}
         item={shelfItems[4]}
         onBack={noop}
         onOpen={asyncNoop}

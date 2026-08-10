@@ -19,11 +19,7 @@ import {
 } from "react";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { Image } from "expo-image";
-import type {
-  SourceDownloadItem,
-  SourceShelfItem,
-  SourceType,
-} from "@lumoralingo/api";
+import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
 
 import { buildSourceCoverImageSource } from "../sourceCoverImage";
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
@@ -72,7 +68,6 @@ const getGeneratedCoverKindForShelfItem = (
 type SourceShelfGridProps = {
   activeSourceType?: SourceType;
   contentContainerStyle?: StyleProp<ViewStyle>;
-  downloadByItemId: Map<number, SourceDownloadItem>;
   emptyMessage?: string;
   imageAuthToken: string | null;
   isLoading: boolean;
@@ -89,7 +84,6 @@ type SourceShelfGridProps = {
 export function SourceShelfGrid({
   activeSourceType,
   contentContainerStyle,
-  downloadByItemId,
   emptyMessage = "No items in this source shelf yet.",
   imageAuthToken,
   isLoading,
@@ -154,7 +148,6 @@ export function SourceShelfGrid({
     ({ item: row }: { item: SourceShelfRow }) => (
       <SourceShelfGridRow
         activeSourceType={activeSourceType}
-        downloadByItemId={downloadByItemId}
         imageAuthToken={imageAuthToken}
         items={row.items}
         onHorizontalSourceSwipe={onHorizontalSourceSwipe}
@@ -163,7 +156,6 @@ export function SourceShelfGrid({
     ),
     [
       activeSourceType,
-      downloadByItemId,
       handleSelectItem,
       imageAuthToken,
       onHorizontalSourceSwipe,
@@ -223,7 +215,6 @@ export function SourceShelfGrid({
 
 type SourceShelfGridRowProps = {
   activeSourceType?: SourceType;
-  downloadByItemId: Map<number, SourceDownloadItem>;
   imageAuthToken: string | null;
   items: SourceShelfItem[];
   onHorizontalSourceSwipe?: (releaseX: number) => void;
@@ -232,7 +223,6 @@ type SourceShelfGridRowProps = {
 
 const SourceShelfGridRow = memo(function SourceShelfGridRow({
   activeSourceType,
-  downloadByItemId,
   imageAuthToken,
   items,
   onHorizontalSourceSwipe,
@@ -270,7 +260,6 @@ const SourceShelfGridRow = memo(function SourceShelfGridRow({
         {items.map((item) => (
           <SourceShelfItemCard
             activeSourceType={activeSourceType}
-            download={downloadByItemId.get(item.item_db_id) ?? null}
             imageAuthToken={imageAuthToken}
             item={item}
             key={item.item_db_id}
@@ -287,7 +276,6 @@ const SourceShelfGridRow = memo(function SourceShelfGridRow({
 
 type SourceShelfItemCardProps = {
   activeSourceType?: SourceType;
-  download: SourceDownloadItem | null;
   imageAuthToken: string | null;
   item: SourceShelfItem;
   onSelectItem: (item: SourceShelfItem) => void;
@@ -295,7 +283,6 @@ type SourceShelfItemCardProps = {
 
 const SourceShelfItemCard = memo(function SourceShelfItemCard({
   activeSourceType,
-  download,
   imageAuthToken,
   item,
   onSelectItem,
@@ -377,7 +364,7 @@ const SourceShelfItemCard = memo(function SourceShelfItemCard({
             {item.title}
           </Text>
           <Text className="mt-1 text-xs text-text-muted">
-            {formatShelfItemTime(item, download)}
+            {formatShelfItemTime(item)}
           </Text>
           {indexState ? (
             <Text style={styles.libraryStatusHint} numberOfLines={2}>

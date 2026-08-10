@@ -1,5 +1,5 @@
 import type { components } from "../schema";
-import { apiDelete, apiGet, apiPost } from "../auth";
+import { apiGet, apiPost } from "../auth";
 
 export type SourceType = "reading" | "podcast" | "audiobook" | "visual-reading" | "pdf";
 export type ModeCapability = "native" | "derivable" | "unsupported";
@@ -85,23 +85,6 @@ export interface ContentIndexRefreshResponse {
   scopes: string[];
   wait: boolean;
   results: Record<string, unknown>;
-}
-
-export interface SourceDownloadItem {
-  download_id: number;
-  source_id: string;
-  item_db_id: number;
-  item_id: string;
-  title: string;
-  mode?: string | null;
-  storage_backend: string;
-  local_path?: string | null;
-  status: string;
-  progress_bytes: number;
-  total_bytes?: number | null;
-  last_error?: string | null;
-  created_at?: string;
-  updated_at?: string;
 }
 
 export type SourceSummaryCollectionId =
@@ -274,50 +257,5 @@ export const sourcesApi = {
     return apiPost(`/api/shelf/items/${itemDbId}/open`, {
       mode,
     }) as Promise<SourceOpenResponse>;
-  },
-
-  async startDownload(itemDbId: number, mode?: string) {
-    const query = new URLSearchParams();
-    const normalizedMode = mode?.trim();
-    if (
-      normalizedMode &&
-      normalizedMode !== "undefined" &&
-      normalizedMode !== "null"
-    ) {
-      query.set("mode", normalizedMode);
-    }
-    const suffix = query.toString() ? `?${query.toString()}` : "";
-    return apiPost(
-      `/api/shelf/items/${itemDbId}/download${suffix}`,
-      {},
-    ) as Promise<{
-      schema_version: string;
-      download: SourceDownloadItem;
-    }>;
-  },
-
-  async listDownloads() {
-    return apiGet("/api/downloads") as Promise<{
-      schema_version: string;
-      items: SourceDownloadItem[];
-    }>;
-  },
-
-  async verifyDownload(downloadId: number, strict = false) {
-    return apiPost(
-      `/api/downloads/${downloadId}/verify${strict ? "?strict=true" : ""}`,
-      {},
-    ) as Promise<{
-      schema_version: string;
-      download_id: number;
-      status: string;
-      message: string;
-    }>;
-  },
-
-  async deleteDownload(downloadId: number) {
-    return apiDelete(`/api/downloads/${downloadId}`) as Promise<{
-      success: boolean;
-    }>;
   },
 };

@@ -26,7 +26,11 @@ async def test_resolve_indexed_epub_artifact_key_uses_database_active_pointer(
         item_type="book",
         status="active",
         active_epub_artifact_key="a" * 64,
-        detail_json={"indexed_epub_book_id": "stable-book"},
+        detail_json={
+            "indexed_epub_book_id": "stable-book",
+            "local_book_id": "local-book",
+            "source_format": "epub",
+        },
     )
     db_session.add(item)
     await db_session.flush()
@@ -72,6 +76,8 @@ async def test_resolve_current_epub_migration_blocker_is_terminal(db_session):
         active_epub_artifact_key=None,
         detail_json={
             "indexed_epub_book_id": "stable-blocked-book",
+            "local_book_id": "blocked-book",
+            "source_format": "epub",
             "index_status": "migration_blocked",
             "index_error": "EPUB reference migration cannot commit",
             "epub_reference_migration_policy_version": 3,
@@ -166,6 +172,7 @@ async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
         active_epub_artifact_key="a" * 64,
         detail_json={
             "local_book_id": "local-book",
+            "source_format": "epub",
             "epub_filename": "local-cache/local-book.epub",
             "index_status": "failed",
             "index_error": "new candidate failed",
@@ -424,7 +431,7 @@ async def test_list_indexed_units_rejects_unverifiable_local_cache_with_stale_un
         )
 
     assert exc_info.value.status_code == 404
-    assert "not ready" in str(exc_info.value.detail).lower()
+    assert exc_info.value.detail == "Indexed content item not found"
 
 
 @pytest.mark.asyncio

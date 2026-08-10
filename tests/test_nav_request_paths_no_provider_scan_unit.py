@@ -37,8 +37,7 @@ class _StatementCaptureDb:
 def _selects_full_detail_json(statement) -> bool:
     detail_json_column = SourceItem.__table__.c.detail_json
     return any(
-        selected.compare(detail_json_column)
-        for selected in statement.selected_columns
+        selected.compare(detail_json_column) for selected in statement.selected_columns
     )
 
 
@@ -94,7 +93,11 @@ async def _seed_nav_index(db_session, user_id: str):
         item_type="book",
         status="active",
         cover_url="/book.jpg",
-        detail_json={"indexed_epub_book_id": "book"},
+        detail_json={
+            "indexed_epub_book_id": "book",
+            "local_book_id": "book.epub",
+            "source_format": "epub",
+        },
     )
     comic_item = SourceItem(
         source_db_id=visual_source.id,

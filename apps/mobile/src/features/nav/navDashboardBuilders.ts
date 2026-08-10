@@ -5,7 +5,6 @@ import {
 } from "@lumoralingo/shared";
 import {
   type PodcastFeed,
-  type SourceDownloadItem,
   type SourceSummaryResponse,
 } from "@lumoralingo/api";
 import {
@@ -35,7 +34,6 @@ import { resolvePodcastArtworkImageUrl } from "../podcast/podcastHomeHelpers";
 export type AssetUrlResolver = (value?: string | null) => string | undefined;
 
 export type BuildCollectionSourcesInput = {
-  downloads: SourceDownloadItem[];
   podcastFeeds: PodcastFeed[];
   comicCatalogItems: ComicCatalogItem[];
   pdfCatalogItems: ComicCatalogItem[];

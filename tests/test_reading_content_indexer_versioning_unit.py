@@ -8,7 +8,7 @@ from app.services.content.reading.reading_content_indexer import index_reading_c
 from app.services.content_providers.epub import artifact as epub_artifact
 from app.services.core.source_id import build_epub_source_id
 from tests.helpers.reading_indexer_fixtures import (
-    add_completed_download,
+    mark_instance_library_book,
     create_book_item,
     create_reading_source,
     epub_unit_entry,
@@ -70,7 +70,7 @@ async def test_index_reading_content_skips_current_indexed_item_on_rerun(
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     state = ContentIndexState(
         scope="reading",
         generation=1,
@@ -109,7 +109,7 @@ async def test_index_reading_content_reindexes_indexed_epub_missing_word_count(
         "index_fingerprint": fingerprint,
         "indexed_units": 1,
     }
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -161,7 +161,7 @@ async def test_index_reading_content_does_not_rebuild_current_word_count_version
         "indexed_units": 1,
         "epub_word_count_model_version": reading_content_indexer.EPUB_WORD_COUNT_MODEL_VERSION,
     }
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -200,7 +200,7 @@ async def test_index_reading_content_legacy_zero_word_backfill_is_idempotent_acr
         "index_fingerprint": fingerprint,
         "indexed_units": 1,
     }
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -250,7 +250,7 @@ async def test_index_reading_content_marks_positive_legacy_word_counts_without_r
         "index_fingerprint": fingerprint,
         "indexed_units": 1,
     }
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -296,7 +296,7 @@ async def test_index_reading_content_rebuilds_stale_word_count_version(
         "indexed_units": 1,
         "epub_word_count_model_version": 0,
     }
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -355,7 +355,7 @@ async def test_index_reading_content_keeps_future_word_count_version_without_reb
         "indexed_units": 1,
         "epub_word_count_model_version": future_version,
     }
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,
@@ -395,7 +395,7 @@ async def test_index_reading_content_does_not_mark_word_count_version_on_failed_
         "index_fingerprint": fingerprint,
         "indexed_units": 1,
     }
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(
         SourceItemUnit(
             source_item_id=item.id,

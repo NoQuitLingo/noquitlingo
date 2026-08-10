@@ -17,7 +17,6 @@ from app.models.content.content_orm import (
     ContentAnnotation,
     ContentNote,
     UserLibraryCollection,
-    DownloadRecord,
 )
 from app.models.learning.learning_orm import (
     VocabLearningLog,
@@ -73,7 +72,6 @@ __all__ = [
     "ContentAnnotation",
     "ContentNote",
     "UserLibraryCollection",
-    "DownloadRecord",
     "VocabLearningLog",
     "UserComprehensionProfile",
     "ReadingSession",

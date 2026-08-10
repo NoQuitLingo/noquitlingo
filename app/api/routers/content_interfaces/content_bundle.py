@@ -26,11 +26,6 @@ from app.services.content.comic.comic_asset_service import (
     get_indexed_comic_cover_thumbnail_asset,
     resolve_indexed_comic_filename,
 )
-from app.services.content.reading.remote_reading_cover_cache_service import (
-    generate_remote_reading_cover_metadata,
-    get_remote_reading_cover_asset,
-    is_remote_reading_data_image_uri,
-)
 from app.services.content.plain_text_local_service import get_plain_text_bundle
 from app.services.content_providers.comic.archive_reader import ComicArchiveError
 from app.services.content_providers.comic.provider import ComicProvider
@@ -626,57 +621,6 @@ async def head_content_asset(
         user_id=user_id,
         db=db,
         is_head=True,
-    )
-
-
-@router.get("/api/content/cover-asset")
-async def get_content_cover_asset(
-    cover_id: str,
-    variant: str = "thumb",
-    v: str | None = None,
-    user_id: str = Depends(get_current_user_id_with_access_or_refresh),
-    db: AsyncSession = Depends(get_db),
-):
-    if variant != "thumb":
-        raise HTTPException(status_code=404, detail="Cover asset not found")
-    item = await source_subscription_service.get_accessible_remote_reading_cover_item(
-        db,
-        user_id=user_id,
-        cover_id=cover_id,
-        version=v,
-    )
-    if item is None:
-        raise HTTPException(status_code=404, detail="Cover asset not found")
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    cover_metadata = (
-        detail.get("cover") if isinstance(detail.get("cover"), dict) else None
-    )
-    result = await run_in_threadpool(get_remote_reading_cover_asset, cover_metadata)
-    if result is None:
-        original_cover_url = detail.get("original_cover_url")
-        if is_remote_reading_data_image_uri(original_cover_url):
-            repaired_metadata = await run_in_threadpool(
-                generate_remote_reading_cover_metadata,
-                item_db_id=item.id,
-                cover_url=original_cover_url,
-                existing_metadata=cover_metadata,
-            )
-            if repaired_metadata:
-                next_detail = dict(detail)
-                next_detail["cover"] = repaired_metadata
-                item.detail_json = next_detail
-                await db.commit()
-                result = await run_in_threadpool(
-                    get_remote_reading_cover_asset,
-                    repaired_metadata,
-                )
-    if result is None:
-        raise HTTPException(status_code=404, detail="Cover asset not found")
-    image_data, content_type = result
-    return Response(
-        content=image_data,
-        media_type=content_type,
-        headers={"Cache-Control": "private, max-age=31536000, immutable"},
     )
 
 

@@ -18,7 +18,6 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
   type LocalSourceLibrarySource,
-  type SourceDownloadItem,
   type SourceShelfItem,
   type SourceType,
   sourcesApi,
@@ -78,7 +77,6 @@ const LOCAL_LIBRARY_PAGE_SIZE = 36;
 type SourcesShelfSessionState = {
   activeLibraryCollectionKey: string | null;
   activeSourceId: string | null;
-  downloads: SourceDownloadItem[];
   loadedLibraryCollectionKey: string | null;
   scrollOffset: number;
   sources: LocalSourceLibrarySource[];
@@ -289,14 +287,12 @@ function LibraryShelfSearch({
 
 function SourceShelfDetail({
   activeSourceType,
-  download,
   imageAuthToken,
   item,
   onBack,
   onOpenItem,
 }: {
   activeSourceType?: SourceType;
-  download: SourceDownloadItem | null;
   imageAuthToken: string | null;
   item: SourceShelfItem;
   onBack: () => void;
@@ -372,7 +368,7 @@ function SourceShelfDetail({
             {item.title}
           </Text>
           <Text style={sourceDetailStyles.subtitle}>
-            {formatShelfItemTime(item, download)}
+            {formatShelfItemTime(item)}
           </Text>
         </View>
       </View>
@@ -628,9 +624,6 @@ export function SourcesScreen({
   const [sources, setSources] = useState<LocalSourceLibrarySource[]>(
     () => initialShelfSessionRef.current?.sources ?? [],
   );
-  const [downloads, setDownloads] = useState<SourceDownloadItem[]>(
-    () => initialShelfSessionRef.current?.downloads ?? [],
-  );
   const [activeSourceId, setActiveSourceId] = useState<string | null>(
     () => initialShelfSessionRef.current?.activeSourceId ?? null,
   );
@@ -692,10 +685,9 @@ export function SourcesScreen({
       if (mode === "refresh") setRefreshing(true);
       if (mode !== "silent") setMessage(null);
       try {
-        const [library, downloadList] = await Promise.all([
-          sourcesApi.getLocalSourceLibrary({ itemsLimit: 0 }),
-          sourcesApi.listDownloads(),
-        ]);
+        const library = await sourcesApi.getLocalSourceLibrary({
+          itemsLimit: 0,
+        });
         const nextSources = Array.isArray(library.sources)
           ? library.sources.filter(isBuiltinLocalSource).map((source) => ({
               ...source,
@@ -720,9 +712,6 @@ export function SourcesScreen({
           });
         });
         if (mode !== "silent") setLoadedLibraryCollectionKey(null);
-        setDownloads(
-          Array.isArray(downloadList.items) ? downloadList.items : [],
-        );
         setActiveSourceId((current) =>
           current && nextSources.some((source) => source.source_id === current)
             ? current
@@ -819,17 +808,12 @@ export function SourcesScreen({
   }, [loadData]);
 
   useEffect(() => {
-    if (
-      sources.length === 0 &&
-      downloads.length === 0 &&
-      activeSourceId == null
-    ) {
+    if (sources.length === 0 && activeSourceId == null) {
       return;
     }
     sourcesShelfSessionState = {
       activeLibraryCollectionKey,
       activeSourceId,
-      downloads,
       loadedLibraryCollectionKey,
       scrollOffset: shelfScrollOffsetRef.current,
       sources,
@@ -837,7 +821,6 @@ export function SourcesScreen({
   }, [
     activeLibraryCollectionKey,
     activeSourceId,
-    downloads,
     loadedLibraryCollectionKey,
     sources,
   ]);
@@ -846,12 +829,6 @@ export function SourcesScreen({
     () => sources.find((source) => source.source_id === activeSourceId) ?? null,
     [activeSourceId, sources],
   );
-
-  const downloadByItemId = useMemo(() => {
-    const map = new Map<number, SourceDownloadItem>();
-    for (const item of downloads) map.set(item.item_db_id, item);
-    return map;
-  }, [downloads]);
 
   const libraryCollectionOptions = useMemo<LibraryCollectionOption[]>(() => {
     return (activeSource?.library_collections ?? [])
@@ -1335,7 +1312,6 @@ export function SourcesScreen({
               <SourceShelfGrid
                 activeSourceType={activeSource?.source_type}
                 contentContainerStyle={pageContentContainerStyle}
-                downloadByItemId={downloadByItemId}
                 emptyMessage={
                   shelfSearchQuery.trim()
                     ? "No matching items. Try another title, format, or folder name."
@@ -1366,9 +1342,6 @@ export function SourcesScreen({
               <View style={styles.detailOverlay}>
                 <SourceShelfDetail
                   activeSourceType={activeSource?.source_type}
-                  download={
-                    downloadByItemId.get(selectedItem.item_db_id) ?? null
-                  }
                   imageAuthToken={imageAuthToken}
                   item={selectedItem}
                   onBack={handleBackFromDetail}

@@ -42,6 +42,8 @@ async def _seed_epub_item(
     item_detail = {
         "indexed_epub_book_id": item_id,
         "index_status": "ready",
+        "local_book_id": item_id,
+        "source_format": "epub",
     }
     if owner_user_id is not None:
         item_detail["owner_user_id"] = owner_user_id
@@ -103,7 +105,10 @@ async def _seed_plain_text_item(db_session) -> str:
         title="Private Text",
         item_type="book",
         status="active",
-        detail_json={"owner_user_id": "owner"},
+        detail_json={
+            "owner_user_id": "owner",
+            "source_format": "plain_text",
+        },
         capabilities_json={"reading": "native"},
         resources_json={},
     )

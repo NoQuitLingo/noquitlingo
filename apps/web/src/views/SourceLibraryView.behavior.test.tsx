@@ -8,7 +8,6 @@ import SourceLibraryView from "./SourceLibraryView";
 const sourcesApiMocks = vi.hoisted(() => ({
   getLocalSourceLibrary: vi.fn(),
   getContentIndexStatus: vi.fn(),
-  listDownloads: vi.fn(),
   openItem: vi.fn(),
   refreshContentIndex: vi.fn(),
 }));
@@ -112,7 +111,6 @@ describe("SourceLibraryView", () => {
   beforeEach(() => {
     sourcesApiMocks.getLocalSourceLibrary.mockReset();
     sourcesApiMocks.getContentIndexStatus.mockReset();
-    sourcesApiMocks.listDownloads.mockReset();
     sourcesApiMocks.openItem.mockReset();
     sourcesApiMocks.refreshContentIndex.mockReset();
     routerMocks.navigate.mockReset();
@@ -128,7 +126,6 @@ describe("SourceLibraryView", () => {
       last_error: null,
       stats: {},
     });
-    sourcesApiMocks.listDownloads.mockResolvedValue({ items: [] });
     sourcesApiMocks.openItem.mockResolvedValue({ path: "/reading", query: { book_id: "local-book" } });
     sourcesApiMocks.refreshContentIndex.mockResolvedValue({
       schema_version: "1.0",

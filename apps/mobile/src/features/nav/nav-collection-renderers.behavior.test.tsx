@@ -233,7 +233,6 @@ vi.mock("./queries", () => ({
       collectionId === "reading" && navScreenMocks.readingCollectionDataEnabled
         ? {
             subscriptions: [],
-            downloads: [],
             shelfBySubscription: {},
             podcastFeeds: [],
             epubCoverByItemId: {},
@@ -246,7 +245,6 @@ vi.mock("./queries", () => ({
             navScreenMocks.visualReadingDataEnabled
           ? {
               subscriptions: [],
-              downloads: [],
               shelfBySubscription: {},
               podcastFeeds: [],
               epubCoverByItemId: {},

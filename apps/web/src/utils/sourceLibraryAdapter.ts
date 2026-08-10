@@ -2,7 +2,6 @@ import {
   type ContentIndexRefreshResponse,
   type ContentIndexStatusResponse,
   type LocalSourceLibrarySource,
-  type SourceDownloadItem,
   type SourceOpenResponse,
 } from "@lumoralingo/api";
 
@@ -20,11 +19,6 @@ type GetLocalSourceLibraryOptions = {
 type LocalSourceLibraryResponse = {
   schema_version: string;
   sources: LocalSourceLibrarySource[];
-};
-
-type SourceDownloadListResponse = {
-  schema_version: string;
-  items: SourceDownloadItem[];
 };
 
 function ignoreDesktopSettings(settings?: DesktopSettingsSnapshot | null): void {
@@ -53,13 +47,6 @@ export const sourceLibraryAdapter = {
   ): Promise<LocalSourceLibraryResponse> {
     ignoreDesktopSettings(settings);
     return apiGet(getLocalSourceLibraryUrl(options)) as Promise<LocalSourceLibraryResponse>;
-  },
-
-  async listDownloads(
-    settings?: DesktopSettingsSnapshot | null,
-  ): Promise<SourceDownloadListResponse> {
-    ignoreDesktopSettings(settings);
-    return apiGet("/api/downloads") as Promise<SourceDownloadListResponse>;
   },
 
   async getContentIndexStatus(

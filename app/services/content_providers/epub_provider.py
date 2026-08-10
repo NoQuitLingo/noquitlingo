@@ -335,7 +335,8 @@ class EpubProvider(BaseContentProvider):
     Supports image extraction and serving.
     """
 
-    # Default EPUB directory for tests that construct the class without settings.
+    # Kept as a configurable parser test seam. Runtime points it at the managed
+    # local-book cache and never at the retired Reading downloads directory.
     EPUB_DIR = Path("resources/epub")
 
     @property
@@ -358,16 +359,17 @@ class EpubProvider(BaseContentProvider):
         }
 
     def __init__(self, artifact_store: EpubArtifactStore | None = None):
-        self.EPUB_DIR = content_paths.downloaded_reading
+        self.EPUB_DIR = content_paths.converted_epub_cache
         self.LOCAL_CACHE_EPUB_DIR = content_paths.converted_epub_cache
         self.artifact_store = artifact_store or get_default_epub_artifact_store()
 
     def _iter_epub_roots(self) -> List[tuple[Path, str]]:
-        roots: List[tuple[Path, str]] = []
-        roots.append((self.EPUB_DIR, ""))
-        if self.LOCAL_CACHE_EPUB_DIR.resolve() != self.EPUB_DIR.resolve():
-            roots.append((self.LOCAL_CACHE_EPUB_DIR, "local-cache/"))
-        return roots
+        if self.LOCAL_CACHE_EPUB_DIR.resolve() == self.EPUB_DIR.resolve():
+            return [(self.LOCAL_CACHE_EPUB_DIR, "local-cache/")]
+        return [
+            (self.EPUB_DIR, ""),
+            (self.LOCAL_CACHE_EPUB_DIR, "local-cache/"),
+        ]
 
     def _resolve_scoped_filepath(
         self, filename: str
@@ -377,6 +379,8 @@ class EpubProvider(BaseContentProvider):
             base = self.LOCAL_CACHE_EPUB_DIR
             prefix = "local-cache/"
         else:
+            if self.LOCAL_CACHE_EPUB_DIR.resolve() == self.EPUB_DIR.resolve():
+                return None
             relative = filename
             base = self.EPUB_DIR
             prefix = ""

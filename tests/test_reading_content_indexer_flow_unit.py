@@ -7,7 +7,7 @@ from app.models.orm import ContentIndexState, SourceItemUnit
 from app.services.content.reading import reading_content_indexer
 from app.services.content.reading.reading_content_indexer import index_reading_content
 from tests.helpers.reading_indexer_fixtures import (
-    add_completed_download,
+    mark_instance_library_book,
     create_book_item,
     create_reading_source,
     epub_unit_entry,
@@ -25,7 +25,7 @@ def _skip_builtin_reading_refresh(monkeypatch):
 async def test_index_reading_content_logs_progress(db_session, monkeypatch, caplog):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     patch_epub_indexing(
         monkeypatch,
         [],
@@ -67,11 +67,8 @@ async def test_index_reading_content_summarizes_skipped_items_with_friendly_reas
             "cached-book.epub",
         ),
     }
-    add_completed_download(db_session, source, cached)
-    local_source = await create_reading_source(
-        db_session,
-        source_id="builtin:reading:local",
-    )
+    mark_instance_library_book(db_session, source, cached)
+    local_source = source
     await create_book_item(
         db_session,
         local_source,
@@ -102,7 +99,7 @@ async def test_index_reading_content_persists_runtime_progress_snapshot(
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(
         ContentIndexState(
             scope="reading",
@@ -158,11 +155,16 @@ async def test_index_reading_content_persists_runtime_progress_snapshot(
 
 
 @pytest.mark.asyncio
-async def test_index_reading_content_ignores_remote_item_without_completed_download(
+async def test_index_reading_content_ignores_remote_reading_item(
     db_session, monkeypatch
 ):
-    source = await create_reading_source(db_session)
-    item = await create_book_item(db_session, source, item_id="remote-book.epub")
+    source = await create_reading_source(db_session, source_id="reading:remote")
+    item = await create_book_item(
+        db_session,
+        source,
+        item_id="remote-book.epub",
+        detail={"filename": "remote-book.epub"},
+    )
     calls = []
     patch_epub_indexing(monkeypatch, calls, {})
 
@@ -184,7 +186,7 @@ async def test_index_reading_content_cleans_stale_units_before_marking_item_inde
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     patch_epub_indexing(
         monkeypatch,
         [],
@@ -213,7 +215,7 @@ async def test_index_reading_content_marks_items_with_too_many_units_without_wri
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="huge-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     monkeypatch.setattr(reading_content_indexer, "MAX_READING_INDEX_UNITS_PER_ITEM", 2)
     patch_epub_indexing(
         monkeypatch,
@@ -255,7 +257,7 @@ async def test_index_reading_content_reindexes_previous_too_many_units_within_cu
         "indexed_units": 3,
         "index_error": "3 units exceeds limit 2",
     }
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     monkeypatch.setattr(reading_content_indexer, "MAX_READING_INDEX_UNITS_PER_ITEM", 10)
     calls = []
     patch_epub_indexing(

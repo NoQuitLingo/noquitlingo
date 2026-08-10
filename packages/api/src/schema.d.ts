@@ -524,23 +524,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/content/cover-asset": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Content Cover Asset */
-        get: operations["get_content_cover_asset_api_content_cover_asset_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/content/continue": {
         parameters: {
             query?: never;
@@ -2052,40 +2035,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/shelf/items/{item_db_id}/modes": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Item Modes */
-        get: operations["get_item_modes_api_shelf_items__item_db_id__modes_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/shelf/items/{item_db_id}/prepare-mode": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Prepare Mode */
-        post: operations["prepare_mode_api_shelf_items__item_db_id__prepare_mode_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/shelf/items/{item_db_id}/open": {
         parameters: {
             query?: never;
@@ -2097,75 +2046,6 @@ export interface paths {
         put?: never;
         /** Open Item */
         post: operations["open_item_api_shelf_items__item_db_id__open_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/shelf/items/{item_db_id}/download": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Download Native Item */
-        post: operations["download_native_item_api_shelf_items__item_db_id__download_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/downloads": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List Downloads */
-        get: operations["list_downloads_api_downloads_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/downloads/{download_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Download */
-        get: operations["get_download_api_downloads__download_id__get"];
-        put?: never;
-        post?: never;
-        /** Delete Download */
-        delete: operations["delete_download_api_downloads__download_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/downloads/{download_id}/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Verify Download */
-        post: operations["verify_download_api_downloads__download_id__verify_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6433,77 +6313,6 @@ export interface components {
             /** Words */
             words: string[];
         };
-        /** DownloadCreateResponse */
-        DownloadCreateResponse: {
-            /**
-             * Schema Version
-             * @default 1.0
-             */
-            schema_version: string;
-            download: components["schemas"]["DownloadRecordItem"];
-        };
-        /** DownloadListResponse */
-        DownloadListResponse: {
-            /**
-             * Schema Version
-             * @default 1.0
-             */
-            schema_version: string;
-            /** Items */
-            items?: components["schemas"]["DownloadRecordItem"][];
-        };
-        /** DownloadRecordItem */
-        DownloadRecordItem: {
-            /** Download Id */
-            download_id: number;
-            /** Source Id */
-            source_id: string;
-            /** Item Db Id */
-            item_db_id: number;
-            /** Item Id */
-            item_id: string;
-            /** Title */
-            title: string;
-            mode?: components["schemas"]["LearningMode"] | null;
-            /** Storage Backend */
-            storage_backend: string;
-            /** Local Path */
-            local_path?: string | null;
-            /** Status */
-            status: string;
-            /** Progress Bytes */
-            progress_bytes: number;
-            /** Total Bytes */
-            total_bytes?: number | null;
-            /** Last Verified At */
-            last_verified_at?: string | null;
-            /** Last Error */
-            last_error?: string | null;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /**
-             * Updated At
-             * Format: date-time
-             */
-            updated_at: string;
-        };
-        /** DownloadVerifyResponse */
-        DownloadVerifyResponse: {
-            /**
-             * Schema Version
-             * @default 1.0
-             */
-            schema_version: string;
-            /** Download Id */
-            download_id: number;
-            /** Status */
-            status: string;
-            /** Message */
-            message: string;
-        };
         /** EndSessionRequest */
         EndSessionRequest: {
             /** Session Id */
@@ -7539,25 +7348,6 @@ export interface components {
             /** Successful Reviews */
             successful_reviews: number;
         };
-        /** ModeCapabilitiesResponse */
-        ModeCapabilitiesResponse: {
-            /**
-             * Schema Version
-             * @default 1.0
-             */
-            schema_version: string;
-            /** Item Db Id */
-            item_db_id: number;
-            /** Mode Capabilities */
-            mode_capabilities?: {
-                [key: string]: components["schemas"]["ModeCapabilityState"];
-            };
-        };
-        /**
-         * ModeCapabilityState
-         * @enum {string}
-         */
-        ModeCapabilityState: "native" | "derivable" | "unsupported";
         /** NativeListeningCatchupRequest */
         NativeListeningCatchupRequest: {
             /**
@@ -8503,25 +8293,6 @@ export interface components {
         PrefetchCollocationsRequest: {
             /** Sentences */
             sentences: string[];
-        };
-        /** PrepareModeRequest */
-        PrepareModeRequest: {
-            mode: components["schemas"]["LearningMode"];
-        };
-        /** PrepareModeResponse */
-        PrepareModeResponse: {
-            /**
-             * Schema Version
-             * @default 1.0
-             */
-            schema_version: string;
-            /** Item Db Id */
-            item_db_id: number;
-            mode: components["schemas"]["LearningMode"];
-            /** Status */
-            status: string;
-            /** Message */
-            message: string;
         };
         /** PreviewRequest */
         PreviewRequest: {
@@ -10551,46 +10322,6 @@ export interface operations {
             };
             header?: {
                 Range?: string | null;
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: {
-                refresh_token?: string | null;
-            };
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_content_cover_asset_api_content_cover_asset_get: {
-        parameters: {
-            query: {
-                cover_id: string;
-                variant?: string;
-                v?: string | null;
-                token?: string | null;
-                access_token?: string | null;
-                local_profile_id?: string | null;
-            };
-            header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path?: never;
@@ -14026,76 +13757,6 @@ export interface operations {
             };
         };
     };
-    get_item_modes_api_shelf_items__item_db_id__modes_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                item_db_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ModeCapabilitiesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    prepare_mode_api_shelf_items__item_db_id__prepare_mode_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                item_db_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PrepareModeRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PrepareModeResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     open_item_api_shelf_items__item_db_id__open_post: {
         parameters: {
             query?: never;
@@ -14120,177 +13781,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OpenItemResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    download_native_item_api_shelf_items__item_db_id__download_post: {
-        parameters: {
-            query?: {
-                mode?: string | null;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                item_db_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DownloadCreateResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    list_downloads_api_downloads_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DownloadListResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_download_api_downloads__download_id__get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                download_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    delete_download_api_downloads__download_id__delete: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                download_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    verify_download_api_downloads__download_id__verify_post: {
-        parameters: {
-            query?: {
-                strict?: boolean;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                download_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["DownloadVerifyResponse"];
                 };
             };
             /** @description Validation Error */

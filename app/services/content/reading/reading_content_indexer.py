@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
-from app.models.orm import ContentSource, DownloadRecord, SourceItem, SourceItemUnit
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.index.content_index_repository import (
     cleanup_stale_units,
     update_generation_progress,
@@ -30,6 +30,9 @@ from app.services.content.reading.epub_unit_migration import (
     merge_epub_unit_alias_payload,
     migrate_epub_unit_references_or_raise,
     snapshot_epub_unit,
+)
+from app.services.content.reading.instance_library_access import (
+    is_instance_library_reading_book,
 )
 from app.services.content.reading.local_book_library import CONVERTIBLE_FORMATS
 from app.services.content.subscription.source_subscription_service import (
@@ -263,17 +266,6 @@ def _fingerprint(
 
 def _materialization_fingerprint(item: SourceItem) -> str:
     return _fingerprint(item, "local-materialization")
-
-
-async def _has_completed_server_download(db: AsyncSession, item: SourceItem) -> bool:
-    record_id = await db.scalar(
-        select(DownloadRecord.id)
-        .where(DownloadRecord.item_db_id == item.id)
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(DownloadRecord.status == "completed")
-        .limit(1)
-    )
-    return record_id is not None
 
 
 async def _indexed_epub_units_missing_word_count(
@@ -573,27 +565,20 @@ async def index_reading_content(
         generation,
         refreshed_source_items,
     )
-    completed_download_exists = (
-        select(DownloadRecord.id)
-        .where(DownloadRecord.item_db_id == SourceItem.id)
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(DownloadRecord.status == "completed")
-        .limit(1)
-        .exists()
-    )
     rows = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
         .where(ContentSource.source_type == "reading")
         .where(ContentSource.status == "active")
         .where(SourceItem.item_type == "book")
         .where(SourceItem.status == "active")
-        .where(
-            (ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
-            | completed_download_exists
-        )
     )
-    items = rows.all()
+    items = [
+        (item, source)
+        for item, source in rows.all()
+        if is_instance_library_reading_book(source, item)
+    ]
     cleanup_source_item_ids: list[int] = []
     stats = {
         "items": len(items),
@@ -687,24 +672,11 @@ async def index_reading_content(
             ):
                 record_skip("previous_conversion_failed")
                 continue
-            status = (
-                "pending_materialization"
-                if source.source_id == BUILTIN_READING_SOURCE_ID
-                else "not_ready"
-            )
-            _set_index_detail(item, status=status)
+            _set_index_detail(item, status="pending_materialization")
             cleanup_source_item_ids.append(item.id)
             record_skip(_skip_reason_for_missing_filename(item, source))
             await _persist_index_progress(db, commit=commit_progress)
             continue
-
-        if source.source_id != BUILTIN_READING_SOURCE_ID:
-            if not await _has_completed_server_download(db, item):
-                _set_index_detail(item, status="not_downloaded", filename=filename)
-                cleanup_source_item_ids.append(item.id)
-                record_skip("remote_download_missing")
-                await _persist_index_progress(db, commit=commit_progress)
-                continue
 
         current_fingerprint = _fingerprint(item, filename)
         if _has_current_terminal_index_status(item, filename, "migration_blocked"):

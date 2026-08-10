@@ -53,7 +53,6 @@ def test_ensure_epub_copies_external_epub_to_cache(tmp_path):
 
     filename = ensure_local_book_epub(
         item,
-        local_epub_dir=tmp_path / "downloads" / "epub",
         converted_epub_dir=cache_dir,
         converter_binary="",
         timeout_seconds=300,
@@ -77,7 +76,6 @@ def test_ensure_epub_converts_mobi_with_runner(tmp_path):
             title="The Design of Everyday Things",
             record_id="local-book-251b169974f9fe42",
         ),
-        local_epub_dir=tmp_path / "downloads" / "epub",
         converted_epub_dir=tmp_path / "cache",
         converter_binary="ebook-convert",
         timeout_seconds=123,
@@ -105,7 +103,6 @@ def test_ensure_epub_rebuilds_cached_output_when_source_changes(tmp_path):
 
     filename = ensure_local_book_epub(
         item,
-        local_epub_dir=tmp_path / "downloads" / "epub",
         converted_epub_dir=cache_dir,
         converter_binary="ebook-convert",
         timeout_seconds=123,
@@ -115,7 +112,6 @@ def test_ensure_epub_rebuilds_cached_output_when_source_changes(tmp_path):
 
     second_filename = ensure_local_book_epub(
         item,
-        local_epub_dir=tmp_path / "downloads" / "epub",
         converted_epub_dir=cache_dir,
         converter_binary="ebook-convert",
         timeout_seconds=123,
@@ -148,7 +144,6 @@ def test_ensure_epub_rebuilds_legacy_cache_without_source_fingerprint(tmp_path):
 
     filename = ensure_local_book_epub(
         item,
-        local_epub_dir=tmp_path / "downloads" / "epub",
         converted_epub_dir=cache_dir,
         converter_binary="ebook-convert",
         timeout_seconds=123,
@@ -169,7 +164,6 @@ def test_ensure_epub_requires_converter_for_mobi(tmp_path, monkeypatch):
     with pytest.raises(BookConversionError, match="ebook-convert"):
         ensure_local_book_epub(
             record(tmp_path),
-            local_epub_dir=tmp_path / "downloads" / "epub",
             converted_epub_dir=tmp_path / "cache",
             converter_binary="",
             timeout_seconds=300,
@@ -184,7 +178,6 @@ def test_ensure_epub_missing_source_error_omits_absolute_path(tmp_path):
     with pytest.raises(BookConversionError) as exc_info:
         ensure_local_book_epub(
             item,
-            local_epub_dir=tmp_path / "downloads" / "epub",
             converted_epub_dir=tmp_path / "cache",
             converter_binary="",
             timeout_seconds=300,
@@ -204,7 +197,6 @@ def test_ensure_epub_converter_error_omits_absolute_path(tmp_path):
     with pytest.raises(BookConversionError) as exc_info:
         ensure_local_book_epub(
             item,
-            local_epub_dir=tmp_path / "downloads" / "epub",
             converted_epub_dir=tmp_path / "cache",
             converter_binary="ebook-convert",
             timeout_seconds=300,
@@ -295,7 +287,6 @@ def test_failed_conversion_logs_converter_output_but_raises_safe_error(
     with pytest.raises(BookConversionError) as exc_info:
         ensure_local_book_epub(
             item,
-            local_epub_dir=tmp_path / "downloads" / "epub",
             converted_epub_dir=cache_dir,
             converter_binary="ebook-convert",
             timeout_seconds=300,

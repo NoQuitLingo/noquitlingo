@@ -32,7 +32,7 @@ def test_seed_mobile_e2e_content_writes_deterministic_fixtures(tmp_path: Path):
 
     provider = EpubProvider()
     provider.EPUB_DIR = tmp_path / "library" / "books"
-    provider.LOCAL_CACHE_EPUB_DIR = provider.EPUB_DIR
+    provider.LOCAL_CACHE_EPUB_DIR = tmp_path / "cache" / "converted-epub"
     articles = provider.get_articles("mobile-e2e-reading.epub")
     assert len(articles) == 1
     assert provider.get_block_sentence_count(articles[0]) >= 3

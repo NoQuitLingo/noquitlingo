@@ -4,11 +4,7 @@ import { vi } from "vitest";
 
 vi.mock("../../utils/navHelpers", () => ({
   isProtectedAssetUrl: (value?: string) =>
-    Boolean(
-      value &&
-        (value.includes("/api/content/asset") ||
-          value.includes("/api/content/cover-asset")),
-    ),
+    Boolean(value?.includes("/api/content/asset")),
 }));
 
 import { buildSourceCoverImageSource } from "./sourceCoverImage";
@@ -53,20 +49,6 @@ describe("buildSourceCoverImageSource", () => {
       ),
     ).toEqual({
       uri: "http://127.0.0.1:8000/api/content/asset?path=cover.jpg&token=secret-token",
-      headers: {
-        Authorization: "Bearer secret-token",
-      },
-    });
-  });
-
-  it("adds authorization headers and token query for protected cover asset thumbnails", () => {
-    expect(
-      buildSourceCoverImageSource(
-        "http://127.0.0.1:8000/api/content/cover-asset?cover_id=abc&variant=thumb&v=v2",
-        "secret-token",
-      ),
-    ).toEqual({
-      uri: "http://127.0.0.1:8000/api/content/cover-asset?cover_id=abc&variant=thumb&v=v2&token=secret-token",
       headers: {
         Authorization: "Bearer secret-token",
       },

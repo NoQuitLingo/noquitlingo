@@ -14,7 +14,6 @@ import {
 import {
   type LocalSourceLibraryCollection,
   type LocalSourceLibrarySource,
-  type SourceDownloadItem,
   type SourceShelfItem,
 } from "@lumoralingo/api";
 import { useSourceShelfSearch } from "@lumoralingo/shared";
@@ -161,8 +160,6 @@ const READING_INDEX_BLOCKING_STATUSES = new Set([
   ...READING_INDEX_PENDING_STATUSES,
   "failed",
   "migration_blocked",
-  "not_downloaded",
-  "not_ready",
   "pending_materialization",
 ]);
 const READING_INDEX_ACTIVE_POLL_MS = 2000;
@@ -282,20 +279,6 @@ const getShelfIndexPresentation = (item: SourceShelfItem) => {
       tone: "warning",
     };
   }
-  if (status === "not_downloaded") {
-    return {
-      label: "Download required",
-      detail: "Download this item before Reading modes are available.",
-      tone: "muted",
-    };
-  }
-  if (status === "not_ready") {
-    return {
-      label: "Unavailable",
-      detail: item.index_error || "This item is not available for reading modes yet.",
-      tone: "muted",
-    };
-  }
   return {
     label: "Not ready",
     detail: item.index_error || "This book is not ready for reading modes yet.",
@@ -351,12 +334,8 @@ const getSourceTypeForShelf = (
   return "epub";
 };
 
-const formatShelfItemTime = (
-  item: SourceShelfItem,
-  download: SourceDownloadItem | null,
-) => {
-  const value =
-    download?.updated_at || download?.created_at || item.published_at || item.updated_at;
+const formatShelfItemTime = (item: SourceShelfItem) => {
+  const value = item.published_at || item.updated_at;
   if (!value) return "No local timestamp";
   const ts = new Date(value);
   if (Number.isNaN(ts.getTime())) return "No local timestamp";
@@ -490,11 +469,9 @@ export function LibraryCollectionFilter({
 
 function buildLocalShelfSourceCard({
   activeSourceType,
-  download,
   item,
 }: {
   activeSourceType: LocalSourceLibrarySource["source_type"] | undefined;
-  download: SourceDownloadItem | null;
   item: SourceShelfItem;
 }): SourceCard {
   return {
@@ -503,9 +480,9 @@ function buildLocalShelfSourceCard({
     itemId: item.item_id,
     collectionId: getCollectionIdForShelf(activeSourceType),
     title: item.title,
-    subtitle: formatShelfItemTime(item, download),
+    subtitle: formatShelfItemTime(item),
     summary: item.summary || "Local library item ready for learning.",
-    stat: formatShelfItemTime(item, download),
+    stat: formatShelfItemTime(item),
     coverGlyph: getShelfBookMonogram(item.title),
     coverTone: getShelfBookAccent(item.title),
     coverImage: resolveListCoverImageUrl(item) || undefined,
@@ -532,18 +509,16 @@ function buildLocalShelfModes(item: SourceShelfItem): LearningMode[] {
 
 export function LocalShelfDetail({
   activeSourceType,
-  download,
   item,
   onBack,
   onOpen,
 }: {
   activeSourceType: LocalSourceLibrarySource["source_type"] | undefined;
-  download: SourceDownloadItem | null;
   item: SourceShelfItem;
   onBack: () => void;
   onOpen: (item: SourceShelfItem, mode: string) => Promise<void>;
 }) {
-  const sourceCard = buildLocalShelfSourceCard({ activeSourceType, download, item });
+  const sourceCard = buildLocalShelfSourceCard({ activeSourceType, item });
   const sourceModes = buildLocalShelfModes(item);
   const indexState = getShelfIndexPresentation(item);
 
@@ -620,19 +595,16 @@ export function LocalShelfDetail({
 
 export function LocalShelfGrid({
   activeSourceType,
-  downloadByItemId,
   items,
   onSelectItem,
 }: {
   activeSourceType: LocalSourceLibrarySource["source_type"] | undefined;
-  downloadByItemId: Map<number, SourceDownloadItem>;
   items: SourceShelfItem[];
   onSelectItem: (item: SourceShelfItem) => void;
 }) {
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] lg:gap-4">
       {items.map((item, index) => {
-        const download = downloadByItemId.get(item.item_db_id) ?? null;
         const coverImageUrl = resolveListCoverImageUrl(item);
         const indexState = getShelfIndexPresentation(item);
         const CoverFallbackIcon =
@@ -700,7 +672,7 @@ export function LocalShelfGrid({
                 {item.title}
               </h3>
               <p className="text-xs text-text-muted">
-                {formatShelfItemTime(item, download)}
+                {formatShelfItemTime(item)}
               </p>
             </div>
           </button>
@@ -714,7 +686,6 @@ export default function SourceLibraryView() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [sources, setSources] = useState<LocalSourceLibrarySource[]>([]);
-  const [downloads, setDownloads] = useState<SourceDownloadItem[]>([]);
   const [activeSourceId, setActiveSourceId] = useState<string | null>(() =>
     getSearchParamValue(searchParams, "source_id"),
   );
@@ -768,10 +739,9 @@ export default function SourceLibraryView() {
     if (showLoading) setLoading(true);
     setMessage(null);
     try {
-      const [library, downloadList] = await Promise.all([
-        sourceLibraryAdapter.getLocalSourceLibrary({ itemsLimit: 0 }),
-        sourceLibraryAdapter.listDownloads(),
-      ]);
+      const library = await sourceLibraryAdapter.getLocalSourceLibrary({
+        itemsLimit: 0,
+      });
       const nextSources = Array.isArray(library.sources)
         ? library.sources.filter(isBuiltinLocalSource).map((source) => ({
             ...source,
@@ -786,7 +756,6 @@ export default function SourceLibraryView() {
       }
       setSources(nextSources);
       setLoadedLibraryCollectionKey(null);
-      setDownloads(Array.isArray(downloadList.items) ? downloadList.items : []);
       setActiveSourceId((current) =>
         current && nextSources.some((source) => source.source_id === current)
           ? current
@@ -865,11 +834,6 @@ export default function SourceLibraryView() {
     () => sources.find((source) => source.source_id === activeSourceId) ?? null,
     [activeSourceId, sources],
   );
-  const downloadByItemId = useMemo(() => {
-    const map = new Map<number, SourceDownloadItem>();
-    for (const item of downloads) map.set(item.item_db_id, item);
-    return map;
-  }, [downloads]);
   const libraryCollectionOptions = useMemo<LibraryCollectionOption[]>(() => {
     return (activeSource?.library_collections ?? [])
       .filter((collection) => collection.item_count > 0)
@@ -1259,7 +1223,6 @@ export default function SourceLibraryView() {
         {selectedItem && activeSource ? (
           <LocalShelfDetail
             activeSourceType={activeSource.source_type}
-            download={downloadByItemId.get(selectedItem.item_db_id) ?? null}
             item={selectedItem}
             onBack={() => setSelectedItemId(null)}
             onOpen={handleOpen}
@@ -1395,7 +1358,6 @@ export default function SourceLibraryView() {
                   {!loadingInitialShelfSearch && filteredItems.length > 0 ? (
                     <LocalShelfGrid
                       activeSourceType={activeSource.source_type}
-                      downloadByItemId={downloadByItemId}
                       items={filteredItems}
                       onSelectItem={handleSelectItem}
                     />

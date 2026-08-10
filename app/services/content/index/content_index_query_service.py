@@ -7,7 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.orm import (
     ContentProgress,
     ContentSource,
-    DownloadRecord,
     SourceItem,
     SourceItemUnit,
 )
@@ -22,6 +21,9 @@ from app.services.content.core.content_catalog_service import (
 )
 from app.services.content.reading.epub_unit_migration import (
     EPUB_REFERENCE_MIGRATION_POLICY_VERSION,
+)
+from app.services.content.reading.instance_library_access import (
+    is_instance_library_reading_book,
 )
 from app.services.content.reading.visual_reading_library_service import (
     _derive_card_state,
@@ -79,20 +81,10 @@ def _current_epub_migration_blocker(item: SourceItem) -> dict[str, Any] | None:
     }
 
 
-async def _completed_download_item_ids(db: AsyncSession, user_id: str) -> set[int]:
-    result = await db.execute(
-        select(DownloadRecord.item_db_id)
-        .where(DownloadRecord.user_id == user_id)
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(DownloadRecord.status == "completed")
-    )
-    return {int(value) for value in result.scalars().all() if value is not None}
-
-
 async def _indexed_epub_items(
     db: AsyncSession, user_id: str
 ) -> list[tuple[SourceItem, ContentSource]]:
-    completed_downloads = await _completed_download_item_ids(db, user_id)
+    del user_id
     result = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -102,17 +94,11 @@ async def _indexed_epub_items(
         .where(SourceItem.status == "active")
         .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
     )
-    items: list[tuple[SourceItem, ContentSource]] = []
-    for item, source in result.all():
-        detail = _detail(item)
-        if str(detail.get("source_format") or "").lower() == PLAIN_TEXT_SOURCE_FORMAT:
-            continue
-        is_local = source.source_id == BUILTIN_READING_SOURCE_ID
-        if is_local:
-            items.append((item, source))
-        elif item.id in completed_downloads:
-            items.append((item, source))
-    return items
+    return [
+        (item, source)
+        for item, source in result.all()
+        if is_instance_library_reading_book(source, item)
+    ]
 
 
 async def resolve_indexed_epub_artifact_key(
@@ -298,7 +284,7 @@ async def _indexed_plain_text_items(
 async def _indexed_pdf_items(
     db: AsyncSession, user_id: str
 ) -> list[tuple[SourceItem, ContentSource]]:
-    completed_downloads = await _completed_download_item_ids(db, user_id)
+    del user_id
     result = await db.execute(
         select(SourceItem, ContentSource)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
@@ -313,8 +299,7 @@ async def _indexed_pdf_items(
         detail = _detail(item)
         if str(detail.get("source_format") or "").lower() != "pdf":
             continue
-        is_local = source.source_id == BUILTIN_READING_SOURCE_ID
-        if is_local or item.id in completed_downloads:
+        if is_instance_library_reading_book(source, item):
             items.append((item, source))
     return items
 

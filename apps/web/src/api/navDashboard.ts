@@ -76,10 +76,6 @@ type ContinueItem = {
   source_card_id?: string;
 };
 
-export const getDownloads = async () => {
-  return apiGet("/api/downloads");
-};
-
 export const getEpubCatalog = async () => {
   return apiGet("/api/content/catalog/epub");
 };

@@ -231,7 +231,6 @@ async def test_refresh_reading_source_items_scans_user_library_folders(
     paths = SimpleNamespace(
         library=library,
         local_books=local_books,
-        downloaded_reading=tmp_path / "content" / "downloads" / "reading",
         converted_epub_cache=tmp_path / "content" / "cache" / "converted-epub",
     )
     monkeypatch.setattr(source_item_refresh, "content_paths", paths)
@@ -446,7 +445,6 @@ async def test_refresh_reading_source_items_reuses_checksum_when_file_stat_uncha
     paths = SimpleNamespace(
         library=library,
         local_books=local_books,
-        downloaded_reading=tmp_path / "content" / "downloads" / "reading",
         converted_epub_cache=tmp_path / "content" / "cache" / "converted-epub",
     )
     monkeypatch.setattr(source_item_refresh, "content_paths", paths)
@@ -935,3 +933,114 @@ async def test_refresh_audiobook_source_items_persists_mirror_identity(
     assert active_item_ids == {"mirror-book"}
     assert item.detail_json["canonical_id"] == "urn:uuid:mirror-book"
     assert item.detail_json["track_count"] == 3
+
+
+@pytest.mark.asyncio
+async def test_scanner_refresh_clears_legacy_owner_from_instance_book(
+    db_session,
+    monkeypatch,
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Books",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    existing = SourceItem(
+        source_db_id=source.id,
+        item_id="shared-book",
+        title="Shared Book",
+        item_type="book",
+        status="active",
+        size_bytes=4,
+        checksum="sha256:book",
+        capabilities_json={"reading": "native"},
+        detail_json={
+            "local_book_id": "shared-book",
+            "owner_user_id": "legacy-owner",
+            "source_format": "epub",
+        },
+        resources_json={},
+    )
+    db_session.add(existing)
+    await db_session.flush()
+    monkeypatch.setattr(
+        source_item_refresh,
+        "_local_book_entries_for_builtin_library",
+        lambda _existing_cover_metadata=None: [
+            {
+                "item_id": "shared-book",
+                "item_type": "book",
+                "title": "Shared Book",
+                "resources": {"native": []},
+                "mode_capabilities": {"reading": "native"},
+                "size_bytes": 4,
+                "checksum": "sha256:book",
+                "detail_json": {
+                    "local_book_id": "shared-book",
+                    "source_format": "epub",
+                },
+            }
+        ],
+    )
+
+    changed, active_ids = await source_item_refresh.refresh_reading_source_items(
+        db=db_session,
+        source=source,
+        existing_items={"shared-book": existing},
+        builtin_local_provider="builtin_local",
+    )
+
+    assert changed == 1
+    assert active_ids == {"shared-book"}
+    assert "owner_user_id" not in existing.detail_json
+
+
+@pytest.mark.asyncio
+async def test_scanner_refresh_does_not_deactivate_private_plain_text(
+    db_session,
+    monkeypatch,
+):
+    source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local Books",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(source)
+    await db_session.flush()
+    private_text = SourceItem(
+        source_db_id=source.id,
+        item_id="private-notes",
+        title="Private Notes",
+        item_type="book",
+        status="active",
+        detail_json={
+            "owner_user_id": "owner-user",
+            "source_format": "plain_text",
+        },
+    )
+    db_session.add(private_text)
+    await db_session.flush()
+
+    async def _empty_refresh(**_kwargs):
+        return 0, set()
+
+    monkeypatch.setattr(
+        source_subscription_service.refresh_ops,
+        "refresh_reading_source_items",
+        _empty_refresh,
+    )
+
+    changed = await source_subscription_service._refresh_source_items_for_source(
+        db_session,
+        source,
+    )
+    await db_session.refresh(private_text)
+
+    assert changed == 0
+    assert private_text.status == "active"

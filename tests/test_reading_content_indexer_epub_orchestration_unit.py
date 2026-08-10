@@ -19,7 +19,7 @@ from app.services.core.process_isolation import run_in_fresh_process
 from app.services.core.source_id import build_epub_source_id
 from tests.helpers.process_worker_fixtures import current_process_id
 from tests.helpers.reading_indexer_fixtures import (
-    add_completed_download,
+    mark_instance_library_book,
     create_book_item,
     create_reading_source,
     epub_unit_entry,
@@ -41,12 +41,12 @@ async def test_epub_cpu_work_runs_outside_the_api_process():
 
 
 @pytest.mark.asyncio
-async def test_index_reading_content_creates_units_for_completed_remote_download(
+async def test_index_reading_content_creates_units_for_instance_library_book(
     db_session, monkeypatch
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     calls = []
     patch_epub_indexing(
         monkeypatch,
@@ -86,7 +86,7 @@ async def test_index_reading_content_rejects_zero_index_candidate_with_diagnosti
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     old_artifact_key = "b" * 64
     item.active_epub_artifact_key = old_artifact_key
     item.detail_json = {
@@ -94,6 +94,7 @@ async def test_index_reading_content_rejects_zero_index_candidate_with_diagnosti
         "index_status": "indexed",
         "index_fingerprint": "previous",
     }
+    mark_instance_library_book(db_session, source, item)
     old_source_id = build_epub_source_id("stable-book", 0)
     db_session.add(
         SourceItemUnit(
@@ -158,7 +159,7 @@ async def test_index_reading_content_marks_first_zero_index_candidate_failed(
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     parse_report = {
         "quality_status": "degraded",
         "metrics": {"unit_count": 1, "useful_unit_count": 0},
@@ -199,7 +200,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
     db_session.add(
         SourceItemUnit(
@@ -368,7 +369,7 @@ async def test_index_reading_content_rehearses_v5_migration_with_learning_refere
         "epub_unit_model_version": 5,
         "epub_index_schema_version": 2,
     }
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
     old_source_id = "epub:stable-remote-book.epub@u5:0"
     db_session.add(
@@ -511,7 +512,7 @@ async def test_index_reading_content_isolates_review_migration_conflict(
     healthy_item = await create_book_item(
         db_session, source, item_id="healthy-book.epub"
     )
-    add_completed_download(db_session, source, healthy_item)
+    mark_instance_library_book(db_session, source, healthy_item)
     old_artifact_key = "b" * 64
     item.active_epub_artifact_key = old_artifact_key
     item.detail_json = {
@@ -519,7 +520,7 @@ async def test_index_reading_content_isolates_review_migration_conflict(
         "index_status": "indexed",
         "index_fingerprint": "previous",
     }
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
     old_source_id = "epub:stable-remote-book.epub@u3:2"
     current_source_id = build_epub_source_id("stable-remote-book.epub", 9)
@@ -627,7 +628,7 @@ async def test_index_reading_content_quarantines_unsafe_preartifact_migration(
         "epub_unit_model_version": 5,
         "epub_index_schema_version": 2,
     }
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
     old_source_id = "epub:stable-remote-book.epub@u5:0"
     db_session.add(
@@ -746,7 +747,7 @@ async def test_index_reading_content_rejects_identity_changed_without_model_vers
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     db_session.add(ContentIndexState(scope="reading", generation=1, status="running"))
     source_id = build_epub_source_id("stable-remote-book.epub", 0)
     db_session.add(
@@ -831,7 +832,7 @@ async def test_index_reading_content_allows_current_model_word_count_and_present
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     source_id = build_epub_source_id("stable-remote-book.epub", 0)
     identity_detail = {
         "document_path": "Text/chapter.xhtml",
@@ -911,7 +912,7 @@ async def test_index_reading_content_persists_epub_parse_report_on_source_item(
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     parse_report = {
         "quality_status": "degraded",
         "strategy": "spine_fallback",
@@ -950,7 +951,7 @@ async def test_index_reading_content_rerun_updates_units_without_duplicates(
 ):
     source = await create_reading_source(db_session)
     item = await create_book_item(db_session, source, item_id="remote-book.epub")
-    add_completed_download(db_session, source, item)
+    mark_instance_library_book(db_session, source, item)
     calls = []
     entries_by_filename = {"remote-book.epub": [epub_unit_entry(progress_total=12)]}
     patch_epub_indexing(monkeypatch, calls, entries_by_filename)

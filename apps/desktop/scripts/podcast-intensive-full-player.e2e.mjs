@@ -186,11 +186,6 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
-  if (url.pathname === "/api/downloads") {
-    sendJson(res, { schema_version: "1", items: [] });
-    return true;
-  }
-
   if (
     url.pathname === "/api/content/catalog/epub" ||
     url.pathname === "/api/content/catalog/comic" ||

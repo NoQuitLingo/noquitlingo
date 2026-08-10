@@ -81,8 +81,7 @@ const MOBILE_READING_INDEX_PENDING_STATUSES = new Set([
 const MOBILE_READING_INDEX_BLOCKING_STATUSES = new Set([
   ...MOBILE_READING_INDEX_PENDING_STATUSES,
   "failed",
-  "not_downloaded",
-  "not_ready",
+  "migration_blocked",
   "pending_materialization",
 ]);
 
@@ -142,6 +141,7 @@ const getMobileBookStatusLabel = (
 ) => {
   const status = normalizeMobileBookIndexStatus(book);
   if (status === "failed") return "Conversion failed";
+  if (status === "migration_blocked") return "Learning migration";
   if (status === "pending_materialization") return "Unsupported";
   if (status === "too_many_units" && metricType === "sentences") {
     return "Too large for study";
@@ -151,8 +151,6 @@ const getMobileBookStatusLabel = (
   if (status === "queued" || status === "discovered" || status === "pending") {
     return "Queued for indexing";
   }
-  if (status === "not_downloaded") return "Download required";
-  if (status === "not_ready") return "Not ready";
   return null;
 };
 
@@ -167,6 +165,9 @@ export const getMobileUnavailableBookMessage = (
   if (MOBILE_READING_INDEX_PENDING_STATUSES.has(status ?? "")) {
     return "This book is still being indexed. Refresh the shelf and try again when indexing finishes.";
   }
+  if (status === "migration_blocked") {
+    return "Saved reading and review positions are being migrated. Try again after indexing finishes.";
+  }
   if (status === "pending_materialization") {
     const sourceFormat =
       typeof book?.source_format === "string" && book.source_format.trim()
@@ -176,13 +177,6 @@ export const getMobileUnavailableBookMessage = (
       ? `${sourceFormat} reading is not supported yet.`
       : "This local book format is not supported for Reading yet.";
   }
-  if (status === "not_downloaded") {
-    return "Download this item before opening Reading modes.";
-  }
-  if (status === "not_ready") {
-    return book?.index_error || "This book is not ready for reading modes yet.";
-  }
-
   const sourceFormat =
     typeof book?.source_format === "string" && book.source_format.trim()
       ? book.source_format.trim().toUpperCase()

@@ -29,7 +29,6 @@ const sourcesScreenMocks = vi.hoisted(() => ({
   getLocalSourceLibrary: vi.fn(),
   legendListScrollState: { scroll: 0 },
   legendListScrollToOffset: vi.fn(),
-  listDownloads: vi.fn(),
   openItem: vi.fn(),
   applyLibraryCollectionAI: vi.fn(),
   applyPendingLibraryCollectionAI: vi.fn(),
@@ -194,7 +193,6 @@ vi.mock("@lumoralingo/api", () => ({
       sourcesScreenMocks.applyPendingLibraryCollectionAI,
     getContentIndexStatus: sourcesScreenMocks.getContentIndexStatus,
     getLocalSourceLibrary: sourcesScreenMocks.getLocalSourceLibrary,
-    listDownloads: sourcesScreenMocks.listDownloads,
     openItem: sourcesScreenMocks.openItem,
     previewLibraryCollectionAI: sourcesScreenMocks.previewLibraryCollectionAI,
     previewPendingLibraryCollectionAI:
@@ -211,10 +209,7 @@ vi.mock("../../../utils/analyticsTracker", () => ({
 vi.mock("../../../utils/navHelpers", () => ({
   resolveAssetUrl: (value?: string | null) => value?.trim() || undefined,
   isProtectedAssetUrl: (value?: string | null) =>
-    Boolean(
-      value?.includes("/api/content/asset") ||
-      value?.includes("/api/content/cover-asset"),
-    ),
+    Boolean(value?.includes("/api/content/asset")),
 }));
 
 vi.mock("../../../lib/platform-init", () => ({
@@ -383,11 +378,6 @@ describe("SourcesScreen local library", () => {
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue(localLibrary);
     sourcesScreenMocks.legendListScrollState.scroll = 0;
     sourcesScreenMocks.legendListScrollToOffset.mockReset();
-    sourcesScreenMocks.listDownloads.mockReset();
-    sourcesScreenMocks.listDownloads.mockResolvedValue({
-      schema_version: "1.0",
-      items: [],
-    });
     sourcesScreenMocks.openItem.mockReset();
     sourcesScreenMocks.openItem.mockResolvedValue({
       path: "/player/audiobook/audio-one",
@@ -1611,7 +1601,6 @@ describe("SourcesScreen local library", () => {
     setSourcesScreenShelfSessionForTest({
       activeLibraryCollectionKey: null,
       activeSourceId: "builtin:reading:local",
-      downloads: [],
       loadedLibraryCollectionKey: null,
       scrollOffset: 2200,
       sources: localLibrary.sources,

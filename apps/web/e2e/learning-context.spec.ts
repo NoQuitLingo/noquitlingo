@@ -249,7 +249,6 @@ async function fulfillNavBootstrapRoute(route: Route, url: URL) {
         },
       });
       return true;
-    case "/api/downloads":
     case "/api/content/catalog/comic":
       await fulfillJson(route, { items: [] });
       return true;

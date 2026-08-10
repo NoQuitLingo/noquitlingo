@@ -71,7 +71,6 @@ async function mockAuthenticatedNavApis(page: Page) {
         await fulfillSyncedPreferences(route);
         return;
       case "/api/content/continue":
-      case "/api/downloads":
       case "/api/content/catalog/epub":
       case "/api/content/catalog/comic":
       case "/api/content/catalog/plain_text":

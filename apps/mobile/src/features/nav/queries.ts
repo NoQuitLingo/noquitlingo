@@ -4,7 +4,6 @@ import {
   podcastApi,
   sourcesApi,
   type PodcastFeed,
-  type SourceDownloadItem,
   type SourceSummaryResponse,
 } from "@lumoralingo/api";
 import { resolveAssetUrl } from "../../utils/navHelpers";
@@ -62,7 +61,6 @@ type ComicCatalogItem = {
 };
 
 export type MobileNavSourceData = {
-  downloads: SourceDownloadItem[];
   podcastFeeds: PodcastFeed[];
   epubCoverByItemId: Record<string, string>;
   epubCatalogMetaByItemId: Record<
@@ -103,7 +101,6 @@ export const mobileNavQueryKeys = {
 const PENDING_NAV_SCOPE_KEY = "pending-scope";
 
 const emptyMobileNavSourceData = (): MobileNavSourceData => ({
-  downloads: [],
   podcastFeeds: [],
   epubCoverByItemId: {},
   epubCatalogMetaByItemId: {},

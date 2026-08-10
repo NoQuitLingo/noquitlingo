@@ -286,9 +286,6 @@ async function mockSourceToReadingApis(page: Page) {
         case "/api/content/local-source-library":
           await fulfillJson(route, buildLocalSourceLibrary());
           return true;
-        case "/api/downloads":
-          await fulfillJson(route, { schema_version: "1", items: [] });
-          return true;
         case "/api/content/index/status":
           await fulfillJson(route, {
             status: "idle",
@@ -334,9 +331,6 @@ async function mockBlockedSourceLibraryApis(page: Page) {
       switch (url.pathname) {
         case "/api/content/local-source-library":
           await fulfillJson(route, buildBlockedSourceLibrary());
-          return true;
-        case "/api/downloads":
-          await fulfillJson(route, { schema_version: "1", items: [] });
           return true;
         case "/api/content/index/status":
           await fulfillJson(route, {

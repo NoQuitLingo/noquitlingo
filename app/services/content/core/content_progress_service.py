@@ -18,7 +18,6 @@ from app.models.orm import (
     ContentActivityDaily,
     ContentProgress,
     ContentSource,
-    DownloadRecord,
     SourceItem,
     SourceItemUnit,
 )
@@ -27,6 +26,9 @@ from app.services.core.cache_service import cache_service
 from app.services.content.reading.epub_unit_migration import (
     EPUB_UNIT_ALIAS_DETAIL_KEY,
     resolve_epub_unit_alias,
+)
+from app.services.content.reading.instance_library_access import (
+    is_instance_library_reading_book,
 )
 from app.services.core.source_id import (
     EPUB_UNIT_MODEL_VERSION,
@@ -165,11 +167,6 @@ def _detail_dict(item: SourceItem | SourceItemUnit) -> dict:
     return dict(detail)
 
 
-def _owner_matches_if_present(item: SourceItem, user_id: str) -> bool:
-    owner_user_id = _detail_dict(item).get("owner_user_id")
-    return not isinstance(owner_user_id, str) or owner_user_id == user_id
-
-
 def _indexed_epub_filename(item: SourceItem) -> str:
     detail = _detail_dict(item)
     for key in ("epub_filename", "filename"):
@@ -190,23 +187,6 @@ def _indexed_epub_item_matches(item: SourceItem, item_reference: str) -> bool:
     return item_reference in {candidate for candidate in candidates if candidate}
 
 
-async def _has_completed_download(
-    db: AsyncSession,
-    *,
-    user_id: str,
-    source_item_id: int,
-) -> bool:
-    record_id = await db.scalar(
-        select(DownloadRecord.id)
-        .where(DownloadRecord.user_id == user_id)
-        .where(DownloadRecord.item_db_id == source_item_id)
-        .where(DownloadRecord.storage_backend == "server_fs")
-        .where(DownloadRecord.status == "completed")
-        .limit(1)
-    )
-    return record_id is not None
-
-
 async def _user_can_access_indexed_epub_item(
     db: AsyncSession,
     *,
@@ -214,23 +194,16 @@ async def _user_can_access_indexed_epub_item(
     item: SourceItem,
     source: ContentSource,
 ) -> bool:
-    filename = _indexed_epub_filename(item)
-    if not _owner_matches_if_present(item, user_id):
+    del db, user_id
+    if not is_instance_library_reading_book(source, item):
         return False
-    if (
-        source.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID
-        or filename.startswith("local-cache/")
-    ):
-        detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-        status = detail.get("index_status")
-        if status in {*READING_INDEX_PENDING_STATUSES, "failed", "too_many_units"}:
-            return False
-        if filename.startswith("local-cache/") and not isinstance(
-            detail.get("local_book_id"), str
-        ):
-            return False
-        return True
-    return await _has_completed_download(db, user_id=user_id, source_item_id=item.id)
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    status = detail.get("index_status")
+    return status not in {
+        *READING_INDEX_PENDING_STATUSES,
+        "failed",
+        "too_many_units",
+    }
 
 
 async def _user_can_access_indexed_content_item(
@@ -243,22 +216,21 @@ async def _user_can_access_indexed_content_item(
 ) -> bool:
     detail = _detail_dict(item)
     owner_user_id = detail.get("owner_user_id")
-    if isinstance(owner_user_id, str):
-        return owner_user_id == user_id
     if source_format == SourceType.PLAIN_TEXT.value:
-        return False
-    if source.source_id in {
-        source_subscription_service.BUILTIN_READING_SOURCE_ID,
-        source_subscription_service.BUILTIN_VISUAL_READING_SOURCE_ID,
-    }:
-        return True
-    return await _has_completed_download(db, user_id=user_id, source_item_id=item.id)
+        return isinstance(owner_user_id, str) and owner_user_id == user_id
+    if source.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID:
+        return is_instance_library_reading_book(source, item)
+    return (
+        source.source_id == source_subscription_service.BUILTIN_VISUAL_READING_SOURCE_ID
+    )
 
 
 async def _trigger_content_index_refresh(scope: str) -> None:
     from app.services.content.index.content_index_service import refresh_content_index
 
-    await refresh_content_index(scope=scope, wait=False, reason="progress-metadata-miss")
+    await refresh_content_index(
+        scope=scope, wait=False, reason="progress-metadata-miss"
+    )
 
 
 def _unit_locator_context(
@@ -278,9 +250,7 @@ def _unit_locator_context(
         if detail.get(field) not in (None, "")
     }
     try:
-        context["physical_sentence_start"] = int(
-            detail.get("physical_sentence_start")
-        )
+        context["physical_sentence_start"] = int(detail.get("physical_sentence_start"))
     except (TypeError, ValueError):
         pass
 
@@ -542,16 +512,16 @@ async def resolve_content_unit_progress_metadata(
         requested_unit_model_version=requested_unit_model_version,
         anchor_index=anchor_index,
     )
-    allow_provider_fallback = (
-        requested_unit_model_version == EPUB_UNIT_MODEL_VERSION
-    )
+    allow_provider_fallback = requested_unit_model_version == EPUB_UNIT_MODEL_VERSION
     if status in {"not_found", "inaccessible"}:
         if allow_provider_fallback:
-            fallback_metadata = await _resolve_too_large_local_epub_provider_unit_metadata(
-                db,
-                user_id=user_id,
-                item_reference=item_id,
-                chapter_index=chapter_index,
+            fallback_metadata = (
+                await _resolve_too_large_local_epub_provider_unit_metadata(
+                    db,
+                    user_id=user_id,
+                    item_reference=item_id,
+                    chapter_index=chapter_index,
+                )
             )
             if fallback_metadata is not None:
                 return fallback_metadata
@@ -562,11 +532,13 @@ async def resolve_content_unit_progress_metadata(
     if unit is None:
         fallback_metadata = None
         if allow_provider_fallback:
-            fallback_metadata = await _resolve_too_large_local_epub_provider_unit_metadata(
-                db,
-                user_id=user_id,
-                item_reference=item_id,
-                chapter_index=chapter_index,
+            fallback_metadata = (
+                await _resolve_too_large_local_epub_provider_unit_metadata(
+                    db,
+                    user_id=user_id,
+                    item_reference=item_id,
+                    chapter_index=chapter_index,
+                )
             )
         if fallback_metadata is not None:
             return fallback_metadata
@@ -671,7 +643,10 @@ async def _resolve_plain_text_unit_progress_metadata(
         select(SourceItemUnit, SourceItem, ContentSource)
         .join(SourceItem, SourceItem.id == SourceItemUnit.source_item_id)
         .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(ContentSource.source_id == source_subscription_service.BUILTIN_READING_SOURCE_ID)
+        .where(
+            ContentSource.source_id
+            == source_subscription_service.BUILTIN_READING_SOURCE_ID
+        )
         .where(ContentSource.status == "active")
         .where(SourceItem.item_type == "book")
         .where(SourceItem.item_id == parsed.item_id)
@@ -712,9 +687,9 @@ async def _sync_sentence_progress_cursor(
     progress_index = max(int(progress.anchor_index or 0), 0)
     locator_context = dict(metadata.locator_context or {})
     try:
-        locator_context["physical_sentence_index"] = int(
-            locator_context["physical_sentence_start"]
-        ) + progress_index
+        locator_context["physical_sentence_index"] = (
+            int(locator_context["physical_sentence_start"]) + progress_index
+        )
     except (KeyError, TypeError, ValueError):
         pass
     await upsert_progress_cursor(
@@ -863,7 +838,9 @@ def _validate_activity_delta(active_seconds_delta: int) -> None:
 
 def _validate_activity_mode(mode: str) -> None:
     if mode not in SUPPORTED_ACTIVITY_MODES:
-        raise HTTPException(status_code=400, detail=f"Unsupported activity mode: {mode}")
+        raise HTTPException(
+            status_code=400, detail=f"Unsupported activity mode: {mode}"
+        )
 
 
 def _validate_activity_mode_for_source(source_type: str, mode: str) -> None:

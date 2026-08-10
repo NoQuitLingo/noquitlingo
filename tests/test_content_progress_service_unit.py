@@ -157,6 +157,7 @@ async def _seed_indexed_unit(
     progress_total: int,
     word_count: int = 0,
     item_detail: dict | None = None,
+    instance_library_book: bool = True,
 ):
     source = ContentSource(
         source_id=content_source_id,
@@ -167,13 +168,22 @@ async def _seed_indexed_unit(
     db_session.add(source)
     await db_session.flush()
 
+    detail = dict(item_detail or {})
+    if (
+        instance_library_book
+        and content_source_id == "builtin:reading:local"
+        and content_source_type == "reading"
+    ):
+        detail.setdefault("local_book_id", item_id)
+        detail.setdefault("source_format", unit_source_type)
+
     item = SourceItem(
         source_db_id=source.id,
         item_id=item_id,
         title=item_title,
         item_type="book" if content_source_type == "reading" else "comic_book",
         status="active",
-        detail_json=item_detail or {},
+        detail_json=detail,
     )
     db_session.add(item)
     await db_session.flush()
@@ -977,6 +987,7 @@ async def test_resolve_epub_unit_metadata_rejects_unverifiable_local_cache(
         progress_unit="sentence",
         progress_total=10,
         item_detail={"epub_filename": "local-cache/legacy-book.epub"},
+        instance_library_book=False,
     )
     await db_session.commit()
     monkeypatch.setattr(service, "EpubProvider", _provider_boom, raising=False)
@@ -1823,3 +1834,115 @@ async def test_save_page_based_epub_completion_does_not_enqueue_article_review(
     )
 
     assert enqueued == []
+
+
+@pytest.mark.asyncio
+async def test_instance_book_metadata_is_shared_while_progress_rows_stay_private(
+    db_session,
+):
+    item, _unit = await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="shared-book.epub",
+        item_title="Shared Book",
+        unit_source_id="epub:shared-book:0",
+        unit_source_type="epub",
+        unit_index=0,
+        unit_title="Chapter One",
+        progress_unit="sentence",
+        progress_total=20,
+        item_detail={
+            "indexed_epub_book_id": "shared-book",
+            "owner_user_id": "owner-user",
+        },
+    )
+    await db_session.flush()
+
+    owner_metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
+        user_id="owner-user",
+        source_type="epub",
+        source_id="epub:shared-book:0",
+    )
+    other_metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
+        user_id="other-user",
+        source_type="epub",
+        source_id="epub:shared-book:0",
+    )
+    db_session.add_all(
+        [
+            ContentProgress(
+                user_id="owner-user",
+                source_type="epub",
+                source_id="epub:shared-book:0",
+                anchor_kind="sentence",
+                anchor_index=3,
+            ),
+            ContentProgress(
+                user_id="other-user",
+                source_type="epub",
+                source_id="epub:shared-book:0",
+                anchor_kind="sentence",
+                anchor_index=9,
+            ),
+        ]
+    )
+    await db_session.flush()
+    owner_progress = await db_session.scalar(
+        select(ContentProgress).where(
+            ContentProgress.user_id == "owner-user",
+            ContentProgress.source_id == "epub:shared-book:0",
+        )
+    )
+    other_progress = await db_session.scalar(
+        select(ContentProgress).where(
+            ContentProgress.user_id == "other-user",
+            ContentProgress.source_id == "epub:shared-book:0",
+        )
+    )
+
+    assert item.detail_json["owner_user_id"] == "owner-user"
+    assert owner_metadata == other_metadata
+    assert owner_progress.anchor_index == 3
+    assert other_progress.anchor_index == 9
+
+
+@pytest.mark.asyncio
+async def test_plain_text_progress_metadata_remains_owner_private(db_session):
+    await _seed_indexed_unit(
+        db_session,
+        content_source_id="builtin:reading:local",
+        content_source_type="reading",
+        item_id="private-notes",
+        item_title="Private Notes",
+        unit_source_id="plain_text:private-notes:0",
+        unit_source_type="plain_text",
+        unit_index=0,
+        unit_title="Private Notes",
+        progress_unit="sentence",
+        progress_total=2,
+        item_detail={
+            "owner_user_id": "owner-user",
+            "source_format": "plain_text",
+        },
+        instance_library_book=False,
+    )
+    await db_session.flush()
+
+    owner_metadata = await service.resolve_content_unit_progress_metadata(
+        db_session,
+        user_id="owner-user",
+        source_type="plain_text",
+        source_id="plain_text:private-notes:0",
+    )
+    assert owner_metadata.title == "Private Notes"
+    with pytest.raises(HTTPException) as exc:
+        await service.resolve_content_unit_progress_metadata(
+            db_session,
+            user_id="other-user",
+            source_type="plain_text",
+            source_id="plain_text:private-notes:0",
+        )
+    assert exc.value.status_code == 404

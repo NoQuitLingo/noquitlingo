@@ -154,7 +154,6 @@ const shouldAppendAssetToken = (
   }
   return (
     pathName.endsWith("/api/content/asset") ||
-    pathName.endsWith("/api/content/cover-asset") ||
     /^\/api\/podcast\/episode\/\d+\/download$/.test(pathName)
   );
 };

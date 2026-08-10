@@ -24,10 +24,9 @@ from app.models.orm import ContentIndexState, ContentSource, SourceItem
 from app.services.content.core.cover_resource_service import (
     build_payload_cover_url,
     build_shelf_cover_resource,
-    ensure_shelf_cover_resource,
 )
-from app.services.content.reading.remote_reading_cover_cache_service import (
-    is_remote_reading_data_image_uri,
+from app.services.content.reading.instance_library_access import (
+    is_instance_library_reading_book,
 )
 from app.services.content.subscription import (
     library_collection_intent_service,
@@ -59,6 +58,7 @@ class _SummarySourceItemView:
     id: int
     source_db_id: int
     item_id: str
+    item_type: str
     capabilities_json: dict[str, Any]
     detail_json: dict[str, Any]
 
@@ -135,8 +135,6 @@ def _local_source_library_item_sort_rank(item: SourceItem) -> int:
         return 85
     if normalized_status == "too_many_units":
         return 80
-    if normalized_status in {"not_downloaded", "not_ready"}:
-        return 70
     if normalized_status in {"discovered", "queued", "indexing", "pending"}:
         return 20
     return 0
@@ -181,8 +179,10 @@ async def _summary_source_item_rows(
             SourceItem.id,
             SourceItem.source_db_id,
             SourceItem.item_id,
+            SourceItem.item_type,
             SourceItem.capabilities_json,
             SourceItem.detail_json["index_status"].as_string().label("index_status"),
+            SourceItem.detail_json["local_book_id"].as_string().label("local_book_id"),
             SourceItem.detail_json["source_format"].as_string().label("source_format"),
         )
         .where(SourceItem.source_db_id.in_(source_db_ids))
@@ -270,19 +270,9 @@ async def _ensure_preview_cover_resource(
     db: AsyncSession,
     item: _PreviewSourceItem,
 ) -> tuple[_PreviewSourceItem | SourceItem, CoverResource | None, bool]:
+    del db
     cover = build_shelf_cover_resource(item, include_cover=True)
-    if cover and _safe_title(cover.thumbnail_url, ""):
-        return item, cover, False
-    if not is_remote_reading_data_image_uri(getattr(item, "cover_url", None)):
-        return item, cover, False
-
-    persisted_item = await db.scalar(
-        select(SourceItem).where(SourceItem.id == item.id).limit(1)
-    )
-    if persisted_item is None:
-        return item, cover, False
-    repaired_cover, repaired = await ensure_shelf_cover_resource(persisted_item)
-    return persisted_item, repaired_cover, repaired
+    return item, cover, False
 
 
 async def _source_item_folder_counts_by_source_db_id(
@@ -295,14 +285,21 @@ async def _source_item_folder_counts_by_source_db_id(
         return {}
 
     result = await db.execute(
-        select(SourceItem.source_db_id, SourceItem.detail_json)
+        select(SourceItem, ContentSource)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
         .where(SourceItem.source_db_id.in_(source_db_ids))
         .where(SourceItem.status == "active")
     )
     grouped: dict[int, dict[str, int]] = {}
-    for source_db_id, detail_raw in result.all():
+    for item, source in result.all():
+        if source.source_type == "reading" and not is_instance_library_reading_book(
+            source, item
+        ):
+            continue
+        detail_raw = item.detail_json
         if not _source_item_matches_library_kind(detail_raw, library_kind):
             continue
+        source_db_id = item.source_db_id
         detail = detail_raw if isinstance(detail_raw, dict) else {}
         folder_key = detail.get("library_folder_key")
         if not isinstance(folder_key, str) or not folder_key.strip():
@@ -324,11 +321,15 @@ def _source_items_ordered_stmt(source_db_id: int):
 
 async def _source_items_ordered_for_library(
     db: AsyncSession,
-    source_db_id: int,
+    source: ContentSource,
 ) -> list[SourceItem]:
     items = list(
-        (await db.execute(_source_items_ordered_stmt(source_db_id))).scalars().all()
+        (await db.execute(_source_items_ordered_stmt(source.id))).scalars().all()
     )
+    if source.source_type == "reading":
+        items = [
+            item for item in items if is_instance_library_reading_book(source, item)
+        ]
     return _sort_local_source_library_items(items)
 
 
@@ -386,7 +387,7 @@ def _source_item_matches_search(
 async def _source_item_page(
     db: AsyncSession,
     *,
-    source_db_id: int,
+    source: ContentSource,
     collection: LocalSourceLibraryCollection | None,
     items_limit: int | None,
     items_offset: int,
@@ -395,21 +396,8 @@ async def _source_item_page(
 ) -> tuple[list[SourceItem], int]:
     offset = max(items_offset, 0)
     search_terms = _source_item_search_terms(search_query)
-    if (
-        items_limit == 0
-        and collection is None
-        and library_kind is None
-        and not search_terms
-    ):
-        count_result = await db.execute(
-            select(func.count(SourceItem.id))
-            .where(SourceItem.source_db_id == source_db_id)
-            .where(SourceItem.status == "active")
-        )
-        return [], int(count_result.scalar_one() or 0)
-
     rules = collection.match_rules.model_dump(exclude_none=True) if collection else None
-    rows = await _source_items_ordered_for_library(db, source_db_id)
+    rows = await _source_items_ordered_for_library(db, source)
     matching_items = [
         item
         for item in rows
@@ -542,7 +530,7 @@ async def get_local_source_library(
             else:
                 paged_source_items, total_visible_items = await _source_item_page(
                     db,
-                    source_db_id=source.id,
+                    source=source,
                     collection=active_collection,
                     items_limit=limit,
                     items_offset=offset,
@@ -740,7 +728,7 @@ async def get_content_source_summary(
     cache_key = cache_service.namespaced(
         "content",
         "source-summary",
-        "local-reading-v1",
+        "instance-reading-v2",
         "u",
         user_id,
         "ver",
@@ -857,8 +845,10 @@ async def _build_content_source_summary(
             item_id_db,
             source_db_id,
             item_id,
+            item_type,
             capabilities_json,
             index_status,
+            local_book_id,
             source_format_raw,
         ) = row
         source = source_by_id.get(source_db_id)
@@ -872,14 +862,18 @@ async def _build_content_source_summary(
             id=item_id_db,
             source_db_id=source_db_id,
             item_id=item_id,
+            item_type=item_type,
             capabilities_json=capabilities_json,
             detail_json={
                 "index_status": index_status,
+                "local_book_id": local_book_id,
                 "source_format": source_format_raw,
             },
         )
 
         if source_type == "reading":
+            if not is_instance_library_reading_book(source, item_view):
+                continue
             if item_id in seen_reading_item_ids:
                 continue
             if not _can_open_reading_item(item_view):
@@ -948,7 +942,6 @@ async def _build_content_source_summary(
                 detail = item.detail_json if isinstance(item.detail_json, dict) else {}
                 source_format = _safe_title(detail.get("source_format"), "").lower()
                 is_pdf = source_format == "pdf"
-                is_plain_text = source_format == "plain_text"
                 page_count = detail.get("page_count")
                 problem = _reading_item_problem(detail) or {}
                 item, cover, repaired = await _ensure_preview_cover_resource(db, item)
@@ -958,17 +951,9 @@ async def _build_content_source_summary(
                         id=(
                             f"pdf:{item.item_id}:0"
                             if is_pdf
-                            else f"plain_text:{item.item_id}:0"
-                            if is_plain_text
                             else f"epub:{item.item_id}"
                         ),
-                        source_type=(
-                            "pdf"
-                            if is_pdf
-                            else "plain_text"
-                            if is_plain_text
-                            else "epub"
-                        ),
+                        source_type="pdf" if is_pdf else "epub",
                         item_id=item.item_id,
                         title=_safe_title(item.title, "Untitled"),
                         subtitle=_safe_title(

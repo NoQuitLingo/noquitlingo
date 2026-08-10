@@ -528,7 +528,6 @@ export default function NavScreen() {
     [epubDetails],
   );
 
-  const downloads = sourcesQuery.data?.downloads ?? [];
   const continueRecords = continueQuery.data ?? [];
   const podcastFeeds = sourcesQuery.data?.podcastFeeds ?? [];
   const comicCatalogItems = sourcesQuery.data?.comicCatalogItems ?? [];
@@ -544,7 +543,6 @@ export default function NavScreen() {
     const detailedSources = buildCollectionSources({
       assetUrlResolver: resolveAssetUrl,
       comicCatalogItems,
-      downloads,
       epubCatalogMetaByItemId,
       epubCoverByItemId,
       epubDetails,
@@ -570,7 +568,6 @@ export default function NavScreen() {
     activeCollectionQueryId,
     comicCatalogItems,
     collectionDetailSummary,
-    downloads,
     epubCatalogMetaByItemId,
     epubCoverByItemId,
     epubDetails,
@@ -1490,7 +1487,7 @@ export default function NavScreen() {
                   <Text className="text-text-muted text-xs mt-1 leading-5">
                     {activeCollectionId === "visual-reading"
                       ? "PDFs, ZIP/CBZ comics, and image-page EPUBs from your local libraries will appear here."
-                      : "Open Sources to subscribe or download this collection."}
+                      : "Open Sources to browse this collection."}
                   </Text>
                   <TouchableOpacity
                     className="self-start mt-3 px-3 py-2 rounded-lg border border-border-default bg-surface-raised"

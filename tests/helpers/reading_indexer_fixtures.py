@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from app.models.orm import ContentSource, DownloadRecord, SourceItem
+from app.models.orm import ContentSource, SourceItem
 from app.services.content.reading import reading_content_indexer
 from app.services.content.reading.epub_index_builder import EpubIndexCandidate
 from app.services.core.source_id import build_epub_source_id, parse_source_id
@@ -12,7 +12,7 @@ from app.services.core.source_id import build_epub_source_id, parse_source_id
 async def create_reading_source(
     db_session,
     *,
-    source_id: str = "remote:reading",
+    source_id: str = "builtin:reading:local",
 ) -> ContentSource:
     source = ContentSource(
         source_id=source_id,
@@ -39,29 +39,32 @@ async def create_book_item(
         title="Book",
         item_type="book",
         status="active",
-        detail_json=detail or {"filename": item_id},
+        detail_json=detail
+        or {
+            "filename": item_id,
+            "local_book_id": item_id,
+            "source_format": "epub",
+        },
     )
     db_session.add(item)
     await db_session.flush()
     return item
 
 
-def add_completed_download(
+def mark_instance_library_book(
     db_session,
     source: ContentSource,
     item: SourceItem,
     *,
     user_id: str = "u1",
-) -> DownloadRecord:
-    download = DownloadRecord(
-        user_id=user_id,
-        source_db_id=source.id,
-        item_db_id=item.id,
-        storage_backend="server_fs",
-        status="completed",
-    )
-    db_session.add(download)
-    return download
+) -> None:
+    del db_session, user_id
+    assert source.source_id == "builtin:reading:local"
+    detail = dict(item.detail_json or {})
+    detail.setdefault("filename", item.item_id)
+    detail.setdefault("local_book_id", item.item_id)
+    detail.setdefault("source_format", "epub")
+    item.detail_json = detail
 
 
 def epub_unit_entry(

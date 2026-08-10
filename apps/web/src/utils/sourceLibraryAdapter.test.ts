@@ -52,7 +52,6 @@ describe("sourceLibraryAdapter", () => {
       });
 
     await sourceLibraryAdapter.getLocalSourceLibrary({ itemsLimit: 0 });
-    await sourceLibraryAdapter.listDownloads();
     await sourceLibraryAdapter.getContentIndexStatus({ scope: "reading" });
     await sourceLibraryAdapter.refreshContentIndex({
       scope: "reading",
@@ -66,7 +65,6 @@ describe("sourceLibraryAdapter", () => {
     expect(authApiMock.apiGet).toHaveBeenCalledWith(
       "/api/content/local-source-library?items_limit=0",
     );
-    expect(authApiMock.apiGet).toHaveBeenCalledWith("/api/downloads");
     expect(authApiMock.apiGet).toHaveBeenCalledWith(
       "/api/content/index/status?scope=reading",
     );

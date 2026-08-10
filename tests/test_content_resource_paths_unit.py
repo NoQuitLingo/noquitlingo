@@ -9,7 +9,6 @@ def test_content_resource_paths_derive_canonical_layout(tmp_path):
     assert paths.local_books == paths.library / "books"
     assert paths.local_comics == paths.library / "comics"
     assert paths.local_audiobooks == paths.library / "audiobooks"
-    assert paths.downloaded_reading == tmp_path / "content" / "downloads" / "reading"
     assert paths.downloaded_podcasts == tmp_path / "content" / "downloads" / "podcasts"
     assert (
         paths.converted_epub_cache == tmp_path / "content" / "cache" / "converted-epub"

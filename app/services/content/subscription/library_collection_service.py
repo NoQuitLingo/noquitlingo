@@ -20,6 +20,9 @@ from app.models.orm import (
     SourceItem,
     UserLibraryCollection,
 )
+from app.services.content.reading.instance_library_access import (
+    is_instance_library_reading_book,
+)
 from app.services.core.llm import llm_service
 
 
@@ -82,8 +85,13 @@ async def ensure_source_library_collections(
     folder_counts: dict[str, int] | None = None,
     schedule_generation: ScheduleCollectionGeneration | None = None,
 ) -> list[LocalSourceLibraryCollection]:
+    visible_items = (
+        [item for item in items if is_instance_library_reading_book(source, item)]
+        if source.source_type == "reading"
+        else items
+    )
     folder_counts = (
-        folder_counts if folder_counts is not None else _folder_counts(items)
+        folder_counts if folder_counts is not None else _folder_counts(visible_items)
     )
     active_collections = await _load_active_collections(
         db,
@@ -150,7 +158,7 @@ async def ensure_source_library_collections(
             if can_schedule_llm and committed:
                 schedule_generation(user_id, source.source_id, fingerprint, folder_keys)
 
-    item_folder_keys = await _load_active_item_folder_keys(db, source_db_id=source.id)
+    item_folder_keys = await _load_active_item_folder_keys(db, source=source)
     return _collection_payloads(
         active_collections,
         folder_counts,
@@ -311,15 +319,21 @@ def _folder_counts(items: list[SourceItem]) -> dict[str, int]:
 async def _load_active_item_folder_keys(
     db: AsyncSession,
     *,
-    source_db_id: int,
+    source: ContentSource,
 ) -> dict[str, str | None]:
     result = await db.execute(
-        select(SourceItem.item_id, SourceItem.detail_json)
-        .where(SourceItem.source_db_id == source_db_id)
+        select(SourceItem)
+        .where(SourceItem.source_db_id == source.id)
         .where(SourceItem.status == "active")
     )
     item_folder_keys: dict[str, str | None] = {}
-    for item_id, detail_raw in result.all():
+    for item in result.scalars().all():
+        if source.source_type == "reading" and not is_instance_library_reading_book(
+            source, item
+        ):
+            continue
+        item_id = item.item_id
+        detail_raw = item.detail_json
         detail = detail_raw if isinstance(detail_raw, dict) else {}
         folder_key = detail.get("library_folder_key")
         item_folder_keys[str(item_id)] = (

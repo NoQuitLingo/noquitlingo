@@ -1,10 +1,6 @@
-import base64
 from datetime import datetime, timedelta, timezone
-from io import BytesIO
-from types import SimpleNamespace
 
 import pytest
-from PIL import Image
 from sqlalchemy import select
 
 from app.models.content.source_subscription_schemas import (
@@ -14,22 +10,23 @@ from app.models.content.source_subscription_schemas import (
 from app.models.orm import (
     ContentIndexState,
     ContentSource,
-    DownloadRecord,
-    SourceItem,
+    SourceItem as OrmSourceItem,
     UserLibraryCollection,
 )
-from app.services.content.reading import remote_reading_cover_cache_service
 from app.services.content.subscription import source_summary_service
 from app.services.content.subscription import source_subscription_service
 from app.services.content.reading import visual_reading_library_service
 
 
-def _data_image_uri(color: str = "blue") -> str:
-    output = BytesIO()
-    Image.new("RGB", (800, 1200), color).save(output, format="JPEG")
-    return (
-        f"data:image/jpeg;base64,{base64.b64encode(output.getvalue()).decode('ascii')}"
-    )
+def SourceItem(*args, **kwargs):
+    detail = dict(kwargs.get("detail_json") or {})
+    if kwargs.get("item_type") == "book":
+        source_format = str(detail.get("source_format") or "epub").lower()
+        detail.setdefault("source_format", source_format)
+        if source_format != "plain_text":
+            detail.setdefault("local_book_id", str(kwargs.get("item_id") or "book"))
+    kwargs["detail_json"] = detail
+    return OrmSourceItem(*args, **kwargs)
 
 
 class _FakeSessionContext:
@@ -124,7 +121,7 @@ async def test_content_source_summary_swr_refresh_uses_new_db_session(monkeypatc
     assert build_calls == [("refresh-db", "u1", 2, "reading")]
     assert swr.refresh_calls == [
         (
-            "content:source-summary:local-reading-v1:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
+            "content:source-summary:instance-reading-v2:u:u1:ver:11:idx:unavailable:preview:2:collection:reading",
             30,
             900,
         )
@@ -173,12 +170,12 @@ async def test_content_source_summary_uses_swr_cache(monkeypatch):
     assert second.collections["reading"].count == 1
     assert build_calls == [(request_db, "u1", 3, None)]
     assert swr.get_calls == [
-        "content:source-summary:local-reading-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
-        "content:source-summary:local-reading-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+        "content:source-summary:instance-reading-v2:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+        "content:source-summary:instance-reading-v2:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
     ]
     assert swr.set_calls == [
         (
-            "content:source-summary:local-reading-v1:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
+            "content:source-summary:instance-reading-v2:u:u1:ver:7:idx:unavailable:preview:3:collection:all",
             30,
             900,
         )
@@ -233,8 +230,8 @@ async def test_content_source_summary_cache_key_includes_visual_reading_generati
     assert first.collections["visual-reading"].count == 1
     assert second.collections["visual-reading"].count == 2
     assert swr.get_calls == [
-        "content:source-summary:local-reading-v1:u:u1:ver:3:idx:visual-reading:1,reading:0:preview:3:collection:visual-reading",
-        "content:source-summary:local-reading-v1:u:u1:ver:3:idx:visual-reading:2,reading:0:preview:3:collection:visual-reading",
+        "content:source-summary:instance-reading-v2:u:u1:ver:3:idx:visual-reading:1,reading:0:preview:3:collection:visual-reading",
+        "content:source-summary:instance-reading-v2:u:u1:ver:3:idx:visual-reading:2,reading:0:preview:3:collection:visual-reading",
     ]
 
 
@@ -697,19 +694,13 @@ async def test_content_source_summary_omits_legacy_remote_reading_sources(db_ses
         title="The_Economist_2026-02-28",
         item_type="book",
         status="active",
+        detail_json={
+            "local_book_id": "local-book-cf6022eb1a7d0f9a",
+            "source_format": "epub",
+        },
         capabilities_json={"reading": "native"},
     )
     db_session.add_all([remote_item, local_item])
-    await db_session.flush()
-    db_session.add(
-        DownloadRecord(
-            user_id="u1",
-            source_db_id=remote_source.id,
-            item_db_id=remote_item.id,
-            storage_backend="server_fs",
-            status="completed",
-        )
-    )
     await db_session.flush()
 
     response = await source_summary_service._build_content_source_summary(
@@ -1515,7 +1506,7 @@ async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_m
         item_type="book",
         status="active",
         cover_url="data:image/jpeg;base64,abc",
-        detail_json={},
+        detail_json={"local_book_id": "remote-inline", "source_format": "epub"},
         capabilities_json={"reading": "native"},
     )
     db_session.add(item)
@@ -1534,47 +1525,68 @@ async def test_content_source_summary_omits_inline_cover_url_without_thumbnail_m
 
 
 @pytest.mark.asyncio
-async def test_content_source_summary_backfills_inline_cover_thumbnail_metadata(
-    db_session, monkeypatch, tmp_path
-):
-    monkeypatch.setattr(
-        remote_reading_cover_cache_service,
-        "content_paths",
-        SimpleNamespace(cover_cache=tmp_path / "cache" / "covers"),
-    )
-    reading_source = ContentSource(
+async def test_source_summary_and_shelf_share_files_but_hide_plain_text(db_session):
+    source = ContentSource(
         source_id="builtin:reading:local",
         source_type="reading",
-        title="Local EPUB Library",
+        title="Local Books",
         detail_json={"provider": "builtin_local"},
         status="active",
     )
-    db_session.add(reading_source)
+    db_session.add(source)
     await db_session.flush()
-    item = SourceItem(
-        source_db_id=reading_source.id,
-        item_id="remote-inline-backfill.epub",
-        title="Remote Inline Cover Backfill",
+    shared_book = SourceItem(
+        source_db_id=source.id,
+        item_id="shared-book",
+        title="Shared Book",
         item_type="book",
         status="active",
-        cover_url=_data_image_uri(),
-        detail_json={},
         capabilities_json={"reading": "native"},
+        detail_json={
+            "local_book_id": "shared-book",
+            "owner_user_id": "owner-user",
+            "source_format": "epub",
+        },
     )
-    db_session.add(item)
+    private_text = SourceItem(
+        source_db_id=source.id,
+        item_id="private-notes",
+        title="Private Notes",
+        item_type="book",
+        status="active",
+        capabilities_json={"reading": "native"},
+        detail_json={
+            "owner_user_id": "owner-user",
+            "source_format": "plain_text",
+        },
+    )
+    db_session.add_all([shared_book, private_text])
     await db_session.flush()
 
-    response = await source_summary_service._build_content_source_summary(
+    owner_summary = await source_summary_service._build_content_source_summary(
         db_session,
-        user_id="u_inline_backfill",
+        user_id="owner-user",
         preview_limit=10,
         collection="reading",
     )
+    other_summary = await source_summary_service._build_content_source_summary(
+        db_session,
+        user_id="other-user",
+        preview_limit=10,
+        collection="reading",
+    )
+    owner_shelf = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="owner-user",
+    )
+    other_shelf = await source_summary_service.get_local_source_library(
+        db_session,
+        user_id="other-user",
+    )
 
-    preview = response.collections["reading"].previews[0]
-    assert preview.cover_url is None
-    assert preview.thumbnail_url.startswith("/api/content/cover-asset?")
-    assert "data:image" not in response.model_dump_json()
-    assert item.cover_url is None
-    assert item.detail_json["cover"]["thumbnail_mime"] == "image/webp"
-    assert "original_cover_url" not in item.detail_json
+    assert owner_summary.collections["reading"].count == 1
+    assert other_summary.collections["reading"].count == 1
+    assert owner_summary.collections["reading"].previews[0].item_id == "shared-book"
+    assert other_summary.collections["reading"].previews[0].item_id == "shared-book"
+    assert [item.item_id for item in owner_shelf.sources[0].items] == ["shared-book"]
+    assert [item.item_id for item in other_shelf.sources[0].items] == ["shared-book"]

@@ -6,7 +6,7 @@ from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import Select, Table, func, select
+from sqlalchemy import Select, Table, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import Base
@@ -286,27 +286,11 @@ async def _excluded_media_summary(
     *,
     user_id: str,
 ) -> dict[str, Any]:
-    table = Base.metadata.tables.get("download_records")
-    if table is None:
-        return {
-            "resourceCount": 0,
-            "bytes": 0,
-            "reason": "Media bodies are excluded from the default Local-Only JSON backup.",
-        }
-
-    result = await db.execute(
-        select(
-            func.count(table.c.id),
-            func.coalesce(
-                func.sum(table.c.total_bytes), func.sum(table.c.progress_bytes), 0
-            ),
-        ).where(table.c.user_id == user_id)
-    )
-    resource_count, bytes_value = result.one()
+    del db, user_id
     return {
-        "resourceCount": int(resource_count or 0),
-        "bytes": int(bytes_value or 0),
-        "reason": "Media bodies and local file paths are excluded from the default Local-Only JSON backup.",
+        "resourceCount": 0,
+        "bytes": 0,
+        "reason": "Media bodies are excluded from the default Local-Only JSON backup.",
     }
 
 

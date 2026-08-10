@@ -122,7 +122,10 @@ def _book(
         "source_path": f"C:/private/{title}/book.epub",
         "full_text": f"PRIVATE BODY FOR {title}",
     }
-    if owner_user_id is not None:
+    if owner_user_id is None:
+        detail["local_book_id"] = item_id
+    else:
+        detail["source_format"] = "plain_text"
         detail["owner_user_id"] = owner_user_id
     return SourceItem(
         source_db_id=source.id,
@@ -193,9 +196,7 @@ def _single_collection_preview_responses(
     summary: str,
     assignments: dict[str, list[str]],
 ) -> tuple[str, str, str]:
-    taxonomy = json.dumps(
-        {"collections": [{"title": title, "summary": summary}]}
-    )
+    taxonomy = json.dumps({"collections": [{"title": title, "summary": summary}]})
     assignment_payload = json.dumps(
         {
             "assignments": [
@@ -305,9 +306,7 @@ async def test_assignment_protocol_compacts_long_ids_and_maps_them_back(monkeypa
             collection["collection_key"]
             for collection in payload["available_collections"]
         ] == ["c1"]
-        outbound_prompt = "\n".join(
-            message["content"] for message in call["messages"]
-        )
+        outbound_prompt = "\n".join(message["content"] for message in call["messages"])
         assert all(item_id not in outbound_prompt for item_id in item_ids)
         assert collection_key not in outbound_prompt
         assignment_schema = call["json_tool"]["parameters"]["properties"][
@@ -966,9 +965,7 @@ async def test_new_books_wait_for_manual_preview_then_join_existing_create_or_fa
         "pending_item_count": 3,
         "model": "configured-test-model",
         "last_error": None,
-        "updated_at": shelf.json()["sources"][0]["classification_status"][
-            "updated_at"
-        ],
+        "updated_at": shelf.json()["sources"][0]["classification_status"]["updated_at"],
     }
     unclassified = await db_session.scalar(
         select(UserLibraryCollection).where(
@@ -1020,9 +1017,9 @@ async def test_new_books_wait_for_manual_preview_then_join_existing_create_or_fa
     assert pending_payload["existing_collections"][0]["item_ids"] == ["foundation"]
     assert pending_payload["proposed_collections"][0]["title"] == "Gardening"
     assert pending_payload["proposed_collections"][0]["item_ids"] == ["gardening"]
-    assert [
-        item["item_id"] for item in pending_payload["unclassified_items"]
-    ] == ["receipt-notes"]
+    assert [item["item_id"] for item in pending_payload["unclassified_items"]] == [
+        "receipt-notes"
+    ]
     pending_prompt = "\n".join(
         message["content"]
         for call in fake_llm.calls[3:]
@@ -1117,9 +1114,7 @@ async def test_pending_preview_falls_back_to_unclassified_on_ai_disagreement(
     assert payload["existing_collections"][0]["collection_key"] == science_key
     assert payload["existing_collections"][0]["item_ids"] == []
     assert payload["proposed_collections"] == []
-    assert [item["item_id"] for item in payload["unclassified_items"]] == [
-        "foundation"
-    ]
+    assert [item["item_id"] for item in payload["unclassified_items"]] == ["foundation"]
     assert payload["quality"]["fallback_item_ids"] == ["foundation"]
     assert payload["quality"]["status"] == "degraded"
 
@@ -1169,9 +1164,7 @@ async def test_pending_apply_rejects_preview_after_another_new_book_arrives(
         )
     )
     await db_session.flush()
-    assignment_response = json.dumps(
-        {"assignments": [{"i": "b1", "c": ["c1"]}]}
-    )
+    assignment_response = json.dumps({"assignments": [{"i": "b1", "c": ["c1"]}]})
     fake_llm.responses.extend(
         [
             json.dumps({"collections": []}),

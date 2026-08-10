@@ -28,7 +28,6 @@ class BookConversionError(RuntimeError):
 def ensure_local_book_epub(
     record: LocalBookRecord,
     *,
-    local_epub_dir: Path,
     converted_epub_dir: Path,
     converter_binary: str,
     timeout_seconds: int,

@@ -27,7 +27,6 @@ import {
 } from "./navDashboardBuilders";
 
 const emptySourceInput = {
-  downloads: [],
   podcastFeeds: [],
   comicCatalogItems: [],
   pdfCatalogItems: [],

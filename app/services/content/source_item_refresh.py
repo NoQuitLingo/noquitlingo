@@ -320,7 +320,6 @@ def _local_book_entry(
 ) -> Dict[str, Any]:
     metadata = enrich_local_book_metadata(
         record,
-        local_epub_dir=content_paths.downloaded_reading,
         converted_epub_dir=content_paths.converted_epub_cache,
         converter_binary=settings.EBOOK_CONVERT_BINARY,
         timeout_seconds=settings.EBOOK_CONVERT_TIMEOUT_SECONDS,
@@ -500,7 +499,7 @@ def _build_podcast_item_resources(
                 "mime": "audio/mpeg",
                 "size_bytes": episode.file_size,
                 "checksum": None,
-                "download_url": f"/api/shelf/items/{episode.id}/download",
+                "download_url": f"/api/podcast/episode/{episode.id}/download",
             }
         ]
     }
@@ -694,6 +693,8 @@ async def refresh_reading_source_items(
             "filename": entry.get("filename"),
         }
         payload_detail.update(detail)
+        if is_builtin_local_source:
+            payload_detail.pop("owner_user_id", None)
         if is_builtin_local_source and "index_status" not in payload_detail:
             payload_detail["index_status"] = "discovered"
         if primary_download_url:

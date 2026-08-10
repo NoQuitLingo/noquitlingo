@@ -44,7 +44,6 @@ app/
 |   |   |   |-- podcast_session_routes.py
 |   |   |   |-- podcast_transcription_routes.py
 |   |   |   |-- reading.py
-|   |   |   |-- source_downloads.py
 |   |   |   |-- source_shelf.py
 |   |   |   |-- source_subscriptions.py
 |   |   |   `-- transcription.py
@@ -262,7 +261,6 @@ app/
 - `app/api/routers/content_interfaces/podcast_session_routes.py`: 处理播客进度与会话接口。
 - `app/api/routers/content_interfaces/podcast_transcription_routes.py`: 处理播客转写任务接口。
 - `app/api/routers/content_interfaces/reading.py`: 处理阅读内容与状态逻辑。
-- `app/api/routers/content_interfaces/source_downloads.py`: 处理内容源订阅下载记录与校验接口。
 - `app/api/routers/content_interfaces/source_shelf.py`: 处理内容源书架刷新、模式能力与打开入口。
 - `app/api/routers/content_interfaces/source_subscriptions.py`: 处理已知来源详情与用户订阅编排接口。
 - `app/api/routers/content_interfaces/transcription.py`: 处理转写任务接口逻辑。

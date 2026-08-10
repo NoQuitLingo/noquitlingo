@@ -1,8 +1,17 @@
 from pathlib import Path
 
-from app.services.content.reading.local_book_library import LocalBookFormat, LocalBookRecord
-from app.services.content.reading.local_book_metadata_service import enrich_local_book_metadata
-from tests.helpers.epub_fixtures import EpubFixtureSpec, EpubResource, write_epub_fixture
+from app.services.content.reading.local_book_library import (
+    LocalBookFormat,
+    LocalBookRecord,
+)
+from app.services.content.reading.local_book_metadata_service import (
+    enrich_local_book_metadata,
+)
+from tests.helpers.epub_fixtures import (
+    EpubFixtureSpec,
+    EpubResource,
+    write_epub_fixture,
+)
 
 
 def _record(
@@ -25,7 +34,9 @@ def _record(
         title="Fixture Book",
         author="Fixture Author",
         language="eng",
-        formats=(LocalBookFormat(primary_format, source_path, source_path.stat().st_size),),
+        formats=(
+            LocalBookFormat(primary_format, source_path, source_path.stat().st_size),
+        ),
         primary_format=primary_format,
         primary_path=source_path,
         cover_path=cover_path,
@@ -52,7 +63,9 @@ def _write_epub_with_cover(path: Path) -> None:
     )
 
 
-def test_epub_with_embedded_cover_returns_ready_without_conversion(tmp_path, monkeypatch):
+def test_epub_with_embedded_cover_returns_ready_without_conversion(
+    tmp_path, monkeypatch
+):
     from app.services.content.reading import local_book_cover_service
 
     record = _record(tmp_path, record_id="local-book-epub", file_name="Book.epub")
@@ -75,7 +88,6 @@ def test_epub_with_embedded_cover_returns_ready_without_conversion(tmp_path, mon
 
     result = enrich_local_book_metadata(
         record,
-        local_epub_dir=tmp_path / "downloads" / "reading",
         converted_epub_dir=converted_dir,
         converter_binary="ebook-convert",
         timeout_seconds=30,
@@ -120,7 +132,6 @@ def test_convertible_with_existing_cached_epub_skips_conversion(tmp_path, monkey
 
     result = enrich_local_book_metadata(
         record,
-        local_epub_dir=tmp_path / "downloads" / "reading",
         converted_epub_dir=converted_dir,
         converter_binary="ebook-convert",
         timeout_seconds=30,
@@ -161,7 +172,6 @@ def test_convertible_without_cache_and_missing_converter_returns_needs_tool(
 
     result = enrich_local_book_metadata(
         record,
-        local_epub_dir=tmp_path / "downloads" / "reading",
         converted_epub_dir=converted_dir,
         converter_binary="",
         timeout_seconds=30,
@@ -203,7 +213,6 @@ def test_convertible_with_external_cover_and_missing_converter_keeps_cover_but_n
 
     result = enrich_local_book_metadata(
         record,
-        local_epub_dir=tmp_path / "downloads" / "reading",
         converted_epub_dir=converted_dir,
         converter_binary="",
         timeout_seconds=30,
@@ -234,7 +243,6 @@ def test_pdf_with_cover_is_ready_without_epub_materialization(tmp_path, monkeypa
 
     result = enrich_local_book_metadata(
         record,
-        local_epub_dir=tmp_path / "downloads" / "reading",
         converted_epub_dir=tmp_path / "cache" / "converted-epub",
         converter_binary="ebook-convert",
         timeout_seconds=30,
@@ -279,7 +287,6 @@ def test_convertible_successful_conversion_returns_deterministic_cache_filename(
 
     result = enrich_local_book_metadata(
         record,
-        local_epub_dir=tmp_path / "downloads" / "reading",
         converted_epub_dir=converted_dir,
         converter_binary="ebook-convert",
         timeout_seconds=45,
@@ -293,6 +300,4 @@ def test_convertible_successful_conversion_returns_deterministic_cache_filename(
         "/api/content/asset?source_id=local-book:local-book-fedcba0987654321:0&path=cover"
     )
     assert len(conversion_calls) == 1
-    assert conversion_calls[0][2] == str(
-        converted_dir / "fixture-book-fedcba09.epub"
-    )
+    assert conversion_calls[0][2] == str(converted_dir / "fixture-book-fedcba09.epub")

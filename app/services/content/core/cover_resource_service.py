@@ -2,15 +2,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi.concurrency import run_in_threadpool
-
 from app.models.content.source_subscription_schemas import CoverResource
-from app.services.content.comic.comic_cover_service import build_comic_cover_thumbnail_url
-from app.services.content.reading.remote_reading_cover_cache_service import (
-    build_remote_reading_cover_asset_url,
-    generate_remote_reading_cover_metadata,
-    is_remote_reading_data_image_uri,
-    is_remote_reading_cover_metadata,
+from app.services.content.comic.comic_cover_service import (
+    build_comic_cover_thumbnail_url,
 )
 
 
@@ -19,17 +13,17 @@ COVER_THUMB_ASSET_PATH = "cover-thumb"
 COVER_LARGE_ASSET_PATH = "cover-large"
 
 
-def build_shelf_cover_resource(item: Any, *, include_cover: bool) -> CoverResource | None:
+def build_shelf_cover_resource(
+    item: Any, *, include_cover: bool
+) -> CoverResource | None:
     if not include_cover:
         return None
 
     detail = item.detail_json if isinstance(item.detail_json, dict) else {}
     cover_meta = detail.get("cover") if isinstance(detail.get("cover"), dict) else {}
     version = _clean_optional_string(cover_meta.get("version"))
-    image_url = _clean_optional_string(getattr(item, "cover_url", None))
-    thumbnail_url = _build_remote_reading_thumbnail_url(cover_meta, version)
-    if thumbnail_url is None:
-        thumbnail_url = _build_podcast_thumbnail_url(item, detail)
+    image_url = _clean_cover_url(getattr(item, "cover_url", None))
+    thumbnail_url = _build_podcast_thumbnail_url(item, detail)
     if thumbnail_url is None:
         thumbnail_url = _build_comic_thumbnail_url(
             item_id=getattr(item, "item_id", None),
@@ -55,9 +49,6 @@ def build_shelf_cover_resource(item: Any, *, include_cover: bool) -> CoverResour
     if large_url is not None:
         image_url = large_url
 
-    if is_remote_reading_cover_metadata(cover_meta) and thumbnail_url is not None:
-        image_url = None
-
     if thumbnail_url is None and image_url is None and version is None:
         return None
 
@@ -76,62 +67,17 @@ def build_list_cover_url(item: Any) -> str | None:
 
 
 def build_payload_cover_url(item: Any) -> str | None:
-    cover_url = _clean_optional_string(getattr(item, "cover_url", None))
-    if cover_url and is_remote_reading_data_image_uri(cover_url):
-        return None
-    return cover_url
+    return _clean_cover_url(getattr(item, "cover_url", None))
 
 
 async def ensure_shelf_cover_resource(item: Any) -> tuple[CoverResource | None, bool]:
-    cover = build_shelf_cover_resource(item, include_cover=True)
-    if cover and _clean_optional_string(cover.thumbnail_url):
-        return cover, False
-
-    cover_url = _clean_optional_string(getattr(item, "cover_url", None))
-    if cover_url is None or not is_remote_reading_data_image_uri(cover_url):
-        return cover, False
-
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    existing_cover = detail.get("cover") if isinstance(detail.get("cover"), dict) else None
-    cover_metadata = await run_in_threadpool(
-        generate_remote_reading_cover_metadata,
-        item_db_id=getattr(item, "id"),
-        cover_url=cover_url,
-        existing_metadata=existing_cover,
-    )
-    if not cover_metadata:
-        return cover, False
-
-    next_detail = dict(detail)
-    next_detail.pop("original_cover_url", None)
-    next_detail["cover"] = cover_metadata
-    item.detail_json = next_detail
-    item.cover_url = None
-    return build_shelf_cover_resource(item, include_cover=True), True
+    return build_shelf_cover_resource(item, include_cover=True), False
 
 
 def build_shelf_cover_url(item: Any, *, include_cover: bool = True) -> str | None:
     if not include_cover:
         return None
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    cover_meta = detail.get("cover") if isinstance(detail.get("cover"), dict) else {}
-    if is_remote_reading_cover_metadata(cover_meta):
-        cover = build_shelf_cover_resource(item, include_cover=True)
-        if cover and _clean_optional_string(cover.thumbnail_url):
-            return None
     return build_payload_cover_url(item)
-
-
-def _build_remote_reading_thumbnail_url(
-    cover_meta: dict[str, Any],
-    version: str | None,
-) -> str | None:
-    if not is_remote_reading_cover_metadata(cover_meta):
-        return None
-    cover_id = _clean_optional_string(cover_meta.get("cover_id"))
-    if cover_id is None:
-        return None
-    return build_remote_reading_cover_asset_url(cover_id, version)
 
 
 def _build_podcast_thumbnail_url(item: Any, detail: dict[str, Any]) -> str | None:
@@ -213,6 +159,13 @@ def _build_comic_thumbnail_url(
     if thumbnail_asset_key is None or comic_id is None:
         return None
     return build_comic_cover_thumbnail_url(comic_id, version)
+
+
+def _clean_cover_url(value: Any) -> str | None:
+    cleaned = _clean_optional_string(value)
+    if cleaned is None or cleaned.lower().startswith("data:image"):
+        return None
+    return cleaned
 
 
 def _clean_optional_string(value: Any) -> str | None:
