@@ -11,6 +11,7 @@ import {
   desktopDragRegionStyle,
   desktopNoDragRegionStyle,
   getDesktopWindowControls,
+  isMacDesktopShell,
 } from "./desktopTitlebar";
 
 interface AppTopNavProps {
@@ -110,6 +111,7 @@ export default function AppTopNav({
       })
     : "";
   const desktopShell = getDesktopWindowControls();
+  const isMacDesktop = isMacDesktopShell();
 
   const goHome = () => {
     if (onHomeClick) {
@@ -194,7 +196,9 @@ export default function AppTopNav({
         <div className="relative flex min-h-10 w-full items-center px-5 lg:px-10">
           <div
             data-lumoralingo-top-nav-brand="true"
-            className="absolute left-3 top-1/2 inline-flex -translate-y-1/2 items-center gap-2 lg:left-4"
+            className={`absolute top-1/2 inline-flex -translate-y-1/2 items-center gap-2 ${
+              isMacDesktop ? "right-3 lg:right-4" : "left-3 lg:left-4"
+            }`}
             style={desktopNoDragRegionStyle}
           >
             <AppTitlebarBrand ariaLabel="Go home" onClick={goHome} />
@@ -213,7 +217,9 @@ export default function AppTopNav({
 
           <div
             data-lumoralingo-top-nav-account="true"
-            className="absolute right-3 top-1/2 hidden -translate-y-1/2 items-center gap-3 lg:right-4 lg:flex"
+            className={`absolute top-1/2 hidden -translate-y-1/2 items-center gap-3 lg:flex ${
+              isMacDesktop ? "right-16 lg:right-20" : "right-3 lg:right-4"
+            }`}
             style={desktopNoDragRegionStyle}
           >
             <div className="relative" ref={desktopUserMenuRef}>

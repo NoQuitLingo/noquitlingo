@@ -5,6 +5,7 @@ import {
   type BrowserWindow,
   type MenuItemConstructorOptions,
 } from "electron";
+import { createMacEditMenu } from "./macEditMenu";
 
 interface SetupApplicationMenuOptions {
   getMainWindow: () => BrowserWindow | null;
@@ -28,10 +29,13 @@ export function setupApplicationMenu({
   const template: MenuItemConstructorOptions[] = [];
 
   if (isMac) {
-    template.push({
-      label: app.name,
-      submenu: [{ role: "about" }, { type: "separator" }, { role: "quit" }],
-    });
+    template.push(
+      {
+        label: app.name,
+        submenu: [{ role: "about" }, { type: "separator" }, { role: "quit" }],
+      },
+      createMacEditMenu(),
+    );
   }
 
   template.push(

@@ -181,6 +181,38 @@ describe("AppTopNav brand", () => {
     ).toBe("true");
   });
 
+  it("uses native macOS controls and keeps the brand clear of traffic lights", () => {
+    window.lumoraDesktop = {
+      platform: "darwin",
+      minimizeWindow: vi.fn().mockResolvedValue(true),
+      toggleMaximizeWindow: vi.fn().mockResolvedValue(true),
+      closeWindow: vi.fn().mockResolvedValue(true),
+    } as typeof window.lumoraDesktop;
+
+    renderNav();
+
+    expect(
+      screen.queryByRole("button", { name: "Minimize window" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Maximize window" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Close window" })).toBeNull();
+
+    const desktopNav = screen
+      .getByRole("button", { name: "Go home" })
+      .closest("nav");
+    const brandRail = desktopNav?.querySelector(
+      "[data-lumoralingo-top-nav-brand]",
+    );
+    const accountRail = desktopNav?.querySelector(
+      "[data-lumoralingo-top-nav-account]",
+    );
+    expect(brandRail?.className ?? "").toContain("right-3");
+    expect(brandRail?.className ?? "").not.toContain("left-3");
+    expect(accountRail?.className ?? "").toContain("right-16");
+  });
+
   it("pins the desktop brand and account rail while centering the tabs", () => {
     renderNav();
 

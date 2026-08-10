@@ -1,5 +1,5 @@
 import { Maximize2, Minus, X } from "lucide-react";
-import { getDesktopWindowControls } from "./desktopTitlebar";
+import { getCustomDesktopWindowControls } from "./desktopTitlebar";
 
 export function AppTitlebarBrand({
   ariaLabel,
@@ -30,7 +30,7 @@ export function DesktopWindowControls({
 }: {
   className?: string;
 }) {
-  const desktopShell = getDesktopWindowControls();
+  const desktopShell = getCustomDesktopWindowControls();
 
   if (!desktopShell) {
     return null;

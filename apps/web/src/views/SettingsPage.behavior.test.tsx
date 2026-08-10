@@ -782,13 +782,23 @@ describe("SettingsPage Storybook opener", () => {
     const title = await screen.findByText("Runtime Artifact Directory");
     const row = title.closest(".pt-4");
     expect(row).not.toBeNull();
-    expect(
-      within(row as HTMLElement).getByText("C:\\Old\\Artifacts"),
-    ).toBeInTheDocument();
-
-    await user.click(
-      within(row as HTMLElement).getByRole("button", { name: /choose/i }),
+    const artifactPath = within(row as HTMLElement).getByText(
+      "C:\\Old\\Artifacts",
     );
+    expect(artifactPath).toBeInTheDocument();
+    expect(artifactPath.className).toContain("bg-surface-card");
+    expect(artifactPath.className).not.toContain("bg-surface-raised");
+
+    const chooseButton = within(row as HTMLElement).getByRole("button", {
+      name: /choose/i,
+    });
+    expect(chooseButton.className).toContain("bg-surface-card");
+    expect(chooseButton.className).toContain("hover:bg-surface-raised");
+    expect(chooseButton.className.split(" ")).not.toContain(
+      "bg-surface-raised",
+    );
+
+    await user.click(chooseButton);
 
     await waitFor(() => {
       expect(settingsMocks.patchDesktopSettingsSnapshot).toHaveBeenCalledWith({

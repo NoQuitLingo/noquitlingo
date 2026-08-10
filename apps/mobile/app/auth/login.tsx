@@ -241,7 +241,11 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         style={loginStyles.keyboardAvoider}
       >
         <ScrollView
-          contentContainerStyle={loginStyles.scrollContent}
+          contentContainerStyle={
+            connectionPanelOpen || savedAccountsOpen
+              ? [loginStyles.scrollContent, loginStyles.scrollContentExpanded]
+              : loginStyles.scrollContent
+          }
           contentInsetAdjustmentBehavior="automatic"
           keyboardShouldPersistTaps="handled"
           style={loginStyles.scrollView}
@@ -634,8 +638,12 @@ const loginStyles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: "center",
+    paddingBottom: 32,
     paddingHorizontal: 24,
-    paddingVertical: 32,
+    paddingTop: 32,
+  },
+  scrollContentExpanded: {
+    justifyContent: "flex-start",
   },
   contentWrap: {
     alignSelf: "center",

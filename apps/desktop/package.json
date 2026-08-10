@@ -31,7 +31,7 @@
     "dist:linux": "pnpm build && pnpm build:sidecar:backend && node scripts/build-linux-package.mjs",
     "publish:win": "pnpm build && pnpm build:sidecar:backend && electron-builder --win --publish always --config.win.signAndEditExecutable=true",
     "preview": "pnpm run desktop:dev:preflight && electron-vite preview",
-    "test:smoke": "pnpm run desktop:runtime:ensure && pnpm build && node scripts/file-system-ipc-bounds.test.mjs && node scripts/local-media-protocol.test.mjs && node scripts/renderer-polish-style.test.mjs && node scripts/route-performance-probe.test.mjs && pnpm run test:sandbox-tools && node scripts/linux-package-config.test.mjs && node scripts/smoke-test.mjs",
+    "test:smoke": "pnpm run desktop:runtime:ensure && node scripts/application-menu.test.mjs && pnpm build && node scripts/file-system-ipc-bounds.test.mjs && node scripts/local-media-protocol.test.mjs && node scripts/renderer-polish-style.test.mjs && node scripts/route-performance-probe.test.mjs && pnpm run test:sandbox-tools && node scripts/linux-package-config.test.mjs && node scripts/smoke-test.mjs",
     "verify:linux-package": "node scripts/verify-linux-package.mjs --runtime",
     "test:linux-package": "node scripts/linux-package-config.test.mjs && node scripts/linux-package-verifier.test.mjs",
     "test:sandbox-tools": "node scripts/electron-runtime.test.mjs && node scripts/linux-sandbox-tools.test.mjs",

@@ -160,6 +160,37 @@ describe("LoginPage behavior", () => {
     expect(titlebar?.parentElement?.className).toContain("pt-20");
   });
 
+  it("uses the native macOS window buttons and moves the brand away from them", () => {
+    window.lumoraDesktop = {
+      platform: "darwin",
+      minimizeWindow: vi.fn().mockResolvedValue(true),
+      toggleMaximizeWindow: vi.fn().mockResolvedValue(true),
+      closeWindow: vi.fn().mockResolvedValue(true),
+    } as typeof window.lumoraDesktop;
+
+    render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Minimize window" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Maximize window" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Close window" }),
+    ).not.toBeInTheDocument();
+
+    const brandRail = screen
+      .getByRole("button", { name: "LumoraLingo" })
+      .closest("[data-lumoralingo-top-nav-brand]");
+    expect(brandRail?.className ?? "").toContain("right-3");
+    expect(brandRail?.className ?? "").not.toContain("left-3");
+  });
+
   it("omits redundant branding and the decorative footer", () => {
     render(
       <MemoryRouter>

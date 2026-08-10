@@ -1,5 +1,5 @@
 import React from "react";
-import { render } from "@testing-library/react-native/pure";
+import { fireEvent, render } from "@testing-library/react-native/pure";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("react-native", async () => {
@@ -104,6 +104,23 @@ describe("LoginScreen keyboard handling", () => {
     expect(scrollView.props.contentContainerStyle).toMatchObject({
       flexGrow: 1,
       justifyContent: "center",
+    });
+  });
+
+  it("top-aligns expanded connection settings so all content stays scrollable", async () => {
+    const { LoginScreen } = await import("../../../app/auth/login");
+
+    const screen = render(<LoginScreen />);
+    fireEvent.press(screen.getByLabelText("Show connection settings"));
+
+    const scrollView = screen.UNSAFE_getByType("ScrollView" as any);
+    const styles = Array.isArray(scrollView.props.contentContainerStyle)
+      ? scrollView.props.contentContainerStyle
+      : [scrollView.props.contentContainerStyle];
+    expect(Object.assign({}, ...styles.filter(Boolean))).toMatchObject({
+      flexGrow: 1,
+      justifyContent: "flex-start",
+      paddingBottom: 32,
     });
   });
 });
