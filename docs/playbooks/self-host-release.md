@@ -101,7 +101,10 @@ manifest, bootstrap, and image archive. If the workspace changed, choose a new
 Release version rather than rebuilding the old version number.
 
 If Alembic head changes from the previous manifest, the builder still runs the
-PostgreSQL migration round-trip gate.
+PostgreSQL migration round-trip gate. That gate proves migration mechanics, not
+continuity of real user data. Before the first production deployment of any
+revision in the observed-to-target interval, follow the
+[Production Migration Continuity Gate](database-management.md#production-migration-continuity-gate): restore a recent verified production backup into a disposable PostgreSQL database, upgrade it to the exact candidate revision, compare user-visible before/after invariants, and run any cross-client state journey affected by the interval. Intentional data loss requires explicit owner approval and a tested recovery path before `lumora update`.
 
 ## Transfer
 

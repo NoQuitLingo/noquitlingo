@@ -92,6 +92,7 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 ### Database And Time
 
 - Use Alembic for schema migrations. See `docs/playbooks/database-management.md`.
+- Before a production database upgrade, enumerate every revision from the observed production revision to the target. Destructive or data-semantic migrations require a latest-production-backup rehearsal, before/after invariants for user-visible state, and the applicable cross-client workflow; fresh-database tests and migration round trips are not substitutes.
 - Server-side instants use UTC-aware semantics end to end. New instant columns should use `TIMESTAMP(timezone=True)` and writes should use helpers from `app/core/datetime_utils.py`.
 - When migrating legacy naive timestamps, classify each column explicitly as historical `Asia/Shanghai` wall-clock data or UTC-semantic data before writing `postgresql_using`.
 - Default pytest setup currently forces SQLite before app import; do not treat the fast gate as PostgreSQL-specific integration coverage.

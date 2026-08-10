@@ -53,7 +53,7 @@ The goal is not to rename the old tables, but to fully remove the distorted doma
 | Refactor Add to Review / Review Enrollment in this change? | No; keep the current product surface; already-wired legacy `learning` actions are temporarily mapped to `mastered=false` |
 | How does the browser extension switch?                     | Upgrade mastery, highlight v2, cache, and tests in the same window as the backend and other clients; no v1 compatibility |
 | Compatible with `/api/proficiency/*`?                      | No; all first-party clients and the extension switch at the same time                                                    |
-| Backfill `word_proficiency` data?                          | No                                                                                                                       |
+| Backfill `word_proficiency` data?                          | Yes for rows the old product exposed as `mastered`; canonicalize and preserve them as explicit exclusions                |
 | Strict last-write-wins for concurrent mark/unmark?         | Not defined or accepted in this change; only ordinary request idempotency and unique constraints are required            |
 | Event sourcing?                                            | Not introduced                                                                                                           |
 
@@ -477,21 +477,17 @@ Add one destructive Alembic migration:
 1. Create `user_mastered_lexical_items`;
 2. Create the unique constraint and user-query index;
 3. Add a non-null `enrollment_reasons` JSON column to `review_items`, writing `["legacy"]` for pre-migration rows;
-4. Drop `word_proficiency`;
-5. Do not modify historical migration files.
+4. Canonicalize and copy product-visible `word_proficiency.status = 'mastered'` rows into `user_mastered_lexical_items`;
+5. Drop `word_proficiency`;
+6. Do not modify migrations older than this clean-cut revision.
 
 New UTC instant columns use `TIMESTAMP(timezone=True)` and the project's datetime helpers. New non-null columns follow existing migration rules: provide a safe server default during the migration phase, then remove the now-unneeded temporary default after legacy rows are updated.
 
-### 11.2 No Legacy Data Backfill
+### 11.2 Preserve Product-visible Legacy Mastery
 
-No legacy `word_proficiency` rows are migrated into the new table, because:
+Canonicalize and migrate every legacy `word_proficiency` row whose final status is `mastered`. The old source did not distinguish explicit Mark Known, Sweep, and automatic inference reliably, but users and all clients already observed the final `mastered` projection as a highlight exclusion. Preserving that visible invariant is safer than silently reclassifying known terms as unfamiliar after the first v2 refresh.
 
-- the old `source` parameter was never truly persisted;
-- explicit user Mark Known cannot be distinguished from automatic inference by the old algorithm;
-- `new/learning/mastered` may have been rewritten jointly by Voice, Sentence Study, and manual entry points;
-- keeping these rows would keep contaminating the new domain with old inference.
-
-If internal test-account data has retention value, export it before migration as diagnostic material only; it does not enter a formal backfill.
+Deduplicate by `(user_id, item_type, canonical_text)`, preserve the available first/last timestamps, and ignore `new` or `learning` rows. Before production rollout, rehearse the complete migration on a recent production backup and compare mastered/unfamiliar counts plus representative identities through `GET /api/learning/highlight-state`. Existing environments that applied the original no-backfill form require an explicit, backup-based recovery before verification.
 
 ### 11.3 Review Data
 

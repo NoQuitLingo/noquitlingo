@@ -13,9 +13,16 @@ description: Guidelines for automatically verifying code changes before notifyin
 
 ## Core Principles
 
-- 🎯 **Only verify what you changed** - Don't do full-site testing
+- 🎯 **Scope local checks to changed behavior** - Don't do unrelated full-site testing
+- 📦 **Verify the full release delta** - A deployment includes every unshipped commit, migration, generated artifact, and configuration change in the candidate, not only the current task
 - 🧠 **Use multimodal flexibly** - Like a real engineer, decide what needs visual verification
 - ⚡ **Fast feedback loop** - If something breaks, fix it before telling the user
+
+## Release Delta And Cross-Client State
+
+Before production deployment, compare the observed production release/revision with the candidate and enumerate the complete delta. If any included migration is destructive or changes the meaning of persisted state, follow the [Production Migration Continuity Gate](database-management.md#production-migration-continuity-gate) against a recent verified production backup and assert user-visible before/after invariants.
+
+When one client writes state that another client consumes, verify that real boundary at least once—for example, Web/Mobile mutation -> backend persistence or migration -> extension refresh. Independent unit suites and mock-backed E2E can all pass while the integrated user workflow is broken.
 
 ## Self-host Release Changes
 

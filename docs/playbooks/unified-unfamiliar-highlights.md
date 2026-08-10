@@ -74,5 +74,7 @@ description: Use when modifying unfamiliar word collection, cross-material highl
 
 - Lookup a new word in any material -> it appears highlighted in other materials after refresh.
 - Mark the word known -> highlight disappears globally.
+- Run the real cross-client path at least once: mark known in Web/Mobile, refresh the browser extension highlight state, and confirm the item remains in `mastered` but not in effective/unfamiliar highlights.
+- Before a mastery/highlight data migration, compare existing-user mastered/unfamiliar counts and representative identities before and after upgrading a recent production backup; a fresh database or mock backend cannot prove retention.
 - Add-to-review flows preserve enrollment history but do not expose mastered-only lookup items in the effective queue.
 - `GET /api/vocabulary/unfamiliar-items` output excludes mastered items and still includes source metadata.
