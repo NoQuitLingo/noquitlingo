@@ -322,24 +322,28 @@ export const mobileBookDropdownStyles = {
 };
 
 const mobileArticleRowStyles = StyleSheet.create({
-  content: {
-    flex: 1,
-    marginRight: 12,
-    minWidth: 0,
-  },
-  metaActions: {
+  cardHeader: {
     alignItems: "center",
     flexDirection: "row",
     gap: 8,
     justifyContent: "space-between",
+    marginBottom: 4,
     minWidth: 0,
   },
-  metaCluster: {
+  chapterLabel: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  chapterStatus: {
     alignItems: "center",
     flexDirection: "row",
     flexShrink: 1,
-    flexWrap: "wrap",
     gap: 8,
+    minWidth: 0,
+  },
+  content: {
+    flex: 1,
+    marginRight: 12,
     minWidth: 0,
   },
   markReadAction: {
@@ -352,6 +356,16 @@ const mobileArticleRowStyles = StyleSheet.create({
     flexShrink: 0,
     minHeight: 36,
     paddingHorizontal: 6,
+  },
+  metricRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    minWidth: 0,
+  },
+  status: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexShrink: 0,
   },
 });
 
@@ -1104,30 +1118,23 @@ export default function UnifiedArticleListMobile({
         >
           <View className="flex-row justify-between items-start">
             <View style={mobileArticleRowStyles.content}>
-              <Text className="text-text-secondary text-xs font-mono mb-1">
-                {item.chapter || fallbackChapterLabel}
-              </Text>
-              <Text
-                className="text-text-primary text-lg font-serif mb-2"
-                numberOfLines={2}
-              >
-                {item.title}
-              </Text>
               <View
-                style={mobileArticleRowStyles.metaActions}
-                testID={`article-meta-actions-${sourceId}`}
+                style={mobileArticleRowStyles.cardHeader}
+                testID={`article-card-header-${sourceId}`}
               >
-                <View style={mobileArticleRowStyles.metaCluster}>
-                  <View
-                    className="bg-surface-canvas px-2 py-0.5 rounded border border-border"
-                    style={nativeWindFallbacks.borderDefault}
+                <View
+                  style={mobileArticleRowStyles.chapterStatus}
+                  testID={`article-chapter-status-${sourceId}`}
+                >
+                  <Text
+                    className="text-text-secondary text-xs font-mono"
+                    numberOfLines={1}
+                    style={mobileArticleRowStyles.chapterLabel}
                   >
-                    <Text className="text-text-muted text-[10px] font-mono">
-                      {getMobileArticleMetricLabel(item, metricType)}
-                    </Text>
-                  </View>
+                    {item.chapter || fallbackChapterLabel}
+                  </Text>
                   {statusLabel === "COMPLETED" && (
-                    <View className="flex-row items-center">
+                    <View style={mobileArticleRowStyles.status}>
                       <CheckCircle size={12} color={colorTokens.text.primary} />
                       <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
                         {statusLabel}
@@ -1135,7 +1142,7 @@ export default function UnifiedArticleListMobile({
                     </View>
                   )}
                   {statusLabel === "IN PROGRESS" && (
-                    <View className="flex-row items-center">
+                    <View style={mobileArticleRowStyles.status}>
                       <View className="w-2 h-2 rounded-full bg-status-warning-fg" />
                       <Text
                         className="text-status-warning-fg text-[10px] ml-1 font-mono"
@@ -1185,6 +1192,25 @@ export default function UnifiedArticleListMobile({
                     </Text>
                   </Pressable>
                 )}
+              </View>
+              <Text
+                className="text-text-primary text-lg font-serif mb-2"
+                numberOfLines={2}
+              >
+                {item.title}
+              </Text>
+              <View
+                style={mobileArticleRowStyles.metricRow}
+                testID={`article-metric-${sourceId}`}
+              >
+                <View
+                  className="bg-surface-canvas px-2 py-0.5 rounded border border-border"
+                  style={nativeWindFallbacks.borderDefault}
+                >
+                  <Text className="text-text-muted text-[10px] font-mono">
+                    {getMobileArticleMetricLabel(item, metricType)}
+                  </Text>
+                </View>
               </View>
             </View>
             <View

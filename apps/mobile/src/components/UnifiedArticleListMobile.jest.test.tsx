@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
 import { FlatList, StyleSheet } from "react-native";
 import { contentProgressApi, sentenceStudyApi } from "@lumoralingo/api";
@@ -157,7 +158,7 @@ describe("UnifiedArticleListMobile header navigation", () => {
 });
 
 describe("UnifiedArticleListMobile mark read action", () => {
-  it("keeps in-progress status and the lightweight Mark Read action in a bounded row", async () => {
+  it("places progress beside the Chapter label and Mark read at the card's upper-right", async () => {
     mockSentenceStudyApi.getBooks.mockResolvedValue({
       items: [{ id: "book-a", title: "Book A", article_count: 1 }],
     });
@@ -177,22 +178,39 @@ describe("UnifiedArticleListMobile mark read action", () => {
 
     renderReadingList({ showMarkRead: true });
 
-    const actionRow = await screen.findByTestId(
-      "article-meta-actions-epub:book-a:0",
+    const cardHeader = await screen.findByTestId(
+      "article-card-header-epub:book-a:0",
     );
-    expect(screen.getByText("IN PROGRESS")).toBeTruthy();
-    expect(StyleSheet.flatten(actionRow.props.style)).toMatchObject({
+    expect(StyleSheet.flatten(cardHeader.props.style)).toMatchObject({
+      alignItems: "center",
       flexDirection: "row",
       justifyContent: "space-between",
       minWidth: 0,
     });
 
-    const markRead = screen.getByLabelText("Mark Chapter 1 as read");
+    const chapterStatus = within(cardHeader).getByTestId(
+      "article-chapter-status-epub:book-a:0",
+    );
+    expect(StyleSheet.flatten(chapterStatus.props.style)).toMatchObject({
+      alignItems: "center",
+      flexDirection: "row",
+      flexShrink: 1,
+      minWidth: 0,
+    });
+    expect(within(chapterStatus).getByText("Chapter 01")).toBeTruthy();
+    expect(within(chapterStatus).getByText("IN PROGRESS")).toBeTruthy();
+
+    const markRead = within(cardHeader).getByLabelText(
+      "Mark Chapter 1 as read",
+    );
     expect(StyleSheet.flatten(markRead.props.style)).toMatchObject({
       backgroundColor: "transparent",
       borderWidth: 0,
       flexShrink: 0,
     });
+
+    const metricRow = screen.getByTestId("article-metric-epub:book-a:0");
+    expect(within(metricRow).queryByText("IN PROGRESS")).toBeNull();
   });
 
   it("marks a chapter as read from the row action without opening it", async () => {
