@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native/pure";
-import { Platform } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 
 import { renderWithProviders } from "../../test/renderWithProviders";
 import {
@@ -1205,6 +1205,14 @@ describe("SettingsScreen saved accounts", () => {
     expect(screen.queryByLabelText("Delete reader@test.com")).toBeNull();
     expect(screen.getByText("second@test.com")).toBeTruthy();
     expect(screen.getByLabelText("Switch to second@test.com")).toBeTruthy();
+    expect(
+      StyleSheet.flatten(
+        screen.getByLabelText("Delete second@test.com").props.style,
+      ),
+    ).toMatchObject({
+      backgroundColor: "transparent",
+      borderColor: "transparent",
+    });
   });
 
   it("confirms saved account removal with the shared native dialog", async () => {

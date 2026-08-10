@@ -1322,7 +1322,7 @@ function SettingsScreen({
                 onPress={() => handleRemoveAccount(account)}
                 size="sm"
                 style={styles.iconOnlyButton}
-                variant="danger"
+                variant="ghost"
               />
             </View>
           );

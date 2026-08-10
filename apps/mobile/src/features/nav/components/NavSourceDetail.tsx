@@ -323,9 +323,9 @@ const styles = StyleSheet.create({
   heroTitle: {
     color: colorTokens.text.primary,
     fontFamily: "serif",
-    fontSize: 26,
+    fontSize: 22,
     fontWeight: "800",
-    lineHeight: 31,
+    lineHeight: 28,
     textAlign: "center",
   },
   loadingRow: {

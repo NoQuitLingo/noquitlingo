@@ -67,9 +67,12 @@ describe("NavSourceDetail", () => {
     ).toMatchObject({
       alignItems: "center",
     });
-    expect(screen.getByTestId("nav-source-detail-title")).toHaveTextContent(
-      "A Better Book Page",
-    );
+    const title = screen.getByTestId("nav-source-detail-title");
+    expect(title).toHaveTextContent("A Better Book Page");
+    expect(StyleSheet.flatten(title.props.style)).toMatchObject({
+      fontSize: 22,
+      lineHeight: 28,
+    });
     expect(screen.getByTestId("nav-source-detail-metadata")).toHaveTextContent(
       "Local EPUB Library · epub · 9/67 active",
     );

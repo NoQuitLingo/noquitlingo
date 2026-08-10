@@ -1,9 +1,4 @@
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  InteractionManager,
-} from "react-native";
+import { View, Text, TouchableOpacity, InteractionManager } from "react-native";
 import {
   useFocusEffect,
   useLocalSearchParams,
@@ -98,6 +93,7 @@ import {
 } from "../../src/features/reading/readingEntryRoute";
 import {
   formatLookupButtonLabel,
+  getReadingDisplayFilename,
   getReadingLookupTriggerStyle,
 } from "../../src/features/reading/readingHeader";
 import { resolveReadingSentenceStudySourceId } from "../../src/features/reading/readingSentenceStudy";
@@ -702,8 +698,8 @@ function ReadingScreen() {
       return metadataTitle.trim();
     }
     const filename = article?.metadata?.filename;
-    return typeof filename === "string" && filename.trim()
-      ? filename.trim()
+    return typeof filename === "string"
+      ? getReadingDisplayFilename(filename)
       : null;
   }, [
     article?.metadata?.filename,

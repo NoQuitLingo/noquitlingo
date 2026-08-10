@@ -3,6 +3,8 @@ import { useFocusEffect } from "expo-router";
 import {
   ActivityIndicator,
   FlatList,
+  Pressable,
+  StyleSheet,
   Text,
   TouchableOpacity,
   View,
@@ -318,6 +320,40 @@ export const mobileBookDropdownStyles = {
     marginLeft: 4,
   },
 };
+
+const mobileArticleRowStyles = StyleSheet.create({
+  content: {
+    flex: 1,
+    marginRight: 12,
+    minWidth: 0,
+  },
+  metaActions: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: 8,
+    justifyContent: "space-between",
+    minWidth: 0,
+  },
+  metaCluster: {
+    alignItems: "center",
+    flexDirection: "row",
+    flexShrink: 1,
+    flexWrap: "wrap",
+    gap: 8,
+    minWidth: 0,
+  },
+  markReadAction: {
+    alignItems: "center",
+    backgroundColor: "transparent",
+    borderCurve: "continuous",
+    borderRadius: 10,
+    borderWidth: 0,
+    flexDirection: "row",
+    flexShrink: 0,
+    minHeight: 36,
+    paddingHorizontal: 6,
+  },
+});
 
 export const filterArticlesForMetric = <T extends ArticleItem>(
   articles: T[],
@@ -672,7 +708,9 @@ export default function UnifiedArticleListMobile({
 
             firstPage ??= page;
             lastPage = page;
-            const pageUnits = (page.units || page.articles || []) as ArticleItem[];
+            const pageUnits = (page.units ||
+              page.articles ||
+              []) as ArticleItem[];
             combinedUnits.push(...pageUnits);
 
             const responseOffset = Number.isFinite(Number(page.offset))
@@ -707,7 +745,7 @@ export default function UnifiedArticleListMobile({
           data.articles ||
           []) as ArticleItem[];
         const tocData = Array.isArray((data as Record<string, unknown>).toc)
-          ? ((data as { toc: EpubTocItem[] }).toc)
+          ? (data as { toc: EpubTocItem[] }).toc
           : [];
         const filteredArticles = filterArticlesForMetric(
           loadedArticles,
@@ -833,12 +871,7 @@ export default function UnifiedArticleListMobile({
 
       refreshLoadedArticles();
       return unsubscribeProgressChanged;
-    }, [
-      isLoadingBooks,
-      metricType,
-      refreshLoadedArticles,
-      selectedBookId,
-    ]),
+    }, [isLoadingBooks, metricType, refreshLoadedArticles, selectedBookId]),
   );
 
   const handleLoadMoreArticles = useCallback(() => {
@@ -1070,7 +1103,7 @@ export default function UnifiedArticleListMobile({
           onPress={() => onArticlePress(sourceId, currentBook?.title || null)}
         >
           <View className="flex-row justify-between items-start">
-            <View className="flex-1 mr-4">
+            <View style={mobileArticleRowStyles.content}>
               <Text className="text-text-secondary text-xs font-mono mb-1">
                 {item.chapter || fallbackChapterLabel}
               </Text>
@@ -1080,65 +1113,77 @@ export default function UnifiedArticleListMobile({
               >
                 {item.title}
               </Text>
-              <View className="flex-row items-center space-x-3">
-                <View
-                  className="bg-surface-canvas px-2 py-0.5 rounded border border-border"
-                  style={nativeWindFallbacks.borderDefault}
-                >
-                  <Text className="text-text-muted text-[10px] font-mono">
-                    {getMobileArticleMetricLabel(item, metricType)}
-                  </Text>
+              <View
+                style={mobileArticleRowStyles.metaActions}
+                testID={`article-meta-actions-${sourceId}`}
+              >
+                <View style={mobileArticleRowStyles.metaCluster}>
+                  <View
+                    className="bg-surface-canvas px-2 py-0.5 rounded border border-border"
+                    style={nativeWindFallbacks.borderDefault}
+                  >
+                    <Text className="text-text-muted text-[10px] font-mono">
+                      {getMobileArticleMetricLabel(item, metricType)}
+                    </Text>
+                  </View>
+                  {statusLabel === "COMPLETED" && (
+                    <View className="flex-row items-center">
+                      <CheckCircle size={12} color={colorTokens.text.primary} />
+                      <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
+                        {statusLabel}
+                      </Text>
+                    </View>
+                  )}
+                  {statusLabel === "IN PROGRESS" && (
+                    <View className="flex-row items-center">
+                      <View className="w-2 h-2 rounded-full bg-status-warning-fg" />
+                      <Text
+                        className="text-status-warning-fg text-[10px] ml-1 font-mono"
+                        numberOfLines={1}
+                      >
+                        {statusLabel}
+                      </Text>
+                    </View>
+                  )}
                 </View>
-                {statusLabel === "COMPLETED" && (
-                  <View className="flex-row items-center">
-                    <CheckCircle size={12} color={colorTokens.text.primary} />
-                    <Text className="text-action-primary-bg text-[10px] ml-1 font-mono">
-                      {statusLabel}
-                    </Text>
-                  </View>
-                )}
-                {statusLabel === "IN PROGRESS" && (
-                  <View className="flex-row items-center">
-                    <View className="w-2 h-2 rounded-full bg-status-warning-fg" />
-                    <Text className="text-status-warning-fg text-[10px] ml-1 font-mono">
-                      {statusLabel}
-                    </Text>
-                  </View>
-                )}
                 {showMarkRead && (
-                  <TouchableOpacity
+                  <Pressable
                     testID={`article-mark-read-${sourceId}`}
                     accessibilityLabel={
                       isCompleted
                         ? `${item.title} already marked read`
                         : `Mark ${item.title} as read`
                     }
-                    className="flex-row items-center rounded-full border border-border bg-surface-canvas px-2 py-1"
+                    accessibilityRole="button"
                     style={[
-                      nativeWindFallbacks.borderDefault,
+                      mobileArticleRowStyles.markReadAction,
                       { opacity: isCompleted || !canMarkRead ? 0.6 : 1 },
                     ]}
                     disabled={isCompleted || isMarkingRead || !canMarkRead}
+                    hitSlop={4}
                     onPress={() => {
                       void handleMarkArticleRead(item, sourceId);
                     }}
                   >
                     {isMarkingRead ? (
                       <ActivityIndicator
-                        color={colorTokens.text.primary}
+                        color={colorTokens.action.primaryBg}
                         size="small"
                       />
                     ) : (
-                      <CheckCircle size={12} color={colorTokens.text.primary} />
+                      <CheckCircle
+                        size={13}
+                        color={colorTokens.action.primaryBg}
+                      />
                     )}
-                    <Text className="ml-1 text-[10px] font-mono uppercase text-text-secondary">
+                    <Text className="ml-1.5 text-xs font-semibold text-action-primary-bg">
                       {isCompleted
                         ? "Read"
                         : isMarkingRead
                           ? "Saving"
-                          : "Mark Read"}
+                          : "Mark read"}
                     </Text>
-                  </TouchableOpacity>
+                  </Pressable>
                 )}
               </View>
             </View>
@@ -1290,99 +1335,99 @@ export default function UnifiedArticleListMobile({
             padding: 24,
           }}
         >
-            <View
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 16,
+            }}
+          >
+            <Text
               style={{
-                flexDirection: "row",
-                alignItems: "center",
-                justifyContent: "space-between",
-                marginBottom: 16,
+                color: colorTokens.text.primary,
+                fontSize: 20,
+                fontWeight: "bold",
+                fontFamily: "sans-serif",
               }}
             >
-              <Text
-                style={{
-                  color: colorTokens.text.primary,
-                  fontSize: 20,
-                  fontWeight: "bold",
-                  fontFamily: "sans-serif",
-                }}
-              >
-                Select Book
-              </Text>
-              <TouchableOpacity
-                accessibilityLabel="Close book selector"
-                accessibilityRole="button"
-                onPress={() => setIsBookModalVisible(false)}
-              >
-                <X size={24} color={colorTokens.text.muted} />
-              </TouchableOpacity>
-            </View>
+              Select Book
+            </Text>
+            <TouchableOpacity
+              accessibilityLabel="Close book selector"
+              accessibilityRole="button"
+              onPress={() => setIsBookModalVisible(false)}
+            >
+              <X size={24} color={colorTokens.text.muted} />
+            </TouchableOpacity>
+          </View>
 
-            <FlatList
-              data={books}
-              keyExtractor={(item) => item.id || item.filename || item.title}
-              renderItem={({ item }) => {
-                const key = getMobileBookKey(item);
-                const isUnavailable = isMobileBookUnavailable(item, metricType);
-                const isSelected = Boolean(
-                  selectedBookId &&
-                  getMobileBookAliases(item).includes(selectedBookId),
-                );
-                return (
-                  <TouchableOpacity
-                    disabled={isUnavailable}
+          <FlatList
+            data={books}
+            keyExtractor={(item) => item.id || item.filename || item.title}
+            renderItem={({ item }) => {
+              const key = getMobileBookKey(item);
+              const isUnavailable = isMobileBookUnavailable(item, metricType);
+              const isSelected = Boolean(
+                selectedBookId &&
+                getMobileBookAliases(item).includes(selectedBookId),
+              );
+              return (
+                <TouchableOpacity
+                  disabled={isUnavailable}
+                  style={{
+                    padding: 16,
+                    borderRadius: 12,
+                    marginBottom: 8,
+                    borderWidth: 1,
+                    borderColor: isSelected
+                      ? colorTokens.action.primaryBg
+                      : colorTokens.border.subtle,
+                    backgroundColor: isSelected
+                      ? rgbaToken(colorTokens.action.primaryBgRgb, 0.1)
+                      : isUnavailable
+                        ? rgbaToken(colorTokens.action.primaryBgRgb, 0.03)
+                        : "transparent",
+                    opacity: isUnavailable ? 0.65 : 1,
+                  }}
+                  onPress={() => {
+                    if (isUnavailable) return;
+                    setSelectedBookId(key);
+                    setIsBookModalVisible(false);
+                  }}
+                >
+                  <Text
                     style={{
-                      padding: 16,
-                      borderRadius: 12,
-                      marginBottom: 8,
-                      borderWidth: 1,
-                      borderColor: isSelected
-                        ? colorTokens.action.primaryBg
-                        : colorTokens.border.subtle,
-                      backgroundColor: isSelected
-                        ? rgbaToken(colorTokens.action.primaryBgRgb, 0.1)
-                        : isUnavailable
-                          ? rgbaToken(colorTokens.action.primaryBgRgb, 0.03)
-                          : "transparent",
-                      opacity: isUnavailable ? 0.65 : 1,
-                    }}
-                    onPress={() => {
-                      if (isUnavailable) return;
-                      setSelectedBookId(key);
-                      setIsBookModalVisible(false);
+                      fontSize: 18,
+                      fontFamily: "serif",
+                      fontWeight: "bold",
+                      color: isUnavailable
+                        ? colorTokens.text.muted
+                        : isSelected
+                          ? colorTokens.action.primaryBg
+                          : colorTokens.text.primary,
                     }}
                   >
-                    <Text
-                      style={{
-                        fontSize: 18,
-                        fontFamily: "serif",
-                        fontWeight: "bold",
-                        color: isUnavailable
-                          ? colorTokens.text.muted
-                          : isSelected
-                            ? colorTokens.action.primaryBg
-                            : colorTokens.text.primary,
-                      }}
-                    >
-                      {item.title}
-                    </Text>
-                    <Text
-                      style={{
-                        color: colorTokens.text.muted,
-                        fontSize: 12,
-                        marginTop: 4,
-                      }}
-                    >
-                      {getMobileBookArticleCountLabel(
-                        item,
-                        articleCountsByBookKey,
-                        metricType,
-                      )}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              }}
-              style={{ maxHeight: 400 }}
-            />
+                    {item.title}
+                  </Text>
+                  <Text
+                    style={{
+                      color: colorTokens.text.muted,
+                      fontSize: 12,
+                      marginTop: 4,
+                    }}
+                  >
+                    {getMobileBookArticleCountLabel(
+                      item,
+                      articleCountsByBookKey,
+                      metricType,
+                    )}
+                  </Text>
+                </TouchableOpacity>
+              );
+            }}
+            style={{ maxHeight: 400 }}
+          />
         </View>
       </NativeBottomSheet>
     </SafeAreaView>

@@ -155,16 +155,18 @@ const DESKTOP_SCROLLBAR_CSS = `
 
 const DESKTOP_POLISH_SCRIPT = `(() => {
   try {
-    if (!/Win/i.test(navigator.platform || '')) {
+    const shell = window.lumoraDesktop;
+    const platform = shell?.platform || navigator.platform || '';
+    const isWindows = platform === 'win32' || /Win/i.test(platform);
+    const isMac = platform === 'darwin' || /Mac/i.test(platform);
+    if (!isWindows && !isMac) {
       return;
     }
-
-    const shell = window.lumoraDesktop;
     if (!shell?.minimizeWindow || !shell?.toggleMaximizeWindow || !shell?.closeWindow) {
       return;
     }
 
-    const fallbackHeight = 61;
+    const fallbackHeight = isMac ? 40 : 61;
 
     const setRootTop = (height) => {
       const rootEl = document.getElementById('root');
@@ -252,6 +254,10 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
       }
 
       setRootTop(fallbackHeight);
+      if (isMac) {
+        removeFallbackTitlebar();
+        return;
+      }
       ensureFallbackTitlebar();
     };
 

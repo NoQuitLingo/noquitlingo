@@ -1,5 +1,18 @@
 import type { ViewStyle } from "react-native";
 
+const INTERNAL_READING_ARTIFACT_PATTERN =
+  /^local(?:-|\s)cache(?:\s*[:/\\]|%2f|$)/i;
+
+export const getReadingDisplayFilename = (
+  filename?: string | null,
+): string | null => {
+  const normalized = filename?.trim();
+  if (!normalized || INTERNAL_READING_ARTIFACT_PATTERN.test(normalized)) {
+    return null;
+  }
+  return normalized;
+};
+
 export const formatReadingMetaLine = ({
   filename,
   sentenceCount,
@@ -10,8 +23,9 @@ export const formatReadingMetaLine = ({
   wordCount?: number | null;
 }) => {
   const parts: string[] = [];
-  if (filename?.trim()) {
-    parts.push(filename.trim());
+  const displayFilename = getReadingDisplayFilename(filename);
+  if (displayFilename) {
+    parts.push(displayFilename);
   }
   if (typeof sentenceCount === "number" && sentenceCount > 0) {
     parts.push(`${sentenceCount} sentence${sentenceCount === 1 ? "" : "s"}`);
@@ -22,10 +36,7 @@ export const formatReadingMetaLine = ({
   return parts.join(" · ");
 };
 
-export const formatLookupButtonLabel = (
-  count: number,
-  isLoading = false,
-) => {
+export const formatLookupButtonLabel = (count: number, isLoading = false) => {
   if (isLoading) {
     return "LOOKUPS loading";
   }
