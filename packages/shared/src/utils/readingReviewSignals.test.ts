@@ -4,6 +4,7 @@ import {
   addReadingReviewSignal,
   getReadingReviewSignalKey,
   removeReadingReviewSignal,
+  replaceReadingReviewSignal,
 } from "./readingReviewSignals";
 
 describe("reading review signals", () => {
@@ -20,16 +21,14 @@ describe("reading review signals", () => {
 
     expect(Object.values(next)).toEqual([
       {
-        signal_type: "reading_review_token",
-        signal_key: "epub:book:2:4:clarity",
+        signal_key: 'reading-evidence-v1:["epub:book:2",4,"word","clarity"]',
+        query_type: "word",
+        normalized_query: "clarity",
         sentence_index: 4,
         sentence_text: "A big deal requires clarity.",
-        signal_text: "clarity",
-        mark_count: 1,
-        review_fail_count: 0,
+        observed_at: "",
         metadata: {
           source_id: "epub:book:2",
-          is_collocation: false,
         },
       },
     ]);
@@ -53,7 +52,7 @@ describe("reading review signals", () => {
     });
 
     expect(second).toBe(first);
-    expect(Object.values(second)[0].metadata.is_collocation).toBe(true);
+    expect(Object.values(second)[0].query_type).toBe("phrase");
   });
 
   it("adds and deduplicates content-review token signals", () => {
@@ -76,9 +75,9 @@ describe("reading review signals", () => {
     expect(second).toBe(first);
     expect(Object.values(second)).toEqual([
       expect.objectContaining({
-        signal_key: "epub:book:2:4:big deal",
-        signal_text: "big deal",
-        metadata: { source_id: "epub:book:2", is_collocation: true },
+        signal_key: 'reading-evidence-v1:["epub:book:2",4,"phrase","big deal"]',
+        normalized_query: "big deal",
+        metadata: { source_id: "epub:book:2" },
       }),
     ]);
   });
@@ -114,5 +113,29 @@ describe("reading review signals", () => {
       }),
     ).toBe(current);
     expect(removeReadingReviewSignal(current, "missing")).toBe(current);
+  });
+
+  it("replaces an optimistic key with the server-canonical signal key", () => {
+    const optimistic = addReadingReviewSignal(
+      {},
+      {
+        sourceId: "epub:book:2",
+        sentenceIndex: 4,
+        sentence: "A learner’s choice.",
+        text: "learner’s choice",
+      },
+    );
+    const optimisticKey = Object.keys(optimistic)[0];
+    const persisted = {
+      ...Object.values(optimistic)[0],
+      signal_key:
+        'reading-evidence-v1:["epub:book:2",4,"phrase","learner\'s choice"]',
+      normalized_query: "learner's choice",
+      observed_at: "2026-08-10T12:00:00Z",
+    };
+
+    expect(
+      replaceReadingReviewSignal(optimistic, optimisticKey, persisted),
+    ).toEqual({ [persisted.signal_key]: persisted });
   });
 });

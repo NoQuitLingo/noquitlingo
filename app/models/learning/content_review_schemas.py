@@ -4,14 +4,10 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
-ContentReviewType = Literal["reading_chapter", "podcast_episode"]
+ContentReviewType = Literal["podcast_episode"]
 ContentReviewItemStatus = Literal["active", "archived"]
-ContentReviewSignalType = Literal[
-    "reading_review_token", "podcast_unclear_sentence"
-]
-ContentReviewSessionStatus = Literal[
-    "active", "completed", "abandoned", "interrupted"
-]
+ContentReviewSignalType = Literal["podcast_unclear_sentence"]
+ContentReviewSessionStatus = Literal["active", "completed", "abandoned", "interrupted"]
 
 
 class ContentReviewSignalUpsert(BaseModel):

@@ -27,7 +27,7 @@ def _make_item(*, item_id: int, review_type: str, title: str) -> SimpleNamespace
         id=item_id,
         user_id="u1",
         review_type=review_type,
-        source_type="epub" if review_type == "reading_chapter" else "podcast",
+        source_type="podcast",
         content_scope_id=f"scope:{item_id}",
         title=title,
         subtitle="Subtitle",
@@ -47,7 +47,7 @@ def _make_signal(*, signal_id: int) -> SimpleNamespace:
         id=signal_id,
         review_item_id=1,
         user_id="u1",
-        signal_type="reading_review_token",
+        signal_type="podcast_unclear_sentence",
         signal_key=f"signal:{signal_id}",
         sentence_index=2,
         sentence_text="Hard sentence",
@@ -60,29 +60,6 @@ def _make_signal(*, signal_id: int) -> SimpleNamespace:
         last_review_failed_at=None,
         metadata_json={},
     )
-
-
-@pytest.mark.asyncio
-async def test_get_reading_queue_returns_due_items(monkeypatch):
-    router = _load_router_module()
-
-    async def fake_get_queue(*, user_id, review_type, limit, db):
-        assert user_id == "u1"
-        assert review_type == "reading_chapter"
-        assert limit == 20
-        return [_make_item(item_id=1, review_type=review_type, title="Chapter 1")], 1, 4
-
-    monkeypatch.setattr(router.content_review_service, "get_due_queue", fake_get_queue)
-    payload = await router.get_reading_content_review_queue(
-        user_id="u1", limit=20, db=object()
-    )
-    assert payload.due_count == 1
-    assert payload.total_count == 4
-    assert payload.items[0].title == "Chapter 1"
-    serialized = payload.model_dump(mode="json", by_alias=True)
-    assert "metadata" in serialized["items"][0]
-    assert "metadata_json" not in serialized["items"][0]
-    assert serialized["items"][0]["metadata"]["label"] == "Chapter 1"
 
 
 @pytest.mark.asyncio
@@ -110,7 +87,9 @@ async def test_start_content_review_session_returns_session_and_item(monkeypatch
         assert user_id == "u1"
         assert item_id == 12
         return (
-            _make_item(item_id=item_id, review_type="reading_chapter", title="Chapter 12"),
+            _make_item(
+                item_id=item_id, review_type="podcast_episode", title="Episode 12"
+            ),
             SimpleNamespace(id=99),
             False,
         )
@@ -123,7 +102,7 @@ async def test_start_content_review_session_returns_session_and_item(monkeypatch
     )
     assert payload.review_session_id == 99
     assert payload.item.id == 12
-    assert payload.item.title == "Chapter 12"
+    assert payload.item.title == "Episode 12"
     assert payload.resumed is False
 
 
@@ -154,7 +133,7 @@ async def test_get_content_review_item_and_signals(monkeypatch):
 
     async def fake_get_item(*, db, user_id, item_id):
         assert item_id == 5
-        return _make_item(item_id=5, review_type="reading_chapter", title="Chapter 5")
+        return _make_item(item_id=5, review_type="podcast_episode", title="Episode 5")
 
     async def fake_get_signals(*, db, user_id, item_id):
         assert item_id == 5
@@ -167,13 +146,15 @@ async def test_get_content_review_item_and_signals(monkeypatch):
         router.content_review_service, "get_content_review_signals", fake_get_signals
     )
 
-    item_payload = await router.get_content_review_item(item_id=5, user_id="u1", db=object())
+    item_payload = await router.get_content_review_item(
+        item_id=5, user_id="u1", db=object()
+    )
     signals_payload = await router.get_content_review_signals(
         item_id=5, user_id="u1", db=object()
     )
 
     assert item_payload.id == 5
-    assert item_payload.title == "Chapter 5"
+    assert item_payload.title == "Episode 5"
     assert signals_payload[0].signal_key == "signal:10"
 
 

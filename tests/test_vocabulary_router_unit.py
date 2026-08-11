@@ -31,12 +31,13 @@ class _ExecResult:
 
 
 class _FakeDB:
-    def __init__(self, results):
+    def __init__(self, results=()):
         self._results = list(results)
         self.statements = []
         self.added = []
         self.deleted = []
         self.commits = 0
+        self.rollbacks = 0
 
     async def execute(self, _stmt):
         self.statements.append(_stmt)
@@ -48,6 +49,9 @@ class _FakeDB:
     async def commit(self):
         self.commits += 1
 
+    async def rollback(self):
+        self.rollbacks += 1
+
     async def delete(self, obj):
         self.deleted.append(obj)
 
@@ -56,6 +60,7 @@ class _FakeDB:
 async def test_log_vocabulary_lookup_skips_unchanged_duplicate(monkeypatch):
     recorded_at = datetime(2026, 7, 29, 10, 0)
     invalidations = []
+    db = _FakeDB()
 
     async def _record_lookup(**kwargs):
         assert kwargs["word"] == " Hello "
@@ -87,7 +92,7 @@ async def test_log_vocabulary_lookup_skips_unchanged_duplicate(monkeypatch):
             source_id="epub:a:0",
             context_sentence=" A sentence ",
         ),
-        db=object(),
+        db=db,
         user_id="u1",
     )
 
@@ -95,6 +100,8 @@ async def test_log_vocabulary_lookup_skips_unchanged_duplicate(monkeypatch):
     assert response.id == 11
     assert response.lookup_count == 1
     assert invalidations == []
+    assert db.commits == 1
+    assert db.rollbacks == 0
 
 
 @pytest.mark.asyncio
@@ -102,6 +109,7 @@ async def test_log_vocabulary_lookup_records_changed_result(monkeypatch):
     recorded_at = datetime(2026, 7, 29, 10, 1)
     invalidations = []
     mutations = []
+    db = _FakeDB()
 
     async def _record_lookup(**_kwargs):
         return SimpleNamespace(
@@ -136,7 +144,7 @@ async def test_log_vocabulary_lookup_records_changed_result(monkeypatch):
 
     response = await router.log_vocabulary_lookup(
         router.VocabularyLogRequest(word="hello"),
-        db=object(),
+        db=db,
         user_id="u1",
     )
 
@@ -146,6 +154,8 @@ async def test_log_vocabulary_lookup_records_changed_result(monkeypatch):
     assert mutations[0]["operation"] == "upsert"
     assert mutations[0]["payload"]["lookup_count"] == 2
     assert mutations[0]["payload"]["source_title"] == "Example Book"
+    assert db.commits == 1
+    assert db.rollbacks == 0
 
 
 @pytest.mark.asyncio

@@ -64,6 +64,8 @@ async def set_lexical_mastery(
     user_id: str,
     text: str,
     mastered: bool,
+    commit: bool = True,
+    invalidate: bool = True,
 ) -> LexicalItemIdentity:
     identity = canonicalize_lexical_item(text)
     identity_filters = (
@@ -78,34 +80,38 @@ async def set_lexical_mastery(
         )
         now = utc_now()
         if existing is None:
-            db.add(
-                UserMasteredLexicalItem(
-                    user_id=user_id,
-                    item_type=identity.item_type,
-                    canonical_text=identity.canonical_text,
-                    created_at=now,
-                    updated_at=now,
+            try:
+                async with db.begin_nested():
+                    db.add(
+                        UserMasteredLexicalItem(
+                            user_id=user_id,
+                            item_type=identity.item_type,
+                            canonical_text=identity.canonical_text,
+                            created_at=now,
+                            updated_at=now,
+                        )
+                    )
+                    await db.flush()
+            except IntegrityError:
+                existing_after_conflict = await db.scalar(
+                    select(UserMasteredLexicalItem).where(*identity_filters)
                 )
-            )
+                if existing_after_conflict is None:
+                    raise
+                existing_after_conflict.updated_at = now
         else:
             existing.updated_at = now
-
-        try:
+        if commit:
             await db.commit()
-        except IntegrityError:
-            # A same-identity request may have inserted between select and commit.
-            # The contract requires idempotence, not an ordering winner.
-            await db.rollback()
-            existing_after_conflict = await db.scalar(
-                select(UserMasteredLexicalItem).where(*identity_filters)
-            )
-            if existing_after_conflict is None:
-                raise
-            existing_after_conflict.updated_at = now
-            await db.commit()
+        else:
+            await db.flush()
     else:
         await db.execute(delete(UserMasteredLexicalItem).where(*identity_filters))
-        await db.commit()
+        if commit:
+            await db.commit()
+        else:
+            await db.flush()
 
-    await invalidate_vocab_review_content(user_id)
+    if invalidate:
+        await invalidate_vocab_review_content(user_id)
     return identity

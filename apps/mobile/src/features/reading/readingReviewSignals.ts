@@ -9,6 +9,7 @@ export {
   addReadingReviewSignal,
   getReadingReviewSignalKey,
   removeReadingReviewSignal,
+  replaceReadingReviewSignal,
 } from "@lumoralingo/shared";
 export type {
   AddReadingReviewSignalInput,
@@ -25,10 +26,10 @@ export const reviewSignalsToLookupItems = (
 ): ReadingLookupItem[] =>
   signals.map((signal) => ({
     key: signal.signal_key,
-    text: signal.signal_text,
+    text: signal.normalized_query,
     sentence: signal.sentence_text,
     sentenceIndex: signal.sentence_index,
     sourceId,
     createdAt: "",
-    count: signal.mark_count,
+    count: 1,
   }));

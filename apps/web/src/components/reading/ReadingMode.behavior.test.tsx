@@ -78,6 +78,9 @@ interface MockReaderViewProps {
     { status?: string | null; progressPercent?: number | null }
   >;
   onInitialPositionReady?: (articleId: string) => void;
+  onVisibleSentenceRangeChange?: (
+    range: { start: number; end: number } | null,
+  ) => void;
 }
 
 const readingApiMocks = vi.hoisted(() => ({
@@ -107,6 +110,9 @@ const globalStateMocks = vi.hoisted(() => ({
 const readerViewMocks = vi.hoisted(() => ({
   deferInitialPositionReady: false,
   completeInitialPosition: null as (() => void) | null,
+  publishVisibleRange: null as
+    | ((range: { start: number; end: number } | null) => void)
+    | null,
 }));
 const highlightStateMocks = vi.hoisted(() => ({
   studyWordSet: new Set<string>(),
@@ -141,6 +147,14 @@ vi.mock("./ReaderView", async () => {
   return {
     default: function MockReaderView(props: MockReaderViewProps) {
       const { article, onInitialPositionReady, trackerRef } = props;
+      React.useEffect(() => {
+        readerViewMocks.publishVisibleRange =
+          props.onVisibleSentenceRangeChange || null;
+        return () => {
+          readerViewMocks.publishVisibleRange = null;
+        };
+      }, [props.onVisibleSentenceRangeChange]);
+
       React.useEffect(() => {
         trackerRef?.current?.setAnchor({ kind: "sentence", index: 0 });
       }, [article.id, trackerRef]);
@@ -333,6 +347,7 @@ describe("ReadingMode behavior", () => {
     globalStateMocks.activeWordbookWords = [];
     readerViewMocks.deferInitialPositionReady = false;
     readerViewMocks.completeInitialPosition = null;
+    readerViewMocks.publishVisibleRange = null;
     highlightStateMocks.studyWordSet = new Set();
     highlightStateMocks.studyPhraseSet = new Set();
     highlightStateMocks.wordbookWordSet = new Set();
@@ -398,7 +413,7 @@ describe("ReadingMode behavior", () => {
       if (url.startsWith("/api/review/queue")) {
         return { count: 0, items: [] };
       }
-      if (url.startsWith("/api/content-review/reading/queue")) {
+      if (url.startsWith("/api/reading-review/queue")) {
         return { due_count: 0, total_count: 0, items: [] };
       }
       if (url.startsWith("/api/content-review/podcast/queue")) {
@@ -406,10 +421,60 @@ describe("ReadingMode behavior", () => {
       }
       return {};
     });
-    apiAuthMocks.apiPost.mockResolvedValue({
-      review_session_id: 42,
-      item: {},
-      resumed: false,
+    apiAuthMocks.apiPost.mockImplementation(async (url, payload) => {
+      const requestUrl = String(url);
+      if (requestUrl.endsWith("/items/12/sessions")) {
+        return {
+          session_id: 42,
+          item: {
+            id: 12,
+            unit_source_id: "epub:book-one:0",
+            source_type: "epub",
+            title: "Chapter One",
+            due_at: "2026-08-10T00:00:00Z",
+            enrolled_at: "2026-08-09T00:00:00Z",
+            metadata: {},
+          },
+          resumed: false,
+          progress: null,
+          signals: [],
+        };
+      }
+      if (requestUrl.endsWith("/sessions/42/signals")) {
+        const signal = payload as {
+          unit_source_id: string;
+          sentence_index: number;
+          sentence_text: string;
+          query: string;
+          metadata?: Record<string, unknown>;
+        };
+        return {
+          signal_key: `reading-evidence-v1:${JSON.stringify([
+            signal.unit_source_id,
+            signal.sentence_index,
+            signal.query.includes(" ") ? "phrase" : "word",
+            signal.query,
+          ])}`,
+          query_type: signal.query.includes(" ") ? "phrase" : "word",
+          normalized_query: signal.query,
+          sentence_index: signal.sentence_index,
+          sentence_text: signal.sentence_text,
+          observed_at: "2026-08-10T01:00:00Z",
+          metadata: signal.metadata || {},
+        };
+      }
+      if (requestUrl.endsWith("/sessions/42/complete")) {
+        return {
+          item_id: 12,
+          session_id: 42,
+          transition_id: 99,
+          signal_count: 1,
+          rating: "Hard",
+          answered_at: "2026-08-10T02:00:00Z",
+          next_due_at: "2026-08-11T02:00:00Z",
+        };
+      }
+      return {};
     });
     apiAuthMocks.apiPut.mockResolvedValue({});
     apiClientMocks.getUnfamiliarItems.mockResolvedValue({ items: [] });
@@ -1733,7 +1798,85 @@ describe("ReadingMode behavior", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("clears current-session article review clicks without clearing baseline study highlights", async () => {
+  it("does not overwrite resumed review progress before reaching it", async () => {
+    const sessionStart = createDeferred<Record<string, unknown>>();
+    const defaultPost = apiAuthMocks.apiPost.getMockImplementation();
+    apiAuthMocks.apiPost.mockImplementation((...args) => {
+      if (String(args[0]).endsWith("/items/12/sessions")) {
+        return sessionStart.promise;
+      }
+      return defaultPost?.(...args);
+    });
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [],
+      sentences: ["First.", "Final."],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByRole("button", { name: /mark opaque/i });
+    await waitFor(() =>
+      expect(readerViewMocks.publishVisibleRange).not.toBeNull(),
+    );
+    act(() => {
+      readerViewMocks.publishVisibleRange?.({ start: 0, end: 0 });
+    });
+    await act(async () => {
+      sessionStart.resolve({
+        session_id: 42,
+        item: {
+          id: 12,
+          unit_source_id: "epub:book-one:0",
+          source_type: "epub",
+          title: "Chapter One",
+          due_at: "2026-08-10T00:00:00Z",
+          enrolled_at: "2026-08-09T00:00:00Z",
+          metadata: {},
+        },
+        resumed: true,
+        progress: { sentence_index: 7 },
+        signals: [],
+      });
+    });
+    await screen.findByText(/Review session #42 is active/i);
+
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 900));
+    });
+    expect(apiAuthMocks.apiPut).not.toHaveBeenCalled();
+
+    act(() => {
+      readerViewMocks.publishVisibleRange?.({ start: 7, end: 7 });
+    });
+    await waitFor(
+      () => {
+        expect(apiAuthMocks.apiPut).toHaveBeenCalledWith(
+          "/api/reading-review/sessions/42/progress",
+          { progress: { sentence_index: 7 } },
+        );
+      },
+      { timeout: 1500 },
+    );
+  });
+
+  it("keeps saved review signals alongside baseline study highlights", async () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     readingApiMocks.getReadingBundle.mockResolvedValue({
@@ -1793,21 +1936,24 @@ describe("ReadingMode behavior", () => {
     ).toBeVisible();
     expect(screen.getByTestId("study-words")).toHaveTextContent("opaque");
 
-    await user.click(screen.getByRole("button", { name: /clear all/i }));
-
     expect(screen.getByTestId("study-words")).toHaveTextContent("baselineword");
     expect(screen.getByTestId("study-words")).toHaveTextContent("globalword");
     expect(screen.getByTestId("study-words")).toHaveTextContent(
       "persistedword",
     );
-    expect(screen.getByTestId("study-words")).not.toHaveTextContent("opaque");
+    expect(screen.getByTestId("study-words")).toHaveTextContent("opaque");
     expect(screen.getByTestId("study-phrases")).toHaveTextContent(
       "baseline phrase",
     );
     expect(screen.getByTestId("study-phrases")).toHaveTextContent(
       "global phrase",
     );
-    expect(screen.getByText(/Nothing collected yet/i)).toBeVisible();
+    expect(within(getArticleReviewSidebar()).getByText("opaque")).toBeVisible();
+    expect(
+      within(getArticleReviewSidebar()).queryByRole("button", {
+        name: /clear all/i,
+      }),
+    ).not.toBeInTheDocument();
 
     const latestExplainerOptions = sharedMocks.useWordExplainer.mock.calls
       .at(-1)
@@ -1832,13 +1978,10 @@ describe("ReadingMode behavior", () => {
       });
     });
 
-    expect(screen.getByText(/Nothing collected yet/i)).toBeVisible();
-    expect(
-      within(getArticleReviewSidebar()).queryByText("opaque"),
-    ).not.toBeInTheDocument();
+    expect(within(getArticleReviewSidebar()).getByText("opaque")).toBeVisible();
   });
 
-  it("submits only current-session article review clicks", async () => {
+  it("saves a review signal immediately and completes by session id", async () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     readingApiMocks.getReadingBundle.mockResolvedValue({
@@ -1886,28 +2029,99 @@ describe("ReadingMode behavior", () => {
       within(reviewSidebar).queryByText("stale word"),
     ).not.toBeInTheDocument();
 
+    await waitFor(() => {
+      const signalCall = apiAuthMocks.apiPost.mock.calls.find(([url]) =>
+        String(url).endsWith("/sessions/42/signals"),
+      );
+      expect(signalCall?.[1]).toEqual({
+        unit_source_id: "epub:book-one:0",
+        sentence_index: 0,
+        sentence_text: "The rule was opaque.",
+        query: "opaque",
+        metadata: { source_id: "epub:book-one:0" },
+      });
+    });
+
     await user.click(screen.getByRole("button", { name: /complete & next/i }));
 
     await waitFor(() => {
-      const completeCall = apiAuthMocks.apiPost.mock.calls.find(([url]) =>
-        String(url).includes("/complete"),
-      );
-      expect(completeCall?.[1]).toEqual(
-        expect.objectContaining({
-          signal_count: 1,
-          signals: [
-            expect.objectContaining({
-              signal_key: "epub:book-one:0:0:opaque",
-              signal_text: "opaque",
-            }),
-          ],
-        }),
+      expect(apiAuthMocks.apiPost).toHaveBeenCalledWith(
+        "/api/reading-review/sessions/42/complete",
+        {},
       );
     });
     expect(apiAuthMocks.apiPost).not.toHaveBeenCalledWith(
       "/api/vocabulary/log",
       expect.anything(),
     );
+  });
+
+  it("waits for an in-flight review signal before enabling Complete", async () => {
+    const user = userEvent.setup();
+    const signalWrite = createDeferred<Record<string, unknown>>();
+    const defaultPost = apiAuthMocks.apiPost.getMockImplementation();
+    apiAuthMocks.apiPost.mockImplementation((...args) => {
+      if (String(args[0]).endsWith("/sessions/42/signals")) {
+        return signalWrite.promise;
+      }
+      return defaultPost?.(...args);
+    });
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+    readingApiMocks.getReadingBundle.mockResolvedValue({
+      id: "epub:book-one:0",
+      title: "Chapter One",
+      source_type: "epub",
+      blocks: [],
+      sentences: ["The rule was opaque."],
+      metadata: {},
+      study_highlights: [],
+      unclear_sentences: [],
+    });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={[
+            "/reading?source_id=epub%3Abook-one%3A0&review_item_id=12&review_mode=content_review",
+          ]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByText(/Review session #42 is active/i);
+    await user.click(screen.getByRole("button", { name: /mark opaque/i }));
+
+    const completeButton = screen.getByRole("button", {
+      name: /complete & next/i,
+    });
+    await waitFor(() => expect(completeButton).toBeDisabled());
+    expect(apiAuthMocks.apiPost).not.toHaveBeenCalledWith(
+      "/api/reading-review/sessions/42/complete",
+      {},
+    );
+
+    await act(async () => {
+      signalWrite.resolve({
+        signal_key: 'reading-evidence-v1:["epub:book-one:0",0,"word","opaque"]',
+        query_type: "word",
+        normalized_query: "opaque",
+        sentence_index: 0,
+        sentence_text: "The rule was opaque.",
+        observed_at: "2026-08-10T01:00:00Z",
+        metadata: { source_id: "epub:book-one:0" },
+      });
+    });
+    await waitFor(() => expect(completeButton).toBeEnabled());
+
+    await user.click(completeButton);
+    await waitFor(() => {
+      expect(apiAuthMocks.apiPost).toHaveBeenCalledWith(
+        "/api/reading-review/sessions/42/complete",
+        {},
+      );
+    });
   });
 
   it("opens the next due article review after completing the current one", async () => {
@@ -1929,20 +2143,28 @@ describe("ReadingMode behavior", () => {
       if (url.startsWith("/api/review/queue")) {
         return { count: 0, items: [] };
       }
-      if (url.startsWith("/api/content-review/reading/queue")) {
+      if (url.startsWith("/api/reading-review/queue")) {
         return {
           due_count: 2,
           total_count: 2,
           items: [
             {
               id: 12,
-              content_scope_id: "epub:book-one:0",
+              unit_source_id: "epub:book-one:0",
+              source_type: "epub",
               title: "Chapter One",
+              due_at: "2026-08-10T00:00:00Z",
+              enrolled_at: "2026-08-09T00:00:00Z",
+              metadata: {},
             },
             {
               id: 13,
-              content_scope_id: "epub:book-one:1",
+              unit_source_id: "epub:book-one:1",
+              source_type: "epub",
               title: "Chapter Two",
+              due_at: "2026-08-10T00:00:00Z",
+              enrolled_at: "2026-08-09T00:00:00Z",
+              metadata: {},
             },
           ],
         };
@@ -1980,7 +2202,7 @@ describe("ReadingMode behavior", () => {
     });
   });
 
-  it("confirms before leaving an article review with collected signals", async () => {
+  it("leaves directly while keeping the unfinished server session", async () => {
     const user = userEvent.setup();
     readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
     readingApiMocks.getReadingBundle.mockResolvedValue({
@@ -2009,17 +2231,24 @@ describe("ReadingMode behavior", () => {
     await screen.findByRole("button", { name: /mark opaque/i });
     await user.click(screen.getByRole("button", { name: /mark opaque/i }));
     await within(getArticleReviewSidebar()).findByText("opaque");
+    await waitFor(() => {
+      expect(apiAuthMocks.apiPost).toHaveBeenCalledWith(
+        "/api/reading-review/sessions/42/signals",
+        expect.objectContaining({ query: "opaque" }),
+      );
+    });
 
     await user.click(screen.getByRole("button", { name: /^back$/i }));
 
-    expect(await screen.findByText("Leave Article Review?")).toBeVisible();
-    expect(
-      screen.getByText(/Leaving now will discard 1 collected unclear item/i),
-    ).toBeVisible();
-
-    await user.click(screen.getByRole("button", { name: /^cancel$/i }));
-    await user.click(screen.getByRole("button", { name: /^back$/i }));
-
-    expect(await screen.findByText("Leave Article Review?")).toBeVisible();
+    await waitFor(() => {
+      expect(
+        screen.queryByLabelText("Article review session"),
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText("Leave Article Review?")).not.toBeInTheDocument();
+    expect(apiAuthMocks.apiPost).not.toHaveBeenCalledWith(
+      "/api/reading-review/sessions/42/complete",
+      expect.anything(),
+    );
   });
 });

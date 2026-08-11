@@ -23,6 +23,7 @@ import {
   type ReviewModeId,
   type ReviewWorkspaceData,
   type ContentReviewWorkspaceItem,
+  type ReadingReviewWorkspaceItem,
   type SentencePreviewItem,
 } from "./reviewWorkspace/workspaceData";
 
@@ -86,24 +87,25 @@ const MODE_COPY: Record<ReviewModeId, ModeCopy> = {
 const coverToneByMode: Record<ReviewModeId, string> = {
   sentence:
     "from-action-secondary-bg/24 via-surface-card/95 to-status-info-fg/22",
-  reading: "from-status-success-fg/24 via-surface-card/95 to-action-primary-bg/20",
-  podcast: "from-status-warning-fg/24 via-surface-card/95 to-action-secondary-bg/22",
+  reading:
+    "from-status-success-fg/24 via-surface-card/95 to-action-primary-bg/20",
+  podcast:
+    "from-status-warning-fg/24 via-surface-card/95 to-action-secondary-bg/22",
 };
 
 const reviewCoverBadgeClass =
   "rounded-full border border-border-default/70 bg-surface-card/85 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-text-primary backdrop-blur-xl";
 
-const metadataCover = (item: ContentReviewWorkspaceItem | null) => {
+type ReviewMediaItem = ContentReviewWorkspaceItem | ReadingReviewWorkspaceItem;
+
+const metadataCover = (item: ReviewMediaItem | null) => {
   const metadata = item?.metadata || item?.metadata_json;
   return metadata && typeof metadata === "object"
     ? resolveLargeCoverImageUrl(metadata)
     : undefined;
 };
 
-const metadataString = (
-  item: ContentReviewWorkspaceItem | null,
-  key: string,
-) => {
+const metadataString = (item: ReviewMediaItem | null, key: string) => {
   const metadata = item?.metadata || item?.metadata_json;
   if (!metadata || typeof metadata !== "object") return undefined;
   const value = metadata[key];
@@ -163,16 +165,27 @@ function ReviewCoverStage({
       )}
       <div className="absolute inset-0 bg-gradient-to-t from-surface-inverse/55 via-transparent to-surface-raised/25" />
       <div className="absolute inset-x-3 top-3 flex items-center justify-between gap-2">
-        <span className={reviewCoverBadgeClass} data-review-cover-badge="eyebrow">
+        <span
+          className={reviewCoverBadgeClass}
+          data-review-cover-badge="eyebrow"
+        >
           {MODE_COPY[mode].eyebrow}
         </span>
-        <span className={reviewCoverBadgeClass} data-review-cover-badge="status">
+        <span
+          className={reviewCoverBadgeClass}
+          data-review-cover-badge="status"
+        >
           {statusLabel}
         </span>
       </div>
       {captionLabel ? (
         <div className="absolute inset-x-4 bottom-4 flex items-end justify-end gap-3">
-          <span className="max-w-[12rem] truncate rounded-full border border-border-default/70 bg-surface-card/85 px-2.5 py-1 text-xs font-semibold leading-5 text-text-primary backdrop-blur-xl transition-[max-width] duration-200 hover:max-w-[calc(100%-2rem)] focus-visible:max-w-[calc(100%-2rem)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus sm:max-w-[14rem] sm:text-sm" data-review-cover-badge="caption" tabIndex={0} title={captionLabel}>
+          <span
+            className="max-w-[12rem] truncate rounded-full border border-border-default/70 bg-surface-card/85 px-2.5 py-1 text-xs font-semibold leading-5 text-text-primary backdrop-blur-xl transition-[max-width] duration-200 hover:max-w-[calc(100%-2rem)] focus-visible:max-w-[calc(100%-2rem)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus sm:max-w-[14rem] sm:text-sm"
+            data-review-cover-badge="caption"
+            tabIndex={0}
+            title={captionLabel}
+          >
             {captionLabel}
           </span>
         </div>
@@ -251,7 +264,8 @@ function ActiveModePanel({
       : activeMode === "podcast"
         ? data.podcast.items[0] || null
         : null;
-  const sentenceItem = activeMode === "sentence" ? data.sentence.items[0] : undefined;
+  const sentenceItem =
+    activeMode === "sentence" ? data.sentence.items[0] : undefined;
   const sentenceCoverUrl = sentenceCover(sentenceItem);
   const sideTitle = hasDue
     ? activeMode === "sentence"
@@ -271,14 +285,19 @@ function ActiveModePanel({
   const contentSourceTitle = metadataString(contentItem, "source_title");
   const subtitle =
     activeMode === "sentence" && sentenceCoverUrl
-      ? sentenceItem?.chapter_title || sentenceItem?.source_title || `${dueCount} due`
+      ? sentenceItem?.chapter_title ||
+        sentenceItem?.source_title ||
+        `${dueCount} due`
       : contentSourceTitle ||
         contentItem?.subtitle ||
         (hasDue ? `${copy.title} · ${dueCount} due` : `${copy.title} · Clear`);
   const coverCaption =
     activeMode === "sentence"
       ? subtitle
-      : contentSourceTitle || (activeMode === "podcast" ? contentItem?.subtitle || undefined : undefined);
+      : contentSourceTitle ||
+        (activeMode === "podcast"
+          ? contentItem?.subtitle || undefined
+          : undefined);
   const statusLabel = hasDue ? `${dueCount} due` : "Clear";
   const fallbackHref = activeMode === "reading" ? "/sources" : "/podcast";
 

@@ -1,4 +1,4 @@
-import { CheckCircle2, RotateCcw, Trash2, X } from "lucide-react-native";
+import { CheckCircle2, X } from "lucide-react-native";
 import {
   ActivityIndicator,
   Pressable,
@@ -10,7 +10,6 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { colorTokens } from "../../../styles/tokens";
-import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
 import { NativeBottomSheet } from "../../../components/ui/NativeBottomSheet";
 import type { ReadingReviewSignalPayload } from "../readingReviewSignals";
 
@@ -23,10 +22,7 @@ interface ReadingReviewSheetProps {
   signals: ReadingReviewSignalPayload[];
   onClose: () => void;
   onJumpToSentence: (sentenceIndex: number) => void;
-  onRemoveSignal: (signalKey: string) => void;
-  onClearAll: () => void;
   onComplete: () => void;
-  onAbandon: () => void;
 }
 
 // Mobile counterpart of the desktop ReadingContentReviewSidebar: same content
@@ -42,36 +38,17 @@ export function ReadingReviewSheet({
   signals,
   onClose,
   onJumpToSentence,
-  onRemoveSignal,
-  onClearAll,
   onComplete,
-  onAbandon,
 }: ReadingReviewSheetProps) {
   const insets = useSafeAreaInsets();
   const actionsDisabled =
     reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting;
-  const clearDisabled = signals.length === 0 || actionsDisabled;
 
   // Guard the session-gated actions in the handler too, not only via the
   // disabled prop, so the contract holds regardless of how the press is fired.
   const handleComplete = () => {
     if (!actionsDisabled) {
       onComplete();
-    }
-  };
-  const handleAbandon = async () => {
-    if (actionsDisabled) return;
-    const confirmed = await confirmNativeDialog({
-      title: "Abandon article review?",
-      message: "Collected unclear words and phrases from this session will be discarded.",
-      confirmLabel: "Abandon",
-      role: "destructive",
-    });
-    if (confirmed) onAbandon();
-  };
-  const handleClearAll = () => {
-    if (!clearDisabled) {
-      onClearAll();
     }
   };
 
@@ -88,157 +65,111 @@ export function ReadingReviewSheet({
       snapPoints={["100%"]}
     >
       <View testID="reading-review-sheet" style={styles.sheet}>
-          <View style={styles.header}>
-            <View style={styles.headerTextBlock}>
-              <Text style={styles.eyebrow}>Article Review</Text>
-              <Text style={styles.title} numberOfLines={1}>
-                {title}
+        <View style={styles.header}>
+          <View style={styles.headerTextBlock}>
+            <Text style={styles.eyebrow}>Article Review</Text>
+            <Text style={styles.title} numberOfLines={1}>
+              {title}
+            </Text>
+          </View>
+          <Pressable
+            testID="reading-review-close"
+            accessibilityLabel="Close article review panel"
+            onPress={onClose}
+            style={styles.closeButton}
+          >
+            <X size={16} color={colorTokens.text.secondary} />
+          </Pressable>
+        </View>
+
+        <Text style={styles.helperText}>
+          Each lookup is saved immediately. You can leave and continue this
+          session later without changing its review date.
+        </Text>
+
+        <View style={styles.listHeader}>
+          <Text style={styles.listHeaderTitle}>Unclear words and phrases</Text>
+        </View>
+
+        <ScrollView
+          style={styles.list}
+          contentContainerStyle={styles.listContent}
+        >
+          {signals.length === 0 ? (
+            <View testID="reading-review-empty" style={styles.emptyState}>
+              <Text style={styles.emptyText}>
+                Nothing collected yet. Tap a word or phrase in the article to
+                add it here and open the lookup popup.
               </Text>
             </View>
-            <Pressable
-              testID="reading-review-close"
-              accessibilityLabel="Close article review panel"
-              onPress={onClose}
-              style={styles.closeButton}
-            >
-              <X size={16} color={colorTokens.text.secondary} />
-            </Pressable>
-          </View>
-
-          <Text style={styles.helperText}>
-            Session only. Tap unclear words or phrases in the article to collect
-            them here.
-          </Text>
-
-          <View style={styles.listHeader}>
-            <Text style={styles.listHeaderTitle}>Unclear words and phrases</Text>
-            <Pressable
-              testID="reading-review-clear-all"
-              disabled={clearDisabled}
-              onPress={handleClearAll}
-            >
-              <Text
-                style={[
-                  styles.clearAllText,
-                  clearDisabled ? styles.clearAllDisabled : null,
-                ]}
-              >
-                Clear all
-              </Text>
-            </Pressable>
-          </View>
-
-          <ScrollView
-            style={styles.list}
-            contentContainerStyle={styles.listContent}
-          >
-            {signals.length === 0 ? (
-              <View testID="reading-review-empty" style={styles.emptyState}>
-                <Text style={styles.emptyText}>
-                  Nothing collected yet. Tap a word or phrase in the article to
-                  add it here and open the lookup popup.
-                </Text>
-              </View>
-            ) : (
-              signals.map((signal) => {
-                const isPhrase = signal.signal_text.includes(" ");
-                return (
-                  <Pressable
-                    key={signal.signal_key}
-                    testID={`reading-review-row-${signal.signal_key}`}
-                    style={styles.row}
-                    onPress={() => onJumpToSentence(signal.sentence_index)}
-                  >
-                    <View style={styles.rowBody}>
-                      <View style={styles.rowTextBlock}>
-                        <Text style={styles.rowText} numberOfLines={1}>
-                          {signal.signal_text}
-                        </Text>
-                        <Text style={styles.rowMeta}>
-                          {isPhrase ? "phrase" : "word"} · sentence{" "}
-                          {signal.sentence_index + 1}
-                        </Text>
-                      </View>
-                      <Pressable
-                        testID={`reading-review-remove-${signal.signal_key}`}
-                        accessibilityLabel={`Remove ${signal.signal_text} from this review`}
-                        disabled={actionsDisabled}
-                        hitSlop={8}
-                        onPress={() => onRemoveSignal(signal.signal_key)}
-                        style={styles.removeButton}
-                      >
-                        <Trash2 size={15} color={colorTokens.text.muted} />
-                      </Pressable>
-                    </View>
-                    <Text style={styles.rowContext} numberOfLines={2}>
-                      {signal.sentence_text || "No sentence context"}
-                    </Text>
-                  </Pressable>
-                );
-              })
-            )}
-          </ScrollView>
-
-          <View
-            style={[
-              styles.footer,
-              { paddingBottom: Math.max(insets.bottom + 12, 18) },
-            ]}
-          >
-            <View style={styles.statusPill}>
-              <Text style={styles.statusText}>
-                {isReviewSessionLoading
-                  ? "Starting review session..."
-                  : reviewSessionId
-                    ? `Review session #${reviewSessionId} is active.`
-                    : "Session unavailable. Reload this review if actions stay disabled."}
-              </Text>
-            </View>
-
-            <View style={styles.footerActions}>
-              <Pressable
-                testID="reading-review-complete"
-                disabled={actionsDisabled}
-                onPress={handleComplete}
-                style={[
-                  styles.completeButton,
-                  actionsDisabled ? styles.actionDisabled : null,
-                ]}
-              >
-                {isReviewSubmitting ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={colorTokens.text.inverse}
-                  />
-                ) : (
-                  <CheckCircle2 size={16} color={colorTokens.text.inverse} />
-                )}
-                <Text style={styles.completeText}>Complete & Next</Text>
-              </Pressable>
-              <Pressable
-                testID="reading-review-abandon"
-                disabled={actionsDisabled}
-                onPress={() => void handleAbandon()}
-                style={[
-                  styles.abandonButton,
-                  actionsDisabled ? styles.actionDisabled : null,
-                ]}
-              >
-                <RotateCcw
-                  size={16}
-                  color={colorTokens.text.secondary}
-                />
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.abandonText,
-                  ]}
+          ) : (
+            signals.map((signal) => {
+              const isPhrase = signal.query_type === "phrase";
+              return (
+                <Pressable
+                  key={signal.signal_key}
+                  testID={`reading-review-row-${signal.signal_key}`}
+                  style={styles.row}
+                  onPress={() => onJumpToSentence(signal.sentence_index)}
                 >
-                  Abandon
-                </Text>
-              </Pressable>
-            </View>
+                  <View style={styles.rowBody}>
+                    <View style={styles.rowTextBlock}>
+                      <Text style={styles.rowText} numberOfLines={1}>
+                        {signal.normalized_query}
+                      </Text>
+                      <Text style={styles.rowMeta}>
+                        {isPhrase ? "phrase" : "word"} · sentence{" "}
+                        {signal.sentence_index + 1}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.rowContext} numberOfLines={2}>
+                    {signal.sentence_text || "No sentence context"}
+                  </Text>
+                </Pressable>
+              );
+            })
+          )}
+        </ScrollView>
+
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: Math.max(insets.bottom + 12, 18) },
+          ]}
+        >
+          <View style={styles.statusPill}>
+            <Text style={styles.statusText}>
+              {isReviewSessionLoading
+                ? "Starting review session..."
+                : reviewSessionId
+                  ? `Review session #${reviewSessionId} is active.`
+                  : "Session unavailable. Reload this review if actions stay disabled."}
+            </Text>
           </View>
+
+          <View style={styles.footerActions}>
+            <Pressable
+              testID="reading-review-complete"
+              disabled={actionsDisabled}
+              onPress={handleComplete}
+              style={[
+                styles.completeButton,
+                actionsDisabled ? styles.actionDisabled : null,
+              ]}
+            >
+              {isReviewSubmitting ? (
+                <ActivityIndicator
+                  size="small"
+                  color={colorTokens.text.inverse}
+                />
+              ) : (
+                <CheckCircle2 size={16} color={colorTokens.text.inverse} />
+              )}
+              <Text style={styles.completeText}>Complete & Next</Text>
+            </Pressable>
+          </View>
+        </View>
       </View>
     </NativeBottomSheet>
   );

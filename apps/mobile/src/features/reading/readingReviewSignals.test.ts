@@ -32,7 +32,7 @@ describe("reviewSignalsToLookupItems", () => {
 
     expect(items).toEqual([
       {
-        key: "epub:book:2:4:clarity",
+        key: 'reading-evidence-v1:["epub:book:2",4,"word","clarity"]',
         text: "clarity",
         sentence: "A big deal requires clarity.",
         sentenceIndex: 4,
@@ -41,7 +41,7 @@ describe("reviewSignalsToLookupItems", () => {
         count: 1,
       },
       {
-        key: "epub:book:2:4:big deal",
+        key: 'reading-evidence-v1:["epub:book:2",4,"phrase","big deal"]',
         text: "big deal",
         sentence: "A big deal requires clarity.",
         sentenceIndex: 4,

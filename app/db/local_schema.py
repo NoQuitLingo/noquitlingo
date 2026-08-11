@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import UTC, datetime, timezone
 from typing import Any
+import unicodedata
 
 from sqlalchemy import text
 
@@ -13,7 +15,7 @@ from app.db.capabilities import dialect_name_from_url
 logger = logging.getLogger(__name__)
 
 LOCAL_SCHEMA_MARKER_TABLE = "local_schema_metadata"
-DEFAULT_LOCAL_SCHEMA_MARKER = "desktop-local-sqlite-v3"
+DEFAULT_LOCAL_SCHEMA_MARKER = "desktop-local-sqlite-v4"
 
 _LEGACY_SENTENCE_RATINGS = {
     1: "Again",
@@ -21,6 +23,8 @@ _LEGACY_SENTENCE_RATINGS = {
     3: "Good",
     5: "Easy",
 }
+_UNICODE_WHITESPACE = re.compile(r"\s+", flags=re.UNICODE)
+_QUOTE_TRANSLATION = str.maketrans({"\u2018": "'", "\u2019": "'"})
 
 
 def is_desktop_local_sqlite_database(
@@ -62,6 +66,22 @@ def _json_list(value: Any, *, fallback: list[str]) -> list[str]:
     if not isinstance(value, list):
         return list(fallback)
     return [item for item in value if isinstance(item, str)] or list(fallback)
+
+
+def _json_object(value: Any) -> dict[str, Any]:
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except json.JSONDecodeError:
+            return {}
+    return dict(value) if isinstance(value, dict) else {}
+
+
+def _canonicalize_legacy_lexical_text(value: Any) -> str:
+    normalized = unicodedata.normalize("NFKC", str(value or ""))
+    normalized = normalized.translate(_QUOTE_TRANSLATION)
+    normalized = _UNICODE_WHITESPACE.sub(" ", normalized).strip()
+    return normalized.casefold()
 
 
 async def _table_names(conn) -> set[str]:
@@ -302,6 +322,409 @@ async def _migrate_legacy_sentence_review(conn) -> tuple[int, int]:
     return len(legacy_items), migrated_log_count
 
 
+async def _migrate_legacy_reading_review(conn) -> tuple[int, int, int]:
+    legacy_items = list(
+        (
+            await conn.execute(
+                text(
+                    """
+                    SELECT id, user_id, source_type, content_scope_id, title,
+                           subtitle, status, created_at, metadata
+                    FROM content_review_items
+                    WHERE review_type = 'reading_chapter'
+                    ORDER BY id
+                    """
+                )
+            )
+        ).mappings()
+    )
+    if not legacy_items:
+        return 0, 0, 0
+
+    populated = int(
+        (
+            await conn.execute(text("SELECT count(*) FROM reading_review_items"))
+        ).scalar_one()
+    )
+    if populated:
+        raise RuntimeError(
+            "Desktop local Reading Review migration found both legacy and new "
+            f"review state: reading_review_items={populated}"
+        )
+
+    from app.services.learning.review_scheduling_service import (
+        apply_rating_to_state,
+        build_initial_schedule_state,
+        schedule_fuzz_seed,
+    )
+
+    mastered = {
+        (str(row["user_id"]), str(row["item_type"]), str(row["canonical_text"]))
+        for row in (
+            await conn.execute(
+                text(
+                    """
+                    SELECT user_id, item_type, canonical_text
+                    FROM user_mastered_lexical_items
+                    """
+                )
+            )
+        ).mappings()
+    }
+
+    sessions_by_item: dict[int, list[Any]] = {}
+    for row in (
+        await conn.execute(
+            text(
+                """
+                SELECT id, review_item_id, status, started_at, ended_at,
+                       signal_count, progress_state, progress_updated_at
+                FROM content_review_sessions
+                WHERE review_type = 'reading_chapter'
+                ORDER BY review_item_id, started_at, id
+                """
+            )
+        )
+    ).mappings():
+        sessions_by_item.setdefault(int(row["review_item_id"]), []).append(row)
+    signals_by_item: dict[int, list[Any]] = {}
+    for row in (
+        await conn.execute(
+            text(
+                """
+                SELECT id, review_item_id, sentence_index, sentence_text,
+                       signal_text, mark_count, last_marked_at, metadata
+                FROM content_review_signals
+                WHERE review_item_id IN (
+                    SELECT id FROM content_review_items
+                    WHERE review_type = 'reading_chapter'
+                )
+                ORDER BY review_item_id, id
+                """
+            )
+        )
+    ).mappings():
+        signals_by_item.setdefault(int(row["review_item_id"]), []).append(row)
+
+    migrated_evidence = 0
+    migrated_sessions = 0
+    for item in legacy_items:
+        item_id = int(item["id"])
+        enrolled_at = _as_utc(item["created_at"])
+        state = build_initial_schedule_state(enrolled_at=enrolled_at)
+        schedule_result = await conn.execute(
+            text(
+                """
+                INSERT INTO review_schedules (
+                    status, due_at, last_review_at, fsrs_state, fsrs_step,
+                    fsrs_stability, fsrs_difficulty, created_at, updated_at
+                ) VALUES (
+                    'active', :due_at, :last_review_at, :fsrs_state,
+                    :fsrs_step, :fsrs_stability, :fsrs_difficulty,
+                    :created_at, :updated_at
+                )
+                """
+            ),
+            {
+                "due_at": _sqlite_instant(state.due_at),
+                "last_review_at": None,
+                "fsrs_state": state.fsrs_state,
+                "fsrs_step": state.fsrs_step,
+                "fsrs_stability": state.fsrs_stability,
+                "fsrs_difficulty": state.fsrs_difficulty,
+                "created_at": _sqlite_instant(enrolled_at),
+                "updated_at": _sqlite_instant(enrolled_at),
+            },
+        )
+        schedule_id = int(schedule_result.lastrowid)
+        await conn.execute(
+            text(
+                """
+                INSERT INTO reading_review_items (
+                    id, schedule_id, user_id, source_type, unit_source_id,
+                    title, subtitle, enrolled_at, metadata
+                ) VALUES (
+                    :id, :schedule_id, :user_id, :source_type,
+                    :unit_source_id, :title, :subtitle, :enrolled_at,
+                    :metadata
+                )
+                """
+            ),
+            {
+                "id": item_id,
+                "schedule_id": schedule_id,
+                "user_id": str(item["user_id"]),
+                "source_type": str(item["source_type"]),
+                "unit_source_id": str(item["content_scope_id"]),
+                "title": str(item["title"]),
+                "subtitle": item["subtitle"],
+                "enrolled_at": _sqlite_instant(enrolled_at),
+                "metadata": json.dumps(
+                    _json_object(item["metadata"]), ensure_ascii=False
+                ),
+            },
+        )
+
+        evidence_identities: set[tuple[str, str]] = set()
+        evidence_keys: set[str] = set()
+        for signal in signals_by_item.get(item_id, []):
+            normalized_query = _canonicalize_legacy_lexical_text(signal["signal_text"])
+            if not normalized_query:
+                logger.warning(
+                    "Desktop local Reading Review migration skipped empty "
+                    "legacy signal id=%s",
+                    signal["id"],
+                )
+                continue
+            query_type = "phrase" if " " in normalized_query else "word"
+            evidence_identities.add((query_type, normalized_query))
+            sentence_index = max(0, int(signal["sentence_index"] or 0))
+            evidence_key = "reading-evidence-v1:" + json.dumps(
+                [
+                    str(item["content_scope_id"]),
+                    sentence_index,
+                    query_type,
+                    normalized_query,
+                ],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            )
+            evidence_keys.add(evidence_key)
+            observed_at = _as_utc(signal["last_marked_at"] or enrolled_at)
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO reading_review_evidence (
+                        review_item_id, evidence_key, query_type,
+                        normalized_query, sentence_index, sentence_text,
+                        occurrence_count, first_observed_at,
+                        last_observed_at, metadata
+                    ) VALUES (
+                        :review_item_id, :evidence_key, :query_type,
+                        :normalized_query, :sentence_index, :sentence_text,
+                        :occurrence_count, :first_observed_at,
+                        :last_observed_at, :metadata
+                    )
+                    ON CONFLICT(review_item_id, evidence_key) DO UPDATE SET
+                        occurrence_count = occurrence_count
+                            + excluded.occurrence_count,
+                        first_observed_at = MIN(
+                            first_observed_at,
+                            excluded.first_observed_at
+                        ),
+                        last_observed_at = MAX(
+                            last_observed_at,
+                            excluded.last_observed_at
+                        )
+                    """
+                ),
+                {
+                    "review_item_id": item_id,
+                    "evidence_key": evidence_key,
+                    "query_type": query_type,
+                    "normalized_query": normalized_query,
+                    "sentence_index": sentence_index,
+                    "sentence_text": str(signal["sentence_text"] or normalized_query),
+                    "occurrence_count": max(1, int(signal["mark_count"] or 1)),
+                    "first_observed_at": _sqlite_instant(observed_at),
+                    "last_observed_at": _sqlite_instant(observed_at),
+                    "metadata": json.dumps(
+                        _json_object(signal["metadata"]), ensure_ascii=False
+                    ),
+                },
+            )
+        migrated_evidence += len(evidence_keys)
+
+        legacy_sessions = sessions_by_item.get(item_id, [])
+        active_session_ids = [
+            int(session["id"])
+            for session in legacy_sessions
+            if str(session["status"]) == "active"
+        ]
+        latest_session = legacy_sessions[-1] if legacy_sessions else None
+        recoverable_session_id = active_session_ids[0] if active_session_ids else None
+        if (
+            recoverable_session_id is None
+            and latest_session is not None
+            and str(latest_session["status"]) in {"interrupted", "abandoned"}
+        ):
+            recoverable_session_id = int(latest_session["id"])
+        completed_sequence = 0
+        for session in legacy_sessions:
+            status = str(session["status"])
+            if int(session["id"]) == recoverable_session_id:
+                await conn.execute(
+                    text(
+                        """
+                        INSERT INTO reading_review_sessions (
+                            id, review_item_id, status, started_at,
+                            progress_state, progress_updated_at
+                        ) VALUES (
+                            :id, :review_item_id, 'unfinished', :started_at,
+                            :progress_state, :progress_updated_at
+                        )
+                        """
+                    ),
+                    {
+                        "id": int(session["id"]),
+                        "review_item_id": item_id,
+                        "started_at": _sqlite_instant(_as_utc(session["started_at"])),
+                        "progress_state": (
+                            json.dumps(_json_object(session["progress_state"]))
+                            if session["progress_state"] is not None
+                            else None
+                        ),
+                        "progress_updated_at": (
+                            _sqlite_instant(_as_utc(session["progress_updated_at"]))
+                            if session["progress_updated_at"] is not None
+                            else None
+                        ),
+                    },
+                )
+                migrated_sessions += 1
+                continue
+            if status != "completed" or session["ended_at"] is None:
+                continue
+            completed_sequence += 1
+            signal_count = max(0, int(session["signal_count"] or 0))
+            rating = (
+                "Good"
+                if signal_count == 0
+                else "Hard"
+                if signal_count <= 2
+                else "Again"
+            )
+            answered_at = _as_utc(session["ended_at"])
+            state = apply_rating_to_state(
+                state=state,
+                rating=rating,
+                answered_at=answered_at,
+                fuzz_seed=schedule_fuzz_seed(schedule_id) + completed_sequence,
+            )
+            transition_result = await conn.execute(
+                text(
+                    """
+                    INSERT INTO review_transitions (
+                        schedule_id, rating, answered_at,
+                        rating_mapper_version, scheduler_version, corrected_at
+                    ) VALUES (
+                        :schedule_id, :rating, :answered_at,
+                        'reading-legacy-signal-count-v1', 'fsrs-v1', NULL
+                    )
+                    """
+                ),
+                {
+                    "schedule_id": schedule_id,
+                    "rating": rating,
+                    "answered_at": _sqlite_instant(answered_at),
+                },
+            )
+            transition_id = int(transition_result.lastrowid)
+            completed_response = {
+                "item_id": item_id,
+                "session_id": int(session["id"]),
+                "transition_id": transition_id,
+                "signal_count": signal_count,
+                "rating": rating,
+                "answered_at": answered_at.isoformat(),
+                "next_due_at": state.due_at.isoformat(),
+            }
+            await conn.execute(
+                text(
+                    """
+                    INSERT INTO reading_review_sessions (
+                        id, review_item_id, status, started_at, completed_at,
+                        progress_state, progress_updated_at, transition_id,
+                        signal_count, rating, rating_mapper_version,
+                        completed_response
+                    ) VALUES (
+                        :id, :review_item_id, 'completed', :started_at,
+                        :completed_at, :progress_state, :progress_updated_at,
+                        :transition_id, :signal_count, :rating,
+                        'reading-legacy-signal-count-v1', :completed_response
+                    )
+                    """
+                ),
+                {
+                    "id": int(session["id"]),
+                    "review_item_id": item_id,
+                    "started_at": _sqlite_instant(_as_utc(session["started_at"])),
+                    "completed_at": _sqlite_instant(answered_at),
+                    "progress_state": (
+                        json.dumps(_json_object(session["progress_state"]))
+                        if session["progress_state"] is not None
+                        else None
+                    ),
+                    "progress_updated_at": (
+                        _sqlite_instant(_as_utc(session["progress_updated_at"]))
+                        if session["progress_updated_at"] is not None
+                        else None
+                    ),
+                    "transition_id": transition_id,
+                    "signal_count": signal_count,
+                    "rating": rating,
+                    "completed_response": json.dumps(completed_response),
+                },
+            )
+            migrated_sessions += 1
+
+        all_evidence_mastered = bool(evidence_identities) and all(
+            (str(item["user_id"]), query_type, query) in mastered
+            for query_type, query in evidence_identities
+        )
+        schedule_status = (
+            "paused"
+            if str(item["status"]) != "active" or all_evidence_mastered
+            else "active"
+        )
+        await conn.execute(
+            text(
+                """
+                UPDATE review_schedules
+                SET status = :status, due_at = :due_at,
+                    last_review_at = :last_review_at,
+                    fsrs_state = :fsrs_state, fsrs_step = :fsrs_step,
+                    fsrs_stability = :fsrs_stability,
+                    fsrs_difficulty = :fsrs_difficulty,
+                    updated_at = :updated_at
+                WHERE id = :schedule_id
+                """
+            ),
+            {
+                "status": schedule_status,
+                "due_at": _sqlite_instant(state.due_at),
+                "last_review_at": _sqlite_instant(state.last_review_at),
+                "fsrs_state": state.fsrs_state,
+                "fsrs_step": state.fsrs_step,
+                "fsrs_stability": state.fsrs_stability,
+                "fsrs_difficulty": state.fsrs_difficulty,
+                "updated_at": _sqlite_instant(state.last_review_at or enrolled_at),
+                "schedule_id": schedule_id,
+            },
+        )
+
+    await conn.execute(
+        text(
+            """
+            DELETE FROM content_review_signals
+            WHERE review_item_id IN (
+                SELECT id FROM content_review_items
+                WHERE review_type = 'reading_chapter'
+            )
+            """
+        )
+    )
+    await conn.execute(
+        text(
+            "DELETE FROM content_review_sessions WHERE review_type = 'reading_chapter'"
+        )
+    )
+    await conn.execute(
+        text("DELETE FROM content_review_items WHERE review_type = 'reading_chapter'")
+    )
+    return len(legacy_items), migrated_evidence, migrated_sessions
+
+
 async def ensure_local_sqlite_schema(
     engine,
     *,
@@ -316,6 +739,11 @@ async def ensure_local_sqlite_schema(
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         migrated_items, migrated_logs = await _migrate_legacy_sentence_review(conn)
+        (
+            migrated_reading_items,
+            migrated_reading_evidence,
+            migrated_reading_sessions,
+        ) = await _migrate_legacy_reading_review(conn)
         await conn.execute(
             text(
                 f"""
@@ -349,4 +777,10 @@ async def ensure_local_sqlite_schema(
         marker,
         migrated_items,
         migrated_logs,
+    )
+    logger.info(
+        "Desktop local Reading Review migration: items=%d evidence=%d sessions=%d",
+        migrated_reading_items,
+        migrated_reading_evidence,
+        migrated_reading_sessions,
     )

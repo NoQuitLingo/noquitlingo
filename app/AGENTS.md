@@ -56,6 +56,7 @@ app/
 |   |   |   |-- __init__.py
 |   |   |   |-- dictionary.py
 |   |   |   |-- proficiency.py
+|   |   |   |-- reading_review.py
 |   |   |   |-- review.py
 |   |   |   |-- sentence_study.py
 |   |   |   |-- study_basket.py
@@ -122,6 +123,8 @@ app/
 |   |-- learning/
 |   |   |-- __init__.py
 |   |   |-- learning_orm.py
+|   |   |-- reading_review_orm.py
+|   |   |-- reading_review_schemas.py
 |   |   |-- review_orm.py
 |   |   |-- review_scheduling_orm.py
 |   |   |-- review_schemas.py
@@ -196,6 +199,7 @@ app/
 |   |   |-- lexical_item.py
 |   |   |-- lexical_mastery_service.py
 |   |   |-- progress_cursor_service.py
+|   |   |-- reading_review_service.py
 |   |   |-- review_command_service.py
 |   |   |-- review_projection_service.py
 |   |   |-- review_scheduling_service.py
@@ -274,6 +278,7 @@ app/
 - `app/api/routers/learning/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/api/routers/learning/dictionary.py`: 处理词典查询与聚合逻辑。
 - `app/api/routers/learning/proficiency.py`: 处理熟练度接口逻辑。
+- `app/api/routers/learning/reading_review.py`: 映射 Reading Review 队列与 Session 命令，不计算 Rating 或 FSRS。
 - `app/api/routers/learning/review.py`: 处理复习调度接口逻辑。
 - `app/api/routers/learning/sentence_study.py`: 处理句子学习接口逻辑。
 - `app/api/routers/learning/study_basket.py`: 处理学习篮子接口逻辑。
@@ -328,6 +333,8 @@ app/
 - `app/models/dictionary/ldoce_schemas.py`: 定义该子域数据模型。
 - `app/models/learning/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/learning/learning_orm.py`: 定义学习记录数据库实体。
+- `app/models/learning/reading_review_orm.py`: 定义 Reading Item、Evidence、Session 与 Session Signal 实体。
+- `app/models/learning/reading_review_schemas.py`: 定义 Reading Review 独立 HTTP 协议。
 - `app/models/learning/review_orm.py`: 定义复习数据库实体。
 - `app/models/learning/review_scheduling_orm.py`: 定义共享 Review Schedule 与 Transition 数据库实体。
 - `app/models/learning/review_schemas.py`: 定义该子域数据模型。
@@ -392,6 +399,7 @@ app/
 - `app/services/learning/lexical_item.py`: 规范化账号级单词与短语身份。
 - `app/services/learning/lexical_mastery_service.py`: 读写用户明确执行的词项掌握覆盖。
 - `app/services/learning/progress_cursor_service.py`: 封装跨内容学习进度游标 upsert 与 locator 构造。
+- `app/services/learning/reading_review_service.py`: 编排 Reading enrollment、Evidence、Session、Rating 映射、mastery 与队列投影。
 - `app/services/learning/review_command_service.py`: 编排 Sentence Review 注册、语义回答和当前回答改档。
 - `app/services/learning/review_projection_service.py`: 按明确 mastery 计算 Sentence Review 的有效目标与队列可见性。
 - `app/services/learning/review_scheduling_service.py`: 封装全局 FSRS 策略、历史重放和共享调度写入边界。

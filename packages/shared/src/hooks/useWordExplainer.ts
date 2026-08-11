@@ -79,6 +79,7 @@ export interface LookupSourceMeta {
   sourceId?: string | null;
   sourceTitle?: string | null;
   chapterTitle?: string | null;
+  sentenceIndex?: number | null;
 }
 
 export interface LookupOrigin {
@@ -95,6 +96,7 @@ export interface LookupLoggedPayload {
   sourceId?: string | null;
   sourceTitle?: string | null;
   chapterTitle?: string | null;
+  sentenceIndex?: number | null;
 }
 
 interface DictionaryLookupRequest {
@@ -563,6 +565,10 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
                 ...(lookupSource.chapterTitle
                   ? { chapter_title: lookupSource.chapterTitle }
                   : {}),
+                ...(lookupSource.sentenceIndex !== undefined &&
+                lookupSource.sentenceIndex !== null
+                  ? { sentence_index: lookupSource.sentenceIndex }
+                  : {}),
               }).catch((err) => {
                 console.error("Failed to log vocab lookup:", err);
                 return null;
@@ -768,6 +774,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
             sourceId: lookupSource.sourceId || null,
             sourceTitle: lookupSource.sourceTitle || null,
             chapterTitle: lookupSource.chapterTitle || null,
+            sentenceIndex: lookupSource.sentenceIndex ?? null,
           });
         }
       } catch (e) {
@@ -981,6 +988,7 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
         sourceId: sourceMeta?.resourceId || sourceMeta?.sourceId || null,
         sourceTitle: sourceMeta?.sourceTitle || null,
         chapterTitle: sourceMeta?.chapterTitle || null,
+        sentenceIndex: input.location?.sentenceIndex ?? null,
       });
       setLookupOrigin(origin || null);
       setSelectedWord(cleanWord);
@@ -1039,6 +1047,11 @@ export function useWordExplainer(options: UseWordExplainerOptions = {}) {
               chapterTitle: sourceMeta.chapterTitle,
             }
           : undefined,
+        location:
+          sourceMeta?.sentenceIndex !== undefined &&
+          sourceMeta.sentenceIndex !== null
+            ? { sentenceIndex: sourceMeta.sentenceIndex }
+            : undefined,
         lookupOrigin: origin,
       });
     },

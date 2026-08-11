@@ -595,15 +595,7 @@ async def test_save_merged_epub_progress_uses_matching_document_span(
         async def bump_version(self, *_args, **_kwargs):
             return 1
 
-    async def _upsert_reading_chapter_item(**_kwargs):
-        return object(), True
-
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
-    monkeypatch.setattr(
-        service.content_review_service,
-        "upsert_reading_chapter_item",
-        _upsert_reading_chapter_item,
-    )
 
     await service.save_content_progress(
         db_session,
@@ -860,7 +852,6 @@ async def test_save_pdf_final_page_marks_completed_without_review_enqueue(monkey
         updated_at=None,
     )
     db = _FakeUpsertDb(row)
-    enqueued = []
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
@@ -874,18 +865,9 @@ async def test_save_pdf_final_page_marks_completed_without_review_enqueue(monkey
         async def bump_version(self, *_args, **_kwargs):
             return 1
 
-    async def _upsert_reading_chapter_item(**kwargs):
-        enqueued.append(kwargs)
-        return object(), False
-
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
     monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
-    monkeypatch.setattr(
-        service.content_review_service,
-        "upsert_reading_chapter_item",
-        _upsert_reading_chapter_item,
-    )
 
     await service.save_content_progress(
         cast(Any, db),
@@ -898,7 +880,6 @@ async def test_save_pdf_final_page_marks_completed_without_review_enqueue(monkey
     sql = "\n".join(_compiled_postgres_sql(stmt) for stmt in db.statements)
     assert "is_completed" in sql
     assert "completed_at" in sql
-    assert enqueued == []
 
 
 @pytest.mark.asyncio
@@ -1389,7 +1370,6 @@ async def test_save_comic_completion_does_not_enqueue_sentence_review(monkeypatc
         updated_at=None,
     )
     db = _FakeUpsertDb(row)
-    enqueued = []
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
@@ -1403,18 +1383,9 @@ async def test_save_comic_completion_does_not_enqueue_sentence_review(monkeypatc
         async def bump_version(self, *_args, **_kwargs):
             return 1
 
-    async def _upsert_reading_chapter_item(**kwargs):
-        enqueued.append(kwargs)
-        return object(), False
-
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
     monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
-    monkeypatch.setattr(
-        service.content_review_service,
-        "upsert_reading_chapter_item",
-        _upsert_reading_chapter_item,
-    )
 
     await service.save_content_progress(
         cast(Any, db),
@@ -1424,7 +1395,7 @@ async def test_save_comic_completion_does_not_enqueue_sentence_review(monkeypatc
         anchor=ContentAnchor(kind="page", index=4),
     )
 
-    assert enqueued == []
+    assert db.commit_calls == 1
 
 
 @pytest.mark.asyncio
@@ -1753,9 +1724,8 @@ async def test_record_content_activity_does_not_recount_same_anchor(db_session):
 
 
 @pytest.mark.asyncio
-async def test_save_content_progress_enqueues_review_with_readable_title(monkeypatch):
+async def test_save_content_progress_does_not_enroll_reading_review(monkeypatch):
     db = _FakeWriteDb()
-    enqueued = []
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
@@ -1769,18 +1739,9 @@ async def test_save_content_progress_enqueues_review_with_readable_title(monkeyp
         async def bump_version(self, *_args, **_kwargs):
             return 1
 
-    async def _upsert_reading_chapter_item(**kwargs):
-        enqueued.append(kwargs)
-        return object(), False
-
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
     monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
-    monkeypatch.setattr(
-        service.content_review_service,
-        "upsert_reading_chapter_item",
-        _upsert_reading_chapter_item,
-    )
 
     await service.save_content_progress(
         cast(Any, db),
@@ -1790,7 +1751,8 @@ async def test_save_content_progress_enqueues_review_with_readable_title(monkeyp
         anchor=ContentAnchor(kind="sentence", index=4),
     )
 
-    assert enqueued[0]["title"] == "Chapter One"
+    assert db.commit_calls == 1
+    assert not hasattr(service, "content_review_service")
 
 
 @pytest.mark.asyncio
@@ -1798,7 +1760,6 @@ async def test_save_page_based_epub_completion_does_not_enqueue_article_review(
     monkeypatch,
 ):
     db = _FakeWriteDb()
-    enqueued = []
 
     async def _resolve(_db, **_kwargs):
         return service.ContentUnitProgressMetadata(
@@ -1812,18 +1773,9 @@ async def test_save_page_based_epub_completion_does_not_enqueue_article_review(
         async def bump_version(self, *_args, **_kwargs):
             return 1
 
-    async def _upsert_reading_chapter_item(**kwargs):
-        enqueued.append(kwargs)
-        return object(), False
-
     monkeypatch.setattr(service, "resolve_content_unit_progress_metadata", _resolve)
     monkeypatch.setattr(service, "cache_service", _CacheService(), raising=False)
     monkeypatch.setattr(service, "upsert_progress_cursor", _noop_progress_cursor)
-    monkeypatch.setattr(
-        service.content_review_service,
-        "upsert_reading_chapter_item",
-        _upsert_reading_chapter_item,
-    )
 
     await service.save_content_progress(
         cast(Any, db),
@@ -1833,7 +1785,7 @@ async def test_save_page_based_epub_completion_does_not_enqueue_article_review(
         anchor=ContentAnchor(kind="page", index=0),
     )
 
-    assert enqueued == []
+    assert db.commit_calls == 1
 
 
 @pytest.mark.asyncio

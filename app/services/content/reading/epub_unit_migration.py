@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
-    ContentReviewItem,
+    ReadingReviewItem,
     SentenceReviewItem,
 )
 from app.services.content.reading.content_note_locator_migration import (
@@ -67,9 +67,9 @@ class EpubUnitReferenceMigrationStats:
     exact_text_review_items: int = 0
     conflicted_review_items: int = 0
     unmapped_review_items: int = 0
-    migrated_content_review_items: int = 0
-    conflicted_content_review_items: int = 0
-    unmapped_content_review_items: int = 0
+    migrated_reading_review_items: int = 0
+    conflicted_reading_review_items: int = 0
+    unmapped_reading_review_items: int = 0
     migrated_notes: int = 0
     conflicted_notes: int = 0
     unmapped_notes: int = 0
@@ -86,9 +86,9 @@ class EpubUnitReferenceMigrationStats:
             "exact_text_review_items": self.exact_text_review_items,
             "conflicted_review_items": self.conflicted_review_items,
             "unmapped_review_items": self.unmapped_review_items,
-            "migrated_content_review_items": self.migrated_content_review_items,
-            "conflicted_content_review_items": self.conflicted_content_review_items,
-            "unmapped_content_review_items": self.unmapped_content_review_items,
+            "migrated_reading_review_items": self.migrated_reading_review_items,
+            "conflicted_reading_review_items": self.conflicted_reading_review_items,
+            "unmapped_reading_review_items": self.unmapped_reading_review_items,
             "migrated_notes": self.migrated_notes,
             "conflicted_notes": self.conflicted_notes,
             "unmapped_notes": self.unmapped_notes,
@@ -107,8 +107,8 @@ def _raise_if_epub_review_reference_migration_unsafe(
         "unmapped_cursors": stats.unmapped_cursors,
         "conflicted_review_items": stats.conflicted_review_items,
         "unmapped_review_items": stats.unmapped_review_items,
-        "conflicted_content_review_items": stats.conflicted_content_review_items,
-        "unmapped_content_review_items": stats.unmapped_content_review_items,
+        "conflicted_reading_review_items": stats.conflicted_reading_review_items,
+        "unmapped_reading_review_items": stats.unmapped_reading_review_items,
         "conflicted_notes": stats.conflicted_notes,
         "unmapped_notes": stats.unmapped_notes,
     }
@@ -1321,81 +1321,72 @@ async def _migrate_epub_review_records(
             else "unit_alias",
         )
 
-    canonical_content_review_stmt = (
-        select(ContentReviewItem)
-        .where(
-            ContentReviewItem.review_type == "reading_chapter",
-            ContentReviewItem.content_scope_id.in_(target_source_ids),
-        )
-        .order_by(ContentReviewItem.id.asc())
+    canonical_reading_review_stmt = (
+        select(ReadingReviewItem)
+        .where(ReadingReviewItem.unit_source_id.in_(target_source_ids))
+        .order_by(ReadingReviewItem.id.asc())
     )
-    canonical_content_review_rows = list(
-        (await db.scalars(canonical_content_review_stmt)).all()
+    canonical_reading_review_rows = list(
+        (await db.scalars(canonical_reading_review_stmt)).all()
         if target_source_ids
         else []
     )
-    content_review_by_key = {
-        (row.user_id, row.review_type, row.content_scope_id): row
-        for row in canonical_content_review_rows
+    reading_review_by_key = {
+        (row.user_id, row.unit_source_id): row for row in canonical_reading_review_rows
     }
-    content_review_stmt = (
-        select(ContentReviewItem)
-        .where(
-            ContentReviewItem.review_type == "reading_chapter",
-            ContentReviewItem.content_scope_id.in_(old_source_ids),
-        )
-        .order_by(ContentReviewItem.id.asc())
+    reading_review_stmt = (
+        select(ReadingReviewItem)
+        .where(ReadingReviewItem.unit_source_id.in_(old_source_ids))
+        .order_by(ReadingReviewItem.id.asc())
     )
-    content_review_rows = list((await db.scalars(content_review_stmt)).all())
-    migrated_content_review_items = 0
-    conflicted_content_review_items = 0
-    unmapped_content_review_items = 0
-    resolved_content_review_groups: dict[
-        tuple[str, str, str], list[ContentReviewItem]
-    ] = {}
-    for row in content_review_rows:
-        resolved = resolve_epub_unit_alias(alias_payload, row.content_scope_id)
+    reading_review_rows = list((await db.scalars(reading_review_stmt)).all())
+    migrated_reading_review_items = 0
+    conflicted_reading_review_items = 0
+    unmapped_reading_review_items = 0
+    resolved_reading_review_groups: dict[tuple[str, str], list[ReadingReviewItem]] = {}
+    for row in reading_review_rows:
+        resolved = resolve_epub_unit_alias(alias_payload, row.unit_source_id)
         if resolved is None:
-            unmapped_content_review_items += 1
+            unmapped_reading_review_items += 1
             log_problem(
-                entity_type="content_review_item",
+                entity_type="reading_review_item",
                 entity_id=row.id,
                 user_id=row.user_id,
-                old_source_id=row.content_scope_id,
-                reason="unmapped_content_scope",
+                old_source_id=row.unit_source_id,
+                reason="unmapped_unit_source",
             )
             continue
-        content_review_key = (row.user_id, row.review_type, resolved.source_id)
-        resolved_content_review_groups.setdefault(content_review_key, []).append(row)
+        reading_review_key = (row.user_id, resolved.source_id)
+        resolved_reading_review_groups.setdefault(reading_review_key, []).append(row)
 
-    for content_review_key, legacy_rows in resolved_content_review_groups.items():
-        existing = content_review_by_key.get(content_review_key)
+    for reading_review_key, legacy_rows in resolved_reading_review_groups.items():
+        existing = reading_review_by_key.get(reading_review_key)
         for row in legacy_rows:
-            old_source_id = row.content_scope_id
+            old_source_id = row.unit_source_id
             if existing is not None and existing is not row:
-                conflicted_content_review_items += 1
+                conflicted_reading_review_items += 1
                 log_problem(
-                    entity_type="content_review_item",
+                    entity_type="reading_review_item",
                     entity_id=row.id,
                     user_id=row.user_id,
-                    old_source_id=row.content_scope_id,
-                    target_source_id=content_review_key[2],
+                    old_source_id=row.unit_source_id,
+                    target_source_id=reading_review_key[1],
                     conflicting_entity_id=existing.id,
-                    reason="target_content_scope_conflict",
+                    reason="target_unit_source_conflict",
                 )
                 continue
-            row.content_scope_id = content_review_key[2]
-            content_review_by_key[content_review_key] = row
+            row.unit_source_id = reading_review_key[1]
+            reading_review_by_key[reading_review_key] = row
             existing = row
-            migrated_content_review_items += 1
+            migrated_reading_review_items += 1
             _log_review_reference_success(
                 alias_payload=alias_payload,
                 migration_run_id=migration_run_id,
-                entity_type="content_review_item",
+                entity_type="reading_review_item",
                 entity_id=row.id,
                 user_id=row.user_id,
                 old_source_id=old_source_id,
-                target_source_id=content_review_key[2],
+                target_source_id=reading_review_key[1],
                 resolution_method="unit_alias",
             )
 
@@ -1416,12 +1407,12 @@ async def _migrate_epub_review_records(
             },
         )
 
-    succeeded_count = migrated_review_items + migrated_content_review_items
+    succeeded_count = migrated_review_items + migrated_reading_review_items
     failed_count = (
         conflicted_review_items
         + unmapped_review_items
-        + conflicted_content_review_items
-        + unmapped_content_review_items
+        + conflicted_reading_review_items
+        + unmapped_reading_review_items
     )
     skipped_count = 0
     logger.info(
@@ -1460,9 +1451,9 @@ async def _migrate_epub_review_records(
         exact_text_review_items=exact_text_review_items,
         conflicted_review_items=conflicted_review_items,
         unmapped_review_items=unmapped_review_items,
-        migrated_content_review_items=migrated_content_review_items,
-        conflicted_content_review_items=conflicted_content_review_items,
-        unmapped_content_review_items=unmapped_content_review_items,
+        migrated_reading_review_items=migrated_reading_review_items,
+        conflicted_reading_review_items=conflicted_reading_review_items,
+        unmapped_reading_review_items=unmapped_reading_review_items,
     )
 
 
@@ -1720,9 +1711,9 @@ async def migrate_epub_unit_references_or_raise(
         exact_text_review_items=reviews.exact_text_review_items,
         conflicted_review_items=reviews.conflicted_review_items,
         unmapped_review_items=reviews.unmapped_review_items,
-        migrated_content_review_items=reviews.migrated_content_review_items,
-        conflicted_content_review_items=reviews.conflicted_content_review_items,
-        unmapped_content_review_items=reviews.unmapped_content_review_items,
+        migrated_reading_review_items=reviews.migrated_reading_review_items,
+        conflicted_reading_review_items=reviews.conflicted_reading_review_items,
+        unmapped_reading_review_items=reviews.unmapped_reading_review_items,
         migrated_notes=notes.migrated_notes,
         conflicted_notes=notes.conflicted_notes,
         unmapped_notes=notes.unmapped_notes,

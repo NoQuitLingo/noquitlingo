@@ -23,6 +23,7 @@ class VocabularyLogRequest(BaseModel):
     context_sentence: Optional[str] = None
     source_title: Optional[str] = Field(default=None, max_length=512)
     chapter_title: Optional[str] = Field(default=None, max_length=512)
+    sentence_index: Optional[int] = Field(default=None, ge=0)
 
 
 class VocabularyLogWriteResponse(BaseModel):

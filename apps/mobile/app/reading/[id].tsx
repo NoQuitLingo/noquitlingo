@@ -27,7 +27,7 @@ import {
   apiGet,
   apiPost,
   authService,
-  contentReviewApi,
+  readingReviewApi,
   readingApi,
 } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
@@ -70,6 +70,7 @@ import {
 import {
   addReadingReviewSignal,
   removeReadingReviewSignal,
+  replaceReadingReviewSignal,
   reviewSignalsToLookupItems,
   type ReadingReviewSignalMap,
 } from "../../src/features/reading/readingReviewSignals";
@@ -385,8 +386,15 @@ function ReadingScreen() {
   const [reviewSessionId, setReviewSessionId] = useState<number | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
   const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
+  const [pendingReviewSignalWrites, setPendingReviewSignalWrites] = useState(0);
   const [reviewSignals, setReviewSignals] = useState<ReadingReviewSignalMap>(
     {},
+  );
+  const [reviewResumeSentenceIndex, setReviewResumeSentenceIndex] = useState<
+    number | null
+  >(null);
+  const reviewResumeOriginSentenceIndexRef = useRef<number | null | undefined>(
+    undefined,
   );
   const [reviewSheetVisible, setReviewSheetVisible] = useState(false);
   const [suppressedLookupTexts, setSuppressedLookupTexts] = useState<string[]>(
@@ -400,6 +408,8 @@ function ReadingScreen() {
   const [visibleSentenceIndex, setVisibleSentenceIndex] = useState<
     number | null
   >(null);
+  const visibleSentenceIndexRef = useRef<number | null>(null);
+  visibleSentenceIndexRef.current = visibleSentenceIndex;
   const [richWindowAnchorIndex, setRichWindowAnchorIndex] = useState<
     number | null
   >(null);
@@ -428,6 +438,8 @@ function ReadingScreen() {
   useEffect(() => {
     setReviewSessionId(null);
     setReviewSignals({});
+    setReviewResumeSentenceIndex(null);
+    reviewResumeOriginSentenceIndexRef.current = undefined;
     setReviewSheetVisible(false);
   }, [id, reviewItemId]);
 
@@ -444,15 +456,28 @@ function ReadingScreen() {
 
     let cancelled = false;
     setIsReviewSessionLoading(true);
-    void contentReviewApi
+    void readingReviewApi
       .startSession(reviewItemId)
       .then((response) => {
         if (cancelled) return;
-        const nextSessionId = Number(response.review_session_id);
+        const nextSessionId = Number(response.session_id);
         if (!Number.isFinite(nextSessionId)) {
-          throw new Error("Missing review_session_id");
+          throw new Error("Missing session_id");
         }
         setReviewSessionId(nextSessionId);
+        setReviewSignals(
+          Object.fromEntries(
+            (response.signals || []).map((signal) => [
+              signal.signal_key,
+              signal,
+            ]),
+          ),
+        );
+        setReviewResumeSentenceIndex(
+          typeof response.progress?.sentence_index === "number"
+            ? response.progress.sentence_index
+            : null,
+        );
       })
       .catch((error) => {
         console.error("Failed to start mobile reading review session", error);
@@ -480,22 +505,20 @@ function ReadingScreen() {
     ) {
       return;
     }
+    if (pendingReviewSignalWrites > 0) {
+      void showNativeAlert({
+        title: "Review signal is saving",
+        message: "Wait a moment, then complete the review.",
+      });
+      return;
+    }
     setIsReviewSubmitting(true);
     try {
-      await contentReviewApi.completeItem(reviewItemId, {
-        review_session_id: reviewSessionId,
-        signal_count: reviewSignalsList.length,
-        signals: reviewSignalsList,
-        result_summary: {
-          source_id: article?.source_id || id || "",
-          title: article?.title || "",
-          signal_count: reviewSignalsList.length,
-        },
-      });
+      await readingReviewApi.completeSession(reviewSessionId);
       const fallbackRoute = mobileRoutes.tabReview({ tab: "reading" });
       let nextRoute = fallbackRoute;
       try {
-        const queue = await contentReviewApi.getQueue("reading", 2);
+        const queue = await readingReviewApi.getQueue(2);
         nextRoute = getNextReadingContentReviewRoute(
           queue.items || [],
           reviewItemId,
@@ -518,55 +541,11 @@ function ReadingScreen() {
       setIsReviewSubmitting(false);
     }
   }, [
-    article?.source_id,
-    article?.title,
-    id,
     isContentReviewMode,
+    pendingReviewSignalWrites,
     router,
     reviewItemId,
     reviewSessionId,
-    reviewSignalsList,
-  ]);
-
-  const abandonContentReview = useCallback(async () => {
-    if (
-      !isContentReviewMode ||
-      reviewItemId === null ||
-      reviewSessionId === null
-    ) {
-      return;
-    }
-
-    setIsReviewSubmitting(true);
-    try {
-      await contentReviewApi.abandonItem(reviewItemId, {
-        review_session_id: reviewSessionId,
-        result_summary: {
-          source_id: article?.source_id || id || "",
-          title: article?.title || "",
-          signal_count: reviewSignalsList.length,
-          reason: "manual_abandon",
-        },
-      });
-      returnToReadingReview();
-    } catch (error) {
-      console.error("Failed to abandon mobile reading review", error);
-      void showNativeAlert({
-        title: "Review failed",
-        message: "Could not abandon reading review.",
-      });
-    } finally {
-      setIsReviewSubmitting(false);
-    }
-  }, [
-    article?.source_id,
-    article?.title,
-    id,
-    isContentReviewMode,
-    returnToReadingReview,
-    reviewItemId,
-    reviewSessionId,
-    reviewSignalsList.length,
   ]);
 
   // Sentence Inspector State
@@ -1017,14 +996,66 @@ function ReadingScreen() {
     () => (isContentReviewMode ? null : getResumeAnchor(article)),
     [article, isContentReviewMode],
   );
-  const resumeSentenceIndex =
-    resumeAnchor?.kind === "sentence" ? resumeAnchor.index : null;
+  const resumeSentenceIndex = isContentReviewMode
+    ? reviewResumeSentenceIndex
+    : resumeAnchor?.kind === "sentence"
+      ? resumeAnchor.index
+      : null;
   const resumePageIndex =
     resumeAnchor?.kind === "page" ? resumeAnchor.index : null;
   const resumeNonce = typeof resume_nonce === "string" ? resume_nonce : "";
   const isContinueResumeRequest = resume === "1" || Boolean(resumeNonce);
   const shouldUsePinnedReadingRenderer =
     !isPageReader && (renderer === "pinned" || isContinueResumeRequest);
+
+  useEffect(() => {
+    if (!isContentReviewMode || reviewResumeSentenceIndex === null) return;
+    reviewResumeOriginSentenceIndexRef.current =
+      visibleSentenceIndexRef.current;
+    const task = InteractionManager.runAfterInteractions(() => {
+      rendererRef.current?.jumpToSentence(reviewResumeSentenceIndex, {
+        animated: false,
+        align: "center",
+      });
+    });
+    return () => task.cancel();
+  }, [isContentReviewMode, reviewResumeSentenceIndex]);
+
+  useEffect(() => {
+    if (reviewResumeSentenceIndex === null || visibleSentenceIndex === null)
+      return;
+    const origin = reviewResumeOriginSentenceIndexRef.current;
+    if (
+      visibleSentenceIndex === reviewResumeSentenceIndex ||
+      (origin !== undefined && visibleSentenceIndex !== origin)
+    ) {
+      reviewResumeOriginSentenceIndexRef.current = undefined;
+      setReviewResumeSentenceIndex(null);
+    }
+  }, [reviewResumeSentenceIndex, visibleSentenceIndex]);
+
+  useEffect(() => {
+    if (
+      !isContentReviewMode ||
+      reviewSessionId === null ||
+      reviewResumeSentenceIndex !== null
+    ) {
+      return;
+    }
+    const timeoutId = setTimeout(() => {
+      void readingReviewApi
+        .saveProgress(reviewSessionId, visibleSentenceIndex)
+        .catch((error) => {
+          console.error("Failed to save mobile Reading Review progress", error);
+        });
+    }, 800);
+    return () => clearTimeout(timeoutId);
+  }, [
+    isContentReviewMode,
+    reviewResumeSentenceIndex,
+    reviewSessionId,
+    visibleSentenceIndex,
+  ]);
 
   useEffect(() => {
     isReaderScrollingRef.current = false;
@@ -1861,8 +1892,9 @@ function ReadingScreen() {
           void apiPost("/api/vocabulary/log", {
             word: optimisticLookupInput.text,
             context_sentence: sentence,
-            source_type: "epub",
+            source_type: article?.source_type || "epub",
             source_id: optimisticLookupInput.sourceId,
+            sentence_index: optimisticLookupInput.sentenceIndex,
             ...(lookupSourceTitle ? { source_title: lookupSourceTitle } : {}),
             ...(article?.title ? { chapter_title: article.title } : {}),
           })
@@ -1894,19 +1926,61 @@ function ReadingScreen() {
       }
 
       if (tapMode.isContentReviewMode && normalizedSourceId) {
-        setReviewSignals((prev) =>
-          addReadingReviewSignal(prev, {
+        if (reviewSessionId === null) {
+          void showNativeAlert({
+            title: "Review is starting",
+            message: "Try this lookup again in a moment.",
+          });
+          return;
+        }
+        const nextSignals = addReadingReviewSignal(
+          {},
+          {
             sourceId: normalizedSourceId,
             sentenceIndex,
             sentence,
             text: normalizedText,
-          }),
+          },
         );
+        const signal = Object.values(nextSignals)[0];
+        if (!signal) return;
+        setReviewSignals((prev) => ({
+          ...prev,
+          [signal.signal_key]: signal,
+        }));
+        setPendingReviewSignalWrites((count) => count + 1);
+        void readingReviewApi
+          .recordSignal(reviewSessionId, {
+            unit_source_id: normalizedSourceId,
+            sentence_index: signal.sentence_index,
+            sentence_text: signal.sentence_text,
+            query: signal.normalized_query,
+            metadata: signal.metadata,
+          })
+          .then((persisted) => {
+            setReviewSignals((prev) =>
+              replaceReadingReviewSignal(prev, signal.signal_key, persisted),
+            );
+          })
+          .catch((error) => {
+            console.error("Failed to save mobile Reading Review signal", error);
+            setReviewSignals((prev) =>
+              removeReadingReviewSignal(prev, signal.signal_key),
+            );
+            void showNativeAlert({
+              title: "Review signal not saved",
+              message: "Please try this lookup again.",
+            });
+          })
+          .finally(() => {
+            setPendingReviewSignalWrites((count) => Math.max(0, count - 1));
+          });
       }
     },
     [
       allSentences,
       articleSourceId,
+      article?.source_type,
       article?.title,
       accessToken,
       autoPronounce,
@@ -1917,6 +1991,7 @@ function ReadingScreen() {
       playTtsAudio,
       prefetchContextExplanation,
       resolveSentenceIndex,
+      reviewSessionId,
       scheduleDeferredMarkerWork,
       trackWordClick,
     ],
@@ -2062,14 +2137,6 @@ function ReadingScreen() {
     setLookupVisible(false);
     lastKnownSentenceIndexRef.current = item.sentenceIndex;
     rendererRef.current?.jumpToSentence(item.sentenceIndex);
-  }, []);
-
-  const handleRemoveReviewSignal = useCallback((signalKey: string) => {
-    setReviewSignals((prev) => removeReadingReviewSignal(prev, signalKey));
-  }, []);
-
-  const handleClearReviewSignals = useCallback(() => {
-    setReviewSignals({});
   }, []);
 
   const handleReviewJumpToSentence = useCallback((sentenceIndex: number) => {
@@ -2518,14 +2585,13 @@ function ReadingScreen() {
           title={article?.title || "Article review"}
           reviewSessionId={reviewSessionId}
           isReviewSessionLoading={isReviewSessionLoading}
-          isReviewSubmitting={isReviewSubmitting}
+          isReviewSubmitting={
+            isReviewSubmitting || pendingReviewSignalWrites > 0
+          }
           signals={reviewSignalsList}
           onClose={() => setReviewSheetVisible(false)}
           onJumpToSentence={handleReviewJumpToSentence}
-          onRemoveSignal={handleRemoveReviewSignal}
-          onClearAll={handleClearReviewSignals}
           onComplete={() => void completeContentReview()}
-          onAbandon={() => void abandonContentReview()}
         />
       ) : null}
 

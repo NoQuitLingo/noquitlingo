@@ -34,7 +34,6 @@ from app.services.core.source_id import (
     EPUB_UNIT_MODEL_VERSION,
     parse_source_id,
 )
-from app.services.learning import content_review_service
 from app.services.learning.progress_cursor_service import (
     build_sentence_progress_locator,
     upsert_progress_cursor,
@@ -815,19 +814,6 @@ async def save_content_progress(
     )
     await db.commit()
     await cache_service.bump_version("content", user_id)
-    if (
-        source_type in {SourceType.EPUB.value, SourceType.PLAIN_TEXT.value}
-        and metadata.progress_unit == "sentence"
-        and metadata.total > 0
-        and canonical_anchor_index + 1 >= metadata.total
-    ):
-        await content_review_service.upsert_reading_chapter_item(
-            db=db,
-            user_id=user_id,
-            source_id=metadata.canonical_source_id,
-            title=metadata.title or metadata.canonical_source_id,
-            total_sentences=metadata.total,
-        )
     return progress
 
 

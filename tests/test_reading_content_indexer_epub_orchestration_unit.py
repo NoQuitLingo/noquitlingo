@@ -9,7 +9,7 @@ from app.models.orm import (
     ContentIndexState,
     ContentProgress,
     ContentProgressCursor,
-    ContentReviewItem,
+    ReadingReviewItem,
     SentenceReviewItem,
     SourceItemUnit,
 )
@@ -26,7 +26,7 @@ from tests.helpers.reading_indexer_fixtures import (
     patch_epub_indexing,
     skip_builtin_reading_refresh,
 )
-from tests.review_test_factory import sentence_review_item
+from tests.review_test_factory import reading_review_item, sentence_review_item
 
 
 @pytest.fixture(autouse=True)
@@ -256,15 +256,11 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
         )
     )
     db_session.add(
-        ContentReviewItem(
+        reading_review_item(
             user_id="u1",
-            review_type="reading_chapter",
-            source_type="epub",
-            content_scope_id="epub:stable-remote-book.epub@u2:4",
+            unit_source_id="epub:stable-remote-book.epub@u2:4",
             title="Legacy Chapter",
-            status="active",
-            current_stage=0,
-            next_due_at=now,
+            due_at=now,
             metadata_json={},
         )
     )
@@ -314,7 +310,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
     progress = await db_session.scalar(select(ContentProgress))
     cursor = await db_session.scalar(select(ContentProgressCursor))
     review_item = await db_session.scalar(select(SentenceReviewItem))
-    content_review_item = await db_session.scalar(select(ContentReviewItem))
+    reading_review_item_row = await db_session.scalar(select(ReadingReviewItem))
     legacy_unit = await db_session.scalar(
         select(SourceItemUnit).where(SourceItemUnit.unit_index == 4)
     )
@@ -328,8 +324,8 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
     assert review_item is not None
     assert review_item.source_id == current_second_source_id
     assert review_item.sentence_index == 30
-    assert content_review_item is not None
-    assert content_review_item.content_scope_id == current_second_source_id
+    assert reading_review_item_row is not None
+    assert reading_review_item_row.unit_source_id == current_second_source_id
     assert legacy_unit is not None
     assert legacy_unit.status == "inactive"
     assert aliases["target_unit_model_version"] == 7
@@ -348,9 +344,9 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
         "exact_text_review_items": 0,
         "conflicted_review_items": 0,
         "unmapped_review_items": 0,
-        "migrated_content_review_items": 1,
-        "conflicted_content_review_items": 0,
-        "unmapped_content_review_items": 0,
+        "migrated_reading_review_items": 1,
+        "conflicted_reading_review_items": 0,
+        "unmapped_reading_review_items": 0,
         "migrated_notes": 0,
         "conflicted_notes": 0,
         "unmapped_notes": 0,
@@ -403,15 +399,11 @@ async def test_index_reading_content_rehearses_v5_migration_with_learning_refere
                 sentence_text="Exact sentence.",
                 due_at=now,
             ),
-            ContentReviewItem(
+            reading_review_item(
                 user_id="u1",
-                review_type="reading_chapter",
-                source_type="epub",
-                content_scope_id=old_source_id,
+                unit_source_id=old_source_id,
                 title="Legacy Chapter",
-                status="active",
-                current_stage=0,
-                next_due_at=now,
+                due_at=now,
                 metadata_json={},
             ),
             ContentProgress(
@@ -475,7 +467,7 @@ async def test_index_reading_content_rehearses_v5_migration_with_learning_refere
 
     unit = await db_session.scalar(select(SourceItemUnit))
     review = await db_session.scalar(select(SentenceReviewItem))
-    content_review = await db_session.scalar(select(ContentReviewItem))
+    reading_review = await db_session.scalar(select(ReadingReviewItem))
     progress = await db_session.scalar(select(ContentProgress))
     cursor = await db_session.scalar(select(ContentProgressCursor))
     assert stats["indexed_items"] == 1
@@ -490,8 +482,8 @@ async def test_index_reading_content_rehearses_v5_migration_with_learning_refere
     assert review is not None
     assert review.source_id == current_source_id
     assert review.sentence_index == 2
-    assert content_review is not None
-    assert content_review.content_scope_id == current_source_id
+    assert reading_review is not None
+    assert reading_review.unit_source_id == current_source_id
     assert progress is not None
     assert progress.source_id == current_source_id
     assert progress.is_completed is True

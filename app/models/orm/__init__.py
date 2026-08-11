@@ -43,6 +43,12 @@ from app.models.learning.review_scheduling_orm import (
     ReviewSchedule,
     ReviewTransition,
 )
+from app.models.learning.reading_review_orm import (
+    ReadingReviewEvidence,
+    ReadingReviewItem,
+    ReadingReviewSession,
+    ReadingReviewSessionSignal,
+)
 from app.models.learning.content_review_orm import (
     ContentReviewItem,
     ContentReviewSignal,
@@ -95,6 +101,10 @@ __all__ = [
     "SentenceReviewItem",
     "ReviewSchedule",
     "ReviewTransition",
+    "ReadingReviewEvidence",
+    "ReadingReviewItem",
+    "ReadingReviewSession",
+    "ReadingReviewSessionSignal",
     "ContentReviewItem",
     "ContentReviewSignal",
     "ContentReviewSession",

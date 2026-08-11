@@ -3,14 +3,14 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import select
 
-from app.api.routers.learning import content_review as content_review_router
+from app.api.routers.learning import reading_review as reading_review_router
 from app.api.routers.learning import review as review_router
 from app.core.datetime_utils import utc_now
 from app.models.orm import (
     ContentNote,
     ContentProgress,
     ContentProgressCursor,
-    ContentReviewItem,
+    ReadingReviewItem,
     ContentSource,
     DesktopLocalMutation,
     SentenceReviewItem,
@@ -26,7 +26,7 @@ from app.services.content.reading.epub_unit_migration import (
     migrate_epub_unit_references_or_raise,
     resolve_epub_unit_alias,
 )
-from tests.review_test_factory import sentence_review_item
+from tests.review_test_factory import reading_review_item, sentence_review_item
 
 
 def _unit(
@@ -711,15 +711,11 @@ async def test_merged_v4_to_v5_migration_preserves_safe_references_and_gaps(
                 sentence_text="Resources are factors of production.",
                 due_at=now,
             ),
-            ContentReviewItem(
+            reading_review_item(
                 user_id="safe",
-                review_type="reading_chapter",
-                source_type="epub",
-                content_scope_id=old["source_id"],
+                unit_source_id=old["source_id"],
                 title="What is Economics?",
-                status="active",
-                current_stage=0,
-                next_due_at=now,
+                due_at=now,
                 metadata_json={},
             ),
         ]
@@ -744,7 +740,7 @@ async def test_merged_v4_to_v5_migration_preserves_safe_references_and_gaps(
             )
         ).all()
     )
-    content_review = await db_session.scalar(select(ContentReviewItem))
+    reading_review = await db_session.scalar(select(ReadingReviewItem))
 
     assert progress_rows["safe"].source_id == new["source_id"]
     assert progress_rows["safe"].anchor_index == 72
@@ -757,8 +753,8 @@ async def test_merged_v4_to_v5_migration_preserves_safe_references_and_gaps(
     assert cursor_rows["changed"].locator["sentence_index"] == 33
     assert [review.source_id for review in reviews] == [new["source_id"]] * 2
     assert [review.sentence_index for review in reviews] == [38, 43]
-    assert content_review is not None
-    assert content_review.content_scope_id == new["source_id"]
+    assert reading_review is not None
+    assert reading_review.unit_source_id == new["source_id"]
     assert stats.migrated_progress == 2
     assert stats.unmapped_progress == 0
     assert stats.migrated_cursors == 2
@@ -822,15 +818,11 @@ async def test_epub_reindex_keeps_sentence_and_reading_reviews_visible(
         )
     )
     db_session.add(
-        ContentReviewItem(
+        reading_review_item(
             user_id="u1",
-            review_type="reading_chapter",
-            source_type="epub",
-            content_scope_id="epub:book@u2:4",
+            unit_source_id="epub:book@u2:4",
             title="Legacy chapter",
-            status="active",
-            current_stage=0,
-            next_due_at=now,
+            due_at=now,
             metadata_json={},
         )
     )
@@ -843,19 +835,19 @@ async def test_epub_reindex_keeps_sentence_and_reading_reviews_visible(
         limit=20,
         db=db_session,
     )
-    reading_queue = await content_review_router.get_reading_content_review_queue(
+    reading_queue = await reading_review_router.get_reading_review_queue(
         user_id="u1",
         limit=20,
         db=db_session,
     )
 
     assert stats.migrated_review_items == 1
-    assert stats.migrated_content_review_items == 1
+    assert stats.migrated_reading_review_items == 1
     assert sentence_queue.count == 1
     assert sentence_queue.items[0].source_id == "epub:book@u4:9"
     assert sentence_queue.items[0].sentence_index == 30
     assert reading_queue.due_count == 1
-    assert reading_queue.items[0].content_scope_id == "epub:book@u4:9"
+    assert reading_queue.items[0].unit_source_id == "epub:book@u4:9"
 
     successes = [
         record
@@ -1006,15 +998,11 @@ async def test_review_migration_preserves_canonical_conflicts(db_session, caplog
     )
     db_session.add_all(
         [
-            ContentReviewItem(
+            reading_review_item(
                 user_id="u1",
-                review_type="reading_chapter",
-                source_type="epub",
-                content_scope_id=source_id,
+                unit_source_id=source_id,
                 title="Chapter",
-                status="active",
-                current_stage=0,
-                next_due_at=now,
+                due_at=now,
                 metadata_json={},
             )
             for source_id in ("epub:book@u3:2", "epub:book@u4:9")
@@ -1058,12 +1046,12 @@ async def test_review_migration_preserves_canonical_conflicts(db_session, caplog
     review_ids = set(
         (await db_session.scalars(select(SentenceReviewItem.source_id))).all()
     )
-    content_review_ids = set(
-        (await db_session.scalars(select(ContentReviewItem.content_scope_id))).all()
+    reading_review_ids = set(
+        (await db_session.scalars(select(ReadingReviewItem.unit_source_id))).all()
     )
     progress = await db_session.scalar(select(ContentProgress))
     assert review_ids == {"epub:book@u3:2", "epub:book@u4:9"}
-    assert content_review_ids == {"epub:book@u3:2", "epub:book@u4:9"}
+    assert reading_review_ids == {"epub:book@u3:2", "epub:book@u4:9"}
     assert progress is not None
     assert progress.source_id == "epub:book@u3:2"
     assert progress.anchor_index == 5
@@ -1123,15 +1111,11 @@ async def test_review_migration_rejects_unmapped_reading_review(db_session, capl
     ]
     aliases = build_epub_unit_alias_payload(old, current)
     db_session.add(
-        ContentReviewItem(
+        reading_review_item(
             user_id="u1",
-            review_type="reading_chapter",
-            source_type="epub",
-            content_scope_id="epub:book@u3:2",
+            unit_source_id="epub:book@u3:2",
             title="Removed chapter",
-            status="active",
-            current_stage=0,
-            next_due_at=utc_now(),
+            due_at=utc_now(),
             metadata_json={},
         )
     )
@@ -1140,7 +1124,7 @@ async def test_review_migration_rejects_unmapped_reading_review(db_session, capl
     transaction = await db_session.begin_nested()
     with pytest.raises(
         EpubReviewReferenceMigrationError,
-        match="unmapped_content_review_items=1",
+        match="unmapped_reading_review_items=1",
     ):
         await migrate_epub_unit_references_or_raise(db_session, aliases)
     await transaction.rollback()
@@ -1149,9 +1133,9 @@ async def test_review_migration_rejects_unmapped_reading_review(db_session, capl
         record
         for record in caplog.records
         if getattr(record, "event", None) == "epub_review_reference_migration_blocked"
-        and getattr(record, "entity_type", None) == "content_review_item"
+        and getattr(record, "entity_type", None) == "reading_review_item"
     )
-    assert blocked.reason == "unmapped_content_scope"
+    assert blocked.reason == "unmapped_unit_source"
     assert blocked.old_source_id == "epub:book@u3:2"
     assert len(blocked.migration_run_id) == 32
 
@@ -1175,17 +1159,17 @@ async def test_review_migration_rejects_unmapped_reading_review(db_session, capl
     assert report.unresolved_count == 1
     assert report.unresolved_items == [
         {
-            "entity_type": "content_review_item",
+            "entity_type": "reading_review_item",
             "entity_id": blocked.entity_id,
             "user_id": "u1",
             "old_source_id": "epub:book@u3:2",
-            "reason": "unmapped_content_scope",
+            "reason": "unmapped_unit_source",
         }
     ]
 
-    review = await db_session.scalar(select(ContentReviewItem))
+    review = await db_session.scalar(select(ReadingReviewItem))
     assert review is not None
-    assert review.content_scope_id == "epub:book@u3:2"
+    assert review.unit_source_id == "epub:book@u3:2"
 
 
 @pytest.mark.asyncio

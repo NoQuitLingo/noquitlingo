@@ -100,6 +100,7 @@ export interface ArticleDetail {
   created_at: string;
   updated_at: string;
   book_code: string;
+  source_type?: string;
   source_id?: string;
   status: "not_started" | "in_progress" | "completed";
   blocks: ContentBlock[];
@@ -125,9 +126,7 @@ export async function mergePendingReadingProgress(
   const pendingAnchor = await getPendingReadingProgress({
     id: articleId,
     source_id: article.source_id,
-    source_type:
-      (article as ArticleDetail & { source_type?: string }).source_type ||
-      "epub",
+    source_type: article.source_type || "epub",
   });
   if (!pendingAnchor) {
     return article;

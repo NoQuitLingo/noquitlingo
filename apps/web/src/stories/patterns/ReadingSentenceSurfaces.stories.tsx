@@ -139,7 +139,8 @@ export const ReadingLookupAndReviewPanels: Story = {
         description="Desktop lookup rail, mobile sheet trigger, and content review sidebar states."
       >
         <p className="max-w-2xl text-sm leading-6 text-text-secondary">
-          These components are fixed-position in the reading route, so this story uses a tall frame to verify layering and compact controls.
+          These components are fixed-position in the reading route, so this
+          story uses a tall frame to verify layering and compact controls.
         </p>
       </StorySection>
       <ReadingLookupPanel
@@ -162,12 +163,9 @@ export const ReadingLookupAndReviewPanels: Story = {
         reviewSignalCount={7}
         title="Chapter 2 Review"
         orderedLookupItems={lookupItems}
-        onAbandon={noop}
-        onClearAll={noop}
         onComplete={noop}
         onJumpToSentence={noop}
         onMobileOpenChange={noop}
-        onRemoveLookupItem={noop}
       />
     </div>
   ),

@@ -45,6 +45,9 @@ from app.services.learning.lexical_mastery_service import (
     get_mastered_lexical_item_keys,
 )
 from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
+from app.services.learning.reading_review_service import (
+    record_ordinary_reading_query,
+)
 
 router = APIRouter(prefix="/api/vocabulary", tags=["vocabulary"])
 
@@ -90,37 +93,60 @@ async def log_vocabulary_lookup(
             context_sentence=payload.context_sentence,
             source_title=payload.source_title,
             chapter_title=payload.chapter_title,
+            commit=False,
         )
-    except LexicalItemValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    response = VocabularyLogWriteResponse(
-        status=result.status,
-        id=result.record_id,
-        lookup_count=result.lookup_count,
-        first_looked_up_at=result.first_looked_up_at,
-        last_looked_up_at=result.last_looked_up_at,
-    )
+        if payload.source_id and payload.sentence_index is not None:
+            await record_ordinary_reading_query(
+                db=db,
+                user_id=user_id,
+                source_type=payload.source_type,
+                unit_source_id=payload.source_id,
+                sentence_index=payload.sentence_index,
+                sentence_text=payload.context_sentence or payload.word,
+                query=payload.word,
+                title=payload.chapter_title,
+                subtitle=payload.source_title,
+                observed_at=result.last_looked_up_at,
+                increment_occurrence=result.status != "duplicate_skipped",
+                commit=False,
+            )
+        response = VocabularyLogWriteResponse(
+            status=result.status,
+            id=result.record_id,
+            lookup_count=result.lookup_count,
+            first_looked_up_at=result.first_looked_up_at,
+            last_looked_up_at=result.last_looked_up_at,
+        )
 
+        if result.changed:
+            await record_desktop_local_mutation_if_enabled(
+                db,
+                user_id=user_id,
+                mutation_class="versioned_user_authored_record",
+                domain="learning",
+                entity_type="vocabulary_lookup_log",
+                entity_id=str(result.record_id),
+                operation="upsert",
+                payload={
+                    **response.model_dump(mode="json"),
+                    "word": result.word,
+                    "source_type": result.source_type,
+                    "source_id": result.source_id,
+                    "context_sentence": result.context_sentence,
+                    "source_title": result.source_title,
+                    "chapter_title": result.chapter_title,
+                },
+                commit=False,
+            )
+        await db.commit()
+    except LexicalItemValidationError as exc:
+        await db.rollback()
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception:
+        await db.rollback()
+        raise
     if result.changed:
         await invalidate_lookup_log_write(user_id)
-        await record_desktop_local_mutation_if_enabled(
-            db,
-            user_id=user_id,
-            mutation_class="versioned_user_authored_record",
-            domain="learning",
-            entity_type="vocabulary_lookup_log",
-            entity_id=str(result.record_id),
-            operation="upsert",
-            payload={
-                **response.model_dump(mode="json"),
-                "word": result.word,
-                "source_type": result.source_type,
-                "source_id": result.source_id,
-                "context_sentence": result.context_sentence,
-                "source_title": result.source_title,
-                "chapter_title": result.chapter_title,
-            },
-        )
     return response
 
 

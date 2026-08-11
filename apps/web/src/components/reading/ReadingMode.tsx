@@ -48,12 +48,13 @@ import {
   markReadingUnitCompleted,
 } from "../../utils/readingContentAdapter";
 import {
-  abandonContentReviewSession,
-  completeContentReviewSession,
-  getContentReviewQueue,
-  startContentReviewSession,
-  type ContentReviewEntityId,
-} from "../../utils/contentReviewAdapter";
+  completeReadingReviewSession,
+  getReadingReviewQueue,
+  recordReadingReviewSignal,
+  saveReadingReviewProgress,
+  startReadingReviewSession,
+  type ReadingReviewEntityId,
+} from "../../utils/readingReviewAdapter";
 import { recordDesktopLocalLookupEvent } from "../../utils/localLearningEvents";
 import { resolveReadingBootstrapTarget } from "./bootstrap";
 import {
@@ -92,8 +93,8 @@ import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
 import { requestReviewWorkspaceRefresh } from "../../views/reviewWorkspace/useReviewWorkspaceData";
 import {
   addReadingReviewSignal,
-  getReadingReviewSignalKey,
   removeReadingReviewSignal,
+  replaceReadingReviewSignal,
   type ReadingReviewSignalMap,
 } from "./readingReviewSignals";
 import { buildReadingLearningContextSurface } from "../../learningContext/buildReadingLearningContextSurface";
@@ -146,12 +147,12 @@ interface BookItem {
 }
 
 interface ReadingContentReviewQueueItem {
-  id: ContentReviewEntityId;
-  content_scope_id: string;
+  id: ReadingReviewEntityId;
+  unit_source_id: string;
 }
 
 const buildReadingContentReviewUrl = (item: ReadingContentReviewQueueItem) =>
-  `/reading?source_id=${encodeURIComponent(item.content_scope_id)}&review_item_id=${encodeURIComponent(String(item.id))}&review_mode=content_review`;
+  `/reading?source_id=${encodeURIComponent(item.unit_source_id)}&review_item_id=${encodeURIComponent(String(item.id))}&review_mode=content_review`;
 
 interface ArticleListItem {
   source_id: string;
@@ -291,7 +292,7 @@ const ReadingMode = () => {
     bootstrapTarget.reviewItemId !== null;
   const reviewItemId = bootstrapTarget.reviewItemId;
   const [activeReviewItemId, setActiveReviewItemId] =
-    useState<ContentReviewEntityId | null>(reviewItemId);
+    useState<ReadingReviewEntityId | null>(reviewItemId);
 
   // --- State ---
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
@@ -445,11 +446,18 @@ const ReadingMode = () => {
   const [markerModeEnabled, setMarkerModeEnabled] = useState(false);
   const effectiveMarkerModeEnabled = !isContentReviewMode && markerModeEnabled;
   const [reviewSessionId, setReviewSessionId] =
-    useState<ContentReviewEntityId | null>(null);
+    useState<ReadingReviewEntityId | null>(null);
   const [isReviewSessionLoading, setIsReviewSessionLoading] = useState(false);
   const [isReviewSubmitting, setIsReviewSubmitting] = useState(false);
+  const [pendingReviewSignalWrites, setPendingReviewSignalWrites] = useState(0);
   const [reviewSignals, setReviewSignals] = useState<ReadingReviewSignalMap>(
     {},
+  );
+  const [reviewResumeSentenceIndex, setReviewResumeSentenceIndex] = useState<
+    number | null
+  >(null);
+  const reviewResumeOriginSentenceIndexRef = useRef<number | null | undefined>(
+    undefined,
   );
   const contentReviewBaselineStudySetsRef = useRef<{
     wordSet: Set<string>;
@@ -539,7 +547,6 @@ const ReadingMode = () => {
           studyPhraseSet: nextSets.phraseSet,
         };
       });
-
     },
   });
 
@@ -547,6 +554,9 @@ const ReadingMode = () => {
   const [visibleCount, setVisibleCount] = useState<number>(BATCH_SIZE);
   const [learningContextVisibleRange, setLearningContextVisibleRange] =
     useState<{ start: number; end: number } | null>(null);
+  const learningContextVisibleSentenceIndexRef = useRef<number | null>(null);
+  learningContextVisibleSentenceIndexRef.current =
+    learningContextVisibleRange?.start ?? null;
   const [learningContextSelectedLookup, setLearningContextSelectedLookup] =
     useState<LookupSelectionContext | undefined>(undefined);
 
@@ -1078,6 +1088,8 @@ const ReadingMode = () => {
         setLookupItems([]);
         setReviewSignals({});
         setReviewSessionId(null);
+        setReviewResumeSentenceIndex(null);
+        reviewResumeOriginSentenceIndexRef.current = undefined;
         setLookupSidebarMobileOpen(false);
         setVisibleCount(BATCH_SIZE);
 
@@ -1308,7 +1320,7 @@ const ReadingMode = () => {
     let cancelled = false;
     setIsReviewSessionLoading(true);
 
-    void startContentReviewSession(activeReviewItemId, runtimeSettings)
+    void startReadingReviewSession(activeReviewItemId, runtimeSettings)
       .then((response) => {
         if (
           cancelled ||
@@ -1316,15 +1328,28 @@ const ReadingMode = () => {
         ) {
           return;
         }
-        const nextSessionId = response?.review_session_id;
+        const nextSessionId = response?.session_id;
         if (
           nextSessionId === undefined ||
           nextSessionId === null ||
           String(nextSessionId).trim() === ""
         ) {
-          throw new Error("Missing review_session_id");
+          throw new Error("Missing session_id");
         }
         setReviewSessionId(nextSessionId);
+        setReviewSignals(
+          Object.fromEntries(
+            (response.signals || []).map((signal) => [
+              signal.signal_key,
+              signal,
+            ]),
+          ),
+        );
+        setReviewResumeSentenceIndex(
+          typeof response.progress?.sentence_index === "number"
+            ? response.progress.sentence_index
+            : null,
+        );
       })
       .catch((error) => {
         console.error("Failed to start reading content review session:", error);
@@ -1354,6 +1379,33 @@ const ReadingMode = () => {
     reviewSessionId,
     runtimeSettings,
     selectedArticleId,
+  ]);
+
+  useEffect(() => {
+    if (
+      !isContentReviewMode ||
+      reviewSessionId === null ||
+      reviewResumeSentenceIndex !== null
+    ) {
+      return;
+    }
+    const sentenceIndex = learningContextVisibleRange?.start ?? null;
+    const timeoutId = window.setTimeout(() => {
+      void saveReadingReviewProgress(
+        reviewSessionId,
+        sentenceIndex,
+        runtimeSettings,
+      ).catch((error) => {
+        console.error("Failed to save reading review progress:", error);
+      });
+    }, 800);
+    return () => window.clearTimeout(timeoutId);
+  }, [
+    isContentReviewMode,
+    learningContextVisibleRange?.start,
+    reviewResumeSentenceIndex,
+    reviewSessionId,
+    runtimeSettings,
   ]);
 
   const playTtsAudio = useCallback(async (text: string) => {
@@ -1447,22 +1499,55 @@ const ReadingMode = () => {
     [],
   );
 
+  useEffect(() => {
+    if (!isContentReviewMode || !selectedArticleId) return;
+    const restoredItems: ReadingLookupItem[] = reviewSignalsList.map(
+      (signal) => ({
+        key: signal.signal_key,
+        text: signal.normalized_query,
+        sentence: signal.sentence_text,
+        sentenceIndex: signal.sentence_index,
+        sourceId: selectedArticleId,
+        createdAt: signal.observed_at,
+        count: 1,
+      }),
+    );
+    setLookupItems(restoredItems);
+    rebuildContentReviewStudySets(restoredItems);
+  }, [
+    isContentReviewMode,
+    rebuildContentReviewStudySets,
+    reviewSignalsList,
+    selectedArticleId,
+  ]);
+
+  useEffect(() => {
+    if (reviewResumeSentenceIndex === null) return;
+    reviewResumeOriginSentenceIndexRef.current =
+      learningContextVisibleSentenceIndexRef.current;
+    jumpToSentence(reviewResumeSentenceIndex);
+  }, [jumpToSentence, reviewResumeSentenceIndex]);
+
+  useEffect(() => {
+    if (reviewResumeSentenceIndex === null) return;
+    const visibleSentenceIndex = learningContextVisibleRange?.start;
+    if (visibleSentenceIndex === undefined) return;
+    const origin = reviewResumeOriginSentenceIndexRef.current;
+    if (
+      visibleSentenceIndex === reviewResumeSentenceIndex ||
+      (origin !== undefined && visibleSentenceIndex !== origin)
+    ) {
+      reviewResumeOriginSentenceIndexRef.current = undefined;
+      setReviewResumeSentenceIndex(null);
+    }
+  }, [learningContextVisibleRange?.start, reviewResumeSentenceIndex]);
+
   const removeLookupItem = useCallback(
     async (item: ReadingLookupItem) => {
+      if (isContentReviewMode) return;
       const previousItems = lookupItems;
       const nextItems = lookupItems.filter((it) => it.key !== item.key);
       setLookupItems(nextItems);
-
-      if (isContentReviewMode) {
-        const signalKey = getReadingReviewSignalKey({
-          sourceId: item.sourceId,
-          sentenceIndex: item.sentenceIndex,
-          text: item.text,
-        });
-        setReviewSignals((prev) => removeReadingReviewSignal(prev, signalKey));
-        rebuildContentReviewStudySets(nextItems);
-        return;
-      }
 
       setSelectedArticle((prev) => {
         if (!prev) return prev;
@@ -1518,16 +1603,9 @@ const ReadingMode = () => {
       findUniqueSentenceIndex,
       isContentReviewMode,
       lookupItems,
-      rebuildContentReviewStudySets,
       selectedArticle,
     ],
   );
-
-  const clearContentReviewLookups = useCallback(() => {
-    setLookupItems([]);
-    setReviewSignals({});
-    rebuildContentReviewStudySets([]);
-  }, [rebuildContentReviewStudySets]);
 
   const handleWordClick = useCallback(
     (
@@ -1624,6 +1702,7 @@ const ReadingMode = () => {
             context_sentence: sentence,
             source_type: sourceType,
             source_id: sourceId,
+            sentence_index: sentenceIndex,
             ...(lookupSourceTitle ? { source_title: lookupSourceTitle } : {}),
             ...(selectedArticle?.title
               ? { chapter_title: selectedArticle.title }
@@ -1687,10 +1766,25 @@ const ReadingMode = () => {
         }
         const sentenceIndex = resolveSentenceIndex(selectedArticle, sentence);
         const sourceId = selectedArticle.id;
+        if (reviewSessionId === null) {
+          addToast("Reading review is still starting", "warning");
+          return;
+        }
+        const nextSignals = addReadingReviewSignal(
+          {},
+          {
+            sourceId,
+            sentenceIndex,
+            sentence: sentence || normalizedText,
+            text: normalizedText,
+          },
+        );
+        const signal = Object.values(nextSignals)[0];
+        if (!signal) return;
 
         setLookupItems((prev) =>
           upsertLookupItem(prev, {
-            key: `${sourceId}:${sentenceIndex}:${normalizedText}`,
+            key: signal.signal_key,
             text: normalizedText,
             sentence,
             sentenceIndex,
@@ -1714,14 +1808,32 @@ const ReadingMode = () => {
           };
         });
 
-        setReviewSignals((prev) =>
-          addReadingReviewSignal(prev, {
-            sourceId,
-            sentenceIndex,
-            sentence: sentence || normalizedText,
-            text: normalizedText,
-          }),
-        );
+        setReviewSignals((prev) => ({
+          ...prev,
+          [signal.signal_key]: signal,
+        }));
+        setPendingReviewSignalWrites((count) => count + 1);
+        void recordReadingReviewSignal(
+          reviewSessionId,
+          sourceId,
+          signal,
+          runtimeSettings,
+        )
+          .then((persisted) => {
+            setReviewSignals((prev) =>
+              replaceReadingReviewSignal(prev, signal.signal_key, persisted),
+            );
+          })
+          .catch((error) => {
+            console.error("Failed to save Reading Review signal:", error);
+            setReviewSignals((prev) =>
+              removeReadingReviewSignal(prev, signal.signal_key),
+            );
+            addToast("Failed to save this review signal", "error");
+          })
+          .finally(() => {
+            setPendingReviewSignalWrites((count) => Math.max(0, count - 1));
+          });
       }
     },
     [
@@ -1738,6 +1850,8 @@ const ReadingMode = () => {
       settings.markerModePrefetchExplanation,
       addToast,
       prefetchContextExplanation,
+      reviewSessionId,
+      runtimeSettings,
     ],
   );
 
@@ -1780,27 +1894,11 @@ const ReadingMode = () => {
         });
       }
 
-      if (!isCurrentlyKnown) {
-        const removedItems = lookupItems.filter(
-          (item) => normalizeLookupText(item.text) === lowerWord,
-        );
+      if (!isCurrentlyKnown && !isContentReviewMode) {
         const nextLookupItems = lookupItems.filter(
           (item) => normalizeLookupText(item.text) !== lowerWord,
         );
         setLookupItems(nextLookupItems);
-        if (isContentReviewMode && removedItems.length > 0) {
-          setReviewSignals((prev) =>
-            removedItems.reduce((next, item) => {
-              const signalKey = getReadingReviewSignalKey({
-                sourceId: item.sourceId,
-                sentenceIndex: item.sentenceIndex,
-                text: item.text,
-              });
-              return removeReadingReviewSignal(next, signalKey);
-            }, prev),
-          );
-          rebuildContentReviewStudySets(nextLookupItems);
-        }
       }
 
       // 2. Close inspector
@@ -1828,7 +1926,6 @@ const ReadingMode = () => {
       closeInspector,
       isContentReviewMode,
       lookupItems,
-      rebuildContentReviewStudySets,
       selectedArticle,
     ],
   );
@@ -1842,6 +1939,8 @@ const ReadingMode = () => {
       setLookupItems([]);
       setReviewSignals({});
       setReviewSessionId(null);
+      setReviewResumeSentenceIndex(null);
+      reviewResumeOriginSentenceIndexRef.current = undefined;
       setLookupSidebarMobileOpen(false);
       closeInspector();
       navigate(href);
@@ -1849,30 +1948,8 @@ const ReadingMode = () => {
     [closeInspector, navigate, shutdownTracker],
   );
 
-  const promptLeaveContentReview = useCallback(
-    (href: string) => {
-      const signalCount = reviewSignalsList.length;
-      const itemLabel = signalCount === 1 ? "item" : "items";
-      setConfirmAction({
-        isOpen: true,
-        title: "Leave Article Review?",
-        message: `Leaving now will discard ${signalCount} collected unclear ${itemLabel} from this review session. Complete or abandon the review if you want an explicit session outcome.`,
-        confirmText: "Leave Review",
-        onConfirm: async () => {
-          setConfirmAction(null);
-          await exitContentReviewTo(href);
-        },
-      });
-    },
-    [exitContentReviewTo, reviewSignalsList.length],
-  );
-
   const handleBackToLibrary = useCallback(async () => {
     if (isContentReviewMode) {
-      if (reviewSignalsList.length > 0) {
-        promptLeaveContentReview("/review?tab=reading");
-        return;
-      }
       await exitContentReviewTo("/review?tab=reading");
       return;
     }
@@ -1885,6 +1962,8 @@ const ReadingMode = () => {
     setLookupItems([]);
     setReviewSignals({});
     setReviewSessionId(null);
+    setReviewResumeSentenceIndex(null);
+    reviewResumeOriginSentenceIndexRef.current = undefined;
     setLookupSidebarMobileOpen(false);
     closeInspector();
     await refreshReadingLibraryAfterExit({
@@ -1897,8 +1976,6 @@ const ReadingMode = () => {
     exitContentReviewTo,
     fetchArticleList,
     isContentReviewMode,
-    promptLeaveContentReview,
-    reviewSignalsList.length,
     selectedBookFilename,
     shutdownTracker,
   ]);
@@ -1911,38 +1988,28 @@ const ReadingMode = () => {
     ) {
       return;
     }
+    if (pendingReviewSignalWrites > 0) {
+      addToast(
+        "Wait for the current review signal to finish saving",
+        "warning",
+      );
+      return;
+    }
 
     setIsReviewSubmitting(true);
     try {
-      await completeContentReviewSession(
-        {
-          itemId: activeReviewItemId,
-          reviewSessionId,
-          signalCount: reviewSignalsList.length,
-          signals: reviewSignalsList,
-          resultSummary: {
-            source_id: selectedArticle?.id || "",
-            title: selectedArticle?.title || "",
-            signal_count: reviewSignalsList.length,
-          },
-        },
-        runtimeSettings,
-      );
+      await completeReadingReviewSession(reviewSessionId, runtimeSettings);
       addToast("Reading review scheduled", "success");
       requestReviewWorkspaceRefresh();
       try {
-        const queue = await getContentReviewQueue(
-          "reading_chapter",
-          2,
-          runtimeSettings,
-        );
+        const queue = await getReadingReviewQueue(2, runtimeSettings);
         const nextItem = (queue.items || []).find(
           (item) => String(item.id) !== String(activeReviewItemId),
         );
         if (nextItem) {
           setActiveReviewItemId(nextItem.id);
           navigate(buildReadingContentReviewUrl(nextItem));
-          await loadArticle(nextItem.content_scope_id);
+          await loadArticle(nextItem.unit_source_id);
         } else {
           navigate("/review?tab=reading");
         }
@@ -1962,71 +2029,10 @@ const ReadingMode = () => {
     isContentReviewMode,
     loadArticle,
     navigate,
+    pendingReviewSignalWrites,
     reviewSessionId,
-    reviewSignalsList,
     runtimeSettings,
-    selectedArticle?.id,
-    selectedArticle?.title,
   ]);
-
-  const abandonContentReview = useCallback(async () => {
-    if (
-      !isContentReviewMode ||
-      activeReviewItemId === null ||
-      reviewSessionId === null
-    ) {
-      return;
-    }
-
-    setIsReviewSubmitting(true);
-    try {
-      await abandonContentReviewSession(
-        {
-          itemId: activeReviewItemId,
-          reviewSessionId,
-          resultSummary: {
-            source_id: selectedArticle?.id || "",
-            title: selectedArticle?.title || "",
-            signal_count: reviewSignalsList.length,
-            reason: "manual_abandon",
-          },
-        },
-        runtimeSettings,
-      );
-      addToast("Reading review reset to stage 0", "warning");
-      requestReviewWorkspaceRefresh();
-      navigate("/review?tab=reading");
-    } catch (error) {
-      console.error("Failed to abandon reading content review:", error);
-      addToast("Failed to abandon reading review", "error");
-    } finally {
-      setIsReviewSubmitting(false);
-    }
-  }, [
-    addToast,
-    activeReviewItemId,
-    isContentReviewMode,
-    navigate,
-    reviewSessionId,
-    reviewSignalsList.length,
-    runtimeSettings,
-    selectedArticle?.id,
-    selectedArticle?.title,
-  ]);
-
-  const promptAbandonContentReview = useCallback(() => {
-    setConfirmAction({
-      isOpen: true,
-      title: "Abandon Reading Review",
-      message:
-        "This will reset the chapter back to stage 0. Leave the session unfinished instead if you want to keep its current schedule.",
-      confirmText: "Abandon",
-      onConfirm: async () => {
-        setConfirmAction(null);
-        await abandonContentReview();
-      },
-    });
-  }, [abandonContentReview]);
 
   const handleImageClick = useCallback(
     (src: string, alt?: string, caption?: string) => {
@@ -2242,17 +2248,16 @@ const ReadingMode = () => {
         <ReadingContentReviewSidebar
           isMobileOpen={lookupSidebarMobileOpen}
           isReviewSessionLoading={isReviewSessionLoading}
-          isReviewSubmitting={isReviewSubmitting}
+          isReviewSubmitting={
+            isReviewSubmitting || pendingReviewSignalWrites > 0
+          }
           reviewSessionId={reviewSessionId}
           reviewSignalCount={reviewSignalsList.length}
           title={selectedArticle.title}
           orderedLookupItems={orderedLookupItems}
-          onAbandon={promptAbandonContentReview}
-          onClearAll={clearContentReviewLookups}
           onComplete={() => void handleCompleteContentReview()}
           onJumpToSentence={jumpToSentence}
           onMobileOpenChange={setLookupSidebarMobileOpen}
-          onRemoveLookupItem={removeLookupItem}
         />
       )}
 

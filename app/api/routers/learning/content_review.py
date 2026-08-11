@@ -30,25 +30,6 @@ def _item_response(item) -> ContentReviewItemResponse:
     return ContentReviewItemResponse.model_validate(item)
 
 
-@router.get("/reading/queue", response_model=ContentReviewQueueResponse)
-async def get_reading_content_review_queue(
-    user_id: str = Depends(get_current_user_id),
-    limit: int = 20,
-    db: AsyncSession = Depends(get_db),
-):
-    items, due_count, total_count = await content_review_service.get_due_queue(
-        db=db,
-        user_id=user_id,
-        review_type="reading_chapter",
-        limit=limit,
-    )
-    return ContentReviewQueueResponse(
-        items=[_item_response(item) for item in items],
-        due_count=due_count,
-        total_count=total_count,
-    )
-
-
 @router.post(
     "/podcast/{episode_id}/enqueue", response_model=EnqueuePodcastContentReviewResponse
 )
@@ -114,14 +95,20 @@ async def get_podcast_content_review_queue(
     )
 
 
-@router.post("/items/{item_id}/sessions", response_model=StartContentReviewSessionResponse)
+@router.post(
+    "/items/{item_id}/sessions", response_model=StartContentReviewSessionResponse
+)
 async def start_content_review_session(
     item_id: int,
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     try:
-        item, session, resumed = await content_review_service.start_content_review_session(
+        (
+            item,
+            session,
+            resumed,
+        ) = await content_review_service.start_content_review_session(
             db=db,
             user_id=user_id,
             item_id=item_id,
@@ -200,7 +187,9 @@ async def get_content_review_item(
     return _item_response(item)
 
 
-@router.get("/items/{item_id}/signals", response_model=List[ContentReviewSignalResponse])
+@router.get(
+    "/items/{item_id}/signals", response_model=List[ContentReviewSignalResponse]
+)
 async def get_content_review_signals(
     item_id: int,
     user_id: str = Depends(get_current_user_id),

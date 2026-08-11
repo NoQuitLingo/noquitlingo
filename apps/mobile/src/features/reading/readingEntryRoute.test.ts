@@ -31,7 +31,7 @@ describe("reading entry route helpers", () => {
     expect(
       buildReadingContentReviewRoute({
         id: 42,
-        content_scope_id: "epub:book id:12",
+        unit_source_id: "epub:book id:12",
       }),
     ).toBe(
       "/reading/epub%3Abook%20id%3A12?review_item_id=42&review_mode=content_review",
@@ -42,8 +42,8 @@ describe("reading entry route helpers", () => {
     expect(
       getNextReadingContentReviewRoute(
         [
-          { id: 42, content_scope_id: "epub:book:1" },
-          { id: 43, content_scope_id: "epub:book:2" },
+          { id: 42, unit_source_id: "epub:book:1" },
+          { id: 43, unit_source_id: "epub:book:2" },
         ],
         42,
         "/(tabs)?tab=reading",
@@ -56,7 +56,7 @@ describe("reading entry route helpers", () => {
   it("falls back to the reading review tab when there is no next item", () => {
     expect(
       getNextReadingContentReviewRoute(
-        [{ id: 42, content_scope_id: "epub:book:1" }],
+        [{ id: 42, unit_source_id: "epub:book:1" }],
         42,
         "/(tabs)?tab=reading",
       ),

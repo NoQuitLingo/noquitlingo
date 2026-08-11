@@ -1,4 +1,4 @@
-import { CheckCircle2, Loader2, RotateCcw, Trash2, X } from "lucide-react";
+import { CheckCircle2, Loader2, X } from "lucide-react";
 
 import type { ReadingLookupItem } from "./markerMode";
 import { READING_REVIEW_SIDEBAR_Z_CLASS } from "./reviewState";
@@ -11,12 +11,9 @@ type ReadingContentReviewSidebarProps = {
   reviewSignalCount: number;
   title: string;
   orderedLookupItems: ReadingLookupItem[];
-  onAbandon: () => void;
-  onClearAll: () => void;
   onComplete: () => void;
   onJumpToSentence: (sentenceIndex: number) => void;
   onMobileOpenChange: (open: boolean) => void;
-  onRemoveLookupItem: (item: ReadingLookupItem) => void;
 };
 
 export function ReadingContentReviewSidebar({
@@ -27,12 +24,9 @@ export function ReadingContentReviewSidebar({
   reviewSignalCount,
   title,
   orderedLookupItems,
-  onAbandon,
-  onClearAll,
   onComplete,
   onJumpToSentence,
   onMobileOpenChange,
-  onRemoveLookupItem,
 }: ReadingContentReviewSidebarProps) {
   const actionsDisabled =
     reviewSessionId === null || isReviewSessionLoading || isReviewSubmitting;
@@ -96,8 +90,8 @@ export function ReadingContentReviewSidebar({
             </button>
           </div>
           <p className="mt-3 text-xs leading-5 text-text-secondary">
-            Session only. Click unclear words or collocations to collect them
-            here.
+            Each lookup is saved immediately. You can leave and continue this
+            session later without changing its review date.
           </p>
         </div>
 
@@ -106,21 +100,12 @@ export function ReadingContentReviewSidebar({
             <h3 className="text-sm font-semibold text-text-primary">
               Unclear words and phrases
             </h3>
-            <button
-              type="button"
-              onClick={onClearAll}
-              disabled={orderedLookupItems.length === 0 || actionsDisabled}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-action-primary-bg transition-colors hover:text-status-error-fg disabled:cursor-not-allowed disabled:text-text-muted"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clear all
-            </button>
           </div>
 
           {orderedLookupItems.length === 0 ? (
             <div className="rounded-xl border border-dashed border-border bg-surface-canvas/50 p-4 text-sm leading-6 text-text-muted">
-              Nothing collected yet. Click a word or phrase in the article to add
-              it here and open the lookup popup.
+              Nothing collected yet. Click a word or phrase in the article to
+              add it here and open the lookup popup.
             </div>
           ) : (
             <div className="space-y-2">
@@ -144,22 +129,10 @@ export function ReadingContentReviewSidebar({
                         {item.text}
                       </div>
                       <div className="mt-1 text-[11px] uppercase tracking-[0.16em] text-text-muted">
-                        {item.text.includes(" ") ? "phrase" : "word"} ·
-                        sentence {item.sentenceIndex + 1}
+                        {item.text.includes(" ") ? "phrase" : "word"} · sentence{" "}
+                        {item.sentenceIndex + 1}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onRemoveLookupItem(item);
-                      }}
-                      disabled={actionsDisabled}
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-card hover:text-status-error-fg"
-                      title="Remove from this review"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
                   </div>
                   <p className="mt-2 line-clamp-2 text-xs leading-5 text-text-secondary">
                     {item.sentence || "No sentence context"}
@@ -200,15 +173,6 @@ export function ReadingContentReviewSidebar({
                 <CheckCircle2 className="h-4 w-4" />
               )}
               Complete & Next
-            </button>
-            <button
-              type="button"
-              onClick={onAbandon}
-              disabled={actionsDisabled}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-border bg-surface-canvas/75 px-4 py-3 text-xs font-semibold uppercase tracking-[0.16em] text-text-secondary transition-colors hover:border-status-error-fg/40 hover:text-status-error-fg disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <RotateCcw className="h-4 w-4" />
-              Abandon
             </button>
           </div>
         </div>

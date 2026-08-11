@@ -8,6 +8,7 @@ from .practice import router as practice_router
 from .highlight_state import router as highlight_state_router
 from .lexical_mastery import router as lexical_mastery_router
 from .review import router as review_router
+from .reading_review import router as reading_review_router
 from .sentence_study import router as sentence_study_router
 from .study_basket import router as study_basket_router
 from .wordbooks import router as wordbooks_router
@@ -23,6 +24,7 @@ router.include_router(highlight_state_router)
 router.include_router(lexical_mastery_router)
 router.include_router(sentence_study_router)
 router.include_router(review_router)
+router.include_router(reading_review_router)
 router.include_router(vocabulary_router)
 router.include_router(study_basket_router)
 router.include_router(wordbooks_router)

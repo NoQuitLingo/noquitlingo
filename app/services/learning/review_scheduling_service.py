@@ -208,7 +208,7 @@ def schedule_fuzz_seed(schedule_id: int) -> int:
     return MIGRATION_FUZZ_SEED + schedule_id * 100_000
 
 
-async def _lock_schedule(
+async def lock_schedule(
     db: AsyncSession,
     schedule_id: int,
 ) -> ReviewSchedule:
@@ -221,6 +221,69 @@ async def _lock_schedule(
     if schedule is None:
         raise ScheduleNotFoundError("Review schedule not found")
     return schedule
+
+
+def require_due_schedule(
+    schedule: ReviewSchedule,
+    *,
+    now: datetime,
+) -> None:
+    now = _require_aware_utc(now)
+    if schedule.status != "active":
+        raise ScheduleInactiveError("Review schedule is not active")
+    if _require_aware_utc(schedule.due_at) > now:
+        raise ScheduleNotDueError("Review schedule is not due")
+
+
+def pause_schedule(schedule: ReviewSchedule) -> None:
+    schedule.status = "paused"
+
+
+def reactivate_schedule(
+    schedule: ReviewSchedule,
+    *,
+    observed_at: datetime,
+) -> None:
+    schedule.status = "active"
+    schedule.due_at = _require_aware_utc(observed_at) + timedelta(hours=24)
+
+
+async def accept_rating_on_locked_schedule(
+    *,
+    db: AsyncSession,
+    schedule: ReviewSchedule,
+    rating: str,
+    rating_mapper_version: str,
+    answered_at: datetime,
+    require_due: bool = True,
+) -> AcceptedRating:
+    """Apply one Rating after the caller has established schedule ownership."""
+    answered_at = _require_aware_utc(answered_at)
+    if require_due:
+        require_due_schedule(schedule, now=answered_at)
+
+    transition_count = await db.scalar(
+        select(func.count())
+        .select_from(ReviewTransition)
+        .where(ReviewTransition.schedule_id == schedule.id)
+    )
+    state = apply_rating_to_state(
+        state=_state_from_schedule(schedule),
+        rating=rating,
+        answered_at=answered_at,
+        fuzz_seed=schedule_fuzz_seed(schedule.id) + int(transition_count or 0) + 1,
+    )
+    _write_state(schedule, state)
+    transition = ReviewTransition(
+        schedule_id=schedule.id,
+        rating=rating,
+        answered_at=answered_at,
+        rating_mapper_version=rating_mapper_version,
+        scheduler_version=SCHEDULER_VERSION,
+    )
+    db.add(transition)
+    await db.flush()
+    return AcceptedRating(schedule=schedule, transition=transition)
 
 
 async def create_schedule(
@@ -243,34 +306,14 @@ async def accept_due_rating(
     answered_at: datetime,
 ) -> AcceptedRating:
     answered_at = _require_aware_utc(answered_at)
-    schedule = await _lock_schedule(db, schedule_id)
-    if schedule.status != "active":
-        raise ScheduleInactiveError("Review schedule is not active")
-    if _require_aware_utc(schedule.due_at) > answered_at:
-        raise ScheduleNotDueError("Review schedule is not due")
-
-    transition_count = await db.scalar(
-        select(func.count())
-        .select_from(ReviewTransition)
-        .where(ReviewTransition.schedule_id == schedule_id)
-    )
-    state = apply_rating_to_state(
-        state=_state_from_schedule(schedule),
+    schedule = await lock_schedule(db, schedule_id)
+    return await accept_rating_on_locked_schedule(
+        db=db,
+        schedule=schedule,
         rating=rating,
-        answered_at=answered_at,
-        fuzz_seed=schedule_fuzz_seed(schedule_id) + int(transition_count or 0) + 1,
-    )
-    _write_state(schedule, state)
-    transition = ReviewTransition(
-        schedule_id=schedule.id,
-        rating=rating,
-        answered_at=answered_at,
         rating_mapper_version=rating_mapper_version,
-        scheduler_version=SCHEDULER_VERSION,
+        answered_at=answered_at,
     )
-    db.add(transition)
-    await db.flush()
-    return AcceptedRating(schedule=schedule, transition=transition)
 
 
 async def correct_latest_rating(
@@ -284,7 +327,7 @@ async def correct_latest_rating(
     corrected_at: datetime,
     validate_change: Callable[[str, str], None] | None = None,
 ) -> AcceptedRating:
-    schedule = await _lock_schedule(db, schedule_id)
+    schedule = await lock_schedule(db, schedule_id)
     if schedule.status != "active":
         raise ScheduleInactiveError("Review schedule is not active")
 

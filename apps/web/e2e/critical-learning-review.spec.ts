@@ -314,7 +314,7 @@ async function mockPodcastReviewDetailApis(page: Page) {
         case "/api/review/queue":
           await fulfillJson(route, { count: 0, items: [] });
           return true;
-        case "/api/content-review/reading/queue":
+        case "/api/reading-review/queue":
           await fulfillJson(route, { due_count: 0, total_count: 0, items: [] });
           return true;
         case "/api/content-review/podcast/queue":
@@ -367,7 +367,7 @@ async function mockReviewApis(page: Page) {
         });
         return true;
       }
-      case "/api/content-review/reading/queue":
+      case "/api/reading-review/queue":
       case "/api/content-review/podcast/queue":
         await fulfillJson(route, {
           due_count: 0,

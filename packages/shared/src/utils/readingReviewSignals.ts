@@ -1,11 +1,10 @@
 export interface ReadingReviewSignalPayload {
-  signal_type: "reading_review_token";
   signal_key: string;
+  query_type: "word" | "phrase";
+  normalized_query: string;
   sentence_index: number;
   sentence_text: string;
-  signal_text: string;
-  mark_count: number;
-  review_fail_count: number;
+  observed_at: string;
   metadata: Record<string, unknown>;
 }
 
@@ -33,7 +32,14 @@ export const getReadingReviewSignalKey = ({
   const normalizedIndex = Number.isFinite(sentenceIndex)
     ? Math.max(0, Math.floor(sentenceIndex))
     : 0;
-  return `${normalizedSourceId}:${normalizedIndex}:${normalizeSignalText(text)}`;
+  const normalizedText = normalizeSignalText(text);
+  const queryType = normalizedText.includes(" ") ? "phrase" : "word";
+  return `reading-evidence-v1:${JSON.stringify([
+    normalizedSourceId,
+    normalizedIndex,
+    queryType,
+    normalizedText,
+  ])}`;
 };
 
 export const addReadingReviewSignal = (
@@ -57,16 +63,14 @@ export const addReadingReviewSignal = (
   return {
     ...current,
     [signalKey]: {
-      signal_type: "reading_review_token",
       signal_key: signalKey,
+      query_type: signalText.includes(" ") ? "phrase" : "word",
+      normalized_query: signalText,
       sentence_index: sentenceIndex,
       sentence_text: input.sentence || signalText,
-      signal_text: signalText,
-      mark_count: 1,
-      review_fail_count: 0,
+      observed_at: "",
       metadata: {
         source_id: sourceId,
-        is_collocation: signalText.includes(" "),
       },
     },
   };
@@ -79,5 +83,16 @@ export const removeReadingReviewSignal = (
   if (!current[signalKey]) return current;
   const next = { ...current };
   delete next[signalKey];
+  return next;
+};
+
+export const replaceReadingReviewSignal = (
+  current: ReadingReviewSignalMap,
+  optimisticSignalKey: string,
+  persisted: ReadingReviewSignalPayload,
+): ReadingReviewSignalMap => {
+  const next = { ...current };
+  delete next[optimisticSignalKey];
+  next[persisted.signal_key] = persisted;
   return next;
 };

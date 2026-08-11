@@ -9,7 +9,11 @@ import MemoryCurveChart from "../../components/performance/widgets/MemoryCurveCh
 import PodcastChannelRanking from "../../components/performance/widgets/PodcastChannelRanking";
 import StudyContributionGraph from "../../components/performance/widgets/StudyContributionGraph";
 import StudyTimeChart from "../../components/performance/widgets/StudyTimeChart";
-import { HotkeyHelpModal, QuickJumpOverlay, StudyBasketPanel } from "../../views/player/PlayerPanels";
+import {
+  HotkeyHelpModal,
+  QuickJumpOverlay,
+  StudyBasketPanel,
+} from "../../views/player/PlayerPanels";
 import PlayerToolbar from "../../views/player/PlayerToolbar";
 import PracticeStepper from "../../views/practice/PracticeStepper";
 import PracticeToday from "../../views/practice/PracticeToday";
@@ -58,7 +62,9 @@ function PlayerToolbarFixture() {
         onAdjustSubtitleOffset={noop}
         onResetSubtitleOffset={noop}
         showSessionSettings={showSessionSettings}
-        onToggleSessionSettings={() => setShowSessionSettings((value) => !value)}
+        onToggleSessionSettings={() =>
+          setShowSessionSettings((value) => !value)
+        }
         showHotkeyHelp={showHotkeyHelp}
         onToggleHotkeyHelp={() => setShowHotkeyHelp((value) => !value)}
         keymapMode={keymapMode}
@@ -88,7 +94,8 @@ const studyBasketItems: Pick<
       key: "look-2",
       kind: "phrase",
       text: "pick up on",
-      sentence: "Native listeners pick up on the stress pattern before every word is clear.",
+      sentence:
+        "Native listeners pick up on the stress pattern before every word is clear.",
       sentenceIndex: 13,
       sourceId: "storybook:podcast:episode-1",
       count: 1,
@@ -106,7 +113,8 @@ const studyBasketItems: Pick<
   sortedUnclearMarks: [
     {
       key: "unclear-1",
-      sentence: "The reduced forms are small, but the rhythm gives you the clue.",
+      sentence:
+        "The reduced forms are small, but the rhythm gives you the clue.",
       sentenceIndex: 18,
       sourceId: "storybook:podcast:episode-1",
       markedAtTime: 183,
@@ -124,9 +132,9 @@ function StudyBasketFixture() {
   return (
     <div className="relative h-[620px] overflow-hidden rounded-2xl border border-border bg-surface-canvas">
       <div className="mx-auto max-w-xl p-8 text-center text-sm leading-6 text-text-secondary">
-        Player content stays behind the fixed study basket drawers. The story pins
-        both desktop and mobile controls so density, selection, and review CTA
-        states can be inspected without loading an audio route.
+        Player content stays behind the fixed study basket drawers. The story
+        pins both desktop and mobile controls so density, selection, and review
+        CTA states can be inspected without loading an audio route.
       </div>
       <StudyBasketPanel
         showStudySidebarDesktop
@@ -186,12 +194,37 @@ export const PlayerControlsAndPanels: Story = {
             quickJumpInput="st"
             selectedWord={null}
             quickJumpBadges={[
-              { id: "a", label: "A", x: 90, y: 64, isSelected: true, isCollocation: false },
-              { id: "b", label: "B", x: 230, y: 120, isSelected: false, isCollocation: true },
-              { id: "c", label: "C", x: 420, y: 88, isSelected: false, isCollocation: false },
+              {
+                id: "a",
+                label: "A",
+                x: 90,
+                y: 64,
+                isSelected: true,
+                isCollocation: false,
+              },
+              {
+                id: "b",
+                label: "B",
+                x: 230,
+                y: 120,
+                isSelected: false,
+                isCollocation: true,
+              },
+              {
+                id: "c",
+                label: "C",
+                x: 420,
+                y: 88,
+                isSelected: false,
+                isCollocation: false,
+              },
             ]}
           />
-          <HotkeyHelpModal showHotkeyHelp setShowHotkeyHelp={noop} keymapMode="vim" />
+          <HotkeyHelpModal
+            showHotkeyHelp
+            setShowHotkeyHelp={noop}
+            keymapMode="vim"
+          />
         </div>
       </StorySection>
     </div>
@@ -204,7 +237,8 @@ const reviewFixture = {
     items: [
       {
         id: 1,
-        sentence_text: "I can follow the topic, but I miss the small linking words.",
+        sentence_text:
+          "I can follow the topic, but I miss the small linking words.",
         source_id: "storybook:sentence-review",
       },
     ],
@@ -217,9 +251,8 @@ const reviewFixture = {
         id: 21,
         title: "How attention changes when reading slowly",
         subtitle: "Article review",
-        content_scope_id: "storybook:reading:attention",
-        current_stage: 2,
-        next_due_at: "2026-05-31T10:00:00Z",
+        unit_source_id: "storybook:reading:attention",
+        due_at: "2026-05-31T10:00:00Z",
       },
     ],
   },
@@ -411,7 +444,11 @@ export const ReviewQueueSurfaces: Story = {
           <div className="h-[620px] overflow-hidden rounded-2xl border border-border bg-surface-canvas">
             <ReviewQueueSurface
               {...reviewQueueCallbacks}
-              currentItem={{ ...reviewQueueItem, id: 902, is_first_review: true }}
+              currentItem={{
+                ...reviewQueueItem,
+                id: 902,
+                is_first_review: true,
+              }}
               currentIndex={0}
               queueLength={3}
               showTopNavSlot={false}
@@ -504,7 +541,8 @@ const activeSession: PracticeSession = {
     makeStep(3, "ai_feedback", {
       ai_response: {
         positive_note: "Clear reason and next step.",
-        one_priority_fix: "Use 'so that' when the second clause explains the purpose.",
+        one_priority_fix:
+          "Use 'so that' when the second clause explains the purpose.",
         natural_version:
           "I moved the meeting to tomorrow so that we can check the numbers once the report is ready.",
         revision_prompt: "Try one cleaner version using 'so that'.",
@@ -678,9 +716,24 @@ export const PerformanceWidgets: Story = {
       <Card title="Podcast Channels" icon={Headphones}>
         <PodcastChannelRanking
           channels={[
-            { feed_id: 1, title: "Plain English", total_seconds: 8640, total_minutes: 144 },
-            { feed_id: 2, title: "WorkLife English", total_seconds: 5520, total_minutes: 92 },
-            { feed_id: 3, title: "Slow News Lab", total_seconds: 3180, total_minutes: 53 },
+            {
+              feed_id: 1,
+              title: "Plain English",
+              total_seconds: 8640,
+              total_minutes: 144,
+            },
+            {
+              feed_id: 2,
+              title: "WorkLife English",
+              total_seconds: 5520,
+              total_minutes: 92,
+            },
+            {
+              feed_id: 3,
+              title: "Slow News Lab",
+              total_seconds: 3180,
+              total_minutes: 53,
+            },
           ]}
         />
       </Card>

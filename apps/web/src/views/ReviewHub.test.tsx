@@ -89,9 +89,8 @@ describe("ReviewHub", () => {
                   id: 12,
                   title: "Chapter 1",
                   subtitle: "Book",
-                  content_scope_id: "epub:book:0",
-                  current_stage: 1,
-                  next_due_at: "2026-04-18T12:00:00Z",
+                  unit_source_id: "epub:book:0",
+                  due_at: "2026-04-18T12:00:00Z",
                   metadata_json: {
                     thumbnail_url: "https://example.com/chapter-thumb.jpg",
                   },
@@ -145,9 +144,8 @@ describe("ReviewHub", () => {
                   id: 12,
                   title: "Chapter 1",
                   subtitle: "Book",
-                  content_scope_id: "epub:book:0",
-                  current_stage: 0,
-                  next_due_at: "2026-04-18T12:00:00Z",
+                  unit_source_id: "epub:book:0",
+                  due_at: "2026-04-18T12:00:00Z",
                   metadata_json: { source_title: "Book" },
                 },
               ],
@@ -164,7 +162,9 @@ describe("ReviewHub", () => {
     expect(classForCoverBadge(html, "eyebrow")).toContain("text-text-primary");
     expect(textForCoverBadge(html, "caption")).toBe("Book");
     expect(classForCoverBadge(html, "caption")).toContain("max-w-[12rem]");
-    expect(classForCoverBadge(html, "caption")).toContain("hover:max-w-[calc(100%-2rem)]");
+    expect(classForCoverBadge(html, "caption")).toContain(
+      "hover:max-w-[calc(100%-2rem)]",
+    );
   });
 
   it("keeps internal book ids out of the article cover caption", () => {
@@ -182,9 +182,8 @@ describe("ReviewHub", () => {
                   id: 77,
                   title: "Your Company Is a Product",
                   subtitle: "50e4830c9f80152e",
-                  content_scope_id: "epub:50e4830c9f80152e@u2:4",
-                  current_stage: 0,
-                  next_due_at: "2026-04-18T12:00:00Z",
+                  unit_source_id: "epub:50e4830c9f80152e@u2:4",
+                  due_at: "2026-04-18T12:00:00Z",
                   metadata: {
                     source_title: "It Doesn't Have to Be Crazy at Work",
                     thumbnail_url: "https://example.com/book-cover.jpg",
@@ -218,9 +217,8 @@ describe("ReviewHub", () => {
                   id: 79,
                   title: "Chapter 1",
                   subtitle: "Book",
-                  content_scope_id: "epub:book:0",
-                  current_stage: 0,
-                  next_due_at: "2026-04-18T12:00:00Z",
+                  unit_source_id: "epub:book:0",
+                  due_at: "2026-04-18T12:00:00Z",
                   metadata: {
                     source_title: "It Doesn't Have to Be Crazy at Work",
                     thumbnail_url: "https://example.com/book-cover.jpg",
@@ -234,7 +232,9 @@ describe("ReviewHub", () => {
       </MemoryRouter>,
     );
 
-    expect(textForCoverBadge(html, "caption")).toBe("It Doesn&#x27;t Have to Be Crazy at Work");
+    expect(textForCoverBadge(html, "caption")).toBe(
+      "It Doesn&#x27;t Have to Be Crazy at Work",
+    );
     expect(html).toContain(">Chapter 1</h1>");
     expect(html).toContain("It Doesn&#x27;t Have to Be Crazy at Work");
   });
@@ -253,7 +253,8 @@ describe("ReviewHub", () => {
                   sentence_text: "There are two primary reasons.",
                   source_title: "It Doesn't Have to Be Crazy at Work",
                   chapter_title: "It's Crazy at Work",
-                  cover_url: "/api/content/asset?source_id=local-book:book:0&path=cover",
+                  cover_url:
+                    "/api/content/asset?source_id=local-book:book:0&path=cover",
                 },
               ],
             },
@@ -280,9 +281,8 @@ describe("ReviewHub", () => {
                   id: 78,
                   title: "Chapter 2",
                   subtitle: "Book",
-                  content_scope_id: "epub:book:1",
-                  current_stage: 0,
-                  next_due_at: "2026-04-18T12:00:00Z",
+                  unit_source_id: "epub:book:1",
+                  due_at: "2026-04-18T12:00:00Z",
                   metadata: {
                     thumbnail_url:
                       "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
@@ -342,14 +342,16 @@ describe("ReviewHub", () => {
 
     expect(html).toContain("Article queue is clear");
     expect(html).toContain("No article review item is due");
-    expect(html).toContain("The next article will appear when its schedule is ready.");
+    expect(html).toContain(
+      "The next article will appear when its schedule is ready.",
+    );
     expect(html).toContain("Nothing due for this mode");
     expect(html).toContain("Cover first review item");
     expect(html).toContain("Mock review cover");
     expect(html).not.toContain(">Status</p>");
     expect(html).not.toContain(">Focus</p>");
     expect(html).toContain("Open library");
-    expect(html).toContain("href=\"/sources\"");
+    expect(html).toContain('href="/sources"');
     expect(html).not.toContain("Keep learning");
     expect(html).not.toContain("Continue reading");
     expect(html).not.toContain("Browse podcasts");
@@ -375,7 +377,7 @@ describe("ReviewHub", () => {
     expect(html).toContain("Podcast queue is clear");
     expect(html).toContain("No podcast episode is due");
     expect(html).toContain("Open podcasts");
-    expect(html).toContain("href=\"/podcast\"");
+    expect(html).toContain('href="/podcast"');
     expect(html).toContain("Nothing due for this mode");
     expect(html).toContain("Cover first review item");
     expect(html).toContain("Mock review cover");

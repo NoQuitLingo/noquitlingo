@@ -52,17 +52,14 @@ describe("review workspace data", () => {
           {
             id: 12,
             title: "Chapter 1",
-            content_scope_id: "epub:book one:0",
-            current_stage: 2,
-            next_due_at: "2026-06-12T00:00:00Z",
+            unit_source_id: "epub:book one:0",
+            due_at: "2026-06-12T00:00:00Z",
           },
         ],
       },
     });
 
-    expect(buildReviewWorkspaceTabHref("reading")).toBe(
-      "/review?tab=reading",
-    );
+    expect(buildReviewWorkspaceTabHref("reading")).toBe("/review?tab=reading");
     expect(buildReviewLaunchHref("reading", data)).toBe(
       "/reading?source_id=epub%3Abook%20one%3A0&review_item_id=12&review_mode=content_review",
     );
@@ -84,9 +81,8 @@ describe("review workspace data", () => {
       buildReadingReviewHref({
         id: 12,
         title: "Chapter 1",
-        content_scope_id: "epub:book one:0",
-        current_stage: 2,
-        next_due_at: "2026-06-12T00:00:00Z",
+        unit_source_id: "epub:book one:0",
+        due_at: "2026-06-12T00:00:00Z",
       }),
     ).toBe(
       "/reading?source_id=epub%3Abook%20one%3A0&review_item_id=12&review_mode=content_review",

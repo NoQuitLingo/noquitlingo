@@ -2170,23 +2170,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/content-review/reading/queue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get Reading Content Review Queue */
-        get: operations["get_reading_content_review_queue_api_content_review_reading_queue_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/content-review/podcast/{episode_id}/enqueue": {
         parameters: {
             query?: never;
@@ -3241,6 +3224,91 @@ export interface paths {
         get: operations["get_review_stats_api_review_stats_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reading-review/queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Reading Review Queue */
+        get: operations["get_reading_review_queue_api_reading_review_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reading-review/items/{item_id}/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start Reading Review Session */
+        post: operations["start_reading_review_session_api_reading_review_items__item_id__sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reading-review/sessions/{session_id}/signals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Reading Review Signal */
+        post: operations["record_reading_review_signal_api_reading_review_sessions__session_id__signals_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reading-review/sessions/{session_id}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Reading Review Progress */
+        put: operations["update_reading_review_progress_api_reading_review_sessions__session_id__progress_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reading-review/sessions/{session_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete Reading Review Session */
+        post: operations["complete_reading_review_session_api_reading_review_sessions__session_id__complete_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4395,6 +4463,32 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** CompleteReadingReviewSessionResponse */
+        CompleteReadingReviewSessionResponse: {
+            /** Item Id */
+            item_id: number;
+            /** Session Id */
+            session_id: number;
+            /** Transition Id */
+            transition_id: number;
+            /** Signal Count */
+            signal_count: number;
+            /**
+             * Rating
+             * @enum {string}
+             */
+            rating: "Again" | "Hard" | "Good";
+            /**
+             * Answered At
+             * Format: date-time
+             */
+            answered_at: string;
+            /**
+             * Next Due At
+             * Format: date-time
+             */
+            next_due_at: string;
+        };
         /** CompleteReviewRequest */
         CompleteReviewRequest: {
             /** Item Id */
@@ -5331,9 +5425,9 @@ export interface components {
             user_id: string;
             /**
              * Review Type
-             * @enum {string}
+             * @constant
              */
-            review_type: "reading_chapter" | "podcast_episode";
+            review_type: "podcast_episode";
             /** Source Type */
             source_type: string;
             /** Content Scope Id */
@@ -5415,9 +5509,9 @@ export interface components {
             user_id: string;
             /**
              * Signal Type
-             * @enum {string}
+             * @constant
              */
-            signal_type: "reading_review_token" | "podcast_unclear_sentence";
+            signal_type: "podcast_unclear_sentence";
             /** Signal Key */
             signal_key: string;
             /** Sentence Index */
@@ -5447,9 +5541,9 @@ export interface components {
         ContentReviewSignalUpsert: {
             /**
              * Signal Type
-             * @enum {string}
+             * @constant
              */
-            signal_type: "reading_review_token" | "podcast_unclear_sentence";
+            signal_type: "podcast_unclear_sentence";
             /** Signal Key */
             signal_key: string;
             /** Sentence Index */
@@ -8194,6 +8288,110 @@ export interface components {
             /** Db Connected */
             db_connected: boolean;
         };
+        /** ReadingReviewItemResponse */
+        ReadingReviewItemResponse: {
+            /** Id */
+            id: number;
+            /** Unit Source Id */
+            unit_source_id: string;
+            /** Source Type */
+            source_type: string;
+            /** Title */
+            title: string;
+            /** Subtitle */
+            subtitle?: string | null;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /** Last Review At */
+            last_review_at?: string | null;
+            /**
+             * Enrolled At
+             * Format: date-time
+             */
+            enrolled_at: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ReadingReviewProgress */
+        ReadingReviewProgress: {
+            /** Sentence Index */
+            sentence_index?: number | null;
+        };
+        /** ReadingReviewProgressRequest */
+        ReadingReviewProgressRequest: {
+            progress: components["schemas"]["ReadingReviewProgress"];
+        };
+        /** ReadingReviewProgressResponse */
+        ReadingReviewProgressResponse: {
+            /** Session Id */
+            session_id: number;
+            progress: components["schemas"]["ReadingReviewProgress"];
+            /**
+             * Progress Updated At
+             * Format: date-time
+             */
+            progress_updated_at: string;
+        };
+        /** ReadingReviewQueueResponse */
+        ReadingReviewQueueResponse: {
+            /** Items */
+            items?: components["schemas"]["ReadingReviewItemResponse"][];
+            /**
+             * Due Count
+             * @default 0
+             */
+            due_count: number;
+            /**
+             * Total Count
+             * @default 0
+             */
+            total_count: number;
+        };
+        /** ReadingReviewSignalRequest */
+        ReadingReviewSignalRequest: {
+            /** Unit Source Id */
+            unit_source_id: string;
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence Text */
+            sentence_text: string;
+            /** Query */
+            query: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
+        /** ReadingReviewSignalResponse */
+        ReadingReviewSignalResponse: {
+            /** Signal Key */
+            signal_key: string;
+            /**
+             * Query Type
+             * @enum {string}
+             */
+            query_type: "word" | "phrase";
+            /** Normalized Query */
+            normalized_query: string;
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence Text */
+            sentence_text: string;
+            /**
+             * Observed At
+             * Format: date-time
+             */
+            observed_at: string;
+            /** Metadata */
+            metadata?: {
+                [key: string]: unknown;
+            };
+        };
         /** RecordRequest */
         RecordRequest: {
             /** Source Type */
@@ -8438,6 +8636,17 @@ export interface components {
              */
             resumed: boolean;
             progress_state?: components["schemas"]["PodcastReviewProgressState"] | null;
+        };
+        /** StartReadingReviewSessionResponse */
+        StartReadingReviewSessionResponse: {
+            /** Session Id */
+            session_id: number;
+            item: components["schemas"]["ReadingReviewItemResponse"];
+            /** Resumed */
+            resumed: boolean;
+            progress?: components["schemas"]["ReadingReviewProgress"] | null;
+            /** Signals */
+            signals?: components["schemas"]["ReadingReviewSignalResponse"][];
         };
         /** StartSessionRequest */
         StartSessionRequest: {
@@ -8989,6 +9198,8 @@ export interface components {
             source_title?: string | null;
             /** Chapter Title */
             chapter_title?: string | null;
+            /** Sentence Index */
+            sentence_index?: number | null;
         };
         /** VocabularyLogWriteResponse */
         VocabularyLogWriteResponse: {
@@ -13838,39 +14049,6 @@ export interface operations {
             };
         };
     };
-    get_reading_content_review_queue_api_content_review_reading_queue_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ContentReviewQueueResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     enqueue_podcast_content_review_item_api_content_review_podcast__episode_id__enqueue_post: {
         parameters: {
             query?: never;
@@ -15908,6 +16086,179 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reading_review_queue_api_reading_review_queue_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingReviewQueueResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_reading_review_session_api_reading_review_items__item_id__sessions_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                item_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartReadingReviewSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    record_reading_review_signal_api_reading_review_sessions__session_id__signals_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingReviewSignalRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingReviewSignalResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_reading_review_progress_api_reading_review_sessions__session_id__progress_put: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingReviewProgressRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingReviewProgressResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_reading_review_session_api_reading_review_sessions__session_id__complete_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path: {
+                session_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompleteReadingReviewSessionResponse"];
                 };
             };
             /** @description Validation Error */

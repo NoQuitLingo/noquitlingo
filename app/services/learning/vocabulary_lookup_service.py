@@ -69,7 +69,9 @@ def _youtube_video_id(source_id: str) -> str:
     if hostname != "youtube.com" and not hostname.endswith(".youtube.com"):
         return ""
     if parsed.path == "/watch":
-        return dict(parse_qsl(parsed.query, keep_blank_values=True)).get("v", "").strip()
+        return (
+            dict(parse_qsl(parsed.query, keep_blank_values=True)).get("v", "").strip()
+        )
     if len(path_parts) > 1 and path_parts[0] in {"embed", "live", "shorts"}:
         return path_parts[1].strip()
     return ""
@@ -144,6 +146,7 @@ async def record_vocabulary_lookup(
     chapter_title: Optional[str] = None,
     audio_timestamp: Optional[float] = None,
     now: Optional[datetime] = None,
+    commit: bool = True,
     _retry_on_conflict: bool = True,
 ) -> VocabularyLookupWriteResult:
     recorded_at = ensure_utc_datetime(now) or utc_now()
@@ -198,7 +201,10 @@ async def record_vocabulary_lookup(
             status = "duplicate_skipped"
 
         if changed:
-            await db.commit()
+            if commit:
+                await db.commit()
+            else:
+                await db.flush()
 
         return VocabularyLookupWriteResult(
             status=status,
@@ -230,13 +236,20 @@ async def record_vocabulary_lookup(
         last_looked_up_at=recorded_at,
         created_at=recorded_at,
     )
-    db.add(entry)
     try:
-        await db.flush()
-        record_id = entry.id
-        await db.commit()
+        if commit:
+            db.add(entry)
+            await db.flush()
+            record_id = entry.id
+            await db.commit()
+        else:
+            async with db.begin_nested():
+                db.add(entry)
+                await db.flush()
+                record_id = entry.id
     except IntegrityError:
-        await db.rollback()
+        if commit:
+            await db.rollback()
         if not _retry_on_conflict:
             raise
         return await record_vocabulary_lookup(
@@ -250,6 +263,7 @@ async def record_vocabulary_lookup(
             chapter_title=chapter_title,
             audio_timestamp=audio_timestamp,
             now=recorded_at,
+            commit=commit,
             _retry_on_conflict=False,
         )
 
