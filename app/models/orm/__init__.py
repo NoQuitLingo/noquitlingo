@@ -39,6 +39,10 @@ from app.models.ai_tools.cache_orm import (
     GeneratedImage,
 )
 from app.models.learning.review_orm import ReviewItem, ReviewLog
+from app.models.learning.review_scheduling_orm import (
+    ReviewSchedule,
+    ReviewTransition,
+)
 from app.models.learning.content_review_orm import (
     ContentReviewItem,
     ContentReviewSignal,
@@ -90,6 +94,8 @@ __all__ = [
     "GeneratedImage",
     "ReviewItem",
     "ReviewLog",
+    "ReviewSchedule",
+    "ReviewTransition",
     "ContentReviewItem",
     "ContentReviewSignal",
     "ContentReviewSession",

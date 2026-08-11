@@ -123,6 +123,7 @@ app/
 |   |   |-- __init__.py
 |   |   |-- learning_orm.py
 |   |   |-- review_orm.py
+|   |   |-- review_scheduling_orm.py
 |   |   |-- review_schemas.py
 |   |   |-- sentence_study_schemas.py
 |   |   |-- study_basket_schemas.py
@@ -196,6 +197,7 @@ app/
 |   |   |-- lexical_mastery_service.py
 |   |   |-- progress_cursor_service.py
 |   |   |-- review_projection_service.py
+|   |   |-- review_scheduling_service.py
 |   |   |-- review_service.py
 |   |   |-- sentence_study_service.py
 |   |   |-- wordbook_parser.py
@@ -326,6 +328,7 @@ app/
 - `app/models/learning/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/learning/learning_orm.py`: 定义学习记录数据库实体。
 - `app/models/learning/review_orm.py`: 定义复习数据库实体。
+- `app/models/learning/review_scheduling_orm.py`: 定义共享 Review Schedule 与 Transition 数据库实体。
 - `app/models/learning/review_schemas.py`: 定义该子域数据模型。
 - `app/models/learning/sentence_study_schemas.py`: 定义该子域数据模型。
 - `app/models/learning/study_basket_schemas.py`: 定义该子域数据模型。
@@ -389,6 +392,7 @@ app/
 - `app/services/learning/lexical_mastery_service.py`: 读写用户明确执行的词项掌握覆盖。
 - `app/services/learning/progress_cursor_service.py`: 封装跨内容学习进度游标 upsert 与 locator 构造。
 - `app/services/learning/review_projection_service.py`: 按明确 mastery 计算 Sentence Review 的有效目标与队列可见性。
+- `app/services/learning/review_scheduling_service.py`: 封装全局 FSRS 策略、历史重放和共享调度写入边界。
 - `app/services/learning/review_service.py`: 实现复习调度与评分逻辑。
 - `app/services/learning/sentence_study_service.py`: 实现句子学习业务流程。
 - `app/services/learning/wordbook_parser.py`: 解析和规范化共享词书上传内容。
