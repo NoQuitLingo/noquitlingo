@@ -14,13 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, case
 from app.config import settings
 from app.core.db import get_db, AsyncSessionLocal
-from app.core.datetime_utils import utc_now
 from app.models.orm import SentenceLearningRecord, UserComprehensionProfile
 from app.services.learning.sentence_study_service import sentence_study_service
 from app.services.learning import sentence_study_recording_service
 from app.models.learning.sentence_study_schemas import (
     StudyProgressResponse,
     RecordRequest,
+    SentenceReviewEvidenceRequest,
+    SentenceReviewEvidenceResponse,
     SimplifyRequest,
     ExplainWordRequest,
     LastSessionResponse,
@@ -31,16 +32,11 @@ from app.models.learning.sentence_study_schemas import (
     DetectCollocationsBatchRequest,
     DetectCollocationsBatchResponse,
     PrefetchCollocationsRequest,
-    ReviewQueueItem,
-    ReviewRequest,
     ProfileResponse,
     CollocationItem,
 )
 from app.api.deps.auth import get_current_user_id
 from app.services.core.log_collector import log_collector, LogLevel, LogCategory
-from app.services.desktop_local_mutation_service import (
-    record_desktop_local_mutation_if_enabled,
-)
 
 router = APIRouter(prefix="/api/sentence-study", tags=["sentence-study"])
 
@@ -174,6 +170,22 @@ async def get_last_session(
     )
 
 
+@router.post(
+    "/review-evidence",
+    response_model=SentenceReviewEvidenceResponse,
+)
+async def record_sentence_review_evidence(
+    req: SentenceReviewEvidenceRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    return await sentence_study_recording_service.record_review_evidence_command(
+        db=db,
+        user_id=user_id,
+        req=req,
+    )
+
+
 @router.get("/{source_id:path}/progress", response_model=StudyProgressResponse)
 async def get_study_progress(
     source_id: str,
@@ -299,19 +311,6 @@ async def record_learning(
         user_id=user_id,
         req=req,
         diagnosis_service=sentence_study_service,
-    )
-    await record_desktop_local_mutation_if_enabled(
-        db,
-        user_id=user_id,
-        mutation_class="append_only_event",
-        domain="learning",
-        entity_type="sentence_study_record",
-        entity_id=f"{req.source_id}:{req.sentence_index}",
-        operation="record",
-        payload={
-            "request": req.model_dump(mode="json"),
-            "response": result,
-        },
     )
     return result
 
@@ -533,105 +532,6 @@ async def detect_collocations_batch(
     results = await asyncio.gather(*[detect_one(s) for s in sentences])
 
     return DetectCollocationsBatchResponse(results=dict(results))
-
-
-# ============================================================
-# SRS (Spaced Repetition) Scheduling
-# ============================================================
-
-
-@router.get("/queue", response_model=List[ReviewQueueItem])
-async def get_review_queue(
-    user_id: str = Depends(get_current_user_id), db: AsyncSession = Depends(get_db)
-):
-    """Get sentences due for review (scheduled_review <= now)."""
-    now = utc_now()
-    result = await db.execute(
-        select(SentenceLearningRecord)
-        .where(
-            SentenceLearningRecord.user_id == user_id,
-            SentenceLearningRecord.scheduled_review <= now,
-            SentenceLearningRecord.diagnosed_gap_type.isnot(None),
-        )
-        .order_by(SentenceLearningRecord.scheduled_review.asc())
-        .limit(50)
-    )
-    records = result.scalars().all()
-
-    return [
-        ReviewQueueItem(
-            record_id=r.id,
-            source_type=r.source_type,
-            source_id=r.source_id,
-            sentence_index=r.sentence_index,
-            sentence_text=r.sentence_text,
-            diagnosed_gap_type=r.diagnosed_gap_type,
-            scheduled_review=r.scheduled_review.isoformat()
-            if r.scheduled_review
-            else "",
-            review_count=r.review_count or 0,
-        )
-        for r in records
-    ]
-
-
-@router.post("/review")
-async def complete_review(
-    req: ReviewRequest,
-    user_id: str = Depends(get_current_user_id),
-    db: AsyncSession = Depends(get_db),
-):
-    """Complete a review and reschedule the sentence."""
-    result = await db.execute(
-        select(SentenceLearningRecord)
-        .where(SentenceLearningRecord.id == req.record_id)
-        .where(SentenceLearningRecord.user_id == user_id)
-    )
-    record = result.scalar_one_or_none()
-
-    if not record:
-        raise HTTPException(status_code=404, detail="Record not found")
-
-    if req.result == "clear":
-        # User understood -> schedule further out
-        record.review_count = (record.review_count or 0) + 1
-        record.scheduled_review = (
-            utc_now()
-            + sentence_study_service.calculate_review_interval(
-                record.review_count, record.diagnosed_gap_type
-            )
-        )
-    else:
-        # User still unclear -> reset to short interval
-        record.scheduled_review = (
-            utc_now()
-            + sentence_study_service.calculate_review_interval(
-                0, record.diagnosed_gap_type
-            )
-        )
-        # Don't reset review_count to preserve history
-
-    await db.commit()
-
-    response = {
-        "status": "ok",
-        "next_review": record.scheduled_review.isoformat(),
-        "review_count": record.review_count,
-    }
-    await record_desktop_local_mutation_if_enabled(
-        db,
-        user_id=user_id,
-        mutation_class="append_only_event",
-        domain="learning",
-        entity_type="sentence_study_review",
-        entity_id=str(req.record_id),
-        operation="complete",
-        payload={
-            "request": req.model_dump(mode="json"),
-            "response": response,
-        },
-    )
-    return response
 
 
 @router.get("/profile", response_model=ProfileResponse)

@@ -81,22 +81,6 @@
       "removeBy": "2026-08-31"
     },
     {
-      "path": "app/performance/debug.tsx",
-      "pattern": "hardcoded-color",
-      "allowedCount": 2,
-      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
-      "owner": "design-system",
-      "removeBy": "2026-08-31"
-    },
-    {
-      "path": "app/performance/memory-debug.tsx",
-      "pattern": "hardcoded-color",
-      "allowedCount": 2,
-      "reason": "Existing mobile hardcoded color debt before strict token guard; migrate to generated ui-tokens.",
-      "owner": "design-system",
-      "removeBy": "2026-08-31"
-    },
-    {
       "path": "app/player/[sourceType]/[contentId].tsx",
       "pattern": "hardcoded-color",
       "allowedCount": 17,

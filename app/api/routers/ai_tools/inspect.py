@@ -8,16 +8,14 @@ enabling "Where did I learn this word?" features during review.
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps.auth import get_current_user_id
-from app.core.datetime_utils import utc_now
 from app.core.db import get_db
-from app.models.orm import ReviewItem, VocabLearningLog
+from app.models.orm import VocabLearningLog
 from app.services.core.cache_invalidation import invalidate_lookup_log_write
 from app.services.dictionary.query_service import dictionary_query_service
-from app.services.learning import review_command_service
 from app.services.learning.lexical_item import LexicalItemValidationError
 from app.services.learning.vocabulary_lookup_service import record_vocabulary_lookup
 
@@ -71,47 +69,13 @@ async def inspect_word(
     if lookup_result.changed:
         await invalidate_lookup_log_write(user_id)
 
-    # 3. Check if this word should be added to review queue (Phase 3: Deep Integration)
-    # If user looks up same word 2+ times in EPUB sources, it means they're struggling
-    review_item_created = False
-    if lookup_result.source_type == "epub" and lookup_result.source_id:
-        # Count previous lookups of this word in any EPUB
-        lookup_count_result = await db.execute(
-            select(func.coalesce(func.sum(VocabLearningLog.lookup_count), 0))
-            .where(VocabLearningLog.user_id == user_id)
-            .where(VocabLearningLog.word == lookup_result.word)
-            .where(VocabLearningLog.source_type == "epub")
-        )
-        lookup_count = lookup_count_result.scalar() or 0
-
-        # If looked up 2+ times, enroll the source-scoped lookup context.
-        if lookup_count >= 2:
-            existing_review_id = await db.scalar(
-                select(ReviewItem.id)
-                .where(ReviewItem.user_id == user_id)
-                .where(ReviewItem.source_id == lookup_result.source_id)
-                .where(ReviewItem.sentence_index == -1)
-            )
-            await review_command_service.upsert_review_item_command(
-                db=db,
-                user_id=user_id,
-                source_id=lookup_result.source_id,
-                sentence_index=-1,
-                sentence_text=context or word,
-                highlighted_items=[word],
-                difficulty_type="vocabulary",
-                enrollment_reasons=["lookup"],
-                next_review_at=utc_now(),
-            )
-            review_item_created = existing_review_id is None
-
-    # 4. Return combined response
+    # Generic inspection records lexical evidence only. It never enrolls a
+    # Sentence Review item because SentenceReview owns that product decision.
     return {
         "word": word,
         "logged": True,
         "log_id": lookup_result.record_id,
         "lookup_count": lookup_result.lookup_count,
-        "review_item_created": review_item_created,
         "sources": [
             _dump_dictionary_result(result)
             for result in source_results

@@ -119,12 +119,6 @@ appId: com.lumoralingo.practice
 - openLink: "lumoralingo://books/some-file"
 - assertVisible:
     text: "Welcome Back|Sign In"
-- openLink: "lumoralingo://performance/debug"
-- assertVisible:
-    text: "Welcome Back|Sign In"
-- openLink: "lumoralingo://performance/memory-debug"
-- assertVisible:
-    text: "Welcome Back|Sign In"
 - openLink: "lumoralingo://performance/analytics-debug"
 - assertVisible:
     text: "Welcome Back|Sign In"

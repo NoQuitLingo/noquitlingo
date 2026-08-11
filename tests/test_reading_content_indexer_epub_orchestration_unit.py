@@ -10,7 +10,7 @@ from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
     ContentReviewItem,
-    ReviewItem,
+    SentenceReviewItem,
     SourceItemUnit,
 )
 
@@ -26,6 +26,7 @@ from tests.helpers.reading_indexer_fixtures import (
     patch_epub_indexing,
     skip_builtin_reading_refresh,
 )
+from tests.review_test_factory import sentence_review_item
 
 
 @pytest.fixture(autouse=True)
@@ -246,12 +247,12 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
     )
     now = utc_now()
     db_session.add(
-        ReviewItem(
+        sentence_review_item(
             user_id="u1",
             source_id="epub:stable-remote-book.epub@u2:4",
             sentence_index=70,
             sentence_text="Target sentence.",
-            next_review_at=now,
+            due_at=now,
         )
     )
     db_session.add(
@@ -312,7 +313,7 @@ async def test_index_reading_content_migrates_legacy_epub_progress_by_locator(
 
     progress = await db_session.scalar(select(ContentProgress))
     cursor = await db_session.scalar(select(ContentProgressCursor))
-    review_item = await db_session.scalar(select(ReviewItem))
+    review_item = await db_session.scalar(select(SentenceReviewItem))
     content_review_item = await db_session.scalar(select(ContentReviewItem))
     legacy_unit = await db_session.scalar(
         select(SourceItemUnit).where(SourceItemUnit.unit_index == 4)
@@ -395,12 +396,12 @@ async def test_index_reading_content_rehearses_v5_migration_with_learning_refere
     now = utc_now()
     db_session.add_all(
         [
-            ReviewItem(
+            sentence_review_item(
                 user_id="u1",
                 source_id=old_source_id,
                 sentence_index=2,
                 sentence_text="Exact sentence.",
-                next_review_at=now,
+                due_at=now,
             ),
             ContentReviewItem(
                 user_id="u1",
@@ -473,7 +474,7 @@ async def test_index_reading_content_rehearses_v5_migration_with_learning_refere
     await db_session.flush()
 
     unit = await db_session.scalar(select(SourceItemUnit))
-    review = await db_session.scalar(select(ReviewItem))
+    review = await db_session.scalar(select(SentenceReviewItem))
     content_review = await db_session.scalar(select(ContentReviewItem))
     progress = await db_session.scalar(select(ContentProgress))
     cursor = await db_session.scalar(select(ContentProgressCursor))
@@ -547,12 +548,12 @@ async def test_index_reading_content_isolates_review_migration_conflict(
     now = utc_now()
     db_session.add_all(
         [
-            ReviewItem(
+            sentence_review_item(
                 user_id="u1",
                 source_id=source_id,
                 sentence_index=5,
                 sentence_text="Target sentence.",
-                next_review_at=now,
+                due_at=now,
             )
             for source_id in (old_source_id, current_source_id)
         ]
@@ -653,12 +654,12 @@ async def test_index_reading_content_quarantines_unsafe_preartifact_migration(
     )
     now = utc_now()
     db_session.add(
-        ReviewItem(
+        sentence_review_item(
             user_id="u1",
             source_id=old_source_id,
             sentence_index=1,
             sentence_text="Legacy combined sentence.",
-            next_review_at=now,
+            due_at=now,
         )
     )
     await db_session.flush()
@@ -706,7 +707,7 @@ async def test_index_reading_content_quarantines_unsafe_preartifact_migration(
     unit = await db_session.scalar(
         select(SourceItemUnit).where(SourceItemUnit.source_item_id == item.id)
     )
-    review = await db_session.scalar(select(ReviewItem))
+    review = await db_session.scalar(select(SentenceReviewItem))
     assert stats["failed"] == 1
     assert stats["indexed_items"] == 0
     assert item.active_epub_artifact_key is None

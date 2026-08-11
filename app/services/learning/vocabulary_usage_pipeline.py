@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.content.podcast_orm import PodcastEpisode
 from app.models.learning.vocabulary_schemas import VocabularyContext
 from app.models.orm import (
-    ReviewItem,
+    SentenceReviewItem,
     SentenceLearningRecord,
     VocabLearningLog,
 )
@@ -302,20 +302,20 @@ async def collect_usage_rows(
 
     review_stmt = (
         select(
-            ReviewItem.source_id,
-            ReviewItem.sentence_text,
-            ReviewItem.created_at,
+            SentenceReviewItem.source_id,
+            SentenceReviewItem.sentence_text,
+            SentenceReviewItem.enrolled_at,
         )
         .where(
-            ReviewItem.user_id == user_id,
-            ReviewItem.sentence_text.isnot(None),
-            func.lower(ReviewItem.sentence_text).like(contains_pattern),
+            SentenceReviewItem.user_id == user_id,
+            SentenceReviewItem.sentence_text.isnot(None),
+            func.lower(SentenceReviewItem.sentence_text).like(contains_pattern),
         )
-        .order_by(desc(ReviewItem.created_at))
+        .order_by(desc(SentenceReviewItem.enrolled_at))
     )
     review_stmt = _apply_source_scope(
         review_stmt,
-        ReviewItem.source_id,
+        SentenceReviewItem.source_id,
         source_type=source_type,
         source_id=source_id,
         scope=scope,
@@ -343,7 +343,7 @@ async def collect_usage_rows(
                 "source_type": source_type,
                 "source_id": row.source_id,
                 "context_sentence": sentence,
-                "created_at": row.created_at,
+                "created_at": row.enrolled_at,
                 "word": word_lower,
             }
         )

@@ -3,10 +3,10 @@ from __future__ import annotations
 import random
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from typing import Iterable
+from typing import Callable, Iterable
 
 from fsrs import Card, Rating, Scheduler, State
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.upsert import with_for_update_if_supported
@@ -31,6 +31,7 @@ _STATES = {
     "relearning": State.Relearning,
 }
 SCHEDULER_VERSION = "fsrs-v1"
+MIGRATION_FUZZ_SEED = 20260810
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,14 @@ class ScheduleInactiveError(ValueError):
 
 
 class ScheduleNotDueError(ValueError):
+    pass
+
+
+class TransitionNotFoundError(ValueError):
+    pass
+
+
+class TransitionNotLatestError(ValueError):
     pass
 
 
@@ -148,18 +157,29 @@ def build_initial_schedule_state(*, enrolled_at: datetime) -> ScheduleState:
 
 
 def apply_rating_to_state(
-    *, state: ScheduleState, rating: str, answered_at: datetime
+    *,
+    state: ScheduleState,
+    rating: str,
+    answered_at: datetime,
+    fuzz_seed: int | None = None,
 ) -> ScheduleState:
     try:
         fsrs_rating = _RATINGS[rating]
     except KeyError as exc:
         raise ValueError(f"Unsupported Review Rating: {rating}") from exc
-    card, _review_log = _FSRS_V1.review_card(
-        _card_from_state(state),
-        fsrs_rating,
-        review_datetime=_require_aware_utc(answered_at),
-    )
-    return _state_from_card(card)
+    previous_random_state = random.getstate() if fuzz_seed is not None else None
+    if fuzz_seed is not None:
+        random.seed(fuzz_seed)
+    try:
+        card, _review_log = _FSRS_V1.review_card(
+            _card_from_state(state),
+            fsrs_rating,
+            review_datetime=_require_aware_utc(answered_at),
+        )
+        return _state_from_card(card)
+    finally:
+        if previous_random_state is not None:
+            random.setstate(previous_random_state)
 
 
 def replay_rating_history(
@@ -173,21 +193,34 @@ def replay_rating_history(
         key=lambda event: (_require_aware_utc(event.answered_at), event.sequence),
     )
 
-    previous_random_state = random.getstate() if fuzz_seed is not None else None
-    if fuzz_seed is not None:
-        random.seed(fuzz_seed)
-    try:
-        state = build_initial_schedule_state(enrolled_at=enrolled_at)
-        for event in ordered:
-            state = apply_rating_to_state(
-                state=state,
-                rating=event.rating,
-                answered_at=event.answered_at,
-            )
-        return state
-    finally:
-        if previous_random_state is not None:
-            random.setstate(previous_random_state)
+    state = build_initial_schedule_state(enrolled_at=enrolled_at)
+    for index, event in enumerate(ordered, start=1):
+        state = apply_rating_to_state(
+            state=state,
+            rating=event.rating,
+            answered_at=event.answered_at,
+            fuzz_seed=(fuzz_seed + index if fuzz_seed is not None else None),
+        )
+    return state
+
+
+def schedule_fuzz_seed(schedule_id: int) -> int:
+    return MIGRATION_FUZZ_SEED + schedule_id * 100_000
+
+
+async def _lock_schedule(
+    db: AsyncSession,
+    schedule_id: int,
+) -> ReviewSchedule:
+    statement = with_for_update_if_supported(
+        select(ReviewSchedule).where(ReviewSchedule.id == schedule_id),
+        db,
+    ).execution_options(populate_existing=True)
+    result = await db.execute(statement)
+    schedule = result.scalar_one_or_none()
+    if schedule is None:
+        raise ScheduleNotFoundError("Review schedule not found")
+    return schedule
 
 
 async def create_schedule(
@@ -210,23 +243,22 @@ async def accept_due_rating(
     answered_at: datetime,
 ) -> AcceptedRating:
     answered_at = _require_aware_utc(answered_at)
-    statement = with_for_update_if_supported(
-        select(ReviewSchedule).where(ReviewSchedule.id == schedule_id),
-        db,
-    )
-    result = await db.execute(statement)
-    schedule = result.scalar_one_or_none()
-    if schedule is None:
-        raise ScheduleNotFoundError("Review schedule not found")
+    schedule = await _lock_schedule(db, schedule_id)
     if schedule.status != "active":
         raise ScheduleInactiveError("Review schedule is not active")
     if _require_aware_utc(schedule.due_at) > answered_at:
         raise ScheduleNotDueError("Review schedule is not due")
 
+    transition_count = await db.scalar(
+        select(func.count())
+        .select_from(ReviewTransition)
+        .where(ReviewTransition.schedule_id == schedule_id)
+    )
     state = apply_rating_to_state(
         state=_state_from_schedule(schedule),
         rating=rating,
         answered_at=answered_at,
+        fuzz_seed=schedule_fuzz_seed(schedule_id) + int(transition_count or 0) + 1,
     )
     _write_state(schedule, state)
     transition = ReviewTransition(
@@ -239,3 +271,64 @@ async def accept_due_rating(
     db.add(transition)
     await db.flush()
     return AcceptedRating(schedule=schedule, transition=transition)
+
+
+async def correct_latest_rating(
+    *,
+    db: AsyncSession,
+    schedule_id: int,
+    transition_id: int,
+    rating: str,
+    rating_mapper_version: str,
+    enrolled_at: datetime,
+    corrected_at: datetime,
+    validate_change: Callable[[str, str], None] | None = None,
+) -> AcceptedRating:
+    schedule = await _lock_schedule(db, schedule_id)
+    if schedule.status != "active":
+        raise ScheduleInactiveError("Review schedule is not active")
+
+    transitions = list(
+        (
+            await db.scalars(
+                select(ReviewTransition)
+                .where(ReviewTransition.schedule_id == schedule_id)
+                .order_by(
+                    ReviewTransition.answered_at.asc(),
+                    ReviewTransition.id.asc(),
+                )
+            )
+        ).all()
+    )
+    if not transitions:
+        raise TransitionNotFoundError("Review transition not found")
+    latest = transitions[-1]
+    if latest.id != transition_id:
+        raise TransitionNotLatestError(
+            "Only the latest Sentence Review answer can be corrected"
+        )
+    if latest.rating == rating:
+        return AcceptedRating(schedule=schedule, transition=latest)
+
+    if rating not in _RATINGS:
+        raise ValueError(f"Unsupported Review Rating: {rating}")
+    if validate_change is not None:
+        validate_change(latest.rating, rating)
+    latest.rating = rating
+    latest.rating_mapper_version = rating_mapper_version
+    latest.corrected_at = _require_aware_utc(corrected_at)
+    state = replay_rating_history(
+        enrolled_at=enrolled_at,
+        events=[
+            RatingEvent(
+                rating=transition.rating,
+                answered_at=transition.answered_at,
+                sequence=transition.id,
+            )
+            for transition in transitions
+        ],
+        fuzz_seed=schedule_fuzz_seed(schedule_id),
+    )
+    _write_state(schedule, state)
+    await db.flush()
+    return AcceptedRating(schedule=schedule, transition=latest)

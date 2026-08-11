@@ -315,8 +315,7 @@ const reviewQueueItem: ReviewQueueItem = {
   sentence_text:
     "Although the proposal sounded straightforward, the team hesitated because the timeline depended on several uncertain approvals.",
   highlighted_items: ["straightforward", "hesitated", "depended on"],
-  repetition: 3,
-  interval_days: 6.4,
+  is_first_review: false,
 };
 
 const reviewQueueContext: ReviewContextData = {
@@ -331,12 +330,12 @@ const reviewQueueCallbacks = {
   onBack: noop,
   onPlayAudio: noop,
   onToggleContext: noop,
-  onUndoRedo: noop,
   onRefreshQueue: noop,
   onStartRandomReview: noop,
   onWordClick: noop,
   onForgot: noop,
-  onRate: noop,
+  onAction: noop,
+  onNext: noop,
   onHelpResponse: noop,
   onRetryHelp: noop,
   onSkipHelp: noop,
@@ -369,7 +368,6 @@ export const ReviewQueueSurfaces: Story = {
             queueLength={7}
             showTopNavSlot={false}
             collocations={reviewQueueCollocations}
-            undoMode="undo"
           />
         </div>
       </StorySection>
@@ -385,7 +383,6 @@ export const ReviewQueueSurfaces: Story = {
             collocations={reviewQueueCollocations}
             contextData={reviewQueueContext}
             showContext
-            undoMode="redo"
           />
         </div>
       </StorySection>
@@ -400,6 +397,7 @@ export const ReviewQueueSurfaces: Story = {
             showTopNavSlot={false}
             collocations={reviewQueueCollocations}
             showHelpPanel
+            selectedAction="forgot"
             helpStage={2}
             helpContent={
               "**Structure:** The main contrast is between a simple-sounding proposal and the team's hesitation.\n\nFocus on **because**: it explains the real reason the team did not agree immediately."
@@ -413,7 +411,7 @@ export const ReviewQueueSurfaces: Story = {
           <div className="h-[620px] overflow-hidden rounded-2xl border border-border bg-surface-canvas">
             <ReviewQueueSurface
               {...reviewQueueCallbacks}
-              currentItem={{ ...reviewQueueItem, id: 902, repetition: 0, interval_days: 0 }}
+              currentItem={{ ...reviewQueueItem, id: 902, is_first_review: true }}
               currentIndex={0}
               queueLength={3}
               showTopNavSlot={false}

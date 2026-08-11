@@ -7,11 +7,12 @@ from sqlalchemy import func, select
 from app.api.routers.learning import lexical_mastery as router
 from app.core.datetime_utils import utc_now
 from app.models.learning.lexical_mastery_schemas import LexicalMasteryRequest
-from app.models.orm import ReviewItem, UserMasteredLexicalItem
+from app.models.orm import SentenceReviewItem, UserMasteredLexicalItem
 from app.services.learning.lexical_mastery_service import (
     get_mastered_lexical_item_keys,
 )
 from app.services.learning.review_projection_service import project_review_item
+from tests.review_test_factory import sentence_review_item
 
 
 @pytest.fixture(autouse=True)
@@ -83,14 +84,14 @@ async def test_mastery_put_rejects_empty_canonical_text(db_session):
 
 @pytest.mark.asyncio
 async def test_mark_known_projects_review_without_deleting_history(db_session):
-    review_item = ReviewItem(
+    review_item = sentence_review_item(
         user_id="u1",
         source_id="epub:book:0",
         sentence_index=3,
         sentence_text="I figured it out.",
         highlighted_items=["Figure Out"],
         enrollment_reasons=["lookup"],
-        next_review_at=utc_now() - timedelta(days=1),
+        due_at=utc_now() - timedelta(days=1),
     )
     db_session.add(review_item)
     await db_session.commit()
@@ -102,7 +103,7 @@ async def test_mark_known_projects_review_without_deleting_history(db_session):
         db_session,
     )
 
-    persisted = await db_session.get(ReviewItem, review_id)
+    persisted = await db_session.get(SentenceReviewItem, review_id)
     assert persisted is not None
     assert persisted.highlighted_items == ["Figure Out"]
     mastered_keys = await get_mastered_lexical_item_keys(db_session, "u1")

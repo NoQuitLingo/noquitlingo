@@ -2,7 +2,6 @@ import {
   Bug,
   ChevronLeft,
   Database,
-  LineChart,
   Mic,
   PencilLine,
   Radio,
@@ -12,8 +11,6 @@ import { Link, useNavigate } from "react-router-dom";
 import { getVisibleDebugTools } from "./debugTools";
 
 const iconMap = {
-  "/debug/review-schedule": Bug,
-  "/debug/memory-curve": LineChart,
   "/debug/analytics-tracker": Database,
   "/debug/voxtral-realtime": Radio,
   "/debug/voice-lab": Mic,

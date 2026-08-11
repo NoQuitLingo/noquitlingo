@@ -244,7 +244,6 @@ const getCollocationDisplayLevelLabel = (value: number | string) => {
 
 interface WebSettings {
   autoPronounce: boolean;
-  autoAddLookupToReview: boolean;
   markerModePrefetchExplanation: boolean;
   collocationDisplayLevel: CollocationDisplayLevel;
   activeWordbookWords?: string[];
@@ -1889,18 +1888,6 @@ const SettingsPage = () => {
               >
                 {showLearningRows ? (
                   <>
-                    <SettingsRow
-                      title="Auto Add Lookup to Review"
-                      description="When you click query words/phrases in Reading, automatically add them to the review queue by sentence context."
-                      layout="inline"
-                    >
-                      <Toggle
-                        value={settings.autoAddLookupToReview}
-                        onChange={(val) =>
-                          updateSetting("autoAddLookupToReview", val)
-                        }
-                      />
-                    </SettingsRow>
                     <SettingsRow
                       title="Marker Mode Prefetch Explanation"
                       description="In Reading Marker Mode, prefetch stage-1 context explanation for marked words/collocations so later click-to-learn opens faster."

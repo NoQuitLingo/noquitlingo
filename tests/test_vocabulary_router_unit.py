@@ -306,7 +306,7 @@ async def test_delete_historical_lookup_updates_migrated_review_highlight():
     assert review.highlighted_items == ["other"]
     assert log in db.deleted
     review_sql = str(db.statements[1].compile(dialect=postgresql.dialect()))
-    assert "review_items.sentence_index =" in review_sql
+    assert "sentence_review_items.sentence_index =" in review_sql
 
 
 @pytest.mark.asyncio
@@ -444,9 +444,7 @@ async def test_get_lookup_logs_resolves_missing_podcast_title_snapshot():
 @pytest.mark.asyncio
 async def test_get_lookup_logs_supports_offset_param():
     user = SimpleNamespace(user_id_str="u1")
-    db = _FakeDB(
-        [_ExecResult(scalars_all=[]), _ExecResult(rows=[])]
-    )
+    db = _FakeDB([_ExecResult(scalars_all=[]), _ExecResult(rows=[])])
 
     out = await router.get_lookup_logs(
         source_id="epub:book:0",
@@ -462,9 +460,7 @@ async def test_get_lookup_logs_supports_offset_param():
 @pytest.mark.asyncio
 async def test_get_lookup_logs_supports_stable_keyset_cursor_without_offset():
     cursor_time = datetime(2026, 7, 24, 12, 0)
-    db = _FakeDB(
-        [_ExecResult(scalars_all=[]), _ExecResult(rows=[])]
-    )
+    db = _FakeDB([_ExecResult(scalars_all=[]), _ExecResult(rows=[])])
 
     out = await router.get_lookup_logs(
         source_id="",
@@ -795,11 +791,11 @@ def _build_unfamiliar_db():
     review_rows = [
         SimpleNamespace(
             highlighted_items=["apple", "kick off"],
-            next_review_at=now + timedelta(hours=1),
-            repetition=2,
+            due_at=now + timedelta(hours=1),
+            review_count=2,
             source_id="epub:book:0",
             sentence_text="Review sentence",
-            created_at=now - timedelta(minutes=3),
+            enrolled_at=now - timedelta(minutes=3),
         )
     ]
 

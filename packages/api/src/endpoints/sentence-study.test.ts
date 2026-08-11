@@ -21,6 +21,28 @@ describe("sentenceStudyApi", () => {
     expect(sentenceStudyApi).not.toHaveProperty("getOverview");
   });
 
+  it("persists Sentence Review evidence before the study result is completed", async () => {
+    apiPostMock.mockResolvedValue({
+      id: 7,
+      due_at: "2026-08-10T12:00:00Z",
+    });
+    const evidence = {
+      source_id: "epub:book:1",
+      sentence_index: 3,
+      sentence_text: "A difficult sentence.",
+      reason: "lookup" as const,
+      highlighted_items: ["difficult"],
+      difficulty_type: "vocabulary",
+    };
+
+    await sentenceStudyApi.recordReviewEvidence(evidence);
+
+    expect(apiPostMock).toHaveBeenCalledWith(
+      "/api/sentence-study/review-evidence",
+      evidence,
+    );
+  });
+
   it("surfaces batch collocation request failures so loaders can retry", async () => {
     const error = new Error("network unavailable");
     apiPostMock.mockRejectedValue(error);

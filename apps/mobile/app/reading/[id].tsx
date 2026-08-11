@@ -29,7 +29,6 @@ import {
   authService,
   contentReviewApi,
   readingApi,
-  reviewApi,
 } from "@lumoralingo/api";
 import { useSettingsStore } from "@lumoralingo/store";
 import { extractCustomWordbookHighlights } from "../../src/utils/customWordbook";
@@ -86,7 +85,6 @@ import {
   resolveMarkerModeSentenceIndex,
   shouldOpenDictionaryForReadingTap,
 } from "../../src/features/reading/markerMode";
-import { buildLookupReviewPayload } from "../../src/features/reading/readingAutoReview";
 import {
   buildReadingArticleRoute,
   getNextReadingContentReviewRoute,
@@ -347,9 +345,6 @@ function ReadingScreen() {
     flushActivity,
   } = tracker;
 
-  const autoAddLookupToReview = useSettingsStore(
-    (state) => state.autoAddLookupToReview,
-  );
   const autoPronounce = useSettingsStore((state) => state.autoPronounce);
   const markerModePrefetchExplanation = useSettingsStore(
     (state) => state.markerModePrefetchExplanation,
@@ -882,20 +877,6 @@ function ReadingScreen() {
       if (!sourceId || sourceId !== articleSourceId.trim()) {
         return;
       }
-      if (autoAddLookupToReview) {
-        const sentence = payload.contextSentence || "";
-        const reviewPayload = buildLookupReviewPayload({
-          sourceId,
-          sentenceIndex: resolveSentenceIndex(sentence),
-          sentence,
-          text: payload.selectedText || payload.lookupWord,
-        });
-        if (reviewPayload) {
-          void reviewApi.create(reviewPayload).catch((error) => {
-            console.error("Failed to auto-add lookup to review", error);
-          });
-        }
-      }
       // The lookup is logged while the dictionary modal renders and the
       // explanation stream is still emitting chunks; refresh the lookup list
       // after interactions settle instead of competing with them.
@@ -905,7 +886,6 @@ function ReadingScreen() {
     },
     [
       articleSourceId,
-      autoAddLookupToReview,
       isContentReviewMode,
       loadLookupItems,
       resolveSentenceIndex,

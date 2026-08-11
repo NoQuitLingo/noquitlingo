@@ -495,11 +495,11 @@ export const WeakPointsSurface = ({
                   </div>
 
                   <div className="text-xs text-text-secondary text-right shrink-0 flex flex-col items-end gap-1">
-                    <p className="font-mono">Rep: {item.review_repetition}</p>
-                    {item.next_review_at && (
+                    <p className="font-mono">Reviews: {item.review_count}</p>
+                    {item.next_due_at && (
                       <p className="font-mono">
                         Next:{" "}
-                        {new Date(item.next_review_at).toLocaleDateString()}
+                        {new Date(item.next_due_at).toLocaleDateString()}
                       </p>
                     )}
                     <span className="inline-flex items-center gap-1 text-[10px] text-text-secondary">

@@ -1,13 +1,11 @@
 """
 Simplified Performance Dashboard Data.
-Only provides: reading stats, study time (Sentence Study + Reading), and memory curve.
+Only provides factual reading stats and study time.
 """
 
 from typing import Dict, Any
 from datetime import datetime, timedelta, timezone as dt_timezone
-import math
 import logging
-from sqlalchemy import select, func, case, and_
 from sqlalchemy.ext.asyncio import AsyncSession
 from contextlib import asynccontextmanager
 
@@ -17,7 +15,6 @@ from app.database.performance_aggregations import (
     fetch_daily_study_data,
     fetch_overall_totals,
 )
-from app.models.orm import ReviewLog, ReviewItem
 
 logger = logging.getLogger(__name__)
 
@@ -161,106 +158,3 @@ async def get_daily_study_time(
                 "podcast_channels": [],
                 "meta": {"db_error": True},
             }
-
-
-async def get_memory_curve_data(
-    user_id: str = "default_user", db: AsyncSession | None = None
-) -> Dict[str, Any]:
-    """
-    Calculate retention rate at different time intervals using SM-2 review logs.
-    Compares actual user performance vs theoretical Ebbinghaus curve.
-
-    Uses ReviewLog data from the SM-2 spaced repetition system for accurate tracking.
-    """
-
-    async with _get_session(db) as session:
-        try:
-            # Time buckets and their interval ranges
-            # Bucket name -> (min_interval, max_interval)
-            # SM-2 Optimized Buckets:
-            # SM-2 intervals: 1 → 6 → ~15 → ~37 days
-            # Bucket boundaries designed to capture each SM-2 stage
-            bucket_ranges = {
-                1: (0, 3),  # Day 1: First review (interval=1)
-                6: (3, 10),  # Day 6: Second review (interval=6)
-                15: (10, 25),  # Day 15: Third review (interval≈15)
-                40: (25, 60),  # Day 40: Fourth+ review (interval≈37+)
-            }
-
-            # ⚡ OPTIMIZATION: Use database aggregation instead of fetching all logs.
-            # This reduces data transfer and leverages DB engine for counting.
-
-            selections = []
-            sorted_days = sorted(bucket_ranges.keys())
-
-            for day in sorted_days:
-                min_int, max_int = bucket_ranges[day]
-                bucket_cond = and_(
-                    ReviewLog.interval_at_review >= min_int,
-                    ReviewLog.interval_at_review < max_int,
-                )
-                # Count Total in bucket
-                selections.append(func.count(case((bucket_cond, 1), else_=None)))
-                # Count Success in bucket (quality >= 3)
-                selections.append(
-                    func.count(
-                        case((and_(bucket_cond, ReviewLog.quality >= 3), 1), else_=None)
-                    )
-                )
-
-            stmt = (
-                select(*selections)
-                .join(ReviewItem)
-                .where(ReviewItem.user_id == user_id)
-                .where(ReviewLog.interval_at_review < 60)
-            )
-
-            result = await session.execute(stmt)
-            row = result.one()
-
-            actual_curve = []
-            total_reviews = 0
-            successful_reviews = 0
-
-            for i, day in enumerate(sorted_days):
-                total_idx = i * 2
-                success_idx = i * 2 + 1
-
-                count = row[total_idx] or 0
-                success = row[success_idx] or 0
-
-                if count > 0:
-                    retention = success / count
-                    total_reviews += count
-                    successful_reviews += success
-                else:
-                    retention = None
-
-                actual_curve.append(
-                    {
-                        "day": day,
-                        "retention": round(retention, 2)
-                        if retention is not None
-                        else None,
-                        "sample_size": count,
-                    }
-                )
-
-            # Ebbinghaus theoretical curve: R = e^(-t/S) where S is stability
-            # Using S = 10 as a reasonable default
-            S = 10
-            ebbinghaus_curve = [
-                {"day": day, "retention": round(math.exp(-day / S), 2)}
-                for day in [1, 6, 15, 40]  # Match SM-2 bucket days
-            ]
-
-            return {
-                "actual": actual_curve,
-                "ebbinghaus": ebbinghaus_curve,
-                "total_words_analyzed": total_reviews,
-                "successful_recalls": successful_reviews,
-            }
-
-        except Exception:
-            logger.exception("DB Error get_memory_curve_data")
-            return {"actual": [], "ebbinghaus": [], "total_words_analyzed": 0}

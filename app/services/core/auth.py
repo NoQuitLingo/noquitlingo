@@ -207,7 +207,7 @@ async def migrate_default_user_data(db: AsyncSession, new_user_id: int) -> int:
         ReadingSession,
         SentenceLearningRecord,
         VoiceSession,
-        ReviewItem,
+        SentenceReviewItem,
     )
 
     tables_updated = 0
@@ -222,7 +222,7 @@ async def migrate_default_user_data(db: AsyncSession, new_user_id: int) -> int:
         ReadingSession,
         SentenceLearningRecord,
         VoiceSession,
-        ReviewItem,
+        SentenceReviewItem,
     ]
 
     for model in models_to_migrate:

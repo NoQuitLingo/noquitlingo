@@ -32,8 +32,8 @@ def test_unfamiliar_pipeline_sorts_by_encounter_count():
             last_seen_at=now,
             source_types=["epub"],
             in_review_queue=False,
-            next_review_at=None,
-            review_repetition=0,
+            next_due_at=None,
+            review_count=0,
             sample_contexts=[],
         ),
         UnfamiliarItem(
@@ -43,8 +43,8 @@ def test_unfamiliar_pipeline_sorts_by_encounter_count():
             last_seen_at=now - timedelta(minutes=1),
             source_types=["epub"],
             in_review_queue=False,
-            next_review_at=None,
-            review_repetition=0,
+            next_due_at=None,
+            review_count=0,
             sample_contexts=[],
         ),
     ]

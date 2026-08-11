@@ -12,7 +12,7 @@ from app.models.learning.highlight_state_schemas import (
     HighlightStateResponse,
 )
 from app.models.orm import (
-    ReviewItem,
+    SentenceReviewItem,
     SentenceLearningRecord,
     UserMasteredLexicalItem,
     VocabLearningLog,
@@ -143,9 +143,12 @@ async def _collect_unfamiliar_and_mastered(
     while True:
         rows = (
             await db.execute(
-                select(ReviewItem.id, ReviewItem.highlighted_items)
-                .where(ReviewItem.user_id == user_id, ReviewItem.id > cursor)
-                .order_by(ReviewItem.id)
+                select(SentenceReviewItem.id, SentenceReviewItem.highlighted_items)
+                .where(
+                    SentenceReviewItem.user_id == user_id,
+                    SentenceReviewItem.id > cursor,
+                )
+                .order_by(SentenceReviewItem.id)
                 .limit(HIGHLIGHT_STATE_BATCH_SIZE)
             )
         ).all()

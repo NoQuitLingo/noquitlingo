@@ -15,6 +15,20 @@ vi.mock("@lumoralingo/api", () => ({
   apiGet,
   apiPost,
   authService,
+  reviewApi: {
+    getQueue: (limit: number) => apiGet(`/api/review/queue?limit=${limit}`),
+    getRandom: (limit: number) => apiGet(`/api/review/random?limit=${limit}`),
+    getStats: () => apiGet("/api/review/stats"),
+    getContext: (itemId: number) => apiGet(`/api/review/context/${itemId}`),
+    complete: (itemId: number, action: string) =>
+      apiPost("/api/review/complete", { item_id: itemId, action }),
+    correct: (itemId: number, transitionId: number, action: string) =>
+      apiPost("/api/review/correct", {
+        item_id: itemId,
+        transition_id: transitionId,
+        action,
+      }),
+  },
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
@@ -58,12 +72,14 @@ describe("useReviewQueue assistance streaming", () => {
           items: [
             {
               id: 101,
+              sentence_index: 0,
               sentence_text: "The quick fox jumps.",
               highlighted_items: ["quick"],
               source_id: "epub:book:1",
               difficulty_type: "word",
-              repetition: 0,
-              interval_days: 0,
+              due_at: "2026-08-10T00:00:00Z",
+              enrolled_at: "2026-08-09T00:00:00Z",
+              is_first_review: true,
             },
           ],
         };
@@ -119,5 +135,190 @@ describe("useReviewQueue assistance streaming", () => {
     expect(review.helpContent).toBe(
       "**quick** means fast\n- It describes speed.",
     );
+  });
+
+  it("keeps the answered card visible and corrects the same transition", async () => {
+    apiPost
+      .mockResolvedValueOnce({
+        item_id: 101,
+        transition_id: 301,
+        action: "remembered",
+        rating: "Good",
+        answered_at: "2026-08-10T00:00:00Z",
+        next_due_at: "2026-08-13T00:00:00Z",
+        corrected_at: null,
+      })
+      .mockResolvedValueOnce({
+        item_id: 101,
+        transition_id: 301,
+        action: "easy",
+        rating: "Easy",
+        answered_at: "2026-08-10T00:00:00Z",
+        next_due_at: "2026-08-17T00:00:00Z",
+        corrected_at: "2026-08-10T00:00:05Z",
+      });
+    let review!: ReturnType<typeof useReviewQueue>;
+
+    function Harness() {
+      review = useReviewQueue();
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await review.handleAction("remembered");
+    });
+
+    expect(review.currentItem.id).toBe(101);
+    expect(review.selectedAction).toBe("remembered");
+    expect(apiPost).toHaveBeenLastCalledWith("/api/review/complete", {
+      item_id: 101,
+      action: "remembered",
+    });
+
+    await act(async () => {
+      await review.handleAction("easy");
+    });
+
+    expect(review.currentItem.id).toBe(101);
+    expect(review.selectedAction).toBe("easy");
+    expect(apiPost).toHaveBeenLastCalledWith("/api/review/correct", {
+      item_id: 101,
+      transition_id: 301,
+      action: "easy",
+    });
+  });
+
+  it("keeps an accepted answer successful when optional telemetry throws", async () => {
+    apiPost.mockResolvedValueOnce({
+      item_id: 101,
+      transition_id: 304,
+      action: "remembered",
+      rating: "Good",
+      answered_at: "2026-08-10T00:00:00Z",
+      next_due_at: "2026-08-13T00:00:00Z",
+      corrected_at: null,
+    });
+    const onAnswerAccepted = vi.fn(() => {
+      throw new Error("telemetry unavailable");
+    });
+    let review!: ReturnType<typeof useReviewQueue>;
+
+    function Harness() {
+      review = useReviewQueue({ onAnswerAccepted });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    let accepted = false;
+    await act(async () => {
+      accepted = await review.handleAction("remembered");
+    });
+
+    expect(accepted).toBe(true);
+    expect(review.selectedAction).toBe("remembered");
+    expect(review.submissionError).toBeNull();
+    expect(onAnswerAccepted).toHaveBeenCalledOnce();
+  });
+
+  it("persists Forgot before opening answer-revealing help", async () => {
+    const order: string[] = [];
+    apiPost.mockImplementationOnce(async () => {
+      order.push("persist");
+      return {
+        item_id: 101,
+        transition_id: 302,
+        action: "forgot",
+        rating: "Again",
+        answered_at: "2026-08-10T00:00:00Z",
+        next_due_at: "2026-08-11T00:00:00Z",
+        corrected_at: null,
+      };
+    });
+    const streamExplanation = vi.fn((_request, handlers) => {
+      order.push("help");
+      handlers.onDone();
+    });
+    let review!: ReturnType<typeof useReviewQueue>;
+
+    function Harness() {
+      review = useReviewQueue({ streamExplanation });
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await review.handleForgot();
+      await flushPromises();
+    });
+
+    expect(order).toEqual(["persist", "help"]);
+    expect(review.selectedAction).toBe("forgot");
+    expect(review.showHelpPanel).toBe(true);
+  });
+
+  it("corrects an accepted success to Forgot before answer-revealing help", async () => {
+    apiPost
+      .mockResolvedValueOnce({
+        item_id: 101,
+        transition_id: 303,
+        action: "remembered",
+        rating: "Good",
+        answered_at: "2026-08-10T00:00:00Z",
+        next_due_at: "2026-08-13T00:00:00Z",
+        corrected_at: null,
+      })
+      .mockResolvedValueOnce({
+        item_id: 101,
+        transition_id: 303,
+        action: "forgot",
+        rating: "Again",
+        answered_at: "2026-08-10T00:00:00Z",
+        next_due_at: "2026-08-11T00:00:00Z",
+        corrected_at: "2026-08-10T00:00:05Z",
+      });
+    let review!: ReturnType<typeof useReviewQueue>;
+
+    function Harness() {
+      review = useReviewQueue();
+      return null;
+    }
+
+    await act(async () => {
+      create(<Harness />);
+      await flushPromises();
+    });
+    await act(async () => {
+      await review.handleAction("remembered");
+      await flushPromises();
+    });
+    await act(async () => {
+      await review.ensureForgotBeforeAnswerHelp();
+      await flushPromises();
+    });
+
+    expect(apiPost).toHaveBeenLastCalledWith("/api/review/correct", {
+      item_id: 101,
+      transition_id: 303,
+      action: "forgot",
+    });
+    expect(review.selectedAction).toBe("forgot");
+
+    const acceptedRequestCount = apiPost.mock.calls.length;
+    let accepted = true;
+    await act(async () => {
+      accepted = await review.handleAction("easy");
+    });
+    expect(accepted).toBe(false);
+    expect(apiPost).toHaveBeenCalledTimes(acceptedRequestCount);
   });
 });

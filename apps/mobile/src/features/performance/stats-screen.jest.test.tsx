@@ -133,7 +133,6 @@ const loadedStats = {
   stats: {
     study_time: { total_minutes: 42 },
     reading_stats: { total_words: 1200, articles_count: 3 },
-    memory_curve: { actual: [], ebbinghaus: [], total_words_analyzed: 0 },
   },
   profile: {
     clear_rate: 0.8,

@@ -284,7 +284,6 @@ vi.mock("../../context/GlobalContext", () => ({
     state: {
       settings: {
         activeWordbookWords: globalStateMocks.activeWordbookWords,
-        autoAddLookupToReview: false,
         autoPronounce: false,
         collocationDisplayLevel: "core",
         markerModePrefetchExplanation: false,
@@ -612,6 +611,54 @@ describe("ReadingMode behavior", () => {
         expect.objectContaining({ logLookups: true }),
       );
     });
+  });
+
+  it("never turns an ordinary Reading lookup into Sentence Review", async () => {
+    readingApiMocks.getEpubCatalog.mockResolvedValue({ items: [] });
+
+    render(
+      <ToastProvider>
+        <MemoryRouter
+          initialEntries={["/reading?source_id=epub%3Abook-one%3A0"]}
+        >
+          <ReadingMode />
+        </MemoryRouter>
+      </ToastProvider>,
+    );
+
+    await screen.findByText("Chapter One");
+    const latestExplainerOptions = sharedMocks.useWordExplainer.mock.calls
+      .at(-1)
+      ?.at(0) as
+      | {
+          onLookupLogged?: (payload: {
+            id?: number;
+            lookupWord: string;
+            selectedText: string;
+            contextSentence: string;
+            sourceType: string;
+            sourceId?: string | null;
+            sentenceIndex?: number;
+          }) => void;
+        }
+      | undefined;
+
+    act(() => {
+      latestExplainerOptions?.onLookupLogged?.({
+        id: 123,
+        lookupWord: "opaque",
+        selectedText: "opaque",
+        contextSentence: "The rule was opaque.",
+        sourceType: "epub",
+        sourceId: "epub:book-one:0",
+        sentenceIndex: 0,
+      });
+    });
+
+    expect(apiPostMock).not.toHaveBeenCalledWith(
+      "/api/review/create",
+      expect.anything(),
+    );
   });
 
   it("keeps imported Shared Wordbook words highlighted in normal reading", async () => {

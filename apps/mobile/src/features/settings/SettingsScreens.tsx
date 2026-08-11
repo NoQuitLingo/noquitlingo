@@ -508,7 +508,6 @@ function SettingsScreen({
     notificationsEnabled,
     reminderTime,
     autoPronounce,
-    autoAddLookupToReview,
     markerModePrefetchExplanation,
     collocationDisplayLevel,
     focusListeningQuickMarkEnabled,
@@ -525,7 +524,6 @@ function SettingsScreen({
     setNotificationsEnabled,
     setReminderTime,
     setAutoPronounce,
-    setAutoAddLookupToReview,
     setMarkerModePrefetchExplanation,
     setCollocationDisplayLevel,
     setFocusListeningQuickMarkEnabled,
@@ -1363,13 +1361,6 @@ function SettingsScreen({
     <>
       {renderHeader("Learning")}
       <Section title="Learning & Intensive Player">
-        <Item
-          icon={Volume2}
-          label="Auto Add Lookup to Review"
-          isSwitch
-          switchValue={autoAddLookupToReview}
-          onSwitch={setAutoAddLookupToReview}
-        />
         <Item
           icon={Gauge}
           label="Marker Prefetch Explanation"

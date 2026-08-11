@@ -44,8 +44,8 @@ async def test_fetch_unfamiliar_items_uses_pipeline(monkeypatch):
                 last_seen_at=datetime.utcnow(),
                 source_types=["epub"],
                 in_review_queue=False,
-                next_review_at=None,
-                review_repetition=0,
+                next_due_at=None,
+                review_count=0,
                 sample_contexts=[],
             )
         ]

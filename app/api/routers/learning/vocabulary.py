@@ -7,7 +7,7 @@ import hashlib
 
 from app.core.db import get_db
 from app.core.datetime_utils import ensure_utc_datetime
-from app.models.orm import VocabLearningLog, ReviewItem
+from app.models.orm import SentenceReviewItem, VocabLearningLog
 from app.services.learning.vocabulary_service import (
     fetch_word_contexts,
     fetch_word_usages,
@@ -179,14 +179,14 @@ async def delete_lookup_log(
             )
         ):
             review_source_id = current_source_id_value
-        review_stmt = select(ReviewItem).where(
-            ReviewItem.user_id == user_id,
-            ReviewItem.source_id == review_source_id,
-            ReviewItem.sentence_text == normalized_sentence,
+        review_stmt = select(SentenceReviewItem).where(
+            SentenceReviewItem.user_id == user_id,
+            SentenceReviewItem.source_id == review_source_id,
+            SentenceReviewItem.sentence_text == normalized_sentence,
         )
         if current_sentence_index_value is not None:
             review_stmt = review_stmt.where(
-                ReviewItem.sentence_index == current_sentence_index_value
+                SentenceReviewItem.sentence_index == current_sentence_index_value
             )
         review_result = await db.execute(review_stmt)
         review_items = list(review_result.scalars().all())
@@ -357,9 +357,7 @@ async def get_lookup_logs(
         for row in rows
         if (row.source_type or "").strip().lower() == "podcast"
         and (row.source_id or "").strip()
-        and not _clean_title_snapshot(
-            getattr(row, "source_title_snapshot", None)
-        )
+        and not _clean_title_snapshot(getattr(row, "source_title_snapshot", None))
     ]
     enriched_podcast_rows = await enrich_source_titles(
         db,
@@ -389,10 +387,7 @@ async def get_lookup_logs(
                 source_title=source_title,
                 chapter_title=chapter_title,
                 source_label=(
-                    chapter_title
-                    or source_title
-                    or row.source_id
-                    or row.source_type
+                    chapter_title or source_title or row.source_id or row.source_type
                 ),
                 context_sentence=row.context_sentence,
                 created_at=row.last_looked_up_at,

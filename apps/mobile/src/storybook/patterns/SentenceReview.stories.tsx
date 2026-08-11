@@ -17,8 +17,7 @@ const noop = () => {};
 const reviewItem = {
   sentence_text: "The proposal gained traction after the team clarified its practical benefits.",
   highlighted_items: ["gained traction", "clarified"],
-  repetition: 2,
-  interval_days: 5,
+  is_first_review: false,
 };
 
 const contextData = {
@@ -40,11 +39,9 @@ export const HighlightedSentenceCard = {
         helpContent=""
         helpStage={1}
         isLoadingHelp={false}
-        undoMode="undo"
         onWordClick={noop}
         onPlayAudio={noop}
         onToggleContext={noop}
-        onUndoRedo={noop}
         onRefresh={noop}
       />
     </View>
@@ -64,11 +61,9 @@ export const ContextAndHelpPanel = {
         helpContent="**Clue:** _gained traction_ means the idea started receiving support or attention."
         helpStage={2}
         isLoadingHelp={false}
-        undoMode="redo"
         onWordClick={noop}
         onPlayAudio={noop}
         onToggleContext={noop}
-        onUndoRedo={noop}
         onRefresh={noop}
       />
     </View>
@@ -80,17 +75,23 @@ export const RatingActionBar = {
     <View className="gap-4 bg-surface-canvas">
       <SentenceReviewActions
         showHelpPanel={false}
+        selectedAction={null}
+        isSubmitting={false}
         onForgot={noop}
         onRemembered={noop}
         onEasy={noop}
+        onNext={noop}
         onHelpResponse={noop}
         onSkipHelp={noop}
       />
       <SentenceReviewActions
         showHelpPanel
+        selectedAction="forgot"
+        isSubmitting={false}
         onForgot={noop}
         onRemembered={noop}
         onEasy={noop}
+        onNext={noop}
         onHelpResponse={noop}
         onSkipHelp={noop}
       />

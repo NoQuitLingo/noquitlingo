@@ -129,12 +129,8 @@ async def test_api_get_performance_cache_key_changes_with_podcast_version(monkey
             },
         }
 
-    async def fake_get_memory_curve_data(user_id, db):
-        return {"actual": [], "ebbinghaus": [], "total_words_analyzed": 0}
-
     monkeypatch.setattr(router, "cache_service", cache)
     monkeypatch.setattr(router, "get_performance_data", fake_get_performance_data)
-    monkeypatch.setattr(router, "get_memory_curve_data", fake_get_memory_curve_data)
     monkeypatch.setattr(router, "AsyncSessionLocal", _FakeAsyncSessionFactory)
 
     await router.api_get_performance(days=30, user_id="u1")

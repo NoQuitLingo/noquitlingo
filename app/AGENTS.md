@@ -196,9 +196,10 @@ app/
 |   |   |-- lexical_item.py
 |   |   |-- lexical_mastery_service.py
 |   |   |-- progress_cursor_service.py
+|   |   |-- review_command_service.py
 |   |   |-- review_projection_service.py
 |   |   |-- review_scheduling_service.py
-|   |   |-- review_service.py
+|   |   |-- sentence_study_recording_service.py
 |   |   |-- sentence_study_service.py
 |   |   |-- wordbook_parser.py
 |   |   |-- wordbook_settings_service.py
@@ -391,9 +392,10 @@ app/
 - `app/services/learning/lexical_item.py`: 规范化账号级单词与短语身份。
 - `app/services/learning/lexical_mastery_service.py`: 读写用户明确执行的词项掌握覆盖。
 - `app/services/learning/progress_cursor_service.py`: 封装跨内容学习进度游标 upsert 与 locator 构造。
+- `app/services/learning/review_command_service.py`: 编排 Sentence Review 注册、语义回答和当前回答改档。
 - `app/services/learning/review_projection_service.py`: 按明确 mastery 计算 Sentence Review 的有效目标与队列可见性。
 - `app/services/learning/review_scheduling_service.py`: 封装全局 FSRS 策略、历史重放和共享调度写入边界。
-- `app/services/learning/review_service.py`: 实现复习调度与评分逻辑。
+- `app/services/learning/sentence_study_recording_service.py`: 编排 Sentence Study 写入及 Sentence Review 注册。
 - `app/services/learning/sentence_study_service.py`: 实现句子学习业务流程。
 - `app/services/learning/wordbook_parser.py`: 解析和规范化共享词书上传内容。
 - `app/services/learning/wordbook_settings_service.py`: 编排共享词书事务、配额和存储。

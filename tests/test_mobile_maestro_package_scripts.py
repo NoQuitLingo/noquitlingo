@@ -8,12 +8,16 @@ MOBILE_ROOT = REPO_ROOT / "apps" / "mobile"
 
 
 def _mobile_package_scripts() -> dict[str, str]:
-    package_json = json.loads((MOBILE_ROOT / "package.json").read_text(encoding="utf-8"))
+    package_json = json.loads(
+        (MOBILE_ROOT / "package.json").read_text(encoding="utf-8")
+    )
     return package_json["scripts"]
 
 
 def _maestro_flow_paths(command: str) -> list[Path]:
-    return [MOBILE_ROOT / match for match in re.findall(r"maestro/[^\s&]+\.yaml", command)]
+    return [
+        MOBILE_ROOT / match for match in re.findall(r"maestro/[^\s&]+\.yaml", command)
+    ]
 
 
 def test_mobile_e2e_package_scripts_reference_existing_maestro_flows():
@@ -45,9 +49,9 @@ def test_mobile_e2e_package_scripts_prepare_android_input_method():
         == "adb shell settings put secure stylus_handwriting_enabled 0"
     )
     for name, command in e2e_scripts.items():
-        assert command.startswith(
-            "pnpm run -s maestro:prepare-device && "
-        ), f"{name} should disable Android handwriting before Maestro text input"
+        assert command.startswith("pnpm run -s maestro:prepare-device && "), (
+            f"{name} should disable Android handwriting before Maestro text input"
+        )
 
 
 def test_default_mobile_e2e_stays_state_independent():
@@ -66,11 +70,11 @@ def test_default_mobile_e2e_stays_state_independent():
     for flow_path in default_flows:
         flow_text = flow_path.read_text(encoding="utf-8")
         assert "launchApp" in flow_text, f"{flow_path.name} should foreground the app"
-        assert "clearState" not in flow_text, f"{flow_path.name} must remain state-independent"
+        assert "clearState" not in flow_text, (
+            f"{flow_path.name} must remain state-independent"
+        )
 
-    smoke_text = (MOBILE_ROOT / "maestro" / "smoke.yaml").read_text(
-        encoding="utf-8"
-    )
+    smoke_text = (MOBILE_ROOT / "maestro" / "smoke.yaml").read_text(encoding="utf-8")
     assert "lumoralingo://auth/add-account" in smoke_text
     assert (
         "Welcome Back|Sign In|Connection Settings|Sources|Review|Stats"
@@ -223,9 +227,9 @@ def test_authenticated_maestro_login_uses_dev_only_prefill_and_submit_id():
         assert (
             "Continue|Close|Welcome Back|Sign In|LumoraLingo" not in startup_prefix
         ), flow_path.name
-        assert (
-            "Welcome Back|Sign In|Connection Settings" not in startup_prefix
-        ), flow_path.name
+        assert "Welcome Back|Sign In|Connection Settings" not in startup_prefix, (
+            flow_path.name
+        )
         assert 'id: "login-email-input"' not in flow_text, flow_path.name
         assert 'id: "login-password-input"' not in flow_text, flow_path.name
         assert 'text: "your@email.com"' not in flow_text, flow_path.name
@@ -289,13 +293,8 @@ def test_authenticated_learning_smoke_scrolls_to_voice_lab_action_controls():
     assert 'text: "Connect Probe"' in flow_text
     assert 'text: "Run LLM Test"' in flow_text
 
-    assert (
-        'element:\n      text: "Run LLM Test"\n    direction: DOWN' in flow_text
-    )
-    assert (
-        'element:\n      text: "LLM Loop Test"\n    direction: DOWN'
-        not in flow_text
-    )
+    assert 'element:\n      text: "Run LLM Test"\n    direction: DOWN' in flow_text
+    assert 'element:\n      text: "LLM Loop Test"\n    direction: DOWN' not in flow_text
 
 
 def test_route_guard_covers_core_protected_mobile_deep_links():
@@ -333,8 +332,6 @@ def test_route_guard_covers_core_protected_mobile_deep_links():
         "lumoralingo://comic/mobile-e2e-comic",
         "lumoralingo://pdf/mobile-e2e-pdf",
         "lumoralingo://pdf-visual/mobile-e2e-pdf",
-        "lumoralingo://performance/debug",
-        "lumoralingo://performance/memory-debug",
         "lumoralingo://performance/analytics-debug",
         "lumoralingo://performance",
         "lumoralingo://debug/design-system",
@@ -444,4 +441,7 @@ def test_authenticated_real_content_uses_visible_reader_back_control():
 
     assert flow_name in scripts["test:e2e:authenticated-real-content"]
     assert 'text: "BACK|Back"' in flow_text
-    assert "- back\n- extendedWaitUntil:\n    visible: \"Mobile E2E Reading" not in flow_text
+    assert (
+        '- back\n- extendedWaitUntil:\n    visible: "Mobile E2E Reading'
+        not in flow_text
+    )

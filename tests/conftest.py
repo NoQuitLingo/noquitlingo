@@ -68,12 +68,25 @@ async def db_session(db_engine) -> AsyncGenerator[AsyncSession, None]:
     Rolls back the transaction at the end to ensure isolation.
     """
     connection = await db_engine.connect()
-    transaction = await connection.begin()
+    if db_engine.url.get_backend_name() == "sqlite":
+        # SQLite defers BEGIN until the first write. A nested SAVEPOINT can
+        # otherwise become the outer transaction and commit test data when it
+        # is released. Start the transaction explicitly so fixture rollback
+        # remains authoritative for services that use begin_nested().
+        await connection.exec_driver_sql("BEGIN")
+        transaction = connection.get_transaction()
+        assert transaction is not None
+    else:
+        transaction = await connection.begin()
 
     session_factory = async_sessionmaker(
         bind=connection, class_=AsyncSession, expire_on_commit=False, autoflush=False
     )
     session = session_factory()
+    # Keep the Session transaction aligned with the externally managed
+    # connection transaction. Services can then detect that the caller already
+    # owns a transaction instead of trying to open a second SQLite transaction.
+    await session.begin()
 
     yield session
 

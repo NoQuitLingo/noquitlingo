@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from app.models.orm import SentenceLearningRecord, VocabLearningLog
 from app.services.learning import vocabulary_usage_pipeline as pipeline
+from tests.review_test_factory import sentence_review_item
 
 
 def _row(source_type, source_id, sentence, created_at):
@@ -148,17 +149,17 @@ async def test_collect_usage_rows_current_book_scope_matches_epub_artifact_versi
                 SimpleNamespace(
                     source_id=f"epub:{artifact_id}@u4:4",
                     sentence_text="Run it again.",
-                    created_at=updated_at,
+                    enrolled_at=updated_at,
                 ),
                 SimpleNamespace(
                     source_id="epub:fedcba9876543210@u4:1",
                     sentence_text="Run in an old source.",
-                    created_at=updated_at,
+                    enrolled_at=updated_at,
                 ),
                 SimpleNamespace(
                     source_id="epub:book.epub:4",
                     sentence_text="Run in an ambiguous legacy source.",
-                    created_at=updated_at,
+                    enrolled_at=updated_at,
                 ),
             ],
         ]
@@ -336,6 +337,34 @@ async def test_current_book_scope_filters_strictly_before_history_limit(db_sessi
         valid_vocab_source_id,
         valid_sentence_source_id,
     }
+
+
+@pytest.mark.asyncio
+async def test_collect_usage_rows_reads_sentence_review_enrollment_time(db_session):
+    enrolled_at = datetime(2026, 4, 30, 12, 0, tzinfo=timezone.utc)
+    item = sentence_review_item(
+        user_id="u-review-usage",
+        source_id="manual:review-usage",
+        sentence_index=0,
+        sentence_text="They run every morning.",
+        enrolled_at=enrolled_at,
+    )
+    db_session.add(item)
+    await db_session.flush()
+
+    rows = await pipeline.collect_usage_rows(
+        db=db_session,
+        user_id="u-review-usage",
+        word="run",
+        fetch_limit=10,
+        excluded_context="",
+        source_type=None,
+        source_id=None,
+        scope="all",
+    )
+
+    review_row = next(row for row in rows if row["source_id"] == item.source_id)
+    assert review_row["created_at"] == enrolled_at
 
 
 @pytest.mark.asyncio

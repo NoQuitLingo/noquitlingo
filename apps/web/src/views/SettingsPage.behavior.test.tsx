@@ -19,7 +19,6 @@ import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 const settingsMocks = vi.hoisted(() => ({
   globalSettings: {
     autoPronounce: true,
-    autoAddLookupToReview: false,
     markerModePrefetchExplanation: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
     podcastSpeed: 1,
@@ -262,7 +261,6 @@ describe("SettingsPage Storybook opener", () => {
     vi.useRealTimers();
     settingsMocks.globalSettings = {
       autoPronounce: true,
-      autoAddLookupToReview: false,
       markerModePrefetchExplanation: false,
       collocationDisplayLevel: "core",
       podcastSpeed: 1,
@@ -384,12 +382,7 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       sectionNamed("App & UI").getByText("Auto-Pronunciation"),
     ).toBeInTheDocument();
-    expect(
-      sectionNamed("App & UI").queryByText("Auto Add Lookup to Review"),
-    ).not.toBeInTheDocument();
-
     const learning = sectionNamed("Learning");
-    expect(learning.getByText("Auto Add Lookup to Review")).toBeInTheDocument();
     expect(
       learning.getByText("Marker Mode Prefetch Explanation"),
     ).toBeInTheDocument();

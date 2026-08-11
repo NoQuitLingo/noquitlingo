@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Dict, List, Literal, Optional, Set, Tuple
 
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import normalize_instant_for_ordering, utc_now
@@ -9,7 +9,13 @@ from app.models.learning.vocabulary_schemas import (
     UnfamiliarItem,
     UnfamiliarItemContext,
 )
-from app.models.orm import ReviewItem, SentenceLearningRecord, VocabLearningLog
+from app.models.orm import (
+    ReviewSchedule,
+    ReviewTransition,
+    SentenceLearningRecord,
+    SentenceReviewItem,
+    VocabLearningLog,
+)
 from app.services.core.source_id import get_source_type
 from app.services.learning.lexical_item import (
     LexicalItemKey,
@@ -44,8 +50,8 @@ class UnfamiliarAccumulator:
                 "contexts": [],
                 "context_keys": set(),
                 "in_review_queue": False,
-                "next_review_at": None,
-                "review_repetition": 0,
+                "next_due_at": None,
+                "review_count": 0,
             }
         return self.items_map[identity.canonical_text]
 
@@ -163,17 +169,26 @@ async def collect_from_sources(
             row.last_looked_up_at,
         )
 
+    transition_count = (
+        select(func.count())
+        .select_from(ReviewTransition)
+        .where(ReviewTransition.schedule_id == SentenceReviewItem.schedule_id)
+        .correlate(SentenceReviewItem)
+        .scalar_subquery()
+    )
     review_stmt = (
         select(
-            ReviewItem.highlighted_items,
-            ReviewItem.next_review_at,
-            ReviewItem.repetition,
-            ReviewItem.source_id,
-            ReviewItem.sentence_text,
-            ReviewItem.created_at,
+            SentenceReviewItem.highlighted_items,
+            ReviewSchedule.due_at,
+            transition_count.label("review_count"),
+            SentenceReviewItem.source_id,
+            SentenceReviewItem.sentence_text,
+            SentenceReviewItem.enrolled_at,
         )
-        .where(ReviewItem.user_id == user_id)
-        .order_by(desc(ReviewItem.created_at))
+        .join(ReviewSchedule, ReviewSchedule.id == SentenceReviewItem.schedule_id)
+        .where(SentenceReviewItem.user_id == user_id)
+        .where(ReviewSchedule.status == "active")
+        .order_by(desc(SentenceReviewItem.enrolled_at))
         .limit(max_scan_rows)
     )
     review_result = await db.execute(review_stmt)
@@ -186,27 +201,27 @@ async def collect_from_sources(
                 continue
             entry["encounter_count"] += 1
             entry["in_review_queue"] = True
-            entry["review_repetition"] = max(
-                int(entry["review_repetition"]),
-                int(row.repetition or 0),
+            entry["review_count"] = max(
+                int(entry["review_count"]),
+                int(row.review_count or 0),
             )
-            if row.next_review_at:
-                next_review_at = normalize_instant_for_ordering(row.next_review_at)
+            if row.due_at:
+                next_due_at = normalize_instant_for_ordering(row.due_at)
                 if entry[
-                    "next_review_at"
-                ] is None or next_review_at < normalize_instant_for_ordering(
-                    entry["next_review_at"]
+                    "next_due_at"
+                ] is None or next_due_at < normalize_instant_for_ordering(
+                    entry["next_due_at"]
                 ):
-                    entry["next_review_at"] = next_review_at
+                    entry["next_due_at"] = next_due_at
             if source_type:
                 entry["source_types"].add(source_type)
-            acc.update_last_seen(entry, row.created_at)
+            acc.update_last_seen(entry, row.enrolled_at)
             acc.add_context(
                 entry,
                 row.sentence_text,
                 source_type,
                 row.source_id,
-                row.created_at,
+                row.enrolled_at,
             )
 
     return acc.items_map, mastered_keys
@@ -241,8 +256,8 @@ def finalize_unfamiliar_items(
                 last_seen_at=entry["last_seen_at"],
                 source_types=sorted(entry["source_types"]),
                 in_review_queue=bool(entry["in_review_queue"]),
-                next_review_at=entry["next_review_at"],
-                review_repetition=int(entry["review_repetition"]),
+                next_due_at=entry["next_due_at"],
+                review_count=int(entry["review_count"]),
                 sample_contexts=[
                     UnfamiliarItemContext(**context) for context in sorted_contexts
                 ],

@@ -1,5 +1,14 @@
 import { apiGet, apiPost, authFetch } from "../auth";
 
+export interface SentenceReviewEvidenceInput {
+  source_id: string;
+  sentence_index: number;
+  sentence_text: string;
+  reason: "lookup" | "sentence_unclear";
+  highlighted_items?: string[];
+  difficulty_type?: string;
+}
+
 export const sentenceStudyApi = {
   // Get books for sentence study
   async getBooks() {
@@ -37,6 +46,10 @@ export const sentenceStudyApi = {
   // Record learning result
   async recordLearning(data: any) {
     return apiPost("/api/sentence-study/record", data);
+  },
+
+  async recordReviewEvidence(data: SentenceReviewEvidenceInput) {
+    return apiPost("/api/sentence-study/review-evidence", data);
   },
 
   // Simplify sentence (streaming handled by parser)

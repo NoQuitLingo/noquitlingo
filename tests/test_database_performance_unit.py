@@ -225,24 +225,6 @@ async def test_get_daily_study_time_exception_path():
 
 
 @pytest.mark.asyncio
-async def test_get_memory_curve_data_success_and_exception():
-    # Buckets: [day1_total, day1_success, day6_total, day6_success, ...]
-    row = (10, 8, 6, 3, 0, 0, 4, 2)
-    session = _FakeSession(results=[_ExecResult(one=row)])
-    out = await performance.get_memory_curve_data(user_id="u1", db=session)
-    assert out["actual"][0] == {"day": 1, "retention": 0.8, "sample_size": 10}
-    assert out["actual"][2]["retention"] is None
-    assert out["total_words_analyzed"] == 20
-    assert out["successful_recalls"] == 13
-    assert len(out["ebbinghaus"]) == 4
-
-    out_error = await performance.get_memory_curve_data(
-        db=_FakeSession(error=RuntimeError("db"))
-    )
-    assert out_error == {"actual": [], "ebbinghaus": [], "total_words_analyzed": 0}
-
-
-@pytest.mark.asyncio
 async def test_get_session_uses_async_session_local_when_db_none(monkeypatch):
     created = []
 

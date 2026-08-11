@@ -24,8 +24,8 @@ const wordItem: WeakPointItem = {
   last_seen_at: "2026-05-28T10:15:00Z",
   in_review_queue: true,
   source_types: ["reading", "sentence_study"],
-  next_review_at: "2026-06-03T09:00:00Z",
-  review_repetition: 2,
+  next_due_at: "2026-06-03T09:00:00Z",
+  review_count: 2,
   sample_contexts: [
     {
       source_type: "reading",
@@ -44,8 +44,8 @@ const phraseItem: WeakPointItem = {
   last_seen_at: "2026-05-30T16:45:00Z",
   in_review_queue: false,
   source_types: ["podcast", "reading"],
-  next_review_at: null,
-  review_repetition: 0,
+  next_due_at: null,
+  review_count: 0,
   sample_contexts: [
     {
       source_type: "podcast",
@@ -87,8 +87,8 @@ const highEncounterItem: WeakPointItem = {
   last_seen_at: "2026-05-31T21:10:00Z",
   in_review_queue: true,
   source_types: ["reading", "audiobook", "sentence_study", "review"],
-  next_review_at: "2026-06-01T22:00:00Z",
-  review_repetition: 6,
+  next_due_at: "2026-06-01T22:00:00Z",
+  review_count: 6,
   sample_contexts: [
     {
       source_type: "audiobook",

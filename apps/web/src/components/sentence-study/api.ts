@@ -127,6 +127,10 @@ export const sentenceStudyApi = {
     return apiPost(`${BASE_URL}/api/sentence-study/record`, data);
   },
 
+  async recordReviewEvidence(data: JsonRecord) {
+    return apiPost(`${BASE_URL}/api/sentence-study/review-evidence`, data);
+  },
+
   async simplify(data: JsonRecord) {
     return apiPost(`${BASE_URL}/api/sentence-study/simplify`, data);
   },

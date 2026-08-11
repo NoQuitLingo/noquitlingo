@@ -9,7 +9,6 @@ export interface SettingsState {
   notificationsEnabled: boolean;
   reminderTime: string;
   autoPronounce: boolean;
-  autoAddLookupToReview: boolean;
   markerModePrefetchExplanation: boolean;
   collocationDisplayLevel: "basic" | "core" | "full";
   focusListeningQuickMarkEnabled: boolean;
@@ -37,7 +36,6 @@ export interface SettingsState {
   setNotificationsEnabled: (enabled: boolean) => void;
   setReminderTime: (time: string) => void;
   setAutoPronounce: (enabled: boolean) => void;
-  setAutoAddLookupToReview: (enabled: boolean) => void;
   setMarkerModePrefetchExplanation: (enabled: boolean) => void;
   setCollocationDisplayLevel: (level: "basic" | "core" | "full") => void;
   setFocusListeningQuickMarkEnabled: (enabled: boolean) => void;

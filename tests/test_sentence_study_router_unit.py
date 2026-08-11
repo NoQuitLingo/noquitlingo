@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -59,9 +59,19 @@ class _FakeDB:
     async def commit(self):
         self.commits += 1
 
+    def begin_nested(self):
+        class _NestedTransaction:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        return _NestedTransaction()
+
 
 @pytest.mark.asyncio
-async def test_last_session_progress_and_review_paths(monkeypatch):
+async def test_last_session_and_progress_paths():
     now = datetime.utcnow()
     record = SimpleNamespace(
         source_id="epub:book:1",
@@ -82,34 +92,6 @@ async def test_last_session_progress_and_review_paths(monkeypatch):
     prog = await router.get_study_progress("epub:book:1", user_id="u1", db=db_prog)
     assert prog.studied_count == 3
     assert prog.current_index == 6
-
-    review_record = SimpleNamespace(
-        id=5,
-        user_id="u1",
-        review_count=0,
-        diagnosed_gap_type="vocabulary",
-        scheduled_review=now,
-    )
-    db_review = _FakeDB([_ExecResult(scalar_one_or_none=review_record)])
-    monkeypatch.setattr(
-        router.sentence_study_service,
-        "calculate_review_interval",
-        lambda review_count, gap: timedelta(days=review_count + 1),
-    )
-    clear = await router.complete_review(
-        router.ReviewRequest(record_id=5, result="clear"), user_id="u1", db=db_review
-    )
-    assert clear["review_count"] == 1
-    assert db_review.commits == 1
-
-    missing_db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
-    with pytest.raises(HTTPException) as exc:
-        await router.complete_review(
-            router.ReviewRequest(record_id=99, result="clear"),
-            user_id="u1",
-            db=missing_db,
-        )
-    assert exc.value.status_code == 404
 
 
 @pytest.mark.asyncio
@@ -353,11 +335,6 @@ async def test_record_learning_with_existing_review_item(monkeypatch):
     monkeypatch.setattr(
         router.sentence_study_service, "update_user_profile_deep", _update_profile
     )
-    monkeypatch.setattr(
-        router.sentence_study_service,
-        "calculate_review_interval",
-        lambda review_count, gap: timedelta(days=review_count + 2),
-    )
 
     async def _noop_progress(*args, **kwargs):
         _ = (args, kwargs)
@@ -413,8 +390,6 @@ async def test_record_learning_with_existing_review_item(monkeypatch):
     record = db.added[0]
     assert record.word_clicks == ["take"]
     assert record.phrase_clicks == ["take off"]
-    assert record.review_count == 0
-    assert record.scheduled_review is not None
     assert set(existing.highlighted_items) == {"known", "take", "take off"}
     assert existing.enrollment_reasons == ["lookup", "sentence_unclear"]
     assert updated_profiles
@@ -472,7 +447,7 @@ async def test_record_learning_creates_new_review_item_and_skips_when_not_needed
     )
     out_create = await router.record_learning(req_create, user_id="u1", db=db_create)
     assert out_create["review_item_id"] is not None
-    assert len(db_create.added) == 2
+    assert len(db_create.added) == 3
     review_item = next(
         item for item in db_create.added if hasattr(item, "enrollment_reasons")
     )
@@ -549,48 +524,3 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
         router.DetectCollocationsRequest(sentence="They take off at noon.")
     )
     assert colloc.collocations[0].text == "take off"
-
-
-@pytest.mark.asyncio
-async def test_review_queue_and_unclear_review_path():
-    now = datetime.utcnow()
-    due = SimpleNamespace(
-        id=11,
-        source_type="epub",
-        source_id="epub:book:1",
-        sentence_index=3,
-        sentence_text="Text",
-        diagnosed_gap_type="meaning",
-        scheduled_review=now,
-        review_count=None,
-    )
-    no_schedule = SimpleNamespace(
-        id=12,
-        source_type="epub",
-        source_id="epub:book:1",
-        sentence_index=4,
-        sentence_text="Text 2",
-        diagnosed_gap_type="structure",
-        scheduled_review=None,
-        review_count=2,
-    )
-    db_queue = _FakeDB([_ExecResult(scalars_all=[due, no_schedule])])
-    queue = await router.get_review_queue(user_id="u1", db=db_queue)
-    assert len(queue) == 2
-    assert queue[0].review_count == 0
-    assert queue[1].scheduled_review == ""
-
-    record = SimpleNamespace(
-        id=11,
-        user_id="u1",
-        review_count=4,
-        diagnosed_gap_type="meaning",
-        scheduled_review=now,
-    )
-    db_review = _FakeDB([_ExecResult(scalar_one_or_none=record)])
-    result = await router.complete_review(
-        router.ReviewRequest(record_id=11, result="unclear"), user_id="u1", db=db_review
-    )
-    assert result["status"] == "ok"
-    assert result["review_count"] == 4
-    assert db_review.commits == 1

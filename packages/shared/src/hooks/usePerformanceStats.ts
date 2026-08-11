@@ -22,11 +22,6 @@ export interface PerformanceData {
       visual_reading_sources?: number;
     };
   };
-  memory_curve: {
-    actual: { day: number; retention: number | null }[];
-    ebbinghaus: { day: number; retention: number }[];
-    total_words_analyzed: number;
-  };
 }
 
 export interface ProfileData {

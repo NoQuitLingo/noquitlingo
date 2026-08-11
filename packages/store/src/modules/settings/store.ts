@@ -24,6 +24,8 @@ export function stripDeprecatedPodcastSubtitleOffset(
   };
   delete supportedState.podcastSubtitleOffsetSeconds;
   delete supportedState.setPodcastSubtitleOffsetSeconds;
+  delete supportedState.autoAddLookupToReview;
+  delete supportedState.setAutoAddLookupToReview;
   return supportedState;
 }
 
@@ -40,7 +42,6 @@ export const useSettingsStore = create<SettingsState>()(
       notificationsEnabled: false,
       reminderTime: "20:00",
       autoPronounce: true,
-      autoAddLookupToReview: true,
       markerModePrefetchExplanation: true,
       collocationDisplayLevel: "core",
       focusListeningQuickMarkEnabled: true,
@@ -70,8 +71,6 @@ export const useSettingsStore = create<SettingsState>()(
         set({ notificationsEnabled }),
       setReminderTime: (reminderTime) => set({ reminderTime }),
       setAutoPronounce: (autoPronounce) => set({ autoPronounce }),
-      setAutoAddLookupToReview: (autoAddLookupToReview) =>
-        set({ autoAddLookupToReview }),
       setMarkerModePrefetchExplanation: (markerModePrefetchExplanation) =>
         set({ markerModePrefetchExplanation }),
       setCollocationDisplayLevel: (collocationDisplayLevel) =>

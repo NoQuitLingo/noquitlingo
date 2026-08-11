@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.content.content_schemas import SourceType
 from app.models.orm import (
     ContentProgress,
-    ReviewItem,
+    SentenceReviewItem,
     SentenceLearningRecord,
 )
 from app.services.core.source_id import (
@@ -529,9 +529,9 @@ async def get_article_status(
         }
 
         review_items_result = await db.execute(
-            select(ReviewItem)
-            .where(ReviewItem.user_id == user_id)
-            .where(ReviewItem.source_id.in_(source_ids))
+            select(SentenceReviewItem)
+            .where(SentenceReviewItem.user_id == user_id)
+            .where(SentenceReviewItem.source_id.in_(source_ids))
         )
         projected_review_items = await project_review_items_for_user(
             db,

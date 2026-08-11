@@ -50,8 +50,16 @@ class PreferencesService:
         return row
 
     def to_read(self, row: UserPreference) -> UserPreferencesRead:
-        stored_preferences = dict(row.preferences_json or {})
-        field_updated_at = dict(row.field_updated_at_json or {})
+        stored_preferences = {
+            key: value
+            for key, value in dict(row.preferences_json or {}).items()
+            if key in SYNCABLE_PREFERENCE_DEFAULTS
+        }
+        field_updated_at = {
+            key: value
+            for key, value in dict(row.field_updated_at_json or {}).items()
+            if key in SYNCABLE_PREFERENCE_DEFAULTS
+        }
         for key in DEPRECATED_SYNCED_PREFERENCE_KEYS:
             stored_preferences.pop(key, None)
             field_updated_at.pop(key, None)
@@ -78,8 +86,16 @@ class PreferencesService:
             return self.to_read(row)
 
         now = utc_now().isoformat()
-        current = dict(row.preferences_json or {})
-        field_updated_at = dict(row.field_updated_at_json or {})
+        current = {
+            key: value
+            for key, value in dict(row.preferences_json or {}).items()
+            if key in SYNCABLE_PREFERENCE_DEFAULTS
+        }
+        field_updated_at = {
+            key: value
+            for key, value in dict(row.field_updated_at_json or {}).items()
+            if key in SYNCABLE_PREFERENCE_DEFAULTS
+        }
         for key in DEPRECATED_SYNCED_PREFERENCE_KEYS:
             current.pop(key, None)
             field_updated_at.pop(key, None)

@@ -13,13 +13,7 @@ export type SentenceReviewItemViewModel = {
   source_title?: string | null;
   chapter_title?: string | null;
   cover_url?: string | null;
-  thumbnail_url?: string | null;
-  cover?: {
-    thumbnail_url?: string | null;
-    image_url?: string | null;
-  } | null;
-  repetition: number;
-  interval_days: number;
+  is_first_review: boolean;
 };
 
 export type SentenceReviewContextViewModel = {
@@ -149,11 +143,8 @@ export function SentenceReviewCard({
   onWordClick,
   onPlayAudio,
   onToggleContext,
-  onUndoRedo,
   onRefresh,
   loadingContext = false,
-  undoMode = null,
-  undoDisabled = false,
 }: {
   currentItem: SentenceReviewItemViewModel;
   currentIndex: number;
@@ -167,11 +158,8 @@ export function SentenceReviewCard({
   onWordClick?: (word: string, context: string) => void;
   onPlayAudio: (text: string) => void;
   onToggleContext: () => void;
-  onUndoRedo: () => void;
   onRefresh: () => void;
   loadingContext?: boolean;
-  undoMode?: "undo" | "redo" | null;
-  undoDisabled?: boolean;
 }) {
   const sourceTitle = currentItem.source_title?.trim();
   const chapterTitle = currentItem.chapter_title?.trim();
@@ -257,18 +245,6 @@ export function SentenceReviewCard({
               )}
             </TouchableOpacity>
             <TouchableOpacity
-              className={`w-8 h-8 rounded-lg border items-center justify-center ${undoDisabled ? "opacity-45" : ""}`}
-              style={undoMode === "redo" ? nativeWindFallbacks.primarySoft : nativeWindFallbacks.borderSubtle}
-              disabled={undoDisabled}
-              onPress={onUndoRedo}
-            >
-              <RotateCcw
-                size={15}
-                color={undoMode === "redo" ? colorTokens.text.primary : colorTokens.text.muted}
-                style={undoMode === "redo" ? { transform: [{ scaleX: -1 }] } : undefined}
-              />
-            </TouchableOpacity>
-            <TouchableOpacity
               className="w-8 h-8 rounded-lg bg-surface-card border border-border-subtle items-center justify-center"
               style={nativeWindFallbacks.borderSubtle}
               onPress={onRefresh}
@@ -304,9 +280,7 @@ export function SentenceReviewCard({
 
         <View className="pt-4 items-center">
           <Text className="text-text-muted text-[10px] font-mono uppercase tracking-widest">
-            {currentItem.repetition > 0
-              ? `Rep: ${currentItem.repetition} • Int: ${Math.round(currentItem.interval_days)}d`
-              : "First Review"}
+            {currentItem.is_first_review ? "First Review" : "Scheduled Review"}
           </Text>
         </View>
       </View>
@@ -386,16 +360,22 @@ export function SentenceReviewHelpPanel({
 
 export function SentenceReviewActions({
   showHelpPanel,
+  selectedAction,
+  isSubmitting,
   onForgot,
   onRemembered,
   onEasy,
+  onNext,
   onHelpResponse,
   onSkipHelp,
 }: {
   showHelpPanel: boolean;
+  selectedAction: "forgot" | "remembered" | "easy" | null;
+  isSubmitting: boolean;
   onForgot: () => void;
   onRemembered: () => void;
   onEasy: () => void;
+  onNext: () => void;
   onHelpResponse: (remembered: boolean) => void;
   onSkipHelp: () => void;
 }) {
@@ -407,6 +387,7 @@ export function SentenceReviewActions({
             <TouchableOpacity
               className="flex-1 bg-surface-card py-4 rounded-xl items-center"
               onPress={() => onHelpResponse(false)}
+              disabled={isSubmitting}
             >
               <Text className="text-text-primary font-bold">Still Unclear</Text>
               <Text className="text-text-muted text-[10px] uppercase">Next Stage</Text>
@@ -415,12 +396,13 @@ export function SentenceReviewActions({
               className="flex-1 border py-4 rounded-xl items-center"
               style={nativeWindFallbacks.primarySoft}
               onPress={() => onHelpResponse(true)}
+              disabled={isSubmitting}
             >
-              <Text className="font-bold" style={styles.primarySoftText}>Remembered</Text>
-              <Text className="text-[10px] uppercase" style={styles.primaryMutedText}>Mark as Hard</Text>
+              <Text className="font-bold" style={styles.primarySoftText}>I Understand Now</Text>
+              <Text className="text-[10px] uppercase" style={styles.primaryMutedText}>Continue</Text>
             </TouchableOpacity>
           </View>
-          <TouchableOpacity onPress={onSkipHelp} className="items-center flex-row gap-1">
+          <TouchableOpacity disabled={isSubmitting} onPress={onSkipHelp} className="items-center flex-row gap-1">
             <SkipForward size={12} color={colorTokens.text.muted} />
             <Text className="text-text-muted text-xs uppercase tracking-wider">Skip for now</Text>
           </TouchableOpacity>
@@ -434,6 +416,7 @@ export function SentenceReviewActions({
             className="flex-1 py-4 rounded-2xl items-center justify-center border"
             style={nativeWindFallbacks.dangerSoft}
             onPress={onForgot}
+            disabled={isSubmitting}
           >
             <RotateCcw color={colorTokens.status.error} size={24} />
             <Text className="text-action-destructive-bg text-xs mt-2 font-bold uppercase">Forgot</Text>
@@ -443,6 +426,7 @@ export function SentenceReviewActions({
             className="flex-1 py-4 rounded-2xl items-center justify-center border"
             style={nativeWindFallbacks.primarySoft}
             onPress={onRemembered}
+            disabled={isSubmitting || selectedAction === "forgot"}
           >
             <CheckCircle color={colorTokens.text.primary} size={24} />
             <Text className="text-action-primary-bg text-xs mt-2 font-bold uppercase">Remembered</Text>
@@ -452,12 +436,25 @@ export function SentenceReviewActions({
             className="flex-1 py-4 rounded-2xl items-center justify-center border"
             style={nativeWindFallbacks.warningSoft}
             onPress={onEasy}
+            disabled={isSubmitting || selectedAction === "forgot"}
           >
             <Zap color={colorTokens.status.warning} size={24} />
             <Text className="text-status-warning-fg text-xs mt-2 font-bold uppercase">Easy</Text>
           </TouchableOpacity>
         </View>
       )}
+      {!showHelpPanel && selectedAction ? (
+        <TouchableOpacity
+          className="mt-3 flex-row items-center justify-center rounded-xl bg-action-primary-bg px-6 py-4"
+          disabled={isSubmitting}
+          onPress={onNext}
+        >
+          <Text className="font-bold uppercase tracking-wide text-text-inverse">
+            Next
+          </Text>
+          <SkipForward size={15} color={colorTokens.text.inverse} />
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 }

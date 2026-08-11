@@ -63,12 +63,19 @@ PODCAST_METADATA_TABLES = {
 }
 
 CHILD_TABLE_QUERIES = {
-    "review_logs": """
-        SELECT rl.*
-        FROM review_logs rl
-        JOIN review_items ri ON ri.id = rl.review_item_id
-        WHERE ri.user_id = :user_id
-        ORDER BY rl.id
+    "review_schedules": """
+        SELECT rs.*
+        FROM review_schedules rs
+        JOIN sentence_review_items sri ON sri.schedule_id = rs.id
+        WHERE sri.user_id = :user_id
+        ORDER BY rs.id
+    """,
+    "review_transitions": """
+        SELECT rt.*
+        FROM review_transitions rt
+        JOIN sentence_review_items sri ON sri.schedule_id = rt.schedule_id
+        WHERE sri.user_id = :user_id
+        ORDER BY rt.schedule_id, rt.answered_at, rt.id
     """,
     "podcast_playlist_items": """
         SELECT ppi.*

@@ -305,20 +305,6 @@ export default function StatsScreen() {
           {(globalThis as { __DEV__?: boolean }).__DEV__ ? (
             <View className="mt-3 flex-row gap-3">
               <TouchableOpacity
-                onPress={() => router.push("/performance/debug")}
-              >
-                <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Algo
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => router.push("/performance/memory-debug")}
-              >
-                <Text className="text-[10px] uppercase tracking-widest text-text-muted">
-                  Curve
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
                 onPress={() => router.push("/performance/analytics-debug")}
               >
                 <Text className="text-[10px] uppercase tracking-widest text-text-muted">

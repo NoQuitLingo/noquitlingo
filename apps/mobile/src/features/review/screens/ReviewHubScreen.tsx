@@ -50,11 +50,6 @@ type SentencePreviewItem = {
   source_title?: string | null;
   chapter_title?: string | null;
   cover_url?: string | null;
-  thumbnail_url?: string | null;
-  cover?: {
-    thumbnail_url?: string | null;
-    image_url?: string | null;
-  } | null;
 };
 
 type ReviewItemMetadata = Record<string, unknown>;
@@ -373,7 +368,7 @@ export default function ReviewHubScreen() {
       {
         id: "sentence",
         title: "Sentence Review",
-        eyebrow: "SM-2 Recall",
+        eyebrow: "Active Recall",
         description:
           "Review due sentences with the existing recall flow, audio, context, and help actions unchanged.",
         emptyTitle: "Sentence queue is clear",
@@ -748,7 +743,7 @@ function ReviewCoverStage({
 
   const eyebrow =
     mode === "sentence"
-      ? "SM-2 Recall"
+      ? "Active Recall"
       : mode === "reading"
         ? "Content Review"
         : "Listening Review";

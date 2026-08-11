@@ -41,12 +41,11 @@ export function SettingsGeneralSurface() {
         <SettingsRow icon={Bell} label="Daily Reminder" switchValue={false} />
       </SettingsSection>
       <SettingsSection title="Learning & Intensive Player">
-        <SettingsRow icon={Volume2} label="Auto Add Lookup to Review" switchValue />
         <SettingsRow icon={Gauge} label="Marker Prefetch Explanation" switchValue />
         <SettingsRow icon={Gauge} label="Collocation Display Level" value="Core" />
         <SettingsRow icon={Gauge} label="Podcast Shortcut Mode" value="Vim" />
         <Text className="text-text-muted text-xs leading-5 px-4 pt-2 pb-1">
-          These controls align the mobile learning loop with web defaults for collocation filtering, lookup capture, marker prefetch, and intensive listening behavior.
+          These controls align the mobile learning loop with web defaults for collocation filtering, marker prefetch, and intensive listening behavior.
         </Text>
       </SettingsSection>
     </SettingsFrame>

@@ -375,6 +375,7 @@ async function mockBlockedSourceLibraryApis(page: Page) {
 async function mockSentenceStudyApis(page: Page) {
   const progressWrites: Array<Record<string, unknown>> = [];
   const records: Array<Record<string, unknown>> = [];
+  const reviewEvidenceRequests: Array<Record<string, unknown>> = [];
   const simplifyRequests: Array<Record<string, unknown>> = [];
   const collocationRequests: Array<Record<string, unknown>> = [];
 
@@ -468,6 +469,13 @@ async function mockSentenceStudyApis(page: Page) {
               `data: ${JSON.stringify({ type: "done", stage: 1 })}\n\n`,
           });
           return true;
+        case "/api/sentence-study/review-evidence":
+          reviewEvidenceRequests.push(await readJsonBody(route));
+          await fulfillJson(route, {
+            id: 91,
+            due_at: "2026-08-11T12:00:00Z",
+          });
+          return true;
         case "/api/sentence-study/record":
           records.push(await readJsonBody(route));
           await fulfillJson(route, { ok: true });
@@ -520,6 +528,7 @@ async function mockSentenceStudyApis(page: Page) {
     collocationRequests,
     progressWrites,
     records,
+    reviewEvidenceRequests,
     simplifyRequests,
   };
 }
@@ -621,7 +630,12 @@ test("source library blocks failed indexed books and refreshes the reading shelf
 test("sentence study completes an article through unclear scaffolding", async ({
   page,
 }) => {
-  const { collocationRequests, records, simplifyRequests } =
+  const {
+    collocationRequests,
+    records,
+    reviewEvidenceRequests,
+    simplifyRequests,
+  } =
     await mockSentenceStudyApis(page);
 
   await page.goto(
@@ -640,6 +654,18 @@ test("sentence study completes an article through unclear scaffolding", async ({
 
   await page.getByRole("button", { name: "Unclear" }).click();
 
+  await expect
+    .poll(() => reviewEvidenceRequests)
+    .toEqual([
+      {
+        source_id: sentenceStudySourceId,
+        sentence_index: 0,
+        sentence_text: sentenceStudySentences[0],
+        reason: "sentence_unclear",
+        highlighted_items: [],
+        difficulty_type: "meaning",
+      },
+    ]);
   await expect(page.getByText(/Vocabulary clue: context means/)).toBeVisible();
   await expect
     .poll(() => simplifyRequests)

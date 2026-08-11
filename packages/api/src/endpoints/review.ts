@@ -1,5 +1,8 @@
 import { apiGet, apiPost } from "../auth";
 
+export type SentenceReviewAction = "forgot" | "remembered" | "easy";
+export type SentenceReviewRating = "Again" | "Good" | "Easy";
+
 export interface ReviewQueueItem {
   id: number;
   source_id: string;
@@ -8,22 +11,22 @@ export interface ReviewQueueItem {
   source_title?: string | null;
   chapter_title?: string | null;
   cover_url?: string | null;
-  thumbnail_url?: string | null;
-  cover?: {
-    thumbnail_url?: string | null;
-    image_url?: string | null;
-  } | null;
   highlighted_items: string[];
   difficulty_type: string;
-  interval_days: number;
-  repetition: number;
-  next_review_at: string;
-  created_at: string;
+  due_at: string;
+  enrolled_at: string;
+  is_first_review: boolean;
 }
 
 export interface ReviewQueueResponse {
   items: ReviewQueueItem[];
   count: number;
+}
+
+export interface ReviewStats {
+  total_items: number;
+  due_items: number;
+  total_reviews: number;
 }
 
 export interface CreateReviewRequest {
@@ -35,53 +38,69 @@ export interface CreateReviewRequest {
   enrollment_reason: "lookup" | "explicit_sentence";
 }
 
+export interface CreateReviewResponse {
+  id: number;
+  due_at: string;
+}
+
+export interface CompleteReviewResponse {
+  item_id: number;
+  transition_id: number;
+  action: SentenceReviewAction;
+  rating: SentenceReviewRating;
+  answered_at: string;
+  next_due_at: string;
+  corrected_at?: string | null;
+}
+
+export interface ReviewContextResponse {
+  previous_sentence?: string | null;
+  target_sentence: string;
+  next_sentence?: string | null;
+  source_title?: string | null;
+  chapter_title?: string | null;
+}
+
 export const reviewApi = {
-  async create(payload: CreateReviewRequest): Promise<any> {
+  create(payload: CreateReviewRequest): Promise<CreateReviewResponse> {
     return apiPost("/api/review/create", payload);
   },
 
-  /**
-   * Get review items that are due for review
-   */
-  async getQueue(limit: number = 20): Promise<ReviewQueueResponse> {
+  getQueue(limit: number = 20): Promise<ReviewQueueResponse> {
     return apiGet(`/api/review/queue?limit=${limit}`);
   },
 
+  getRandom(limit: number = 20): Promise<ReviewQueueResponse> {
+    return apiGet(`/api/review/random?limit=${limit}`);
+  },
 
-  /**
-   * Complete a review item
-   */
-  async completeReview(
+  getContext(itemId: number): Promise<ReviewContextResponse> {
+    return apiGet(`/api/review/context/${itemId}`);
+  },
+
+  complete(
     itemId: number,
-    quality: number,
-    durationMs: number = 0,
-  ) {
+    action: SentenceReviewAction,
+  ): Promise<CompleteReviewResponse> {
     return apiPost("/api/review/complete", {
       item_id: itemId,
-      quality,
-      duration_ms: durationMs,
+      action,
     });
   },
 
-  /**
-   * Undo the last review
-   */
-  async undoLastReview() {
-    return apiPost("/api/review/undo", {});
+  correct(
+    itemId: number,
+    transitionId: number,
+    action: SentenceReviewAction,
+  ): Promise<CompleteReviewResponse> {
+    return apiPost("/api/review/correct", {
+      item_id: itemId,
+      transition_id: transitionId,
+      action,
+    });
   },
 
-  /**
-   * Get review statistics
-   */
-  async getStats() {
+  getStats(): Promise<ReviewStats> {
     return apiGet("/api/review/stats");
-  },
-
-  async getDebugSchedule() {
-    return apiGet("/api/review/debug/schedule");
-  },
-
-  async getDebugMemoryCurve() {
-    return apiGet("/api/review/debug/memory-curve");
   },
 };

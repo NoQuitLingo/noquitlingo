@@ -13,7 +13,7 @@ from app.models.learning.content_review_schemas import (
     PodcastReviewProgressState,
     UpdateContentReviewProgressRequest,
 )
-from app.models.orm import SentenceLearningRecord
+from app.models.orm import ReviewSchedule, SentenceReviewItem
 from app.services import desktop_local_mutation_service
 
 
@@ -74,10 +74,13 @@ async def test_wordbook_import_active_and_delete_record_local_mutations(
     monkeypatch,
 ):
     _enable_desktop_local_outbox(monkeypatch)
+
     async def _run_in_test_transaction(db, command):
         return await command(db)
 
-    monkeypatch.setattr(wordbooks_router, "run_wordbook_command", _run_in_test_transaction)
+    monkeypatch.setattr(
+        wordbooks_router, "run_wordbook_command", _run_in_test_transaction
+    )
 
     imported = await client.post(
         "/api/settings/wordbooks/import",
@@ -121,7 +124,9 @@ async def test_wordbook_deactivation_persists_without_desktop_local_outbox(
     async def _run_in_test_transaction(db, command):
         return await command(db)
 
-    monkeypatch.setattr(wordbooks_router, "run_wordbook_command", _run_in_test_transaction)
+    monkeypatch.setattr(
+        wordbooks_router, "run_wordbook_command", _run_in_test_transaction
+    )
     imported = await client.post(
         "/api/settings/wordbooks/import",
         files={"file": ("Core.txt", b"alpha\nbeta\n", "text/plain")},
@@ -146,7 +151,7 @@ async def test_wordbook_deactivation_persists_without_desktop_local_outbox(
 
 
 @pytest.mark.asyncio
-async def test_review_create_complete_and_undo_record_local_mutations(
+async def test_review_create_answer_and_correction_record_local_mutations(
     client,
     db_session,
     monkeypatch,
@@ -165,20 +170,33 @@ async def test_review_create_complete_and_undo_record_local_mutations(
         },
     )
     item_id = created.json()["id"]
+    item = await db_session.scalar(
+        select(SentenceReviewItem).where(SentenceReviewItem.id == item_id)
+    )
+    schedule = await db_session.get(ReviewSchedule, item.schedule_id)
+    schedule.due_at = datetime.now(timezone.utc)
+    await db_session.flush()
     completed = await client.post(
         "/api/review/complete",
-        json={"item_id": item_id, "quality": 3, "duration_ms": 1200},
+        json={"item_id": item_id, "action": "remembered"},
     )
-    undone = await client.post("/api/review/undo")
+    corrected = await client.post(
+        "/api/review/correct",
+        json={
+            "item_id": item_id,
+            "transition_id": completed.json()["transition_id"],
+            "action": "easy",
+        },
+    )
 
     assert created.status_code == 200
     assert completed.status_code == 200
-    assert undone.status_code == 200
+    assert corrected.status_code == 200
     rows = await _mutation_rows(db_session)
     assert [(row.entity_type, row.operation) for row in rows] == [
-        ("review_item", "create"),
-        ("review_item", "complete"),
-        ("review_item", "undo_last"),
+        ("sentence_review_item", "enroll"),
+        ("sentence_review_item", "complete"),
+        ("sentence_review_item", "correct"),
     ]
     assert all(row.mutation_class == "append_only_event" for row in rows)
     assert rows[0].payload_json["request"]["enrollment_reason"] == "explicit_sentence"
@@ -186,7 +204,44 @@ async def test_review_create_complete_and_undo_record_local_mutations(
 
 
 @pytest.mark.asyncio
-async def test_sentence_study_record_and_review_record_local_mutations(
+async def test_review_enrollment_rolls_back_when_local_outbox_write_fails(
+    client,
+    db_session,
+    monkeypatch,
+):
+    _enable_desktop_local_outbox(monkeypatch)
+
+    async def _fail_outbox(*args, **kwargs):
+        raise RuntimeError("outbox unavailable")
+
+    monkeypatch.setattr(
+        desktop_local_mutation_service,
+        "append_desktop_local_mutation",
+        _fail_outbox,
+    )
+
+    with pytest.raises(RuntimeError, match="outbox unavailable"):
+        await client.post(
+            "/api/review/create",
+            json={
+                "source_id": "epub:review-outbox-failure:0",
+                "sentence_index": 0,
+                "sentence_text": "The review item and outbox are one transaction.",
+                "highlighted_items": ["transaction"],
+                "difficulty_type": "vocabulary",
+                "enrollment_reason": "explicit_sentence",
+            },
+        )
+    item = await db_session.scalar(
+        select(SentenceReviewItem).where(
+            SentenceReviewItem.source_id == "epub:review-outbox-failure:0"
+        )
+    )
+    assert item is None
+
+
+@pytest.mark.asyncio
+async def test_sentence_study_record_records_local_mutation(
     client,
     db_session,
     monkeypatch,
@@ -206,40 +261,18 @@ async def test_sentence_study_record_and_review_record_local_mutations(
             "word_clicks": ["sentence"],
         },
     )
-    record = SentenceLearningRecord(
-        user_id="default_user",
-        source_type="epub",
-        source_id="epub:sentence-outbox:0",
-        sentence_index=1,
-        sentence_text="A review sentence.",
-        initial_response="unclear",
-        unclear_choice="vocabulary",
-        simplified_response="got_it",
-        diagnosed_gap_type="vocabulary",
-        diagnosed_patterns=[],
-        word_clicks=[],
-        phrase_clicks=[],
-        interaction_log=[],
-        scheduled_review=datetime.now(timezone.utc),
-        review_count=0,
-    )
-    db_session.add(record)
-    await db_session.commit()
-
-    reviewed = await client.post(
-        "/api/sentence-study/review",
-        json={"record_id": record.id, "result": "clear"},
-    )
-
     assert recorded.status_code == 200
-    assert reviewed.status_code == 200
     rows = await _mutation_rows(db_session)
     assert [(row.entity_type, row.operation) for row in rows] == [
         ("sentence_study_record", "record"),
-        ("sentence_study_review", "complete"),
     ]
     assert rows[0].payload_json["request"]["word_clicks"] == ["sentence"]
-    assert rows[1].payload_json["request"]["record_id"] == record.id
+    item = await db_session.scalar(
+        select(SentenceReviewItem).where(
+            SentenceReviewItem.source_id == "epub:sentence-outbox:0"
+        )
+    )
+    assert item is not None
 
 
 @pytest.mark.asyncio

@@ -33,12 +33,13 @@ export default function ReviewScreen() {
     currentItem,
     currentIndex,
     stats,
-    handleRating,
-    handleUndoRedo,
-    undoState,
+    handleAction,
+    handleNext,
+    selectedAction,
+    submissionError,
+    ensureForgotBeforeAnswerHelp,
     refreshQueue,
     startRandomReview,
-    isRandomMode,
     isSubmitting,
     showContext,
     toggleContext,
@@ -136,8 +137,10 @@ export default function ReviewScreen() {
   }, []);
 
   const openReviewLookup = useCallback(
-    (word: string, sentence: string, lookupOrigin?: LookupOrigin) => {
+    async (word: string, sentence: string, lookupOrigin?: LookupOrigin) => {
       if (!currentItem) return;
+      const persisted = await ensureForgotBeforeAnswerHelp();
+      if (!persisted) return;
       const resourceId = currentItem.source_id || String(currentItem.id);
       openLookup({
         text: word,
@@ -155,7 +158,11 @@ export default function ReviewScreen() {
         lookupOrigin,
       });
     },
-    [currentItem, openLookup],
+    [
+      currentItem,
+      ensureForgotBeforeAnswerHelp,
+      openLookup,
+    ],
   );
 
   const handleDictionaryMarkAsKnown = useCallback((_word: string) => {}, []);
@@ -253,20 +260,37 @@ export default function ReviewScreen() {
         helpStage={helpStage}
         isLoadingHelp={isLoadingHelp}
         loadingContext={loadingContext}
-        undoMode={undoState?.mode ?? null}
-        undoDisabled={isRandomMode || !undoState || isSubmitting}
         onWordClick={openReviewLookup}
         onPlayAudio={playAudio}
         onToggleContext={toggleContext}
-        onUndoRedo={handleUndoRedo}
         onRefresh={refreshQueue}
       />
 
+      {submissionError ? (
+        <View
+          className="mx-4 mt-2 rounded-xl border px-4 py-3"
+          style={nativeWindFallbacks.dangerSoft}
+        >
+          <Text className="text-sm text-status-error-fg">
+            Review action failed. Please try again.
+          </Text>
+        </View>
+      ) : null}
+
       <SentenceReviewActions
         showHelpPanel={showHelpPanel}
+        selectedAction={selectedAction}
+        isSubmitting={isSubmitting}
         onForgot={handleForgot}
-        onRemembered={() => handleRating(3)}
-        onEasy={() => handleRating(5)}
+        onRemembered={() => {
+          if (selectedAction === "forgot") return;
+          void handleAction("remembered");
+        }}
+        onEasy={() => {
+          if (selectedAction === "forgot") return;
+          void handleAction("easy");
+        }}
+        onNext={handleNext}
         onHelpResponse={handleHelpResponse}
         onSkipHelp={handleSkipHelp}
       />

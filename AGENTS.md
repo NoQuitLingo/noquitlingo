@@ -127,8 +127,8 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 
 ### Review And Learning
 
-- Sentence-level SM-2 review remains separate from content-level Reading/Podcast review queues.
-- SM-2 math and debug aggregation stay in `app/services/learning/review_service.py`; `tests/test_sm2_core.py` guards correctness.
+- Sentence Review owns sentence identity, enrollment evidence, and product actions; shared Review Scheduling owns due time, FSRS state, and rating history. Reading/Podcast context remains mode-owned until explicitly cut over.
+- Semantic actions (`forgot|remembered|easy`) are mapped at the command boundary; global FSRS policy and history replay stay in `app/services/learning/review_scheduling_service.py`.
 - Learning mutation cache invalidation should reuse `app/services/core/cache_invalidation.py` helpers instead of ad-hoc version bumps.
 
 ### Desktop

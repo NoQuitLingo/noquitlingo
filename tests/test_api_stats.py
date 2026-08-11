@@ -19,22 +19,10 @@ async def test_api_get_performance(client: AsyncClient):
         },
     }
 
-    mock_memory_curve = {
-        "actual": [{"day": 1, "retention": 0.9, "sample_size": 10}],
-        "ebbinghaus": [{"day": 1, "retention": 0.9}],
-        "total_words_analyzed": 10,
-    }
-
-    with (
-        patch(
-            "app.api.routers.core.stats.get_performance_data", new_callable=AsyncMock
-        ) as mock_perf,
-        patch(
-            "app.api.routers.core.stats.get_memory_curve_data", new_callable=AsyncMock
-        ) as mock_curve,
-    ):
+    with patch(
+        "app.api.routers.core.stats.get_performance_data", new_callable=AsyncMock
+    ) as mock_perf:
         mock_perf.return_value = mock_performance
-        mock_curve.return_value = mock_memory_curve
 
         response = await client.get("/api/performance?days=30")
 
@@ -44,14 +32,10 @@ async def test_api_get_performance(client: AsyncClient):
         assert data["study_time"]["total_minutes"] == 60
         assert "reading_stats" in data
         assert data["reading_stats"]["total_words"] == 5000
-        assert "memory_curve" in data
+        assert "memory_curve" not in data
         mock_perf.assert_called_once()
-        mock_curve.assert_called_once()
 
         perf_kwargs = mock_perf.call_args.kwargs
-        curve_kwargs = mock_curve.call_args.kwargs
         assert perf_kwargs["days"] == 30
         assert perf_kwargs["user_id"] == "default_user"
         assert "db" in perf_kwargs
-        assert curve_kwargs["user_id"] == "default_user"
-        assert "db" in curve_kwargs

@@ -205,8 +205,8 @@ export interface UnfamiliarItem {
   last_seen_at?: string | null;
   source_types: string[];
   in_review_queue: boolean;
-  next_review_at?: string | null;
-  review_repetition: number;
+  next_due_at?: string | null;
+  review_count: number;
   sample_contexts: UnfamiliarItemContext[];
 }
 

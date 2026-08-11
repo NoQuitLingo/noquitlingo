@@ -19,8 +19,8 @@ export interface WeakPointItem {
   last_seen_at?: string | null;
   in_review_queue: boolean;
   source_types: string[];
-  next_review_at?: string | null;
-  review_repetition: number;
+  next_due_at?: string | null;
+  review_count: number;
   sample_contexts: WeakPointContext[];
 }
 
@@ -156,14 +156,14 @@ function WeakPointExpandedDetails({
         <View className="flex-row items-center">
           <Brain size={12} color={colorTokens.text.muted} />
           <Text className="ml-1 text-xs" style={styles.mutedText}>
-            Repetition {item.review_repetition}
+            Reviews {item.review_count}
           </Text>
         </View>
-        {item.next_review_at ? (
+        {item.next_due_at ? (
           <View className="flex-row items-center">
             <Clock3 size={12} color={colorTokens.text.muted} />
             <Text className="ml-1 text-xs" style={styles.mutedText}>
-              Next {formatDate(item.next_review_at)}
+              Next {formatDate(item.next_due_at)}
             </Text>
           </View>
         ) : null}

@@ -1,6 +1,6 @@
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen } from "@testing-library/react-native/pure";
+import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
 
 import { renderWithProviders } from "../../../test/renderWithProviders";
 import ReviewScreen from "./ReviewScreen";
@@ -13,8 +13,11 @@ const reviewScreenMocks = vi.hoisted(() => ({
   closeInspector: vi.fn(),
   changeExplainStyle: vi.fn(),
   generateImage: vi.fn(),
-  handleRating: vi.fn(),
-  handleUndoRedo: vi.fn(),
+  handleAction: vi.fn(),
+  handleNext: vi.fn(),
+  selectedAction: vi.fn(),
+  submissionError: vi.fn(),
+  ensureForgotBeforeAnswerHelp: vi.fn(async () => true),
   refreshQueue: vi.fn(),
   startRandomReview: vi.fn(),
   toggleContext: vi.fn(),
@@ -107,12 +110,11 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
         id: 42,
         sentence_text: "This is a big deal.",
         highlighted_items: ["big deal"],
-        repetition: 1,
-        interval_days: 3,
+        is_first_review: false,
         source_title: "It Doesn't Have to Be Crazy at Work",
         chapter_title: "It's Crazy at Work",
-        thumbnail_url:
-          "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
+        cover_url:
+          "/api/content/asset?source_id=local-book:book:0&path=cover",
       },
     ],
     loading: false,
@@ -120,21 +122,22 @@ vi.mock("../hooks/useMobileReviewQueue", () => ({
       id: 42,
       sentence_text: "This is a big deal.",
       highlighted_items: ["big deal"],
-      repetition: 1,
-      interval_days: 3,
+      is_first_review: false,
       source_title: "It Doesn't Have to Be Crazy at Work",
       chapter_title: "It's Crazy at Work",
-      thumbnail_url:
-        "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
+      cover_url:
+        "/api/content/asset?source_id=local-book:book:0&path=cover",
     },
     currentIndex: 0,
     stats: { due_items: 1 },
-    handleRating: reviewScreenMocks.handleRating,
-    handleUndoRedo: reviewScreenMocks.handleUndoRedo,
-    undoState: null,
+    handleAction: reviewScreenMocks.handleAction,
+    handleNext: reviewScreenMocks.handleNext,
+    selectedAction: reviewScreenMocks.selectedAction(),
+    submissionError: reviewScreenMocks.submissionError(),
+    ensureForgotBeforeAnswerHelp:
+      reviewScreenMocks.ensureForgotBeforeAnswerHelp,
     refreshQueue: reviewScreenMocks.refreshQueue,
     startRandomReview: reviewScreenMocks.startRandomReview,
-    isRandomMode: false,
     isSubmitting: false,
     showContext: false,
     toggleContext: reviewScreenMocks.toggleContext,
@@ -154,9 +157,11 @@ describe("ReviewScreen highlight lookup", () => {
   beforeEach(() => {
     Object.values(reviewScreenMocks).forEach((mock) => mock.mockClear());
     reviewScreenMocks.canGoBack.mockReturnValue(false);
+    reviewScreenMocks.selectedAction.mockReturnValue(null);
+    reviewScreenMocks.submissionError.mockReturnValue(null);
   });
 
-  it("keeps the dictionary modal open for a selected phrase after lookup finishes", () => {
+  it("persists Forgot before opening a selected phrase lookup", async () => {
     renderWithProviders(<ReviewScreen />);
 
     expect(
@@ -165,25 +170,30 @@ describe("ReviewScreen highlight lookup", () => {
     expect(screen.getByText("It's Crazy at Work")).toBeTruthy();
     expect(
       screen.getByText(
-        "/api/content/asset?source_id=local-book:book:0&path=cover-thumb",
+        "/api/content/asset?source_id=local-book:book:0&path=cover",
       ),
     ).toBeTruthy();
 
     fireEvent.press(screen.getByText("big deal"));
 
-    expect(reviewScreenMocks.openLookup).toHaveBeenCalledWith({
-      text: "big deal",
-      sentence: "This is a big deal.",
-      sceneKind: "review",
-      source: {
-        sourceType: "review",
-        resourceId: "42",
-        sourceId: "review:42",
-        sourceTitle: "It Doesn't Have to Be Crazy at Work",
-        chapterTitle: "It's Crazy at Work",
-      },
-      location: { sentenceIndex: 0 },
-      contextWindow: [{ text: "This is a big deal.", index: 0 }],
+    await waitFor(() => {
+      expect(
+        reviewScreenMocks.ensureForgotBeforeAnswerHelp,
+      ).toHaveBeenCalledOnce();
+      expect(reviewScreenMocks.openLookup).toHaveBeenCalledWith({
+        text: "big deal",
+        sentence: "This is a big deal.",
+        sceneKind: "review",
+        source: {
+          sourceType: "review",
+          resourceId: "42",
+          sourceId: "review:42",
+          sourceTitle: "It Doesn't Have to Be Crazy at Work",
+          chapterTitle: "It's Crazy at Work",
+        },
+        location: { sentenceIndex: 0 },
+        contextWindow: [{ text: "This is a big deal.", index: 0 }],
+      });
     });
     expect(
       reviewScreenMocks.DictionaryModal.mock.calls.some(([props]) => {
@@ -194,5 +204,38 @@ describe("ReviewScreen highlight lookup", () => {
         );
       }),
     ).toBe(true);
+  });
+
+  it("rechecks the Forgot gate when lookup follows an accepted success", async () => {
+    reviewScreenMocks.selectedAction.mockReturnValue("remembered");
+    renderWithProviders(<ReviewScreen />);
+
+    fireEvent.press(screen.getByText("big deal"));
+
+    await waitFor(() => {
+      expect(
+        reviewScreenMocks.ensureForgotBeforeAnswerHelp,
+      ).toHaveBeenCalledOnce();
+      expect(reviewScreenMocks.openLookup).toHaveBeenCalledOnce();
+    });
+  });
+
+  it("shows a retryable message when an answer submission fails", () => {
+    reviewScreenMocks.submissionError.mockReturnValue(new Error("failed"));
+
+    renderWithProviders(<ReviewScreen />);
+
+    expect(
+      screen.getByText("Review action failed. Please try again."),
+    ).toBeTruthy();
+  });
+
+  it("does not submit Remembered after Forgot has been locked", () => {
+    reviewScreenMocks.selectedAction.mockReturnValue("forgot");
+    renderWithProviders(<ReviewScreen />);
+
+    fireEvent.press(screen.getByText("Remembered"));
+
+    expect(reviewScreenMocks.handleAction).not.toHaveBeenCalled();
   });
 });

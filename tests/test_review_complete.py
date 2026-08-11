@@ -1,88 +1,111 @@
+from datetime import timedelta
+
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
-from app.models.orm import ReviewLog, ReviewItem
-from datetime import datetime, timedelta
-from unittest.mock import patch
+from sqlalchemy import func, select
+
+from app.core.datetime_utils import utc_now
+from app.models.orm import ReviewTransition
+from app.services.learning.review_command_service import enroll_sentence_review_item
+
 
 @pytest.mark.asyncio
-async def test_complete_review_with_time(client: AsyncClient, db_session):
-    # 1. Create a ReviewItem manually
-    item = ReviewItem(
+async def test_sentence_review_api_answers_and_corrects_the_same_transition(
+    client: AsyncClient,
+    db_session,
+):
+    item = await enroll_sentence_review_item(
+        db=db_session,
         user_id="default_user",
-        source_id="test:1",
+        source_id="test:sentence-review",
         sentence_index=0,
-        sentence_text="Test sentence",
-        next_review_at=datetime.utcnow() - timedelta(minutes=1),
-        interval_days=1.0,
-        easiness_factor=2.5,
-        repetition=0,
-        created_at=datetime.utcnow()
+        sentence_text="Test sentence.",
+        highlighted_items=["test"],
+        difficulty_type="vocabulary",
+        enrollment_reasons=["explicit_sentence"],
+        enrolled_at=utc_now() - timedelta(days=2),
     )
-    db_session.add(item)
     await db_session.commit()
-    await db_session.refresh(item)
 
-    # 2. Complete review with duration
-    duration = 5000 # 5 seconds
-    response = await client.post(
+    completed = await client.post(
         "/api/review/complete",
+        json={"item_id": item.id, "action": "remembered"},
+    )
+    assert completed.status_code == 200
+    completed_body = completed.json()
+    assert completed_body["item_id"] == item.id
+    assert completed_body["rating"] == "Good"
+    assert completed_body["transition_id"] > 0
+    assert completed_body["next_due_at"]
+
+    corrected = await client.post(
+        "/api/review/correct",
         json={
             "item_id": item.id,
-            "quality": 3,
-            "duration_ms": duration
-        }
+            "transition_id": completed_body["transition_id"],
+            "action": "easy",
+        },
     )
-    assert response.status_code == 200
+    assert corrected.status_code == 200
+    corrected_body = corrected.json()
+    assert corrected_body["transition_id"] == completed_body["transition_id"]
+    assert corrected_body["rating"] == "Easy"
 
-    # 3. Verify Log
-    stmt = select(ReviewLog).where(ReviewLog.review_item_id == item.id)
-    result = await db_session.execute(stmt)
-    log = result.scalars().first()
-    assert log is not None
-    assert log.duration_ms == duration
-    assert log.quality == 3
+    transition_count = await db_session.scalar(
+        select(func.count()).select_from(ReviewTransition)
+    )
+    assert transition_count == 1
+
 
 @pytest.mark.asyncio
-async def test_performance_data_includes_review_time(client, db_session):
-    # 1. Create a Log with duration
-    # We need a ReviewItem first due to FK
-    item = ReviewItem(
+async def test_sentence_review_api_rejects_numeric_quality_contract(
+    client: AsyncClient,
+):
+    response = await client.post(
+        "/api/review/complete",
+        json={"item_id": 1, "quality": 3},
+    )
+
+    assert response.status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_sentence_queue_reads_due_time_only_from_shared_schedule(
+    client: AsyncClient,
+    db_session,
+):
+    due_item = await enroll_sentence_review_item(
+        db=db_session,
         user_id="default_user",
-        source_id="test:2",
+        source_id="manual:due",
         sentence_index=0,
-        sentence_text="Test 2",
-        next_review_at=datetime.utcnow(),
-        created_at=datetime.utcnow()
+        sentence_text="Due sentence.",
+        highlighted_items=[],
+        difficulty_type="meaning",
+        enrollment_reasons=["explicit_sentence"],
+        enrolled_at=utc_now() - timedelta(days=2),
     )
-    db_session.add(item)
-    await db_session.commit()
-    await db_session.refresh(item)
-
-    duration = 10000 # 10 seconds
-    log = ReviewLog(
-        review_item_id=item.id,
-        quality=3,
-        interval_at_review=1.0,
-        duration_ms=duration,
-        reviewed_at=datetime.utcnow()
+    await enroll_sentence_review_item(
+        db=db_session,
+        user_id="default_user",
+        source_id="manual:future",
+        sentence_index=1,
+        sentence_text="Future sentence.",
+        highlighted_items=[],
+        difficulty_type="meaning",
+        enrollment_reasons=["explicit_sentence"],
+        enrolled_at=utc_now(),
     )
-    db_session.add(log)
     await db_session.commit()
 
-    # 2. Fetch Performance Data with Mock
-    class SessionContext:
-        def __init__(self, session):
-            self.session = session
-        async def __aenter__(self):
-            return self.session
-        async def __aexit__(self, exc_type, exc_val, exc_tb):
-            pass
+    response = await client.get("/api/review/queue?limit=20")
 
-    with patch("app.database.performance.AsyncSessionLocal", side_effect=lambda: SessionContext(db_session)):
-        from app.database.performance import get_performance_data
-        data = await get_performance_data(days=1)
-    
-    # 3. Verify
-    review_time = data["study_time"]["breakdown"]["review"]
-    assert review_time >= 10 # 10 seconds
+    assert response.status_code == 200
+    body = response.json()
+    returned_by_id = {item["id"]: item for item in body["items"]}
+    assert due_item.id in returned_by_id
+    assert all(item["source_id"] != "manual:future" for item in body["items"])
+    assert returned_by_id[due_item.id]["is_first_review"] is True
+    assert returned_by_id[due_item.id]["due_at"]
+    assert "interval_days" not in returned_by_id[due_item.id]
+    assert "repetition" not in returned_by_id[due_item.id]

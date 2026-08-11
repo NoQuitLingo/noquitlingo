@@ -103,7 +103,7 @@ async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
 
     assert result["word"] == "Pivot"
     assert result["logged"] is True
-    assert result["review_item_created"] is False
+    assert "review_item_created" not in result
     assert result["log_id"] == 7
     assert result["lookup_count"] == 1
     assert result["sources"][0]["source_id"] == "free_ecdict"
@@ -111,7 +111,7 @@ async def test_inspect_word_logs_and_returns_parsed_data(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_inspect_word_creates_review_item_for_repeated_epub_lookup(monkeypatch):
+async def test_inspect_word_never_enrolls_sentence_review(monkeypatch):
     class _Service:
         async def lookup_sources(self, word):
             return [_Parsed(False, {}, source_id="free_ecdict")]
@@ -133,24 +133,7 @@ async def test_inspect_word_creates_review_item_for_repeated_epub_lookup(monkeyp
     monkeypatch.setattr(router, "record_vocabulary_lookup", _record_lookup)
     monkeypatch.setattr(router, "invalidate_lookup_log_write", _invalidate)
 
-    upsert_calls = []
-
-    async def _upsert_review_item(**kwargs):
-        upsert_calls.append(kwargs)
-        return SimpleNamespace(id=9)
-
-    monkeypatch.setattr(
-        router.review_command_service,
-        "upsert_review_item_command",
-        _upsert_review_item,
-    )
-
-    db = _FakeDB(
-        execute_results=[
-            _ExecResult(scalar_value=2),
-            _ExecResult(scalar_value=None),
-        ]
-    )
+    db = _FakeDB()
 
     result = await router.inspect_word(
         word="pivot",
@@ -162,10 +145,9 @@ async def test_inspect_word_creates_review_item_for_repeated_epub_lookup(monkeyp
         db=db,
     )
 
-    assert result["review_item_created"] is True
+    assert "review_item_created" not in result
     assert result["lookup_count"] == 2
-    assert upsert_calls[0]["enrollment_reasons"] == ["lookup"]
-    assert upsert_calls[0]["sentence_index"] == -1
+    assert db.added == []
 
 
 @pytest.mark.asyncio

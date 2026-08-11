@@ -540,22 +540,6 @@ const ReadingMode = () => {
         };
       });
 
-      if (isContentReviewMode || !settings.autoAddLookupToReview) {
-        return;
-      }
-
-      void apiPost("/api/review/create", {
-        source_id: sourceId,
-        sentence_index: sentenceIndex,
-        sentence_text: sentence || normalizedText,
-        highlighted_items: [normalizedText],
-        difficulty_type: "vocabulary",
-        enrollment_reason: "lookup",
-      })
-        .catch((error) => {
-          console.error("Failed to auto-add lookup to review:", error);
-          addToast("Lookup recorded, but auto-add to review failed", "warning");
-        });
     },
   });
 

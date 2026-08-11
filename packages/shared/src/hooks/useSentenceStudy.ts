@@ -288,17 +288,45 @@ export function useSentenceStudy(sourceId: string) {
 
   // Handlers
   const handleWordClick = useCallback(
-    (word: string, sentence?: string) => {
+    async (word: string, sentence?: string): Promise<boolean> => {
       const clean = word.toLowerCase().trim();
+      const sentenceText = sentence || currentSentence?.text || "";
       if (clean.includes(" ")) {
         if (!phraseClicks.includes(clean))
           setPhraseClicks((p) => [...p, clean]);
       } else {
         if (!wordClicks.includes(clean)) setWordClicks((p) => [...p, clean]);
       }
-      explainer.handleWordClick(word, sentence || currentSentence?.text);
+
+      if (clean && sentenceText) {
+        try {
+          await sentenceStudyApi.recordReviewEvidence({
+            source_id: sourceId,
+            sentence_index: currentIndex,
+            sentence_text: sentenceText,
+            reason: "lookup",
+            highlighted_items: [clean],
+            difficulty_type: "vocabulary",
+          });
+        } catch (error) {
+          console.error(
+            "[useSentenceStudy] Failed to persist lookup review evidence:",
+            error,
+          );
+          return false;
+        }
+      }
+      explainer.handleWordClick(word, sentenceText);
+      return true;
     },
-    [phraseClicks, wordClicks, currentSentence, explainer],
+    [
+      phraseClicks,
+      wordClicks,
+      currentSentence,
+      explainer,
+      sourceId,
+      currentIndex,
+    ],
   );
 
   const advance = useCallback(
@@ -373,6 +401,26 @@ export function useSentenceStudy(sourceId: string) {
 
   const handleSimplify = useCallback(
     async (type = "meaning", stage = 1) => {
+      if (stage === 1 && currentSentence?.text) {
+        try {
+          await sentenceStudyApi.recordReviewEvidence({
+            source_id: sourceId,
+            sentence_index: currentIndex,
+            sentence_text: currentSentence.text,
+            reason: "sentence_unclear",
+            highlighted_items: [...wordClicks, ...phraseClicks],
+            difficulty_type: type,
+          });
+        } catch (error) {
+          console.error(
+            "[useSentenceStudy] Failed to persist unclear review evidence:",
+            error,
+          );
+          setSimplifiedText("Could not save this review item. Please try again.");
+          return;
+        }
+      }
+
       setIsSimplifying(true);
       setSimplifyingType(type);
       setSimplifyStage(stage);
@@ -403,7 +451,14 @@ export function useSentenceStudy(sourceId: string) {
         setIsSimplifying(false);
       }
     },
-    [currentSentence, currentIndex, flatSentences],
+    [
+      currentSentence,
+      currentIndex,
+      flatSentences,
+      sourceId,
+      wordClicks,
+      phraseClicks,
+    ],
   );
 
   const handleUnclearResponse = useCallback(

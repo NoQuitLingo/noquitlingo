@@ -7,20 +7,6 @@ export interface DebugTool {
 
 export const DEBUG_TOOLS: DebugTool[] = [
   {
-    path: "/debug/review-schedule",
-    title: "Review Schedule",
-    description:
-      "Inspect SM-2 scheduling decisions and upcoming review distribution.",
-    devOnly: true,
-  },
-  {
-    path: "/debug/memory-curve",
-    title: "Memory Curve",
-    description:
-      "Inspect retention buckets, interval distributions, and recent review logs.",
-    devOnly: true,
-  },
-  {
     path: "/debug/analytics-tracker",
     title: "Analytics Tracker",
     description:

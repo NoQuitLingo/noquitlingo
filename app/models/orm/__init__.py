@@ -38,7 +38,7 @@ from app.models.ai_tools.cache_orm import (
     ContextExplanationCache,
     GeneratedImage,
 )
-from app.models.learning.review_orm import ReviewItem, ReviewLog
+from app.models.learning.review_orm import SentenceReviewItem
 from app.models.learning.review_scheduling_orm import (
     ReviewSchedule,
     ReviewTransition,
@@ -92,8 +92,7 @@ __all__ = [
     "SentenceCollocationCache",
     "ContextExplanationCache",
     "GeneratedImage",
-    "ReviewItem",
-    "ReviewLog",
+    "SentenceReviewItem",
     "ReviewSchedule",
     "ReviewTransition",
     "ContentReviewItem",

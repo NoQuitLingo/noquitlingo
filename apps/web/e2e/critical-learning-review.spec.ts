@@ -331,15 +331,18 @@ async function mockPodcastReviewDetailApis(page: Page) {
 
 async function mockReviewApis(page: Page) {
   const completions: Array<Record<string, unknown>> = [];
+  const corrections: Array<Record<string, unknown>> = [];
   let completed = false;
   const reviewItem = {
     id: 501,
     source_id: "epub:review-book:0",
+    sentence_index: 7,
     difficulty_type: "manual",
     sentence_text: "A careful learner checks context before answering.",
     highlighted_items: ["context"],
-    repetition: 1,
-    interval_days: 2,
+    due_at: "2026-06-28T00:00:00.000Z",
+    enrolled_at: "2026-06-20T00:00:00.000Z",
+    is_first_review: false,
     source_title: "Review Book",
     chapter_title: "Review Chapter",
   };
@@ -372,6 +375,13 @@ async function mockReviewApis(page: Page) {
           items: [],
         });
         return true;
+      case "/api/review/stats":
+        await fulfillJson(route, {
+          total_items: 1,
+          due_items: completed ? 0 : 1,
+          total_reviews: completed ? 1 : 0,
+        });
+        return true;
       case "/api/sentence-study/detect-collocations-batch": {
         const body = await readJsonBody<{ sentences: string[] }>(route);
         await fulfillJson(route, {
@@ -382,19 +392,42 @@ async function mockReviewApis(page: Page) {
         return true;
       }
       case "/api/review/complete":
-        completions.push(await readJsonBody(route));
-        completed = true;
-        await fulfillJson(route, {
-          next_review_at: "2026-06-29T00:00:00.000Z",
-          new_interval: 3,
-        });
+        {
+          const body = await readJsonBody<{ action: string }>(route);
+          completions.push(body);
+          completed = true;
+          await fulfillJson(route, {
+            item_id: 501,
+            transition_id: 9501,
+            action: body.action,
+            rating: body.action === "easy" ? "Easy" : "Good",
+            answered_at: "2026-06-28T00:00:00.000Z",
+            next_due_at: "2026-07-03T00:00:00.000Z",
+            corrected_at: null,
+          });
+        }
+        return true;
+      case "/api/review/correct":
+        {
+          const body = await readJsonBody<{ action: string }>(route);
+          corrections.push(body);
+          await fulfillJson(route, {
+            item_id: 501,
+            transition_id: 9501,
+            action: body.action,
+            rating: body.action === "easy" ? "Easy" : "Good",
+            answered_at: "2026-06-28T00:00:00.000Z",
+            next_due_at: "2026-07-08T00:00:00.000Z",
+            corrected_at: "2026-06-28T00:00:05.000Z",
+          });
+        }
         return true;
       default:
         return false;
     }
   });
 
-  return { completions };
+  return { completions, corrections };
 }
 
 test("voice practice starts a session and submits scaffolded interactions", async ({
@@ -558,10 +591,10 @@ test("podcast review detail starts a session, saves progress, and completes", as
   await expect(page).toHaveURL(/\/review\?tab=podcast/);
 });
 
-test("review hub launches sentence review and submits a grade", async ({
+test("review hub keeps the answered sentence available for correction before next", async ({
   page,
 }) => {
-  const { completions } = await mockReviewApis(page);
+  const { completions, corrections } = await mockReviewApis(page);
 
   await page.goto("/review");
 
@@ -575,13 +608,26 @@ test("review hub launches sentence review and submits a grade", async ({
     page.getByText("A careful learner checks context before answering."),
   ).toBeVisible();
 
-  await page.getByRole("button", { name: /Easy/ }).click();
+  await page.getByRole("button", { name: /Remembered/ }).click();
 
   await expect.poll(() => completions).toHaveLength(1);
   expect(completions[0]).toMatchObject({
     item_id: 501,
-    quality: 5,
+    action: "remembered",
   });
+  await expect(
+    page.getByText("A careful learner checks context before answering."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next" })).toBeVisible();
+
+  await page.getByRole("button", { name: /Easy/ }).click();
+  await expect.poll(() => corrections).toHaveLength(1);
+  expect(corrections[0]).toMatchObject({
+    item_id: 501,
+    transition_id: 9501,
+    action: "easy",
+  });
+  await page.getByRole("button", { name: "Next" }).click();
   await expect(
     page.getByRole("heading", { name: "All Caught Up" }),
   ).toBeVisible();

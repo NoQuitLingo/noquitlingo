@@ -194,7 +194,9 @@ async def append_desktop_local_mutation(
     definition = MUTATION_CLASSES.get(normalized_class)
     if definition is None:
         allowed = ", ".join(MUTATION_CLASSES)
-        raise ValueError(f"Unknown desktop local mutation_class. Expected one of: {allowed}")
+        raise ValueError(
+            f"Unknown desktop local mutation_class. Expected one of: {allowed}"
+        )
 
     existing = await db.scalar(
         select(DesktopLocalMutation).where(
@@ -240,19 +242,23 @@ async def record_desktop_local_mutation_if_enabled(
     payload: dict[str, Any] | None = None,
     base_version: str | None = None,
     client_mutation_id: str | None = None,
+    commit: bool = True,
 ) -> dict[str, Any] | None:
     if not is_desktop_local_mutation_outbox_enabled(db):
         return None
 
-    resolved_client_mutation_id = client_mutation_id or build_desktop_local_client_mutation_id(
-        user_id=user_id,
-        mutation_class=mutation_class,
-        domain=domain,
-        entity_type=entity_type,
-        operation=operation,
-        entity_id=entity_id,
-        payload=payload,
-        base_version=base_version,
+    resolved_client_mutation_id = (
+        client_mutation_id
+        or build_desktop_local_client_mutation_id(
+            user_id=user_id,
+            mutation_class=mutation_class,
+            domain=domain,
+            entity_type=entity_type,
+            operation=operation,
+            entity_id=entity_id,
+            payload=payload,
+            base_version=base_version,
+        )
     )
     return await append_desktop_local_mutation(
         db,
@@ -265,6 +271,7 @@ async def record_desktop_local_mutation_if_enabled(
         operation=operation,
         payload=payload,
         base_version=base_version,
+        commit=commit,
     )
 
 
@@ -305,16 +312,20 @@ async def list_desktop_local_mutations(
     sync_state: str | None = "pending",
     limit: int = 100,
 ) -> list[dict[str, Any]]:
-    statement = select(DesktopLocalMutation).where(DesktopLocalMutation.user_id == user_id)
+    statement = select(DesktopLocalMutation).where(
+        DesktopLocalMutation.user_id == user_id
+    )
     if sync_state:
         normalized_state = sync_state.strip()
         if normalized_state not in SYNC_STATES:
             allowed = ", ".join(sorted(SYNC_STATES))
-            raise ValueError(f"Unknown desktop local sync_state. Expected one of: {allowed}")
+            raise ValueError(
+                f"Unknown desktop local sync_state. Expected one of: {allowed}"
+            )
         statement = statement.where(DesktopLocalMutation.sync_state == normalized_state)
-    statement = statement.order_by(DesktopLocalMutation.created_at, DesktopLocalMutation.id).limit(
-        max(1, min(int(limit or 100), 500))
-    )
+    statement = statement.order_by(
+        DesktopLocalMutation.created_at, DesktopLocalMutation.id
+    ).limit(max(1, min(int(limit or 100), 500)))
     result = await db.execute(statement)
     return [_mutation_to_payload(item) for item in result.scalars().all()]
 

@@ -1,7 +1,10 @@
 from datetime import datetime
-from typing import Any, Dict, List, Literal, Optional
+from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+SentenceReviewAction = Literal["forgot", "remembered", "easy"]
+SentenceReviewRating = Literal["Again", "Good", "Easy"]
 
 
 class ReviewQueueItem(BaseModel):
@@ -12,56 +15,57 @@ class ReviewQueueItem(BaseModel):
     source_title: Optional[str] = None
     chapter_title: Optional[str] = None
     cover_url: Optional[str] = None
-    highlighted_items: List[str]
+    highlighted_items: list[str]
     difficulty_type: str
-    interval_days: float
-    repetition: int
-    next_review_at: str
-    created_at: str
+    due_at: datetime
+    enrolled_at: datetime
+    is_first_review: bool
 
 
 class ReviewQueueResponse(BaseModel):
-    items: List[ReviewQueueItem]
+    items: list[ReviewQueueItem]
     count: int
 
 
 class CompleteReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     item_id: int
-    quality: int
-    duration_ms: int = 0
+    action: SentenceReviewAction
+
+
+class CorrectReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    item_id: int
+    transition_id: int
+    action: SentenceReviewAction
 
 
 class CompleteReviewResponse(BaseModel):
-    next_review_at: str
-    new_interval: float
-    new_ef: float
-    repetition: int
+    item_id: int
+    transition_id: int
+    action: SentenceReviewAction
+    rating: SentenceReviewRating
+    answered_at: datetime
+    next_due_at: datetime
+    corrected_at: Optional[datetime] = None
 
 
 class CreateReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     source_id: str
-    sentence_index: int
+    sentence_index: int = Field(ge=0)
     sentence_text: str
-    highlighted_items: List[str] = Field(default_factory=list)
+    highlighted_items: list[str] = Field(default_factory=list)
     difficulty_type: str = "vocabulary"
     enrollment_reason: Literal["lookup", "explicit_sentence"]
 
 
 class CreateReviewResponse(BaseModel):
     id: int
-    next_review_at: str
-
-
-class MemoryCurvePoint(BaseModel):
-    days_since_first_review: int
-    retention_rate: float
-
-
-class MemoryCurveResponse(BaseModel):
-    theoretical: List[MemoryCurvePoint]
-    actual: List[MemoryCurvePoint]
-    total_reviews: int
-    successful_reviews: int
+    due_at: datetime
 
 
 class ReviewContextResponse(BaseModel):
@@ -70,43 +74,3 @@ class ReviewContextResponse(BaseModel):
     next_sentence: Optional[str] = None
     source_title: Optional[str] = None
     chapter_title: Optional[str] = None
-
-
-class ReviewScheduleItem(BaseModel):
-    id: int
-    text: str
-    next_review_at: datetime
-    ef: float
-    interval: float
-    repetition: int
-    last_review: Optional[Dict[str, Any]] = None
-
-
-class ReviewScheduleResponse(BaseModel):
-    schedule: Dict[str, List[ReviewScheduleItem]]
-
-
-class MemoryCurveDebugBucket(BaseModel):
-    day: int
-    interval_range: str
-    sample_size: int
-    success_count: int
-    retention_rate: Optional[float]
-
-
-class MemoryCurveDebugLog(BaseModel):
-    id: int
-    review_item_id: int
-    interval_at_review: float
-    quality: int
-    reviewed_at: str
-    duration_ms: int
-    sentence_preview: Optional[str] = None
-
-
-class MemoryCurveDebugResponse(BaseModel):
-    total_logs: int
-    interval_distribution: Dict[str, int]
-    buckets: List[MemoryCurveDebugBucket]
-    recent_logs: List[MemoryCurveDebugLog]
-    summary: Dict[str, Any]

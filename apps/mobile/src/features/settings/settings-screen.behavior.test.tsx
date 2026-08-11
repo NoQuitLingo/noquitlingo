@@ -127,7 +127,6 @@ const storeMockState = vi.hoisted(() => ({
     notificationsEnabled: false,
     reminderTime: "09:00",
     autoPronounce: false,
-    autoAddLookupToReview: false,
     markerModePrefetchExplanation: false,
     collocationDisplayLevel: "core" as "basic" | "core" | "full",
     focusListeningQuickMarkEnabled: false,
@@ -644,7 +643,6 @@ vi.mock("@lumoralingo/store", async () => {
       storeMockState.settings.autoPronounce = autoPronounce;
       notifySettingsListeners();
     },
-    setAutoAddLookupToReview: vi.fn(),
     setMarkerModePrefetchExplanation: vi.fn(),
     setCollocationDisplayLevel: (
       collocationDisplayLevel: "basic" | "core" | "full",

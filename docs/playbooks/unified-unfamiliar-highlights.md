@@ -23,7 +23,7 @@ description: Use when modifying unfamiliar word collection, cross-material highl
 - Aggregates evidence from:
   - `SentenceLearningRecord.word_clicks` / `phrase_clicks`
   - `VocabLearningLog`
-  - effective `ReviewItem.highlighted_items`
+  - effective `SentenceReviewItem.highlighted_items`
 - Filters the result through account-level `UserMasteredLexicalItem` overrides.
 - Response carries provenance-ready metadata:
   - `source_types`
@@ -57,7 +57,7 @@ description: Use when modifying unfamiliar word collection, cross-material highl
 
 - `PUT /api/vocabulary/mastery` with `{ "text": ..., "mastered": true|false }` is the only explicit Mark Known / Keep Learning mutation.
 - Canonical lexical identity uses NFKC normalization, straight apostrophes, collapsed Unicode whitespace, and Unicode `casefold()`; item type is derived as `word` or `phrase`.
-- Mark Known never rewrites or deletes historical `ReviewItem` rows. Queue, random-item, stats, content status, and unfamiliar projections filter mastered lexical targets at read time.
+- Mark Known never rewrites or deletes historical `SentenceReviewItem` rows. Queue, random-item, stats, content status, and unfamiliar projections filter mastered lexical targets at read time.
 - A Review item remains queue-eligible when it has an effective target or a persistent reason (`sentence_unclear`, `explicit_sentence`, or `legacy`). A lookup-only item with no effective targets is hidden by projection.
 - Every `POST /api/review/create` caller must explicitly send `enrollment_reason` (`lookup` or `explicit_sentence`). Mastered targets are filtered during upsert without deleting enrollment history.
 

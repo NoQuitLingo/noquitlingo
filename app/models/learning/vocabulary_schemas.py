@@ -74,8 +74,8 @@ class UnfamiliarItem(BaseModel):
     last_seen_at: Optional[datetime] = None
     source_types: List[str]
     in_review_queue: bool
-    next_review_at: Optional[datetime] = None
-    review_repetition: int = 0
+    next_due_at: Optional[datetime] = None
+    review_count: int = 0
     sample_contexts: List[UnfamiliarItemContext]
 
 

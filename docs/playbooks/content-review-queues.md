@@ -9,7 +9,7 @@ description: Use when modifying content-level review enrollment, session lifecyc
 
 ## Overview
 
-Content-level review queues are separate from the sentence-level SM-2 review queue. The shared substrate is `content_review_items`, `content_review_signals`, and `content_review_sessions`.
+Content-level review queues are separate from the sentence-level FSRS review queue. The content-review substrate is `content_review_items`, `content_review_signals`, and `content_review_sessions`.
 
 - ORM: `app/models/learning/content_review_orm.py`
 - Service: `app/services/learning/content_review_service.py`
@@ -17,7 +17,7 @@ Content-level review queues are separate from the sentence-level SM-2 review que
 ## Entry Points
 
 - `/review` is the segmented landing page for `Sentence`, `Reading`, and `Podcast`.
-- Sentence SM-2 remains the dedicated in-session route at `/review/sentences`.
+- Sentence Review remains the dedicated in-session route at `/review/sentences`.
 
 ## Reading Review Enrollment
 

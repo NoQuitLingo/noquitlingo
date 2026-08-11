@@ -3,8 +3,9 @@ from datetime import date, datetime, timedelta, timezone as dt_timezone
 from typing import Any, Dict
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import and_, func, select, union_all
+from sqlalchemy import and_, exists, func, or_, select, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.database.core import SentenceLearningRecord
 from app.db.capabilities import dialect_name_from_session
@@ -14,7 +15,35 @@ from app.models.content.podcast_orm import (
     PodcastListeningDelta,
     PodcastListeningSession,
 )
-from app.models.orm import ContentActivityDaily, ContentProgress, ReviewItem, ReviewLog, VoiceSession
+from app.models.orm import (
+    ContentActivityDaily,
+    ContentProgress,
+    UserActionEvent,
+    VoiceSession,
+)
+
+
+def _canonical_review_submit_filter():
+    """Count one timing authority when legacy and migrated events coexist."""
+    migrated_event = aliased(UserActionEvent)
+    has_migrated_copy = exists(
+        select(migrated_event.id).where(
+            migrated_event.user_id == UserActionEvent.user_id,
+            migrated_event.content_id == UserActionEvent.content_id,
+            migrated_event.event_name == "review_submit",
+            migrated_event.module == "review",
+            migrated_event.source == "sentence-review-migration",
+        )
+    )
+    return and_(
+        UserActionEvent.event_name == "review_submit",
+        UserActionEvent.module == "review",
+        or_(
+            UserActionEvent.source == "sentence-review-migration",
+            UserActionEvent.action != "rate",
+            ~has_migrated_copy,
+        ),
+    )
 
 
 async def fetch_overall_totals(
@@ -116,9 +145,14 @@ async def fetch_overall_totals(
     )
 
     review_time_scalar = (
-        select(func.coalesce(func.sum(ReviewLog.duration_ms), 0))
-        .join(ReviewItem)
-        .where(and_(ReviewLog.reviewed_at >= cutoff, ReviewItem.user_id == user_id))
+        select(func.coalesce(func.sum(UserActionEvent.duration_ms), 0))
+        .where(
+            and_(
+                UserActionEvent.occurred_at >= cutoff,
+                UserActionEvent.user_id == user_id,
+                _canonical_review_submit_filter(),
+            )
+        )
         .scalar_subquery()
     )
 
@@ -436,9 +470,7 @@ async def fetch_daily_study_data(
         .order_by("day")
     )
     sentence_res = await session.execute(sentence_stmt)
-    sentence_days = {
-        row[0].isoformat(): row[1] or 0 for row in sentence_res
-    }
+    sentence_days = {row[0].isoformat(): row[1] or 0 for row in sentence_res}
 
     reading_stmt = (
         select(
@@ -547,24 +579,32 @@ async def fetch_daily_study_data(
     if is_sqlite:
         review_stmt = (
             select(
-                ReviewLog.reviewed_at.label("day"),
-                ReviewLog.duration_ms,
+                UserActionEvent.occurred_at.label("day"),
+                UserActionEvent.duration_ms,
             )
-            .join(ReviewItem)
             .where(
-                and_(ReviewLog.reviewed_at >= cutoff, ReviewItem.user_id == user_id)
+                and_(
+                    UserActionEvent.occurred_at >= cutoff,
+                    UserActionEvent.user_id == user_id,
+                    _canonical_review_submit_filter(),
+                )
             )
-            .order_by(ReviewLog.reviewed_at.asc())
+            .order_by(UserActionEvent.occurred_at.asc())
         )
     else:
         review_stmt = (
             select(
-                _day_bucket_expr(session, user_tz, ReviewLog.reviewed_at).label("day"),
-                func.sum(ReviewLog.duration_ms),
+                _day_bucket_expr(session, user_tz, UserActionEvent.occurred_at).label(
+                    "day"
+                ),
+                func.sum(UserActionEvent.duration_ms),
             )
-            .join(ReviewItem)
             .where(
-                and_(ReviewLog.reviewed_at >= cutoff, ReviewItem.user_id == user_id)
+                and_(
+                    UserActionEvent.occurred_at >= cutoff,
+                    UserActionEvent.user_id == user_id,
+                    _canonical_review_submit_filter(),
+                )
             )
             .group_by("day")
             .order_by("day")

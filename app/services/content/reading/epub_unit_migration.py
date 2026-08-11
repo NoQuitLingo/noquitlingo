@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import logging
 import posixpath
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Iterable, Mapping, Sequence
 from urllib.parse import unquote
+from uuid import uuid4
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,7 +16,7 @@ from app.models.orm import (
     ContentProgress,
     ContentProgressCursor,
     ContentReviewItem,
-    ReviewItem,
+    SentenceReviewItem,
 )
 from app.services.content.reading.content_note_locator_migration import (
     migrate_epub_content_note_locators,
@@ -24,6 +26,7 @@ from app.services.learning.progress_cursor_service import (
     build_sentence_progress_locator,
 )
 
+logger = logging.getLogger(__name__)
 
 EPUB_UNIT_ALIAS_SCHEMA_VERSION = 1
 EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
@@ -33,6 +36,7 @@ EPUB_UNIT_ALIAS_DETAIL_KEY = "epub_unit_aliases"
 # note locators into the same fail-closed migration transaction.
 EPUB_REFERENCE_MIGRATION_POLICY_VERSION = 3
 _EPUB_UNIT_ALIAS_MAX_HOPS = 8
+_EPUB_REVIEW_PROBLEM_LOG_LIMIT = 50
 _LOCATOR_FIELDS = (
     "document_path",
     "href",
@@ -1075,24 +1079,105 @@ def _target_source_ids(aliases: Mapping[str, Any]) -> set[str]:
     }
 
 
+def _log_review_reference_problem(
+    *,
+    alias_payload: Mapping[str, Any],
+    migration_run_id: str,
+    entity_type: str,
+    entity_id: int,
+    user_id: str,
+    old_source_id: str,
+    reason: str,
+    old_sentence_index: int | None = None,
+    target_source_id: str | None = None,
+    target_sentence_index: int | None = None,
+    conflicting_entity_id: int | None = None,
+    sentence_preview: str | None = None,
+) -> None:
+    logger.error(
+        "EPUB review reference migration blocked: entity_type=%s entity_id=%s "
+        "old_source_id=%s old_sentence_index=%s reason=%s",
+        entity_type,
+        entity_id,
+        old_source_id,
+        old_sentence_index,
+        reason,
+        extra={
+            "event": "epub_review_reference_migration_blocked",
+            "migration_run_id": migration_run_id,
+            "entity_type": entity_type,
+            "entity_id": entity_id,
+            "user_id": user_id,
+            "old_source_id": old_source_id,
+            "old_sentence_index": old_sentence_index,
+            "reason": reason,
+            "target_source_id": target_source_id,
+            "target_sentence_index": target_sentence_index,
+            "conflicting_entity_id": conflicting_entity_id,
+            "sentence_preview": sentence_preview,
+            "target_unit_model_version": alias_payload.get("target_unit_model_version"),
+        },
+    )
+
+
+def _log_review_reference_success(
+    *,
+    alias_payload: Mapping[str, Any],
+    migration_run_id: str,
+    entity_type: str,
+    entity_id: int,
+    user_id: str,
+    old_source_id: str,
+    target_source_id: str,
+    old_sentence_index: int | None = None,
+    target_sentence_index: int | None = None,
+    resolution_method: str,
+) -> None:
+    logger.info(
+        "EPUB review reference migrated: entity_type=%s entity_id=%s "
+        "old_source_id=%s old_sentence_index=%s target_source_id=%s "
+        "target_sentence_index=%s resolution_method=%s",
+        entity_type,
+        entity_id,
+        old_source_id,
+        old_sentence_index,
+        target_source_id,
+        target_sentence_index,
+        resolution_method,
+        extra={
+            "event": "epub_review_reference_migration_succeeded",
+            "migration_run_id": migration_run_id,
+            "entity_type": entity_type,
+            "entity_id": entity_id,
+            "user_id": user_id,
+            "old_source_id": old_source_id,
+            "old_sentence_index": old_sentence_index,
+            "target_source_id": target_source_id,
+            "target_sentence_index": target_sentence_index,
+            "resolution_method": resolution_method,
+            "target_unit_model_version": alias_payload.get("target_unit_model_version"),
+        },
+    )
+
+
 async def _migrate_epub_review_records(
     db: AsyncSession,
     alias_payload: Mapping[str, Any],
     *,
+    migration_run_id: str,
     target_sentence_texts: Mapping[str, Sequence[str]] | None = None,
 ) -> EpubUnitReferenceMigrationStats:
     aliases = dict(alias_payload.get("aliases") or {})
     old_source_ids = sorted(
         set(aliases) | set(alias_payload.get("unmapped_source_ids") or [])
     )
-    if not old_source_ids:
-        return EpubUnitReferenceMigrationStats()
-
     target_source_ids = _target_source_ids(aliases)
     canonical_review_rows = list(
         (
             await db.scalars(
-                select(ReviewItem).where(ReviewItem.source_id.in_(target_source_ids))
+                select(SentenceReviewItem).where(
+                    SentenceReviewItem.source_id.in_(target_source_ids)
+                )
             )
         ).all()
         if target_source_ids
@@ -1105,9 +1190,9 @@ async def _migrate_epub_review_records(
     review_rows = list(
         (
             await db.scalars(
-                select(ReviewItem)
-                .where(ReviewItem.source_id.in_(old_source_ids))
-                .order_by(ReviewItem.id.asc())
+                select(SentenceReviewItem)
+                .where(SentenceReviewItem.source_id.in_(old_source_ids))
+                .order_by(SentenceReviewItem.id.asc())
             )
         ).all()
     )
@@ -1115,15 +1200,62 @@ async def _migrate_epub_review_records(
     exact_text_review_items = 0
     conflicted_review_items = 0
     unmapped_review_items = 0
+    emitted_problem_logs = 0
+    suppressed_problem_logs = 0
+    unresolved_items: list[dict[str, Any]] = []
+
+    def log_problem(**kwargs: Any) -> None:
+        nonlocal emitted_problem_logs, suppressed_problem_logs
+        unresolved_items.append(
+            {
+                key: value
+                for key, value in kwargs.items()
+                if value is not None
+                and key
+                in {
+                    "entity_type",
+                    "entity_id",
+                    "user_id",
+                    "old_source_id",
+                    "old_sentence_index",
+                    "target_source_id",
+                    "target_sentence_index",
+                    "conflicting_entity_id",
+                    "reason",
+                    "sentence_preview",
+                }
+            }
+        )
+        if emitted_problem_logs >= _EPUB_REVIEW_PROBLEM_LOG_LIMIT:
+            suppressed_problem_logs += 1
+            return
+        _log_review_reference_problem(
+            alias_payload=alias_payload,
+            migration_run_id=migration_run_id,
+            **kwargs,
+        )
+        emitted_problem_logs += 1
+
     for row in review_rows:
+        old_source_id = row.source_id
+        old_sentence_index = int(row.sentence_index)
         resolved = resolve_epub_unit_alias(
             alias_payload,
-            row.source_id,
-            int(row.sentence_index),
+            old_source_id,
+            old_sentence_index,
             strict_anchor=True,
         )
         if resolved is None:
             unmapped_review_items += 1
+            log_problem(
+                entity_type="sentence_review_item",
+                entity_id=row.id,
+                user_id=row.user_id,
+                old_source_id=row.source_id,
+                old_sentence_index=int(row.sentence_index),
+                reason="unmapped_locator",
+                sentence_preview=row.sentence_text[:160],
+            )
             continue
         used_exact_text = False
         target_sentences = (
@@ -1155,6 +1287,18 @@ async def _migrate_epub_review_records(
         existing = review_by_key.get(review_key)
         if existing is not None and existing is not row:
             conflicted_review_items += 1
+            log_problem(
+                entity_type="sentence_review_item",
+                entity_id=row.id,
+                user_id=row.user_id,
+                old_source_id=row.source_id,
+                old_sentence_index=int(row.sentence_index),
+                target_source_id=resolved.source_id,
+                target_sentence_index=resolved.anchor_index,
+                conflicting_entity_id=existing.id,
+                reason="target_locator_conflict",
+                sentence_preview=row.sentence_text[:160],
+            )
             continue
         row.source_id = resolved.source_id
         row.sentence_index = resolved.anchor_index
@@ -1162,6 +1306,20 @@ async def _migrate_epub_review_records(
         migrated_review_items += 1
         if used_exact_text:
             exact_text_review_items += 1
+        _log_review_reference_success(
+            alias_payload=alias_payload,
+            migration_run_id=migration_run_id,
+            entity_type="sentence_review_item",
+            entity_id=row.id,
+            user_id=row.user_id,
+            old_source_id=old_source_id,
+            old_sentence_index=old_sentence_index,
+            target_source_id=resolved.source_id,
+            target_sentence_index=resolved.anchor_index,
+            resolution_method="exact_sentence_text"
+            if used_exact_text
+            else "unit_alias",
+        )
 
     canonical_content_review_stmt = (
         select(ContentReviewItem)
@@ -1199,6 +1357,13 @@ async def _migrate_epub_review_records(
         resolved = resolve_epub_unit_alias(alias_payload, row.content_scope_id)
         if resolved is None:
             unmapped_content_review_items += 1
+            log_problem(
+                entity_type="content_review_item",
+                entity_id=row.id,
+                user_id=row.user_id,
+                old_source_id=row.content_scope_id,
+                reason="unmapped_content_scope",
+            )
             continue
         content_review_key = (row.user_id, row.review_type, resolved.source_id)
         resolved_content_review_groups.setdefault(content_review_key, []).append(row)
@@ -1206,13 +1371,89 @@ async def _migrate_epub_review_records(
     for content_review_key, legacy_rows in resolved_content_review_groups.items():
         existing = content_review_by_key.get(content_review_key)
         for row in legacy_rows:
+            old_source_id = row.content_scope_id
             if existing is not None and existing is not row:
                 conflicted_content_review_items += 1
+                log_problem(
+                    entity_type="content_review_item",
+                    entity_id=row.id,
+                    user_id=row.user_id,
+                    old_source_id=row.content_scope_id,
+                    target_source_id=content_review_key[2],
+                    conflicting_entity_id=existing.id,
+                    reason="target_content_scope_conflict",
+                )
                 continue
             row.content_scope_id = content_review_key[2]
             content_review_by_key[content_review_key] = row
             existing = row
             migrated_content_review_items += 1
+            _log_review_reference_success(
+                alias_payload=alias_payload,
+                migration_run_id=migration_run_id,
+                entity_type="content_review_item",
+                entity_id=row.id,
+                user_id=row.user_id,
+                old_source_id=old_source_id,
+                target_source_id=content_review_key[2],
+                resolution_method="unit_alias",
+            )
+
+    if suppressed_problem_logs:
+        logger.error(
+            "EPUB review reference migration problem logs truncated: "
+            "emitted=%s suppressed=%s",
+            emitted_problem_logs,
+            suppressed_problem_logs,
+            extra={
+                "event": "epub_review_reference_migration_log_summary",
+                "migration_run_id": migration_run_id,
+                "emitted_count": emitted_problem_logs,
+                "suppressed_count": suppressed_problem_logs,
+                "target_unit_model_version": alias_payload.get(
+                    "target_unit_model_version"
+                ),
+            },
+        )
+
+    succeeded_count = migrated_review_items + migrated_content_review_items
+    failed_count = (
+        conflicted_review_items
+        + unmapped_review_items
+        + conflicted_content_review_items
+        + unmapped_content_review_items
+    )
+    skipped_count = 0
+    logger.info(
+        "EPUB review reference migration totals: run_id=%s succeeded=%s "
+        "failed=%s skipped=%s",
+        migration_run_id,
+        succeeded_count,
+        failed_count,
+        skipped_count,
+        extra={
+            "event": "epub_review_reference_migration_totals",
+            "migration_run_id": migration_run_id,
+            "succeeded_count": succeeded_count,
+            "failed_count": failed_count,
+            "skipped_count": skipped_count,
+            "target_unit_model_version": alias_payload.get("target_unit_model_version"),
+        },
+    )
+    logger.log(
+        logging.ERROR if unresolved_items else logging.INFO,
+        "EPUB review reference migration unresolved-item report: "
+        "run_id=%s unresolved=%s",
+        migration_run_id,
+        len(unresolved_items),
+        extra={
+            "event": "epub_review_reference_migration_unresolved_report",
+            "migration_run_id": migration_run_id,
+            "unresolved_count": len(unresolved_items),
+            "unresolved_items": unresolved_items,
+            "target_unit_model_version": alias_payload.get("target_unit_model_version"),
+        },
+    )
 
     return EpubUnitReferenceMigrationStats(
         migrated_review_items=migrated_review_items,
@@ -1454,10 +1695,12 @@ async def migrate_epub_unit_references_or_raise(
 ) -> EpubUnitReferenceMigrationStats:
     """Migrate persisted EPUB references and reject every unsafe mapping."""
 
+    migration_run_id = uuid4().hex
     progress = await _migrate_epub_progress_records(db, alias_payload)
     reviews = await _migrate_epub_review_records(
         db,
         alias_payload,
+        migration_run_id=migration_run_id,
         target_sentence_texts=target_sentence_texts,
     )
     notes = await migrate_epub_content_note_locators(

@@ -15,8 +15,8 @@ async function mockWeakPointsApis(page: Page) {
     last_seen_at: "2026-06-28T00:00:00.000Z",
     source_types: ["reading"],
     in_review_queue: true,
-    next_review_at: "2026-06-30T00:00:00.000Z",
-    review_repetition: 2,
+    next_due_at: "2026-06-30T00:00:00.000Z",
+    review_count: 2,
     sample_contexts: [
       {
         source_type: "reading",

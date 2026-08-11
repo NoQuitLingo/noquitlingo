@@ -28,9 +28,6 @@ export type RegisterRequest = Schema<"UserRegister">;
 export type PodcastFeed = Schema<"FeedResponse">;
 export type PodcastEpisode = Schema<"EpisodeResponse">;
 
-export type ReviewItem = Schema<"ReviewScheduleItem">;
-export type ReviewSchedule = Schema<"ReviewScheduleResponse">;
-
 export type StudyProgress = Schema<"StudyProgressResponse">;
 export type DictionaryLookupRequest = Schema<"DictionaryLookupRequest">;
 export type DictionaryContextRequest = Schema<"DictionaryContextRequest">;

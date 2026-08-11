@@ -12,7 +12,7 @@ import {
   usePathname,
   Stack,
 } from "expo-router";
-import { lexicalMasteryApi } from "@lumoralingo/api";
+import { lexicalMasteryApi, sentenceStudyApi } from "@lumoralingo/api";
 import {
   createFocusedSentenceLearningContextSurface,
   useSentenceStudy,
@@ -710,8 +710,31 @@ export default function StudyScreen() {
   }, [sourceId, view]);
 
   const openStudyLookup = useCallback(
-    (word: string, keyWord?: string, lookupOrigin?: LookupOrigin) => {
+    async (word: string, keyWord?: string, lookupOrigin?: LookupOrigin) => {
       const sentence = currentSentence?.text || "";
+      const cleanWord = word.toLowerCase().trim();
+      if (sourceId && sentence && cleanWord) {
+        try {
+          await sentenceStudyApi.recordReviewEvidence({
+            source_id: sourceId,
+            sentence_index: currentIndex,
+            sentence_text: sentence,
+            reason: "lookup",
+            highlighted_items: [cleanWord],
+            difficulty_type: "vocabulary",
+          });
+        } catch (error) {
+          console.error(
+            "[StudyScreen] Failed to persist lookup review evidence:",
+            error,
+          );
+          await showNativeAlert({
+            title: "Review save failed",
+            message: "Could not save this review item. Please try again.",
+          });
+          return;
+        }
+      }
       const contextStart = Math.max(0, currentIndex - 1);
       explainer.setExtraContext({
         prevSentence:
@@ -814,8 +837,29 @@ export default function StudyScreen() {
     }
   }, []);
 
-  const handleUnclear = useCallback(() => {
+  const handleUnclear = useCallback(async () => {
     if (!currentSentence) return;
+
+    try {
+      await sentenceStudyApi.recordReviewEvidence({
+        source_id: sourceId,
+        sentence_index: currentIndex,
+        sentence_text: currentSentence.text,
+        reason: "sentence_unclear",
+        highlighted_items: [],
+        difficulty_type: "meaning",
+      });
+    } catch (error) {
+      console.error(
+        "[StudyScreen] Failed to persist unclear review evidence:",
+        error,
+      );
+      await showNativeAlert({
+        title: "Review save failed",
+        message: "Could not save this review item. Please try again.",
+      });
+      return;
+    }
 
     // If no simplification yet (stage 0), start at stage 1
     // Otherwise, go to next stage
@@ -838,7 +882,7 @@ export default function StudyScreen() {
       content_id: sourceId,
       count: nextStage,
     });
-  }, [currentSentence, simplifyStage, sourceId, streamSimplify]);
+  }, [currentIndex, currentSentence, simplifyStage, sourceId, streamSimplify]);
 
   // Wrapped handleClear to reset simplification state
   const handleClearWithReset = useCallback(async () => {
@@ -868,7 +912,7 @@ export default function StudyScreen() {
           console.error("[StudyScreen] handleClear failed:", e);
         }
       } else {
-        handleUnclear();
+        await handleUnclear();
       }
     },
     [handleClear, handleUnclear, resetSimplify],

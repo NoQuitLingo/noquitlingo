@@ -1,11 +1,13 @@
 import {
   useReviewQueue,
+  type ReviewAnswerAcceptedEvent,
   type ReviewExplanationStreamer,
   type ReviewQueueOptions,
 } from "@lumoralingo/shared";
 import EventSource from "react-native-sse";
 import { buildAuthenticatedSseOptions } from "../../../lib/authenticatedSse";
 import { getApiBaseUrl } from "../../../lib/platform-init";
+import { trackEvent } from "../../../utils/analyticsTracker";
 
 const streamMobileReviewExplanation: ReviewExplanationStreamer = async (
   request,
@@ -83,5 +85,21 @@ export function useMobileReviewQueue(options: ReviewQueueOptions = {}) {
   return useReviewQueue({
     ...options,
     streamExplanation: options.streamExplanation ?? streamMobileReviewExplanation,
+    onAnswerAccepted: (event: ReviewAnswerAcceptedEvent) => {
+      trackEvent({
+        event_name:
+          event.kind === "answer" ? "review_submit" : "review_correct",
+        module: "review",
+        action: event.action,
+        source_type: "review",
+        content_id: String(event.result.item_id),
+        duration_ms: event.durationMs,
+        attributes: {
+          rating: event.result.rating,
+          transition_id: event.result.transition_id,
+        },
+      });
+      options.onAnswerAccepted?.(event);
+    },
   });
 }

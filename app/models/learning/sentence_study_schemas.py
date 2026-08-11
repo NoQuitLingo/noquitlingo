@@ -4,8 +4,10 @@ Pydantic schemas for Sentence Study API (ASL - Adaptive Sentence Learning).
 Extracted from sentence_study.py router for better separation of concerns.
 """
 
-from typing import Optional, List, Dict
-from pydantic import BaseModel
+from datetime import datetime
+from typing import Dict, List, Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 # ============================================================
@@ -74,6 +76,24 @@ class RecordRequest(BaseModel):
     # Detailed interaction log (e.g. sequence of "lookup_word", "req_simple_english")
     # Format: [{"action": "lookup", "target": "foo", "timestamp": 123}, ...]
     interaction_events: List[Dict] = []
+
+
+class SentenceReviewEvidenceRequest(BaseModel):
+    """A qualifying Sentence Study event that enrolls Review immediately."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    source_id: str = Field(min_length=1)
+    sentence_index: int = Field(ge=0)
+    sentence_text: str = Field(min_length=1)
+    reason: Literal["lookup", "sentence_unclear"]
+    highlighted_items: List[str] = Field(default_factory=list)
+    difficulty_type: str = "vocabulary"
+
+
+class SentenceReviewEvidenceResponse(BaseModel):
+    id: int
+    due_at: datetime
 
 
 # ============================================================
@@ -162,31 +182,6 @@ class DetectCollocationsBatchResponse(BaseModel):
     """Response with collocations for multiple sentences."""
 
     results: Dict[str, List[CollocationItem]]  # sentence -> collocations
-
-
-# ============================================================
-# SRS Review Models
-# ============================================================
-
-
-class ReviewQueueItem(BaseModel):
-    """Item in the review queue."""
-
-    record_id: int
-    source_type: str
-    source_id: str
-    sentence_index: int
-    sentence_text: Optional[str]  # The actual sentence for display
-    diagnosed_gap_type: Optional[str]
-    scheduled_review: str  # ISO format
-    review_count: int
-
-
-class ReviewRequest(BaseModel):
-    """Request to complete a review."""
-
-    record_id: int
-    result: str  # "clear" or "unclear"
 
 
 # ============================================================

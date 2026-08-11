@@ -345,7 +345,7 @@ export interface paths {
         /**
          * Api Get Performance
          * @description Get simplified performance dashboard data.
-         *     Returns: study_time (Sentence Study + Reading), reading_stats, memory_curve.
+         *     Returns factual study time and reading statistics.
          */
         get: operations["api_get_performance_api_performance_get"];
         put?: never;
@@ -2909,6 +2909,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sentence-study/review-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record Sentence Review Evidence */
+        post: operations["record_sentence_review_evidence_api_sentence_study_review_evidence_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sentence-study/{source_id}/progress": {
         parameters: {
             query?: never;
@@ -3094,46 +3111,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/sentence-study/queue": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Review Queue
-         * @description Get sentences due for review (scheduled_review <= now).
-         */
-        get: operations["get_review_queue_api_sentence_study_queue_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/sentence-study/review": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Complete Review
-         * @description Complete a review and reschedule the sentence.
-         */
-        post: operations["complete_review_api_sentence_study_review_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/sentence-study/profile": {
         parameters: {
             query?: never;
@@ -3151,48 +3128,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/review/debug/schedule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Review Schedule Debug
-         * @description Get detailed review schedule for debugging purposes.
-         *     Returns items grouped by date (YYYY-MM-DD), including logic trace.
-         */
-        get: operations["get_review_schedule_debug_api_review_debug_schedule_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/debug/memory-curve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Memory Curve Debug
-         * @description Get detailed debug info for memory curve analysis.
-         *     Shows ReviewLog data, interval distribution, and bucket statistics.
-         */
-        get: operations["get_memory_curve_debug_api_review_debug_memory_curve_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/review/context/{item_id}": {
         parameters: {
             query?: never;
@@ -3200,11 +3135,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Review Context
-         * @description Get context (surrounding sentences) for a review item.
-         *     Resolves the source content via ContentService.
-         */
+        /** Get Review Context */
         get: operations["get_review_context_api_review_context__item_id__get"];
         put?: never;
         post?: never;
@@ -3221,10 +3152,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Review Queue
-         * @description Get mastery-projected review items that are currently due.
-         */
+        /** Get Review Queue */
         get: operations["get_review_queue_api_review_queue_get"];
         put?: never;
         post?: never;
@@ -3241,34 +3169,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Random Review
-         * @description Get projected random review items without changing their schedule.
-         */
+        /** Get Random Review */
         get: operations["get_random_review_api_review_random_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/undo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Undo Last Review
-         * @description Undo the last review action for the user.
-         *     Restores the item's state (interval, rep, EF) and deletes the log.
-         */
-        post: operations["undo_last_review_api_review_undo_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3284,11 +3188,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Complete Review
-         * @description Complete a review and update SM-2 scheduling parameters.
-         */
+        /** Complete Review */
         post: operations["complete_review_api_review_complete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/review/correct": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Correct Review */
+        post: operations["correct_review_api_review_correct_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3304,34 +3222,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Create Review Item
-         * @description Create a new review item (typically called when user studies a sentence).
-         */
+        /** Create Review Item */
         post: operations["create_review_item_api_review_create_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/review/memory-curve": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Memory Curve
-         * @description Get memory curve statistics comparing theoretical Ebbinghaus curve
-         *     with user's actual retention rate at key time points.
-         *
-         *     Delegates to shared function in app.database.performance.
-         */
-        get: operations["get_memory_curve_api_review_memory_curve_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3345,10 +3237,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Review Stats
-         * @description Get overall review statistics for the user.
-         */
+        /** Get Review Stats */
         get: operations["get_review_stats_api_review_stats_get"];
         put?: never;
         post?: never;
@@ -4510,24 +4399,40 @@ export interface components {
         CompleteReviewRequest: {
             /** Item Id */
             item_id: number;
-            /** Quality */
-            quality: number;
             /**
-             * Duration Ms
-             * @default 0
+             * Action
+             * @enum {string}
              */
-            duration_ms: number;
+            action: "forgot" | "remembered" | "easy";
         };
         /** CompleteReviewResponse */
         CompleteReviewResponse: {
-            /** Next Review At */
-            next_review_at: string;
-            /** New Interval */
-            new_interval: number;
-            /** New Ef */
-            new_ef: number;
-            /** Repetition */
-            repetition: number;
+            /** Item Id */
+            item_id: number;
+            /** Transition Id */
+            transition_id: number;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "forgot" | "remembered" | "easy";
+            /**
+             * Rating
+             * @enum {string}
+             */
+            rating: "Again" | "Good" | "Easy";
+            /**
+             * Answered At
+             * Format: date-time
+             */
+            answered_at: string;
+            /**
+             * Next Due At
+             * Format: date-time
+             */
+            next_due_at: string;
+            /** Corrected At */
+            corrected_at?: string | null;
         };
         /** ContentActivityRequest */
         ContentActivityRequest: {
@@ -5794,6 +5699,18 @@ export interface components {
             /** Question */
             question: string;
         };
+        /** CorrectReviewRequest */
+        CorrectReviewRequest: {
+            /** Item Id */
+            item_id: number;
+            /** Transition Id */
+            transition_id: number;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "forgot" | "remembered" | "easy";
+        };
         /** CoverResource */
         CoverResource: {
             /** Thumbnail Url */
@@ -5828,8 +5745,11 @@ export interface components {
         CreateReviewResponse: {
             /** Id */
             id: number;
-            /** Next Review At */
-            next_review_at: string;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
         };
         /** DesktopLocalMutationRequest */
         DesktopLocalMutationRequest: {
@@ -7283,71 +7203,6 @@ export interface components {
             /** Data */
             data?: string | null;
         };
-        /** MemoryCurveDebugBucket */
-        MemoryCurveDebugBucket: {
-            /** Day */
-            day: number;
-            /** Interval Range */
-            interval_range: string;
-            /** Sample Size */
-            sample_size: number;
-            /** Success Count */
-            success_count: number;
-            /** Retention Rate */
-            retention_rate: number | null;
-        };
-        /** MemoryCurveDebugLog */
-        MemoryCurveDebugLog: {
-            /** Id */
-            id: number;
-            /** Review Item Id */
-            review_item_id: number;
-            /** Interval At Review */
-            interval_at_review: number;
-            /** Quality */
-            quality: number;
-            /** Reviewed At */
-            reviewed_at: string;
-            /** Duration Ms */
-            duration_ms: number;
-            /** Sentence Preview */
-            sentence_preview?: string | null;
-        };
-        /** MemoryCurveDebugResponse */
-        MemoryCurveDebugResponse: {
-            /** Total Logs */
-            total_logs: number;
-            /** Interval Distribution */
-            interval_distribution: {
-                [key: string]: number;
-            };
-            /** Buckets */
-            buckets: components["schemas"]["MemoryCurveDebugBucket"][];
-            /** Recent Logs */
-            recent_logs: components["schemas"]["MemoryCurveDebugLog"][];
-            /** Summary */
-            summary: {
-                [key: string]: unknown;
-            };
-        };
-        /** MemoryCurvePoint */
-        MemoryCurvePoint: {
-            /** Days Since First Review */
-            days_since_first_review: number;
-            /** Retention Rate */
-            retention_rate: number;
-        };
-        /** MemoryCurveResponse */
-        MemoryCurveResponse: {
-            /** Theoretical */
-            theoretical: components["schemas"]["MemoryCurvePoint"][];
-            /** Actual */
-            actual: components["schemas"]["MemoryCurvePoint"][];
-            /** Total Reviews */
-            total_reviews: number;
-            /** Successful Reviews */
-            successful_reviews: number;
-        };
         /** NativeListeningCatchupRequest */
         NativeListeningCatchupRequest: {
             /**
@@ -8429,51 +8284,45 @@ export interface components {
             /** Chapter Title */
             chapter_title?: string | null;
         };
+        /** ReviewQueueItem */
+        ReviewQueueItem: {
+            /** Id */
+            id: number;
+            /** Source Id */
+            source_id: string;
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence Text */
+            sentence_text: string;
+            /** Source Title */
+            source_title?: string | null;
+            /** Chapter Title */
+            chapter_title?: string | null;
+            /** Cover Url */
+            cover_url?: string | null;
+            /** Highlighted Items */
+            highlighted_items: string[];
+            /** Difficulty Type */
+            difficulty_type: string;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
+            /**
+             * Enrolled At
+             * Format: date-time
+             */
+            enrolled_at: string;
+            /** Is First Review */
+            is_first_review: boolean;
+        };
         /** ReviewQueueResponse */
         ReviewQueueResponse: {
             /** Items */
-            items: components["schemas"]["app__models__learning__review_schemas__ReviewQueueItem"][];
+            items: components["schemas"]["ReviewQueueItem"][];
             /** Count */
             count: number;
-        };
-        /**
-         * ReviewRequest
-         * @description Request to complete a review.
-         */
-        ReviewRequest: {
-            /** Record Id */
-            record_id: number;
-            /** Result */
-            result: string;
-        };
-        /** ReviewScheduleItem */
-        ReviewScheduleItem: {
-            /** Id */
-            id: number;
-            /** Text */
-            text: string;
-            /**
-             * Next Review At
-             * Format: date-time
-             */
-            next_review_at: string;
-            /** Ef */
-            ef: number;
-            /** Interval */
-            interval: number;
-            /** Repetition */
-            repetition: number;
-            /** Last Review */
-            last_review?: {
-                [key: string]: unknown;
-            } | null;
-        };
-        /** ReviewScheduleResponse */
-        ReviewScheduleResponse: {
-            /** Schedule */
-            schedule: {
-                [key: string]: components["schemas"]["ReviewScheduleItem"][];
-            };
         };
         /** SaveTranscriptionResultRequest */
         SaveTranscriptionResultRequest: {
@@ -8483,6 +8332,40 @@ export interface components {
             segments: {
                 [key: string]: unknown;
             }[];
+        };
+        /**
+         * SentenceReviewEvidenceRequest
+         * @description A qualifying Sentence Study event that enrolls Review immediately.
+         */
+        SentenceReviewEvidenceRequest: {
+            /** Source Id */
+            source_id: string;
+            /** Sentence Index */
+            sentence_index: number;
+            /** Sentence Text */
+            sentence_text: string;
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "lookup" | "sentence_unclear";
+            /** Highlighted Items */
+            highlighted_items?: string[];
+            /**
+             * Difficulty Type
+             * @default vocabulary
+             */
+            difficulty_type: string;
+        };
+        /** SentenceReviewEvidenceResponse */
+        SentenceReviewEvidenceResponse: {
+            /** Id */
+            id: number;
+            /**
+             * Due At
+             * Format: date-time
+             */
+            due_at: string;
         };
         /** SimplifyRequest */
         SimplifyRequest: {
@@ -8797,13 +8680,13 @@ export interface components {
             source_types: string[];
             /** In Review Queue */
             in_review_queue: boolean;
-            /** Next Review At */
-            next_review_at?: string | null;
+            /** Next Due At */
+            next_due_at?: string | null;
             /**
-             * Review Repetition
+             * Review Count
              * @default 0
              */
-            review_repetition: number;
+            review_count: number;
             /** Sample Contexts */
             sample_contexts: components["schemas"]["UnfamiliarItemContext"][];
         };
@@ -9341,57 +9224,6 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
-        };
-        /** ReviewQueueItem */
-        app__models__learning__review_schemas__ReviewQueueItem: {
-            /** Id */
-            id: number;
-            /** Source Id */
-            source_id: string;
-            /** Sentence Index */
-            sentence_index: number;
-            /** Sentence Text */
-            sentence_text: string;
-            /** Source Title */
-            source_title?: string | null;
-            /** Chapter Title */
-            chapter_title?: string | null;
-            /** Cover Url */
-            cover_url?: string | null;
-            /** Highlighted Items */
-            highlighted_items: string[];
-            /** Difficulty Type */
-            difficulty_type: string;
-            /** Interval Days */
-            interval_days: number;
-            /** Repetition */
-            repetition: number;
-            /** Next Review At */
-            next_review_at: string;
-            /** Created At */
-            created_at: string;
-        };
-        /**
-         * ReviewQueueItem
-         * @description Item in the review queue.
-         */
-        app__models__learning__sentence_study_schemas__ReviewQueueItem: {
-            /** Record Id */
-            record_id: number;
-            /** Source Type */
-            source_type: string;
-            /** Source Id */
-            source_id: string;
-            /** Sentence Index */
-            sentence_index: number;
-            /** Sentence Text */
-            sentence_text: string | null;
-            /** Diagnosed Gap Type */
-            diagnosed_gap_type: string | null;
-            /** Scheduled Review */
-            scheduled_review: string;
-            /** Review Count */
-            review_count: number;
         };
     };
     responses: never;
@@ -15475,6 +15307,41 @@ export interface operations {
             };
         };
     };
+    record_sentence_review_evidence_api_sentence_study_review_evidence_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SentenceReviewEvidenceRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SentenceReviewEvidenceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_study_progress_api_sentence_study__source_id__progress_get: {
         parameters: {
             query?: never;
@@ -15788,72 +15655,6 @@ export interface operations {
             };
         };
     };
-    get_review_queue_api_sentence_study_queue_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["app__models__learning__sentence_study_schemas__ReviewQueueItem"][];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    complete_review_api_sentence_study_review_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReviewRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     get_user_profile_api_sentence_study_profile_get: {
         parameters: {
             query?: never;
@@ -15872,72 +15673,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ProfileResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_review_schedule_debug_api_review_debug_schedule_get: {
-        parameters: {
-            query?: {
-                days?: number;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReviewScheduleResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_memory_curve_debug_api_review_debug_memory_curve_get: {
-        parameters: {
-            query?: {
-                limit?: number;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemoryCurveDebugResponse"];
                 };
             };
             /** @description Validation Error */
@@ -16050,7 +15785,7 @@ export interface operations {
             };
         };
     };
-    undo_last_review_api_review_undo_post: {
+    complete_review_api_review_complete_post: {
         parameters: {
             query?: never;
             header?: {
@@ -16059,7 +15794,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompleteReviewRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -16067,7 +15806,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["app__models__learning__review_schemas__ReviewQueueItem"];
+                    "application/json": components["schemas"]["CompleteReviewResponse"];
                 };
             };
             /** @description Validation Error */
@@ -16081,7 +15820,7 @@ export interface operations {
             };
         };
     };
-    complete_review_api_review_complete_post: {
+    correct_review_api_review_correct_post: {
         parameters: {
             query?: never;
             header?: {
@@ -16092,7 +15831,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["CompleteReviewRequest"];
+                "application/json": components["schemas"]["CorrectReviewRequest"];
             };
         };
         responses: {
@@ -16138,37 +15877,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreateReviewResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_memory_curve_api_review_memory_curve_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MemoryCurveResponse"];
                 };
             };
             /** @description Validation Error */

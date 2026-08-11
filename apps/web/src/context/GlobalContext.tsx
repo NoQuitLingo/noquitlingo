@@ -28,7 +28,6 @@ import { getActiveAccountProfile } from "../auth/accountProfiles";
 
 export interface GlobalSettings {
   autoPronounce: boolean;
-  autoAddLookupToReview: boolean;
   markerModePrefetchExplanation: boolean;
   activeWordbookWords: string[];
   activeWordbookPhrases: string[];
@@ -69,7 +68,6 @@ const GlobalContext = createContext<GlobalContextValue | null>(null);
 
 export const DEFAULT_SETTINGS = {
   autoPronounce: true,
-  autoAddLookupToReview: true,
   markerModePrefetchExplanation: true,
   activeWordbookWords: [] as string[],
   activeWordbookPhrases: [] as string[],

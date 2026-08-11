@@ -4,12 +4,12 @@ import pytest
 
 from app.models.learning.highlight_state_schemas import HighlightEntries
 from app.models.orm import (
-    ReviewItem,
     SentenceLearningRecord,
     UserMasteredLexicalItem,
     VocabLearningLog,
 )
 from app.services.learning import highlight_state_service as module
+from tests.review_test_factory import sentence_review_item
 
 
 @pytest.mark.asyncio
@@ -159,7 +159,7 @@ async def test_highlight_collector_reads_all_batches_and_isolates_user(
                 lookup_key="highlight-lookup",
                 source_type="podcast",
             ),
-            ReviewItem(
+            sentence_review_item(
                 user_id="u1",
                 source_id="podcast:1",
                 sentence_index=3,

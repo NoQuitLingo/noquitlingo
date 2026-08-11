@@ -1,4 +1,3 @@
-
 import pytest
 
 from app.models.learning.sentence_study_schemas import RecordRequest
@@ -45,6 +44,16 @@ class _FakeDB:
 
     async def commit(self):
         self.commits += 1
+
+    def begin_nested(self):
+        class _NestedTransaction:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, exc_type, exc, tb):
+                return False
+
+        return _NestedTransaction()
 
 
 @pytest.mark.asyncio
@@ -118,8 +127,8 @@ async def test_record_learning_creates_sentence_record_and_optional_review_item(
 
     assert out["status"] == "ok"
     assert out["review_item_id"] is not None
-    assert len(db.added) == 2
-    review_item = db.added[1]
+    assert len(db.added) == 3
+    review_item = next(item for item in db.added if hasattr(item, "enrollment_reasons"))
     assert review_item.highlighted_items == ["take", "take off"]
     assert review_item.enrollment_reasons == ["lookup", "sentence_unclear"]
 

@@ -317,12 +317,6 @@ class SentenceLearningRecord(Base):
         Integer, default=0
     )  # SQLite doesn't have Float, use Integer
 
-    # SRS scheduling (Phase 3)
-    scheduled_review: Mapped[Optional[datetime]] = mapped_column(
-        TIMESTAMP(timezone=True), nullable=True
-    )
-    review_count: Mapped[int] = mapped_column(Integer, default=0)
-
     created_at: Mapped[datetime] = mapped_column(
         TIMESTAMP(timezone=True), server_default=func.now()
     )
@@ -491,7 +485,9 @@ class UserWordbookEntry(Base):
             name="uq_user_wordbook_entries_book_comparison_value",
         ),
         Index("idx_user_wordbook_entries_book", "book_id"),
-        CheckConstraint("kind IN ('word', 'phrase')", name="ck_user_wordbook_entries_kind"),
+        CheckConstraint(
+            "kind IN ('word', 'phrase')", name="ck_user_wordbook_entries_kind"
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -682,7 +678,9 @@ class PracticeSettings(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[str] = mapped_column(Text, nullable=False, index=True)
-    feedback_language: Mapped[str] = mapped_column(Text, nullable=False, default="mixed")
+    feedback_language: Mapped[str] = mapped_column(
+        Text, nullable=False, default="mixed"
+    )
     difficulty_preference: Mapped[str] = mapped_column(
         Text, nullable=False, default="auto"
     )

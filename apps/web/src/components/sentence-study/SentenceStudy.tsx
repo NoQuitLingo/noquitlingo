@@ -922,10 +922,6 @@ const SentenceStudy = () => {
       const cleanWord = word.toLowerCase().trim();
       if (cleanWord.length < 2) return;
 
-      if (settings.autoPronounce) {
-        playAudio(cleanWord);
-      }
-
       const hasMultipleWords = cleanWord.includes(" ");
 
       // Immediately mark as "difficult"/highlighted for this session
@@ -947,29 +943,52 @@ const SentenceStudy = () => {
 
       // Delegate with an explicit frozen three-sentence study window.
       const sentenceText = sentence || flatSentences[currentIndex]?.text || "";
-      const contextWindow = flatSentences
-        .slice(Math.max(0, currentIndex - 1), currentIndex + 2)
-        .map((item, offset) => ({
-          text: item.text,
-          index: Math.max(0, currentIndex - 1) + offset,
-        }));
-      baseOpenLookup({
-        text: cleanWord,
-        sentence: sentenceText,
-        keyWord,
-        sceneKind: "sentence_study",
-        source: {
-          sourceType: getSentenceStudySourceType(currentArticle?.id),
-          resourceId: currentArticle?.id || null,
-          sourceId: currentArticle?.id
-            ? `${currentArticle.id}:${currentIndex}`
-            : null,
-          sourceTitle: currentArticle?.title || null,
-        },
-        location: { sentenceIndex: currentIndex },
-        contextWindow,
-        lookupOrigin,
-      });
+      if (!currentArticle?.id || !sentenceText) return;
+
+      void (async () => {
+        try {
+          await sentenceStudyApi.recordReviewEvidence({
+            source_id: currentArticle.id,
+            sentence_index: currentIndex,
+            sentence_text: sentenceText,
+            reason: "lookup",
+            highlighted_items: [cleanWord],
+            difficulty_type: "vocabulary",
+          });
+        } catch (error) {
+          console.error(
+            "[SentenceStudy] Failed to persist lookup review evidence:",
+            error,
+          );
+          addToast("Could not save this review item. Please try again.", "error");
+          return;
+        }
+
+        if (settings.autoPronounce) {
+          playAudio(cleanWord);
+        }
+        const contextWindow = flatSentences
+          .slice(Math.max(0, currentIndex - 1), currentIndex + 2)
+          .map((item, offset) => ({
+            text: item.text,
+            index: Math.max(0, currentIndex - 1) + offset,
+          }));
+        baseOpenLookup({
+          text: cleanWord,
+          sentence: sentenceText,
+          keyWord,
+          sceneKind: "sentence_study",
+          source: {
+            sourceType: getSentenceStudySourceType(currentArticle.id),
+            resourceId: currentArticle.id,
+            sourceId: `${currentArticle.id}:${currentIndex}`,
+            sourceTitle: currentArticle.title || null,
+          },
+          location: { sentenceIndex: currentIndex },
+          contextWindow,
+          lookupOrigin,
+        });
+      })();
     },
     [
       wordClicks,
@@ -981,6 +1000,7 @@ const SentenceStudy = () => {
       currentArticle?.title,
       playAudio,
       settings.autoPronounce,
+      addToast,
     ],
   );
 
@@ -1095,10 +1115,39 @@ const SentenceStudy = () => {
     [currentIndex, flatSentences, nextSimplifyEpoch],
   );
 
-  const handleUnclear = useCallback(() => {
+  const handleUnclear = useCallback(async () => {
+    const sentenceText = flatSentences[currentIndex]?.text || "";
+    if (currentArticle?.id && sentenceText) {
+      try {
+        await sentenceStudyApi.recordReviewEvidence({
+          source_id: currentArticle.id,
+          sentence_index: currentIndex,
+          sentence_text: sentenceText,
+          reason: "sentence_unclear",
+          highlighted_items: [...wordClicks, ...phraseClicks],
+          difficulty_type: "meaning",
+        });
+      } catch (error) {
+        console.error(
+          "[SentenceStudy] Failed to persist unclear review evidence:",
+          error,
+        );
+        addToast("Could not save this review item. Please try again.", "error");
+        return;
+      }
+    }
+
     // Start directly with Stage 1 (Vocabulary)
-    handleDifficultyChoice("meaning", 1);
-  }, [handleDifficultyChoice]);
+    await handleDifficultyChoice("meaning", 1);
+  }, [
+    currentArticle?.id,
+    addToast,
+    currentIndex,
+    flatSentences,
+    handleDifficultyChoice,
+    phraseClicks,
+    wordClicks,
+  ]);
 
   const handleSimplifiedResponse = useCallback(
     async (gotIt: boolean) => {

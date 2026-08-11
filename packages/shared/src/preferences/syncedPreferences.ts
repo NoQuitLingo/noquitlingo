@@ -12,7 +12,6 @@ export type SyncedPreferenceKey =
   | "podcastKeymapMode"
   | "voiceId"
   | "autoPronounce"
-  | "autoAddLookupToReview"
   | "markerModePrefetchExplanation"
   | "collocationDisplayLevel"
   | "focusListeningQuickMarkEnabled"
@@ -37,7 +36,6 @@ export const SYNCED_PREFERENCE_DEFAULTS: Record<SyncedPreferenceKey, unknown> =
     podcastKeymapMode: "vim",
     voiceId: "en-US-AndrewMultilingualNeural",
     autoPronounce: true,
-    autoAddLookupToReview: true,
     markerModePrefetchExplanation: true,
     collocationDisplayLevel: "core",
     focusListeningQuickMarkEnabled: true,

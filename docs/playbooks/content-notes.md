@@ -100,7 +100,7 @@ The outbox defines merge intent; do not promise cross-device/cloud synchronizati
 
 ## Schema And Verification
 
-PostgreSQL schema changes use Alembic revision `d4e9a1b7c602`. Desktop Local-Only SQLite creates the new table through `Base.metadata.create_all` and stamps schema marker `desktop-local-sqlite-v2`.
+PostgreSQL schema changes use Alembic revision `d4e9a1b7c602`. Desktop Local-Only SQLite creates the new table through `Base.metadata.create_all`; the current marker is `desktop-local-sqlite-v3`, which also performs the one-time legacy Sentence Review migration.
 
 After changing Pydantic contracts, run:
 

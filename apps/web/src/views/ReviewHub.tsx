@@ -47,7 +47,7 @@ const RECENT_REVIEW_MODE_KEY = "lumoralingo.review.recentMode";
 const MODE_COPY: Record<ReviewModeId, ModeCopy> = {
   sentence: {
     title: "Sentence Review",
-    eyebrow: "SM-2 Recall",
+    eyebrow: "Active Recall",
     description:
       "Review due sentences with the existing recall flow, audio, context, and help actions unchanged.",
     emptyTitle: "Sentence queue is clear",

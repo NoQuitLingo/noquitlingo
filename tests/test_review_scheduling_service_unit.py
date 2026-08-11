@@ -9,6 +9,7 @@ from app.services.learning.review_scheduling_service import (
     accept_due_rating,
     apply_rating_to_state,
     build_initial_schedule_state,
+    correct_latest_rating,
     create_schedule,
     replay_rating_history,
 )
@@ -99,3 +100,52 @@ async def test_due_rating_persists_one_transition_and_updates_current_schedule(
     assert persisted is not None
     assert persisted.last_review_at == enrolled_at + timedelta(hours=24)
     assert persisted.due_at == accepted.schedule.due_at
+
+
+@pytest.mark.asyncio
+async def test_latest_rating_correction_updates_the_same_transition_idempotently(
+    db_session,
+):
+    enrolled_at = datetime(2026, 8, 10, 12, 30, tzinfo=UTC)
+    answered_at = enrolled_at + timedelta(hours=24)
+    corrected_at = answered_at + timedelta(seconds=10)
+    schedule = await create_schedule(db=db_session, enrolled_at=enrolled_at)
+    accepted = await accept_due_rating(
+        db=db_session,
+        schedule_id=schedule.id,
+        rating="Good",
+        rating_mapper_version="sentence-rating-v1",
+        answered_at=answered_at,
+    )
+
+    corrected = await correct_latest_rating(
+        db=db_session,
+        schedule_id=schedule.id,
+        transition_id=accepted.transition.id,
+        rating="Easy",
+        rating_mapper_version="sentence-rating-v1",
+        enrolled_at=enrolled_at,
+        corrected_at=corrected_at,
+    )
+    first_due_at = corrected.schedule.due_at
+    repeated = await correct_latest_rating(
+        db=db_session,
+        schedule_id=schedule.id,
+        transition_id=accepted.transition.id,
+        rating="Easy",
+        rating_mapper_version="sentence-rating-v1",
+        enrolled_at=enrolled_at,
+        corrected_at=corrected_at + timedelta(seconds=10),
+    )
+
+    transition_count = await db_session.scalar(
+        select(func.count())
+        .select_from(ReviewTransition)
+        .where(ReviewTransition.schedule_id == schedule.id)
+    )
+    assert transition_count == 1
+    assert corrected.transition.id == accepted.transition.id
+    assert corrected.transition.rating == "Easy"
+    assert corrected.transition.corrected_at == corrected_at
+    assert repeated.transition.corrected_at == corrected_at
+    assert repeated.schedule.due_at == first_due_at

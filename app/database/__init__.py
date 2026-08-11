@@ -14,7 +14,6 @@ from .core import (
 )
 from .performance import (
     get_performance_data as get_performance_data,
-    get_memory_curve_data as get_memory_curve_data,
     get_daily_study_time as get_daily_study_time,
 )
 from .reading import (

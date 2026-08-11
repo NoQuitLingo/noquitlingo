@@ -161,7 +161,10 @@ async def test_preferences_stale_base_revision_is_advisory(db_only_client, monke
 
     second = await db_only_client.patch(
         "/api/settings/preferences",
-        json={"base_revision": 0, "changes": {"autoAddLookupToReview": False}},
+        json={
+            "base_revision": 0,
+            "changes": {"markerModePrefetchExplanation": False},
+        },
         headers=headers,
     )
 
@@ -169,4 +172,4 @@ async def test_preferences_stale_base_revision_is_advisory(db_only_client, monke
     data = second.json()
     assert data["revision"] == 2
     assert data["preferences"]["autoPronounce"] is False
-    assert data["preferences"]["autoAddLookupToReview"] is False
+    assert data["preferences"]["markerModePrefetchExplanation"] is False

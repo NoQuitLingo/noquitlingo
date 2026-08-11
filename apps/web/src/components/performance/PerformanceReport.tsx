@@ -1,12 +1,9 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import {
   Clock,
   BookOpen,
   FileText,
-  Brain,
   AlertTriangle,
-  RefreshCw,
   Target,
   Download,
 } from "lucide-react";
@@ -93,7 +90,6 @@ interface PerformanceData {
  * Combines: Study Time, Reading Stats, and Sentence Study Profile
  */
 const PerformanceReport = () => {
-  const navigate = useNavigate();
   const [data, setData] = useState<PerformanceData | null>(null);
   const [profile, setProfile] = useState<SentenceProfile | null>(null);
   const [studyTimeDetail, setStudyTimeDetail] =
@@ -192,25 +188,6 @@ const PerformanceReport = () => {
                   </button>
                 ))}
               </div>
-              {/* Debug Links */}
-              {import.meta.env.DEV ? (
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => navigate("/debug/review-schedule")}
-                    className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-action-primary-bg"
-                  >
-                    <RefreshCw className="w-3 h-3" />
-                    Algo
-                  </button>
-                  <button
-                    onClick={() => navigate("/debug/memory-curve")}
-                    className="flex items-center gap-1 text-[10px] uppercase tracking-widest text-text-muted transition-colors hover:text-status-info-fg"
-                  >
-                    <Brain className="w-3 h-3" />
-                    Curve
-                  </button>
-                </div>
-              ) : null}
             </div>
           </header>
           {loading ? (

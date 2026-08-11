@@ -178,7 +178,7 @@ describe("ReviewHubScreen", () => {
     expect(screen.queryByText("Ready")).toBeNull();
     expect(screen.queryByText("Choose a review mode")).toBeNull();
     expect(screen.queryByText("Review settings")).toBeNull();
-    expect(screen.queryByText("Sentence SM-2")).toBeNull();
+    expect(screen.queryByText("Sentence Algorithm")).toBeNull();
     expect(screen.queryByText("Open Sentence Review")).toBeNull();
     expect(
       screen.queryByText("Sentence preview should not be rendered on the hub."),
@@ -189,7 +189,7 @@ describe("ReviewHubScreen", () => {
     await renderReviewHubAndFlushEffects();
 
     await waitFor(() => {
-      expect(screen.getByText("SM-2 Recall")).toBeTruthy();
+      expect(screen.getByText("Active Recall")).toBeTruthy();
     });
 
     expect(screen.getByTestId("review-cover-eyebrow-text-sentence").props.className).toBe(

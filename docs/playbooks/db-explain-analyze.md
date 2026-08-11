@@ -149,7 +149,7 @@ select u.email, u.id,
 from users u
 left join (select user_id, count(*) cnt from sentence_learning_records group by user_id) s on s.user_id = cast(u.id as text)
 left join (select user_id, count(*) cnt from vocab_learning_logs group by user_id) v on v.user_id = cast(u.id as text)
-left join (select user_id, count(*) cnt from review_items group by user_id) r on r.user_id = cast(u.id as text)
+left join (select user_id, count(*) cnt from sentence_review_items group by user_id) r on r.user_id = cast(u.id as text)
 left join (select user_id, count(*) cnt from user_mastered_lexical_items group by user_id) m on m.user_id = cast(u.id as text)
 order by total_cnt desc
 limit 10
@@ -301,10 +301,10 @@ ORDER BY created_at DESC
 LIMIT 3000;
 
 EXPLAIN (ANALYZE, BUFFERS)
-SELECT highlighted_items, next_review_at, repetition, source_id, sentence_text, created_at
-FROM review_items
+SELECT highlighted_items, source_id, sentence_text, enrolled_at
+FROM sentence_review_items
 WHERE user_id = '<user_id>'
-ORDER BY created_at DESC
+ORDER BY enrolled_at DESC
 LIMIT 3000;
 
 EXPLAIN (ANALYZE, BUFFERS)
@@ -317,7 +317,7 @@ Related index expectations:
 
 - `sentence_learning_records`: `idx_slr_user_updated`
 - `vocab_learning_logs`: `idx_vocab_log_user_created_id` (`user_id`, `created_at`, `id`), which also supports deterministic keyset pagination
-- `review_items`: `idx_review_user_created`
+- `sentence_review_items`: `idx_sentence_review_user_enrolled`
 - `user_mastered_lexical_items`: `idx_mastered_lexical_items_user`
 
 Interpretation note:
@@ -360,7 +360,7 @@ SQL = '''
 select
   (select count(*) from sentence_learning_records) as slr_total,
   (select count(*) from vocab_learning_logs) as vocab_total,
-  (select count(*) from review_items) as review_total,
+  (select count(*) from sentence_review_items) as review_total,
   (select count(*) from user_mastered_lexical_items) as mastery_total,
   (select count(*) from user_episode_states) as ues_total
 '''

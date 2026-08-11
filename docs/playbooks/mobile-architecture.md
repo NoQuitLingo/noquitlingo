@@ -91,7 +91,8 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 
 ## Debug Route Parity
 
-- Mobile review debug pages:
-  - `apps/mobile/app/performance/debug.tsx`
-  - `apps/mobile/app/performance/memory-debug.tsx`
-- Access entry: `apps/mobile/app/(tabs)/stats.tsx`.
+- Mobile keeps the analytics tracker at
+  `apps/mobile/app/performance/analytics-debug.tsx`, linked from the Stats page.
+- The former SM-2 schedule and memory-curve debug pages are removed. Diagnose
+  Sentence Review through its Item, Schedule, and Transition records by following
+  `docs/playbooks/review-debugging.md`.
