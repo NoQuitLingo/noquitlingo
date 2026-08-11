@@ -12,8 +12,9 @@ Supersedes: The Proficiency, Sweep, band inference, and Proficiency Lab directio
 
 The code-level clean cut landed after this design was approved:
 
-- Main repository cutover: `d5fdb6eb75cfcf2b7d6fa8a76f5a26e3a2d8b57d` (`feat: cut over to lexical mastery`);
-- Main repository follow-up: `f6533cf6fce4a7efccf009ce793f1a583b1c33a5` (`fix: project wordbook highlights through mastery`);
+- Main repository cutover after rebase: `f6f2cd73fa0f79344256cf3702383b582e19ebf0` (`feat: cut over to lexical mastery`);
+- Main repository projection follow-up after rebase: `23cb5ece0503498e3c2826571158c8063b9a00d4` (`fix: project wordbook highlights through mastery`);
+- Main repository legacy-mastered projection fix: `2bc10d959f77c144300c0099bdd1f40909697e6e` (`fix: preserve legacy mastered highlights`);
 - Sibling browser extension cutover: `d655c8778a6348823decd7c5d5009c0aa2ec3a51` (`feat: cut over to lexical mastery`).
 
 Focused revalidation on 2026-08-09 passed 23 backend tests, 74 `@lumoralingo/api` tests, and 26 extension API tests. This is evidence for the implemented contracts, not a substitute for the full PostgreSQL migration smoke, `pnpm test:ci`, Desktop smoke, extension E2E/release checks, or per-environment migration and cache-clear records required by Sections 12 and 13.
@@ -94,14 +95,14 @@ It is not an ability level inferred from behavior by the system.
 
 A sentence, article, or audio context truly entering a review plan. Each domain stores its own locator, due, and status; it is not replaced by a lexical mastery table.
 
-This clean cut does not redesign or complete Review Enrollment. Sentence, Article, and Podcast intentionally keep their own domain logic for now; the unified Review refactor is handled by a separate future design. Background:
+This clean cut did not redesign or complete Review Enrollment. Sentence, Reading, and Podcast intentionally kept their own domain logic during the lexical cutover. The later product and scheduling contract is defined in `docs/plans/2026-08-09-mode-owned-context-review-design.md`; its Sentence and Reading implementation has since landed, while Podcast remains on the legacy substrate pending a separate domain design. Background:
 
 - `docs/plans/2026-01-03-review-system-design.md`;
 - `docs/plans/2026-04-18-content-review-queues-design.md`;
 - `docs/plans/2026-06-12-review-workspace-design.md`;
-- `docs/reports/2026-08-08-anki-review-system-comparison.md`.
+- `docs/plans/2026-08-09-mode-owned-context-review-design.md`.
 
-This change's Sentence Review modifications are limited to: recording mergeable enrollment reasons, computing effective targets from Explicit Mastery, and stopping vocabulary commands from deleting Review data. It must not be used to modify SM-2 math, due progression, complete/undo semantics, Article/Podcast Content Review contracts, or Review Workspace navigation; all of these are left to the future unified Review refactor.
+This change's implemented Sentence Review modifications remain limited to recording mergeable enrollment reasons, computing effective targets from Explicit Mastery, and stopping vocabulary commands from deleting Review data. The lexical cutover itself did not modify SM-2 math, due progression, complete/undo semantics, Reading/Podcast Content Review contracts, or Review Workspace navigation. Sentence and Reading were subsequently migrated by the mode-owned Review work; Podcast remains unchanged.
 
 ## 4. Target Domain Boundaries
 

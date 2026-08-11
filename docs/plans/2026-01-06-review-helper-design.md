@@ -1,5 +1,7 @@
 # Review Helper：复习遗忘时的多阶段解释功能
 
+> **Supersession notice (2026-08-09):** 本文是历史实现基线。目标合同现在使用四阶段渐进帮助；点击 Forgot 时立即记录 Again，之后“现在懂了”只结束 remediation，不再产生 `quality=2` 或 Hard。以 `docs/plans/2026-08-09-mode-owned-context-review-design.md` 为准。
+
 ## 背景
 
 当前复习系统中，用户点击「忘了」后直接跳转到下一个复习项，没有提供任何帮助。这导致用户即使完成了复习，也可能依然不理解内容。
