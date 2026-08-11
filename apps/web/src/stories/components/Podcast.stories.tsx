@@ -181,6 +181,7 @@ const basePlayerBarProps: PlayerBarSurfaceProps = {
   currentFeed: fixtureFeed,
   isPlaying: true,
   isLoading: false,
+  playbackPhase: "playing",
   currentTime: 742,
   duration: 1980,
   playbackRate: 1.25,

@@ -27,6 +27,7 @@ function mockPodcast(overrides = {}) {
     currentPlaybackQueueIndex: -1,
     currentPlaybackContext: { mode: "single" },
     playbackErrorEpisodeId: null,
+    playbackPhase: "playing",
     isPlaying: true,
     isLoading: false,
     playbackRate: 1,

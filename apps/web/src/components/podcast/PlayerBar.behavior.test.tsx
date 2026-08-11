@@ -25,7 +25,10 @@ vi.mock("../../api/podcast", () => ({
   getCurrentPodcastList: playerBarMocks.getCurrentPodcastList,
 }));
 
-import PlayerBar, { PlayerBarSurface } from "./PlayerBar";
+import PlayerBar, {
+  PlayerBarSurface,
+  type PlayerBarSurfaceProps,
+} from "./PlayerBar";
 import type {
   PodcastCurrentListResponse,
   PodcastPlaybackSourceOrder,
@@ -88,6 +91,7 @@ function renderSurface(
   playbackOverrides: {
     isPlaying?: boolean;
     isLoading?: boolean;
+    playbackPhase?: PlayerBarSurfaceProps["playbackPhase"];
     playbackRate?: number;
     togglePlayPause?: () => void;
     skip?: (seconds: number) => void;
@@ -100,6 +104,7 @@ function renderSurface(
       currentFeed={feed}
       isPlaying={playbackOverrides.isPlaying ?? true}
       isLoading={playbackOverrides.isLoading ?? false}
+      playbackPhase={playbackOverrides.playbackPhase ?? "playing"}
       currentTime={progressOverrides.currentTime ?? 12}
       duration={progressOverrides.duration ?? 120}
       playbackRate={playbackOverrides.playbackRate ?? 1}
@@ -125,6 +130,47 @@ describe("PlayerBar behavior", () => {
       currentTime: 12,
       duration: 120,
     });
+  });
+
+  it("shows an explicit reconnecting state while recovery is in progress", () => {
+    renderSurface(
+      async () => makeCurrentList(),
+      vi.fn(),
+      undefined,
+      undefined,
+      {
+        isPlaying: false,
+        isLoading: true,
+        playbackPhase: "recovering",
+      },
+    );
+
+    const reconnectingStatuses = screen.getAllByRole("status");
+    expect(reconnectingStatuses).not.toHaveLength(0);
+    reconnectingStatuses.forEach((status) => {
+      expect(status).toHaveTextContent("Reconnecting…");
+    });
+  });
+
+  it("shows that playback can be retried after recovery is exhausted", () => {
+    renderSurface(
+      async () => makeCurrentList(),
+      vi.fn(),
+      undefined,
+      undefined,
+      {
+        isPlaying: false,
+        isLoading: false,
+        playbackPhase: "failed",
+      },
+    );
+
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent(
+      "Playback interrupted — retry",
+    );
+    expect(
+      screen.getByRole("button", { name: "Retry podcast playback" }),
+    ).toBeEnabled();
   });
 
   it("shows the target timestamp while hovering and seeks to that position", () => {
@@ -326,6 +372,7 @@ describe("PlayerBar behavior", () => {
         currentFeed={feed}
         isPlaying={true}
         isLoading={false}
+        playbackPhase="playing"
         currentTime={13}
         duration={120}
         playbackRate={1}

@@ -37,6 +37,7 @@ import type {
   PodcastPlaybackContext,
 } from "../../api/podcast";
 import { getCurrentPodcastListItems } from "./playerBarCurrentList";
+import type { PodcastPlaybackRecoveryPhase } from "../../context/podcast/playbackRecovery";
 
 function formatTime(seconds: number) {
   if (!seconds || !isFinite(seconds)) return "0:00";
@@ -131,6 +132,7 @@ export interface PlayerBarSurfaceProps {
   currentFeed: PlayerBarFeed | null;
   isPlaying: boolean;
   isLoading: boolean;
+  playbackPhase: PodcastPlaybackRecoveryPhase;
   currentTime: number;
   duration: number;
   playbackRate: number;
@@ -433,6 +435,7 @@ export default function PlayerBar() {
     currentPlaybackContext,
     isPlaying,
     isLoading,
+    playbackPhase,
     playbackRate,
     togglePlayPause,
     skip,
@@ -468,6 +471,7 @@ export default function PlayerBar() {
       currentFeed={currentFeed}
       isPlaying={isPlaying}
       isLoading={isLoading}
+      playbackPhase={playbackPhase}
       currentTime={currentTime}
       duration={duration}
       playbackRate={playbackRate}
@@ -491,6 +495,7 @@ export function PlayerBarSurface({
   currentFeed,
   isPlaying,
   isLoading,
+  playbackPhase,
   currentTime,
   duration,
   playbackRate,
@@ -526,6 +531,13 @@ export function PlayerBarSurface({
   const [progressPreview, setProgressPreview] =
     useState<ProgressPreview | null>(null);
   const episode = currentEpisode;
+  const isRecovering = playbackPhase === "recovering";
+  const hasPlaybackFailed = playbackPhase === "failed";
+  const playbackStatusText = isRecovering
+    ? "Reconnecting…"
+    : hasPlaybackFailed
+      ? "Playback interrupted — retry"
+      : null;
   const coverImage =
     resolveListCoverImageUrl(episode) || resolveListCoverImageUrl(currentFeed);
   const hasEpisode = Boolean(episode);
@@ -891,8 +903,12 @@ export function PlayerBarSurface({
                 <p className="truncate text-sm font-semibold text-text-primary drop-shadow-sm">
                   {episode.title}
                 </p>
-                <p className="cursor-pointer truncate text-xs text-text-muted transition-colors hover:text-action-primary-bg">
-                  {currentFeed?.title}
+                <p
+                  className="cursor-pointer truncate text-xs text-text-muted transition-colors hover:text-action-primary-bg"
+                  role={playbackStatusText ? "status" : undefined}
+                  aria-live={playbackStatusText ? "polite" : undefined}
+                >
+                  {playbackStatusText || currentFeed?.title}
                 </p>
               </div>
             </div>
@@ -911,6 +927,15 @@ export function PlayerBarSurface({
               <button
                 onClick={togglePlayPause}
                 disabled={isLoading}
+                aria-label={
+                  isRecovering
+                    ? "Reconnecting podcast audio"
+                    : hasPlaybackFailed
+                      ? "Retry podcast playback"
+                      : isPlaying
+                        ? "Pause podcast"
+                        : "Play podcast"
+                }
                 className="rounded-full bg-action-primary-bg p-3 text-text-inverse shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.4)] transition-all hover:scale-105 hover:bg-action-primary-bg/90 active:scale-95 disabled:scale-100 disabled:opacity-50"
               >
                 {isLoading ? (
@@ -1133,6 +1158,15 @@ export function PlayerBarSurface({
                       <button
                         onClick={togglePlayPause}
                         disabled={isLoading}
+                        aria-label={
+                          isRecovering
+                            ? "Reconnecting podcast audio"
+                            : hasPlaybackFailed
+                              ? "Retry podcast playback"
+                              : isPlaying
+                                ? "Pause podcast"
+                                : "Play podcast"
+                        }
                         className="rounded-full bg-action-primary-bg p-2 text-text-inverse transition disabled:opacity-50"
                       >
                         {isLoading ? (
@@ -1331,6 +1365,15 @@ export function PlayerBarSurface({
                 : "translate-y-0 scale-100 opacity-100"
             }`}
           >
+            {playbackStatusText ? (
+              <span
+                role="status"
+                aria-live="polite"
+                className="absolute right-14 top-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-border-default bg-surface-card/95 px-2.5 py-1 text-[11px] font-medium text-text-muted shadow-lg backdrop-blur-xl"
+              >
+                {playbackStatusText}
+              </span>
+            ) : null}
             <button
               type="button"
               onClick={() => {

@@ -156,6 +156,9 @@ class MockAudio {
   duration = 60;
   ended = false;
   paused = true;
+  error: { code: number; message: string } | null = null;
+  networkState = 2;
+  readyState = 4;
   playbackRate = 1;
   preload = "";
   crossOrigin: string | null = null;
@@ -163,6 +166,10 @@ class MockAudio {
   private _src = "";
 
   get src() {
+    return this._src;
+  }
+
+  get currentSrc() {
     return this._src;
   }
 
@@ -1202,20 +1209,17 @@ describe("PodcastProvider playlist completion", () => {
     expect(revokeObjectUrl).toHaveBeenCalledTimes(2);
   });
 
-  it("reloads the current source when retrying after a terminal media error", async () => {
+  it("automatically reloads once after a network media error", async () => {
     await startPlaylist();
     expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(1);
+    expect(mocks.trackerInstances).toHaveLength(1);
 
     await act(async () => {
       audio.currentTime = 37;
       audio.dispatch("timeupdate");
       audio.paused = true;
+      audio.error = { code: 2, message: "network connection closed" };
       audio.dispatch("error");
-      await flushPromises();
-    });
-
-    await act(async () => {
-      latestPodcast?.togglePlayPause();
       await flushPromises(10);
     });
 
@@ -1226,9 +1230,102 @@ describe("PodcastProvider playlist completion", () => {
       { proxyPlaybackEnabled: false },
     );
     expect(audio.load).toHaveBeenCalledTimes(2);
+    expect(latestPodcast?.playbackPhase).toBe("recovering");
 
     await finishMetadataLoad();
     expect(audio.currentTime).toBe(37);
+    expect(latestPodcast?.playbackPhase).toBe("playing");
+    expect(mocks.trackerInstances).toHaveLength(1);
+  });
+
+  it("does not let a duplicate old-source error cancel the replacement load", async () => {
+    await startPlaylist();
+    let resolveRecoverySource: (
+      source: { audioUrl: string; source: string },
+    ) => void = () => undefined;
+    mocks.resolvePodcastAudioSource.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveRecoverySource = resolve;
+        }),
+    );
+
+    await act(async () => {
+      audio.currentTime = 17;
+      audio.paused = true;
+      audio.error = { code: 2, message: "first old-source error" };
+      audio.dispatch("error");
+      await flushPromises(10);
+    });
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      audio.dispatch("waiting");
+      audio.error = { code: 2, message: "duplicate old-source error" };
+      audio.dispatch("error");
+      await flushPromises();
+      resolveRecoverySource({
+        audioUrl: firstEpisode.audio_url,
+        source: "replacement",
+      });
+      await flushPromises(10);
+    });
+
+    expect(latestPodcast?.playbackPhase).toBe("recovering");
+    expect(latestPodcast?.playbackErrorEpisodeId).toBeNull();
+    expect(audio.load).toHaveBeenCalledTimes(2);
+
+    await finishMetadataLoad();
+    expect(audio.currentTime).toBe(17);
+    expect(latestPodcast?.playbackPhase).toBe("playing");
+  });
+
+  it("stops after the automatic recovery budget is exhausted", async () => {
+    await startPlaylist();
+
+    await act(async () => {
+      audio.currentTime = 22;
+      audio.paused = true;
+      audio.error = { code: 2, message: "first network error" };
+      audio.dispatch("error");
+      await flushPromises(10);
+    });
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(2);
+    await finishMetadataLoad();
+
+    await act(async () => {
+      audio.currentTime = 24;
+      audio.paused = true;
+      audio.error = { code: 2, message: "second network error" };
+      audio.dispatch("error");
+      await flushPromises(10);
+    });
+
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(2);
+    expect(latestPodcast?.playbackPhase).toBe("failed");
+    expect(latestPodcast?.playbackErrorEpisodeId).toBe(firstEpisode.id);
+  });
+
+  it("recovers a silent stall before the next learning heartbeat", async () => {
+    await startPlaylist();
+    const tracker = mocks.trackerInstances[0];
+    tracker?.ingest.mockClear();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4_000);
+      await flushPromises(10);
+    });
+
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(2);
+    expect(latestPodcast?.playbackPhase).toBe("recovering");
+    expect(latestPodcast?.isPlaying).toBe(false);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000);
+      await flushPromises();
+    });
+
+    expect(tracker?.ingest).not.toHaveBeenCalledWith("heartbeat");
   });
 
   it("does not heartbeat while an error retry is waiting without progress", async () => {
@@ -1236,8 +1333,9 @@ describe("PodcastProvider playlist completion", () => {
 
     await act(async () => {
       audio.paused = true;
+      audio.error = { code: 2, message: "network connection closed" };
       audio.dispatch("error");
-      await flushPromises();
+      await flushPromises(10);
     });
 
     audio.play.mockImplementationOnce(async () => {
@@ -1246,10 +1344,6 @@ describe("PodcastProvider playlist completion", () => {
       audio.dispatch("waiting");
     });
 
-    await act(async () => {
-      latestPodcast?.togglePlayPause();
-      await flushPromises(10);
-    });
     await finishMetadataLoad();
 
     const retryTracker = mocks.trackerInstances.at(-1);
