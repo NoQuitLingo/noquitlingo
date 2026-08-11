@@ -16,6 +16,36 @@ const touchEvent = (pageX: number, pageY: number) => ({
 });
 
 describe("NativeSentence", () => {
+  it("keeps CJK lookup and border highlights in the flex-safe token row", () => {
+    const text =
+      "这也是全世界国际企业欲进军亚洲时，选择在新加坡成立第一家海外公司的关键因素；拜此之赐，也顺便化解了当地的失业浪潮。";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        studyWordSet={new Set(["拜此之赐"])}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    expect(screen.getByTestId("native-token-row-0")).toBeTruthy();
+    expect(screen.queryByTestId("native-inline-flow-0")).toBeNull();
+
+    const studiedFragments = screen.getAllByTestId("token-0-拜此之赐");
+    expect(studiedFragments.length).toBeGreaterThan(1);
+    studiedFragments.forEach((fragment) => {
+      expect(flattenStyle(fragment.props.style)).toMatchObject({
+        borderBottomWidth: 1.5,
+        lineHeight: 22,
+      });
+    });
+
+    fireEvent.press(studiedFragments[0]);
+    expect(onWordPress).toHaveBeenCalledWith("拜此之赐", text, 0, undefined);
+  });
+
   it("keeps semantic token underlines close while preserving sentence line height", () => {
     render(<NativeSentence text="Focus on clarity." sentenceIndex={0} />);
 

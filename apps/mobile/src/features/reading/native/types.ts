@@ -266,6 +266,8 @@ export interface NativeSentenceTokenSpan {
   charEnd?: number;
   continuesFromPrevious?: boolean;
   continuesToNext?: boolean;
+  layoutContinuesFromPrevious?: boolean;
+  layoutContinuesToNext?: boolean;
   inlineSemantics?: string[];
   hardBreak?: boolean;
 }

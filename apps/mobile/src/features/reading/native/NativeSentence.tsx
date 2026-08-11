@@ -9,6 +9,7 @@ import {
 import type { Collocation, ContentInlineSpan } from "@lumoralingo/shared";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
+import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
 import {
   applyInlineSemanticsToNativeTokens,
   buildNativeInlineTextRuns,
@@ -117,6 +118,13 @@ const sentenceTokenRowStyle = {
   alignItems: "baseline" as const,
   flexDirection: "row" as const,
   flexWrap: "wrap" as const,
+};
+
+const cjkNoBreakUnitStyle = {
+  alignItems: "baseline" as const,
+  flexDirection: "row" as const,
+  flexShrink: 0,
+  maxWidth: "100%" as const,
 };
 
 const sentenceContainerStyle = { marginBottom: 18 };
@@ -376,21 +384,32 @@ export const getNativeSentenceTokenJoinStyle = (
 ): Record<string, unknown> => {
   const isJoinedVariant =
     span.variant === "collocation" || span.variant === "study-phrase";
-  if (!isJoinedVariant) {
+  const joinsFromPrevious =
+    Boolean(span.layoutContinuesFromPrevious) ||
+    (isJoinedVariant && Boolean(span.continuesFromPrevious));
+  const joinsToNext =
+    Boolean(span.layoutContinuesToNext) ||
+    (isJoinedVariant && Boolean(span.continuesToNext));
+  if (!joinsFromPrevious && !joinsToNext && !isJoinedVariant) {
     return {};
   }
 
   const style: Record<string, unknown> = {};
 
-  if (span.continuesFromPrevious) {
+  if (joinsFromPrevious) {
     style.marginLeft = -1;
     style.borderTopLeftRadius = 0;
     style.borderBottomLeftRadius = 0;
   }
 
-  if (span.continuesToNext) {
+  if (joinsToNext) {
     style.borderTopRightRadius = 0;
     style.borderBottomRightRadius = 0;
+  }
+
+  if (span.layoutContinuesFromPrevious || span.layoutContinuesToNext) {
+    style.paddingLeft = span.layoutContinuesFromPrevious ? 0 : 2;
+    style.paddingRight = span.layoutContinuesToNext ? 0 : 2;
   }
 
   if (!/\S/.test(span.text)) {
@@ -899,6 +918,91 @@ export const NativeSentence = React.memo(function NativeSentence({
     [inlineSpans, sentenceIndex, text],
   );
 
+  const layoutUnits = React.useMemo(
+    () => buildNativeCjkFlexLayoutUnits(spans),
+    [spans],
+  );
+
+  const renderSpan = (span: NativeSentenceTokenSpan) => {
+    if (span.hardBreak) {
+      return (
+        <View
+          key={span.key}
+          testID={`hard-break-${sentenceIndex}-${span.charStart ?? 0}`}
+          style={hardBreakStyle}
+        />
+      );
+    }
+    // Whitespace spacers inside a collocation/phrase carry the phrase's
+    // lookupText; keeping them pressable removes dead zones between the
+    // words of a long phrase.
+    const canPress = Boolean(span.lookupText);
+    const shouldUseTokenBox =
+      canPress || (span.variant !== "plain" && span.variant !== "word");
+    const tokenBoxStyle = shouldUseTokenBox
+      ? [
+          getNativeSentenceTokenStyle(span.variant),
+          getNativeSentenceTokenJoinStyle(span),
+        ]
+      : undefined;
+
+    return (
+      <Text
+        key={span.key}
+        testID={
+          canPress && span.lookupText
+            ? `token-${sentenceIndex}-${span.lookupText}`
+            : undefined
+        }
+        style={[
+          tokenTextStyle,
+          ...(tokenBoxStyle || []),
+          getNativeInlineSemanticStyle(span.inlineSemantics),
+        ]}
+        onPressIn={
+          canPress
+            ? (event: GestureResponderEvent) => handleTokenPressIn(span, event)
+            : undefined
+        }
+        onPressOut={
+          canPress
+            ? (event: GestureResponderEvent) => handleTokenPressOut(span, event)
+            : undefined
+        }
+        onPress={
+          canPress
+            ? (event?: GestureResponderEvent) => {
+                event?.stopPropagation?.();
+                if (shouldSuppressCanceledTokenPress(span)) {
+                  return;
+                }
+                if (pendingTokenPressRef.current?.spanKey === span.key) {
+                  return;
+                }
+                if (pendingFallbackCommitRef.current?.spanKey === span.key) {
+                  return;
+                }
+                commitLookupOnce(span);
+              }
+            : undefined
+        }
+        pressRetentionOffset={canPress ? tokenPressRetentionOffset : undefined}
+        suppressHighlighting={canPress ? true : undefined}
+      >
+        {span.text}
+      </Text>
+    );
+  };
+
+  const renderedUnits = layoutUnits.map((unit) => {
+    if (unit.spans.length === 1) return renderSpan(unit.spans[0]);
+    return (
+      <View key={unit.key} style={cjkNoBreakUnitStyle}>
+        {unit.spans.map(renderSpan)}
+      </View>
+    );
+  });
+
   const sentenceBody = lightweight ? (
     <Text style={sentenceTextStyle}>
       {lightweightRuns.map((run) => (
@@ -914,83 +1018,11 @@ export const NativeSentence = React.memo(function NativeSentence({
       ))}
     </Text>
   ) : (
-    <View style={sentenceTokenRowStyle}>
-      {spans.map((span) => {
-        if (span.hardBreak) {
-          return (
-            <View
-              key={span.key}
-              testID={`hard-break-${sentenceIndex}-${span.charStart ?? 0}`}
-              style={hardBreakStyle}
-            />
-          );
-        }
-        // Whitespace spacers inside a collocation/phrase carry the phrase's
-        // lookupText; keeping them pressable removes dead zones between the
-        // words of a long phrase.
-        const canPress = Boolean(span.lookupText);
-        const shouldUseTokenBox =
-          canPress || (span.variant !== "plain" && span.variant !== "word");
-        const tokenBoxStyle = shouldUseTokenBox
-          ? [
-              getNativeSentenceTokenStyle(span.variant),
-              getNativeSentenceTokenJoinStyle(span),
-            ]
-          : undefined;
-
-        return (
-          <Text
-            key={span.key}
-            testID={
-              canPress && span.lookupText
-                ? `token-${sentenceIndex}-${span.lookupText}`
-                : undefined
-            }
-            style={[
-              tokenTextStyle,
-              ...(tokenBoxStyle || []),
-              getNativeInlineSemanticStyle(span.inlineSemantics),
-            ]}
-            onPressIn={
-              canPress
-                ? (event: GestureResponderEvent) =>
-                    handleTokenPressIn(span, event)
-                : undefined
-            }
-            onPressOut={
-              canPress
-                ? (event: GestureResponderEvent) =>
-                    handleTokenPressOut(span, event)
-                : undefined
-            }
-            onPress={
-              canPress
-                ? (event?: GestureResponderEvent) => {
-                    event?.stopPropagation?.();
-                    if (shouldSuppressCanceledTokenPress(span)) {
-                      return;
-                    }
-                    if (pendingTokenPressRef.current?.spanKey === span.key) {
-                      return;
-                    }
-                    if (
-                      pendingFallbackCommitRef.current?.spanKey === span.key
-                    ) {
-                      return;
-                    }
-                    commitLookupOnce(span);
-                  }
-                : undefined
-            }
-            pressRetentionOffset={
-              canPress ? tokenPressRetentionOffset : undefined
-            }
-            suppressHighlighting={canPress ? true : undefined}
-          >
-            {span.text}
-          </Text>
-        );
-      })}
+    <View
+      testID={`native-token-row-${sentenceIndex}`}
+      style={sentenceTokenRowStyle}
+    >
+      {renderedUnits}
     </View>
   );
 
