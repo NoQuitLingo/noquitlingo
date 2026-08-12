@@ -11,8 +11,15 @@ from app.models.content.podcast_orm import (
     PodcastFeed,
     PodcastFeedSubscription,
 )
-from app.models.orm import ContentProgressCursor, ContentSource, SourceItem, SourceItemUnit
-from app.services.content.podcast.podcast_progress_service import podcast_progress_service
+from app.models.orm import (
+    ContentProgressCursor,
+    ContentSource,
+    SourceItem,
+    SourceItemUnit,
+)
+from app.services.content.podcast.podcast_progress_service import (
+    podcast_progress_service,
+)
 from app.services.content.podcast.podcast_service import podcast_service
 
 
@@ -186,6 +193,31 @@ async def test_recently_played_ignores_unsubscribed_feed(db_session):
 
 
 @pytest.mark.asyncio
+async def test_recently_played_requires_more_than_five_seconds(db_session):
+    user_id = "scope_recent_five_seconds_user"
+    subscribed_episode, _ = await _seed_podcast_scope_data(db_session, user_id)
+
+    progress_result = await db_session.execute(
+        select(PodcastEpisodeProgress).where(
+            PodcastEpisodeProgress.user_id == user_id,
+            PodcastEpisodeProgress.episode_id == subscribed_episode.id,
+        )
+    )
+    progress = progress_result.scalar_one()
+    progress.position_seconds = 5
+    await db_session.commit()
+
+    rows = await podcast_service.get_recently_played(db_session, user_id, limit=10)
+    assert subscribed_episode.id not in [item["episode"]["id"] for item in rows]
+
+    progress.position_seconds = 5.1
+    await db_session.commit()
+
+    rows = await podcast_service.get_recently_played(db_session, user_id, limit=10)
+    assert subscribed_episode.id in [item["episode"]["id"] for item in rows]
+
+
+@pytest.mark.asyncio
 async def test_recently_played_uses_current_position_from_progress(db_session):
     user_id = "scope_recent_split_user"
     subscribed_episode, _ = await _seed_podcast_scope_data(db_session, user_id)
@@ -326,7 +358,9 @@ async def test_podcast_continue_and_feed_use_single_current_position(db_session)
     assert podcast_item["progress_percent"] == pytest.approx(8.0)
     assert podcast_item["is_finished"] is False
 
-    feed_data = await podcast_service.get_feed_with_episodes(db_session, user_id, feed.id)
+    feed_data = await podcast_service.get_feed_with_episodes(
+        db_session, user_id, feed.id
+    )
     listed = feed_data["episodes"][0]
     assert listed["position_seconds"] == pytest.approx(80)
     assert listed["progress_percent"] == pytest.approx(8.0)
@@ -629,7 +663,9 @@ async def test_continue_items_does_not_load_epub_articles_for_dashboard(
     )
     await db_session.commit()
 
-    monkeypatch.setattr(continue_items_service, "EpubProvider", _provider_boom, raising=False)
+    monkeypatch.setattr(
+        continue_items_service, "EpubProvider", _provider_boom, raising=False
+    )
 
     payload = await get_continue_items(limit=5, user_id=user_id, db=db_session)
 
