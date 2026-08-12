@@ -1238,7 +1238,7 @@ const ReaderView = ({
               reserveReviewChromeSpace={reserveReviewChromeSpace}
             />
           ) : (
-            <article className="max-w-2xl mx-auto pb-32">
+            <article className="max-w-3xl mx-auto pb-32">
               {/* Article Header - Cyber-Noir Style */}
               <header className="mb-12 px-6">
                 <div className="flex items-center gap-3 mb-6">

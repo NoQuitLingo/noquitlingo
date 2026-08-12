@@ -101,6 +101,14 @@ describe("ReaderView toolbar", () => {
     expect(setShowWordlistHighlights).toHaveBeenCalledWith(true);
   });
 
+  it("uses a wider readable measure for non-virtualized text", () => {
+    const { container } = renderReader({ wordbookSize: 0 });
+
+    const article = container.querySelector("article");
+    expect(article).toHaveClass("max-w-3xl");
+    expect(article).not.toHaveClass("max-w-2xl");
+  });
+
   it("reserves the fixed review sidebar rail for non-virtualized reading", () => {
     const { container } = renderReader({
       reviewWorkspaceHeader: <div>Article Review</div>,

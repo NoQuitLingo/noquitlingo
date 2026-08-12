@@ -167,7 +167,7 @@ const ArticleHeader = ({
   sentenceCount?: number;
   filename?: string;
 }) => (
-  <header className="mx-auto mb-12 max-w-2xl px-10 pt-12">
+  <header className="mx-auto mb-12 max-w-3xl px-10 pt-12">
     <div className="flex items-center gap-3 mb-6">
       <span className="px-2 py-0.5 rounded bg-action-primary-bg/20 text-action-primary-bg border border-action-primary-bg/30 text-[10px] font-bold uppercase tracking-widest">
         Reading Mode
@@ -630,7 +630,7 @@ const ReadingVirtualizedRenderer = forwardRef<
           const node = normalized.nodes[index];
           return (
             <div
-              className="prose prose-lg max-w-2xl font-serif md:text-xl leading-loose text-text-primary px-6 mx-auto"
+              className="prose prose-lg max-w-3xl font-serif md:text-xl leading-loose text-text-primary px-6 mx-auto"
               style={{ contain: "content" }}
               data-selected-word={selectedWord || ""}
               data-block-id={node?.blockId}

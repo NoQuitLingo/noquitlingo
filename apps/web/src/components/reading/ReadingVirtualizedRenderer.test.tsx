@@ -129,6 +129,24 @@ describe("getTopSentenceIndexFromContainer", () => {
 });
 
 describe("ReadingVirtualizedRenderer layout", () => {
+  it("uses the wider readable measure for the header and text", () => {
+    const html = renderToString(
+      <ReadingVirtualizedRenderer
+        articleId="epub:book:0"
+        title="Test Article"
+        filename="test.epub"
+        sentenceCount={1}
+        blocks={[{ type: "paragraph", sentences: ["A short sentence."] }]}
+        selectedWord={null}
+        onWordClick={() => undefined}
+        onImageClick={() => undefined}
+      />,
+    );
+
+    expect(html.match(/max-w-3xl/g)).toHaveLength(2);
+    expect(html).not.toContain("max-w-2xl");
+  });
+
   it("keeps horizontal reader gutter outside the Virtuoso scroller", () => {
     const html = renderToString(
       <ReadingVirtualizedRenderer
