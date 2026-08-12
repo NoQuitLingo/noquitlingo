@@ -11,13 +11,14 @@
 
 ## Directory Guide
 
-| Directory | Purpose | Source of truth? |
-| --- | --- | --- |
-| [guides/](guides/) | Concise onboarding and integration guidance. | Yes, for their stated audience. |
-| [playbooks/](playbooks/) | Current implementation, testing, debugging, deployment, and operational rules. | Yes. |
-| [plans/](plans/) | Dated design, implementation, and migration history. | Historical context only. |
-| [evals/](evals/) | Evaluation experiments, evidence, and review artifacts. | Evidence for the named evaluation. |
-| [voice/](voice/) | Checked-in third-party API references for voice providers. | Provider-reference material only. |
+| Directory                | Purpose                                                                        | Source of truth?                      |
+| ------------------------ | ------------------------------------------------------------------------------ | ------------------------------------- |
+| [guides/](guides/)       | Concise onboarding and integration guidance.                                   | Yes, for their stated audience.       |
+| [playbooks/](playbooks/) | Current implementation, testing, debugging, deployment, and operational rules. | Yes.                                  |
+| [plans/](plans/)         | Dated design, implementation, and migration history.                           | Historical context only.              |
+| [evals/](evals/)         | Evaluation experiments, evidence, and review artifacts.                        | Evidence for the named evaluation.    |
+| [research/](research/)   | Dated primary-source research supporting maintained guidance.                  | Evidence for the named investigation. |
+| [voice/](voice/)         | Checked-in third-party API references for voice providers.                     | Provider-reference material only.     |
 
 ## Common Entry Points
 

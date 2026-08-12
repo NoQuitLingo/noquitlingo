@@ -228,6 +228,7 @@ Load these on demand before touching the matching area:
 | Podcast system runtime                   | `docs/playbooks/podcast-system-runtime.md`                   |
 | Podcast transcription deployment         | `docs/playbooks/podcast-transcription-deployment-modes.md`   |
 | Post-change verification                 | `docs/playbooks/post-change-verification.md`                 |
+| Standalone egress proxy                  | `docs/playbooks/setup-proxy-client.md`                       |
 | Review debugging                         | `docs/playbooks/review-debugging.md`                         |
 | Runtime cache diagnostics                | `docs/playbooks/runtime-cache-diagnostics.md`                |
 | SDK debugging                            | `docs/playbooks/sdk-debugging.md`                            |

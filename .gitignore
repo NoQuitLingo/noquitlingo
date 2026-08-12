@@ -76,6 +76,7 @@ opencode.json
 
 /docs/evals/*
 docs/plans/pending/
+docs/research/
 
 .claude
 .codex
