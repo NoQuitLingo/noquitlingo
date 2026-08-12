@@ -56,13 +56,6 @@ class ContextResource(ContextResourceBase):
     model_config = ConfigDict(from_attributes=True)
 
 
-class ContextResourceWithAudio(ContextResource):
-    """带有音频信息的语境资源"""
-
-    audio_available: bool = True
-    audio_endpoint: Optional[str] = None  # /api/context/{id}/audio
-
-
 class ContextLearningRecordBase(BaseModel):
     """学习记录基础模型"""
 

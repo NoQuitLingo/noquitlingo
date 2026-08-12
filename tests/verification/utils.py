@@ -1,9 +1,7 @@
 # ruff: noqa: E402
 import os
 import asyncio
-from app.services.voice.voice_lab import get_voice_lab_service
 
-REFERENCE_TEXT = "This is a verification test."
 AUDIO_DIR = os.path.dirname(__file__)
 
 REFERENCE_AUDIO_PATH = os.path.join(AUDIO_DIR, "reference.wav")
@@ -23,87 +21,17 @@ def validate_audio_format(data: bytes, min_length: int = 100) -> bool:
 
 async def get_or_create_reference_audio() -> bytes:
     """
-    Returns bytes of a reference audio file.
-    If 'reference.wav' does not exist, uses Google or Azure TTS to create it.
+    Return the tracked reference-audio fixture.
+
+    Verification code must not silently call a provider or rewrite fixtures.
     """
     if os.path.exists(REFERENCE_AUDIO_PATH):
         with open(REFERENCE_AUDIO_PATH, "rb") as f:
             return f.read()
 
-    # Try to generate one
-    print("Generating reference audio for tests...")
-
-    # Try generic providers
-    # Prefer Azure or Google as they are usually reliable for standard US English
-    providers = ["azure", "google", "deepgram", "elevenlabs"]
-
-    for p_name in providers:
-        try:
-            provider = get_voice_lab_service().get_provider(p_name)
-            # Use 'default' or first available voice
-            config = provider.get_config()
-            voice_id = config["voices"][0]
-
-            chunks = []
-            async for chunk in provider.tts(REFERENCE_TEXT, voice_id, "default"):
-                chunks.append(chunk)
-
-            full_audio = b"".join(chunks)
-
-            if len(full_audio) > 1000:
-                # Save it
-                with open(REFERENCE_AUDIO_PATH, "wb") as f:
-                    f.write(full_audio)
-                return full_audio
-        except Exception as e:
-            print(f"Failed to bootstrap audio with {p_name}: {e}")
-            continue
-
-    raise RuntimeError(
-        "Could not generate reference audio. Please enable at least one TTS provider."
+    raise FileNotFoundError(
+        f"Missing tracked verification fixture: {REFERENCE_AUDIO_PATH}"
     )
-
-
-# --- Short Test Audio Utilities ---
-
-SHORT_TEST_TEXT = "Hello test."
-SHORT_REFERENCE_AUDIO_PATH = os.path.join(AUDIO_DIR, "test_audio_short.wav")
-
-
-async def get_or_create_short_test_audio() -> bytes:
-    """
-    Returns bytes of a short test audio file (~1-2 seconds).
-    Uses SHORT_TEST_TEXT for reduced API cost.
-    """
-    if os.path.exists(SHORT_REFERENCE_AUDIO_PATH):
-        with open(SHORT_REFERENCE_AUDIO_PATH, "rb") as f:
-            return f.read()
-
-    print("Generating short test audio for tests...")
-
-    providers = ["google", "deepgram", "elevenlabs"]
-
-    for p_name in providers:
-        try:
-            provider = get_voice_lab_service().get_provider(p_name)
-            config = provider.get_config()
-            voice_id = config["voices"][0]
-
-            chunks = []
-            async for chunk in provider.tts(SHORT_TEST_TEXT, voice_id, "default"):
-                chunks.append(chunk)
-
-            full_audio = b"".join(chunks)
-
-            if len(full_audio) > 500:
-                with open(SHORT_REFERENCE_AUDIO_PATH, "wb") as f:
-                    f.write(full_audio)
-                return full_audio
-        except Exception as e:
-            print(f"Failed to generate short audio with {p_name}: {e}")
-            continue
-
-    raise RuntimeError("Could not generate short test audio.")
 
 
 # --- PCM Audio Utilities for WebSocket Testing ---

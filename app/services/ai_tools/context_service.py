@@ -18,7 +18,6 @@ from app.models.ai_tools.context_schemas import (
 )
 from app.models.orm import ContextResource, ContextLearningRecord
 from app.services.dictionary.query_service import dictionary_query_service
-from app.services.voice.tts import tts_service
 
 
 class ContextService:
@@ -290,15 +289,6 @@ class ContextService:
 
         await db.commit()
         return saved
-
-    # --- TTS Generation ---
-
-    async def generate_tts(self, text: str, voice: Optional[str] = None) -> bytes:
-        """
-        Generate TTS audio for the given text.
-        Returns MP3 audio bytes.
-        """
-        return await tts_service.generate_audio(text, voice)
 
     # --- Context Retrieval ---
 

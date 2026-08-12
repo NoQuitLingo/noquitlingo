@@ -37,9 +37,7 @@ import { navigateBackOr } from "../../utils/navigation";
 import { resolveSentenceStudyBootstrapTarget } from "./bootstrap";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import {
-  playAuthenticatedTts,
-  stopAndReleaseTts,
-  type TtsPlaybackHandle,
+  TtsPlaybackSession,
 } from "../../utils/ttsAudio";
 import {
   getLocalDateString,
@@ -238,7 +236,7 @@ const SentenceStudy = () => {
   const { addToast } = useToast();
 
   // Refs
-  const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
+  const ttsSessionRef = useRef(new TtsPlaybackSession());
 
   const sentenceContainerRef = useRef<HTMLDivElement | null>(null);
   const contentProgressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
@@ -802,17 +800,16 @@ const SentenceStudy = () => {
 
   const playAudio = useCallback((text: string) => {
     if (!text) return;
-    playAuthenticatedTts(text, ttsPlaybackRef.current)
-      .then((handle) => {
-        ttsPlaybackRef.current = handle;
-      })
-      .catch(console.error);
+    ttsSessionRef.current!.play(text).catch((error) => {
+      if (error instanceof Error && error.name === "AbortError") return;
+      console.error(error);
+    });
   }, []);
 
   useEffect(() => {
+    const ttsSession = ttsSessionRef.current;
     return () => {
-      stopAndReleaseTts(ttsPlaybackRef.current);
-      ttsPlaybackRef.current = null;
+      ttsSession.stop();
     };
   }, []);
 

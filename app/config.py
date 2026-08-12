@@ -157,8 +157,13 @@ class Settings(BaseSettings):
     # Voice Lab Settings
     ELEVENLABS_API_KEY: str = ""
     DEEPGRAM_API_KEY: str = ""
-    # TTS provider for the general /api/tts endpoint: auto, edge, or deepgram.
-    DEFAULT_TTS_PROVIDER: str = "auto"
+    SPEECH_SYNTHESIS_PROVIDER: str = "disabled"
+    SPEECH_SYNTHESIS_MAX_TEXT_CHARS: int = 2000
+    SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS: float = 120
+    SPEECH_SYNTHESIS_DEFAULT_VOICE_ID: str = ""
+    SPEECH_SYNTHESIS_WORKER_URL: str = "http://127.0.0.1:8020"
+    SPEECH_SYNTHESIS_WORKER_API_KEY: str = ""
+    SPEECH_SYNTHESIS_EXPECTED_ENGINE_ID: str = ""
     DASHSCOPE_API_KEY: str = ""
     ZHIPU_API_KEY: str = ""
     ENABLE_IMAGE_GENERATION: bool = (

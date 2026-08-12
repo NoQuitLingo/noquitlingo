@@ -4,8 +4,7 @@ import { useSettingsStore } from "@lumoralingo/store";
 import { useRouter } from "expo-router";
 import { ArrowLeft, Brain } from "lucide-react-native";
 import { useRef, useEffect, useCallback, useMemo } from "react";
-import type { AudioPlayer } from "expo-audio";
-import { playAuthenticatedTts, stopTtsPlayback } from "../../../utils/ttsAudio";
+import { TtsPlaybackSession } from "../../../utils/ttsAudio";
 import { mobileRoutes } from "../../../navigation/routes";
 import { nativeWindFallbacks } from "../../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../../styles/surfaces";
@@ -126,12 +125,16 @@ export default function ReviewScreen() {
   }, [router]);
 
   // Audio Logic
-  const soundRef = useRef<AudioPlayer | null>(null);
+  const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
+  if (!ttsSessionRef.current) {
+    ttsSessionRef.current = new TtsPlaybackSession();
+  }
 
   const playAudio = useCallback(async (text: string) => {
     try {
-      soundRef.current = await playAuthenticatedTts(text, soundRef.current);
+      await ttsSessionRef.current!.play(text);
     } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
       console.error("Failed to play audio", e);
     }
   }, []);
@@ -177,8 +180,7 @@ export default function ReviewScreen() {
 
   useEffect(() => {
     return () => {
-      void stopTtsPlayback(soundRef.current);
-      soundRef.current = null;
+      void ttsSessionRef.current?.stop();
     };
   }, []);
 

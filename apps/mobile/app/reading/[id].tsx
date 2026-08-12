@@ -40,10 +40,7 @@ import { trackEvent, trackScreenView } from "../../src/utils/analyticsTracker";
 import { getApiBaseUrl } from "../../src/lib/platform-init";
 import { primeAuthenticatedSseHeaderFromToken } from "../../src/lib/sseAuthCache";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
-import {
-  playAuthenticatedTts,
-  stopTtsPlayback,
-} from "../../src/utils/ttsAudio";
+import { TtsPlaybackSession } from "../../src/utils/ttsAudio";
 import {
   useRef,
   useState,
@@ -53,7 +50,6 @@ import {
   startTransition,
 } from "react";
 import { ChevronLeft, ListChecks } from "lucide-react-native";
-import type { AudioPlayer } from "expo-audio";
 import {
   attachLookupId,
   createReadingSentenceIndexResolver,
@@ -562,7 +558,10 @@ function ReadingScreen() {
   const [lightboxCaption, setLightboxCaption] = useState<string | null>(null);
 
   // Audio Ref
-  const audioRef = useRef<AudioPlayer | null>(null);
+  const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
+  if (!ttsSessionRef.current) {
+    ttsSessionRef.current = new TtsPlaybackSession();
+  }
 
   const rendererRef = useRef<NativeReadingRendererHandle | null>(null);
   const pageRendererRef = useRef<NativePageReadingRendererHandle | null>(null);
@@ -633,8 +632,7 @@ function ReadingScreen() {
   useEffect(() => {
     return () => {
       isMountedRef.current = false;
-      void stopTtsPlayback(audioRef.current);
-      audioRef.current = null;
+      void ttsSessionRef.current?.stop();
       deferredMarkerHandlesRef.current.forEach((handle) => handle.cancel?.());
       deferredMarkerHandlesRef.current.clear();
       clearPendingReaderCollocationWindow();
@@ -1799,8 +1797,9 @@ function ReadingScreen() {
   const playTtsAudio = useCallback(async (text: string) => {
     if (!text) return;
     try {
-      audioRef.current = await playAuthenticatedTts(text, audioRef.current);
+      await ttsSessionRef.current!.play(text);
     } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
       console.error("TTS playback failed", e);
     }
   }, []);

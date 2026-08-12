@@ -20,9 +20,7 @@ import { trackEvent } from "../utils/analyticsTracker";
 import { ReviewQueueSurface } from "./ReviewQueueSurface";
 import { ReviewWorkspaceHeader } from "./reviewWorkspace/ReviewWorkspaceHeader";
 import {
-  playAuthenticatedTts,
-  stopAndReleaseTts,
-  type TtsPlaybackHandle,
+  TtsPlaybackSession,
 } from "../utils/ttsAudio";
 import { useLearningContextSource } from "../utils/learningContext";
 
@@ -105,7 +103,7 @@ const ReviewQueue = () => {
     imagePrompt,
     generateImage,
   } = useWordExplainer();
-  const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
+  const ttsSessionRef = useRef(new TtsPlaybackSession());
 
   useEffect(() => {
     const html = document.documentElement;
@@ -133,12 +131,13 @@ const ReviewQueue = () => {
 
   const playAudio = useCallback((text: string) => {
     if (!text) return;
-    void playAuthenticatedTts(text, ttsPlaybackRef.current)
-      .then((handle) => {
-        ttsPlaybackRef.current = handle;
-      })
+    void ttsSessionRef.current!.play(text)
       .catch((error) => {
-        if (error instanceof Error && error.name === "NotAllowedError") return;
+        if (
+          error instanceof Error &&
+          (error.name === "NotAllowedError" || error.name === "AbortError")
+        )
+          return;
         console.error("Failed to play Sentence Review audio:", error);
       });
   }, []);
@@ -151,8 +150,7 @@ const ReviewQueue = () => {
 
   useEffect(() => {
     return () => {
-      stopAndReleaseTts(ttsPlaybackRef.current);
-      ttsPlaybackRef.current = null;
+      ttsSessionRef.current?.stop();
     };
   }, []);
 

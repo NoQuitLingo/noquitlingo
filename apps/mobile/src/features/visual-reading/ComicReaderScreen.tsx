@@ -31,7 +31,6 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import type { AudioPlayer } from "expo-audio";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -51,7 +50,7 @@ import { nativeWindFallbacks } from "../../styles/nativeWindFallbacks";
 import { surfaceStyles } from "../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
 import { trackEvent, trackScreenView } from "../../utils/analyticsTracker";
-import { playAuthenticatedTts, stopTtsPlayback } from "../../utils/ttsAudio";
+import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
   appendComicAssetRetryParam,
   buildComicImageSource,
@@ -719,7 +718,10 @@ function VisualPageReaderScreen({
   const pageCountRef = useRef(0);
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
-  const ttsSoundRef = useRef<AudioPlayer | null>(null);
+  const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
+  if (!ttsSessionRef.current) {
+    ttsSessionRef.current = new TtsPlaybackSession();
+  }
 
   const pageCount = pages.length;
   const pageLabel = formatComicPageLabel(currentPage, pageCount);
@@ -838,8 +840,7 @@ function VisualPageReaderScreen({
 
   useEffect(() => {
     return () => {
-      void stopTtsPlayback(ttsSoundRef.current);
-      ttsSoundRef.current = null;
+      void ttsSessionRef.current?.stop();
     };
   }, []);
 
@@ -1202,11 +1203,9 @@ function VisualPageReaderScreen({
 
   const playDictionaryAudio = useCallback(async (text: string) => {
     try {
-      ttsSoundRef.current = await playAuthenticatedTts(
-        text,
-        ttsSoundRef.current,
-      );
+      await ttsSessionRef.current!.play(text);
     } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
       console.error("Failed to play comic OCR dictionary audio", e);
     }
   }, []);

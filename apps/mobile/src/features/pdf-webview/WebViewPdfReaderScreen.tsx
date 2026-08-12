@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import Constants from "expo-constants";
-import type { AudioPlayer } from "expo-audio";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { authService } from "@lumoralingo/api";
@@ -14,7 +13,7 @@ import { DictionaryModal } from "../../components/DictionaryModal";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { getApiBaseUrl } from "../../lib/platform-init";
 import { colorTokens } from "../../styles/tokens";
-import { playAuthenticatedTts, stopTtsPlayback } from "../../utils/ttsAudio";
+import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
   buildNativePdfReaderScript,
   buildPdfLookupRequest,
@@ -65,7 +64,10 @@ export function WebViewPdfReaderScreen({
   itemId,
 }: WebViewPdfReaderScreenProps) {
   const webViewRef = useRef<WebView | null>(null);
-  const ttsSoundRef = useRef<AudioPlayer | null>(null);
+  const ttsSessionRef = useRef<TtsPlaybackSession | null>(null);
+  if (!ttsSessionRef.current) {
+    ttsSessionRef.current = new TtsPlaybackSession();
+  }
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [loadingToken, setLoadingToken] = useState(true);
   const [readerReady, setReaderReady] = useState(false);
@@ -173,8 +175,7 @@ export function WebViewPdfReaderScreen({
 
   useEffect(() => {
     return () => {
-      void stopTtsPlayback(ttsSoundRef.current);
-      ttsSoundRef.current = null;
+      void ttsSessionRef.current?.stop();
     };
   }, []);
 
@@ -184,11 +185,11 @@ export function WebViewPdfReaderScreen({
 
   const playDictionaryAudio = useCallback(async (text: string) => {
     try {
-      ttsSoundRef.current = await playAuthenticatedTts(
-        text,
-        ttsSoundRef.current,
-      );
+      await ttsSessionRef.current!.play(text);
     } catch (audioError) {
+      if (audioError instanceof Error && audioError.name === "AbortError") {
+        return;
+      }
       console.error("Failed to play PDF dictionary audio", audioError);
     }
   }, []);

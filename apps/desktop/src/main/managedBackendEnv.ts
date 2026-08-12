@@ -69,14 +69,6 @@ function applyDesktopProviderEnv(
     }
   }
 
-  const voice = providerSettings.voice;
-  if (isProviderConfigEnabled(voice)) {
-    const provider = normalizeProviderName(voice?.provider);
-    if (["auto", "edge", "deepgram"].includes(provider)) {
-      env.DEFAULT_TTS_PROVIDER = provider;
-    }
-  }
-
   const ocr = providerSettings.ocr;
   if (isProviderConfigEnabled(ocr)) {
     const provider = normalizeProviderName(ocr?.provider);
@@ -114,6 +106,11 @@ function applyLocalOnlyProviderDefaults(
   env: NodeJS.ProcessEnv,
   providerSettings: DesktopProviderSettings | undefined,
 ): void {
+  // Speech synthesis no longer inherits the broad voice domain. The managed
+  // sidecar stays disabled until the capability-specific Desktop settings and
+  // local-runtime resolver are introduced.
+  env.SPEECH_SYNTHESIS_PROVIDER = "disabled";
+
   if (!isProviderConfigEnabled(providerSettings?.ai)) {
     env.DEEPSEEK_API_KEY = "";
     env.MINIMAX_API_KEY = "";
@@ -123,7 +120,6 @@ function applyLocalOnlyProviderDefaults(
   }
 
   if (!isProviderConfigEnabled(providerSettings?.voice)) {
-    env.DEFAULT_TTS_PROVIDER = "disabled";
     env.DEEPGRAM_API_KEY = "";
   }
 

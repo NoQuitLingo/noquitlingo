@@ -1,4 +1,8 @@
-import { authFetch } from "../api/auth";
+import {
+  speechSynthesisApi,
+  type SpeechSynthesisRequest,
+} from "@lumoralingo/api";
+
 export interface TtsPlaybackHandle {
   audio: HTMLAudioElement;
   objectUrl: string;
@@ -11,10 +15,38 @@ export function stopAndReleaseTts(handle: TtsPlaybackHandle | null): void {
   handle.release();
 }
 
+function createAbortError(): Error {
+  const error = new Error("TTS playback was cancelled");
+  error.name = "AbortError";
+  return error;
+}
+
+export async function requestAuthenticatedTtsAudio(
+  text: string,
+  request: Omit<SpeechSynthesisRequest, "text"> = {},
+  signal?: AbortSignal,
+): Promise<Blob> {
+  const trimmedText = text.trim();
+  if (!trimmedText) {
+    throw new Error("Text is required for TTS playback");
+  }
+
+  const response = await speechSynthesisApi.synthesize(
+    {
+      ...request,
+      text: trimmedText,
+    },
+    { signal },
+  );
+
+  return response.blob();
+}
+
 export async function playAuthenticatedTts(
   text: string,
   previousHandle: TtsPlaybackHandle | null = null,
   playbackRate?: number,
+  signal?: AbortSignal,
 ): Promise<TtsPlaybackHandle> {
   const trimmedText = text.trim();
   if (!trimmedText) {
@@ -23,14 +55,12 @@ export async function playAuthenticatedTts(
 
   stopAndReleaseTts(previousHandle);
 
-  const response = await authFetch(
-    `/api/tts?text=${encodeURIComponent(trimmedText)}`,
+  const audioBlob = await requestAuthenticatedTtsAudio(
+    trimmedText,
+    {},
+    signal,
   );
-  if (!response.ok) {
-    throw new Error(`TTS request failed (${response.status})`);
-  }
-
-  const audioBlob = await response.blob();
+  if (signal?.aborted) throw createAbortError();
   const objectUrl = URL.createObjectURL(audioBlob);
   const audio = new Audio(objectUrl);
   if (typeof playbackRate === "number") {
@@ -46,12 +76,66 @@ export async function playAuthenticatedTts(
 
   audio.onended = release;
   audio.onerror = release;
+  const abortPlayback = () => {
+    audio.pause();
+    release();
+  };
+  signal?.addEventListener("abort", abortPlayback, { once: true });
 
   try {
     await audio.play();
+    if (signal?.aborted) {
+      audio.pause();
+      release();
+      throw createAbortError();
+    }
     return { audio, objectUrl, release };
   } catch (error) {
     release();
     throw error;
+  } finally {
+    signal?.removeEventListener("abort", abortPlayback);
+  }
+}
+
+/**
+ * Owns one logical playback slot. Replaying or stopping aborts any in-flight
+ * download as well as releasing an already-created audio element.
+ */
+export class TtsPlaybackSession {
+  private generation = 0;
+  private controller: AbortController | null = null;
+  private handle: TtsPlaybackHandle | null = null;
+
+  async play(text: string, playbackRate?: number): Promise<TtsPlaybackHandle> {
+    this.stop();
+    const generation = this.generation;
+    const controller = new AbortController();
+    this.controller = controller;
+
+    try {
+      const handle = await playAuthenticatedTts(
+        text,
+        null,
+        playbackRate,
+        controller.signal,
+      );
+      if (this.generation !== generation || controller.signal.aborted) {
+        stopAndReleaseTts(handle);
+        throw createAbortError();
+      }
+      this.handle = handle;
+      return handle;
+    } finally {
+      if (this.controller === controller) this.controller = null;
+    }
+  }
+
+  stop(): void {
+    this.generation += 1;
+    this.controller?.abort();
+    this.controller = null;
+    stopAndReleaseTts(this.handle);
+    this.handle = null;
   }
 }

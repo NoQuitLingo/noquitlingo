@@ -1,0 +1,119 @@
+"""Speech-synthesis orchestration boundary."""
+
+from .base import ReferenceAudio, SynthesisRequest, SynthesisStream
+from .errors import InvalidSynthesisRequestError, UnsupportedCapabilityError
+from .registry import SpeechSynthesisRegistry
+
+
+class SpeechSynthesisService:
+    def __init__(
+        self,
+        *,
+        provider_id: str,
+        registry: SpeechSynthesisRegistry,
+        max_text_chars: int,
+    ) -> None:
+        self._provider_id = provider_id
+        self._registry = registry
+        self._max_text_chars = max_text_chars
+
+    @property
+    def provider_id(self) -> str:
+        return self._provider_id
+
+    async def aclose(self) -> None:
+        await self._registry.aclose()
+
+    async def synthesize(
+        self,
+        request: SynthesisRequest,
+        *,
+        reference_audio: ReferenceAudio | None = None,
+    ) -> SynthesisStream:
+        if not request.text.strip():
+            raise InvalidSynthesisRequestError("Text is required")
+        if len(request.text) > self._max_text_chars:
+            raise InvalidSynthesisRequestError(
+                f"Text exceeds the {self._max_text_chars} character limit"
+            )
+        if request.voice.mode != "preset" and request.voice.voice_id is not None:
+            raise InvalidSynthesisRequestError(
+                "voice_id is only valid in preset voice mode"
+            )
+        if request.voice.mode != "design" and request.voice.description is not None:
+            raise InvalidSynthesisRequestError(
+                "description is only valid in design voice mode"
+            )
+        if request.voice.mode == "preset" and not (
+            request.voice.voice_id and request.voice.voice_id.strip()
+        ):
+            raise InvalidSynthesisRequestError("Preset voice mode requires a voice_id")
+        if request.voice.mode == "design" and not (
+            request.voice.description and request.voice.description.strip()
+        ):
+            raise InvalidSynthesisRequestError(
+                "Design voice mode requires a description"
+            )
+        if request.voice.mode == "reference":
+            if reference_audio is None:
+                raise InvalidSynthesisRequestError(
+                    "Reference voice mode requires reference audio"
+                )
+            if not reference_audio.data:
+                raise InvalidSynthesisRequestError("Reference audio is empty")
+        if reference_audio is not None and request.voice.mode != "reference":
+            raise InvalidSynthesisRequestError(
+                "Reference audio is only valid in reference voice mode"
+            )
+        if (
+            request.controls.speaking_rate is not None
+            and request.controls.speaking_rate <= 0
+        ):
+            raise InvalidSynthesisRequestError(
+                "speaking_rate must be greater than zero"
+            )
+        if (
+            request.controls.target_duration_ms is not None
+            and request.controls.target_duration_ms <= 0
+        ):
+            raise InvalidSynthesisRequestError(
+                "target_duration_ms must be greater than zero"
+            )
+
+        adapter = self._registry.get(self._provider_id)
+        capabilities = await adapter.capabilities()
+        if request.voice.mode not in capabilities.voice_modes:
+            raise UnsupportedCapabilityError(
+                f"Provider {adapter.provider_id!r} does not support "
+                f"voice mode {request.voice.mode!r}"
+            )
+        if (
+            request.language is not None
+            and capabilities.accepted_languages is not None
+            and request.language not in capabilities.accepted_languages
+        ):
+            raise UnsupportedCapabilityError(
+                f"Provider {adapter.provider_id!r} does not support "
+                f"language {request.language!r}"
+            )
+        requested_controls = {
+            name
+            for name in ("instruction", "speaking_rate", "target_duration_ms")
+            if getattr(request.controls, name) is not None
+        }
+        unsupported_controls = requested_controls - capabilities.controls
+        if unsupported_controls:
+            unsupported = sorted(unsupported_controls)[0]
+            raise UnsupportedCapabilityError(
+                f"Provider {adapter.provider_id!r} does not support "
+                f"control {unsupported!r}"
+            )
+        if (
+            request.output_format != "auto"
+            and request.output_format not in capabilities.output_formats
+        ):
+            raise UnsupportedCapabilityError(
+                f"Provider {adapter.provider_id!r} does not support "
+                f"output format {request.output_format!r}"
+            )
+        return await adapter.synthesize(request, reference_audio=reference_audio)

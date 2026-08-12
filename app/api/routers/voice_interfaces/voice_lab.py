@@ -1,5 +1,4 @@
 from fastapi import APIRouter, UploadFile, File, Form, WebSocket, HTTPException, Depends
-from fastapi.responses import StreamingResponse
 from app.services.voice.voice_lab import get_voice_lab_service
 from app.core.utils import validate_input
 from app.api.deps.auth import get_current_user_id
@@ -21,49 +20,6 @@ async def get_config(user_id: str = Depends(get_current_user_id)):
         raise
     except Exception as e:
         logger.error(f"Config Error: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail="Internal processing error")
-
-
-@router.post("/tts")
-async def tts_endpoint(
-    provider: str = Form(...),
-    text: str = Form(...),
-    voice_id: str = Form(...),
-    model: str = Form("default"),
-    user_id: str = Depends(get_current_user_id),
-):
-    """Generate speech from text."""
-    _ = user_id
-    # Input validation
-    validate_input(text, field_name="Text")
-    validate_input(voice_id, field_name="Voice ID")
-
-    try:
-        logger.info(f"TTS Request: {provider} - {voice_id}")
-        svc = get_voice_lab_service().get_provider(provider)
-
-        async def audio_gen():
-            try:
-                async for chunk in svc.tts(text, voice_id, model):
-                    yield chunk
-            except Exception as e:
-                logger.error(f"TTS Streaming Error: {e}")
-                # We can't change HTTP status since stream started, but we stop yielding.
-
-        # Return audio/mpeg as generic container, checking if wav needed for Google
-        media_type = "audio/mpeg"
-        if provider == "google":
-            media_type = "audio/wav"
-
-        return StreamingResponse(
-            audio_gen(),
-            media_type=media_type,
-            headers={"X-Accel-Buffering": "no"},
-        )
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"TTS Error: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail="Internal processing error")
 
 

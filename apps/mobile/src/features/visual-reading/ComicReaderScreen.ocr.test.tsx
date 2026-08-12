@@ -139,8 +139,10 @@ vi.mock("../../hooks/useWordExplainer", () => ({
 }));
 
 vi.mock("../../utils/ttsAudio", () => ({
-  playAuthenticatedTts: vi.fn(),
-  stopTtsPlayback: vi.fn(),
+  TtsPlaybackSession: class MockTtsPlaybackSession {
+    play = vi.fn(async () => undefined);
+    stop = vi.fn(async () => undefined);
+  },
 }));
 
 vi.mock("../../utils/analyticsTracker", () => ({

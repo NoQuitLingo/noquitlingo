@@ -9,6 +9,17 @@ These tests make real API calls and require valid API keys.
 import pytest
 import uuid
 from app.services.voice.voice_lab import get_voice_lab_service
+from app.services.voice.speech_synthesis.base import (
+    SynthesisControls,
+    SynthesisRequest,
+    VoiceSelection,
+)
+from app.services.voice.speech_synthesis.configured import (
+    DEFAULT_DEEPGRAM_VOICE_ID,
+)
+from app.services.voice.speech_synthesis.providers.deepgram import (
+    DeepgramSpeechSynthesisAdapter,
+)
 from app.config import settings
 from tests.verification.utils import (
     validate_audio_format,
@@ -37,14 +48,25 @@ def has_elevenlabs_key():
     return True
 
 
-@pytest.fixture
-def has_google_key():
-    if not settings.GEMINI_API_KEY:
-        pytest.skip("GEMINI_API_KEY not configured")
-    return True
-
-
 # --- TTS Round-Trip Tests (TTS -> STT should produce similar text) ---
+
+
+async def _synthesize_with_deepgram(text: str) -> bytes:
+    adapter = DeepgramSpeechSynthesisAdapter(
+        api_key=settings.DEEPGRAM_API_KEY,
+        default_voice_id=DEFAULT_DEEPGRAM_VOICE_ID,
+        timeout_seconds=settings.SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS,
+    )
+    stream = await adapter.synthesize(
+        SynthesisRequest(
+            text=text,
+            language="en",
+            voice=VoiceSelection(),
+            controls=SynthesisControls(),
+            output_format="auto",
+        )
+    )
+    return b"".join([chunk async for chunk in stream.chunks])
 
 
 @pytest.mark.asyncio
@@ -55,21 +77,13 @@ async def test_deepgram_tts_stt_roundtrip(has_deepgram_key):
     """
     test_text = "Hello this is a test."
     provider = get_voice_lab_service().get_provider("deepgram")
-    config = provider.get_config()
-    voice_id = config["voices"][0]
 
     # 1. Generate TTS
-    with LogCapture("app.services.voice.voice_lab") as logs:
-        chunks = []
-        async for chunk in provider.tts(test_text, voice_id, "default"):
-            chunks.append(chunk)
-
-        full_audio = b"".join(chunks)
+    full_audio = await _synthesize_with_deepgram(test_text)
 
     assert validate_audio_format(full_audio, min_length=1000), (
         "TTS produced invalid audio"
     )
-    assert not logs.has_errors(), f"TTS had errors: {logs.get_output()}"
 
     # 2. Transcribe with STT
     with LogCapture("app.services.voice.voice_lab") as logs:
@@ -84,76 +98,11 @@ async def test_deepgram_tts_stt_roundtrip(has_deepgram_key):
     )
 
 
-@pytest.mark.asyncio
-async def test_elevenlabs_tts_stt_roundtrip(has_elevenlabs_key):
-    """
-    Generate audio with ElevenLabs TTS, then transcribe with ElevenLabs STT (Scribe).
-    Verify semantic consistency.
-    """
-    test_text = "Hello this is a test."
-    provider = get_voice_lab_service().get_provider("elevenlabs")
-    config = provider.get_config()
-    voice_id = config["voices"][0]
-
-    # 1. Generate TTS
-    chunks = []
-    async for chunk in provider.tts(test_text, voice_id, "eleven_turbo_v2_5"):
-        chunks.append(chunk)
-
-    full_audio = b"".join(chunks)
-    assert validate_audio_format(full_audio, min_length=1000), (
-        "TTS produced invalid audio"
-    )
-
-    # 2. Transcribe with STT
-    transcript = await provider.stt(full_audio)
-
-    assert transcript, "STT returned empty transcription"
-
-    # 3. Verify semantic similarity
-    assert contains_any_keyword(transcript, ["hello", "test"]), (
-        f"Transcript '{transcript}' does not match input '{test_text}'"
-    )
-
-
-@pytest.mark.asyncio
-async def test_google_tts_with_deepgram_stt(has_google_key, has_deepgram_key):
-    """
-    Cross-provider test: Google TTS -> Deepgram STT.
-    Verifies audio format compatibility.
-    """
-    test_text = "This is a cross provider test."
-
-    google_provider = get_voice_lab_service().get_provider("google")
-    deepgram_provider = get_voice_lab_service().get_provider("deepgram")
-
-    google_config = google_provider.get_config()
-    voice_id = google_config["voices"][0]
-
-    # 1. Generate TTS with Google
-    chunks = []
-    async for chunk in google_provider.tts(test_text, voice_id, "default"):
-        chunks.append(chunk)
-
-    full_audio = b"".join(chunks)
-    assert validate_audio_format(full_audio, min_length=500), (
-        "Google TTS produced invalid audio"
-    )
-
-    # 2. Transcribe with Deepgram
-    transcript = await deepgram_provider.stt(full_audio)
-
-    assert transcript, "Deepgram STT returned empty transcription"
-    assert contains_any_keyword(transcript, ["cross", "provider", "test"]), (
-        f"Transcript '{transcript}' does not match input"
-    )
-
-
 # --- ElevenLabs Speech-to-Speech Tests ---
 
 
 @pytest.mark.asyncio
-async def test_elevenlabs_speech_to_speech(has_elevenlabs_key):
+async def test_elevenlabs_speech_to_speech(has_elevenlabs_key, has_deepgram_key):
     """
     Test ElevenLabs Voice Changer (Speech-to-Speech).
     1. Generate input audio with TTS
@@ -163,7 +112,6 @@ async def test_elevenlabs_speech_to_speech(has_elevenlabs_key):
     provider = get_voice_lab_service().get_provider("elevenlabs")
     config = provider.get_config()
 
-    source_voice = config["voices"][0]
     # Target a different voice if available
     target_voice = (
         config["voices"][1] if len(config["voices"]) > 1 else config["voices"][0]
@@ -171,11 +119,7 @@ async def test_elevenlabs_speech_to_speech(has_elevenlabs_key):
 
     # 1. Generate source audio
     test_text = "This is the original voice."
-    chunks = []
-    async for chunk in provider.tts(test_text, source_voice, "eleven_turbo_v2_5"):
-        chunks.append(chunk)
-
-    source_audio = b"".join(chunks)
+    source_audio = await _synthesize_with_deepgram(test_text)
     assert validate_audio_format(source_audio, min_length=1000), "Source TTS failed"
 
     # 2. Transform with Speech-to-Speech
@@ -260,8 +204,8 @@ def test_voice_lab_config_endpoint():
         assert "voices" in config, f"{provider_name} missing 'voices' key"
 
 
-def test_voice_lab_tts_endpoint(has_deepgram_key):
-    """Test /api/voice-lab/tts streaming endpoint."""
+def test_voice_lab_tts_endpoint_is_removed():
+    """The obsolete vendor-selecting TTS contract must not reappear."""
     response = client.post(
         "/api/voice-lab/tts",
         data={
@@ -273,8 +217,7 @@ def test_voice_lab_tts_endpoint(has_deepgram_key):
         headers=_auth_headers(),
     )
 
-    assert response.status_code == 200
-    assert len(response.content) > 100, "TTS response too short"
+    assert response.status_code in {404, 405}
 
 
 def test_voice_lab_stt_endpoint_requires_file():

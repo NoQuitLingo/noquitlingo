@@ -12,12 +12,10 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import {
-  createAudioPlayer,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
   type AudioPlayer,
   type AudioRecorder,
-  type AudioStatus,
 } from "expo-audio";
 import {
   authFetch,
@@ -26,13 +24,6 @@ import {
   type ApiError,
 } from "@lumoralingo/api";
 import { createBackendResolver } from "@lumoralingo/shared";
-import {
-  cacheDirectory,
-  deleteAsync,
-  EncodingType,
-  writeAsStringAsync,
-} from "expo-file-system/legacy";
-import { Buffer } from "buffer";
 import {
   ChevronLeft,
   Beaker,
@@ -54,6 +45,7 @@ import { nativeWindFallbacks } from "../src/styles/nativeWindFallbacks";
 import { surfaceStyles } from "../src/styles/surfaces";
 import { colorTokens, rgbaToken } from "../src/styles/tokens";
 import { showNativeAlert } from "../src/components/ui/nativeDialog";
+import { playAuthenticatedTts, stopTtsPlayback } from "../src/utils/ttsAudio";
 
 type Provider = "google" | "deepgram" | "elevenlabs" | "dashscope";
 type VoiceOption = string | { id: string; name: string };
@@ -98,8 +90,6 @@ export default function VoiceLabRoute() {
   const router = useRouter();
   const [provider, setProvider] = useState<Provider>("google");
   const [ttsText, setTtsText] = useState("Hello, this is a TTS test.");
-  const [ttsVoiceId, setTtsVoiceId] = useState("default");
-  const [ttsModel, setTtsModel] = useState("default");
   const [ttsValidationMessage, setTtsValidationMessage] = useState("");
   const [llmInput, setLlmInput] = useState("Give me a short speaking tip.");
   const [llmOutput, setLlmOutput] = useState("");
@@ -119,10 +109,8 @@ export default function VoiceLabRoute() {
 
   const recordingRef = useRef<AudioRecorder | null>(null);
   const playbackSoundRef = useRef<AudioPlayer | null>(null);
-  const playbackStatusSubscriptionRef = useRef<{ remove: () => void } | null>(
-    null,
-  );
-  const playbackPathRef = useRef<string | null>(null);
+  const ttsRequestRef = useRef<AbortController | null>(null);
+  const ttsGenerationRef = useRef(0);
   const liveSocketRef = useRef<WebSocket | null>(null);
 
   const { data, isLoading, refetch, isFetching } = useQuery({
@@ -143,14 +131,9 @@ export default function VoiceLabRoute() {
   const accentColor = getProviderAccent(provider);
 
   useEffect(() => {
-    const defaultVoice = getVoiceId(availableVoices[0]);
-    const defaultModel = availableModels[0] || "default";
-    setTtsVoiceId(defaultVoice);
-    setTtsModel(defaultModel);
-  }, [provider, data, availableModels, availableVoices]);
-
-  useEffect(() => {
     return () => {
+      ttsGenerationRef.current += 1;
+      ttsRequestRef.current?.abort();
       void cleanupPlayback();
       void cleanupRecording();
       disconnectLiveProbe();
@@ -175,26 +158,9 @@ export default function VoiceLabRoute() {
   };
 
   const cleanupPlayback = async () => {
-    if (playbackSoundRef.current) {
-      try {
-        playbackStatusSubscriptionRef.current?.remove();
-        playbackStatusSubscriptionRef.current = null;
-        playbackSoundRef.current.pause();
-        playbackSoundRef.current.remove();
-      } catch {
-        // Ignore teardown errors from already-unloaded sounds.
-      }
-      playbackSoundRef.current = null;
-    }
-
-    if (playbackPathRef.current) {
-      await deleteAsync(playbackPathRef.current, { idempotent: true }).catch(
-        () => {
-          // Ignore temp-file cleanup failures.
-        },
-      );
-      playbackPathRef.current = null;
-    }
+    const sound = playbackSoundRef.current;
+    playbackSoundRef.current = null;
+    await stopTtsPlayback(sound);
   };
 
   const disconnectLiveProbe = () => {
@@ -234,67 +200,37 @@ export default function VoiceLabRoute() {
     }
 
     setTtsValidationMessage("");
+    const generation = ttsGenerationRef.current + 1;
+    ttsGenerationRef.current = generation;
+    ttsRequestRef.current?.abort();
+    const controller = new AbortController();
+    ttsRequestRef.current = controller;
     setLoadingTts(true);
     try {
       await setAudioModeAsync({
         playsInSilentMode: true,
         shouldPlayInBackground: false,
       });
-      await cleanupPlayback();
-
-      const formData = new FormData();
-      formData.append("provider", provider);
-      formData.append("text", ttsText.trim());
-      formData.append("voice_id", ttsVoiceId || "default");
-      formData.append("model", ttsModel || "default");
-
-      const response = await authFetch("/api/voice-lab/tts", {
-        method: "POST",
-        body: formData,
-      });
-
-      if (!response.ok) {
-        throw new Error(`TTS failed (${response.status})`);
-      }
-
-      const arrayBuffer = await response.arrayBuffer();
-      const base64Audio = Buffer.from(arrayBuffer).toString("base64");
-      const contentType = response.headers.get("content-type") || "audio/mpeg";
-      const extension = contentType.includes("wav") ? "wav" : "mp3";
-      const filePath = `${cacheDirectory}voice-lab-tts-${Date.now()}.${extension}`;
-
-      await writeAsStringAsync(filePath, base64Audio, {
-        encoding: EncodingType.Base64,
-      });
-
-      const sound = createAudioPlayer({ uri: filePath }, { updateInterval: 500 });
-
-      playbackSoundRef.current = sound;
-      playbackPathRef.current = filePath;
-      const subscription = sound.addListener(
-        "playbackStatusUpdate",
-        (status: AudioStatus) => {
-          if (!status.isLoaded || !status.didJustFinish) {
-            return;
-          }
-          if (playbackSoundRef.current !== sound) {
-            subscription.remove();
-            return;
-          }
-          subscription.remove();
-          playbackStatusSubscriptionRef.current = null;
-          void cleanupPlayback();
-        },
+      const sound = await playAuthenticatedTts(
+        ttsText.trim(),
+        playbackSoundRef.current,
+        {},
+        controller.signal,
       );
-      playbackStatusSubscriptionRef.current = subscription;
-      sound.play();
+      if (ttsGenerationRef.current !== generation) {
+        await stopTtsPlayback(sound);
+        return;
+      }
+      playbackSoundRef.current = sound;
     } catch (error) {
+      if (controller.signal.aborted) return;
       void showNativeAlert({
         title: "TTS failed",
         message: await getErrorMessage(error),
       });
     } finally {
-      setLoadingTts(false);
+      if (ttsRequestRef.current === controller) ttsRequestRef.current = null;
+      if (ttsGenerationRef.current === generation) setLoadingTts(false);
     }
   };
 
@@ -490,13 +426,13 @@ export default function VoiceLabRoute() {
     appendLiveLog(`sent: ${message}`);
   };
 
-  const currentVoice = availableVoices.find(
-    (voice) => getVoiceId(voice) === ttsVoiceId,
-  );
   const previewModels = availableModels.slice(0, 3);
 
   return (
-    <SafeAreaView className="flex-1 bg-surface-canvas" style={surfaceStyles.page}>
+    <SafeAreaView
+      className="flex-1 bg-surface-canvas"
+      style={surfaceStyles.page}
+    >
       <View
         className="h-14 flex-row items-center justify-between px-4 border-b border-border-default bg-surface-card"
         style={nativeWindFallbacks.borderBottomDefault}
@@ -552,7 +488,9 @@ export default function VoiceLabRoute() {
             >
               <Text
                 className={`text-xs font-bold uppercase ${
-                  provider === p ? "text-action-primary-bg" : "text-text-secondary"
+                  provider === p
+                    ? "text-action-primary-bg"
+                    : "text-text-secondary"
                 }`}
               >
                 {p}
@@ -584,16 +522,13 @@ export default function VoiceLabRoute() {
               {availableModels.length || 0}
             </Text>
             <Text className="text-text-secondary text-sm">
-              Default voice: {getVoiceLabel(currentVoice || availableVoices[0])}
-            </Text>
-            <Text className="text-text-secondary text-sm">
-              Preferred model: {ttsModel || availableModels[0] || "default"}
+              Catalog default voice: {getVoiceLabel(availableVoices[0])}
             </Text>
             {provider === "deepgram" && (
               <Text className="text-text-muted text-xs leading-5">
-                Mobile now probes Deepgram via REST `stt`/`tts` plus the shared
-                live websocket echo route, matching the same backend surface the
-                web lab uses.
+                Mobile probes Deepgram STT and the shared live websocket route.
+                Product TTS always uses the backend-configured Speech Synthesis
+                provider.
               </Text>
             )}
             {previewModels.length > 0 && (
@@ -612,6 +547,11 @@ export default function VoiceLabRoute() {
             <Volume2 size={16} color={colorTokens.text.primary} />
             <Text className="text-text-primary font-bold ml-2">TTS Check</Text>
           </View>
+          <Text className="text-text-muted text-xs leading-5 mb-3">
+            Uses the backend-configured Speech Synthesis provider and its
+            default voice. Vendor selection above applies only to the remaining
+            Voice Lab diagnostics.
+          </Text>
           <TextInput
             value={ttsText}
             onChangeText={(value) => {
@@ -633,72 +573,6 @@ export default function VoiceLabRoute() {
               {ttsValidationMessage}
             </Text>
           ) : null}
-          <View className="flex-row flex-wrap gap-2 mb-3">
-            {availableVoices.slice(0, 6).map((voice) => {
-              const voiceId = getVoiceId(voice);
-              return (
-                <TouchableOpacity
-                  key={voiceId}
-                  onPress={() => setTtsVoiceId(voiceId)}
-                  className={`px-3 py-2 rounded-lg border ${
-                    ttsVoiceId === voiceId
-                      ? "bg-action-primary-bg/10 border-action-primary-bg"
-                      : "bg-surface-canvas border-border-default"
-                  }`}
-                  style={
-                    ttsVoiceId === voiceId
-                      ? nativeWindFallbacks.primarySelected
-                      : nativeWindFallbacks.borderDefault
-                  }
-                >
-                  <Text
-                    className={`text-xs font-bold ${
-                      ttsVoiceId === voiceId
-                        ? "text-action-primary-bg"
-                        : "text-text-secondary"
-                    }`}
-                  >
-                    {getVoiceLabel(voice)}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-          {availableModels.length > 0 ? (
-            <View className="mb-3">
-              <Text className="text-text-muted text-[10px] uppercase font-bold mb-2">
-                Model
-              </Text>
-              <View className="flex-row flex-wrap gap-2">
-                {availableModels.slice(0, 6).map((model) => (
-                  <TouchableOpacity
-                    key={model}
-                    onPress={() => setTtsModel(model)}
-                    className={`px-3 py-2 rounded-lg border ${
-                      ttsModel === model
-                        ? "bg-action-info-bg/10 border-action-info-bg"
-                        : "bg-surface-canvas border-border-default"
-                    }`}
-                    style={
-                      ttsModel === model
-                        ? nativeWindFallbacks.infoSelected
-                        : nativeWindFallbacks.borderDefault
-                    }
-                  >
-                    <Text
-                      className={`text-xs font-bold ${
-                        ttsModel === model
-                          ? "text-action-info-bg"
-                          : "text-text-secondary"
-                      }`}
-                    >
-                      {model}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          ) : null}
           <TouchableOpacity
             onPress={handleTtsTest}
             disabled={loadingTts}
@@ -706,7 +580,10 @@ export default function VoiceLabRoute() {
             style={nativeWindFallbacks.primarySoft}
           >
             {loadingTts ? (
-              <ActivityIndicator size="small" color={colorTokens.text.primary} />
+              <ActivityIndicator
+                size="small"
+                color={colorTokens.text.primary}
+              />
             ) : (
               <Text className="text-action-primary-bg text-xs font-bold uppercase">
                 Generate And Play Audio
@@ -772,7 +649,10 @@ export default function VoiceLabRoute() {
               }
             >
               {loadingStt ? (
-                <ActivityIndicator size="small" color={colorTokens.status.info} />
+                <ActivityIndicator
+                  size="small"
+                  color={colorTokens.status.info}
+                />
               ) : (
                 <Text className="text-action-info-bg text-xs font-bold uppercase">
                   Transcribe Capture

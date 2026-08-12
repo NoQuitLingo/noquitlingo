@@ -1,0 +1,363 @@
+import asyncio
+from collections.abc import AsyncIterator
+
+import httpx
+import pytest
+from fastapi import FastAPI
+from starlette.requests import ClientDisconnect
+
+from app.api.deps.auth import get_current_user_id
+from app.api.routers.voice_interfaces import speech_synthesis
+from app.services.voice.speech_synthesis.base import (
+    SynthesisAudioInfo,
+    SynthesisCapabilities,
+    SynthesisRequest,
+    SynthesisStream,
+)
+from app.services.voice.speech_synthesis.errors import CapacityExhaustedError
+from app.services.voice.speech_synthesis.providers.disabled import (
+    DisabledSpeechSynthesisAdapter,
+)
+from app.services.voice.speech_synthesis.registry import SpeechSynthesisRegistry
+from app.services.voice.speech_synthesis.service import SpeechSynthesisService
+
+pytestmark = pytest.mark.integration
+
+
+async def _audio_chunks() -> AsyncIterator[bytes]:
+    yield b"first-"
+    yield b"second"
+
+
+class _ApiAdapter:
+    provider_id = "edge"
+
+    async def aclose(self) -> None:
+        return None
+
+    async def capabilities(self) -> SynthesisCapabilities:
+        return SynthesisCapabilities(
+            voice_modes=frozenset({"default", "preset"}),
+            controls=frozenset(),
+            output_formats=frozenset({"mp3"}),
+            streams_audio=True,
+            accepted_languages=None,
+        )
+
+    async def synthesize(
+        self,
+        request: SynthesisRequest,
+        *,
+        reference_audio=None,
+    ) -> SynthesisStream:
+        return SynthesisStream(
+            info=SynthesisAudioInfo(
+                media_type="audio/mpeg",
+                codec="mp3",
+                sample_rate_hz=None,
+                channels=None,
+                provider_id=self.provider_id,
+                engine_id="edge_tts",
+                model_id=None,
+            ),
+            chunks=_audio_chunks(),
+        )
+
+
+class _DisconnectChunks:
+    def __init__(self) -> None:
+        self.started = asyncio.Event()
+        self.closed = False
+        self._blocked = asyncio.Event()
+
+    def __aiter__(self):
+        return self
+
+    async def __anext__(self):
+        self.started.set()
+        await self._blocked.wait()
+        raise StopAsyncIteration
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+class _SendFailureChunks(_DisconnectChunks):
+    def __init__(self) -> None:
+        super().__init__()
+        self._first = True
+
+    async def __anext__(self):
+        if self._first:
+            self._first = False
+            return b"first"
+        return await super().__anext__()
+
+
+class _DisconnectAdapter(_ApiAdapter):
+    def __init__(self, chunks: _DisconnectChunks) -> None:
+        self._chunks = chunks
+
+    async def synthesize(self, request, *, reference_audio=None):
+        return SynthesisStream(
+            info=SynthesisAudioInfo(
+                media_type="audio/mpeg",
+                codec="mp3",
+                sample_rate_hz=None,
+                channels=None,
+                provider_id=self.provider_id,
+                engine_id="edge_tts",
+                model_id=None,
+            ),
+            chunks=self._chunks,
+        )
+
+
+@pytest.mark.asyncio
+async def test_post_speech_synthesis_streams_audio_without_content_length():
+    app = FastAPI()
+    app.include_router(speech_synthesis.router)
+    service = SpeechSynthesisService(
+        provider_id="edge",
+        registry=SpeechSynthesisRegistry({"edge": _ApiAdapter()}),
+        max_text_chars=2000,
+    )
+    app.dependency_overrides[get_current_user_id] = lambda: "user-1"
+    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = (
+        lambda: service
+    )
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        response = await client.post(
+            "/api/speech-synthesis",
+            json={"text": "hello", "voice": {"mode": "default"}},
+            headers={"Accept": "audio/*"},
+        )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/mpeg"
+    assert response.headers["x-accel-buffering"] == "no"
+    assert response.headers["x-lumora-synthesis-provider"] == "edge"
+    assert len(response.headers["x-lumora-synthesis-request-id"]) == 12
+    assert "content-length" not in response.headers
+    assert response.content == b"first-second"
+
+
+@pytest.mark.asyncio
+async def test_product_api_closes_provider_stream_when_client_disconnects():
+    chunks = _DisconnectChunks()
+    service = SpeechSynthesisService(
+        provider_id="edge",
+        registry=SpeechSynthesisRegistry({"edge": _DisconnectAdapter(chunks)}),
+        max_text_chars=2000,
+    )
+    response = await speech_synthesis.synthesize_speech(
+        speech_synthesis.SpeechSynthesisRequestBody(text="hello"),
+        user_id="user-1",
+        service=service,
+    )
+    sent_messages = []
+
+    async def receive():
+        await chunks.started.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message):
+        sent_messages.append(message)
+
+    scope = {
+        "type": "http",
+        # Starlette's pre-2.4 ASGI branch listens for http.disconnect. In 2.4+
+        # servers signal disconnects as OSError from send instead.
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/speech-synthesis",
+        "raw_path": b"/api/speech-synthesis",
+        "query_string": b"",
+        "headers": [],
+        "client": ("127.0.0.1", 1234),
+        "server": ("test", 80),
+        "root_path": "",
+    }
+
+    await asyncio.wait_for(response(scope, receive, send), timeout=1)
+
+    assert sent_messages[0]["type"] == "http.response.start"
+    assert chunks.closed is True
+
+
+@pytest.mark.asyncio
+async def test_product_api_closes_provider_stream_on_asgi_24_send_failure():
+    chunks = _SendFailureChunks()
+    service = SpeechSynthesisService(
+        provider_id="edge",
+        registry=SpeechSynthesisRegistry({"edge": _DisconnectAdapter(chunks)}),
+        max_text_chars=2000,
+    )
+    response = await speech_synthesis.synthesize_speech(
+        speech_synthesis.SpeechSynthesisRequestBody(text="hello"),
+        user_id="user-1",
+        service=service,
+    )
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        if message["type"] == "http.response.body" and message.get("body"):
+            raise OSError("client disconnected")
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/speech-synthesis",
+        "raw_path": b"/api/speech-synthesis",
+        "query_string": b"",
+        "headers": [],
+        "client": ("127.0.0.1", 1234),
+        "server": ("test", 80),
+        "root_path": "",
+    }
+
+    with pytest.raises(ClientDisconnect):
+        await response(scope, receive, send)
+
+    assert chunks.closed is True
+
+
+@pytest.mark.asyncio
+async def test_speech_synthesis_diagnostics_never_log_text(caplog):
+    service = SpeechSynthesisService(
+        provider_id="edge",
+        registry=SpeechSynthesisRegistry({"edge": _ApiAdapter()}),
+        max_text_chars=2000,
+    )
+    private_text = "private diagnostic sentinel"
+
+    with caplog.at_level("INFO", logger=speech_synthesis.__name__):
+        response = await _post_with_service(service, {"text": private_text})
+
+    assert response.status_code == 200
+    diagnostics = "\n".join(caplog.messages)
+    assert "status=completed" in diagnostics
+    assert f"text_chars={len(private_text)}" in diagnostics
+    assert "bytes_emitted=12" in diagnostics
+    assert private_text not in diagnostics
+
+
+async def _post_with_service(service, payload):
+    app = FastAPI()
+    app.include_router(speech_synthesis.router)
+    app.dependency_overrides[get_current_user_id] = lambda: "user-1"
+    app.dependency_overrides[speech_synthesis.get_speech_synthesis_service] = (
+        lambda: service
+    )
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as client:
+        return await client.post("/api/speech-synthesis", json=payload)
+
+
+@pytest.mark.asyncio
+async def test_post_speech_synthesis_maps_capability_and_disabled_errors():
+    edge_service = SpeechSynthesisService(
+        provider_id="edge",
+        registry=SpeechSynthesisRegistry({"edge": _ApiAdapter()}),
+        max_text_chars=2000,
+    )
+    disabled_service = SpeechSynthesisService(
+        provider_id="disabled",
+        registry=SpeechSynthesisRegistry(
+            {"disabled": DisabledSpeechSynthesisAdapter()}
+        ),
+        max_text_chars=2000,
+    )
+
+    unsupported = await _post_with_service(
+        edge_service,
+        {
+            "text": "hello",
+            "voice": {"mode": "design", "description": "A calm teacher"},
+        },
+    )
+    disabled = await _post_with_service(disabled_service, {"text": "hello"})
+
+    assert unsupported.status_code == 422
+    assert unsupported.json()["error"]["code"] == "unsupported_capability"
+    assert disabled.status_code == 503
+    assert disabled.json()["error"]["code"] == "synthesis_disabled"
+
+
+@pytest.mark.asyncio
+async def test_post_speech_synthesis_normalizes_schema_validation_errors():
+    service = SpeechSynthesisService(
+        provider_id="edge",
+        registry=SpeechSynthesisRegistry({"edge": _ApiAdapter()}),
+        max_text_chars=2000,
+    )
+
+    response = await _post_with_service(
+        service,
+        {
+            "text": "hello",
+            "controls": {"speaking_rate": 0},
+            "unexpected": True,
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "error": {
+            "code": "invalid_request",
+            "message": "Invalid speech synthesis request",
+        }
+    }
+
+
+class _CapacityAdapter(_ApiAdapter):
+    async def synthesize(self, request, *, reference_audio=None):
+        raise CapacityExhaustedError(
+            "Worker capacity is exhausted", retry_after_seconds=7
+        )
+
+
+@pytest.mark.asyncio
+async def test_post_speech_synthesis_forwards_retry_after_for_capacity():
+    service = SpeechSynthesisService(
+        provider_id="edge",
+        registry=SpeechSynthesisRegistry({"edge": _CapacityAdapter()}),
+        max_text_chars=2000,
+    )
+
+    response = await _post_with_service(service, {"text": "hello"})
+
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "7"
+    assert response.json()["error"]["code"] == "capacity_exhausted"
+
+
+@pytest.mark.asyncio
+async def test_superseded_tts_routes_are_removed(client):
+    legacy_tts = await client.get("/api/tts", params={"text": "hello"})
+    voice_lab_tts = await client.post(
+        "/api/voice-lab/tts",
+        data={
+            "provider": "deepgram",
+            "text": "hello",
+            "voice_id": "aura-asteria-en",
+        },
+    )
+    context_audio = await client.get("/api/context/123/audio")
+
+    assert legacy_tts.status_code == 404
+    # The production app's catch-all static mount turns unknown non-GET paths
+    # into 405; either status proves there is no callable API operation.
+    assert voice_lab_tts.status_code in {404, 405}
+    assert context_audio.status_code == 404

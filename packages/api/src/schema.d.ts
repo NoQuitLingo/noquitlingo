@@ -3589,26 +3589,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/voice-lab/tts": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Tts Endpoint
-         * @description Generate speech from text.
-         */
-        post: operations["tts_endpoint_api_voice_lab_tts_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/voice-lab/stt": {
         parameters: {
             query?: never;
@@ -3729,27 +3709,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/tts": {
+    "/api/speech-synthesis": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Text To Speech
-         * @description Convert text to speech and return audio stream.
-         *
-         *     Args:
-         *         text: Text to speak
-         *         voice: Optional voice name (defaults to en-US-AndrewMultilingualNeural)
-         *
-         *     Returns:
-         *         Audio stream (MP3)
-         */
-        get: operations["text_to_speech_api_tts_get"];
+        get?: never;
         put?: never;
-        post?: never;
+        /** Synthesize Speech */
+        post: operations["synthesize_speech_api_speech_synthesis_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3897,27 +3867,6 @@ export interface paths {
          *     Optionally save to database (default: True).
          */
         post: operations["extract_and_save_contexts_api_context__word__extract_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/context/{context_id}/audio": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get TTS audio for a context
-         * @description Generate TTS audio for a context resource.
-         *     Returns MP3 audio stream.
-         */
-        get: operations["get_context_audio_api_context__context_id__audio_get"];
-        put?: never;
-        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4387,20 +4336,6 @@ export interface components {
             file?: string | null;
             /** Audio Url */
             audio_url?: string | null;
-        };
-        /** Body_tts_endpoint_api_voice_lab_tts_post */
-        Body_tts_endpoint_api_voice_lab_tts_post: {
-            /** Provider */
-            provider: string;
-            /** Text */
-            text: string;
-            /** Voice Id */
-            voice_id: string;
-            /**
-             * Model
-             * @default default
-             */
-            model: string;
         };
         /** Body_update_avatar_api_auth_me_avatar_post */
         Body_update_avatar_api_auth_me_avatar_post: {
@@ -5631,50 +5566,6 @@ export interface components {
             id: number;
             /** Created At */
             created_at?: string | null;
-        };
-        /**
-         * ContextResourceWithAudio
-         * @description 带有音频信息的语境资源
-         */
-        ContextResourceWithAudio: {
-            /**
-             * Word
-             * @description 关联的单词
-             */
-            word: string;
-            /**
-             * Sense Label
-             * @description 义项标签 (e.g., 'v. to cook gently')
-             */
-            sense_label?: string | null;
-            /** @description 语境类型 */
-            context_type: components["schemas"]["ContextType"];
-            /**
-             * Text Content
-             * @description 文字内容 (例句/Story片段)
-             */
-            text_content: string;
-            /**
-             * Source
-             * @description 来源 (dictionary name / 'ai_generated' / URL)
-             */
-            source: string;
-            /**
-             * Audio Url
-             * @description 语音URL (如果预生成)
-             */
-            audio_url?: string | null;
-            /** Id */
-            id: number;
-            /** Created At */
-            created_at?: string | null;
-            /**
-             * Audio Available
-             * @default true
-             */
-            audio_available: boolean;
-            /** Audio Endpoint */
-            audio_endpoint?: string | null;
         };
         /**
          * ContextResponse
@@ -8624,6 +8515,43 @@ export interface components {
             count: number;
             /** Previews */
             previews?: components["schemas"]["SourceCollectionPreviewItem"][];
+        };
+        /** SpeechSynthesisControls */
+        SpeechSynthesisControls: {
+            /** Instruction */
+            instruction?: string | null;
+            /** Speaking Rate */
+            speaking_rate?: number | null;
+            /** Target Duration Ms */
+            target_duration_ms?: number | null;
+        };
+        /** SpeechSynthesisRequestBody */
+        SpeechSynthesisRequestBody: {
+            /** Text */
+            text: string;
+            /** Language */
+            language?: string | null;
+            voice?: components["schemas"]["SpeechSynthesisVoice"];
+            controls?: components["schemas"]["SpeechSynthesisControls"];
+            /**
+             * Output Format
+             * @default auto
+             * @enum {string}
+             */
+            output_format: "auto" | "mp3" | "wav" | "pcm_s16le";
+        };
+        /** SpeechSynthesisVoice */
+        SpeechSynthesisVoice: {
+            /**
+             * Mode
+             * @default default
+             * @enum {string}
+             */
+            mode: "default" | "preset" | "design";
+            /** Voice Id */
+            voice_id?: string | null;
+            /** Description */
+            description?: string | null;
         };
         /** StartContentReviewSessionResponse */
         StartContentReviewSessionResponse: {
@@ -16824,41 +16752,6 @@ export interface operations {
             };
         };
     };
-    tts_endpoint_api_voice_lab_tts_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/x-www-form-urlencoded": components["schemas"]["Body_tts_endpoint_api_voice_lab_tts_post"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": unknown;
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     stt_endpoint_api_voice_lab_stt_post: {
         parameters: {
             query?: never;
@@ -17069,21 +16962,20 @@ export interface operations {
             };
         };
     };
-    text_to_speech_api_tts_get: {
+    synthesize_speech_api_speech_synthesis_post: {
         parameters: {
-            query: {
-                /** @description Text to convert to speech */
-                text: string;
-                /** @description Optional voice name */
-                voice?: string;
-            };
+            query?: never;
             header?: {
                 "X-Lumora-Local-Profile-Id"?: string | null;
             };
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SpeechSynthesisRequestBody"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -17270,7 +17162,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ContextResourceWithAudio"][];
+                    "application/json": components["schemas"]["ContextResource"][];
                 };
             };
             /** @description Validation Error */
@@ -17307,39 +17199,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ContextResource"][];
                 };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    get_context_audio_api_context__context_id__audio_get: {
-        parameters: {
-            query?: {
-                voice?: string | null;
-            };
-            header?: {
-                "X-Lumora-Local-Profile-Id"?: string | null;
-            };
-            path: {
-                context_id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
             /** @description Validation Error */
             422: {

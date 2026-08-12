@@ -358,7 +358,7 @@ async function handleApiRoute(req, res, url, state) {
     return true;
   }
 
-  if (url.pathname === "/api/tts") {
+  if (url.pathname === "/api/speech-synthesis") {
     res.writeHead(200, {
       "Content-Type": "audio/mpeg",
       "Cache-Control": "no-store",

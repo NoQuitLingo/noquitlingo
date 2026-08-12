@@ -156,7 +156,9 @@ class TestContextServiceAsync:
         """Test dictionary extraction integration."""
         service = ContextService()
 
-        with patch("app.services.ai_tools.context_service.dictionary_query_service") as mock_service:
+        with patch(
+            "app.services.ai_tools.context_service.dictionary_query_service"
+        ) as mock_service:
             mock_service.lookup_sources = AsyncMock(
                 return_value=[
                     SimpleNamespace(
@@ -224,7 +226,9 @@ class TestContextServiceAsync:
                 "The sauce should simmer until it thickens.",
             ]
             assert all(c.word == "simmer" for c in contexts)
-            assert all(c.context_type == ContextType.DICTIONARY_EXAMPLE for c in contexts)
+            assert all(
+                c.context_type == ContextType.DICTIONARY_EXAMPLE for c in contexts
+            )
             assert [c.source for c in contexts] == [
                 "free_ecdict",
                 "free_ecdict",
@@ -232,21 +236,6 @@ class TestContextServiceAsync:
                 "entry_level_examples",
             ]
             mock_service.lookup_sources.assert_awaited_once_with("simmer")
-
-    async def test_generate_tts(self):
-        """Test TTS generation integration."""
-        service = ContextService()
-
-        with patch("app.services.ai_tools.context_service.tts_service") as mock_tts:
-            # Use AsyncMock for async function
-            from unittest.mock import AsyncMock
-
-            mock_tts.generate_audio = AsyncMock(return_value=b"fake_audio_bytes")
-
-            audio = await service.generate_tts("Hello world")
-
-            assert audio == b"fake_audio_bytes"
-            mock_tts.generate_audio.assert_called_once_with("Hello world", None)
 
     async def test_save_contexts_get_contexts_and_get_by_id(self):
         service = ContextService()

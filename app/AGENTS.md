@@ -71,7 +71,7 @@ app/
 |   |   |   |   |-- unified_agent.py
 |   |   |   |   `-- voice_agent.py
 |   |   |   |-- __init__.py
-|   |   |   |-- tts.py
+|   |   |   |-- speech_synthesis.py
 |   |   |   |-- voice.py
 |   |   |   |-- voice_lab.py
 |   |   |   `-- voice_session.py
@@ -136,6 +136,7 @@ app/
 |   |   `-- __init__.py
 |   |-- voice/
 |   |   |-- __init__.py
+|   |   |-- speech_synthesis_schemas.py
 |   |   `-- voice_orm.py
 |   `-- __init__.py
 |-- services/
@@ -218,12 +219,24 @@ app/
 |   |   |-- sensevoice.py
 |   |   `-- utils.py
 |   |-- voice/
+|   |   |-- speech_synthesis/
+|   |   |   |-- providers/
+|   |   |   |   |-- __init__.py
+|   |   |   |   |-- deepgram.py
+|   |   |   |   |-- disabled.py
+|   |   |   |   |-- edge.py
+|   |   |   |   `-- remote_worker.py
+|   |   |   |-- __init__.py
+|   |   |   |-- base.py
+|   |   |   |-- configured.py
+|   |   |   |-- errors.py
+|   |   |   |-- registry.py
+|   |   |   |-- service.py
+|   |   |   `-- worker_protocol.py
 |   |   |-- __init__.py
-|   |   |-- tts.py
 |   |   |-- voice.py
 |   |   |-- voice_lab.py
-|   |   |-- voice_session.py
-|   |   `-- voice_tester.py
+|   |   `-- voice_session.py
 |   `-- __init__.py
 |-- AGENTS.md
 |-- __init__.py
@@ -291,7 +304,7 @@ app/
 - `app/api/routers/voice_interfaces/deepgram/streaming_tts.py`: 处理流式语音合成接口。
 - `app/api/routers/voice_interfaces/deepgram/unified_agent.py`: 处理统一语音 Agent 接口。
 - `app/api/routers/voice_interfaces/deepgram/voice_agent.py`: 处理语音 Agent 会话接口。
-- `app/api/routers/voice_interfaces/tts.py`: 处理文本转语音逻辑。
+- `app/api/routers/voice_interfaces/speech_synthesis.py`: 将正式语音合成能力映射为经过鉴权的流式 HTTP 接口。
 - `app/api/routers/voice_interfaces/voice.py`: 处理语音交互逻辑。
 - `app/api/routers/voice_interfaces/voice_lab.py`: 处理 Voice Lab 逻辑。
 - `app/api/routers/voice_interfaces/voice_session.py`: 处理语音会话管理逻辑。
@@ -344,6 +357,7 @@ app/
 - `app/models/learning/vocabulary_schemas.py`: 定义该子域数据模型。
 - `app/models/orm/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/models/voice/__init__.py`: 声明 Python 包并导出模块入口。
+- `app/models/voice/speech_synthesis_schemas.py`: 定义产品语音合成 HTTP 请求模型并转换为领域请求。
 - `app/models/voice/voice_orm.py`: 定义语音数据库实体。
 - `app/prompts.yaml`: 集中维护 LLM Prompt 模板。
 - `app/services/__init__.py`: 声明 Python 包并导出模块入口。
@@ -417,11 +431,19 @@ app/
 - `app/services/transcription/sensevoice.py`: 实现本地 SenseVoice 转写。
 - `app/services/transcription/utils.py`: 提供该子域通用工具函数。
 - `app/services/voice/__init__.py`: 声明 Python 包并导出模块入口。
-- `app/services/voice/tts.py`: 处理文本转语音逻辑。
+- `app/services/voice/speech_synthesis/base.py`: 定义 Provider 无关的语音合成请求、能力和流式输出合约。
+- `app/services/voice/speech_synthesis/configured.py`: 从后端设置构建显式 Provider registry 和正式 Service 单例。
+- `app/services/voice/speech_synthesis/errors.py`: 定义稳定、可映射的语音合成错误。
+- `app/services/voice/speech_synthesis/registry.py`: 保存允许使用的显式 Provider Adapter。
+- `app/services/voice/speech_synthesis/service.py`: 负责语音合成语义校验、能力校验和 Provider 编排。
+- `app/services/voice/speech_synthesis/worker_protocol.py`: 定义版本化 Worker wire model 和兼容性元数据。
+- `app/services/voice/speech_synthesis/providers/deepgram.py`: 通过 raw HTTP 流式调用 Deepgram TTS。
+- `app/services/voice/speech_synthesis/providers/disabled.py`: 表示显式关闭的语音合成配置。
+- `app/services/voice/speech_synthesis/providers/edge.py`: 适配 Edge TTS 并输出异步音频流。
+- `app/services/voice/speech_synthesis/providers/remote_worker.py`: 调用实现 Lumora Worker V1 协议的本地、LAN 或远程模型运行时。
 - `app/services/voice/voice.py`: 处理语音交互逻辑。
 - `app/services/voice/voice_lab.py`: 处理 Voice Lab 逻辑。
 - `app/services/voice/voice_session.py`: 处理语音会话管理逻辑。
-- `app/services/voice/voice_tester.py`: 实现语音能力测试逻辑。
 
 ## Backend Maintainability Phase 2 边界约束（长期）
 

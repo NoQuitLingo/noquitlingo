@@ -1,0 +1,409 @@
+import json
+
+import httpx
+import pytest
+
+from app.services.voice.speech_synthesis.base import (
+    SynthesisControls,
+    SynthesisRequest,
+    VoiceSelection,
+)
+from app.services.voice.speech_synthesis.errors import (
+    ProviderNotConfiguredError,
+    ProviderTimeoutError,
+    ProviderUnavailableError,
+    SpeechSynthesisError,
+    SynthesisDisabledError,
+)
+from app.services.voice.speech_synthesis.providers.disabled import (
+    DisabledSpeechSynthesisAdapter,
+)
+from app.services.voice.speech_synthesis.providers.edge import (
+    EdgeSpeechSynthesisAdapter,
+)
+from app.services.voice.speech_synthesis.providers.deepgram import (
+    DeepgramSpeechSynthesisAdapter,
+)
+
+
+class _TwoChunkStream(httpx.AsyncByteStream):
+    async def __aiter__(self):
+        yield b"deepgram-"
+        yield b"audio"
+
+
+class _CloseTrackingStream(httpx.AsyncByteStream):
+    def __init__(self) -> None:
+        self.closed = False
+
+    async def __aiter__(self):
+        yield b"first"
+        yield b"second"
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
+@pytest.mark.asyncio
+async def test_edge_adapter_forwards_only_incremental_audio_events(monkeypatch):
+    captured: dict[str, str] = {}
+
+    class _Communicate:
+        def __init__(self, text: str, voice: str) -> None:
+            captured.update(text=text, voice=voice)
+
+        async def stream(self):
+            yield {"type": "metadata", "data": b"ignored"}
+            yield {"type": "audio", "data": b"first"}
+            yield {"type": "audio", "data": b"second"}
+
+    monkeypatch.setattr(
+        "app.services.voice.speech_synthesis.providers.edge.edge_tts.Communicate",
+        _Communicate,
+    )
+    adapter = EdgeSpeechSynthesisAdapter(default_voice_id="edge-default")
+    synthesis_request = SynthesisRequest(
+        text="hello",
+        language=None,
+        voice=VoiceSelection(),
+        controls=SynthesisControls(),
+        output_format="auto",
+    )
+
+    stream = await adapter.synthesize(synthesis_request)
+
+    assert captured == {"text": "hello", "voice": "edge-default"}
+    assert stream.info.media_type == "audio/mpeg"
+    assert [chunk async for chunk in stream.chunks] == [b"first", b"second"]
+
+
+@pytest.mark.asyncio
+async def test_edge_adapter_closes_upstream_stream_when_consumer_cancels(monkeypatch):
+    class _Events:
+        def __init__(self) -> None:
+            self._events = iter(
+                [
+                    {"type": "audio", "data": b"first"},
+                    {"type": "audio", "data": b"second"},
+                ]
+            )
+            self.closed = False
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            try:
+                return next(self._events)
+            except StopIteration as exc:
+                raise StopAsyncIteration from exc
+
+        async def aclose(self) -> None:
+            self.closed = True
+
+    events = _Events()
+
+    class _Communicate:
+        def __init__(self, text: str, voice: str) -> None:
+            pass
+
+        def stream(self):
+            return events
+
+    monkeypatch.setattr(
+        "app.services.voice.speech_synthesis.providers.edge.edge_tts.Communicate",
+        _Communicate,
+    )
+    adapter = EdgeSpeechSynthesisAdapter(default_voice_id="edge-default")
+    synthesis_request = SynthesisRequest(
+        text="hello",
+        language=None,
+        voice=VoiceSelection(),
+        controls=SynthesisControls(),
+    )
+
+    stream = await adapter.synthesize(synthesis_request)
+    assert await anext(stream.chunks) == b"first"
+
+    await stream.chunks.aclose()
+
+    assert events.closed is True
+
+
+@pytest.mark.asyncio
+async def test_edge_adapter_surfaces_failure_before_starting_http_stream(monkeypatch):
+    class _FailingCommunicate:
+        def __init__(self, text: str, voice: str) -> None:
+            pass
+
+        async def stream(self):
+            if False:
+                yield {}
+            raise RuntimeError("private edge failure")
+
+    monkeypatch.setattr(
+        "app.services.voice.speech_synthesis.providers.edge.edge_tts.Communicate",
+        _FailingCommunicate,
+    )
+    adapter = EdgeSpeechSynthesisAdapter(default_voice_id="edge-default")
+    synthesis_request = SynthesisRequest(
+        text="hello",
+        language=None,
+        voice=VoiceSelection(),
+        controls=SynthesisControls(),
+    )
+
+    with pytest.raises(ProviderUnavailableError) as exc_info:
+        await adapter.synthesize(synthesis_request)
+
+    assert "private edge failure" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_disabled_adapter_returns_stable_feature_error():
+    adapter = DisabledSpeechSynthesisAdapter()
+    synthesis_request = SynthesisRequest(
+        text="hello",
+        language=None,
+        voice=VoiceSelection(),
+        controls=SynthesisControls(),
+    )
+
+    with pytest.raises(SynthesisDisabledError) as exc_info:
+        await adapter.synthesize(synthesis_request)
+
+    assert exc_info.value.code == "synthesis_disabled"
+
+
+@pytest.mark.asyncio
+async def test_deepgram_adapter_streams_the_configured_request():
+    observed: dict[str, object] = {}
+    client_creations = 0
+    created_clients: list[httpx.AsyncClient] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        observed.update(
+            method=request.method,
+            path=request.url.path,
+            query=dict(request.url.params),
+            authorization=request.headers.get("Authorization"),
+            payload=json.loads(request.content),
+        )
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "audio/mpeg"},
+            stream=_TwoChunkStream(),
+        )
+
+    def create_client() -> httpx.AsyncClient:
+        nonlocal client_creations
+        client_creations += 1
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+        created_clients.append(client)
+        return client
+
+    adapter = DeepgramSpeechSynthesisAdapter(
+        api_key="secret",
+        default_voice_id="aura-default-en",
+        timeout_seconds=30,
+        client_factory=create_client,
+    )
+    synthesis_request = SynthesisRequest(
+        text="hello",
+        language=None,
+        voice=VoiceSelection(mode="preset", voice_id="aura-test-en"),
+        controls=SynthesisControls(),
+        output_format="auto",
+    )
+
+    stream = await adapter.synthesize(synthesis_request)
+
+    assert observed == {
+        "method": "POST",
+        "path": "/v1/speak",
+        "query": {"model": "aura-test-en", "encoding": "mp3"},
+        "authorization": "Token secret",
+        "payload": {"text": "hello"},
+    }
+    assert [chunk async for chunk in stream.chunks] == [b"deepgram-", b"audio"]
+    assert client_creations == 1
+    assert created_clients[0].is_closed is False
+
+    await adapter.aclose()
+
+    assert created_clients[0].is_closed is True
+
+
+@pytest.mark.asyncio
+async def test_deepgram_adapter_closes_upstream_response_when_consumer_cancels():
+    upstream = _CloseTrackingStream()
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "audio/mpeg"},
+            stream=upstream,
+        )
+
+    adapter = DeepgramSpeechSynthesisAdapter(
+        api_key="secret",
+        default_voice_id="aura-default-en",
+        timeout_seconds=30,
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ),
+    )
+    stream = await adapter.synthesize(
+        SynthesisRequest(
+            text="hello",
+            language=None,
+            voice=VoiceSelection(),
+            controls=SynthesisControls(),
+        )
+    )
+
+    assert await anext(stream.chunks) == b"first"
+    await stream.chunks.aclose()
+
+    assert upstream.closed is True
+    await adapter.aclose()
+
+
+@pytest.mark.asyncio
+async def test_deepgram_adapter_requires_an_api_key_before_network_access():
+    def unexpected_client() -> httpx.AsyncClient:
+        raise AssertionError("network client should not be created")
+
+    adapter = DeepgramSpeechSynthesisAdapter(
+        api_key="",
+        default_voice_id="aura-default-en",
+        timeout_seconds=30,
+        client_factory=unexpected_client,
+    )
+    synthesis_request = SynthesisRequest(
+        text="hello",
+        language=None,
+        voice=VoiceSelection(),
+        controls=SynthesisControls(),
+    )
+
+    with pytest.raises(ProviderNotConfiguredError) as exc_info:
+        await adapter.synthesize(synthesis_request)
+
+    assert exc_info.value.code == "provider_not_configured"
+
+
+@pytest.mark.asyncio
+async def test_deepgram_adapter_normalizes_upstream_unavailability():
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(503, text="provider internal details")
+
+    adapter = DeepgramSpeechSynthesisAdapter(
+        api_key="secret",
+        default_voice_id="aura-default-en",
+        timeout_seconds=30,
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ),
+    )
+    synthesis_request = SynthesisRequest(
+        text="hello",
+        language=None,
+        voice=VoiceSelection(),
+        controls=SynthesisControls(),
+    )
+
+    with pytest.raises(ProviderUnavailableError) as exc_info:
+        await adapter.synthesize(synthesis_request)
+
+    assert exc_info.value.code == "provider_unavailable"
+    assert "internal details" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_deepgram_adapter_normalizes_upstream_timeout():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ReadTimeout("slow provider", request=request)
+
+    adapter = DeepgramSpeechSynthesisAdapter(
+        api_key="secret",
+        default_voice_id="aura-default-en",
+        timeout_seconds=30,
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ),
+    )
+    synthesis_request = SynthesisRequest(
+        text="hello",
+        language=None,
+        voice=VoiceSelection(),
+        controls=SynthesisControls(),
+    )
+
+    with pytest.raises(ProviderTimeoutError) as exc_info:
+        await adapter.synthesize(synthesis_request)
+
+    assert exc_info.value.code == "provider_timeout"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("status_code", "error_type", "expected_code"),
+    [
+        (401, ProviderNotConfiguredError, "provider_not_configured"),
+        (400, SpeechSynthesisError, "synthesis_failed"),
+    ],
+)
+async def test_deepgram_adapter_normalizes_non_success_responses(
+    status_code, error_type, expected_code
+):
+    def handler(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status_code, text="private provider response")
+
+    adapter = DeepgramSpeechSynthesisAdapter(
+        api_key="secret",
+        default_voice_id="aura-default-en",
+        timeout_seconds=30,
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ),
+    )
+    synthesis_request = SynthesisRequest(
+        text="hello",
+        language=None,
+        voice=VoiceSelection(),
+        controls=SynthesisControls(),
+    )
+
+    with pytest.raises(error_type) as exc_info:
+        await adapter.synthesize(synthesis_request)
+
+    assert exc_info.value.code == expected_code
+    assert "private provider response" not in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+async def test_deepgram_adapter_normalizes_network_unavailability():
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("private network details", request=request)
+
+    adapter = DeepgramSpeechSynthesisAdapter(
+        api_key="secret",
+        default_voice_id="aura-default-en",
+        timeout_seconds=30,
+        client_factory=lambda: httpx.AsyncClient(
+            transport=httpx.MockTransport(handler)
+        ),
+    )
+    synthesis_request = SynthesisRequest(
+        text="hello",
+        language=None,
+        voice=VoiceSelection(),
+        controls=SynthesisControls(),
+    )
+
+    with pytest.raises(ProviderUnavailableError) as exc_info:
+        await adapter.synthesize(synthesis_request)
+
+    assert exc_info.value.code == "provider_unavailable"
+    assert "private network details" not in str(exc_info.value)

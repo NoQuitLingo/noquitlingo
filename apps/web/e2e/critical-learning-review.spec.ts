@@ -136,14 +136,16 @@ async function mockVoicePracticeApis(page: Page) {
           inspectRequests.push(Object.fromEntries(url.searchParams.entries()));
           await fulfillJson(route, { ok: true });
           return true;
-        case "/api/tts":
-          ttsTexts.push(url.searchParams.get("text") || "");
+        case "/api/speech-synthesis": {
+          const payload = route.request().postDataJSON() as { text?: string };
+          ttsTexts.push(payload.text || "");
           await route.fulfill({
             status: 200,
             contentType: "audio/mpeg",
             body: "",
           });
           return true;
+        }
         default:
           return false;
       }

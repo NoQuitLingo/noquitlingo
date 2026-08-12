@@ -38,9 +38,7 @@ import { useHighlightState } from "../../hooks/useHighlightState";
 import { shouldShowAudiobookLoader } from "./loadingState";
 import { navigateToAudiobookLibrary } from "../../utils/navigation";
 import {
-  playAuthenticatedTts,
-  stopAndReleaseTts,
-  type TtsPlaybackHandle,
+  TtsPlaybackSession,
 } from "../../utils/ttsAudio";
 import { useLearningContextSource } from "../../utils/learningContext";
 
@@ -133,7 +131,7 @@ export default function AudiobookPlayerView() {
     sessionKnownWords.forEach((phrase) => next.delete(phrase));
     return next;
   }, [highlightState.studyPhraseSet, sessionKnownWords]);
-  const inspectorAudioRef = useRef<TtsPlaybackHandle | null>(null);
+  const inspectorAudioSessionRef = useRef(new TtsPlaybackSession());
   const { addToast } = useToast();
   const {
     state: { settings },
@@ -327,19 +325,16 @@ export default function AudiobookPlayerView() {
 
   const handlePlayInspectorAudio = useCallback((text: string) => {
     if (!text) return;
-    playAuthenticatedTts(text, inspectorAudioRef.current)
-      .then((handle) => {
-        inspectorAudioRef.current = handle;
-      })
+    inspectorAudioSessionRef.current!.play(text)
       .catch((error) => {
+        if (error instanceof Error && error.name === "AbortError") return;
         console.error("[AudiobookPlayer] Failed to play pronunciation:", error);
       });
   }, []);
 
   useEffect(() => {
     return () => {
-      stopAndReleaseTts(inspectorAudioRef.current);
-      inspectorAudioRef.current = null;
+      inspectorAudioSessionRef.current?.stop();
     };
   }, []);
 

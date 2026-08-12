@@ -25,7 +25,7 @@ def _ctx(id_: int, word: str = "pivot") -> ContextResource:
 
 
 @pytest.mark.asyncio
-async def test_get_word_contexts_adds_audio_metadata(monkeypatch):
+async def test_get_word_contexts_returns_saved_contexts(monkeypatch):
     async def fake_get_contexts_for_word(word, db, context_type):
         assert word == "pivot"
         assert context_type is None
@@ -39,8 +39,7 @@ async def test_get_word_contexts_adds_audio_metadata(monkeypatch):
 
     result = await router.get_word_contexts("pivot", None, db=object())
     assert len(result) == 1
-    assert result[0].audio_available is True
-    assert result[0].audio_endpoint == "/api/context/7/audio"
+    assert result[0].id == 7
 
 
 @pytest.mark.asyncio
@@ -74,32 +73,6 @@ async def test_extract_and_save_contexts_empty(monkeypatch):
 
     result = await router.extract_and_save_contexts("pivot", save=True, db=object())
     assert result == []
-
-
-@pytest.mark.asyncio
-async def test_get_context_audio_success_and_404(monkeypatch):
-    async def fake_get_context_by_id(context_id, db):
-        if context_id == 404:
-            return None
-        return _ctx(context_id)
-
-    async def fake_generate_tts(text, voice):
-        assert text == "We pivot to a new plan."
-        assert voice == "en-US"
-        return b"mp3"
-
-    monkeypatch.setattr(
-        router.context_service, "get_context_by_id", fake_get_context_by_id
-    )
-    monkeypatch.setattr(router.context_service, "generate_tts", fake_generate_tts)
-
-    response = await router.get_context_audio(3, voice="en-US", db=object())
-    assert response.media_type == "audio/mpeg"
-    assert response.headers["Content-Disposition"] == "inline; filename=context_3.mp3"
-
-    with pytest.raises(HTTPException) as exc:
-        await router.get_context_audio(404, db=object())
-    assert exc.value.status_code == 404
 
 
 @pytest.mark.asyncio

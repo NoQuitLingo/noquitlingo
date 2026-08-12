@@ -99,8 +99,10 @@ vi.mock("../../../components/DictionaryModal", () => ({
 }));
 
 vi.mock("../../../utils/ttsAudio", () => ({
-  playAuthenticatedTts: vi.fn(),
-  stopTtsPlayback: vi.fn(),
+  TtsPlaybackSession: class MockTtsPlaybackSession {
+    play = vi.fn(async () => undefined);
+    stop = vi.fn(async () => undefined);
+  },
 }));
 
 vi.mock("../hooks/useMobileReviewQueue", () => ({

@@ -48,6 +48,9 @@ DIAGNOSTIC_EXPOSE_HEADERS = [
     "Accept-Ranges",
     "ETag",
     "Last-Modified",
+    "X-Lumora-Synthesis-Provider",
+    "X-Lumora-Synthesis-Model",
+    "X-Lumora-Synthesis-Request-Id",
 ]
 CACHE_SWEEP_INTERVAL_SECONDS = 60
 
@@ -510,6 +513,11 @@ async def lifespan(app: FastAPI):
         await aui_input_service.stop_listener()
     if managed_dictionary_controller is not None:
         await managed_dictionary_controller.stop()
+    from app.services.voice.speech_synthesis.configured import (
+        speech_synthesis_service,
+    )
+
+    await speech_synthesis_service.aclose()
     await podcast_discovery_service.aclose()
     await dictionary_resource_service.shutdown()
 

@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.api.routers.ai_tools import context_router, images, voice_practice
 from app.api.routers.learning import dictionary, sentence_study
-from app.api.routers.voice_interfaces import tts, voice_lab
+from app.api.routers.voice_interfaces import speech_synthesis, voice_lab
 from app.core.db import get_db
 
 
@@ -18,7 +18,7 @@ async def _fake_db() -> AsyncGenerator[None, None]:
 def client() -> TestClient:
     app = FastAPI()
     app.include_router(voice_lab.router)
-    app.include_router(tts.router)
+    app.include_router(speech_synthesis.router)
     app.include_router(voice_practice.router)
     app.include_router(sentence_study.router)
     app.include_router(dictionary.router)
@@ -30,21 +30,8 @@ def client() -> TestClient:
         yield test_client
 
 
-def test_voice_lab_tts_requires_auth(client: TestClient):
-    response = client.post(
-        "/api/voice-lab/tts",
-        data={
-            "provider": "mock",
-            "text": "hello",
-            "voice_id": "voice-1",
-            "model": "default",
-        },
-    )
-    assert response.status_code == 401
-
-
-def test_tts_route_requires_auth(client: TestClient):
-    response = client.get("/api/tts", params={"text": "hello"})
+def test_speech_synthesis_route_requires_auth(client: TestClient):
+    response = client.post("/api/speech-synthesis", json={"text": "hello"})
     assert response.status_code == 401
 
 

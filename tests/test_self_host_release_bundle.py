@@ -234,6 +234,10 @@ def test_self_host_gateway_bakes_http_https_and_podcast_cache_contracts() -> Non
     assert "location = /health" in locations
     assert "proxy_pass http://app:8000/readyz;" in locations
     assert "proxy_set_header X-Forwarded-Proto $scheme;" in locations
+    assert "^/api/(speech-synthesis|sentence-study/" in locations
+    assert "voice-lab/tts" not in locations
+    assert "^/api/(tts|" not in locations
+    assert "context/[^/]+/audio" not in locations
     assert "TLS certificate is not readable" in entrypoint
     assert "nginx -t" in entrypoint
     assert "slice 1m;" in podcast

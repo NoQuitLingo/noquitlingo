@@ -38,14 +38,14 @@ describe("AuthService API errors", () => {
       service.get("/api/content/units/epub?item_id=book&include_status=true"),
     )
       .rejects.toMatchObject({
-        name: "ApiError",
-        status: 422,
+      name: "ApiError",
+      status: 422,
+      message: "Local book conversion failed",
+      details: {
         message: "Local book conversion failed",
-        details: {
-          message: "Local book conversion failed",
-          error: "ebook-convert failed: DRMError",
-        },
-      } satisfies Partial<ApiError>);
+        error: "ebook-convert failed: DRMError",
+      },
+    } satisfies Partial<ApiError>);
   });
 });
 
@@ -81,6 +81,38 @@ describe("AuthService access token subscriptions", () => {
 });
 
 describe("AuthService headers", () => {
+  it("uses a supplied fetch implementation without bypassing auth headers", async () => {
+    const storage = {
+      ...memoryStorage,
+      getItem: vi.fn((key: string) => {
+        if (key === "access_token") return "token-from-storage";
+        if (key === "token_expiry") return String(Date.now() + 300_000);
+        return null;
+      }),
+    };
+    const service = new AuthService(storage);
+    const customFetch = vi
+      .fn()
+      .mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => {
+        throw new Error("global fetch must not be used");
+      }),
+    );
+
+    await service.authFetch(
+      "/api/speech-synthesis",
+      { method: "POST" },
+      customFetch,
+    );
+
+    const init = customFetch.mock.calls[0]?.[1] as RequestInit;
+    expect(new Headers(init.headers).get("Authorization")).toBe(
+      "Bearer token-from-storage",
+    );
+  });
+
   it("preserves custom headers passed as a Headers instance", async () => {
     const service = new AuthService(memoryStorage);
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));

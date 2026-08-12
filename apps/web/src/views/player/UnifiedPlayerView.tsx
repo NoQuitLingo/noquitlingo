@@ -51,9 +51,7 @@ import {
 import { sortUnclearMarks } from "./unclearMarks";
 import { buildPodcastReviewEnqueuePayload } from "./podcastReviewPayload";
 import {
-  playAuthenticatedTts,
-  stopAndReleaseTts,
-  type TtsPlaybackHandle,
+  TtsPlaybackSession,
 } from "../../utils/ttsAudio";
 import {
   clampReplayCount,
@@ -380,7 +378,7 @@ export default function UnifiedPlayerView() {
       contentId: scopedContentId,
     });
   const playerShellRef = useRef<HTMLDivElement | null>(null);
-  const inspectorAudioRef = useRef<TtsPlaybackHandle | null>(null);
+  const inspectorAudioSessionRef = useRef(new TtsPlaybackSession());
   const focusReplayCueContextRef = useRef<AudioContext | null>(null);
   const focusReplayStartTimerRef = useRef<number | null>(null);
   const focusReplayStartTokenRef = useRef(0);
@@ -1267,11 +1265,9 @@ export default function UnifiedPlayerView() {
     (text: string) => {
       markPodcastInteraction();
       if (!text) return;
-      playAuthenticatedTts(text, inspectorAudioRef.current)
-        .then((handle) => {
-          inspectorAudioRef.current = handle;
-        })
+      inspectorAudioSessionRef.current!.play(text)
         .catch((error) => {
+          if (error instanceof Error && error.name === "AbortError") return;
           console.error("[UnifiedPlayer] Failed to play pronunciation:", error);
         });
     },
@@ -1279,9 +1275,9 @@ export default function UnifiedPlayerView() {
   );
 
   useEffect(() => {
+    const inspectorAudioSession = inspectorAudioSessionRef.current;
     return () => {
-      stopAndReleaseTts(inspectorAudioRef.current);
-      inspectorAudioRef.current = null;
+      inspectorAudioSession.stop();
     };
   }, []);
 

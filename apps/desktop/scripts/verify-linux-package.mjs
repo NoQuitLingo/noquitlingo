@@ -476,7 +476,7 @@ export async function verifyPackagedSidecars({
         CONTENT_INDEX_STARTUP_PREWARM_ENABLED: "false",
         PODCAST_AUTO_REFRESH_ENABLED: "false",
         ENABLE_IMAGE_GENERATION: "false",
-        DEFAULT_TTS_PROVIDER: "disabled",
+        SPEECH_SYNTHESIS_PROVIDER: "disabled",
         CONTENT_OCR_PROVIDER: "disabled",
         TRANSCRIPTION_LOCAL_ENGINE: "disabled",
         REALTIME_CAPTION_PROVIDER: "disabled",

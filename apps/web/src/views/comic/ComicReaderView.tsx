@@ -38,9 +38,7 @@ import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import {
-  playAuthenticatedTts,
-  stopAndReleaseTts,
-  type TtsPlaybackHandle,
+  TtsPlaybackSession,
 } from "../../utils/ttsAudio";
 import { useLearningContextSource } from "../../utils/learningContext";
 import {
@@ -667,7 +665,7 @@ export default function ComicReaderView() {
   const pageCountRef = useRef(0);
   const completedTrackedRef = useRef(false);
   const imageFailureTrackedRef = useRef<Set<number>>(new Set());
-  const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
+  const ttsSessionRef = useRef(new TtsPlaybackSession());
   const ocrRequestSeqRef = useRef(0);
 
   const pageCount = pages.length;
@@ -819,7 +817,7 @@ export default function ComicReaderView() {
   );
 
   useEffect(() => {
-    return () => stopAndReleaseTts(ttsPlaybackRef.current);
+    return () => ttsSessionRef.current?.stop();
   }, []);
 
   useEffect(() => {
@@ -1507,11 +1505,9 @@ export default function ComicReaderView() {
   const playOcrTtsAudio = useCallback(async (text: string) => {
     if (!text.trim()) return;
     try {
-      ttsPlaybackRef.current = await playAuthenticatedTts(
-        text,
-        ttsPlaybackRef.current,
-      );
+      await ttsSessionRef.current!.play(text);
     } catch (error) {
+      if (error instanceof Error && error.name === "AbortError") return;
       console.error("[ComicReaderView] Failed to play OCR TTS audio:", error);
     }
   }, []);

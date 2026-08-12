@@ -72,7 +72,7 @@ assert.equal(
   "sqlite+aiosqlite:///C:/Users/Ada/AppData/Roaming/LumoraLingo/local/lumoralingo.sqlite",
 );
 assert.equal(localOnlyEnv.LUMORALINGO_LOCAL_DATABASE_PATH, localDatabasePath);
-assert.equal(localOnlyEnv.DEFAULT_TTS_PROVIDER, "disabled");
+assert.equal(localOnlyEnv.SPEECH_SYNTHESIS_PROVIDER, "disabled");
 assert.equal(localOnlyEnv.CONTENT_OCR_PROVIDER, "disabled");
 assert.equal(localOnlyEnv.TRANSCRIPTION_LOCAL_ENGINE, "disabled");
 assert.equal(localOnlyEnv.TRANSCRIPTION_REMOTE_URL, "");
@@ -137,7 +137,7 @@ const providerEnv = buildManagedBackendContentEnv(
 );
 assert.equal(providerEnv.LLM_PROVIDER, "deepseek");
 assert.equal(providerEnv.DEEPSEEK_BASE_URL, "http://127.0.0.1:11434/v1");
-assert.equal(providerEnv.DEFAULT_TTS_PROVIDER, "deepgram");
+assert.equal(providerEnv.SPEECH_SYNTHESIS_PROVIDER, "disabled");
 assert.equal(providerEnv.CONTENT_OCR_PROVIDER, "local");
 assert.equal(providerEnv.TRANSCRIPTION_LOCAL_ENGINE, "faster_whisper");
 assert.equal(

@@ -281,7 +281,7 @@ export async function fulfillDictionaryRoute(route: Route, url: URL) {
     return true;
   }
 
-  if (url.pathname === "/api/tts") {
+  if (url.pathname === "/api/speech-synthesis") {
     await route.fulfill({
       status: 200,
       contentType: "audio/mpeg",

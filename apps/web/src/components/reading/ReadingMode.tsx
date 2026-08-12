@@ -85,9 +85,7 @@ import { useHighlightState } from "../../hooks/useHighlightState";
 import { createCollocationFilterCache } from "./collocationFilterCache";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
 import {
-  playAuthenticatedTts,
-  stopAndReleaseTts,
-  type TtsPlaybackHandle,
+  TtsPlaybackSession,
 } from "../../utils/ttsAudio";
 import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
 import { requestReviewWorkspaceRefresh } from "../../views/reviewWorkspace/useReviewWorkspaceData";
@@ -561,7 +559,7 @@ const ReadingMode = () => {
     useState<LookupSelectionContext | undefined>(undefined);
 
   // Audio
-  const ttsPlaybackRef = useRef<TtsPlaybackHandle | null>(null);
+  const ttsSessionRef = useRef(new TtsPlaybackSession());
 
   // Lightbox
   const [lightboxImage, setLightboxImage] = useState<LightboxImage | null>(
@@ -1287,6 +1285,7 @@ const ReadingMode = () => {
 
   useEffect(() => {
     isUnmountedRef.current = false;
+    const ttsSession = ttsSessionRef.current;
     return () => {
       isUnmountedRef.current = true;
       initializedRef.current = false;
@@ -1296,8 +1295,7 @@ const ReadingMode = () => {
         jumpRetryTimerRef.current = null;
       }
       cancelDeferredLookupLogHydration();
-      stopAndReleaseTts(ttsPlaybackRef.current);
-      ttsPlaybackRef.current = null;
+      ttsSession.stop();
       void shutdownTracker();
     };
   }, [cancelDeferredLookupLogHydration, shutdownTracker]);
@@ -1412,11 +1410,9 @@ const ReadingMode = () => {
     if (!text) return;
 
     try {
-      ttsPlaybackRef.current = await playAuthenticatedTts(
-        text,
-        ttsPlaybackRef.current,
-      );
+      await ttsSessionRef.current!.play(text);
     } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
       console.error("[ReadingMode] Failed to play TTS audio:", e);
     }
   }, []);

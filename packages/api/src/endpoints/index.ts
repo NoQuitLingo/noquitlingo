@@ -17,3 +17,4 @@ export * from "./contentProgress";
 export * from "./contentOcr";
 export * from "./highlight-state";
 export * from "./contextualLookup";
+export * from "./speechSynthesis";

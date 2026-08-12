@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import type { ComponentType } from "react";
 import {
   Mic,
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { Card, Button } from "../ui";
 import { authFetch } from "../../api/auth";
+import { requestAuthenticatedTtsAudio } from "../../utils/ttsAudio";
 
 type LogType = "info" | "success" | "process" | "warning" | "error";
 type LoopStatus =
@@ -50,7 +51,6 @@ interface ArrowProps {
 const ConversationLoop = () => {
   // Configuration State
   const [sttProvider, setSttProvider] = useState("deepgram");
-  const [ttsProvider, setTtsProvider] = useState("elevenlabs");
   const [llmModel] = useState(""); // Default from backend
 
   // Loop State
@@ -61,13 +61,55 @@ const ConversationLoop = () => {
   // Data State
   const [transcript, setTranscript] = useState("");
   const [response, setResponse] = useState("");
-  const [, setAudioUrl] = useState<string | null>(null);
   const [logs, setLogs] = useState<LoopLog[]>([]);
 
   // Refs
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioChunksRef = useRef<BlobPart[]>([]);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrlRef = useRef<string | null>(null);
+  const pipelineControllerRef = useRef<AbortController | null>(null);
+  const generationRef = useRef(0);
+
+  const releaseAudio = () => {
+    const player = audioPlayerRef.current;
+    if (player) {
+      player.pause();
+      player.onended = null;
+      player.onerror = null;
+      player.removeAttribute("src");
+      player.load();
+    }
+    if (audioUrlRef.current) {
+      URL.revokeObjectURL(audioUrlRef.current);
+      audioUrlRef.current = null;
+    }
+  };
+
+  const isCurrentPipeline = (
+    controller: AbortController,
+    generation: number,
+  ) =>
+    pipelineControllerRef.current === controller &&
+    generationRef.current === generation &&
+    !controller.signal.aborted;
+
+  useEffect(() => {
+    return () => {
+      generationRef.current += 1;
+      pipelineControllerRef.current?.abort();
+      pipelineControllerRef.current = null;
+      const recorder = mediaRecorderRef.current;
+      if (recorder) {
+        recorder.onstop = null;
+        if (recorder.state !== "inactive") recorder.stop();
+      }
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+      releaseAudio();
+    };
+  }, []);
 
   const addLog = (message: string, type: LogType = "info") => {
     setLogs((prev) => [
@@ -77,34 +119,63 @@ const ConversationLoop = () => {
   };
 
   const startRecording = async () => {
+    const generation = generationRef.current + 1;
+    generationRef.current = generation;
+    pipelineControllerRef.current?.abort();
+    const previousRecorder = mediaRecorderRef.current;
+    if (previousRecorder) {
+      previousRecorder.onstop = null;
+      if (previousRecorder.state !== "inactive") previousRecorder.stop();
+      previousRecorder.stream.getTracks().forEach((track) => track.stop());
+    }
+    mediaStreamRef.current?.getTracks().forEach((track) => track.stop());
+    mediaStreamRef.current = null;
+    releaseAudio();
+
+    const controller = new AbortController();
+    pipelineControllerRef.current = controller;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      mediaRecorderRef.current = new MediaRecorder(stream, {
+      if (!isCurrentPipeline(controller, generation)) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      mediaStreamRef.current = stream;
+      const recorder = new MediaRecorder(stream, {
         mimeType: "audio/webm",
       });
+      mediaRecorderRef.current = recorder;
       audioChunksRef.current = [];
 
-      mediaRecorderRef.current.ondataavailable = (event: BlobEvent) => {
+      recorder.ondataavailable = (event: BlobEvent) => {
         if (event.data.size > 0) {
           audioChunksRef.current.push(event.data);
         }
       };
 
-      mediaRecorderRef.current.onstop = processAudioLoop;
+      recorder.onstop = () => {
+        stream.getTracks().forEach((track) => track.stop());
+        if (mediaStreamRef.current === stream) mediaStreamRef.current = null;
+        void processAudioLoop(controller, generation);
+      };
 
-      mediaRecorderRef.current.start();
+      recorder.start();
       setIsRecording(true);
       setStatus("recording");
       setTranscript("");
       setResponse("");
-      setAudioUrl(null);
       addLog("Started recording...", "info");
     } catch (err) {
+      if (!isCurrentPipeline(controller, generation)) return;
       console.error("Mic Error:", err);
       addLog(
         `Microphone Error: ${err instanceof Error ? err.message : "Unknown error"}`,
         "error",
       );
+      setStatus("error");
+      if (pipelineControllerRef.current === controller) {
+        pipelineControllerRef.current = null;
+      }
     }
   };
 
@@ -116,9 +187,14 @@ const ConversationLoop = () => {
     }
   };
 
-  const processAudioLoop = async () => {
+  const processAudioLoop = async (
+    controller: AbortController,
+    generation: number,
+  ) => {
+    if (!isCurrentPipeline(controller, generation)) return;
     setIsProcessing(true);
     const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
+    let playing = false;
 
     try {
       // 1. STT
@@ -132,10 +208,13 @@ const ConversationLoop = () => {
       const sttRes = await authFetch("/api/voice-lab/stt", {
         method: "POST",
         body: formData,
+        signal: controller.signal,
       });
 
+      if (!isCurrentPipeline(controller, generation)) return;
       if (!sttRes.ok) throw new Error("STT Failed");
       const sttData = (await sttRes.json()) as STTResponse;
+      if (!isCurrentPipeline(controller, generation)) return;
       const text = sttData.text || "";
 
       setTranscript(text);
@@ -145,6 +224,9 @@ const ConversationLoop = () => {
         addLog("No speech detected.", "warning");
         setStatus("idle");
         setIsProcessing(false);
+        if (pipelineControllerRef.current === controller) {
+          pipelineControllerRef.current = null;
+        }
         return;
       }
 
@@ -159,10 +241,13 @@ const ConversationLoop = () => {
       const llmRes = await authFetch("/api/voice-lab/llm", {
         method: "POST",
         body: llmFormData,
+        signal: controller.signal,
       });
 
+      if (!isCurrentPipeline(controller, generation)) return;
       if (!llmRes.ok) throw new Error("LLM Failed");
       const llmData = (await llmRes.json()) as LLMResponse;
+      if (!isCurrentPipeline(controller, generation)) return;
       const reply = llmData.text || "";
 
       setResponse(reply);
@@ -170,46 +255,56 @@ const ConversationLoop = () => {
 
       // 3. TTS
       setStatus("synthesizing");
-      addLog(`Synthesizing audio via ${ttsProvider}...`, "process");
+      addLog(
+        "Synthesizing audio via the configured product provider...",
+        "process",
+      );
 
-      const ttsFormData = new FormData();
-      ttsFormData.append("text", reply);
-      ttsFormData.append("provider", ttsProvider);
-      // Use defaults for voice/model based on provider
-      if (ttsProvider === "elevenlabs") {
-        ttsFormData.append("voice_id", "21m00Tcm4TlvDq8ikWAM");
-        ttsFormData.append("model", "eleven_turbo_v2_5");
-      } else if (ttsProvider === "deepgram") {
-        ttsFormData.append("voice_id", "aura-asteria-en");
-        ttsFormData.append("model", "aura-asteria-en");
-      } else {
-        ttsFormData.append("voice_id", "default");
-      }
-
-      const ttsRes = await authFetch("/api/voice-lab/tts", {
-        method: "POST",
-        body: ttsFormData,
-      });
-
-      if (!ttsRes.ok) throw new Error("TTS Failed");
-
-      const audioBlobRes = await ttsRes.blob();
+      const audioBlobRes = await requestAuthenticatedTtsAudio(
+        reply,
+        {},
+        controller.signal,
+      );
+      if (!isCurrentPipeline(controller, generation)) return;
+      releaseAudio();
       const url = URL.createObjectURL(audioBlobRes);
-      setAudioUrl(url);
+      audioUrlRef.current = url;
 
       // 4. Play
       setStatus("playing");
       addLog("Playing response...", "info");
-      if (audioPlayerRef.current) {
-        audioPlayerRef.current.src = url;
-        audioPlayerRef.current.play();
-        audioPlayerRef.current.onended = () => {
+      const player = audioPlayerRef.current;
+      if (player) {
+        player.src = url;
+        player.onended = () => {
+          if (!isCurrentPipeline(controller, generation)) return;
+          releaseAudio();
           setStatus("idle");
           setIsProcessing(false);
           addLog("Loop complete.", "success");
+          if (pipelineControllerRef.current === controller) {
+            pipelineControllerRef.current = null;
+          }
         };
+        player.onerror = () => {
+          if (!isCurrentPipeline(controller, generation)) return;
+          releaseAudio();
+          setStatus("error");
+          setIsProcessing(false);
+          addLog("Audio playback failed.", "error");
+          if (pipelineControllerRef.current === controller) {
+            pipelineControllerRef.current = null;
+          }
+        };
+        await player.play();
+        if (!isCurrentPipeline(controller, generation)) return;
+        playing = true;
+      } else {
+        throw new Error("Audio player is unavailable");
       }
     } catch (err) {
+      if (!isCurrentPipeline(controller, generation)) return;
+      releaseAudio();
       console.error("Loop Error:", err);
       addLog(
         `Error: ${err instanceof Error ? err.message : "Unknown error"}`,
@@ -217,6 +312,10 @@ const ConversationLoop = () => {
       );
       setStatus("error");
       setIsProcessing(false);
+    } finally {
+      if (!playing && pipelineControllerRef.current === controller) {
+        pipelineControllerRef.current = null;
+      }
     }
   };
 
@@ -246,20 +345,9 @@ const ConversationLoop = () => {
               </select>
             </div>
 
-            <div>
-              <label className="block text-xs font-mono text-text-muted mb-1">
-                TTS Provider (Speaker)
-              </label>
-              <select
-                value={ttsProvider}
-                onChange={(e) => setTtsProvider(e.target.value)}
-                className="w-full bg-surface-canvas border border-border rounded p-2 text-sm font-mono text-text-primary focus:border-action-primary-bg outline-none"
-              >
-                <option value="elevenlabs">ElevenLabs (Turbo v2.5)</option>
-                <option value="deepgram">Deepgram (Aura)</option>
-                <option value="google">Google (Gemini)</option>
-              </select>
-            </div>
+            <p className="text-xs font-mono text-text-muted">
+              TTS uses the backend-configured Speech Synthesis provider.
+            </p>
           </div>
 
           {/* Action Button */}
