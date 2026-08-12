@@ -17,6 +17,12 @@ const podcastDiscoveryMocks = vi.hoisted(() => ({
   trendingLimit: null as number | null,
 }));
 
+const podcastHomeMocks = vi.hoisted(() => ({
+  focusEffects: new Set<() => void | (() => void)>(),
+  getRecentlyPlayed: vi.fn(),
+  refetchSubscriptions: vi.fn(),
+}));
+
 vi.hoisted(() => {
   (globalThis as typeof globalThis & { __DEV__?: boolean }).__DEV__ = false;
 });
@@ -87,7 +93,17 @@ vi.mock("expo-router", async () => {
   const ReactModule = (await import("react")).default;
   return {
     useFocusEffect: (callback: () => void | (() => void)) => {
-      ReactModule.useEffect(callback, [callback]);
+      const callbackRef = ReactModule.useRef(callback);
+      callbackRef.current = callback;
+      ReactModule.useEffect(() => {
+        const invoke = () => callbackRef.current();
+        podcastHomeMocks.focusEffects.add(invoke);
+        const cleanup = invoke();
+        return () => {
+          podcastHomeMocks.focusEffects.delete(invoke);
+          if (typeof cleanup === "function") cleanup();
+        };
+      }, []);
     },
     useLocalSearchParams: () => routerMocks.params,
     useRouter: () => ({
@@ -129,7 +145,7 @@ vi.mock("@lumoralingo/shared", () => ({
     feeds: [],
     isLoading: false,
     error: null,
-    refetch: vi.fn(),
+    refetch: podcastHomeMocks.refetchSubscriptions,
   }),
   useTrendingPodcasts: (limit: number) => {
     podcastDiscoveryMocks.trendingLimit = limit;
@@ -143,7 +159,7 @@ vi.mock("@lumoralingo/shared", () => ({
 vi.mock("@lumoralingo/api", () => ({
   podcastApi: {
     getEpisodesBatch: vi.fn(async () => []),
-    getRecentlyPlayed: vi.fn(() => new Promise<never>(() => undefined)),
+    getRecentlyPlayed: podcastHomeMocks.getRecentlyPlayed,
   },
 }));
 
@@ -279,6 +295,80 @@ describe("PodcastHomeScreen FlatList layout", () => {
     podcastDiscoveryMocks.searchLimit = null;
     podcastDiscoveryMocks.trending = [];
     podcastDiscoveryMocks.trendingLimit = null;
+    podcastHomeMocks.focusEffects.clear();
+    podcastHomeMocks.getRecentlyPlayed.mockReset();
+    podcastHomeMocks.getRecentlyPlayed.mockImplementation(
+      () => new Promise<never>(() => undefined),
+    );
+    podcastHomeMocks.refetchSubscriptions.mockReset();
+    podcastHomeMocks.refetchSubscriptions.mockResolvedValue(undefined);
+  });
+
+  it("refreshes Continue Listening when the library regains focus", async () => {
+    routerMocks.params = {};
+    podcastHomeMocks.getRecentlyPlayed
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          episode: {
+            id: 42,
+            title: "Newly advanced episode",
+            duration_seconds: 600,
+            position_seconds: 30,
+            is_finished: false,
+          },
+          feed: { id: 7, title: "Test Feed" },
+        },
+      ]);
+
+    render(<PodcastHomeScreen />);
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(podcastHomeMocks.getRecentlyPlayed).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      for (const focusEffect of podcastHomeMocks.focusEffects) {
+        focusEffect();
+      }
+      await Promise.resolve();
+    });
+
+    expect(podcastHomeMocks.getRecentlyPlayed).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("Newly advanced episode")).toBeTruthy();
+  });
+
+  it("refreshes subscriptions and Continue Listening from the library action", async () => {
+    routerMocks.params = {};
+    podcastHomeMocks.getRecentlyPlayed
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          episode: {
+            id: 43,
+            title: "Manually refreshed episode",
+            duration_seconds: 600,
+            position_seconds: 45,
+            is_finished: false,
+          },
+          feed: { id: 8, title: "Refresh Feed" },
+        },
+      ]);
+
+    render(<PodcastHomeScreen />);
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Refresh podcast library"));
+      await Promise.resolve();
+    });
+
+    expect(podcastHomeMocks.refetchSubscriptions).toHaveBeenCalledTimes(1);
+    expect(podcastHomeMocks.getRecentlyPlayed).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText("Manually refreshed episode")).toBeTruthy();
   });
 
   it("remounts the list when switching from downloads to the library grid", async () => {

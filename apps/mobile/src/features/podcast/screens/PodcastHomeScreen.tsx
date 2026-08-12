@@ -727,12 +727,20 @@ export function PodcastHomeScreen() {
     }
   }, []);
 
-  useEffect(() => {
-    if (activeTab !== "library") {
-      return;
-    }
+  useFocusEffect(
+    useCallback(() => {
+      if (activeTab !== "library" || !downloadScopeKey) {
+        return;
+      }
+      void loadRecentlyPlayed();
+    }, [activeTab, downloadScopeKey, loadRecentlyPlayed]),
+  );
+
+  const handleRefreshLibrary = useCallback(() => {
+    void refetch();
     void loadRecentlyPlayed();
-  }, [activeTab, loadRecentlyPlayed]);
+    void loadSubscriptionAccessCounts();
+  }, [loadRecentlyPlayed, loadSubscriptionAccessCounts, refetch]);
 
   const cardWidth = Math.max(150, (viewportWidth - 32 - 8) / 2);
 
@@ -1152,7 +1160,8 @@ export function PodcastHomeScreen() {
                   <Text className="text-text-muted text-xs">{subscriptions.length} subscriptions</Text>
                   <View className="flex-row items-center">
                     <IconButton
-                      onPress={() => refetch()}
+                      accessibilityLabel="Refresh podcast library"
+                      onPress={handleRefreshLibrary}
                       className="mr-2 h-8 w-8 rounded-full"
                       icon={<RefreshCw size={14} color={colorTokens.text.muted} />}
                     />
