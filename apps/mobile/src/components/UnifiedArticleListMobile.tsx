@@ -1082,11 +1082,9 @@ export default function UnifiedArticleListMobile({
             className={`flex-row items-center justify-between mb-4 ${row.addTopMargin ? "mt-6" : ""}`}
           >
             <View className="flex-row items-center">
-              <CheckCircle
-                size={14}
-                color={colorTokens.text.primary}
-                style={{ display: row.isCompleted ? "flex" : "none" }}
-              />
+              {row.isCompleted ? (
+                <CheckCircle size={14} color={colorTokens.text.primary} />
+              ) : null}
               <Text className="text-sm font-bold font-mono uppercase tracking-wider ml-2 text-text-muted">
                 {row.title}
               </Text>

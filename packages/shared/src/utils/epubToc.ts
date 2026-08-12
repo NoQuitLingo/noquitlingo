@@ -302,12 +302,20 @@ export function getAdjacentNavigableEpubTocItems(
     return { previous: null, next: null };
   }
 
+  const seenSourceIds = new Set<string>();
   const navigableItems = flattenEpubToc(items)
     .map(({ item }) => {
       const itemSourceId = item.source_id?.trim();
       return itemSourceId ? { item, sourceId: itemSourceId } : null;
     })
-    .filter((item): item is NavigableEpubTocNeighbor => item !== null);
+    .filter((item): item is NavigableEpubTocNeighbor => item !== null)
+    .filter(({ sourceId: itemSourceId }) => {
+      if (seenSourceIds.has(itemSourceId)) {
+        return false;
+      }
+      seenSourceIds.add(itemSourceId);
+      return true;
+    });
   const activeIndex = navigableItems.findIndex(
     (item) => item.sourceId === normalizedSourceId,
   );
