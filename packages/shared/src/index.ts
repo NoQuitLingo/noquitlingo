@@ -26,6 +26,7 @@ export * from "./utils/dictionarySourceSelection";
 export * from "./utils/dictionaryAvailability";
 export * from "./utils/wordbookMatcher";
 export * from "./utils/highlightState";
+export * from "./utils/readingLookup";
 export * from "./preferences/syncedPreferences";
 export * from "./language/learningLanguage";
 export * from "./learningContext";

@@ -6,7 +6,13 @@ import {
   View,
   type GestureResponderEvent,
 } from "react-native";
-import type { Collocation, ContentInlineSpan } from "@lumoralingo/shared";
+import {
+  isReadingLookupEligible,
+  normalizeReadingLookupText,
+  resolveReadingLookupText,
+  type Collocation,
+  type ContentInlineSpan,
+} from "@lumoralingo/shared";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
 import { buildNativeSentenceTokenSpans } from "./renderSentenceTokens";
 import { buildNativeCjkFlexLayoutUnits } from "./cjkFlexLayout";
@@ -621,21 +627,28 @@ export const NativeSentence = React.memo(function NativeSentence({
 
   const handleLookupPress = React.useCallback(
     (span: NativeSentenceTokenSpan) => {
-      if (!span.lookupText) {
+      const fallbackLookupText = resolveReadingLookupText(
+        span.text,
+        span.lookupText,
+      );
+      if (!fallbackLookupText) {
         return;
       }
 
-      const lookupText =
-        resolveLookupText?.({
-          fallbackLookupText: span.lookupText,
-          lookupVariant: span.variant,
-          sentence: text,
-          sentenceIndex,
-          wordIndex: span.wordIndex,
-          tokenIndex: span.tokenIndex,
-          charStart: span.charStart,
-          charEnd: span.charEnd,
-        }) || span.lookupText;
+      const resolvedLookupText = resolveLookupText?.({
+        fallbackLookupText,
+        lookupVariant: span.variant,
+        sentence: text,
+        sentenceIndex,
+        wordIndex: span.wordIndex,
+        tokenIndex: span.tokenIndex,
+        charStart: span.charStart,
+        charEnd: span.charEnd,
+      });
+      let lookupText = fallbackLookupText;
+      if (resolvedLookupText && isReadingLookupEligible(resolvedLookupText)) {
+        lookupText = normalizeReadingLookupText(resolvedLookupText);
+      }
 
       addLocalMarkerHighlight(lookupText);
       scheduleMarkerHighlightBroadcast({
@@ -936,7 +949,9 @@ export const NativeSentence = React.memo(function NativeSentence({
     // Whitespace spacers inside a collocation/phrase carry the phrase's
     // lookupText; keeping them pressable removes dead zones between the
     // words of a long phrase.
-    const canPress = Boolean(span.lookupText);
+    const canPress =
+      Boolean(span.lookupText) &&
+      isReadingLookupEligible(span.lookupText || "");
     const shouldUseTokenBox =
       canPress || (span.variant !== "plain" && span.variant !== "word");
     const tokenBoxStyle = shouldUseTokenBox

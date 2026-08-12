@@ -1,3 +1,4 @@
+import { resolveReadingLookupText } from "@lumoralingo/shared";
 import type { NativeSentenceTokenSpan } from "./types";
 
 export interface NativeCjkFlexLayoutUnit {
@@ -16,6 +17,12 @@ const CLOSING_PUNCTUATION = new Set(
 );
 
 const containsCjk = (text: string): boolean => CJK_CHARACTER_PATTERN.test(text);
+
+const resolveFragmentLookupText = (
+  span: NativeSentenceTokenSpan,
+  fragmentText: string,
+): string | undefined =>
+  resolveReadingLookupText(fragmentText, span.lookupText);
 
 const containsOnly = (text: string, characters: Set<string>): boolean => {
   const codePoints = Array.from(text);
@@ -80,12 +87,16 @@ const splitSpanForCjkLayout = (
   if (span.hardBreak || !containsCjk(span.text)) return [span];
 
   const parts = splitTextIntoCjkParts(span.text);
-  if (parts.length <= 1) return [span];
+  if (parts.length <= 1) {
+    const lookupText = resolveFragmentLookupText(span, span.text);
+    return lookupText === span.lookupText ? [span] : [{ ...span, lookupText }];
+  }
 
   return parts.map((part, index) => ({
     ...span,
     key: `${span.key}:cjk:${part.start}-${part.end}`,
     text: part.text,
+    lookupText: resolveFragmentLookupText(span, part.text),
     charStart:
       typeof span.charStart === "number"
         ? span.charStart + part.start

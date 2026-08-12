@@ -16,34 +16,145 @@ const touchEvent = (pageX: number, pageY: number) => ({
 });
 
 describe("NativeSentence", () => {
-  it("keeps CJK lookup and border highlights in the flex-safe token row", () => {
+  it("keeps CJK border highlights in the flex-safe token row", () => {
     const text =
       "这也是全世界国际企业欲进军亚洲时，选择在新加坡成立第一家海外公司的关键因素；拜此之赐，也顺便化解了当地的失业浪潮。";
-    const onWordPress = jest.fn();
 
     render(
       <NativeSentence
         text={text}
         sentenceIndex={0}
         studyWordSet={new Set(["拜此之赐"])}
-        onWordPress={onWordPress}
       />,
     );
 
     expect(screen.getByTestId("native-token-row-0")).toBeTruthy();
     expect(screen.queryByTestId("native-inline-flow-0")).toBeNull();
 
-    const studiedFragments = screen.getAllByTestId("token-0-拜此之赐");
-    expect(studiedFragments.length).toBeGreaterThan(1);
+    const studiedFragments = [
+      screen.getByText("拜此"),
+      screen.getByText("之赐"),
+    ];
     studiedFragments.forEach((fragment) => {
       expect(flattenStyle(fragment.props.style)).toMatchObject({
         borderBottomWidth: 1.5,
         lineHeight: 22,
       });
     });
+  });
 
-    fireEvent.press(studiedFragments[0]);
-    expect(onWordPress).toHaveBeenCalledWith("拜此之赐", text, 0, undefined);
+  it("does not open lookup when pressing Han text", () => {
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text="甲，乙丙，丁"
+        sentenceIndex={0}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("乙丙"));
+
+    expect(onWordPress).not.toHaveBeenCalled();
+  });
+
+  it("queries only the Latin run when it is adjacent to Han text", () => {
+    const text = "使用ChatGPT生成";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("ChatGPT"));
+
+    expect(onWordPress).toHaveBeenCalledWith("chatgpt", text, 0, undefined);
+  });
+
+  it("queries the Latin word inside a decorated mixed-script phrase", () => {
+    const text = "使用 ChatGPT 生成";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        studyPhraseSet={new Set(["使用 ChatGPT 生成"])}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("ChatGPT"));
+
+    expect(onWordPress).toHaveBeenCalledWith("chatgpt", text, 0, undefined);
+  });
+
+  it("falls back to the Latin token when a late lookup target contains Han", () => {
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text="ChatGPT works."
+        sentenceIndex={0}
+        resolveLookupText={() => "ChatGPT 中文"}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByTestId("token-0-chatgpt"));
+
+    expect(onWordPress).toHaveBeenCalledWith(
+      "chatgpt",
+      "ChatGPT works.",
+      0,
+      undefined,
+    );
+  });
+
+  it("keeps punctuation inside a pure-Latin collocation lookup", () => {
+    const text = "rock & roll";
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text={text}
+        sentenceIndex={0}
+        collocations={[
+          {
+            text,
+            key_word: "roll",
+            start_word_idx: 0,
+            end_word_idx: 1,
+          },
+        ]}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("rock"));
+
+    expect(onWordPress).toHaveBeenCalledWith("rock & roll", text, 0, "roll");
+  });
+
+  it("does not make an unsplit foreign-script suffix part of a Latin target", () => {
+    const onWordPress = jest.fn();
+
+    render(
+      <NativeSentence
+        text="ChatGPTРусский"
+        sentenceIndex={0}
+        onWordPress={onWordPress}
+      />,
+    );
+
+    fireEvent.press(screen.getByText("ChatGPTРусский"));
+
+    expect(onWordPress).not.toHaveBeenCalled();
   });
 
   it("keeps semantic token underlines close while preserving sentence line height", () => {

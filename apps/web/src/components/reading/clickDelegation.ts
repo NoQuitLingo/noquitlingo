@@ -1,3 +1,8 @@
+import {
+  isReadingLookupEligible,
+  normalizeReadingLookupText,
+} from "@lumoralingo/shared";
+
 export interface ReadingClickElementLike {
   dataset?: Record<string, string | undefined>;
   parentElement?: ReadingClickElementLike | null;
@@ -25,34 +30,41 @@ export function resolveReadingClickAction(
   }
 
   let el: ReadingClickElementLike | null = target;
+  let wordElement: ReadingClickElementLike | null = null;
+  let unclearElement: ReadingClickElementLike | null = null;
   while (el && el !== currentTarget) {
+    if (!wordElement && el.dataset?.word) {
+      wordElement = el;
+    }
     if (el.dataset?.unclearSentence === "true") {
-      if (!target.dataset?.word) {
-        const sentenceText = el.dataset.sentenceText;
-        if (!sentenceText) {
-          return null;
-        }
-
-        return {
-          type: "sentence",
-          sentence: sentenceText,
-          unclearChoice: el.dataset.unclearChoice,
-        };
-      }
+      unclearElement = el;
       break;
     }
     el = el.parentElement ?? null;
   }
 
-  const word = target.dataset?.word;
-  if (!word) {
+  const word = wordElement?.dataset?.word;
+  if (!word || !isReadingLookupEligible(word)) {
+    const sentenceText = unclearElement?.dataset?.sentenceText;
+    if (!sentenceText) {
+      return null;
+    }
+    return {
+      type: "sentence",
+      sentence: sentenceText,
+      unclearChoice: unclearElement?.dataset?.unclearChoice,
+    };
+  }
+
+  const wordDataset = wordElement?.dataset;
+  if (!wordDataset) {
     return null;
   }
 
   return {
     type: "word",
-    word: word.toLowerCase(),
-    sentence: target.dataset?.sentence || "",
-    keyWord: target.dataset?.keyWord || undefined,
+    word: normalizeReadingLookupText(word),
+    sentence: wordDataset.sentence || "",
+    keyWord: wordDataset.keyWord || undefined,
   };
 }

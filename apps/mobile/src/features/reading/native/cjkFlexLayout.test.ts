@@ -30,7 +30,7 @@ describe("buildNativeCjkFlexLayoutUnits", () => {
     ).toBe(true);
   });
 
-  it("keeps lookup metadata and stable join edges on split highlighted words", () => {
+  it("drops Han lookup metadata while keeping stable join edges", () => {
     const [unitBeforeBreak, unitAfterBreak] = buildNativeCjkFlexLayoutUnits(
       buildNativeSentenceTokenSpans({
         text: "拜此之赐，",
@@ -43,16 +43,53 @@ describe("buildNativeCjkFlexLayoutUnits", () => {
 
     expect(first).toMatchObject({
       text: "拜此",
-      lookupText: "拜此之赐",
+      lookupText: undefined,
       variant: "study-word",
       layoutContinuesToNext: true,
     });
     expect(second).toMatchObject({
       text: "之赐",
-      lookupText: "拜此之赐",
+      lookupText: undefined,
       variant: "study-word",
       layoutContinuesFromPrevious: true,
     });
     expect(unitText(unitAfterBreak)).toBe("之赐，");
+  });
+
+  it("sanitizes decorated mixed-script spans without adding layout spans", () => {
+    const sourceSpans = buildNativeSentenceTokenSpans({
+      text: "使用 ChatGPT 生成",
+      studyPhraseSet: new Set(["使用 ChatGPT 生成"]),
+      preserveWordBoundaries: true,
+    });
+    const renderedSpans = buildNativeCjkFlexLayoutUnits(sourceSpans).flatMap(
+      (unit) => unit.spans,
+    );
+
+    expect(renderedSpans).toHaveLength(sourceSpans.length);
+    expect(renderedSpans.map((span) => span.key)).toEqual(
+      sourceSpans.map((span) => span.key),
+    );
+    expect(
+      renderedSpans.find((span) => span.text === "ChatGPT")?.lookupText,
+    ).toBe("chatgpt");
+    expect(
+      renderedSpans
+        .filter((span) => /\p{Script=Han}/u.test(span.text))
+        .every((span) => span.lookupText === undefined),
+    ).toBe(true);
+  });
+
+  it("strips punctuation at a Han-to-Latin lookup boundary", () => {
+    const spans = buildNativeCjkFlexLayoutUnits(
+      buildNativeSentenceTokenSpans({
+        text: "中文-English",
+        preserveWordBoundaries: true,
+      }),
+    ).flatMap((unit) => unit.spans);
+
+    expect(
+      spans.find((span) => span.text.includes("English"))?.lookupText,
+    ).toBe("english");
   });
 });

@@ -1,4 +1,8 @@
-import { matchWordbookPhrases, type Collocation } from "@lumoralingo/shared";
+import {
+  matchWordbookPhrases,
+  resolveReadingLookupText,
+  type Collocation,
+} from "@lumoralingo/shared";
 import type { NativeSentenceTokenSpan } from "./types";
 
 interface RenderSentenceTokensOptions {
@@ -120,10 +124,19 @@ export const buildNativeSentenceTokenSpans = ({
   }
 
   const normalizedKnownSet = normalizeKnownWords(knownWords);
-  const matchedWordbookPhrases = matchWordbookPhrases(sentenceText, wordbookPhraseSet);
+  const matchedWordbookPhrases = matchWordbookPhrases(
+    sentenceText,
+    wordbookPhraseSet,
+  );
   const studiedPhraseMeta = [
-    ...Array.from(studyPhraseSet).map((phrase) => ({ phrase, isWordbookPhrase: false })),
-    ...Array.from(matchedWordbookPhrases).map((phrase) => ({ phrase, isWordbookPhrase: true })),
+    ...Array.from(studyPhraseSet).map((phrase) => ({
+      phrase,
+      isWordbookPhrase: false,
+    })),
+    ...Array.from(matchedWordbookPhrases).map((phrase) => ({
+      phrase,
+      isWordbookPhrase: true,
+    })),
   ]
     .map(({ phrase, isWordbookPhrase }) => ({
       normalized: normalizePhrase(phrase),
@@ -208,8 +221,14 @@ export const buildNativeSentenceTokenSpans = ({
       ) {
         const endIndex = startIndex + studied.tokens.length - 1;
         let matched = true;
-        for (let offsetIndex = 0; offsetIndex < studied.tokens.length; offsetIndex += 1) {
-          if (wordTokens[startIndex + offsetIndex] !== studied.tokens[offsetIndex]) {
+        for (
+          let offsetIndex = 0;
+          offsetIndex < studied.tokens.length;
+          offsetIndex += 1
+        ) {
+          if (
+            wordTokens[startIndex + offsetIndex] !== studied.tokens[offsetIndex]
+          ) {
             matched = false;
             break;
           }
@@ -418,10 +437,16 @@ export const buildNativeSentenceTokenSpans = ({
           (tokens[endWordTokenIndex]?.length ?? 0);
         const isStudiedPhrase = showHighlights && collocation.isStudiedPhrase;
 
+        const displayText = tokens
+          .slice(startTokenIndex, afterEndTokenIndex)
+          .join("");
         spans.push({
           key: `coll-${collocation.start_word_idx}-${collocation.end_word_idx}`,
-          text: tokens.slice(startTokenIndex, afterEndTokenIndex).join(""),
-          lookupText: collocationLookupKey,
+          text: displayText,
+          lookupText: resolveReadingLookupText(
+            displayText,
+            collocationLookupKey,
+          ),
           keyWord: collocationKeyWord,
           variant: collocation.isWordbookPhrase
             ? "wordbook-phrase"
@@ -461,10 +486,14 @@ export const buildNativeSentenceTokenSpans = ({
 
         if (preserveWordBoundaries) {
           const charStart = tokenStartOffsets[innerTokenIndex] ?? 0;
+          const displayText = tokens[innerTokenIndex];
           spans.push({
             key: `word-${innerTokenIndex}`,
-            text: tokens[innerTokenIndex],
-            lookupText: collocationLookupKey,
+            text: displayText,
+            lookupText: resolveReadingLookupText(
+              displayText,
+              collocationLookupKey,
+            ),
             keyWord: collocationKeyWord,
             variant: collocation.isWordbookPhrase
               ? "wordbook-phrase"
@@ -487,10 +516,14 @@ export const buildNativeSentenceTokenSpans = ({
             spacerTokenIndex += 1
           ) {
             const spacerCharStart = tokenStartOffsets[spacerTokenIndex] ?? 0;
+            const displayText = tokens[spacerTokenIndex];
             spans.push({
               key: `ws-${spacerTokenIndex}`,
-              text: tokens[spacerTokenIndex],
-              lookupText: collocationLookupKey,
+              text: displayText,
+              lookupText: resolveReadingLookupText(
+                displayText,
+                collocationLookupKey,
+              ),
               keyWord: collocationKeyWord,
               variant: collocation.isWordbookPhrase
                 ? "wordbook-phrase"
@@ -523,10 +556,16 @@ export const buildNativeSentenceTokenSpans = ({
           (tokenStartOffsets[endTokenIndex] ?? charStart) +
           (tokens[endTokenIndex]?.length ?? 0);
 
+        const displayText = tokens
+          .slice(innerTokenIndex, spanEndTokenIndex)
+          .join("");
         spans.push({
           key: `coll-${collocation.start_word_idx}-${innerTokenIndex}`,
-          text: tokens.slice(innerTokenIndex, spanEndTokenIndex).join(""),
-          lookupText: collocationLookupKey,
+          text: displayText,
+          lookupText: resolveReadingLookupText(
+            displayText,
+            collocationLookupKey,
+          ),
           keyWord: collocationKeyWord,
           variant: collocation.isWordbookPhrase
             ? "wordbook-phrase"
@@ -571,7 +610,7 @@ export const buildNativeSentenceTokenSpans = ({
     spans.push({
       key: `word-${tokenIndex}`,
       text: token,
-      lookupText: normalizedWord,
+      lookupText: resolveReadingLookupText(token, normalizedWord),
       isWord: true,
       tokenIndex,
       wordIndex,
