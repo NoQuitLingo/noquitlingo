@@ -339,11 +339,44 @@ describe("PodcastHomeScreen FlatList layout", () => {
     expect(await screen.findByText("Newly advanced episode")).toBeTruthy();
   });
 
-  it("refreshes subscriptions and Continue Listening from the library action", async () => {
+  it("keeps Continue Listening visible until a library refresh replaces it", async () => {
     routerMocks.params = {};
+    let resolveRefresh: ((value: unknown[]) => void) | undefined;
     podcastHomeMocks.getRecentlyPlayed
-      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([
+        {
+          episode: {
+            id: 42,
+            title: "Previously loaded episode",
+            duration_seconds: 600,
+            position_seconds: 30,
+            is_finished: false,
+          },
+          feed: { id: 7, title: "Existing Feed" },
+        },
+      ])
+      .mockImplementationOnce(
+        () =>
+          new Promise<unknown[]>((resolve) => {
+            resolveRefresh = resolve;
+          }),
+      );
+
+    render(<PodcastHomeScreen />);
+    expect(await screen.findByText("Previously loaded episode")).toBeTruthy();
+
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText("Refresh podcast library"));
+      await Promise.resolve();
+    });
+
+    expect(podcastHomeMocks.refetchSubscriptions).toHaveBeenCalledTimes(1);
+    expect(podcastHomeMocks.getRecentlyPlayed).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Previously loaded episode")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+
+    await act(async () => {
+      resolveRefresh?.([
         {
           episode: {
             id: 43,
@@ -355,19 +388,10 @@ describe("PodcastHomeScreen FlatList layout", () => {
           feed: { id: 8, title: "Refresh Feed" },
         },
       ]);
-
-    render(<PodcastHomeScreen />);
-    await act(async () => {
       await Promise.resolve();
     });
 
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText("Refresh podcast library"));
-      await Promise.resolve();
-    });
-
-    expect(podcastHomeMocks.refetchSubscriptions).toHaveBeenCalledTimes(1);
-    expect(podcastHomeMocks.getRecentlyPlayed).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Previously loaded episode")).toBeNull();
     expect(await screen.findByText("Manually refreshed episode")).toBeTruthy();
   });
 

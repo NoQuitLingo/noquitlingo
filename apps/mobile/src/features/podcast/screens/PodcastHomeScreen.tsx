@@ -402,7 +402,6 @@ export function PodcastHomeScreen() {
   const [importing, setImporting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [recentlyPlayed, setRecentlyPlayed] = useState<RecentlyPlayedItem[]>([]);
-  const [recentlyPlayedLoading, setRecentlyPlayedLoading] = useState(false);
   const [downloadCoverImageByEpisodeId, setDownloadCoverImageByEpisodeId] =
     useState<Record<number, string>>({});
   const [transcriptStatus, setTranscriptStatus] = useState<
@@ -713,7 +712,6 @@ export function PodcastHomeScreen() {
 
   const loadRecentlyPlayed = useCallback(async () => {
     try {
-      setRecentlyPlayedLoading(true);
       const payload = (await podcastApi.getRecentlyPlayed()) as unknown;
       setRecentlyPlayed(
         filterRecentlyPlayedItems(
@@ -721,9 +719,7 @@ export function PodcastHomeScreen() {
         ),
       );
     } catch {
-      setRecentlyPlayed([]);
-    } finally {
-      setRecentlyPlayedLoading(false);
+      // Keep the current rail visible when a background refresh fails.
     }
   }, []);
 
@@ -1184,11 +1180,7 @@ export function PodcastHomeScreen() {
                   </View>
                 </View>
 
-                {!subsLoading && recentlyPlayedLoading ? (
-                  <View className="mb-4 items-center py-2">
-                    <ActivityIndicator size="small" color={colorTokens.text.primary} />
-                  </View>
-                ) : recentlyPlayed.length > 0 ? (
+                {recentlyPlayed.length > 0 ? (
                   <View className="mb-5">
                     <View className="mb-2 flex-row items-center">
                       <Clock size={13} color={colorTokens.text.primary} />
