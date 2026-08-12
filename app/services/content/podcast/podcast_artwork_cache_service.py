@@ -19,6 +19,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.config import settings
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.services.content.core.resource_paths import content_paths
+from app.services.content.podcast.podcast_http_client import (
+    create_podcast_http_client,
+)
 from app.services.content.podcast.podcast_outbound import (
     open_pinned_podcast_stream,
 )
@@ -219,14 +222,10 @@ async def _download_artwork_bytes_once(
     proxy_url: str | None,
     headers: dict[str, str],
 ) -> tuple[bytes, str]:
-    async with httpx.AsyncClient(
+    async with create_podcast_http_client(
         timeout=10.0,
-        follow_redirects=False,
-        proxy=proxy_url,
-        verify=settings.OUTBOUND_SSL_VERIFY,
+        proxy_url=proxy_url,
         headers=headers,
-        trust_env=False,
-        http2=False,
     ) as client:
         current_url = source_url
         for redirect_count in range(_ARTWORK_MAX_REDIRECTS + 1):

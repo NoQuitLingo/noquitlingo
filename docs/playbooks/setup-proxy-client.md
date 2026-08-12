@@ -339,13 +339,22 @@ Edit the installed Self-host environment:
 sudoedit /opt/lumoralingo/shared/.env
 ```
 
-Set the explicit authenticated HTTP proxy URL. The generated hexadecimal
-password is already URL-safe, and mihomo's mixed port also remains available to
-SOCKS5 clients:
+Set an explicit authenticated proxy URL. The generated hexadecimal password is
+already URL-safe, and mihomo's mixed port accepts both HTTP CONNECT and SOCKS5
+on the same port:
 
 ```env
 PROXY_URL='http://lumora:REPLACE_WITH_PROXY_PASSWORD@172.17.0.1:7890'
+# Also supported:
+# PROXY_URL='socks5h://lumora:REPLACE_WITH_PROXY_PASSWORD@172.17.0.1:7890'
 ```
+
+Current Lumora builds preserve the logical TLS SNI and certificate hostname when
+an HTTP CONNECT tunnel targets a DNS-pinned IP. Builds without that compatibility
+fix can fail Podcast RSS, artwork, or audio requests with an IP certificate
+mismatch; keep those deployments on `socks5h://` until the App is upgraded. Do
+not disable `OUTBOUND_SSL_VERIFY`. A normal domain-based proxy probe does not
+exercise this pinned-IP/SNI boundary.
 
 Use the actual `DOCKER_BRIDGE_IP` and `PROXY_HOST_PORT` from the proxy project's
 `.env`. Lumora podcast fetchers intentionally ignore ambient `HTTP_PROXY`,
@@ -400,8 +409,34 @@ sudo lumora compose exec -T app sh -lc \
     https://www.gstatic.com/generate_204'
 ```
 
-Expect `HTTP 204`. Then run a real podcast refresh or other affected Lumora
-workflow and confirm in MetaCubeXD that:
+Expect `HTTP 204`. This proves basic egress but does not exercise podcast URL
+pinning. Run the production RSS transport through the same fixed-IP/SNI path:
+
+```bash
+sudo lumora compose exec -T app python - <<'PY'
+import asyncio
+
+from app.services.content.podcast.podcast_feed_fetch import BoundedPodcastFeedFetcher
+
+
+async def main() -> None:
+    fetcher = BoundedPodcastFeedFetcher(timeout_seconds=30, retry_count=0)
+    async with fetcher.client() as client:
+        document = await fetcher.fetch(
+            client,
+            "https://feeds.npr.org/510289/podcast.xml",
+            max_body_bytes=32 * 1024 * 1024,
+        )
+    assert document.response_bytes > 0
+    print("RSS pinned TLS: OK")
+
+
+asyncio.run(main())
+PY
+```
+
+Expect `RSS pinned TLS: OK`. Then run a real podcast refresh or other affected
+Lumora workflow and confirm in MetaCubeXD that:
 
 - the connection appears under the expected `EGRESS` node;
 - the node latency check succeeds;

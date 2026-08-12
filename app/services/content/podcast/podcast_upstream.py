@@ -25,6 +25,9 @@ import httpx
 from fastapi import HTTPException
 
 from app.config import settings
+from app.services.content.podcast.podcast_http_client import (
+    create_podcast_http_client,
+)
 from app.services.content.podcast.podcast_outbound import (
     send_pinned_podcast_request,
 )
@@ -325,13 +328,9 @@ def proxy_for_audio_url(audio_url: str) -> str | None:
 
 
 def build_upstream_client(audio_url: str) -> httpx.AsyncClient:
-    return httpx.AsyncClient(
+    return create_podcast_http_client(
         timeout=PODCAST_MEDIA_TIMEOUT,
-        follow_redirects=False,
-        proxy=proxy_for_audio_url(audio_url),
-        verify=settings.OUTBOUND_SSL_VERIFY,
-        trust_env=False,
-        http2=False,
+        proxy_url=proxy_for_audio_url(audio_url),
     )
 
 

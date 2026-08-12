@@ -9,6 +9,9 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 
 from app.config import settings
+from app.services.content.podcast.podcast_http_client import (
+    create_podcast_http_client,
+)
 from app.services.content.podcast.podcast_outbound import (
     open_pinned_podcast_stream,
 )
@@ -67,13 +70,9 @@ class BoundedPodcastFeedFetcher:
     @asynccontextmanager
     async def client(self) -> AsyncIterator[httpx.AsyncClient]:
         proxy = settings.PROXY_URL or None
-        async with httpx.AsyncClient(
+        async with create_podcast_http_client(
             timeout=self._timeout_seconds,
-            follow_redirects=False,
-            proxy=proxy,
-            verify=settings.OUTBOUND_SSL_VERIFY,
-            trust_env=False,
-            http2=False,
+            proxy_url=proxy,
         ) as client:
             yield client
 
