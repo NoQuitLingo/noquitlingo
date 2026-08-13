@@ -8,6 +8,7 @@ from app.services.core.runtime_diagnostics import (
     ProcessMemorySnapshot,
     capture_process_memory_snapshot,
 )
+from app.services.core.runtime_metrics import RuntimeMetrics
 
 
 def test_capture_process_memory_snapshot_reads_linux_proc_files(tmp_path):
@@ -107,6 +108,17 @@ async def test_log_runtime_census_includes_memory_and_cache_evidence(
             major_faults=5,
         ),
     )
+    metrics = RuntimeMetrics()
+    metrics.update_pool_state(
+        checked_out=2,
+        checked_in=3,
+        overflow=1,
+        capacity=5,
+    )
+    metrics.record_connection_hold(0.25)
+    metrics.collocation_wait_started()
+    metrics.collocation_active_started()
+    monkeypatch.setattr(runtime_diagnostics, "runtime_metrics", metrics)
     caplog.set_level(logging.INFO, logger="app.runtime_diagnostics")
 
     await runtime_diagnostics.log_runtime_census(_Cache(), _Swr())
@@ -120,6 +132,11 @@ async def test_log_runtime_census_includes_memory_and_cache_evidence(
     assert "cache_capacity_evictions=4" in caplog.text
     assert "cache_namespaces=content:bundle:2/2097152B" in caplog.text
     assert "swr_entries=1" in caplog.text
+    assert "pool_checked_out=2" in caplog.text
+    assert "pool_capacity=5" in caplog.text
+    assert "db_hold_max_ms=250.0" in caplog.text
+    assert "collocation_active=1" in caplog.text
+    assert "collocation_queued=1" in caplog.text
 
 
 @pytest.mark.asyncio

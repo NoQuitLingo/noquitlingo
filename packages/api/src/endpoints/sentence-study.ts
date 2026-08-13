@@ -9,6 +9,8 @@ export interface SentenceReviewEvidenceInput {
   difficulty_type?: string;
 }
 
+export type CollocationRequestOptions = Pick<RequestInit, "signal">;
+
 export const sentenceStudyApi = {
   // Get books for sentence study
   async getBooks() {
@@ -86,17 +88,37 @@ export const sentenceStudyApi = {
   // Detect collocations for multiple sentences at once (batch)
   async detectCollocationsBatch(
     sentences: string[],
+    options?: CollocationRequestOptions,
   ): Promise<{ results: Record<string, any[]> }> {
-    return await apiPost("/api/sentence-study/detect-collocations-batch", {
+    const data = {
       sentences,
-    });
+    };
+    if (options) {
+      return await apiPost(
+        "/api/sentence-study/detect-collocations-batch",
+        data,
+        options,
+      );
+    }
+    return await apiPost("/api/sentence-study/detect-collocations-batch", data);
   },
 
   // Prefetch collocations (fire-and-forget)
-  prefetchCollocations(sentences: string[]) {
+  prefetchCollocations(
+    sentences: string[],
+    options?: CollocationRequestOptions,
+  ) {
     if (!sentences?.length) return Promise.resolve();
-    return apiPost("/api/sentence-study/prefetch-collocations", {
+    const data = {
       sentences: sentences.slice(0, 5),
-    });
+    };
+    if (options) {
+      return apiPost(
+        "/api/sentence-study/prefetch-collocations",
+        data,
+        options,
+      );
+    }
+    return apiPost("/api/sentence-study/prefetch-collocations", data);
   },
 };

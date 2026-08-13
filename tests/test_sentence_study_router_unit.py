@@ -111,6 +111,11 @@ async def test_explain_sync_and_streaming_validations(monkeypatch):
     async def _ok(**kwargs):
         return "explanation"
 
+    monkeypatch.setattr(
+        router.sentence_study_service,
+        "get_explanation_from_memory",
+        lambda _cache_key: "cached explanation",
+    )
     monkeypatch.setattr(router.sentence_study_service, "explain_word_sync", _ok)
     ok = await router.explain_word_sync(
         router.ExplainWordRequest(word="run", text=None, sentence="I run")
@@ -130,9 +135,9 @@ async def test_explain_sync_and_streaming_validations(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_collocation_prefetch_and_batch(monkeypatch):
-    async def _detect(db, sentence):
+    async def _detect(sentence, _session_factory=None):
         if "bad" in sentence:
-            raise RuntimeError("failed")
+            raise router.CollocationGenerationError("failed")
         return [
             {
                 "text": "kick off",
@@ -145,18 +150,15 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
             }
         ]
 
+    async def _prefetch(_sentence, _session_factory):
+        return []
+
+    monkeypatch.setattr(router, "_get_or_detect_collocations_bounded", _detect)
     monkeypatch.setattr(
-        router.sentence_study_service, "get_or_detect_collocations", _detect
+        router.collocation_detection_coordinator,
+        "prefetch",
+        _prefetch,
     )
-
-    class _Ctx:
-        async def __aenter__(self):
-            return object()
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return None
-
-    monkeypatch.setattr(router, "AsyncSessionLocal", lambda: _Ctx())
 
     created = []
     import asyncio
@@ -180,34 +182,24 @@ async def test_collocation_prefetch_and_batch(monkeypatch):
 
     monkeypatch.setattr(asyncio, "create_task", original_create_task)
 
-    batch = await router.detect_collocations_batch(
-        router.DetectCollocationsBatchRequest(sentences=["ok one", "bad one"])
-    )
-    assert "ok one" in batch.results
-    assert "bad one" in batch.results
-    assert batch.results["bad one"] == []
+    with pytest.raises(HTTPException) as exc:
+        await router.detect_collocations_batch(
+            router.DetectCollocationsBatchRequest(sentences=["ok one", "bad one"])
+        )
+    assert exc.value.status_code == 503
+    assert exc.value.headers == {"Retry-After": "5"}
 
 
 @pytest.mark.asyncio
 async def test_prefetch_collocations_logs_background_failures(monkeypatch):
-    async def _detect(_db, _sentence):
+    async def _detect(_sentence, _session_factory):
         raise RuntimeError("prefetch boom")
 
     monkeypatch.setattr(
-        router.sentence_study_service, "get_or_detect_collocations", _detect
+        router.collocation_detection_coordinator,
+        "prefetch",
+        _detect,
     )
-
-    class _Ctx:
-        async def __aenter__(self):
-            return object()
-
-        async def __aexit__(self, exc_type, exc, tb):
-            return None
-
-    import app.core.db as core_db
-
-    monkeypatch.setattr(router, "AsyncSessionLocal", lambda: _Ctx())
-    monkeypatch.setattr(core_db, "AsyncSessionLocal", lambda: _Ctx())
 
     logs = []
 
@@ -240,7 +232,8 @@ async def test_prefetch_collocations_logs_background_failures(monkeypatch):
 
     assert logs
     assert "Collocation prefetch failed" in logs[0][0]
-    assert "prefetch boom" in logs[0][0]
+    assert "RuntimeError" in logs[0][0]
+    assert "prefetch boom" not in logs[0][0]
 
 
 @pytest.mark.asyncio
@@ -478,7 +471,7 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
         yield '{"type":"explain","text":"detail"}'
         yield '{"type":"done"}'
 
-    async def _detect(db, sentence):
+    async def _detect(sentence, _session_factory=None):
         return [
             {
                 "text": "take off",
@@ -500,8 +493,11 @@ async def test_streaming_endpoints_and_detect_collocations(monkeypatch):
         _stream_word_explanation,
     )
     monkeypatch.setattr(
-        router.sentence_study_service, "get_or_detect_collocations", _detect
+        router.sentence_study_service,
+        "get_explanation_from_memory",
+        lambda _cache_key: "cached explanation",
     )
+    monkeypatch.setattr(router, "_get_or_detect_collocations_bounded", _detect)
 
     simplify_resp = await router.simplify_sentence(
         router.SimplifyRequest(sentence="Complex.", simplify_type="normal", stage=1)

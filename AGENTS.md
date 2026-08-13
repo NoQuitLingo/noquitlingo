@@ -93,6 +93,7 @@ Backend schema changes start in Pydantic models under `app/models/`. Run `pnpm t
 - Service modules must not import from `app.api.routers.*`; shared orchestration belongs in `app/services/*`.
 - All LLM generation must go through the shared `llm_service` singleton in `app/services/core/llm.py`.
 - API routes may be `async def`, but blocking or CPU-bound work must run in a thread pool or sync endpoint. Do not block the event loop.
+- A pooled connection or transaction must not cross an external provider, queue, streaming, or long file/CPU wait. Use injected short-session phases; see `docs/playbooks/async-database-session-boundaries.md`.
 - Never share one `AsyncSession` across `asyncio.gather` tasks; create isolated sessions per concurrent task.
 - When persisting Pydantic objects to JSON/JSONB columns, use `model_dump(mode="json")` to avoid datetime serialization failures.
 
@@ -196,6 +197,7 @@ Load these on demand before touching the matching area:
 | Area                                     | Playbook                                                     |
 | ---------------------------------------- | ------------------------------------------------------------ |
 | API client                               | `docs/playbooks/api-client.md`                               |
+| Async database session boundaries        | `docs/playbooks/async-database-session-boundaries.md`        |
 | AUI streaming protocol                   | `docs/playbooks/aui-streaming-protocol.md`                   |
 | Analytics tracking                       | `docs/playbooks/analytics-tracking.md`                       |
 | Audiobook system                         | `docs/playbooks/audiobook-system.md`                         |

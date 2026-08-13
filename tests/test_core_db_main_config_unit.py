@@ -180,6 +180,14 @@ def test_background_work_cap_settings_defaults(monkeypatch):
     assert settings.CONTENT_OCR_MAX_QUEUED_JOBS == 2
 
 
+def test_llm_request_body_logging_defaults_off(monkeypatch):
+    monkeypatch.delenv("LLM_REQUEST_BODY_LOGGING_ENABLED", raising=False)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.LLM_REQUEST_BODY_LOGGING_ENABLED is False
+
+
 def _run_main_module(monkeypatch, use_https: str, has_certs: bool):
     fake_settings = types.SimpleNamespace(
         SECRET_KEY="dev-secret-key-change-in-production-use-openssl-rand-hex-32"

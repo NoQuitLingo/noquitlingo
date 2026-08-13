@@ -32,6 +32,38 @@ ALLOW_REGISTRATION=true
   user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
+## LLM Request-Body Logging
+
+`LLM_REQUEST_BODY_LOGGING_ENABLED` defaults to `false`. Provider, model, latency,
+outcome, and token/cost metadata remain available without recording full prompts
+or user text. Enable request bodies only for a bounded diagnostic window, then
+disable the setting again.
+
+For an installed Self-host environment, edit
+`/opt/lumoralingo/shared/.env` and recreate only App so Compose reloads it:
+
+```bash
+sudo lumora compose up -d --no-build --no-deps --force-recreate app
+sudo lumora status
+```
+
+## Collocation Admission
+
+Collocation detection uses a finite process-local provider queue. Initial
+single-instance defaults are four active detections, eight queued detections, a
+five-second queue deadline, and `Retry-After: 5` on overload:
+
+```env
+COLLOCATION_MAX_CONCURRENT_DETECTIONS=4
+COLLOCATION_MAX_QUEUED_DETECTIONS=8
+COLLOCATION_QUEUE_WAIT_TIMEOUT_SECONDS=5
+COLLOCATION_RETRY_AFTER_SECONDS=5
+```
+
+These caps apply per App process. Re-evaluate aggregate provider concurrency
+before adding replicas; do not treat larger pool or queue values as the database
+connection-lifecycle fix.
+
 ## Speech Synthesis
 
 Provider selection belongs to the backend. Web, Mobile, and Desktop all use
@@ -45,12 +77,12 @@ fallback; set the variable only to select a different behavior.
 
 Other choices are opt-in:
 
-| Provider | Required values | Notes |
-| --- | --- | --- |
-| `disabled` | only `SPEECH_SYNTHESIS_PROVIDER=disabled` | Requests return a stable unavailable error. |
-| `edge` | nothing (or explicitly set `SPEECH_SYNTHESIS_PROVIDER=edge`) | Default; no key, internet required. |
-| `deepgram` | provider plus `DEEPGRAM_API_KEY` | Hosted paid provider. |
-| `worker` | provider, worker URL, worker key, expected engine ID | Uses an explicitly started local/LAN GPU worker. |
+| Provider   | Required values                                              | Notes                                            |
+| ---------- | ------------------------------------------------------------ | ------------------------------------------------ |
+| `disabled` | only `SPEECH_SYNTHESIS_PROVIDER=disabled`                    | Requests return a stable unavailable error.      |
+| `edge`     | nothing (or explicitly set `SPEECH_SYNTHESIS_PROVIDER=edge`) | Default; no key, internet required.              |
+| `deepgram` | provider plus `DEEPGRAM_API_KEY`                             | Hosted paid provider.                            |
+| `worker`   | provider, worker URL, worker key, expected engine ID         | Uses an explicitly started local/LAN GPU worker. |
 
 To use a prepared protocol-compatible worker, the product needs only its
 connection metadata:

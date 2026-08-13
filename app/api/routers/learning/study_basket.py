@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps.auth import require_current_user
+from app.api.deps.auth import get_current_user_id
 from app.core.db import get_db
-from app.models.orm import StudyBasketState, User
+from app.models.orm import StudyBasketState
 from app.models.learning.study_basket_schemas import (
     StudyBasketPayload,
     StudyBasketResponse,
@@ -20,10 +20,10 @@ async def get_study_basket(
     source_type: Literal["podcast", "audiobook"],
     content_id: str,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_current_user),
+    user_id: str = Depends(get_current_user_id),
 ):
     stmt = select(StudyBasketState).where(
-        StudyBasketState.user_id == current_user.user_id_str,
+        StudyBasketState.user_id == user_id,
         StudyBasketState.source_type == source_type,
         StudyBasketState.content_id == content_id,
     )
@@ -56,10 +56,10 @@ async def save_study_basket(
     content_id: str,
     payload: StudyBasketPayload,
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(require_current_user),
+    user_id: str = Depends(get_current_user_id),
 ):
     stmt = select(StudyBasketState).where(
-        StudyBasketState.user_id == current_user.user_id_str,
+        StudyBasketState.user_id == user_id,
         StudyBasketState.source_type == source_type,
         StudyBasketState.content_id == content_id,
     )
@@ -68,7 +68,7 @@ async def save_study_basket(
 
     if state is None:
         state = StudyBasketState(
-            user_id=current_user.user_id_str,
+            user_id=user_id,
             source_type=source_type,
             content_id=content_id,
             # Keep JSON columns strictly JSON-serializable.

@@ -34,8 +34,16 @@ Each API process logs `Runtime census:` at startup and every five minutes:
 - `minor_faults` and `major_faults` come from `/proc/self/stat`.
 - `cache_*` and `swr_*` fields report entries, estimated bytes, budget, hits, misses, evictions, rejected oversized values, namespace totals, and the three largest entries.
 - `cache_versions` reports retained namespace-version records.
+- `pool_checked_out`, `pool_checked_in`, `pool_overflow`, and `pool_capacity` report the process-local SQLAlchemy pool state when supported.
+- `db_hold_*`, `db_checkout_wait_*`, and `db_checkout_timeouts` report observed connection hold duration, measured short-session acquisition wait, and QueuePool timeouts.
+- `collocation_active`, `collocation_queued`, `collocation_rejected`, `collocation_cancelled`, and `collocation_queue_timeouts` report finite admission state and outcomes.
+- `collocation_queue_wait_*` and `collocation_provider_*` report observation counts and process-lifetime maximum durations.
 
 The process also emits a census during shutdown, before clearing the caches.
+
+These are process-local diagnostics, not a cross-instance metrics system. Counts and maxima reset on process restart. Dimensions are deliberately fixed and contain no sentence text, prompt, URL, user/request/source identifier, exception text, or cache key.
+
+An immediate `Database pool checkout timeout:` warning includes only checked-out count, configured capacity, and the process-local observed timeout count. `Collocation admission overload:` similarly includes only reason, active/queued counts, configured limits, and retry delay.
 
 ### Event Loop Lag
 
@@ -80,23 +88,45 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 
 On Linux it samples process RSS from `/proc` in a separate thread and enforces peak/retained RSS plus event-loop lag budgets. Platforms without `/proc` report RSS fields as `null` but still verify refresh outcomes and event-loop lag.
 
+### Connection Lifecycle Capacity Harness
+
+The safe default runs the real auth and Collocation routers in-process with a temporary pool-limited SQLite database and a delayed fake provider:
+
+```powershell
+uv run python scripts/connection_lifecycle_load.py --users 5 --duration-seconds 10 --provider-delay-seconds 5 --pool-size 5 --assert-budgets
+```
+
+Run at 1, 5, 10, then 20 users and stop at the first failed budget. The JSON report includes core p50/p95/p99, transport/5xx rate, queue-full latency, status counts, and the process-local runtime snapshot. A passing synthetic result verifies isolation behavior; it is not a production user-capacity claim.
+
+Record reviewed runs in `docs/evals/connection-lifecycle-capacity-report-template.md` or a dated copy of that template.
+
+External mode can create real paid Collocation misses and therefore requires both an explicit acknowledgement and a token supplied through an environment variable:
+
+```powershell
+$env:LUMORA_LOAD_ACCESS_TOKEN = "<test-account-access-token>"
+uv run python scripts/connection_lifecycle_load.py --base-url https://test.example --users 1 --duration-seconds 5 --provider-delay-seconds 5 --allow-external-provider-work
+```
+
+Never place the token on the command line, never run uncontrolled provider load against production, and remove the environment variable after the run. `--provider-delay-seconds` injects delay only in safe in-process mode; in external mode it declares the expected provider duration for request timeout/report context.
+
 ## Triage Procedure
 
-1. Correlate the slow request by timestamp and endpoint across `HTTP request duration:`, `Podcast player bundle built:`, `Event loop lag:`, and the nearest `Runtime census:` lines.
+1. Correlate the slow request by timestamp and endpoint across `HTTP request duration:`, `Podcast player bundle built:`, `Event loop lag:`, `Database pool checkout timeout:`, `Collocation admission overload:`, and the nearest `Runtime census:` lines.
 2. Compare `query_ms`, `build_ms`, and total request processing time before blaming PostgreSQL or the network.
 3. Check `major_fault_delta` and `swap_mb`. A jump during the request means the process waited for paged-out memory.
 4. Check cache bytes, namespaces, largest entries, and `capacity_evictions`. A cache near its budget with repeated evictions is under pressure but remains bounded.
 5. If RSS or swap continues rising while both cache footprints remain stable, investigate non-cache Python objects, native allocators, model runtimes, and concurrent request working sets.
 6. When lag aligns with local Reading source refresh, inspect whether legacy `source_items.size_bytes` values are null. Confirm hashing runs in a worker and repeat the unchanged refresh once; persistent rehashing indicates metadata did not heal.
 7. When lag aligns with EPUB unit building, confirm parser work still crosses the fresh-process boundary and that the worker exits after each call. A thread-pool call is a regression even though it appears off-loop in code.
-8. If cache pressure is confirmed, first reduce payload size or TTL. Increase a byte budget only when the host has measured headroom.
+8. If `pool_checked_out` approaches `pool_capacity`, compare `db_hold_max_ms`, Collocation active/queued state, and `pg_stat_activity`. A provider wait with an App connection `idle in transaction` is a lifecycle defect; do not treat a larger pool as the fix.
+9. If cache pressure is confirmed, first reduce payload size or TTL. Increase a byte budget only when the host has measured headroom.
 
 ## Container Commands
 
 Run these read-only commands from the deployment host, adapting the Compose project path and time window:
 
 ```bash
-docker compose logs --since 30m app | rg "Runtime census:|Event loop lag:|Podcast player bundle built:|HTTP request duration:"
+docker compose logs --since 30m app | rg "Runtime census:|Event loop lag:|Database pool checkout timeout:|Collocation admission overload:|Podcast player bundle built:|HTTP request duration:"
 docker stats --no-stream
 docker exec <app-container> sh -c 'cat /proc/1/status; cat /proc/1/stat'
 ```

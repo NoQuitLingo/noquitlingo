@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.db import get_db
+from app.core.db import get_async_session_factory, get_db
 from app.main import app
 
 
@@ -19,8 +20,16 @@ async def db_only_client(
     async def override_get_db():
         yield db_session
 
+    @asynccontextmanager
+    async def test_session_context():
+        yield db_session
+
+    def override_session_factory():
+        return test_session_context
+
     previous_overrides = dict(app.dependency_overrides)
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_async_session_factory] = override_session_factory
 
     try:
         async with AsyncClient(

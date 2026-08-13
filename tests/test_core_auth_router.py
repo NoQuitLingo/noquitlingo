@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -5,18 +6,36 @@ import pytest
 from fastapi import HTTPException, Response
 
 from app.api.routers.core import auth as router
+from app.models.orm import User
+
+
+class _ExecResult:
+    def __init__(self, *, scalar_one_or_none=None, rowcount=None):
+        self._scalar_one_or_none = scalar_one_or_none
+        self.rowcount = rowcount
+
+    def scalar_one_or_none(self):
+        return self._scalar_one_or_none
 
 
 class _FakeDB:
-    def __init__(self):
+    def __init__(self, results=None):
         self.commits = 0
         self.refreshes = 0
+        self.rollbacks = 0
+        self._results = list(results or [])
+
+    async def execute(self, _statement):
+        return self._results.pop(0)
 
     async def commit(self):
         self.commits += 1
 
     async def refresh(self, _obj):
         self.refreshes += 1
+
+    async def rollback(self):
+        self.rollbacks += 1
 
 
 @pytest.mark.asyncio
@@ -78,7 +97,7 @@ async def test_login_and_token_endpoints(monkeypatch):
         await router.login(
             router.UserLogin(email="a@test.com", password="x"),
             response=response,
-            db=object(),
+            session_factory=object(),
         )
     assert exc.value.status_code == 401
 
@@ -92,7 +111,7 @@ async def test_login_and_token_endpoints(monkeypatch):
         await router.login(
             router.UserLogin(email="a@test.com", password="x"),
             response=Response(),
-            db=object(),
+            session_factory=object(),
         )
     assert exc2.value.status_code == 403
 
@@ -109,7 +128,7 @@ async def test_login_and_token_endpoints(monkeypatch):
         await router.login(
             router.UserLogin(email="a@test.com", password="x"),
             response=Response(),
-            db=object(),
+            session_factory=object(),
         )
     assert exc3.value.status_code == 403
 
@@ -133,7 +152,7 @@ async def test_login_and_token_endpoints(monkeypatch):
     tokens = await router.login(
         router.UserLogin(email="a@test.com", password="x"),
         response=login_resp,
-        db=object(),
+        session_factory=object(),
     )
     assert tokens["access_token"] == "acc"
     assert "refresh_token=" in login_resp.headers.get("set-cookie", "")
@@ -143,14 +162,14 @@ async def test_login_and_token_endpoints(monkeypatch):
         await router.login_for_access_token(
             response=Response(),
             form_data=SimpleNamespace(username="a@test.com", password="bad"),
-            db=object(),
+            session_factory=object(),
         )
 
     monkeypatch.setattr(router, "authenticate_user", active_user)
     token_resp = await router.login_for_access_token(
         response=Response(),
         form_data=SimpleNamespace(username="a@test.com", password="ok"),
-        db=object(),
+        session_factory=object(),
     )
     assert token_resp["refresh_token"] == "ref"
 
@@ -219,31 +238,58 @@ async def test_refresh_logout_profile_and_password(monkeypatch):
     assert logged_out["message"] == "Logged out successfully"
     assert "refresh_token=" in logout_response.headers.get("set-cookie", "")
 
-    user = SimpleNamespace(id="u9", username="old", hashed_password="h")
-    db = _FakeDB()
+    user = User(
+        id=9,
+        email="profile@example.com",
+        hashed_password="h",
+        username="old",
+        role="user",
+        is_active=True,
+        created_at=datetime.now(UTC),
+    )
+    active_db = _FakeDB()
+
+    @asynccontextmanager
+    async def fake_open_session(_session_factory):
+        yield active_db
+
+    async def fake_load_active_user(_db, user_id):
+        assert user_id == 9
+        return user
+
+    monkeypatch.setattr(router, "open_async_session", fake_open_session)
+    monkeypatch.setattr(router, "_load_active_user", fake_load_active_user)
+    principal = router.AuthenticatedPrincipal(user_id=9)
     updated = await router.update_profile(
         router.UserProfileUpdate(username="new"),
-        current_user=user,
-        db=db,
+        principal=principal,
+        session_factory=object(),
     )
     assert updated.username == "new"
-    assert db.commits == 1 and db.refreshes == 1
+    assert active_db.commits == 1 and active_db.refreshes == 1
 
     monkeypatch.setattr(router, "verify_password", lambda *_args, **_kwargs: False)
+    active_db = _FakeDB([_ExecResult(scalar_one_or_none="h")])
     with pytest.raises(HTTPException) as exc2:
         await router.change_password(
             router.PasswordChange(current_password="bad", new_password="newpass1"),
-            current_user=user,
-            db=db,
+            principal=principal,
+            session_factory=object(),
         )
     assert exc2.value.status_code == 400
 
     monkeypatch.setattr(router, "verify_password", lambda *_args, **_kwargs: True)
     monkeypatch.setattr(router, "get_password_hash", lambda pwd: f"hashed:{pwd}")
+    active_db = _FakeDB(
+        [
+            _ExecResult(scalar_one_or_none="h"),
+            _ExecResult(rowcount=1),
+        ]
+    )
     changed = await router.change_password(
         router.PasswordChange(current_password="ok", new_password="newpass1"),
-        current_user=user,
-        db=db,
+        principal=principal,
+        session_factory=object(),
     )
     assert changed["message"] == "Password changed successfully"
-    assert user.hashed_password == "hashed:newpass1"
+    assert active_db.commits == 1

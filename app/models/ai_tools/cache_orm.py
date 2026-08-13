@@ -75,5 +75,10 @@ class GeneratedImage(Base):
     )
 
     __table_args__ = (
-        Index("ix_generated_images_word_context", "word", "context_hash"),
+        Index(
+            "ux_generated_images_word_context",
+            "word",
+            "context_hash",
+            unique=True,
+        ),
     )

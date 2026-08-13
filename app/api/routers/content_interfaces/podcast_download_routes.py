@@ -25,7 +25,12 @@ from app.api.security.auth_deps import (
     oauth2_scheme,
 )
 from app.config import settings
-from app.core.db import get_db
+from app.core.db import (
+    AsyncSessionFactory,
+    get_async_session_factory,
+    get_db,
+    open_async_session,
+)
 from app.services.content.podcast_playback_token_service import (
     create_podcast_playback_token,
     verify_podcast_playback_token,
@@ -189,7 +194,7 @@ async def get_podcast_download_user_id(
     local_profile_id: Optional[str] = Header(None, alias=LOCAL_PROFILE_ID_HEADER),
     media_token: Optional[str] = Query(None, alias="media_token"),
     refresh_token_cookie: Optional[str] = Cookie(None, alias="refresh_token"),
-    db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> str:
     if media_token:
         token_user_id = verify_podcast_playback_token(
@@ -203,11 +208,11 @@ async def get_podcast_download_user_id(
                 db_user_id = int(token_user_id)
             except ValueError:
                 db_user_id = None
-            user = (
-                await get_user_by_id(db, db_user_id) if db_user_id is not None else None
-            )
-            if user and user.is_active:
-                return str(user.id)
+            if db_user_id is not None:
+                async with open_async_session(session_factory) as db:
+                    user = await get_user_by_id(db, db_user_id)
+                    if user and user.is_active:
+                        return str(user.id)
 
     return await get_current_user_id_with_access_or_refresh(
         token=authorization_token,
@@ -216,7 +221,7 @@ async def get_podcast_download_user_id(
         local_profile_id_query=local_profile_id_query,
         local_profile_id=local_profile_id,
         refresh_token_cookie=refresh_token_cookie,
-        db=db,
+        session_factory=session_factory,
     )
 
 
@@ -226,7 +231,7 @@ async def get_podcast_internal_authorization_user_id(
     authorization_token: Optional[str] = Depends(oauth2_scheme),
     local_profile_id: Optional[str] = Header(None, alias=LOCAL_PROFILE_ID_HEADER),
     refresh_token_cookie: Optional[str] = Cookie(None, alias="refresh_token"),
-    db: AsyncSession = Depends(get_db),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ) -> str:
     """Adapt Nginx auth_request headers back to the public auth contract."""
 
@@ -248,7 +253,7 @@ async def get_podcast_internal_authorization_user_id(
         local_profile_id=local_profile_id,
         media_token=first_query_value("media_token"),
         refresh_token_cookie=refresh_token_cookie,
-        db=db,
+        session_factory=session_factory,
     )
 
 

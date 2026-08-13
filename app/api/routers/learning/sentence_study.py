@@ -7,15 +7,24 @@ Schemas extracted to: app/models/sentence_study_schemas.py
 """
 
 import asyncio
+import logging
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import StreamingResponse
 from typing import Any, Dict, Optional, List
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, case
 from app.config import settings
-from app.core.db import get_db, AsyncSessionLocal
+from app.core.db import (
+    AsyncSessionFactory,
+    get_async_session_factory,
+    get_db,
+    open_async_session,
+)
 from app.models.orm import SentenceLearningRecord, UserComprehensionProfile
-from app.services.learning.sentence_study_service import sentence_study_service
+from app.services.learning.sentence_study_service import (
+    ExplanationCacheIdentity,
+    sentence_study_service,
+)
 from app.services.learning import sentence_study_recording_service
 from app.models.learning.sentence_study_schemas import (
     StudyProgressResponse,
@@ -37,13 +46,15 @@ from app.models.learning.sentence_study_schemas import (
 )
 from app.api.deps.auth import get_current_user_id
 from app.services.core.log_collector import log_collector, LogLevel, LogCategory
+from app.services.learning.collocation_detection_service import (
+    CollocationOverloadedError,
+    collocation_detection_coordinator,
+)
+from app.services.learning.sentence_study_service import CollocationGenerationError
 
 router = APIRouter(prefix="/api/sentence-study", tags=["sentence-study"])
+logger = logging.getLogger(__name__)
 
-_collocation_detection_semaphore = asyncio.Semaphore(
-    max(1, settings.COLLOCATION_MAX_CONCURRENT_DETECTIONS)
-)
-_collocation_in_flight: Dict[str, asyncio.Task[List[Dict[str, Any]]]] = {}
 _collocation_prefetch_running: List[asyncio.Task[Any]] = []
 
 
@@ -64,65 +75,52 @@ def _task_exception(task: asyncio.Task[Any]) -> BaseException | None:
         return exc
 
 
-def _forget_collocation_task(
-    cache_key: str,
-    task: asyncio.Task[List[Dict[str, Any]]],
-) -> None:
-    if _collocation_in_flight.get(cache_key) is task:
-        _collocation_in_flight.pop(cache_key, None)
-
-
-async def _run_collocation_detection(sentence: str) -> List[Dict[str, Any]]:
-    async with _collocation_detection_semaphore:
-        async with AsyncSessionLocal() as isolated_db:
-            return await sentence_study_service.get_or_detect_collocations(
-                isolated_db, sentence
-            )
-
-
-def _get_or_start_collocation_task(
-    sentence: str,
-) -> asyncio.Task[List[Dict[str, Any]]]:
-    cache_key = _collocation_cache_key(sentence)
-    existing = _collocation_in_flight.get(cache_key)
-    if existing is not None:
-        return existing
-
-    task = asyncio.create_task(_run_collocation_detection(sentence))
-    _collocation_in_flight[cache_key] = task
-    task.add_done_callback(
-        lambda _done_task, key=cache_key, started_task=task: _forget_collocation_task(
-            key, started_task
-        )
-    )
-    return task
+def _resolve_session_factory(
+    session_factory: AsyncSessionFactory | object | None,
+) -> AsyncSessionFactory:
+    if callable(session_factory):
+        return session_factory
+    return get_async_session_factory()
 
 
 async def _get_or_detect_collocations_bounded(
     sentence: str,
+    session_factory: AsyncSessionFactory | object | None = None,
 ) -> List[Dict[str, Any]]:
-    return await asyncio.shield(_get_or_start_collocation_task(sentence))
+    return await collocation_detection_coordinator.get_or_detect(
+        sentence,
+        _resolve_session_factory(session_factory),
+    )
 
 
-async def _prefetch_collocation_batch(sentences: List[str]) -> None:
+async def _prefetch_collocation_batch(
+    sentences: List[str],
+    session_factory: AsyncSessionFactory,
+) -> None:
     for sentence in sentences:
         try:
-            await _get_or_detect_collocations_bounded(sentence)
+            await collocation_detection_coordinator.prefetch(
+                sentence,
+                session_factory,
+            )
         except Exception as e:
             log_collector.log(
-                f"Collocation prefetch failed for sentence: {e}",
+                f"Collocation prefetch failed: error_type={type(e).__name__}",
                 level=LogLevel.WARN,
                 category=LogCategory.GENERAL,
                 source="backend",
             )
 
 
-def _start_prefetch_batch(sentences: List[str]) -> bool:
+def _start_prefetch_batch(
+    sentences: List[str],
+    session_factory: AsyncSessionFactory,
+) -> bool:
     max_prefetch = max(0, settings.COLLOCATION_PREFETCH_MAX_CONCURRENT)
     if max_prefetch <= 0 or len(_collocation_prefetch_running) >= max_prefetch:
         return False
 
-    task = asyncio.create_task(_prefetch_collocation_batch(sentences))
+    task = asyncio.create_task(_prefetch_collocation_batch(sentences, session_factory))
     _collocation_prefetch_running.append(task)
 
     def _finish(done_task: asyncio.Task[Any]) -> None:
@@ -131,7 +129,8 @@ def _start_prefetch_batch(sentences: List[str]) -> bool:
         exception = _task_exception(done_task)
         if exception is not None:
             log_collector.log(
-                f"Collocation prefetch batch failed: {exception}",
+                "Collocation prefetch batch failed: "
+                f"error_type={type(exception).__name__}",
                 level=LogLevel.WARN,
                 category=LogCategory.GENERAL,
                 source="backend",
@@ -139,6 +138,23 @@ def _start_prefetch_batch(sentences: List[str]) -> bool:
 
     task.add_done_callback(_finish)
     return True
+
+
+def _collocation_http_exception(
+    exc: CollocationOverloadedError | CollocationGenerationError,
+) -> HTTPException:
+    if isinstance(exc, CollocationOverloadedError):
+        retry_after = exc.retry_after_seconds
+        return HTTPException(
+            status_code=429,
+            detail="Collocation detection is busy; retry later",
+            headers={"Retry-After": str(retry_after)},
+        )
+    return HTTPException(
+        status_code=503,
+        detail="Collocation detection is temporarily unavailable",
+        headers={"Retry-After": str(settings.COLLOCATION_RETRY_AFTER_SECONDS)},
+    )
 
 
 # ============================================================
@@ -347,8 +363,8 @@ async def simplify_sentence(
 @router.post("/explain-word")
 async def explain_word_in_context(
     req: ExplainWordRequest,
-    db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """Stream LLM explanation of a word in its sentence context."""
     _ = user_id
@@ -358,6 +374,37 @@ async def explain_word_in_context(
             status_code=400, detail="Either 'text' or 'word' must be provided"
         )
 
+    identity = sentence_study_service.build_explanation_cache_identity(
+        text=text_to_explain,
+        sentence=req.sentence,
+        style=req.style,
+        prev_sentence=req.prev_sentence,
+        next_sentence=req.next_sentence,
+        lookup_origin=req.lookup_origin,
+    )
+    cached = sentence_study_service.get_explanation_from_memory(identity.cache_key)
+    if cached is None:
+        async with open_async_session(session_factory) as db:
+            cached = await sentence_study_service.load_explanation_from_db(
+                db, identity.cache_key
+            )
+
+    async def persist_complete(
+        completed_identity: ExplanationCacheIdentity,
+        explanation: str,
+    ) -> str:
+        async with open_async_session(session_factory) as db:
+            return await sentence_study_service.persist_explanation_to_db(
+                db=db,
+                cache_key=completed_identity.cache_key,
+                text=text_to_explain,
+                sentence=req.sentence,
+                style=completed_identity.style,
+                model_signature=completed_identity.model_signature,
+                prompt_version=completed_identity.prompt_version,
+                explanation=explanation,
+            )
+
     async def generate():
         async for chunk in sentence_study_service.stream_word_explanation(
             text=text_to_explain,
@@ -366,7 +413,9 @@ async def explain_word_in_context(
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
             lookup_origin=req.lookup_origin,
-            db=db,
+            identity=identity,
+            cached_explanation=cached,
+            persist_complete=persist_complete,
         ):
             yield f"data: {chunk}\n\n"
 
@@ -384,21 +433,14 @@ async def explain_word_in_context(
 @router.post("/explain-word-sync")
 async def explain_word_sync(
     req: ExplainWordRequest,
-    db: AsyncSession = Depends(get_db),
     user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """
     Non-streaming version for React Native mobile app.
     Returns complete JSON response with explanation.
     """
     _ = user_id
-    import logging
-
-    logger = logging.getLogger(__name__)
-
-    from app.services.learning.sentence_study_service import (
-        sentence_study_service as svc,
-    )
 
     text_to_explain = req.text or req.word
     if not text_to_explain:
@@ -406,19 +448,48 @@ async def explain_word_sync(
             status_code=400, detail="Either 'text' or 'word' must be provided"
         )
 
-    logger.info(
-        f"[explain-word-sync] text={text_to_explain}, sentence={req.sentence[:50] if req.sentence else 'N/A'}..."
+    identity = sentence_study_service.build_explanation_cache_identity(
+        text=text_to_explain,
+        sentence=req.sentence,
+        style=req.style,
+        prev_sentence=req.prev_sentence,
+        next_sentence=req.next_sentence,
+        lookup_origin=req.lookup_origin,
     )
+    cached = sentence_study_service.get_explanation_from_memory(identity.cache_key)
+    if cached is None:
+        async with open_async_session(session_factory) as db:
+            cached = await sentence_study_service.load_explanation_from_db(
+                db, identity.cache_key
+            )
+
+    async def persist_complete(
+        completed_identity: ExplanationCacheIdentity,
+        explanation: str,
+    ) -> str:
+        async with open_async_session(session_factory) as db:
+            return await sentence_study_service.persist_explanation_to_db(
+                db=db,
+                cache_key=completed_identity.cache_key,
+                text=text_to_explain,
+                sentence=req.sentence,
+                style=completed_identity.style,
+                model_signature=completed_identity.model_signature,
+                prompt_version=completed_identity.prompt_version,
+                explanation=explanation,
+            )
 
     try:
-        explanation = await svc.explain_word_sync(
+        explanation = await sentence_study_service.explain_word_sync(
             text=text_to_explain,
             sentence=req.sentence,
             style=req.style,
             prev_sentence=req.prev_sentence,
             next_sentence=req.next_sentence,
             lookup_origin=req.lookup_origin,
-            db=db,
+            identity=identity,
+            cached_explanation=cached,
+            persist_complete=persist_complete,
         )
 
         logger.info(
@@ -430,8 +501,11 @@ async def explain_word_sync(
             "content": explanation,
         }
     except Exception as e:
-        logger.error(f"[explain-word-sync] error: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(
+            "[explain-word-sync] error_type=%s",
+            type(e).__name__,
+        )
+        raise HTTPException(status_code=500, detail="Explanation generation failed")
 
 
 # ============================================================
@@ -443,10 +517,17 @@ async def explain_word_sync(
 async def detect_collocations(
     req: DetectCollocationsRequest,
     user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """Detect common collocations/phrases in a sentence using LLM."""
     _ = user_id
-    collocations = await _get_or_detect_collocations_bounded(req.sentence)
+    try:
+        collocations = await _get_or_detect_collocations_bounded(
+            req.sentence,
+            session_factory,
+        )
+    except (CollocationOverloadedError, CollocationGenerationError) as exc:
+        raise _collocation_http_exception(exc) from exc
     # Convert dict to CollocationItem for type safety
     return DetectCollocationsResponse(
         collocations=[CollocationItem(**c) for c in collocations]
@@ -457,6 +538,7 @@ async def detect_collocations(
 async def prefetch_collocations(
     req: PrefetchCollocationsRequest,
     user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """Background prefetch collocations for upcoming sentences (lookahead)."""
     _ = user_id
@@ -471,7 +553,10 @@ async def prefetch_collocations(
             continue
 
         cache_key = _collocation_cache_key(sentence)
-        if cache_key in seen_keys or cache_key in _collocation_in_flight:
+        if (
+            cache_key in seen_keys
+            or cache_key in collocation_detection_coordinator.in_flight_keys
+        ):
             dropped += 1
             continue
 
@@ -480,7 +565,10 @@ async def prefetch_collocations(
 
     started = False
     if sentences_to_prefetch:
-        started = _start_prefetch_batch(sentences_to_prefetch)
+        started = _start_prefetch_batch(
+            sentences_to_prefetch,
+            _resolve_session_factory(session_factory),
+        )
         if not started:
             dropped += len(sentences_to_prefetch)
 
@@ -497,6 +585,7 @@ async def prefetch_collocations(
 async def detect_collocations_batch(
     req: DetectCollocationsBatchRequest,
     user_id: str = Depends(get_current_user_id),
+    session_factory: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     """
     Detect collocations for multiple sentences at once (max 10).
@@ -513,23 +602,32 @@ async def detect_collocations_batch(
 
     sentences = req.sentences
 
+    resolved_session_factory = _resolve_session_factory(session_factory)
+
     async def detect_one(sentence: str):
-        try:
-            collocations = await _get_or_detect_collocations_bounded(sentence)
-            # Convert dict to CollocationItem
-            return sentence, [CollocationItem(**c) for c in collocations]
-        except Exception as e:
-            log_collector.log(
-                f"Collocation detection failed for sentence: {e}",
-                level=LogLevel.WARN,
-                category=LogCategory.GENERAL,
-                source="backend",
-            )
-            return sentence, []
+        collocations = await _get_or_detect_collocations_bounded(
+            sentence,
+            resolved_session_factory,
+        )
+        return sentence, [CollocationItem(**c) for c in collocations]
 
     # Run foreground detections in parallel; actual detection work is bounded and
     # duplicate sentences share the same in-flight task.
-    results = await asyncio.gather(*[detect_one(s) for s in sentences])
+    tasks = [asyncio.create_task(detect_one(sentence)) for sentence in sentences]
+    try:
+        results = await asyncio.gather(*tasks)
+    except (CollocationOverloadedError, CollocationGenerationError) as exc:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise _collocation_http_exception(exc) from exc
+    except BaseException:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
 
     return DetectCollocationsBatchResponse(results=dict(results))
 

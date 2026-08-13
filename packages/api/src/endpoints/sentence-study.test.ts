@@ -67,6 +67,31 @@ describe("sentenceStudyApi", () => {
     );
   });
 
+  it("passes AbortSignal through foreground and prefetch requests", async () => {
+    apiPostMock.mockResolvedValue({ results: {} });
+    const controller = new AbortController();
+
+    await sentenceStudyApi.detectCollocationsBatch(["Foreground sentence."], {
+      signal: controller.signal,
+    });
+    await sentenceStudyApi.prefetchCollocations(["Prefetch sentence."], {
+      signal: controller.signal,
+    });
+
+    expect(apiPostMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/sentence-study/detect-collocations-batch",
+      { sentences: ["Foreground sentence."] },
+      { signal: controller.signal },
+    );
+    expect(apiPostMock).toHaveBeenNthCalledWith(
+      2,
+      "/api/sentence-study/prefetch-collocations",
+      { sentences: ["Prefetch sentence."] },
+      { signal: controller.signal },
+    );
+  });
+
   it("keeps best-effort prefetch requests capped at five sentences", async () => {
     apiPostMock.mockResolvedValue({ status: "prefetching" });
     const sentences = Array.from(

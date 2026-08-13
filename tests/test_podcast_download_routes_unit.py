@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import socket
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import httpx
@@ -12,6 +13,20 @@ from app.services.content.podcast import podcast_outbound
 from app.services.content.podcast import podcast_slice_proxy
 from app.services.content.podcast import podcast_upstream
 from app.services.content.podcast import url_policy
+
+
+class _Session:
+    async def connection(self):
+        return object()
+
+
+@asynccontextmanager
+async def _session_context():
+    yield _Session()
+
+
+def _session_factory():
+    return _session_context()
 
 
 @pytest.fixture(autouse=True)
@@ -230,7 +245,7 @@ async def test_download_media_token_is_episode_scoped(monkeypatch):
         access_token_query=None,
         media_token=media_token,
         refresh_token_cookie=None,
-        db=object(),
+        session_factory=_session_factory,
     )
     assert user_id == "7"
 
@@ -242,7 +257,7 @@ async def test_download_media_token_is_episode_scoped(monkeypatch):
             access_token_query=None,
             media_token=media_token,
             refresh_token_cookie=None,
-            db=object(),
+            session_factory=_session_factory,
         )
 
 
@@ -279,7 +294,7 @@ async def test_batch_playback_tokens_are_episode_scoped(monkeypatch):
             access_token_query=None,
             media_token=token_by_episode[42],
             refresh_token_cookie=None,
-            db=object(),
+            session_factory=_session_factory,
         )
         == "7"
     )
@@ -291,7 +306,7 @@ async def test_batch_playback_tokens_are_episode_scoped(monkeypatch):
             access_token_query=None,
             media_token=token_by_episode[42],
             refresh_token_cookie=None,
-            db=object(),
+            session_factory=_session_factory,
         )
 
 
@@ -314,7 +329,7 @@ async def test_download_media_token_accepts_local_profile_subject():
         access_token_query=None,
         media_token=media_token,
         refresh_token_cookie=None,
-        db=object(),
+        session_factory=_session_factory,
     )
 
     assert user_id == "local:local-profile-1"
@@ -365,7 +380,7 @@ async def test_internal_authorize_restores_media_token_from_original_uri(monkeyp
         authorization_token=None,
         local_profile_id=None,
         refresh_token_cookie=None,
-        db=object(),
+        session_factory=_session_factory,
     )
 
     assert user_id == "7"

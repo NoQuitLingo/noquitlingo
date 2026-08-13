@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 import jwt
@@ -14,6 +15,14 @@ from app.services.core.auth import (
     migrate_default_user_data,
     verify_token,
 )
+
+
+def _session_factory(db_session):
+    @asynccontextmanager
+    async def context():
+        yield db_session
+
+    return context
 
 
 @pytest.mark.asyncio
@@ -42,7 +51,11 @@ async def test_authenticate_user_wrong_password_increments_failures(db_session):
     db_session.add(user)
     await db_session.commit()
 
-    result = await authenticate_user(db_session, "auth@example.com", "WrongPass")
+    result = await authenticate_user(
+        _session_factory(db_session),
+        "auth@example.com",
+        "WrongPass",
+    )
     assert result is None
 
     refreshed = await get_user_by_email(db_session, "auth@example.com")
@@ -59,7 +72,11 @@ async def test_authenticate_user_success_resets_failures_and_sets_login_time(
     db_session.add(user)
     await db_session.commit()
 
-    result = await authenticate_user(db_session, "ok@example.com", "RightPass1")
+    result = await authenticate_user(
+        _session_factory(db_session),
+        "ok@example.com",
+        "RightPass1",
+    )
 
     assert result is not None
     refreshed = await get_user_by_email(db_session, "ok@example.com")

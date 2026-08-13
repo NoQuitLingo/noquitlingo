@@ -50,9 +50,7 @@ import {
 } from "./useSubtitleOffset";
 import { sortUnclearMarks } from "./unclearMarks";
 import { buildPodcastReviewEnqueuePayload } from "./podcastReviewPayload";
-import {
-  TtsPlaybackSession,
-} from "../../utils/ttsAudio";
+import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import {
   clampReplayCount,
   createReplayTask,
@@ -124,7 +122,9 @@ interface PodcastBehaviorTrigger {
 
 const STUDY_BASKET_JUMP_COLLLOCATION_DEFER_MS = 600;
 const FOCUS_FORWARD_PREFETCH_BUCKET_SIZE = 5;
-const FOCUS_FORWARD_PREFETCH_SEGMENT_COUNT = 40;
+const FOCUS_FORWARD_PREFETCH_SEGMENT_COUNT = 5;
+const FOCUS_COLLOCATION_SEGMENT_RADIUS = 2;
+const FOCUS_COLLOCATION_STABILIZE_MS = 150;
 const SENTENCE_NAV_SEEK_TOLERANCE_SECONDS = 0.35;
 
 export function getDeferredCollocationLoadDelayMs(
@@ -132,6 +132,30 @@ export function getDeferredCollocationLoadDelayMs(
   nowMs: number,
 ): number {
   return Math.max(0, deferUntilMs - nowMs);
+}
+
+export function getPlayerCollocationDemandRanges({
+  activeSegmentIndex,
+  focusListening,
+  segmentsLength,
+  sourceType,
+  transcriptVisibleRange,
+}: {
+  activeSegmentIndex: number;
+  focusListening: boolean;
+  segmentsLength: number;
+  sourceType?: string;
+  transcriptVisibleRange?: SegmentRange | null;
+}): SegmentRange[] {
+  const isPlaybackDrivenPodcast = sourceType === "podcast" && focusListening;
+  return getCollocationVisibilitySegmentRanges({
+    activeSegmentIndex,
+    segmentsLength,
+    radius: isPlaybackDrivenPodcast
+      ? FOCUS_COLLOCATION_SEGMENT_RADIUS
+      : COLLOCATION_SEGMENT_VISIBILITY_RADIUS,
+    viewportRange: isPlaybackDrivenPodcast ? null : transcriptVisibleRange,
+  });
 }
 
 function getFocusForwardPrefetchSentences({
@@ -1265,11 +1289,10 @@ export default function UnifiedPlayerView() {
     (text: string) => {
       markPodcastInteraction();
       if (!text) return;
-      inspectorAudioSessionRef.current!.play(text)
-        .catch((error) => {
-          if (error instanceof Error && error.name === "AbortError") return;
-          console.error("[UnifiedPlayer] Failed to play pronunciation:", error);
-        });
+      inspectorAudioSessionRef.current!.play(text).catch((error) => {
+        if (error instanceof Error && error.name === "AbortError") return;
+        console.error("[UnifiedPlayer] Failed to play pronunciation:", error);
+      });
     },
     [markPodcastInteraction],
   );
@@ -2089,21 +2112,23 @@ export default function UnifiedPlayerView() {
     [segments.length],
   );
 
-  // Keep collocation work bounded to the active sentence neighborhood plus the
-  // currently visible virtualized transcript range, so manual scrolling can
-  // eagerly reveal phrase highlights without loading the entire transcript.
+  // Intensive Podcast demand follows playback only. Reading-style surfaces may
+  // still use their viewport because visibility is the actual reading position.
   useEffect(() => {
     if (!segments.length) return;
 
     const activeIndex = Math.max(0, audioState.activeSegmentIndex);
-    const ranges = getCollocationVisibilitySegmentRanges({
+    const isPlaybackDrivenPodcast = sourceType === "podcast" && focusListening;
+    const ranges = getPlayerCollocationDemandRanges({
       activeSegmentIndex: activeIndex,
+      focusListening,
       segmentsLength: segments.length,
-      viewportRange: transcriptVisibleRange,
+      sourceType,
+      transcriptVisibleRange,
     });
-    const nextRangeKey = ranges
+    const nextRangeKey = `${isPlaybackDrivenPodcast ? "playback" : "viewport"}:${ranges
       .map((range) => `${range.start}:${range.end}`)
-      .join("|");
+      .join("|")}`;
 
     if (lastCollocationRangeKeyRef.current === nextRangeKey) return;
     lastCollocationRangeKeyRef.current = nextRangeKey;
@@ -2119,9 +2144,12 @@ export default function UnifiedPlayerView() {
 
     if (!uniqueSentences.length) return;
 
-    const remainingDelayMs = getDeferredCollocationLoadDelayMs(
-      deferredCollocationLoadUntilMsRef.current,
-      Date.now(),
+    const remainingDelayMs = Math.max(
+      getDeferredCollocationLoadDelayMs(
+        deferredCollocationLoadUntilMsRef.current,
+        Date.now(),
+      ),
+      isPlaybackDrivenPodcast ? FOCUS_COLLOCATION_STABILIZE_MS : 0,
     );
 
     // A study-basket jump already forces transcript/window updates.
@@ -2139,6 +2167,8 @@ export default function UnifiedPlayerView() {
     void loadCollocations(uniqueSentences);
   }, [
     segments,
+    sourceType,
+    focusListening,
     audioState.activeSegmentIndex,
     transcriptVisibleRange,
     clearDeferredCollocationLoad,

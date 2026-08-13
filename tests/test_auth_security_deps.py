@@ -4,64 +4,118 @@ from fastapi import HTTPException
 from app.api.security import auth_deps
 
 
+class _Session:
+    def __init__(self, row):
+        self.row = row
+
+    async def connection(self):
+        return object()
+
+    async def execute(self, _statement):
+        row = self.row
+
+        class _Result:
+            def one_or_none(self):
+                return row
+
+        return _Result()
+
+
+class _SessionContext:
+    def __init__(self, row):
+        self.session = _Session(row)
+
+    async def __aenter__(self):
+        return self.session
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return None
+
+
+def _session_factory(row):
+    return lambda: _SessionContext(row)
+
+
 @pytest.mark.asyncio
 async def test_get_current_user_optional_paths(monkeypatch):
-    user = type("User", (), {"id": "u1", "is_active": True})()
-
-    async def fake_get_user_by_id(db, user_id):
-        return user if user_id == "u1" else None
-
-    monkeypatch.setattr(auth_deps, "get_user_by_id", fake_get_user_by_id)
     monkeypatch.setattr(
         auth_deps,
         "verify_token",
-        lambda token, expected_type=None: type("TokenData", (), {"user_id": "u1"})(),
+        lambda token, expected_type=None: type("TokenData", (), {"user_id": 1})(),
     )
 
-    assert await auth_deps.get_current_user(token=None, db=object()) is None
-    assert await auth_deps.get_current_user(token="ok", db=object()) is user
+    assert (
+        await auth_deps.get_current_user(
+            token=None,
+            session_factory=_session_factory(None),
+        )
+        is None
+    )
+    principal = await auth_deps.get_current_user(
+        token="ok",
+        session_factory=_session_factory(
+            type("Row", (), {"id": 1, "is_active": True})()
+        ),
+    )
+    assert principal == auth_deps.AuthenticatedPrincipal(user_id=1)
 
 
 @pytest.mark.asyncio
 async def test_get_current_user_invalid_or_inactive(monkeypatch):
-    async def fake_get_user_by_id(db, user_id):
-        return type("User", (), {"id": user_id, "is_active": False})()
-
-    monkeypatch.setattr(auth_deps, "get_user_by_id", fake_get_user_by_id)
     monkeypatch.setattr(auth_deps, "verify_token", lambda *_args, **_kwargs: None)
 
-    assert await auth_deps.get_current_user(token="bad", db=object()) is None
+    assert (
+        await auth_deps.get_current_user(
+            token="bad",
+            session_factory=_session_factory(None),
+        )
+        is None
+    )
 
     monkeypatch.setattr(
         auth_deps,
         "verify_token",
-        lambda *_args, **_kwargs: type("TokenData", (), {"user_id": "u2"})(),
+        lambda *_args, **_kwargs: type("TokenData", (), {"user_id": 2})(),
     )
-    assert await auth_deps.get_current_user(token="inactive", db=object()) is None
+    assert (
+        await auth_deps.get_current_user(
+            token="inactive",
+            session_factory=_session_factory(
+                type("Row", (), {"id": 2, "is_active": False})()
+            ),
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
 async def test_require_current_user_and_get_current_user_id(monkeypatch):
     with pytest.raises(HTTPException) as exc:
-        await auth_deps.require_current_user(user=None)
+        await auth_deps.require_current_user(principal=None)
     assert exc.value.status_code == 401
 
-    user = type("User", (), {"id": 123})()
-    assert await auth_deps.require_current_user(user=user) is user
-    assert await auth_deps.get_current_user_id(user=user) == "123"
+    principal = auth_deps.AuthenticatedPrincipal(user_id=123)
+    assert await auth_deps.require_current_user(principal=principal) is principal
+    assert await auth_deps.get_current_user_id(principal=principal) == "123"
 
-    monkeypatch.setattr(auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db")
-    monkeypatch.setattr(auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db")
-    monkeypatch.setattr(auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1")
+    monkeypatch.setattr(
+        auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db"
+    )
+    monkeypatch.setattr(
+        auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db"
+    )
+    monkeypatch.setattr(
+        auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1"
+    )
     assert (
         await auth_deps.get_current_user_id(
-            user=None, local_profile_id="local-profile-1"
+            principal=None, local_profile_id="local-profile-1"
         )
         == "local:local-profile-1"
     )
     assert (
         await auth_deps.get_optional_current_user_id(
-            user=None, local_profile_id="local-profile-1"
+            principal=None, local_profile_id="local-profile-1"
         )
         == "local:local-profile-1"
     )
@@ -78,7 +132,7 @@ async def test_local_profile_auth_requires_local_sqlite(monkeypatch):
 
     with pytest.raises(HTTPException) as exc:
         await auth_deps.get_current_user_id(
-            user=None, local_profile_id="local-profile-1"
+            principal=None, local_profile_id="local-profile-1"
         )
 
     assert exc.value.status_code == 401
@@ -86,13 +140,19 @@ async def test_local_profile_auth_requires_local_sqlite(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_local_profile_auth_rejects_invalid_profile_id(monkeypatch):
-    monkeypatch.setattr(auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db")
-    monkeypatch.setattr(auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db")
-    monkeypatch.setattr(auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1")
+    monkeypatch.setattr(
+        auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db"
+    )
+    monkeypatch.setattr(
+        auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db"
+    )
+    monkeypatch.setattr(
+        auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1"
+    )
 
     with pytest.raises(HTTPException) as exc:
         await auth_deps.get_current_user_id(
-            user=None, local_profile_id="../profile"
+            principal=None, local_profile_id="../profile"
         )
 
     assert exc.value.status_code == 401
@@ -100,13 +160,19 @@ async def test_local_profile_auth_rejects_invalid_profile_id(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_local_profile_auth_rejects_unbound_profile_id(monkeypatch):
-    monkeypatch.setattr(auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db")
-    monkeypatch.setattr(auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db")
-    monkeypatch.setattr(auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1")
+    monkeypatch.setattr(
+        auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db"
+    )
+    monkeypatch.setattr(
+        auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db"
+    )
+    monkeypatch.setattr(
+        auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1"
+    )
 
     with pytest.raises(HTTPException) as exc:
         await auth_deps.get_current_user_id(
-            user=None, local_profile_id="other-local-profile"
+            principal=None, local_profile_id="other-local-profile"
         )
 
     assert exc.value.status_code == 401
@@ -114,14 +180,37 @@ async def test_local_profile_auth_rejects_unbound_profile_id(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_asset_auth_accepts_local_profile_query_fallback(monkeypatch):
-    monkeypatch.setattr(auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db")
-    monkeypatch.setattr(auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db")
-    monkeypatch.setattr(auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1")
+    monkeypatch.setattr(
+        auth_deps.settings, "DATABASE_URL", "sqlite+aiosqlite:///local.db"
+    )
+    monkeypatch.setattr(
+        auth_deps.settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "local.db"
+    )
+    monkeypatch.setattr(
+        auth_deps.settings, "LUMORALINGO_LOCAL_PROFILE_ID", "local-profile-1"
+    )
 
     assert (
         await auth_deps.get_current_user_id_with_access_or_refresh(
             local_profile_id_query="local-profile-1",
-            db=object(),
         )
         == "local:local-profile-1"
     )
+
+
+@pytest.mark.asyncio
+async def test_asset_auth_uses_short_session_for_cloud_user(monkeypatch):
+    monkeypatch.setattr(
+        auth_deps,
+        "verify_token",
+        lambda *_args, **_kwargs: type("TokenData", (), {"user_id": 7})(),
+    )
+
+    user_id = await auth_deps.get_current_user_id_with_access_or_refresh(
+        token="access-token",
+        session_factory=_session_factory(
+            type("Row", (), {"id": 7, "is_active": True})()
+        ),
+    )
+
+    assert user_id == "7"

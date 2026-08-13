@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import hashlib
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -147,16 +146,20 @@ def test_collocation_normalization_prefers_to_infinitive_key_word():
     assert explicit_weak_key_word["key_word"] == "coerce"
 
 
-def test_collocation_cache_key_is_prompt_version_independent():
+def test_collocation_cache_key_includes_prompt_and_model_signature(monkeypatch):
     service = ss_mod.SentenceStudyService()
+    service.llm = SimpleNamespace(provider="deepseek", model_name="model-a")
     sentence = "A sentence with a reusable expression."
 
     original_key = service.get_collocation_cache_key(sentence)
 
     assert service.get_collocation_cache_key(sentence) == original_key
-    assert service.get_collocation_cache_key(sentence) == hashlib.md5(
-        f"collocation|{sentence}".encode()
-    ).hexdigest()
+    monkeypatch.setattr(ss_mod, "COLLOCATION_PROMPT_VERSION", 2)
+    assert service.get_collocation_cache_key(sentence) != original_key
+
+    monkeypatch.setattr(ss_mod, "COLLOCATION_PROMPT_VERSION", 1)
+    service.llm.model_name = "model-b"
+    assert service.get_collocation_cache_key(sentence) != original_key
 
 
 @pytest.mark.asyncio
@@ -192,7 +195,7 @@ async def test_collocation_cached_results_drop_dangling_to_modifier():
     )
     db = _FakeDB([_ExecResult(scalar_one_or_none=db_cache)])
 
-    result = await service.get_or_detect_collocations(db, sentence)
+    result = await service.load_collocations_from_db(db, sentence)
 
     assert [item["text"] for item in result] == ["doomed to", "not much fun"]
     assert db.commits == 1
@@ -534,7 +537,7 @@ async def test_stream_word_explanation_includes_lookup_origin(monkeypatch):
     ]
 
     assert events[0] == {"type": "chunk", "content": "ok"}
-    assert "opened this entry from \"bulk\" via phrasal_verb" in captured_prompt
+    assert 'opened this entry from "bulk" via phrasal_verb' in captured_prompt
     assert "The target entry may not appear in the sentence" in captured_prompt
     assert "Do not force the target entry into the sentence context" in captured_prompt
 
@@ -584,6 +587,14 @@ async def test_stream_word_explanation_db_cache_has_exactly_one_done(monkeypatch
     db = _FakeDB(
         [_ExecResult(scalar_one_or_none=SimpleNamespace(explanation="from db"))]
     )
+    identity = service.build_explanation_cache_identity(
+        text="run",
+        sentence="I run daily.",
+        style="default",
+        prev_sentence="Before.",
+        next_sentence="After.",
+    )
+    cached = await service.load_explanation_from_db(db, identity.cache_key)
 
     events = [
         json.loads(item)
@@ -592,7 +603,8 @@ async def test_stream_word_explanation_db_cache_has_exactly_one_done(monkeypatch
             "I run daily.",
             prev_sentence="Before.",
             next_sentence="After.",
-            db=db,
+            identity=identity,
+            cached_explanation=cached,
         )
     ]
 
@@ -651,12 +663,24 @@ async def test_stream_word_explanation_retries_empty_stream_before_caching(monke
     )
     db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
 
+    async def persist(identity, explanation):
+        return await service.persist_explanation_to_db(
+            db=db,
+            cache_key=identity.cache_key,
+            text="make a killing",
+            sentence="They make a killing.",
+            style=identity.style,
+            model_signature=identity.model_signature,
+            prompt_version=identity.prompt_version,
+            explanation=explanation,
+        )
+
     events = [
         json.loads(x)
         async for x in service.stream_word_explanation(
             "make a killing",
             "They make a killing.",
-            db=db,
+            persist_complete=persist,
         )
     ]
 
@@ -684,9 +708,7 @@ async def test_stream_word_explanation_terminal_failures_have_exactly_one_done(
     )
     error_events = [
         json.loads(item)
-        async for item in error_service.stream_word_explanation(
-            "run", "I run daily."
-        )
+        async for item in error_service.stream_word_explanation("run", "I run daily.")
     ]
     assert any(event["type"] == "error" for event in error_events)
     assert sum(event["type"] == "done" for event in error_events) == 1
@@ -700,9 +722,7 @@ async def test_stream_word_explanation_terminal_failures_have_exactly_one_done(
     )
     empty_events = [
         json.loads(item)
-        async for item in empty_service.stream_word_explanation(
-            "jump", "They jump."
-        )
+        async for item in empty_service.stream_word_explanation("jump", "They jump.")
     ]
     assert any(event["type"] == "error" for event in empty_events)
     assert sum(event["type"] == "done" for event in empty_events) == 1
@@ -722,14 +742,11 @@ async def test_stream_word_explanation_retries_upstream_error(monkeypatch):
             ]
         ),
     )
-    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
-
     events = [
         json.loads(x)
         async for x in service.stream_word_explanation(
             "fair",
             "This is fair.",
-            db=db,
         )
     ]
 
@@ -762,8 +779,16 @@ async def test_explain_word_sync_db_cache_and_persist():
         ]
     )
     service.llm = SimpleNamespace(model_name="m")
+    identity = service.build_explanation_cache_identity(
+        text="run", sentence="I run daily.", style="default"
+    )
+    cached = await service.load_explanation_from_db(db_cache, identity.cache_key)
     from_db = await service.explain_word_sync(
-        "run", "I run daily.", style="default", db=db_cache
+        "run",
+        "I run daily.",
+        style="default",
+        identity=identity,
+        cached_explanation=cached,
     )
     assert from_db == "persisted explanation"
 
@@ -775,8 +800,24 @@ async def test_explain_word_sync_db_cache_and_persist():
         create_primary_chat_completion=AsyncMock(return_value=response),
     )
     db_miss_then_write = _FakeDB([_ExecResult(scalar_one_or_none=None)])
+
+    async def persist(identity, explanation):
+        return await service.persist_explanation_to_db(
+            db=db_miss_then_write,
+            cache_key=identity.cache_key,
+            text="jump",
+            sentence="They jump high.",
+            style=identity.style,
+            model_signature=identity.model_signature,
+            prompt_version=identity.prompt_version,
+            explanation=explanation,
+        )
+
     generated = await service.explain_word_sync(
-        "jump", "They jump high.", style="simple", db=db_miss_then_write
+        "jump",
+        "They jump high.",
+        style="simple",
+        persist_complete=persist,
     )
     assert generated == "fresh explanation"
     assert db_miss_then_write.commits == 1
@@ -827,7 +868,7 @@ async def test_collocation_detection_memory_db_and_generate(monkeypatch):
     ss_mod._collocation_cache[key] = [
         {"text": "look forward to", "start_word_idx": 1, "end_word_idx": 3}
     ]
-    memory = await service.get_or_detect_collocations(_FakeDB([]), sentence)
+    memory = service.get_collocations_from_memory(sentence)
     assert memory and memory[0]["difficulty"] in {1, 2, 3}
 
     ss_mod._collocation_cache.clear()
@@ -838,7 +879,7 @@ async def test_collocation_detection_memory_db_and_generate(monkeypatch):
         sentence_hash=key,
     )
     db = _FakeDB([_ExecResult(scalar_one_or_none=db_cache)])
-    from_db = await service.get_or_detect_collocations(db, sentence)
+    from_db = await service.load_collocations_from_db(db, sentence)
     assert from_db[0]["text"] == "look forward to"
 
     ss_mod._collocation_cache.clear()
@@ -848,8 +889,9 @@ async def test_collocation_detection_memory_db_and_generate(monkeypatch):
             return_value='{"collocations":[{"text":"look forward to","start_word_idx":1,"end_word_idx":3,"difficulty":2}]}'
         ),
     )
-    db2 = _FakeDB([_ExecResult(scalar_one_or_none=None)])
-    generated = await service.get_or_detect_collocations(db2, sentence)
+    db2 = _FakeDB([])
+    generated = await service.generate_collocations(sentence)
+    generated = await service.persist_collocations(db2, sentence, generated)
     assert generated[0]["text"] == "look forward to"
     assert db2.commits == 1
 
@@ -891,9 +933,7 @@ async def test_collocation_detection_uses_only_english_candidates_for_mixed_text
         model_name="m",
         create_primary_json_completion=AsyncMock(side_effect=_json_completion),
     )
-    db = _FakeDB([_ExecResult(scalar_one_or_none=None)])
-
-    generated = await service.get_or_detect_collocations(db, sentence)
+    generated = await service.generate_collocations(sentence)
 
     assert captured_prompts
     prompt = captured_prompts[0]

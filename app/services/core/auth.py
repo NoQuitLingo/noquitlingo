@@ -3,6 +3,8 @@ Authentication service: password hashing, JWT token creation/verification.
 Designed for production use with proper security practices.
 """
 
+import asyncio
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 import jwt
@@ -25,12 +27,24 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.db import AsyncSessionFactory, open_async_session
 from app.core.datetime_utils import utc_now
 from app.models.orm import User
 from app.models.auth.auth_schemas import TokenData
 
 # Password hashing context
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+
+@dataclass(frozen=True, slots=True)
+class AuthenticatedUser:
+    """Detached account projection returned after password authentication."""
+
+    id: int
+    email: str
+    role: str
+    is_active: bool
+    locked_until: datetime | None
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
@@ -130,37 +144,75 @@ async def get_user_by_id(db: AsyncSession, user_id: int) -> Optional[User]:
 
 
 async def authenticate_user(
-    db: AsyncSession, email: str, password: str
-) -> Optional[User]:
+    session_factory: AsyncSessionFactory,
+    email: str,
+    password: str,
+) -> Optional[AuthenticatedUser]:
     """
     Authenticate user with email and password.
     Returns User if successful, None otherwise.
     """
-    user = await get_user_by_email(db, email)
-    if not user:
-        return None
-    if not verify_password(password, user.hashed_password):
-        # Increment failed login attempts
-        await db.execute(
-            update(User)
-            .where(User.id == user.id)
-            .values(failed_login_attempts=User.failed_login_attempts + 1)
+    async with open_async_session(session_factory) as db:
+        result = await db.execute(
+            select(
+                User.id,
+                User.email,
+                User.hashed_password,
+                User.role,
+                User.is_active,
+                User.locked_until,
+                User.failed_login_attempts,
+            ).where(User.email == email)
         )
-        await db.commit()
+        row = result.one_or_none()
+    if row is None:
+        return None
+
+    user = AuthenticatedUser(
+        id=row.id,
+        email=row.email,
+        role=row.role,
+        is_active=bool(row.is_active),
+        locked_until=row.locked_until,
+    )
+    stored_hash = row.hashed_password
+    failed_login_attempts = int(row.failed_login_attempts or 0)
+
+    password_matches = await asyncio.to_thread(
+        verify_password,
+        password,
+        stored_hash,
+    )
+
+    if not password_matches:
+        # Increment failed login attempts
+        async with open_async_session(session_factory) as db:
+            await db.execute(
+                update(User)
+                .where(User.id == user.id, User.hashed_password == stored_hash)
+                .values(failed_login_attempts=User.failed_login_attempts + 1)
+            )
+            await db.commit()
         return None
 
     # Reset failed attempts on successful login
-    if user.failed_login_attempts > 0:
-        await db.execute(
-            update(User)
-            .where(User.id == user.id)
-            .values(failed_login_attempts=0, last_login_at=utc_now())
-        )
-    else:
-        await db.execute(
-            update(User).where(User.id == user.id).values(last_login_at=utc_now())
-        )
-    await db.commit()
+    async with open_async_session(session_factory) as db:
+        if failed_login_attempts > 0:
+            update_result = await db.execute(
+                update(User)
+                .where(User.id == user.id, User.hashed_password == stored_hash)
+                .values(failed_login_attempts=0, last_login_at=utc_now())
+            )
+        else:
+            update_result = await db.execute(
+                update(User)
+                .where(User.id == user.id, User.hashed_password == stored_hash)
+                .values(last_login_at=utc_now())
+            )
+        await db.commit()
+
+    if update_result.rowcount != 1:
+        return None
 
     return user
 
@@ -176,6 +228,9 @@ async def create_user(
     Create a new user.
     Raises ValueError if email already exists.
     """
+    # Bcrypt runs before the first query, so it cannot retain a connection.
+    hashed_password = await asyncio.to_thread(get_password_hash, password)
+
     # Check if email exists
     existing = await get_user_by_email(db, email)
     if existing:
@@ -184,7 +239,7 @@ async def create_user(
     # Create user
     user = User(
         email=email,
-        hashed_password=get_password_hash(password),
+        hashed_password=hashed_password,
         username=username,
         role=role,
     )
@@ -238,7 +293,7 @@ async def migrate_default_user_data(db: AsyncSession, new_user_id: int) -> int:
     return tables_updated
 
 
-def create_token_pair(user: User) -> dict:
+def create_token_pair(user: User | AuthenticatedUser) -> dict:
     """
     Create both access and refresh tokens for a user.
     Returns dict with tokens and metadata.

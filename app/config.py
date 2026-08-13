@@ -63,11 +63,13 @@ class Settings(BaseSettings):
     MINIMAX_BASE_URL: str = "https://api.minimax.chat/v1"
     MINIMAX_MODEL_NAME: str = "MiniMax-M2.7"
     COLLOCATION_MAX_CONCURRENT_DETECTIONS: int = 4
+    COLLOCATION_MAX_QUEUED_DETECTIONS: int = 8
+    COLLOCATION_QUEUE_WAIT_TIMEOUT_SECONDS: float = 5.0
+    COLLOCATION_RETRY_AFTER_SECONDS: int = 5
     COLLOCATION_PREFETCH_MAX_CONCURRENT: int = 1
-    # LLM request-body logging: log actual outbound request bodies (messages + provider kwargs)
-    # Sensitive keys (api-key, token, secret, password, etc.) are redacted
-    # Set to False in production if needed; defaults to True (enabled)
-    LLM_REQUEST_BODY_LOGGING_ENABLED: bool = True
+    # Full prompts may contain user text. Keep body logging off unless an operator
+    # enables it for a bounded diagnostic window; metadata logging remains enabled.
+    LLM_REQUEST_BODY_LOGGING_ENABLED: bool = False
 
     # Voice / Gemini Settings
     GEMINI_API_KEY: str = ""  # Can also be set via GOOGLE_API_KEY in env if pydantic picks it up, but explicit is better

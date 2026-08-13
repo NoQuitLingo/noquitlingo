@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from app.services.core.runtime_metrics import runtime_metrics
+
 
 logger = logging.getLogger("app.runtime_diagnostics")
 _RUNTIME_CENSUS_INTERVAL_SECONDS = 5 * 60
@@ -90,8 +92,16 @@ def _format_largest_entries(stats: dict[str, Any]) -> str:
 
 
 async def log_runtime_census(cache, swr, *, reason: str = "periodic") -> None:
+    try:
+        from app.core.db import refresh_runtime_pool_metrics
+
+        refresh_runtime_pool_metrics()
+    except Exception:
+        logger.debug("Failed to refresh runtime pool metrics", exc_info=True)
+
     memory = capture_process_memory_snapshot()
     cache_stats, swr_stats = await asyncio.gather(cache.stats(), swr.stats())
+    resources = runtime_metrics.snapshot()
     logger.info(
         "Runtime census: reason=%s rss_mb=%s hwm_mb=%s data_mb=%s swap_mb=%s "
         "minor_faults=%s major_faults=%s cache_entries=%s cache_mb=%.2f/%0.2f "
@@ -101,7 +111,16 @@ async def log_runtime_census(cache, swr, *, reason: str = "periodic") -> None:
         "swr_entries=%s swr_mb=%.2f/%0.2f swr_hits=%s swr_misses=%s "
         "swr_expired_evictions=%s swr_capacity_evictions=%s "
         "swr_rejections=%s swr_refresh_tasks=%s "
-        "swr_namespaces=%s swr_largest=%s",
+        "swr_namespaces=%s swr_largest=%s "
+        "pool_checked_out=%s pool_checked_in=%s pool_overflow=%s pool_capacity=%s "
+        "db_hold_observations=%s db_hold_max_ms=%.1f "
+        "db_checkout_timeouts=%s db_checkout_wait_observations=%s "
+        "db_checkout_wait_max_ms=%.1f collocation_active=%s "
+        "collocation_queued=%s collocation_rejected=%s "
+        "collocation_cancelled=%s collocation_queue_timeouts=%s "
+        "collocation_queue_wait_observations=%s "
+        "collocation_queue_wait_max_ms=%.1f "
+        "collocation_provider_observations=%s collocation_provider_max_ms=%.1f",
         reason,
         _format_megabytes(memory.rss_bytes),
         _format_megabytes(memory.high_water_bytes),
@@ -131,6 +150,24 @@ async def log_runtime_census(cache, swr, *, reason: str = "periodic") -> None:
         swr_stats["refresh_tasks"],
         _format_namespaces(swr_stats),
         _format_largest_entries(swr_stats),
+        resources.pool_checked_out,
+        resources.pool_checked_in,
+        resources.pool_overflow,
+        resources.pool_capacity,
+        resources.connection_hold_observations,
+        resources.connection_hold_max_ms,
+        resources.checkout_timeout_count,
+        resources.checkout_wait_observations,
+        resources.checkout_wait_max_ms,
+        resources.collocation_active,
+        resources.collocation_queued,
+        resources.collocation_rejected,
+        resources.collocation_cancelled,
+        resources.collocation_queue_timeouts,
+        resources.collocation_queue_wait_observations,
+        resources.collocation_queue_wait_max_ms,
+        resources.collocation_provider_observations,
+        resources.collocation_provider_max_ms,
     )
 
 

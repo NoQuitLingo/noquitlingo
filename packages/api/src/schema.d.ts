@@ -16455,7 +16455,9 @@ export interface operations {
     get_study_basket_api_study_basket__source_type___content_id__get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 source_type: "podcast" | "audiobook";
                 content_id: string;
@@ -16487,7 +16489,9 @@ export interface operations {
     save_study_basket_api_study_basket__source_type___content_id__put: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Lumora-Local-Profile-Id"?: string | null;
+            };
             path: {
                 source_type: "podcast" | "audiobook";
                 content_id: string;
