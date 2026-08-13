@@ -1,0 +1,36 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "!.env*"]
+    },
+    "test": {
+      "env": ["CI", "EXPO_OS", "EXPO_PUBLIC_*"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env",
+        ".env.local",
+        ".env.test",
+        ".env.test.local",
+        "!.env.example",
+        "!.env.*.example"
+      ]
+    },
+    "test:jest": {
+      "env": ["CI", "EXPO_OS", "EXPO_PUBLIC_*"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        ".env",
+        ".env.local",
+        ".env.test",
+        ".env.test.local",
+        "!.env.example",
+        "!.env.*.example"
+      ]
+    },
+    "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "!.env*"]
+    }
+  }
+}

@@ -17,7 +17,7 @@
     "storybook:web:build": "pnpm --filter @lumoralingo/web build-storybook",
     "storybook:mobile": "pnpm --filter @lumoralingo/mobile storybook",
     "test:storybook": "pnpm --filter @lumoralingo/web build-storybook && pnpm --filter @lumoralingo/mobile storybook:check-generated",
-    "test:ci": "pnpm lint:design-system && pnpm --filter @lumoralingo/web test && pnpm --filter @lumoralingo/web test:ui && pnpm --filter @lumoralingo/mobile test && pnpm --filter @lumoralingo/mobile run test:jest && pnpm --filter @lumoralingo/web typecheck && pnpm --filter @lumoralingo/mobile typecheck && pnpm --filter @lumoralingo/web lint && pnpm --filter @lumoralingo/mobile lint",
+    "test:ci": "pnpm lint:design-system && turbo run test test:ui test:jest typecheck lint --filter=@lumoralingo/web --filter=@lumoralingo/mobile --concurrency=1",
     "test:desktop:smoke": "pnpm --filter @lumoralingo/desktop test:smoke",
     "test:desktop:e2e": "pnpm --filter @lumoralingo/desktop test:e2e",
     "test:desktop:podcast-intensive": "pnpm --filter @lumoralingo/desktop test:e2e:podcast-intensive",
