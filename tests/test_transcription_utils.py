@@ -15,6 +15,35 @@ from app.services.transcription.utils import (
 )
 
 
+def _install_failing_audio_backends(monkeypatch) -> None:
+    import sys
+    import types
+
+    class BrokenTorchaudio:
+        @staticmethod
+        def load(_path):
+            raise RuntimeError("torchaudio failed")
+
+    def broken_funasr_loader(_path, fs=16000):
+        raise RuntimeError(f"FunASR failed at {fs}Hz")
+
+    fake_load_utils = types.SimpleNamespace(
+        load_audio_text_image_video=broken_funasr_loader
+    )
+    fake_funasr_utils = types.SimpleNamespace(load_utils=fake_load_utils)
+    fake_funasr = types.SimpleNamespace(utils=fake_funasr_utils)
+
+    class FakeTorchModule:
+        class Tensor:  # pragma: no cover - type check target only
+            pass
+
+    monkeypatch.setitem(sys.modules, "torchaudio", BrokenTorchaudio)
+    monkeypatch.setitem(sys.modules, "funasr", fake_funasr)
+    monkeypatch.setitem(sys.modules, "funasr.utils", fake_funasr_utils)
+    monkeypatch.setitem(sys.modules, "funasr.utils.load_utils", fake_load_utils)
+    monkeypatch.setitem(sys.modules, "torch", FakeTorchModule)
+
+
 def test_adjust_segment_timestamps_keeps_metadata_and_adds_offset():
     segments = [
         TranscriptionSegment(
@@ -276,14 +305,7 @@ def test_load_audio_flexible_falls_back_to_funasr_loader(monkeypatch, tmp_path):
 def test_load_audio_flexible_raises_helpful_error_for_ffmpeg_formats(
     monkeypatch, tmp_path
 ):
-    import sys
-
-    class BrokenTorchaudio:
-        @staticmethod
-        def load(_path):
-            raise RuntimeError("torchaudio failed")
-
-    monkeypatch.setitem(sys.modules, "torchaudio", BrokenTorchaudio)
+    _install_failing_audio_backends(monkeypatch)
 
     audio_file = tmp_path / "audio.m4a"
     audio_file.write_bytes(b"m4a")
@@ -295,14 +317,7 @@ def test_load_audio_flexible_raises_helpful_error_for_ffmpeg_formats(
 def test_load_audio_flexible_raises_unsupported_for_unknown_extension(
     monkeypatch, tmp_path
 ):
-    import sys
-
-    class BrokenTorchaudio:
-        @staticmethod
-        def load(_path):
-            raise RuntimeError("torchaudio failed")
-
-    monkeypatch.setitem(sys.modules, "torchaudio", BrokenTorchaudio)
+    _install_failing_audio_backends(monkeypatch)
 
     audio_file = tmp_path / "audio.unknown"
     audio_file.write_bytes(b"raw")
