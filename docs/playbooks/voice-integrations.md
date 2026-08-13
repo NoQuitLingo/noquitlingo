@@ -25,7 +25,7 @@ description: Production speech-synthesis boundary and raw API patterns for exter
 
 关键约束：
 
-- Provider 由 `SPEECH_SYNTHESIS_PROVIDER` 明确选择，可用值为 `disabled`、`edge`、`deepgram` 或 `worker`；默认是 `disabled`。
+- Provider 可由 `SPEECH_SYNTHESIS_PROVIDER` 覆盖，可用值为 `disabled`、`edge`、`deepgram` 或 `worker`；未配置时，后端、标准 Desktop sidecar 和 Self-host 均默认使用无需密钥但需要联网的 `edge`。
 - 不存在 `auto`，Provider 失败后也不允许静默回退。
 - Web 不得在错误时静默降级到浏览器 `SpeechSynthesis`。
 - 交互式文本默认最多 2,000 字符；修改时同步 Service、Worker 和相关测试。
@@ -40,13 +40,20 @@ description: Production speech-synthesis boundary and raw API patterns for exter
 主要环境变量：
 
 ```env
-SPEECH_SYNTHESIS_PROVIDER=disabled
+# Edge 是零密钥默认方案，需要联网；只有切换时才配置这一项。
+# SPEECH_SYNTHESIS_PROVIDER=deepgram
 SPEECH_SYNTHESIS_MAX_TEXT_CHARS=2000
 SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS=120
 SPEECH_SYNTHESIS_DEFAULT_VOICE_ID=
-SPEECH_SYNTHESIS_WORKER_URL=http://127.0.0.1:8020
+
+# 仅 provider=deepgram 时填写。
+DEEPGRAM_API_KEY=
+
+# 仅 provider=worker 时填写；三项必须与实际 worker 完全匹配。
+SPEECH_SYNTHESIS_WORKER_URL=http://127.0.0.1:8021
 SPEECH_SYNTHESIS_WORKER_API_KEY=
-SPEECH_SYNTHESIS_EXPECTED_ENGINE_ID=
+SPEECH_SYNTHESIS_EXPECTED_ENGINE_ID=cosyvoice3
+
 ```
 
 Edge 默认音色是 `en-US-AndrewMultilingualNeural`。修改默认值时，同步生成的 API 文档、客户端设置和测试。
@@ -62,6 +69,23 @@ Edge 默认音色是 `en-US-AndrewMultilingualNeural`。修改默认值时，同
 - 非 loopback Worker 必须配置 Bearer key；公网暴露还必须由受信反向代理或隧道终止 TLS。
 
 协议参考实现和开发启动方式位于 `apps/services/speech-synthesis/README.md`。共享一致性 harness 位于 `tests/helpers/speech_synthesis_worker_conformance.py`；新增实际模型 Worker 必须对自己的客户端 fixture 调用它，并通过同一组鉴权、429、超时、取消与版本错配测试，且不得 import 应用 Router 或业务 Service。
+
+当前维护的实际 Worker 位于同目录下的 `cosyvoice3/`、`indextts2_5/` 和
+`qwen3_tts/`，共享 host 位于 `worker_common/`：
+
+- 上游 engine commit、模型 revision、IndexTTS 辅助文件目标和校验值以
+  `models.lock.json` 为准；不得用可移动的 `main` 代替锁定 revision；
+- 模型权重不得进入 Git、仓库 `.local`、主后端环境或标准 Desktop
+  sidecar；Worker 运维方通过 Worker 专属配置把准备好的模型目录只读挂载，
+  并强制 Hugging Face/Transformers 离线；产品只关心 Worker 协议连接；
+- API 请求和容器启动不得隐式下载模型。缺文件时 Worker 必须在 readiness
+  阶段失败；
+- 消费级 GPU 默认一次只运行一个实际模型 Worker，并保持并发上限为 1；
+- 具体下载目录、续传命令、启动/停止、端口、能力矩阵和基准命令维护在
+  Worker README，不在本 playbook 重复；
+- 机器相关的报告、JSON 和试听音频统一放在
+  `.local/benchmarks/runs/speech-synthesis/<date>/`，不得提交 Git；脚本默认
+  按日期和 engine ID 创建子目录。
 
 ## ElevenLabs
 

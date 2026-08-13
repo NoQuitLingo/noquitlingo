@@ -79,7 +79,26 @@ class _DisconnectChunks:
         raise StopAsyncIteration
 
     async def aclose(self) -> None:
+        # Real httpx/provider close paths yield to the event loop. Keeping this
+        # await makes disconnect tests cover cleanup under active cancellation.
+        await asyncio.sleep(0)
         self.closed = True
+
+
+class _PcmAdapter(_ApiAdapter):
+    async def synthesize(self, request, *, reference_audio=None):
+        return SynthesisStream(
+            info=SynthesisAudioInfo(
+                media_type="audio/x-pcm",
+                codec="pcm_s16le",
+                sample_rate_hz=24000,
+                channels=1,
+                provider_id=self.provider_id,
+                engine_id="streaming_pcm",
+                model_id="model",
+            ),
+            chunks=_audio_chunks(),
+        )
 
 
 class _SendFailureChunks(_DisconnectChunks):
@@ -143,6 +162,23 @@ async def test_post_speech_synthesis_streams_audio_without_content_length():
     assert len(response.headers["x-lumora-synthesis-request-id"]) == 12
     assert "content-length" not in response.headers
     assert response.content == b"first-second"
+
+
+@pytest.mark.asyncio
+async def test_product_api_forwards_pcm_playback_metadata():
+    response = await _post_with_service(
+        SpeechSynthesisService(
+            provider_id="edge",
+            registry=SpeechSynthesisRegistry({"edge": _PcmAdapter()}),
+            max_text_chars=2000,
+        ),
+        {"text": "hello"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "audio/x-pcm"
+    assert response.headers["x-lumora-audio-sample-rate-hz"] == "24000"
+    assert response.headers["x-lumora-audio-channels"] == "1"
 
 
 @pytest.mark.asyncio
@@ -210,6 +246,48 @@ async def test_product_api_closes_provider_stream_on_asgi_24_send_failure():
     async def send(message):
         if message["type"] == "http.response.body" and message.get("body"):
             raise OSError("client disconnected")
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/api/speech-synthesis",
+        "raw_path": b"/api/speech-synthesis",
+        "query_string": b"",
+        "headers": [],
+        "client": ("127.0.0.1", 1234),
+        "server": ("test", 80),
+        "root_path": "",
+    }
+
+    with pytest.raises(ClientDisconnect):
+        await response(scope, receive, send)
+
+    assert chunks.closed is True
+
+
+@pytest.mark.asyncio
+async def test_product_api_closes_provider_stream_when_response_start_fails():
+    chunks = _DisconnectChunks()
+    service = SpeechSynthesisService(
+        provider_id="edge",
+        registry=SpeechSynthesisRegistry({"edge": _DisconnectAdapter(chunks)}),
+        max_text_chars=2000,
+    )
+    response = await speech_synthesis.synthesize_speech(
+        speech_synthesis.SpeechSynthesisRequestBody(text="hello"),
+        user_id="user-1",
+        service=service,
+    )
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            raise OSError("client disconnected before response headers")
 
     scope = {
         "type": "http",

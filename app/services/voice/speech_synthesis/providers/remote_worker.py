@@ -217,7 +217,7 @@ class RemoteWorkerSpeechSynthesisAdapter:
             "audio/mpeg": "mp3",
             "audio/wav": "wav",
             "audio/x-wav": "wav",
-            "audio/L16": "pcm_s16le",
+            "audio/x-pcm": "pcm_s16le",
         }
 
         return SynthesisStream(
@@ -237,6 +237,7 @@ class RemoteWorkerSpeechSynthesisAdapter:
                 queue_wait_ms=_optional_int_header(response, "X-Lumora-Queue-Wait-Ms"),
             ),
             chunks=audio_chunks(),
+            close_callback=response.aclose,
         )
 
 

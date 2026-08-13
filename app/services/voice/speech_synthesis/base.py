@@ -1,8 +1,9 @@
 """Stable speech-synthesis contracts shared by providers and callers."""
 
+import asyncio
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
-from typing import Literal, Protocol
+from dataclasses import dataclass, field
+from typing import Awaitable, Callable, Literal, Protocol
 
 VoiceMode = Literal["default", "preset", "reference", "design"]
 OutputFormat = Literal["auto", "mp3", "wav", "pcm_s16le"]
@@ -62,10 +63,39 @@ class SynthesisAudioInfo:
     queue_wait_ms: int | None = None
 
 
-@dataclass(frozen=True)
+@dataclass
 class SynthesisStream:
     info: SynthesisAudioInfo
     chunks: AsyncIterator[bytes]
+    close_callback: Callable[[], Awaitable[None]] | None = field(
+        default=None, repr=False
+    )
+    _close_lock: asyncio.Lock = field(
+        default_factory=asyncio.Lock, init=False, repr=False
+    )
+    _close_task: asyncio.Task[None] | None = field(default=None, init=False, repr=False)
+
+    async def aclose(self) -> None:
+        """Idempotently release iterator and provider-owned resources."""
+
+        async with self._close_lock:
+            if self._close_task is None:
+                self._close_task = asyncio.create_task(self._close_resources())
+            close_task = self._close_task
+
+        # Disconnect cancellation must not detach provider cleanup. A later
+        # close call joins the same task instead of mistaking partial cleanup
+        # for a completed close.
+        await asyncio.shield(close_task)
+
+    async def _close_resources(self) -> None:
+        try:
+            close = getattr(self.chunks, "aclose", None)
+            if close is not None:
+                await close()
+        finally:
+            if self.close_callback is not None:
+                await self.close_callback()
 
 
 class SpeechSynthesisAdapter(Protocol):

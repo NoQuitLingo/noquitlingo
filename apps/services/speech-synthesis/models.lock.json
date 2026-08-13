@@ -1,0 +1,129 @@
+{
+  "shared_reference_audio": {
+    "source_repository": "https://github.com/FunAudioLLM/CosyVoice.git",
+    "source_revision": "074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc",
+    "source_path": "asset/zero_shot_prompt.wav",
+    "target": "references/zero_shot_prompt.wav",
+    "sha256": "c7b31d6dbe7cc6a716dded00550db5b50940bf209e424e4ad207b12e657c8ff6",
+    "size_bytes": 334138,
+    "transcript": "希望你以后能够做的比我还好呦。"
+  },
+  "cosyvoice3": {
+    "local_path": "cosyvoice3/Fun-CosyVoice3-0.5B-2512",
+    "engine_repository": "https://github.com/FunAudioLLM/CosyVoice.git",
+    "engine_revision": "074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc",
+    "model_id": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
+    "model_revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
+    "precision": "fp16",
+    "snapshot_manifest": {
+      "algorithm": "sha256-file-manifest-v1",
+      "file_count": 20,
+      "size_bytes": 9747516745,
+      "sha256": "a459ed65f78450d3ca92ef85a30621b8b7a0f6f321b68ae3bfd29e17dd2ddd00"
+    },
+    "runtime": {
+      "onnxruntime_gpu": "1.19.2 (CUDA 12, cuDNN 9)",
+      "nvidia_cudnn_cu12": "9.1.0.70"
+    },
+    "text_normalization_resource": {
+      "repository": "https://www.modelscope.cn/pengzhendong/wetext.git",
+      "revision": "b04bc07588601f7619b20efbb01cd1fa7278ccbc"
+    }
+  },
+  "indextts2_5": {
+    "local_path": "indextts2_5/IndexTTS-2.5",
+    "engine_repository": "https://github.com/index-tts/index-tts.git",
+    "engine_revision": "a371df7d0746a0ae7fdf075798b6b04e34a0132e",
+    "model_id": "IndexTeam/IndexTTS-2.5",
+    "model_revision": "c39ce5ba981572cb187443877ff559dfb246ce63",
+    "precision": "fp32",
+    "snapshot_manifest": {
+      "algorithm": "sha256-file-manifest-v1",
+      "file_count": 31,
+      "size_bytes": 8467704182,
+      "sha256": "d20fa6b179da5bb36d6ef61e35ce4f69eeb214dadad14b196d3aa1cdb967d9b2"
+    },
+    "auxiliary_models": [
+      {
+        "repository": "facebook/w2v-bert-2.0",
+        "revision": "da985ba0987f70aaeb84a80f2851cfac8c697a7b",
+        "files": [
+          {
+            "source": "model.safetensors",
+            "target": "hf_cache/w2v-bert-2.0/model.safetensors",
+            "size_bytes": 2322063736,
+            "sha256": "eb890c9660ed6e3414b6812e27257b8ce5454365d5490d3ad581ea60b93be043"
+          },
+          {
+            "source": "config.json",
+            "target": "hf_cache/w2v-bert-2.0/config.json",
+            "size_bytes": 1874,
+            "sha256": "f5572bd5998b68182e9c328a43127ed21fed687f6910497136b91a4e3b0e3675"
+          },
+          {
+            "source": "preprocessor_config.json",
+            "target": "hf_cache/w2v-bert-2.0/preprocessor_config.json",
+            "size_bytes": 275,
+            "sha256": "8e6281aad64f97e40534135a59dcc5d33571efae376f2a25adf5551951897ab4"
+          }
+        ]
+      },
+      {
+        "repository": "amphion/MaskGCT",
+        "revision": "265c6cef07625665d0c28d2faafb1415562379dc",
+        "files": [
+          {
+            "source": "semantic_codec/model.safetensors",
+            "target": "hf_cache/semantic_codec_model.safetensors",
+            "size_bytes": 177183712,
+            "sha256": "ec947271175d8cad75ec37e83aa487e27c97a0f72a303393772da5ffa84bddf2"
+          }
+        ]
+      },
+      {
+        "repository": "funasr/campplus",
+        "revision": "e4b6ede7ce16997aff4ae69fbca1f0175e2afede",
+        "files": [
+          {
+            "source": "campplus_cn_common.bin",
+            "target": "hf_cache/campplus_cn_common.bin",
+            "size_bytes": 28036335,
+            "sha256": "3388cf5fd3493c9ac9c69851d8e7a8badcfb4f3dc631020c4961371646d5ada8"
+          }
+        ]
+      },
+      {
+        "repository": "nvidia/bigvgan_v2_22khz_80band_256x",
+        "revision": "633ff708ed5b74903e86ff1298cf4a98e921c513",
+        "files": [
+          {
+            "source": "config.json",
+            "target": "hf_cache/bigvgan/config.json",
+            "size_bytes": 1405,
+            "sha256": "88a1f47acf747db0b21e97a389d838566147f7a5464583ff5c8d819d870f03ee"
+          },
+          {
+            "source": "bigvgan_generator.pt",
+            "target": "hf_cache/bigvgan/bigvgan_generator.pt",
+            "size_bytes": 449228171,
+            "sha256": "e95ba25972d3de0628d99cd156e9315a9c018899bf739988959ebe3544080ced"
+          }
+        ]
+      }
+    ]
+  },
+  "qwen3_tts_0_6b_base": {
+    "local_path": "qwen3_tts/Qwen3-TTS-12Hz-0.6B-Base",
+    "engine_repository": "https://github.com/QwenLM/Qwen3-TTS.git",
+    "engine_revision": "022e286b98fbec7e1e916cb940cdf532cd9f488e",
+    "model_id": "Qwen/Qwen3-TTS-12Hz-0.6B-Base",
+    "model_revision": "5d83992436eae1d760afd27aff78a71d676296fc",
+    "precision": "auto (fp32 on compute capability 7.x, bf16 on supported GPUs)",
+    "snapshot_manifest": {
+      "algorithm": "sha256-file-manifest-v1",
+      "file_count": 13,
+      "size_bytes": 2516106051,
+      "sha256": "243a03b1517af8eded0fe0261857f4a049291eae6a754bb532277c1135e3b67b"
+    }
+  }
+}

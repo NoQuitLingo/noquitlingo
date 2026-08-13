@@ -85,4 +85,5 @@ class EdgeSpeechSynthesisAdapter:
                 model_id=None,
             ),
             chunks=audio_chunks(),
+            close_callback=close_events,
         )

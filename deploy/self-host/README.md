@@ -33,6 +33,12 @@ cp .env.example lumora.env
 # Replace DB_PASSWORD and SECRET_KEY and configure absolute data paths.
 ```
 
+Speech synthesis uses the zero-key Edge provider by default and therefore
+needs outbound internet access. Operators may select `deepgram`, an explicitly
+reachable `worker`, or `disabled` in `lumora.env`. The template explains which
+adjacent values belong to each choice; the full provider contract is documented
+in `docs/playbooks/voice-integrations.md` in the source repository.
+
 Install a Release whose images were transferred locally:
 
 ```bash

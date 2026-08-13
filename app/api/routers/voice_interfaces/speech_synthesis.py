@@ -6,6 +6,7 @@ import logging
 import time
 import uuid
 
+from anyio import CancelScope
 from fastapi import APIRouter, Depends, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -38,13 +39,21 @@ _ERROR_STATUS = {
 class _ProviderClosingStreamingResponse(StreamingResponse):
     """Close the provider iterator for both ASGI disconnect signalling modes."""
 
+    def __init__(self, *args, close_callback, **kwargs):  # type: ignore[no-untyped-def]
+        super().__init__(*args, **kwargs)
+        self._close_callback = close_callback
+
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         try:
             await super().__call__(scope, receive, send)
         finally:
-            close = getattr(self.body_iterator, "aclose", None)
-            if close is not None:
-                await close()
+            with CancelScope(shield=True):
+                try:
+                    close = getattr(self.body_iterator, "aclose", None)
+                    if close is not None:
+                        await close()
+                finally:
+                    await self._close_callback()
 
 
 def _error_response(
@@ -138,15 +147,18 @@ async def synthesize_speech(
     }
     if stream.info.model_id:
         headers["X-Lumora-Synthesis-Model"] = stream.info.model_id
+    if stream.info.sample_rate_hz is not None:
+        headers["X-Lumora-Audio-Sample-Rate-Hz"] = str(stream.info.sample_rate_hz)
+    if stream.info.channels is not None:
+        headers["X-Lumora-Audio-Channels"] = str(stream.info.channels)
 
     async def instrumented_chunks() -> AsyncIterator[bytes]:
         emitted_bytes = 0
         first_audio_ms: float | None = None
         status = "cancelled"
         error_code = "none"
-        chunks = stream.chunks
         try:
-            async for chunk in chunks:
+            async for chunk in stream.chunks:
                 if first_audio_ms is None:
                     first_audio_ms = (time.monotonic() - started_at) * 1000
                 emitted_bytes += len(chunk)
@@ -161,9 +173,7 @@ async def synthesize_speech(
             )
             raise
         finally:
-            close = getattr(chunks, "aclose", None)
-            if close is not None:
-                await close()
+            await stream.aclose()
             log = logger.warning if status == "failed" else logger.info
             log(
                 "speech_synthesis request_id=%s status=%s provider=%s "
@@ -197,4 +207,5 @@ async def synthesize_speech(
         instrumented_chunks(),
         media_type=stream.info.media_type,
         headers=headers,
+        close_callback=stream.aclose,
     )

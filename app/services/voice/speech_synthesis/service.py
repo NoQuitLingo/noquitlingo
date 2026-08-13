@@ -90,7 +90,9 @@ class SpeechSynthesisService:
         if (
             request.language is not None
             and capabilities.accepted_languages is not None
-            and request.language not in capabilities.accepted_languages
+            and not _language_is_accepted(
+                request.language, capabilities.accepted_languages
+            )
         ):
             raise UnsupportedCapabilityError(
                 f"Provider {adapter.provider_id!r} does not support "
@@ -117,3 +119,15 @@ class SpeechSynthesisService:
                 f"output format {request.output_format!r}"
             )
         return await adapter.synthesize(request, reference_audio=reference_audio)
+
+
+def _language_is_accepted(requested: str, accepted_languages: frozenset[str]) -> bool:
+    """Match a BCP-47 request tag against provider language ranges."""
+
+    normalized_request = requested.strip().casefold()
+    return any(
+        normalized_request == normalized_range
+        or normalized_request.startswith(f"{normalized_range}-")
+        for accepted in accepted_languages
+        if (normalized_range := accepted.strip().casefold())
+    )

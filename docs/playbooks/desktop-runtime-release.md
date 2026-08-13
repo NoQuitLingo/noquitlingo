@@ -39,6 +39,7 @@ cross-platform desktop runtime contracts.
 - Desktop `dist:*` scripts auto-run `pnpm --filter @lumoralingo/desktop build:sidecar:backend`.
 - Sidecar build compiles both `scripts/desktop_sidecar_backend.py` and `scripts/desktop_sidecar_dictionary.py` with PyInstaller; backend output stays under `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and dictionary output is `lumoralingo-dictionary-service(.exe)` beside it.
 - Standard packaged desktop sidecar does not bundle PaddleOCR-VL. Local Content OCR should default to disabled in packaged sidecar unless an OCR-capable runtime is explicitly shipped or configured; use Official API or an external/managed backend for OCR.
+- Standard packaged Desktop speech synthesis uses the same zero-key Edge default as the backend. It does not bundle GPU model frameworks or weights; selecting a better provider remains an explicit backend/Worker configuration.
 
 ## CI / Release / Verification
 

@@ -138,6 +138,16 @@ def test_content_index_settings_defaults():
     assert settings.CONTENT_INDEX_STARTUP_DELAY_SECONDS == 3
 
 
+def test_speech_synthesis_defaults_to_edge_without_provider_configuration(
+    monkeypatch,
+):
+    monkeypatch.delenv("SPEECH_SYNTHESIS_PROVIDER", raising=False)
+
+    settings = Settings(_env_file=None)
+
+    assert settings.SPEECH_SYNTHESIS_PROVIDER == "edge"
+
+
 def test_comic_page_cache_cleanup_settings_defaults(monkeypatch):
     for name in (
         "COMIC_PAGE_CACHE_MAX_BYTES",

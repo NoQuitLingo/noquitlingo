@@ -34,6 +34,7 @@ class FakeWorkerConfig:
     max_concurrent_requests: int = 1
     max_text_chars: int = 2000
     chunk_delay_seconds: float = 0.0
+    accepted_languages: tuple[str, ...] | None = None
 
     @classmethod
     def from_env(cls) -> "FakeWorkerConfig":
@@ -106,6 +107,18 @@ def create_app(config: FakeWorkerConfig | None = None) -> FastAPI:
     async def readyz(authorization: str | None = Header(default=None)):
         if not _is_authorized(active_config, authorization):
             return _error_response(401, "unauthorized", "Unauthorized")
+        capabilities: dict[str, object] = {
+            "voice_modes": ["default", "preset", "reference", "design"],
+            "controls": [
+                "instruction",
+                "speaking_rate",
+                "target_duration_ms",
+            ],
+            "output_formats": ["wav"],
+            "streams_audio": True,
+        }
+        if active_config.accepted_languages is not None:
+            capabilities["accepted_languages"] = list(active_config.accepted_languages)
         return {
             "status": "ready",
             "protocol_version": active_config.protocol_version,
@@ -113,16 +126,7 @@ def create_app(config: FakeWorkerConfig | None = None) -> FastAPI:
             "engine_version": active_config.engine_version,
             "model_id": active_config.model_id,
             "model_revision": active_config.model_revision,
-            "capabilities": {
-                "voice_modes": ["default", "preset", "reference", "design"],
-                "controls": [
-                    "instruction",
-                    "speaking_rate",
-                    "target_duration_ms",
-                ],
-                "output_formats": ["wav"],
-                "streams_audio": True,
-            },
+            "capabilities": capabilities,
         }
 
     @app.post("/v1/synthesize")
@@ -167,6 +171,16 @@ def create_app(config: FakeWorkerConfig | None = None) -> FastAPI:
         if len(synthesis_request.text) > active_config.max_text_chars:
             return invalid(
                 f"Text exceeds the {active_config.max_text_chars} character limit"
+            )
+        if (
+            synthesis_request.language is not None
+            and active_config.accepted_languages is not None
+            and not _language_is_accepted(
+                synthesis_request.language, active_config.accepted_languages
+            )
+        ):
+            return unsupported(
+                f"Language {synthesis_request.language!r} is not supported"
             )
         voice = synthesis_request.voice
         if voice.mode != "preset" and voice.voice_id is not None:
@@ -215,6 +229,16 @@ def create_app(config: FakeWorkerConfig | None = None) -> FastAPI:
 
 def _is_authorized(config: FakeWorkerConfig, authorization: str | None) -> bool:
     return not config.api_key or authorization == f"Bearer {config.api_key}"
+
+
+def _language_is_accepted(requested: str, accepted_languages: tuple[str, ...]) -> bool:
+    normalized_request = requested.strip().casefold()
+    return any(
+        normalized_request == normalized_range
+        or normalized_request.startswith(f"{normalized_range}-")
+        for accepted in accepted_languages
+        if (normalized_range := accepted.strip().casefold())
+    )
 
 
 def _error_response(

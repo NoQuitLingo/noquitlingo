@@ -157,7 +157,9 @@ class Settings(BaseSettings):
     # Voice Lab Settings
     ELEVENLABS_API_KEY: str = ""
     DEEPGRAM_API_KEY: str = ""
-    SPEECH_SYNTHESIS_PROVIDER: str = "disabled"
+    # Edge preserves the zero-key, ready-to-use product behavior. Operators can
+    # explicitly select Deepgram, a protocol-compatible worker, or disabled.
+    SPEECH_SYNTHESIS_PROVIDER: str = "edge"
     SPEECH_SYNTHESIS_MAX_TEXT_CHARS: int = 2000
     SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS: float = 120
     SPEECH_SYNTHESIS_DEFAULT_VOICE_ID: str = ""

@@ -6,21 +6,17 @@ import {
 import { File, FileMode, Paths, type FileHandle } from "expo-file-system";
 import { fetch as expoFetch } from "expo/fetch";
 import {
+  createPcmS16leWavHeader,
+  resolveSpeechSynthesisPlaybackFormat,
   speechSynthesisApi,
   type FetchImplementation,
+  type SpeechSynthesisPlaybackFormat,
   type SpeechSynthesisRequest,
 } from "@lumoralingo/api";
 
 const MAX_TTS_AUDIO_BYTES = 32 * 1024 * 1024;
 const mobileStreamingFetch = expoFetch as FetchImplementation;
 const tempAudioByPlayer = new WeakMap<AudioPlayer, File>();
-
-function extensionForMediaType(contentType: string | null): string {
-  const mediaType = (contentType || "").split(";", 1)[0].trim().toLowerCase();
-  if (mediaType === "audio/mpeg" || mediaType === "audio/mp3") return "mp3";
-  if (mediaType === "audio/wav" || mediaType === "audio/x-wav") return "wav";
-  throw new Error(`Unsupported TTS audio type: ${mediaType || "unknown"}`);
-}
 
 function deleteTempAudio(file: File): void {
   try {
@@ -52,7 +48,7 @@ export async function stopTtsPlayback(
 
 async function streamResponseToFile(
   response: Response,
-  extension: string,
+  format: SpeechSynthesisPlaybackFormat,
   signal?: AbortSignal,
 ): Promise<File> {
   const reader = response.body?.getReader();
@@ -71,7 +67,7 @@ async function streamResponseToFile(
 
   const file = new File(
     Paths.cache,
-    `tts_${Date.now()}_${Math.random().toString(36).slice(2)}.${extension}`,
+    `tts_${Date.now()}_${Math.random().toString(36).slice(2)}.${format.extension}`,
   );
   let handle: FileHandle | null = null;
   let totalBytes = 0;
@@ -79,6 +75,15 @@ async function streamResponseToFile(
     try {
       file.create({ intermediates: true, overwrite: false });
       handle = file.open(FileMode.WriteOnly);
+      if (format.pcmS16le) {
+        handle.writeBytes(
+          createPcmS16leWavHeader(
+            0,
+            format.pcmS16le.sampleRateHz,
+            format.pcmS16le.channels,
+          ),
+        );
+      }
       while (true) {
         if (signal?.aborted) {
           throw createAbortError();
@@ -94,6 +99,16 @@ async function streamResponseToFile(
       }
       if (totalBytes === 0) {
         throw new Error("TTS audio response is empty");
+      }
+      if (format.pcmS16le) {
+        handle.offset = 0;
+        handle.writeBytes(
+          createPcmS16leWavHeader(
+            totalBytes,
+            format.pcmS16le.sampleRateHz,
+            format.pcmS16le.channels,
+          ),
+        );
       }
     } catch (error) {
       await reader.cancel().catch(() => undefined);
@@ -132,14 +147,14 @@ export async function playAuthenticatedTts(
     { fetchImplementation: mobileStreamingFetch, signal },
   );
 
-  let extension: string;
+  let format: SpeechSynthesisPlaybackFormat;
   try {
-    extension = extensionForMediaType(response.headers.get("content-type"));
+    format = resolveSpeechSynthesisPlaybackFormat(response.headers);
   } catch (error) {
     await response.body?.cancel().catch(() => undefined);
     throw error;
   }
-  const file = await streamResponseToFile(response, extension, signal);
+  const file = await streamResponseToFile(response, format, signal);
   if (signal?.aborted) {
     deleteTempAudio(file);
     throw createAbortError();

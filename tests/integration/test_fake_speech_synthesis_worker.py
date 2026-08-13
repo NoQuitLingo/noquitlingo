@@ -45,7 +45,11 @@ async def test_fake_worker_passes_shared_protocol_conformance_suite():
         )
     )
     capability_limited_app = create_app(
-        FakeWorkerConfig(engine_id="fake-conformance", api_key=api_key)
+        FakeWorkerConfig(
+            engine_id="fake-conformance",
+            api_key=api_key,
+            accepted_languages=("en",),
+        )
     )
     version_mismatch_app = create_app(
         FakeWorkerConfig(

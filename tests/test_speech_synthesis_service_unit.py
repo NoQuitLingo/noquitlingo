@@ -88,6 +88,18 @@ class _EnglishOnlyAdapter(_RecordingAdapter):
         )
 
 
+class _BaseLanguageAdapter(_RecordingAdapter):
+    async def capabilities(self) -> SynthesisCapabilities:
+        capabilities = await super().capabilities()
+        return SynthesisCapabilities(
+            voice_modes=capabilities.voice_modes,
+            controls=capabilities.controls,
+            output_formats=capabilities.output_formats,
+            streams_audio=capabilities.streams_audio,
+            accepted_languages=frozenset({"zh"}),
+        )
+
+
 @pytest.mark.asyncio
 async def test_service_uses_configured_adapter_and_preserves_chunk_stream():
     adapter = _RecordingAdapter()
@@ -381,3 +393,23 @@ async def test_service_rejects_language_outside_adapter_allowlist():
 
     with pytest.raises(UnsupportedCapabilityError):
         await service.synthesize(synthesis_request)
+
+
+@pytest.mark.asyncio
+async def test_service_accepts_a_regional_language_tag_for_a_base_language_range():
+    adapter = _BaseLanguageAdapter()
+    service = SpeechSynthesisService(
+        provider_id="edge",
+        registry=SpeechSynthesisRegistry({"edge": adapter}),
+        max_text_chars=2000,
+    )
+    synthesis_request = SynthesisRequest(
+        text="你好",
+        language="zh-CN",
+        voice=VoiceSelection(),
+        controls=SynthesisControls(),
+    )
+
+    await service.synthesize(synthesis_request)
+
+    assert adapter.requests == [synthesis_request]

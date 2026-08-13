@@ -47,6 +47,18 @@ def test_self_host_environment_exposes_official_content_ocr_settings() -> None:
     assert "BAIDU_AISTUDIO_ACCESS_TOKEN=" in environment
 
 
+def test_self_host_environment_defaults_speech_synthesis_to_edge() -> None:
+    environment = Path("deploy/self-host/.env.example").read_text(encoding="utf-8")
+    active_provider_settings = [
+        line
+        for line in environment.splitlines()
+        if line.startswith("SPEECH_SYNTHESIS_PROVIDER=")
+    ]
+
+    assert active_provider_settings == []
+    assert "uses Edge by default" in environment
+
+
 def test_compose_mounts_dictionary_artifacts_for_dictionary_service() -> None:
     compose = Path("deploy/self-host/compose.yml").read_text(encoding="utf-8")
 

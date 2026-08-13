@@ -8,7 +8,9 @@ vi.mock("../auth", () => ({
 
 import {
   buildSpeechSynthesisRequestInit,
+  createPcmS16leWavHeader,
   requireSpeechSynthesisSuccess,
+  resolveSpeechSynthesisPlaybackFormat,
   SPEECH_SYNTHESIS_PATH,
   SpeechSynthesisApiError,
   speechSynthesisApi,
@@ -86,5 +88,30 @@ describe("speechSynthesisApi", () => {
       message: "Worker capacity is exhausted",
       retryAfterSeconds: 7,
     });
+  });
+
+  it("resolves streaming PCM metadata and creates a valid WAV header", () => {
+    const format = resolveSpeechSynthesisPlaybackFormat({
+      get(name: string) {
+        return {
+          "content-type": "audio/x-pcm",
+          "x-lumora-audio-sample-rate-hz": "24000",
+          "x-lumora-audio-channels": "1",
+        }[name.toLowerCase()] ?? null;
+      },
+    });
+
+    expect(format).toEqual({
+      extension: "wav",
+      pcmS16le: { sampleRateHz: 24000, channels: 1 },
+    });
+    const header = createPcmS16leWavHeader(4, 24000, 1);
+    const view = new DataView(header.buffer);
+    expect(new TextDecoder().decode(header.slice(0, 4))).toBe("RIFF");
+    expect(new TextDecoder().decode(header.slice(8, 12))).toBe("WAVE");
+    expect(view.getUint32(4, true)).toBe(40);
+    expect(view.getUint32(24, true)).toBe(24000);
+    expect(view.getUint16(22, true)).toBe(1);
+    expect(view.getUint32(40, true)).toBe(4);
   });
 });

@@ -1,5 +1,8 @@
 import {
+  createPcmS16leWavHeader,
+  resolveSpeechSynthesisPlaybackFormat,
   speechSynthesisApi,
+  type SpeechSynthesisPlaybackFormat,
   type SpeechSynthesisRequest,
 } from "@lumoralingo/api";
 
@@ -39,7 +42,27 @@ export async function requestAuthenticatedTtsAudio(
     { signal },
   );
 
-  return response.blob();
+  let format: SpeechSynthesisPlaybackFormat;
+  try {
+    format = resolveSpeechSynthesisPlaybackFormat(response.headers);
+  } catch (error) {
+    await response.body?.cancel().catch(() => undefined);
+    throw error;
+  }
+  const audio = await response.blob();
+  if (!format.pcmS16le) return audio;
+
+  return new Blob(
+    [
+      createPcmS16leWavHeader(
+        audio.size,
+        format.pcmS16le.sampleRateHz,
+        format.pcmS16le.channels,
+      ),
+      audio,
+    ],
+    { type: "audio/wav" },
+  );
 }
 
 export async function playAuthenticatedTts(

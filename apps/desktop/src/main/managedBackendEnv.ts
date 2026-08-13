@@ -106,10 +106,8 @@ function applyLocalOnlyProviderDefaults(
   env: NodeJS.ProcessEnv,
   providerSettings: DesktopProviderSettings | undefined,
 ): void {
-  // Speech synthesis no longer inherits the broad voice domain. The managed
-  // sidecar stays disabled until the capability-specific Desktop settings and
-  // local-runtime resolver are introduced.
-  env.SPEECH_SYNTHESIS_PROVIDER = "disabled";
+  // Speech synthesis no longer inherits the broad voice domain. Preserve any
+  // explicit backend override; an absent value uses the backend's Edge default.
 
   if (!isProviderConfigEnabled(providerSettings?.ai)) {
     env.DEEPSEEK_API_KEY = "";
@@ -119,7 +117,13 @@ function applyLocalOnlyProviderDefaults(
     env.ENABLE_IMAGE_GENERATION = "false";
   }
 
-  if (!isProviderConfigEnabled(providerSettings?.voice)) {
+  const speechSynthesisProvider = normalizeProviderName(
+    env.SPEECH_SYNTHESIS_PROVIDER,
+  );
+  if (
+    !isProviderConfigEnabled(providerSettings?.voice) &&
+    speechSynthesisProvider !== "deepgram"
+  ) {
     env.DEEPGRAM_API_KEY = "";
   }
 

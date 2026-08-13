@@ -32,6 +32,42 @@ ALLOW_REGISTRATION=true
   user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
+## Speech Synthesis
+
+Provider selection belongs to the backend. Web, Mobile, and Desktop all use
+the authenticated `POST /api/speech-synthesis`, so clients do not need their
+own TTS keys or model paths.
+
+Edge needs internet access but no API key and is the application default when
+`SPEECH_SYNTHESIS_PROVIDER` is absent. The standard Desktop local-only sidecar
+and Self-host template use the same default. There is no automatic provider
+fallback; set the variable only to select a different behavior.
+
+Other choices are opt-in:
+
+| Provider | Required values | Notes |
+| --- | --- | --- |
+| `disabled` | only `SPEECH_SYNTHESIS_PROVIDER=disabled` | Requests return a stable unavailable error. |
+| `edge` | nothing (or explicitly set `SPEECH_SYNTHESIS_PROVIDER=edge`) | Default; no key, internet required. |
+| `deepgram` | provider plus `DEEPGRAM_API_KEY` | Hosted paid provider. |
+| `worker` | provider, worker URL, worker key, expected engine ID | Uses an explicitly started local/LAN GPU worker. |
+
+To use a prepared protocol-compatible worker, the product needs only its
+connection metadata:
+
+```env
+SPEECH_SYNTHESIS_PROVIDER=worker
+SPEECH_SYNTHESIS_WORKER_URL=http://127.0.0.1:8021
+SPEECH_SYNTHESIS_WORKER_API_KEY=<one locally generated secret>
+SPEECH_SYNTHESIS_EXPECTED_ENGINE_ID=cosyvoice3
+```
+
+The worker operator owns model downloads, GPU dependencies, and storage. None
+of those paths belong in the product root `.env`. Maintainers of the bundled
+reference workers use the separate
+`apps/services/speech-synthesis/.env.example`; full model preparation,
+verification, start, and stop commands remain in the Worker README.
+
 ### Self-host quoting and reload semantics
 
 The Self-host file is parsed by Docker Compose. Keep secret values inside outer

@@ -127,4 +127,5 @@ class DeepgramSpeechSynthesisAdapter:
                 model_id=None,
             ),
             chunks=audio_chunks(),
+            close_callback=response.aclose,
         )

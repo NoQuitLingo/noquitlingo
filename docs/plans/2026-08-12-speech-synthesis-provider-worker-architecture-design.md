@@ -2,13 +2,14 @@
 
 **Date:** 2026-08-12
 
-**Status:** Approved; backend foundation implemented, model workers and Desktop local-GPU routing pending
+**Status:** Approved; backend foundation and three isolated model workers implemented, Desktop local-GPU routing pending
 
-**Scope:** Backend-first speech synthesis capability, local-model workers, and Desktop local-GPU routing
+**Scope:** Implemented backend-first speech synthesis capability and local-model
+workers; future Desktop local-GPU routing is specified separately below
 
 ## Implementation Status
 
-Implemented in the first backend slice:
+Implemented:
 
 - the `SpeechSynthesisService` domain contract, explicit registry, typed errors, and capability validation;
 - Edge, Deepgram, disabled, and versioned remote-worker adapters with no implicit fallback;
@@ -16,12 +17,18 @@ Implemented in the first backend slice:
 - the V1 worker protocol, `/readyz` handshake, bounded fake reference worker, and protocol tests;
 - shared authenticated Web/Mobile transport, bounded Mobile stream-to-file playback, generated API types, and removal of the superseded `/api/tts`, Voice Lab TTS, and context-audio routes;
 - warm reusable provider HTTP clients with application-lifecycle cleanup and privacy-safe synthesis diagnostics.
+- isolated, pinned CosyVoice 3, IndexTTS-2.5, and Qwen3-TTS 0.6B Base workers behind one shared V1 host;
+- read-only/offline model mounting, an artifact lock file, shared conformance and process-boundary tests, and a reproducible GPU benchmark;
+- real-model validation through the authenticated product API, including reference voice, advertised controls, streaming/cancellation, bounded capacity, and recovery.
 
 Still pending by design:
 
-- the three isolated CosyVoice 3, IndexTTS-2.5, and Qwen3-TTS runtimes and their GPU evaluation;
 - Desktop's capability-specific `speech_synthesis` settings, local-runtime transport resolver, per-launch token, and local-GPU process lifecycle;
-- distribution, model installation, license metadata, and production operationalization decisions.
+- distribution-owned model installation and production operationalization decisions;
+- IndexTTS production enablement, which remains gated by explicit review of its pinned bilibili Model Use License Agreement.
+
+Machine-specific evaluation notes and generated artifacts belong under
+`.local/benchmarks/runs/speech-synthesis/<date>/` and are not committed.
 
 ## Decision Summary
 
@@ -31,7 +38,7 @@ The first local-model integrations are:
 
 1. **CosyVoice 3** — primary production candidate because it combines permissive licensing, Chinese and dialect coverage, native streaming, and a comparatively mature serving stack.
 2. **IndexTTS-2.5** — Chinese-first quality and control candidate for moderate consumer GPUs; production use remains gated by license review and pinned-version validation.
-3. **Qwen3-TTS 0.6B** — permissively licensed multilingual and voice-design complement; begin with 0.6B rather than the heavier 1.7B model.
+3. **Qwen3-TTS 0.6B Base** — permissively licensed multilingual and reference-voice complement; voice design belongs to other Qwen checkpoint variants and is not advertised by the selected Base model.
 
 The architecture has five firm rules:
 
@@ -131,8 +138,8 @@ The model family loaded by a worker, such as `cosyvoice3`, `indextts2_5`, or `qw
 | Engine         | Role in the first evaluation                               | Strengths relevant to LumoraLingo                                                                                                                                                                      | Risk or gate                                                                                                              |
 | -------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | CosyVoice 3    | Primary production candidate and first adapter implemented | Apache-2.0; strong Mandarin, multilingual and Chinese dialect coverage; zero-shot cloning; instruction control; first-party bi-streaming and serious FastAPI/gRPC/Docker/vLLM/TensorRT deployment work | Complex dependency graph; exact upstream commit, model revision, CUDA, and serving path must be pinned                    |
-| IndexTTS-2.5   | Chinese quality/control challenger                         | Chinese-first quality; emotion, pronunciation, and duration/speed control; official estimate around 6 GB VRAM; fast recent development                                                                 | Custom Bilibili model-use license needs explicit product/legal approval; 2.5 is very new and must be pinned after burn-in |
-| Qwen3-TTS 0.6B | Multilingual and voice-design complement                   | Apache-2.0; ten languages; reference cloning; natural-language voice design; streaming-oriented architecture; clean Python installation                                                                | Online serving/concurrency path is younger; benchmark the actual integration rather than relying on architecture claims   |
+| IndexTTS-2.5   | Chinese quality/control challenger                         | Chinese-first quality; upstream family exposes emotion, pronunciation, and duration/speed features; the implemented V1 worker currently maps reference voice and speed                                | Custom Bilibili model-use license needs explicit product/legal approval; additional upstream controls need separate stable mappings |
+| Qwen3-TTS 0.6B Base | Multilingual/reference complement                    | Apache-2.0; ten languages; reference cloning; compact model directory; clean Python installation                                                                                                        | This Base checkpoint has no voice-design/instruction mode and no chunked output; FP32 on the evaluated Turing GPU was slower than real time |
 
 CosyVoice is the initial default candidate, not an irreversible product default. The final default is selected only after all three pass the same private evaluation corpus and operational tests.
 
@@ -264,10 +271,10 @@ class SpeechSynthesisAdapter(Protocol):
 - `voice.mode=default` uses the configured provider default.
 - `voice.mode=preset` uses a provider- or worker-owned voice ID, including a previously fine-tuned voice exposed by that worker.
 - `voice.mode=reference` requires resolved reference audio. The binary is supplied separately from the semantic request so local paths and transport details never enter the domain model.
-- `voice.mode=design` uses a natural-language voice description where supported, primarily Qwen3-TTS initially.
+- `voice.mode=design` uses a natural-language voice description where supported. The selected Qwen Base checkpoint does not support it; a future Qwen VoiceDesign checkpoint would be a separate pinned worker variant.
 - `controls.instruction` carries style or emotion intent.
 - `speaking_rate` changes synthesis prosody. It is distinct from the existing client `ttsRate`, which changes playback speed after synthesis.
-- `target_duration_ms` is optional and capability-gated, primarily for IndexTTS-style duration control.
+- `target_duration_ms` is optional and capability-gated for engines with a stable duration mapping. None of the three implemented workers currently advertises it.
 - `output_format=auto` lets the adapter return its preferred streamable format. Clients must use the response media type rather than assume MP3.
 
 Reference-audio upload and persistent voice assets are deliberately not part of the first product API. The service and worker contract support reference audio so the three engines can be evaluated and so a later voice-asset product design does not require replacing the adapter boundary.
@@ -588,7 +595,8 @@ This is stricter than relying on “localhost” alone and protects the GPU endp
 Replace `DEFAULT_TTS_PROVIDER` with explicit speech-synthesis settings:
 
 ```env
-SPEECH_SYNTHESIS_PROVIDER=disabled
+# Zero-key product default is Edge; omit this setting unless overriding it.
+# SPEECH_SYNTHESIS_PROVIDER=deepgram
 SPEECH_SYNTHESIS_MAX_TEXT_CHARS=2000
 SPEECH_SYNTHESIS_REQUEST_TIMEOUT_SECONDS=120
 
@@ -605,7 +613,13 @@ DEEPGRAM_API_KEY=
 Rules:
 
 - Official Cloud and Self-Hosted configure these through server environment.
-- The standard Desktop sidecar defaults to `disabled` until a supported provider is configured.
+- The application, standard Desktop sidecar, and Self-host default to `edge`,
+  preserving the existing zero-key behavior; this is a selected default, not a
+  runtime fallback after another Provider fails.
+- Product configuration exposes only the Worker protocol URL, key, and expected
+  engine ID. Model storage and GPU runtime preparation belong to the Worker
+  operator and stay in a Worker-specific environment file outside application
+  `Settings` and the product API.
 - A managed local worker receives a per-launch secret rather than a user-persisted plaintext key.
 - A user-managed LAN/remote worker key needs an OS secret-store design before it becomes a normal Desktop UI feature.
 - Do not reuse transcription environment variables for synthesis merely because both can call workers.
@@ -662,8 +676,8 @@ Do not record provider keys, full worker URLs containing credentials, reference 
 | Research item              | Fits this synthesis architecture?             | Boundary                                                                                                              |
 | -------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | CosyVoice 3                | Yes, initial                                  | Worker adapter maps reference voice, instructions, speed, and streamed output                                         |
-| IndexTTS-2.5               | Yes, initial                                  | Worker adapter additionally exposes duration control when requested and supported                                     |
-| Qwen3-TTS                  | Yes, initial                                  | Worker adapter exposes preset/reference/design voice modes                                                            |
+| IndexTTS-2.5               | Yes, initial                                  | The current worker maps reference voice and speaking rate; further upstream controls require explicit capability mappings |
+| Qwen3-TTS                  | Yes, initial                                  | The selected Base worker exposes default/reference modes; preset/design require a separately pinned checkpoint variant |
 | GPT-SoVITS                 | Yes, future inference                         | Fine-tuning and dataset preparation are separate jobs/tools                                                           |
 | ZipVoice                   | Yes, future inference                         | ONNX/INT8/CPU is a worker deployment choice                                                                           |
 | Spark-TTS                  | Technically yes                               | License gate prevents default production use                                                                          |
@@ -685,7 +699,6 @@ This boundary supports every actual TTS system in the report without pretending 
 - one versioned worker protocol;
 - `/readyz` compatibility metadata;
 - isolated runtimes for the three selected engines;
-- one Desktop local-runtime resolver;
 - bounded worker capacity and typed errors;
 - shared contract tests.
 
@@ -700,6 +713,8 @@ This boundary supports every actual TTS system in the report without pretending 
 - a durable TTS job table;
 - output caching;
 - model installation/download UI;
+- Desktop capability-specific `speech_synthesis` settings, local-runtime
+  resolver, per-launch token, and worker process lifecycle;
 - GPU discovery and scheduling across workers;
 - server-initiated Desktop device workers;
 - persistent voice assets and cloning consent UI;
@@ -765,7 +780,7 @@ The worker packages must not import application routers or business services. Th
 3. Add shared protocol conformance tests covering streaming, capability validation, auth, 429, timeout, cancellation, and version mismatch.
 4. Document a source/dev worker run path.
 
-### Phase 3 — Three Isolated Engines
+### Phase 3 — Three Isolated Engines (completed 2026-08-12)
 
 1. Implement and pin CosyVoice 3 worker.
 2. Implement and pin IndexTTS-2.5 worker behind a license gate.
@@ -859,7 +874,9 @@ The backend-first capability is complete when:
 
 1. Product code invokes one `SpeechSynthesisService` regardless of provider.
 2. Edge, Deepgram, and the Lumora worker protocol pass the same service-level contract tests.
-3. CosyVoice, IndexTTS, and Qwen3-TTS each pass the worker conformance suite from isolated runtimes.
+3. CosyVoice, IndexTTS, and Qwen3-TTS capability profiles pass the shared host
+   conformance suite; each real adapter has argument-mapping tests and each
+   pinned checkpoint passes a recorded isolated-GPU exercise.
 4. Audio begins forwarding before synthesis completes for engines that advertise streaming.
 5. Unsupported controls fail explicitly and are never ignored.
 6. No model framework or weight is added to the main backend or standard Desktop sidecar package.
@@ -868,7 +885,8 @@ The backend-first capability is complete when:
 9. No ordinary product request can select an arbitrary provider URL or expose a provider key.
 10. The old implicit fallback and duplicate formal TTS paths are removed.
 
-The Desktop local-GPU extension is complete when:
+Future Desktop local-GPU extension acceptance criteria (not part of the
+implemented backend-first phase):
 
 1. Desktop can remain authenticated to a remote Main Backend while sending synthesis only to its loopback runtime.
 2. The remote backend does not need a tunnel or reverse connection for Desktop-initiated speech.
@@ -878,7 +896,16 @@ The Desktop local-GPU extension is complete when:
 
 ## Final Recommendation
 
-Implement the formal module and worker protocol first, then integrate CosyVoice, IndexTTS, and Qwen3-TTS in that order. Treat CosyVoice as the default candidate, IndexTTS as the Chinese-quality challenger, and Qwen3-TTS 0.6B as the voice-design and multilingual complement.
+The formal module, worker protocol, and all three isolated workers are now
+implemented. Treat CosyVoice as the first product-default candidate, subject to
+a blinded listening pass. IndexTTS is the measured latency/RTF winner and
+Chinese-quality challenger, but production remains license-gated. The selected
+Qwen3-TTS 0.6B Base checkpoint is a compact multilingual/reference
+compatibility worker; it is not a voice-design worker and was not real-time in
+FP32 on the evaluated Turing GPU. The machine-specific measured evidence and
+limitations remain local at
+`.local/benchmarks/runs/speech-synthesis/2026-08-12/evaluation.md` and are not
+committed.
 
 The architectural seam is not “local model versus cloud model.” It is:
 

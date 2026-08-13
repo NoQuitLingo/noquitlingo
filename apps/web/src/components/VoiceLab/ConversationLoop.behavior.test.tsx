@@ -60,7 +60,7 @@ function createStream() {
   };
 }
 
-describe("ConversationLoop cancellation", () => {
+describe("ConversationLoop cancellation behavior", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);

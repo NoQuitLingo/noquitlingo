@@ -1,0 +1,82 @@
+services:
+  cosyvoice3:
+    profiles: ["cosyvoice3"]
+    build:
+      context: ../../..
+      dockerfile: apps/services/speech-synthesis/cosyvoice3/Dockerfile
+    image: lumoralingo/speech-synthesis-cosyvoice3:074ca6dc
+    ports: ["127.0.0.1:8021:8021"]
+    environment:
+      SPEECH_SYNTHESIS_WORKER_API_KEY: ${SPEECH_SYNTHESIS_WORKER_API_KEY:?set SPEECH_SYNTHESIS_WORKER_API_KEY}
+      SPEECH_SYNTHESIS_MODEL_DIR: /models/cosyvoice3/Fun-CosyVoice3-0.5B-2512
+      SPEECH_SYNTHESIS_DEFAULT_REFERENCE_AUDIO: /models/references/zero_shot_prompt.wav
+      COSYVOICE_FP16: "true"
+      COSYVOICE_WETEXT_RESOURCE_DIR: /opt/resources/wetext
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    volumes:
+      - type: bind
+        source: ${SPEECH_SYNTHESIS_MODELS_DIR:?set SPEECH_SYNTHESIS_MODELS_DIR}
+        target: /models
+        read_only: true
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  indextts2_5:
+    profiles: ["indextts2_5"]
+    build:
+      context: ../../..
+      dockerfile: apps/services/speech-synthesis/indextts2_5/Dockerfile
+    image: lumoralingo/speech-synthesis-indextts2-5:a371df7d
+    ports: ["127.0.0.1:8022:8022"]
+    environment:
+      SPEECH_SYNTHESIS_WORKER_API_KEY: ${SPEECH_SYNTHESIS_WORKER_API_KEY:?set SPEECH_SYNTHESIS_WORKER_API_KEY}
+      SPEECH_SYNTHESIS_MODEL_DIR: /models/indextts2_5/IndexTTS-2.5
+      SPEECH_SYNTHESIS_DEFAULT_REFERENCE_AUDIO: /models/references/zero_shot_prompt.wav
+      INDEXTTS_USE_BF16: "false"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    volumes:
+      - type: bind
+        source: ${SPEECH_SYNTHESIS_MODELS_DIR:?set SPEECH_SYNTHESIS_MODELS_DIR}
+        target: /models
+        read_only: true
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  qwen3_tts:
+    profiles: ["qwen3_tts"]
+    build:
+      context: ../../..
+      dockerfile: apps/services/speech-synthesis/qwen3_tts/Dockerfile
+    image: lumoralingo/speech-synthesis-qwen3-tts-0-6b:022e286b
+    ports: ["127.0.0.1:8023:8023"]
+    environment:
+      SPEECH_SYNTHESIS_WORKER_API_KEY: ${SPEECH_SYNTHESIS_WORKER_API_KEY:?set SPEECH_SYNTHESIS_WORKER_API_KEY}
+      SPEECH_SYNTHESIS_MODEL_DIR: /models/qwen3_tts/Qwen3-TTS-12Hz-0.6B-Base
+      SPEECH_SYNTHESIS_DEFAULT_REFERENCE_AUDIO: /models/references/zero_shot_prompt.wav
+      QWEN3_TTS_DTYPE: auto
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+    volumes:
+      - type: bind
+        source: ${SPEECH_SYNTHESIS_MODELS_DIR:?set SPEECH_SYNTHESIS_MODELS_DIR}
+        target: /models
+        read_only: true
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

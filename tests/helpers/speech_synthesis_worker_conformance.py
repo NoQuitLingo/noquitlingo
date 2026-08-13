@@ -36,6 +36,8 @@ class SpeechSynthesisWorkerConformanceTarget:
     api_key: str
     timeout_client_factory: ClientFactory
     version_mismatch_client_factory: ClientFactory
+    supported_language: str = "en-US"
+    unsupported_language: str = "zh-Hans"
     operation_timeout_seconds: float = 2.0
 
     @property
@@ -49,15 +51,17 @@ def _request_json(
     voice: dict[str, object] | None = None,
     controls: dict[str, object] | None = None,
     output_format: str = "wav",
+    language: str | None = None,
 ) -> str:
-    return json.dumps(
-        {
-            "text": text,
-            "voice": voice or {"mode": "default"},
-            "controls": controls or {},
-            "output_format": output_format,
-        }
-    )
+    payload: dict[str, object] = {
+        "text": text,
+        "voice": voice or {"mode": "default"},
+        "controls": controls or {},
+        "output_format": output_format,
+    }
+    if language is not None:
+        payload["language"] = language
+    return json.dumps(payload)
 
 
 def _request_files(request_json: str) -> dict[str, tuple[None, str, str]]:
@@ -91,7 +95,6 @@ async def _assert_readiness_and_version(
     assert readiness.status == "ready"
     assert readiness.protocol_version == WORKER_PROTOCOL_VERSION
     assert readiness.engine_id == target.expected_engine_id
-    assert readiness.capabilities.streams_audio is True
     assert readiness.capabilities.output_formats
     return readiness
 
@@ -135,7 +138,7 @@ async def _assert_capability_validation(
         "The shared conformance suite needs at least one undeclared output "
         "format to verify capability rejection"
     )
-    response = await asyncio.wait_for(
+    format_response = await asyncio.wait_for(
         target.capability_limited_client.post(
             "/v1/synthesize",
             headers=target.authorization_headers,
@@ -143,8 +146,49 @@ async def _assert_capability_validation(
         ),
         timeout=target.operation_timeout_seconds,
     )
-    assert response.status_code == 422
-    assert response.json()["error"]["code"] == "unsupported_capability"
+    assert format_response.status_code == 422
+    assert format_response.json()["error"]["code"] == "unsupported_capability"
+
+    accepted_languages = readiness.capabilities.accepted_languages
+    assert accepted_languages is not None, (
+        "The capability-limited conformance variant must advertise a language "
+        "allowlist so worker-side language rejection is exercised"
+    )
+    assert _language_is_accepted(
+        target.supported_language, tuple(accepted_languages)
+    ), "The conformance target's supported_language must match its allowlist"
+    assert not _language_is_accepted(
+        target.unsupported_language, tuple(accepted_languages)
+    ), "The conformance target's unsupported_language must be outside its allowlist"
+    supported_language_response = await asyncio.wait_for(
+        target.capability_limited_client.post(
+            "/v1/synthesize",
+            headers=target.authorization_headers,
+            files=_request_files(_request_json(language=target.supported_language)),
+        ),
+        timeout=target.operation_timeout_seconds,
+    )
+    assert supported_language_response.status_code == 200
+    language_response = await asyncio.wait_for(
+        target.capability_limited_client.post(
+            "/v1/synthesize",
+            headers=target.authorization_headers,
+            files=_request_files(_request_json(language=target.unsupported_language)),
+        ),
+        timeout=target.operation_timeout_seconds,
+    )
+    assert language_response.status_code == 422
+    assert language_response.json()["error"]["code"] == "unsupported_capability"
+
+
+def _language_is_accepted(requested: str, accepted_languages: tuple[str, ...]) -> bool:
+    normalized_request = requested.strip().casefold()
+    return any(
+        normalized_request == normalized_range
+        or normalized_request.startswith(f"{normalized_range}-")
+        for accepted in accepted_languages
+        if (normalized_range := accepted.strip().casefold())
+    )
 
 
 async def _assert_capacity_exhaustion(
@@ -167,7 +211,30 @@ async def _assert_incremental_stream_and_cancellation(
     target: SpeechSynthesisWorkerConformanceTarget,
     readiness: WorkerReadiness,
 ) -> None:
-    output_format = readiness.capabilities.output_formats[0]
+    if not readiness.capabilities.streams_audio:
+        response = await asyncio.wait_for(
+            target.client.post(
+                "/v1/synthesize",
+                headers=target.authorization_headers,
+                files=_request_files(
+                    _request_json(
+                        text="non-streaming conformance",
+                        output_format=readiness.capabilities.output_formats[0],
+                    )
+                ),
+            ),
+            timeout=target.operation_timeout_seconds,
+        )
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("audio/")
+        assert response.content
+        return
+
+    output_format = (
+        "pcm_s16le"
+        if "pcm_s16le" in readiness.capabilities.output_formats
+        else readiness.capabilities.output_formats[0]
+    )
     request = httpx.Request(
         "POST",
         "http://worker/v1/synthesize",

@@ -51,6 +51,8 @@ DIAGNOSTIC_EXPOSE_HEADERS = [
     "X-Lumora-Synthesis-Provider",
     "X-Lumora-Synthesis-Model",
     "X-Lumora-Synthesis-Request-Id",
+    "X-Lumora-Audio-Sample-Rate-Hz",
+    "X-Lumora-Audio-Channels",
 ]
 CACHE_SWEEP_INTERVAL_SECONDS = 60
 

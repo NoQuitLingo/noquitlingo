@@ -20,7 +20,8 @@ const {
   fileCloseMock: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@lumoralingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
   speechSynthesisApi: { synthesize: synthesizeMock },
 }));
 
@@ -155,15 +156,15 @@ describe("mobile ttsAudio", () => {
     expect(createAudioPlayerMock).not.toHaveBeenCalled();
   });
 
-  it("cancels an unsupported successful media stream", async () => {
+  it("cancels a malformed streaming PCM response", async () => {
     const cancel = vi.fn(async () => undefined);
     synthesizeMock.mockResolvedValue({
-      headers: { get: () => "audio/L16" },
+      headers: { get: () => "audio/x-pcm" },
       body: { cancel },
     });
 
     await expect(playAuthenticatedTts("hello", null)).rejects.toThrow(
-      "Unsupported TTS audio type: audio/l16",
+      "Invalid or missing x-lumora-audio-sample-rate-hz response header",
     );
 
     expect(cancel).toHaveBeenCalledTimes(1);
@@ -189,6 +190,53 @@ describe("mobile ttsAudio", () => {
     expect(synthesizeMock).toHaveBeenCalledWith(
       { text: "hello" },
       { fetchImplementation: expoFetchMock, signal: controller.signal },
+    );
+  });
+
+  it("streams PCM behind a WAV header and patches its final data length", async () => {
+    const player = createPlayer();
+    const fileHandle = {
+      offset: 0,
+      writeBytes: fileWriteBytesMock,
+      close: fileCloseMock,
+    };
+    fileWriteBytesMock.mockImplementation((bytes: Uint8Array) => {
+      fileHandle.offset += bytes.byteLength;
+    });
+    fileOpenMock.mockReturnValue(fileHandle);
+    createAudioPlayerMock.mockReturnValue(player);
+    synthesizeMock.mockResolvedValue({
+      headers: {
+        get(name: string) {
+          return {
+            "content-type": "audio/x-pcm",
+            "x-lumora-audio-sample-rate-hz": "24000",
+            "x-lumora-audio-channels": "1",
+          }[name.toLowerCase()] ?? null;
+        },
+      },
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array([1, 2, 3, 4]));
+          controller.close();
+        },
+      }),
+    });
+
+    await playAuthenticatedTts("hello", null);
+
+    expect(fileWriteBytesMock).toHaveBeenCalledTimes(3);
+    expect(fileWriteBytesMock.mock.calls[0][0]).toHaveLength(44);
+    expect(fileWriteBytesMock.mock.calls[1][0]).toEqual(
+      new Uint8Array([1, 2, 3, 4]),
+    );
+    const finalHeader = fileWriteBytesMock.mock.calls[2][0] as Uint8Array;
+    expect(new TextDecoder().decode(finalHeader.slice(0, 4))).toBe("RIFF");
+    expect(new DataView(finalHeader.buffer).getUint32(40, true)).toBe(4);
+    expect(fileHandle.offset).toBe(44);
+    expect(createAudioPlayerMock).toHaveBeenCalledWith(
+      { uri: expect.stringMatching(/\.wav$/) },
+      { updateInterval: 500 },
     );
   });
 

@@ -55,7 +55,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-describe("TTSPanel", () => {
+describe("TTSPanel behavior", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
