@@ -14,7 +14,7 @@
     "test:e2e:bootstrap": "playwright test e2e/bootstrap-contract.spec.ts",
     "test:e2e:headed": "playwright test --headed",
     "test:watch": "vitest",
-    "lint": "eslint . && pnpm run lint:colors && pnpm run lint:asset-url && pnpm run lint:local-network",
+    "lint": "eslint . --cache --cache-strategy content --cache-location ../../node_modules/.cache/eslint/web && node ../../packages/ui-tokens/scripts/check-color-usage.mjs --scope web && node ./scripts/check-content-asset-url.mjs && node ./scripts/check-local-only-network-contract.mjs",
     "lint:colors": "node ../../packages/ui-tokens/scripts/check-color-usage.mjs --scope web",
     "lint:asset-url": "node ./scripts/check-content-asset-url.mjs",
     "lint:local-network": "node ./scripts/check-local-only-network-contract.mjs",
