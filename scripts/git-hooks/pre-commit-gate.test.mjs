@@ -238,6 +238,10 @@ describe("pre-commit gate planner", () => {
       ids(planPreCommitCommands(["scripts/git-hooks/pre-commit"])),
       ["hooks:test"],
     );
+    assert.deepEqual(
+      ids(planPreCommitCommands(["scripts/format-staged.test.mjs"])),
+      ["format:staged", "hooks:test"],
+    );
   });
 
   it("checks formatting for docs-only changes", () => {

@@ -6,71 +6,71 @@ This playbook records the Phase 1 testing architecture for Web SPA and Mobile UI
 
 Command results from the Task 0 baseline run:
 
-| Command | Status | Notes |
-| --- | --- | --- |
-| `pnpm --filter @lumoralingo/web test` | PASS | 120 files, 451 tests. |
-| `pnpm --filter @lumoralingo/web typecheck` | PASS | `tsc --noEmit`. |
-| `pnpm --filter @lumoralingo/web lint` | PASS | Exit 0 with 46 existing warnings. |
-| `pnpm --filter @lumoralingo/mobile test` | FAIL | 5 files failed, 10 assertions failed. |
-| `pnpm --filter @lumoralingo/mobile typecheck` | PASS | `tsc --noEmit`. |
-| `pnpm --filter @lumoralingo/mobile lint` | PASS | Exit 0 with existing style and route warnings. |
-| `pnpm --filter @lumoralingo/api test` | PASS | 5 files, 14 tests. |
-| `pnpm --filter @lumoralingo/shared test` | PASS | 9 files, 30 tests. |
+| Command                                       | Status | Notes                                          |
+| --------------------------------------------- | ------ | ---------------------------------------------- |
+| `pnpm --filter @lumoralingo/web test`         | PASS   | 120 files, 451 tests.                          |
+| `pnpm --filter @lumoralingo/web typecheck`    | PASS   | `tsc --noEmit`.                                |
+| `pnpm --filter @lumoralingo/web lint`         | PASS   | Exit 0 with 46 existing warnings.              |
+| `pnpm --filter @lumoralingo/mobile test`      | FAIL   | 5 files failed, 10 assertions failed.          |
+| `pnpm --filter @lumoralingo/mobile typecheck` | PASS   | `tsc --noEmit`.                                |
+| `pnpm --filter @lumoralingo/mobile lint`      | PASS   | Exit 0 with existing style and route warnings. |
+| `pnpm --filter @lumoralingo/api test`         | PASS   | 5 files, 14 tests.                             |
+| `pnpm --filter @lumoralingo/shared test`      | PASS   | 9 files, 30 tests.                             |
 
 Mobile test failures observed in the baseline:
 
-| File | Failing Behavior |
-| --- | --- |
-| `src/lib/authenticatedSse.test.ts` | Access token leaked into the no-token test case. |
-| `src/features/auth/login-screen-keyboard.test.tsx` | Login keyboard structure test timed out. |
-| `src/features/reading/resume.test.ts` | Initial resume waits for interactions, and rich collocation windows are smaller than expected. |
-| `src/features/reading/useReadingTracker.test.tsx` | Saving EPUB progress no longer emits the content progress event. |
-| `src/features/reading/native/NativeSentenceStyle.test.ts` | Study phrase highlight padding/border contract changed. |
+| File                                                      | Failing Behavior                                                                               |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `src/lib/authenticatedSse.test.ts`                        | Access token leaked into the no-token test case.                                               |
+| `src/features/auth/login-screen-keyboard.test.tsx`        | Login keyboard structure test timed out.                                                       |
+| `src/features/reading/resume.test.ts`                     | Initial resume waits for interactions, and rich collocation windows are smaller than expected. |
+| `src/features/reading/useReadingTracker.test.tsx`         | Saving EPUB progress no longer emits the content progress event.                               |
+| `src/features/reading/native/NativeSentenceStyle.test.ts` | Study phrase highlight padding/border contract changed.                                        |
 
 Current Phase 1 status after the stabilization work:
 
-| Area | Status | Command |
-| --- | --- | --- |
-| Web logic/contract tests | Required and green | `pnpm --filter @lumoralingo/web test` |
-| Web behavior tests | Required and green | `pnpm --filter @lumoralingo/web test:ui` |
-| Web smoke e2e | Required in CI after local Playwright install | `pnpm --filter @lumoralingo/web test:e2e` |
-| Mobile Vitest logic/behavior tests | Required and green | `pnpm --filter @lumoralingo/mobile test` |
-| Mobile Jest migration tests | Required and green | `pnpm --filter @lumoralingo/mobile run test:jest` |
-| Mobile smoke e2e | Manual/nightly only | `pnpm --filter @lumoralingo/mobile test:e2e` |
+| Area                               | Status                                        | Command                                           |
+| ---------------------------------- | --------------------------------------------- | ------------------------------------------------- |
+| Web logic/contract tests           | Required and green                            | `pnpm --filter @lumoralingo/web test`             |
+| Web behavior tests                 | Required and green                            | `pnpm --filter @lumoralingo/web test:ui`          |
+| Web smoke e2e                      | Required in CI after local Playwright install | `pnpm --filter @lumoralingo/web test:e2e`         |
+| Mobile Vitest logic/behavior tests | Required and green                            | `pnpm --filter @lumoralingo/mobile test`          |
+| Mobile Jest migration tests        | Required and green                            | `pnpm --filter @lumoralingo/mobile run test:jest` |
+| Mobile smoke e2e                   | Manual/nightly only                           | `pnpm --filter @lumoralingo/mobile test:e2e`      |
 
 ## Package Script Matrix
 
-| Package | `test` | `typecheck` | `lint` | Phase 1 Status |
-| --- | --- | --- | --- | --- |
-| root | `turbo test` plus explicit `test:ci` | `turbo typecheck` | `turbo lint` | Use explicit `test:ci` for Phase 1 Web/Mobile gates. |
-| `@lumoralingo/web` | Yes, green | Yes, green | Yes, green with warnings | Required PR gate. |
-| `@lumoralingo/mobile` | `test` and `test:jest`, green | Yes, green | Yes, green with warnings | Required PR gate. |
-| `@lumoralingo/desktop` | Smoke/e2e only | Yes | Yes | Keep separate from browser SPA Playwright coverage. |
-| `@lumoralingo/backend` | No JS test | No | Yes | Out of JS Phase 1 test gate. |
-| `@lumoralingo/api` | Yes, green | Yes | No | Eligible for explicit Phase 1 JS package test gate. |
-| `@lumoralingo/shared` | Yes, green | No | No | Eligible for explicit Phase 1 JS package test gate. |
-| `@lumoralingo/store` | No | No | No | Out of Phase 1 gate because no stable scripts exist. |
-| `@lumoralingo/ui-tokens` | No | No | `lint` maps to typecheck | Out of Phase 1 gate unless design-token work touches it. |
+| Package                  | `test`                               | `typecheck`       | `lint`                   | Phase 1 Status                                           |
+| ------------------------ | ------------------------------------ | ----------------- | ------------------------ | -------------------------------------------------------- |
+| root                     | `turbo test` plus explicit `test:ci` | `turbo typecheck` | `turbo lint`             | Use explicit `test:ci` for Phase 1 Web/Mobile gates.     |
+| `@lumoralingo/web`       | Yes, green                           | Yes, green        | Yes, green with warnings | Required PR gate.                                        |
+| `@lumoralingo/mobile`    | `test` and `test:jest`, green        | Yes, green        | Yes, green with warnings | Required PR gate.                                        |
+| `@lumoralingo/desktop`   | Smoke/e2e only                       | Yes               | Yes                      | Keep separate from browser SPA Playwright coverage.      |
+| `@lumoralingo/backend`   | No JS test                           | No                | Yes                      | Out of JS Phase 1 test gate.                             |
+| `@lumoralingo/api`       | Yes, green                           | Yes               | No                       | Eligible for explicit Phase 1 JS package test gate.      |
+| `@lumoralingo/shared`    | Yes, green                           | No                | No                       | Eligible for explicit Phase 1 JS package test gate.      |
+| `@lumoralingo/store`     | No                                   | No                | No                       | Out of Phase 1 gate because no stable scripts exist.     |
+| `@lumoralingo/ui-tokens` | No                                   | No                | `lint` maps to typecheck | Out of Phase 1 gate unless design-token work touches it. |
 
 ## Phase 1 Gate Matrix
 
-| Package | Required PR Gate | Condition |
-| --- | --- | --- |
-| `@lumoralingo/web` | `test`, `test:ui`, `test:e2e`, `typecheck`, `lint` | Required once local green. |
-| `@lumoralingo/mobile` | `test`, `test:jest`, `typecheck`, `lint` | Required now that mobile Vitest and formal Jest are green. |
-| `@lumoralingo/api` | `test` | Required if root CI script intentionally includes shared JS package tests. |
-| `@lumoralingo/shared` | `test` | Required if root CI script intentionally includes shared JS package tests. |
-| `@lumoralingo/desktop` | Existing smoke/e2e | Separate desktop workflow or Phase 1.5. |
-| `@lumoralingo/store` | None | No scripts to enforce in Phase 1. |
-| `@lumoralingo/ui-tokens` | None | No test/typecheck scripts; `lint` is design-token specific. |
+| Package                  | Required PR Gate                                   | Condition                                                                  |
+| ------------------------ | -------------------------------------------------- | -------------------------------------------------------------------------- |
+| `@lumoralingo/web`       | `test`, `test:ui`, `test:e2e`, `typecheck`, `lint` | Required once local green.                                                 |
+| `@lumoralingo/mobile`    | `test`, `test:jest`, `typecheck`, `lint`           | Required now that mobile Vitest and formal Jest are green.                 |
+| `@lumoralingo/api`       | `test`                                             | Required if root CI script intentionally includes shared JS package tests. |
+| `@lumoralingo/shared`    | `test`                                             | Required if root CI script intentionally includes shared JS package tests. |
+| `@lumoralingo/desktop`   | Existing smoke/e2e                                 | Separate desktop workflow or Phase 1.5.                                    |
+| `@lumoralingo/store`     | None                                               | No scripts to enforce in Phase 1.                                          |
+| `@lumoralingo/ui-tokens` | None                                               | No test/typecheck scripts; `lint` is design-token specific.                |
 
 ## Current E2E Status
 
-| Platform | Tool | Location | Current Coverage | Gate Status |
-| --- | --- | --- | --- | --- |
-| Web SPA | Playwright | `apps/web/e2e/` | Browser boot, auth shell, reading entry, learning-context probe, and critical mocked flows across auth, source library, Sentence Study, podcast, weak points, settings, voice practice, audiobook, PDF, comic, and review. | Required in `.github/workflows/frontend-mobile-tests.yml` through `pnpm --filter @lumoralingo/web test:e2e`. |
-| Mobile native | Maestro | `apps/mobile/maestro/` | Development/native app launch for `com.lumoralingo.practice`; state-independent auth/add-account and reading route smoke; clear-state anonymous registration shell and route guard across index/detail/player deep links; signed-in auth-route and logout guard coverage; authenticated Settings/Review Queue/Podcast/Voice plus Sources/Reading/Audiobook/Visual Reading/Stats shell coverage, bottom-tab navigation coverage, authenticated dictionary lookup coverage, unified player route shell coverage, fixture-free Podcast/Settings interactions, Dictionary/Sentence Study/Weak Points/Voice Lab learning shells, Review/Analytics/OPML diagnostics shells, expanded Settings section coverage, Stats granularity/debug-link coverage, seeded Sources shelf/detail Study Modes coverage, seeded real Reading/Visual Reading/Audiobook content flow, and seeded Sentence Study detail coverage. | Manual/nightly only; default local smoke is `pnpm --filter @lumoralingo/mobile test:e2e`, while backend-dependent emulator flows use `test:e2e:authenticated*`; seeded real-content coverage also requires `scripts/seed_mobile_e2e_content.py` and `scripts/rebuild_content_index.py`; not a PR gate. |
-| Desktop shell | Electron runtime scripts | `apps/desktop/` | Desktop shell, preload, IPC, sidecar, window boot, and security-boundary coverage that browser Playwright cannot exercise. | Separate desktop workflow/script through `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e`. |
+| Platform      | Tool                     | Location               | Current Coverage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | Gate Status                                                                                                                                                                                                                                                                                            |
+| ------------- | ------------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Web SPA       | Playwright               | `apps/web/e2e/`        | Browser boot, auth shell, reading entry, learning-context probe, and critical mocked flows across auth, source library, Sentence Study, podcast, weak points, settings, voice practice, audiobook, PDF, comic, and review.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Required in `.github/workflows/frontend-mobile-tests.yml` through `pnpm --filter @lumoralingo/web test:e2e`.                                                                                                                                                                                           |
+| Mobile native | Maestro                  | `apps/mobile/maestro/` | Development/native app launch for `com.lumoralingo.practice`; state-independent auth/add-account and reading route smoke; clear-state anonymous registration shell and route guard across index/detail/player deep links; signed-in auth-route and logout guard coverage; authenticated Settings/Review Queue/Podcast/Voice plus Sources/Reading/Audiobook/Visual Reading/Stats shell coverage, bottom-tab navigation coverage, authenticated dictionary lookup coverage, unified player route shell coverage, fixture-free Podcast/Settings interactions, Dictionary/Sentence Study/Weak Points/Voice Lab learning shells, Review/Analytics/OPML diagnostics shells, expanded Settings section coverage, Stats granularity/debug-link coverage, seeded Sources shelf/detail Study Modes coverage, seeded real Reading/Visual Reading/Audiobook content flow, and seeded Sentence Study detail coverage. | Manual/nightly only; default local smoke is `pnpm --filter @lumoralingo/mobile test:e2e`, while backend-dependent emulator flows use `test:e2e:authenticated*`; seeded real-content coverage also requires `scripts/seed_mobile_e2e_content.py` and `scripts/rebuild_content_index.py`; not a PR gate. |
+| Desktop shell | Electron runtime scripts | `apps/desktop/`        | Desktop shell, preload, IPC, sidecar, window boot, and security-boundary coverage that browser Playwright cannot exercise.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | Separate desktop workflow/script through `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e`.                                                                                                                                                                                                        |
 
 Do not treat these E2E layers as interchangeable. Web Playwright uses explicit mocked backend routes and protects high-value browser workflows. Mobile Maestro is the only layer that launches the native runtime; its default smoke remains state-independent, while authenticated flows require a clearable emulator/CI device, Metro, backend port reverse, and the dev test account. Real-content mobile E2E should run against an isolated `CONTENT_ROOT`, then seed deterministic files and rebuild the content index before launching Maestro. Desktop E2E remains separate because Electron preload and sidecar behavior are outside the Web SPA process.
 
@@ -86,13 +86,13 @@ Jest-only migrated tests use the suffix `*.jest.test.{ts,tsx}` and import RNTL f
 
 Global mobile behavior-test infrastructure lives in `apps/mobile/vitest.config.ts` and `apps/mobile/src/test/`:
 
-| Concern | Location | Rule |
-| --- | --- | --- |
-| React Native host components | `src/test/reactNativeTestingMocks.tsx` | Centralize minimal host component shims used by RNTL and mobile component imports. |
-| Vite imports of native modules | `vitest.config.ts` aliases | Alias `react-native` and `react-native-safe-area-context` to shared mocks so app TSX can load in Node. |
-| RNTL CommonJS internals | `src/test/setupRntl.ts` | Patch Node CJS loading for RNTL's internal `require("react-native")` path; Vite aliases do not intercept those native requires. |
-| Shared providers | `src/test/renderWithProviders.tsx` | Add only wrappers required by representative behavior tests; currently safe-area metrics. |
-| Jest official runner | `jest.config.cjs`, `src/test/jestSetup.ts` | Use `jest-expo`, official RNTL imports, and `jest.*` mocks for migrated `*.jest.test` files. |
+| Concern                        | Location                                   | Rule                                                                                                                            |
+| ------------------------------ | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| React Native host components   | `src/test/reactNativeTestingMocks.tsx`     | Centralize minimal host component shims used by RNTL and mobile component imports.                                              |
+| Vite imports of native modules | `vitest.config.ts` aliases                 | Alias `react-native` and `react-native-safe-area-context` to shared mocks so app TSX can load in Node.                          |
+| RNTL CommonJS internals        | `src/test/setupRntl.ts`                    | Patch Node CJS loading for RNTL's internal `require("react-native")` path; Vite aliases do not intercept those native requires. |
+| Shared providers               | `src/test/renderWithProviders.tsx`         | Add only wrappers required by representative behavior tests; currently safe-area metrics.                                       |
+| Jest official runner           | `jest.config.cjs`, `src/test/jestSetup.ts` | Use `jest-expo`, official RNTL imports, and `jest.*` mocks for migrated `*.jest.test` files.                                    |
 
 The shared RN mock should stay minimal and deterministic. It may cover common host components and safe no-op RN APIs such as `FlatList`, `Image`, `InteractionManager`, `useWindowDimensions`, `Keyboard`, `Alert`, `BackHandler`, `Linking`, `NativeModules`, and `StyleSheet` helpers. Tests that assert calls must still provide runner-local `vi.fn()` or `jest.fn()` mocks for that dependency instead of relying on the central no-op shim.
 
@@ -100,16 +100,16 @@ Keep screen-specific dependencies local to each behavior test unless multiple te
 
 ## Layer Decision Table
 
-| Change Type | Primary Test Layer | Tool | Notes |
-| --- | --- | --- | --- |
-| Pure logic, formatting, reducers, route builders, URL helpers | Logic/contract unit test | Vitest or Jest migration subset | Keep existing coverage in the default Vitest `test` script until the Jest equivalent is required by CI. |
-| Web component behavior visible to users | DOM behavior test | Testing Library plus Vitest jsdom | Use `*.behavior.test.{ts,tsx}` and `pnpm --filter @lumoralingo/web test:ui`. |
-| Mobile screen/component behavior visible to users | RN behavior test | React Native Testing Library plus formal Jest | Use RNTL queries/events in `*.jest.test.{ts,tsx}` for migrated user-facing UI and route behavior. Do not add direct `react-test-renderer` tree assertions for behavior. |
-| Mobile navigation route helper or backend route mapping | Route contract smoke | Vitest filesystem/contract test | Keep this at route-file/helper level. Do not mount the full Expo Router root layout for smoke coverage. |
-| Mobile Jest migration feasibility | Sidecar spike | `jest-expo` | Optional only: `pnpm --filter @lumoralingo/mobile run test:jest-spike`. Keep spike coverage for experimental route/runtime checks; promote stable route cases into `apps/mobile/src/**/*.jest.test.{ts,tsx}`. |
-| Browser SPA boot, route bootstrap, auth shell smoke | Runtime smoke test | Playwright | Mock backend routes explicitly and fail unexpected `/api/**` calls. |
-| Native app launch and first-screen smoke | Runtime smoke test | Maestro | Manual/nightly first phase; requires prepared native build or device. |
-| Electron shell, preload, IPC, desktop sidecars | Desktop smoke/e2e | Existing desktop scripts | Web Playwright does not replace Electron coverage. |
+| Change Type                                                   | Primary Test Layer       | Tool                                          | Notes                                                                                                                                                                                                         |
+| ------------------------------------------------------------- | ------------------------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pure logic, formatting, reducers, route builders, URL helpers | Logic/contract unit test | Vitest or Jest migration subset               | Keep existing coverage in the default Vitest `test` script until the Jest equivalent is required by CI.                                                                                                       |
+| Web component behavior visible to users                       | DOM behavior test        | Testing Library plus Vitest jsdom             | Use `*.behavior.test.{ts,tsx}` and `pnpm --filter @lumoralingo/web test:ui`.                                                                                                                                  |
+| Mobile screen/component behavior visible to users             | RN behavior test         | React Native Testing Library plus formal Jest | Use RNTL queries/events in `*.jest.test.{ts,tsx}` for migrated user-facing UI and route behavior. Do not add direct `react-test-renderer` tree assertions for behavior.                                       |
+| Mobile navigation route helper or backend route mapping       | Route contract smoke     | Vitest filesystem/contract test               | Keep this at route-file/helper level. Do not mount the full Expo Router root layout for smoke coverage.                                                                                                       |
+| Mobile Jest migration feasibility                             | Sidecar spike            | `jest-expo`                                   | Optional only: `pnpm --filter @lumoralingo/mobile run test:jest-spike`. Keep spike coverage for experimental route/runtime checks; promote stable route cases into `apps/mobile/src/**/*.jest.test.{ts,tsx}`. |
+| Browser SPA boot, route bootstrap, auth shell smoke           | Runtime smoke test       | Playwright                                    | Mock backend routes explicitly and fail unexpected `/api/**` calls.                                                                                                                                           |
+| Native app launch and first-screen smoke                      | Runtime smoke test       | Maestro                                       | Manual/nightly first phase; requires prepared native build or device.                                                                                                                                         |
+| Electron shell, preload, IPC, desktop sidecars                | Desktop smoke/e2e        | Existing desktop scripts                      | Web Playwright does not replace Electron coverage.                                                                                                                                                            |
 
 ## Commands
 
@@ -118,6 +118,14 @@ Local fast gate:
 ```powershell
 pnpm test:ci
 ```
+
+The Git pre-commit hook is intentionally a separate, change-scoped feedback
+layer. Ordinary Web/Mobile source changes use the matching related-test runner,
+typecheck, and static guardrails; shared packages, test infrastructure, config,
+and deletions conservatively fall back to full package gates. Related tests do
+not downgrade or replace the required full commands in this playbook: CI and
+the final local verification for a change must still run the complete matching
+gate (`pnpm test:ci` for a cross-frontend change).
 
 Focused Web commands:
 
@@ -188,7 +196,10 @@ Good mobile behavior tests assert visible text, accessibility roles/labels where
 
 ```tsx
 renderWithProviders(<LoginScreen />);
-fireEvent.changeText(screen.getByPlaceholderText("user@example.com"), "reader@test.com");
+fireEvent.changeText(
+  screen.getByPlaceholderText("user@example.com"),
+  "reader@test.com",
+);
 fireEvent.press(screen.getByText("Sign In"));
 expect(login).toHaveBeenCalled();
 ```

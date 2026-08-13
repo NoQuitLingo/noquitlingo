@@ -276,7 +276,7 @@ function isHookFile(filePath) {
   return (
     filePath.startsWith("scripts/git-hooks/") ||
     filePath.startsWith("scripts/install-git-hooks") ||
-    filePath === "scripts/format-staged.mjs"
+    filePath.startsWith("scripts/format-staged")
   );
 }
 
@@ -746,6 +746,7 @@ export function planPreCommitCommands(files, { deletedFiles = [] } = {}) {
         [
           "node",
           "--test",
+          "scripts/format-staged.test.mjs",
           "scripts/install-git-hooks.test.mjs",
           "scripts/git-hooks/pre-commit-gate.test.mjs",
         ],

@@ -61,8 +61,15 @@ pnpm dev:desktop
 - Backend fast gate: `uv run pytest tests --ignore=tests/e2e -m "not external and not manual"`.
 - Backend integration layer: `uv run pytest tests/integration -m integration -v`.
 - Desktop shell gates: `pnpm test:desktop:smoke` and `pnpm test:desktop:e2e`.
+- The pre-commit hook is a fast staged-change feedback layer: it runs formatting,
+  static checks, and related tests, with conservative full-package fallbacks for
+  shared/configuration/deletion changes. It does not replace the full gates above.
 - Do not silently skip or quarantine red frontend/mobile tests. Record owner, reason, exact failing command, removal criteria, and target removal date.
-- Before committing changes, run the gate command that matches the touched area, such as the focused package gate, `pnpm test:ci`, or `./scripts/test.ps1 -Full` for Web bootstrap/E2E-sensitive changes.
+- Before final handoff or push, run the full gate command that matches the complete
+  touched area, such as the focused package gate, `pnpm test:ci`, or
+  `./scripts/test.ps1 -Full` for Web bootstrap/E2E-sensitive changes. Intermediate
+  commits may rely on the pre-commit feedback layer when the full matching gate is
+  run once over the final commit range.
 - For post-change checks, use `docs/playbooks/post-change-verification.md`.
 
 Testing details live in `docs/playbooks/frontend-mobile-testing.md` and `docs/playbooks/backend-testing.md`.
