@@ -1,0 +1,30 @@
+# Dependencies, caches, and local runtime state
+node_modules/
+.pnpm-store/
+.turbo/
+.expo/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mindfs/
+.tmp/
+.local/
+logs/
+tmp/
+dictionary-artifacts/
+dist/
+build/
+wheels/
+
+# Generated and vendored outputs
+packages/ui-tokens/generated/
+packages/api/src/schema.d.ts
+apps/web/src/types/schema.d.ts
+apps/web/storybook-static/
+apps/web/openapi.json
+apps/mobile/.rnstorybook/storybook.requires.ts
+apps/mobile/android/
+apps/mobile/ios/
+apps/desktop/out/
+apps/desktop/resources/backend/
+resources/

@@ -35,6 +35,8 @@
     "clean": "turbo clean",
     "gen:types": "node scripts/generate-api-types.mjs",
     "check:api-types": "node scripts/generate-api-types.mjs --check",
+    "format:staged": "node scripts/format-staged.mjs --write",
+    "format:staged:check": "node scripts/format-staged.mjs --check",
     "hooks:install": "node scripts/install-git-hooks.mjs"
   },
   "devDependencies": {
