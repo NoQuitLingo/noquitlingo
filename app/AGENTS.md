@@ -158,6 +158,7 @@ app/
 |   |   |-- renderer.py
 |   |   |-- service.py
 |   |   |-- story.py
+|   |   |-- timing.py
 |   |   `-- vocabulary.py
 |   |-- content/
 |   |   |-- core/
@@ -376,6 +377,7 @@ app/
 - `app/services/aui/renderer.py`: 实现 AUI 渲染编排。
 - `app/services/aui/service.py`: 编排 AUI 主服务流程。
 - `app/services/aui/story.py`: 实现 AUI 故事模式逻辑。
+- `app/services/aui/timing.py`: 提供 AUI 演示流可替换的延迟边界。
 - `app/services/aui/vocabulary.py`: 处理词汇学习接口逻辑。
 - `app/services/content/__init__.py`: 声明 Python 包并导出模块入口。
 - `app/services/content/core/content_annotation_service.py`: 实现 PDF 高亮批注持久化。
