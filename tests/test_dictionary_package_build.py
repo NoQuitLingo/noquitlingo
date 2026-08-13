@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import subprocess
-import sys
 from pathlib import Path
 from zipfile import ZipFile
 
@@ -11,13 +10,12 @@ def test_dictionary_package_builds_wheel(tmp_path: Path):
     package_dir = repo_root / "packages" / "python" / "lumoralingo_dictionary"
     result = subprocess.run(
         [
-            sys.executable,
-            "-m",
+            "uv",
             "build",
             str(package_dir),
             "--wheel",
-            "--no-isolation",
-            "--outdir",
+            "--force-pep517",
+            "--out-dir",
             str(tmp_path),
         ],
         capture_output=True,
