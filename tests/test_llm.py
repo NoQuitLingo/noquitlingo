@@ -9,6 +9,16 @@ from app.services.core.llm import LLMService
 # we can test the class directly or patch the instance.
 
 
+@pytest.fixture(autouse=True)
+def _stub_provider_client_constructors():
+    """Keep LLM unit tests independent from local provider credentials."""
+    with (
+        patch("app.services.core.llm.AsyncOpenAI"),
+        patch("app.services.core.llm.genai.Client"),
+    ):
+        yield
+
+
 def test_llm_init_no_keys():
     # Patch the settings object in app.services.core.llm
     with (
