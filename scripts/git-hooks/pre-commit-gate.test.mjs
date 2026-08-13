@@ -23,51 +23,68 @@ const ids = (commands) => commands.map((command) => command.id);
 
 describe("pre-commit gate planner", () => {
   it("normalizes Windows path separators before matching", () => {
-    assert.equal(normalizeGitPath("apps\\web\\src\\App.tsx"), "apps/web/src/App.tsx");
+    assert.equal(
+      normalizeGitPath("apps\\web\\src\\App.tsx"),
+      "apps/web/src/App.tsx",
+    );
   });
 
-  it("plans Web tests plus Web static guardrails for Web source changes", () => {
+  it("plans staged Web checks and related tests for an ordinary Web source change", () => {
     assert.deepEqual(
-      ids(planPreCommitCommands(["apps/web/src/components/layout/AppTopNav.tsx"])),
+      ids(
+        planPreCommitCommands(["apps/web/src/components/layout/AppTopNav.tsx"]),
+      ),
       [
-        "web:test",
-        "web:test-ui",
+        "format:staged",
+        "web:lint-staged",
         "web:typecheck",
-        "web:lint",
+        "web:test-related",
+        "web:test-ui-related",
+        "web:lint-colors",
+        "web:lint-asset-url",
+        "web:lint-local-network",
       ],
     );
   });
 
-  it("plans Mobile static guardrails for Mobile source changes", () => {
+  it("plans both Mobile test runners for an ordinary Mobile source change", () => {
     assert.deepEqual(
       ids(planPreCommitCommands(["apps/mobile/app/(tabs)/index.tsx"])),
-      ["mobile:typecheck", "mobile:test", "mobile:lint"],
+      [
+        "format:staged",
+        "mobile:typecheck",
+        "mobile:test-related",
+        "mobile:test-jest-related",
+        "mobile:lint",
+      ],
     );
   });
 
-  it("plans token validation, token tests, generated freshness, and color guardrails for token sources", () => {
+  it("uses the full frontend gate for shared token sources", () => {
     assert.deepEqual(
       ids(
         planPreCommitCommands([
           "packages/ui-tokens/tokens/semantic/color.json",
         ]),
       ),
-      [
-        "web:test",
-        "web:test-ui",
-        "web:typecheck",
-        "web:lint",
-        "tokens:validate",
-        "tokens:test",
-        "tokens:check-generated",
-        "tokens:lint-colors",
-        "mobile:lint-styles",
-      ],
+      ["format:staged", "frontend:full-gate"],
     );
   });
 
-  it("plans Python ruff with staged Python files", () => {
+  it("plans Ruff format and lint checks with staged Python files", () => {
     assert.deepEqual(planPreCommitCommands(["app/services/foo.py"]), [
+      {
+        id: "python:ruff-format",
+        command: [
+          "uv",
+          "run",
+          "ruff",
+          "format",
+          "--check",
+          "app/services/foo.py",
+        ],
+        scopes: ["python"],
+      },
       {
         id: "python:ruff",
         command: ["uv", "run", "ruff", "check", "app/services/foo.py"],
@@ -78,11 +95,22 @@ describe("pre-commit gate planner", () => {
 
   it("does not pass deleted Python files to ruff", () => {
     assert.deepEqual(
-      planPreCommitCommands(
-        ["app/services/foo.py", "scripts/removed.py"],
-        { deletedFiles: ["scripts/removed.py"] },
-      ),
+      planPreCommitCommands(["app/services/foo.py", "scripts/removed.py"], {
+        deletedFiles: ["scripts/removed.py"],
+      }),
       [
+        {
+          id: "python:ruff-format",
+          command: [
+            "uv",
+            "run",
+            "ruff",
+            "format",
+            "--check",
+            "app/services/foo.py",
+          ],
+          scopes: ["python"],
+        },
         {
           id: "python:ruff",
           command: ["uv", "run", "ruff", "check", "app/services/foo.py"],
@@ -102,24 +130,26 @@ describe("pre-commit gate planner", () => {
   });
 
   it("plans backend route security checks for router and auth changes", () => {
-    assert.deepEqual(
-      ids(planPreCommitCommands(["app/api/routers/admin.py"])),
-      [
-        "python:ruff",
-        "backend:route-auth-policy",
-        "backend:route-auth-audit",
-      ],
-    );
+    assert.deepEqual(ids(planPreCommitCommands(["app/api/routers/admin.py"])), [
+      "python:ruff-format",
+      "python:ruff",
+      "backend:route-auth-policy",
+      "backend:route-auth-audit",
+    ]);
   });
 
   it("plans frontend endpoint audit for client endpoint changes", () => {
     assert.deepEqual(
       ids(planPreCommitCommands(["apps/web/src/api/client.ts"])),
       [
-        "web:test",
-        "web:test-ui",
+        "format:staged",
+        "web:lint-staged",
         "web:typecheck",
-        "web:lint",
+        "web:test-related",
+        "web:test-ui-related",
+        "web:lint-colors",
+        "web:lint-asset-url",
+        "web:lint-local-network",
         "security:frontend-endpoint-audit",
       ],
     );
@@ -129,31 +159,35 @@ describe("pre-commit gate planner", () => {
     assert.deepEqual(
       ids(planPreCommitCommands(["apps/web/src/api/reading.ts"])),
       [
-        "web:test",
-        "web:test-ui",
+        "format:staged",
+        "web:lint-staged",
         "web:typecheck",
-        "web:lint",
+        "web:test-related",
+        "web:test-ui-related",
+        "web:lint-colors",
+        "web:lint-asset-url",
+        "web:lint-local-network",
         "security:frontend-endpoint-audit",
         "web:test-e2e",
       ],
     );
     assert.deepEqual(
       ids(planPreCommitCommands(["apps/web/e2e/smoke.spec.ts"])),
-      [
-        "web:test",
-        "web:test-ui",
-        "web:typecheck",
-        "web:lint",
-        "web:test-e2e",
-      ],
+      ["format:staged", "web:lint-staged", "web:test-e2e-related"],
     );
     assert.deepEqual(
-      ids(planPreCommitCommands(["apps/web/src/components/layout/AppTopNav.tsx"])),
+      ids(
+        planPreCommitCommands(["apps/web/src/components/layout/AppTopNav.tsx"]),
+      ),
       [
-        "web:test",
-        "web:test-ui",
+        "format:staged",
+        "web:lint-staged",
         "web:typecheck",
-        "web:lint",
+        "web:test-related",
+        "web:test-ui-related",
+        "web:lint-colors",
+        "web:lint-asset-url",
+        "web:lint-local-network",
       ],
     );
   });
@@ -161,13 +195,7 @@ describe("pre-commit gate planner", () => {
   it("plans Web bootstrap E2E for app bootstrap and shared preference changes", () => {
     assert.deepEqual(
       ids(planPreCommitCommands(["apps/web/src/context/GlobalContext.tsx"])),
-      [
-        "web:test",
-        "web:test-ui",
-        "web:typecheck",
-        "web:lint",
-        "web:test-e2e-bootstrap",
-      ],
+      ["format:staged", "web:full-gate", "web:test-e2e-bootstrap"],
     );
     assert.deepEqual(
       ids(
@@ -176,26 +204,21 @@ describe("pre-commit gate planner", () => {
           "packages/api/src/endpoints/preferences.ts",
         ]),
       ),
-      [
-        "web:test",
-        "web:test-ui",
-        "web:typecheck",
-        "web:lint",
-        "web:test-e2e-bootstrap",
-        "api:test",
-        "api:typecheck",
-        "shared:test",
-      ],
+      ["format:staged", "frontend:full-gate", "web:test-e2e-bootstrap"],
     );
   });
 
   it("plans Desktop typecheck and static security guardrails for Desktop source changes", () => {
-    assert.deepEqual(ids(planPreCommitCommands(["apps/desktop/src/main/index.ts"])), [
-      "desktop:typecheck",
-      "desktop:file-system-ipc",
-      "desktop:renderer-polish",
-      "desktop:ipc-security",
-    ]);
+    assert.deepEqual(
+      ids(planPreCommitCommands(["apps/desktop/src/main/index.ts"])),
+      [
+        "format:staged",
+        "desktop:typecheck",
+        "desktop:file-system-ipc",
+        "desktop:renderer-polish",
+        "desktop:ipc-security",
+      ],
+    );
   });
 
   it("plans package-level tests for API and shared package changes", () => {
@@ -206,27 +229,97 @@ describe("pre-commit gate planner", () => {
           "packages/shared/src/hooks/useFoo.ts",
         ]),
       ),
-      [
-        "web:test",
-        "web:test-ui",
-        "web:typecheck",
-        "web:lint",
-        "web:test-e2e-bootstrap",
-        "api:test",
-        "api:typecheck",
-        "shared:test",
-      ],
+      ["format:staged", "frontend:full-gate", "web:test-e2e-bootstrap"],
     );
   });
 
   it("plans hook self-tests for hook implementation changes", () => {
-    assert.deepEqual(ids(planPreCommitCommands(["scripts/git-hooks/pre-commit"])), [
-      "hooks:test",
+    assert.deepEqual(
+      ids(planPreCommitCommands(["scripts/git-hooks/pre-commit"])),
+      ["hooks:test"],
+    );
+  });
+
+  it("checks formatting for docs-only changes", () => {
+    assert.deepEqual(
+      ids(planPreCommitCommands(["docs/notes.md", "README.md"])),
+      ["format:staged"],
+    );
+  });
+
+  it("falls back to the full frontend gate for root JavaScript config", () => {
+    assert.deepEqual(ids(planPreCommitCommands(["package.json"])), [
+      "format:staged",
+      "frontend:full-gate",
+      "web:test-e2e-bootstrap",
     ]);
   });
 
-  it("does not plan commands for docs-only changes", () => {
-    assert.deepEqual(planPreCommitCommands(["docs/notes.md", "README.md"]), []);
+  it("falls back to a package full gate for Mobile test infrastructure", () => {
+    assert.deepEqual(
+      ids(planPreCommitCommands(["apps/mobile/vitest.config.ts"])),
+      ["format:staged", "mobile:full-gate"],
+    );
+  });
+
+  it("falls back to a package full gate when a Web source file is deleted", () => {
+    assert.deepEqual(
+      ids(
+        planPreCommitCommands(["apps/web/src/utils/removed.ts"], {
+          deletedFiles: ["apps/web/src/utils/removed.ts"],
+        }),
+      ),
+      ["web:full-gate"],
+    );
+  });
+
+  it("routes Web node and behavior tests to their matching Vitest projects", () => {
+    const nodeCommands = ids(
+      planPreCommitCommands(["apps/web/src/utils/example.test.ts"]),
+    );
+    const behaviorCommands = ids(
+      planPreCommitCommands(["apps/web/src/views/Example.behavior.test.tsx"]),
+    );
+
+    assert.equal(nodeCommands.includes("web:test-related"), true);
+    assert.equal(nodeCommands.includes("web:test-ui-related"), false);
+    assert.equal(behaviorCommands.includes("web:test-related"), false);
+    assert.equal(behaviorCommands.includes("web:test-ui-related"), true);
+  });
+
+  it("routes Mobile Vitest and Jest tests to their matching runners", () => {
+    const vitestCommands = ids(
+      planPreCommitCommands(["apps/mobile/src/utils/example.test.ts"]),
+    );
+    const jestCommands = ids(
+      planPreCommitCommands(["apps/mobile/src/utils/example.jest.test.ts"]),
+    );
+
+    assert.equal(vitestCommands.includes("mobile:test-related"), true);
+    assert.equal(vitestCommands.includes("mobile:test-jest-related"), false);
+    assert.equal(jestCommands.includes("mobile:test-related"), false);
+    assert.equal(jestCommands.includes("mobile:test-jest-related"), true);
+  });
+
+  it("passes package-relative paths to related test commands", () => {
+    const commands = planPreCommitCommands([
+      "apps/web/src/components/layout/AppTopNav.tsx",
+    ]);
+    const related = commands.find(
+      (plannedCommand) => plannedCommand.id === "web:test-related",
+    );
+
+    assert.deepEqual(related.command, [
+      "pnpm",
+      "--filter",
+      "@lumoralingo/web",
+      "exec",
+      "vitest",
+      "related",
+      "src/components/layout/AppTopNav.tsx",
+      "--run",
+      "--passWithNoTests",
+    ]);
   });
 
   it("reports unstaged or untracked files only for triggered scopes", () => {
@@ -246,7 +339,10 @@ describe("pre-commit gate planner", () => {
     ]);
 
     assert.match(message, /warning/i);
-    assert.match(message, /unstaged or untracked files in triggered pre-commit scopes/i);
+    assert.match(
+      message,
+      /unstaged or untracked files in triggered pre-commit scopes/i,
+    );
     assert.match(message, /apps\/web\/src\/components\/layout\/AppTopNav\.tsx/);
     assert.match(message, /may include changes outside this commit/i);
   });
@@ -258,12 +354,7 @@ describe("pre-commit gate planner", () => {
       }),
       {
         command: "cmd.exe",
-        args: [
-          "/d",
-          "/s",
-          "/c",
-          "pnpm --filter @lumoralingo/web test",
-        ],
+        args: ["/d", "/s", "/c", "pnpm --filter @lumoralingo/web test"],
       },
     );
   });
