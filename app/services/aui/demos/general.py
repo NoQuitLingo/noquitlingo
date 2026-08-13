@@ -1,8 +1,8 @@
-import asyncio
 import uuid
 import time
 from typing import AsyncGenerator, Dict, Any, Optional
 
+from app.services.aui import timing as aui_timing
 from app.services.aui.aui_events import (
     AUIEvent,
     StreamStartEvent,
@@ -40,7 +40,7 @@ class GeneralDemosMixin:
             metadata={"type": "story", "title": "Time Travel"},
         )
 
-        await asyncio.sleep(0.1)
+        await aui_timing.delay(0.1)
 
         yield TextMessageStartEvent(
             message_id=vocab_id,
@@ -88,18 +88,18 @@ class GeneralDemosMixin:
         for i in range(max_len):
             if i < len(story_chunks):
                 yield TextDeltaEvent(message_id=story_id, delta=story_chunks[i])
-                await asyncio.sleep(0.15)
+                await aui_timing.delay(0.15)
 
             if i < len(vocab_chunks):
                 yield TextDeltaEvent(message_id=vocab_id, delta=vocab_chunks[i])
-                await asyncio.sleep(0.15)
+                await aui_timing.delay(0.15)
 
         yield TextMessageEndEvent(
             message_id=story_id,
             final_content="Once upon a time, there was a brave knight who discovered a mysterious portal...",
         )
 
-        await asyncio.sleep(0.2)
+        await aui_timing.delay(0.2)
 
         yield TextMessageEndEvent(
             message_id=vocab_id,
@@ -134,7 +134,7 @@ class GeneralDemosMixin:
             current_step=initial_activity["current_step"],
         )
 
-        await asyncio.sleep(0.5)
+        await aui_timing.delay(0.5)
 
         current_activity = initial_activity.copy()
         new_activity = {
@@ -145,7 +145,7 @@ class GeneralDemosMixin:
         yield create_activity_delta(activity_id, current_activity, new_activity)
         current_activity = new_activity
 
-        await asyncio.sleep(0.5)
+        await aui_timing.delay(0.5)
 
         for step in range(1, total_steps + 1):
             progress = step / total_steps
@@ -156,7 +156,7 @@ class GeneralDemosMixin:
             }
             yield create_activity_delta(activity_id, current_activity, new_activity)
             current_activity = new_activity
-            await asyncio.sleep(0.8)
+            await aui_timing.delay(0.8)
 
         new_activity = {
             **current_activity,
@@ -187,20 +187,20 @@ class GeneralDemosMixin:
             description=f"Executing {tool_name} tool",
         )
 
-        await asyncio.sleep(0.3)
+        await aui_timing.delay(0.3)
 
         for key, value in tool_args.items():
             yield ToolCallArgsEvent(tool_call_id=tool_call_id, args_delta={key: value})
-            await asyncio.sleep(0.2)
+            await aui_timing.delay(0.2)
 
-        await asyncio.sleep(1.0)
+        await aui_timing.delay(1.0)
 
         duration_ms = 1500.0
         yield ToolCallEndEvent(
             tool_call_id=tool_call_id, status="success", duration_ms=duration_ms
         )
 
-        await asyncio.sleep(0.2)
+        await aui_timing.delay(0.2)
 
         result_data = {
             "words": [
@@ -241,10 +241,10 @@ class GeneralDemosMixin:
             run_id=run_id, agent_type=agent_type, task_description=task_description
         )
 
-        await asyncio.sleep(0.5)
+        await aui_timing.delay(0.5)
 
         if should_fail:
-            await asyncio.sleep(1.5)
+            await aui_timing.delay(1.5)
 
             yield RunErrorEvent(
                 run_id=run_id,
@@ -253,7 +253,7 @@ class GeneralDemosMixin:
                 traceback="Traceback (most recent call last):\n  File 'generator.py', line 42\n    ...",
             )
         else:
-            await asyncio.sleep(2.0)
+            await aui_timing.delay(2.0)
 
             duration_ms = (time.time() - start_time) * 1000
 

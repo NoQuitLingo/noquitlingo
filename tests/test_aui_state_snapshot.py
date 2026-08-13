@@ -10,6 +10,8 @@ from app.services.aui.aui_events import (
 )
 from app.services.aui import aui_streaming_service
 
+pytestmark = pytest.mark.usefixtures("fast_aui_streaming")
+
 
 class TestStateSnapshotEventCreation:
     """Test StateSnapshotEvent class instantiation."""

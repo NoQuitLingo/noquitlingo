@@ -1,7 +1,7 @@
-import asyncio
 import uuid
 from typing import AsyncGenerator
 
+from app.services.aui import timing as aui_timing
 from app.services.aui.aui_events import (
     AUIEvent,
     StreamStartEvent,
@@ -59,7 +59,7 @@ class StoryMixin:
             )
 
             # Simulate realistic streaming delay
-            await asyncio.sleep(0.05)
+            await aui_timing.delay(0.05)
 
         # 4. End stream
         yield StreamEndEvent(session_id=session_id)

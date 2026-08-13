@@ -21,6 +21,7 @@ os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 from app.core.db import Base, get_db  # noqa: E402
 import app.models.orm  # noqa: E402
 from app.main import app  # noqa: E402
+from app.services.aui import timing as aui_timing  # noqa: E402
 
 
 # FORCE Test Database
@@ -36,6 +37,16 @@ if sys.platform == "win32":
 # Override global settings
 # Override global settings
 # settings.DATABASE_URL = TEST_DATABASE_URL (Already handled via env var)
+
+
+@pytest.fixture
+def fast_aui_streaming(monkeypatch):
+    """Preserve AUI scheduling without paying demo presentation delays."""
+
+    async def skip_delay(_seconds: float) -> None:
+        await asyncio.sleep(0)
+
+    monkeypatch.setattr(aui_timing, "delay", skip_delay)
 
 
 @pytest.fixture(scope="session")
