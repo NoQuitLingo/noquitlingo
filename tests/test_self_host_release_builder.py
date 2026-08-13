@@ -13,6 +13,8 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 import pytest
 
+from scripts.self_host_migration_gate import validate_path
+
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BUILD_SCRIPT = REPO_ROOT / "scripts" / "build-self-host-release.ps1"
@@ -41,20 +43,40 @@ elif arguments[:2] == ["image", "inspect"]:
     print("sha256:" + image_id * 64)
 """
 
+FAKE_UV = """\
+from __future__ import annotations
 
-def _install_fake_docker(fake_bin: Path) -> None:
-    fake_cli = fake_bin / "fake_docker.py"
-    fake_cli.write_text(FAKE_DOCKER, encoding="utf-8")
+import json
+import os
+from pathlib import Path
+import sys
+
+
+arguments = sys.argv[1:]
+with Path(os.environ["FAKE_UV_LOG"]).open("a", encoding="utf-8") as stream:
+    stream.write(json.dumps(arguments) + "\\n")
+
+if arguments == ["run", "alembic", "heads"]:
+    print(os.environ["FAKE_ALEMBIC_HEAD"] + " (head)")
+elif arguments[:2] != ["run", "python"]:
+    print(f"Unexpected fake uv command: {arguments}", file=sys.stderr)
+    raise SystemExit(2)
+"""
+
+
+def _install_fake_cli(fake_bin: Path, name: str, source: str) -> None:
+    fake_cli = fake_bin / f"fake_{name}.py"
+    fake_cli.write_text(source, encoding="utf-8")
 
     if os.name == "nt":
-        shim = fake_bin / "docker.cmd"
+        shim = fake_bin / f"{name}.cmd"
         shim.write_text(
             f'@echo off\n"{sys.executable}" "{fake_cli}" %*\n',
             encoding="utf-8",
         )
         return
 
-    shim = fake_bin / "docker"
+    shim = fake_bin / name
     shim.write_text(
         f'#!/bin/sh\nexec "{sys.executable}" "{fake_cli}" "$@"\n',
         encoding="utf-8",
@@ -62,10 +84,13 @@ def _install_fake_docker(fake_bin: Path) -> None:
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
 
 
-def _current_alembic_head() -> str:
+def _current_alembic_revision_pair() -> tuple[str, str]:
     scripts = ScriptDirectory.from_config(Config(str(REPO_ROOT / "alembic.ini")))
     [head] = scripts.get_heads()
-    return head
+    down_revision = scripts.get_revision(head).down_revision
+    previous = down_revision[0] if isinstance(down_revision, tuple) else down_revision
+    assert isinstance(previous, str)
+    return previous, head
 
 
 def _previous_manifest(path: Path, *, alembic_revision: str) -> None:
@@ -102,6 +127,19 @@ def _previous_manifest(path: Path, *, alembic_revision: str) -> None:
     )
 
 
+def test_self_host_migration_gate_validates_the_latest_revision_path() -> None:
+    previous_revision, alembic_revision = _current_alembic_revision_pair()
+
+    validate_path(previous_revision, alembic_revision)
+
+
+def test_self_host_migration_gate_rejects_a_noop_path() -> None:
+    _, alembic_revision = _current_alembic_revision_pair()
+
+    with pytest.raises(RuntimeError, match="requires at least one new revision"):
+        validate_path(alembic_revision, alembic_revision)
+
+
 @pytest.mark.skipif(
     POWERSHELL is None,
     reason="The single-host image builder requires PowerShell.",
@@ -113,16 +151,20 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
     release_name = f"lumoralingo-self-host-{version}-linux-amd64"
     output_root = tmp_path / "output"
     previous_manifest = tmp_path / "previous-release-manifest.json"
-    alembic_revision = _current_alembic_head()
-    _previous_manifest(previous_manifest, alembic_revision=alembic_revision)
+    previous_revision, alembic_revision = _current_alembic_revision_pair()
+    _previous_manifest(previous_manifest, alembic_revision=previous_revision)
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
-    _install_fake_docker(fake_bin)
+    _install_fake_cli(fake_bin, "docker", FAKE_DOCKER)
+    _install_fake_cli(fake_bin, "uv", FAKE_UV)
 
     docker_log = tmp_path / "docker.jsonl"
+    uv_log = tmp_path / "uv.jsonl"
     environment = os.environ.copy()
     environment["PATH"] = f"{fake_bin}{os.pathsep}{environment['PATH']}"
     environment["FAKE_DOCKER_LOG"] = str(docker_log)
+    environment["FAKE_UV_LOG"] = str(uv_log)
+    environment["FAKE_ALEMBIC_HEAD"] = alembic_revision
 
     result = subprocess.run(
         [
@@ -199,3 +241,19 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
     assert "lumoralingo/app:v0.2.0-amd64" in save_call
     assert "lumoralingo/gateway:v0.2.0-amd64" in save_call
     assert not any("postgres" in argument for argument in save_call)
+
+    uv_calls = [
+        json.loads(line) for line in uv_log.read_text(encoding="utf-8").splitlines()
+    ]
+    assert uv_calls[0] == ["run", "alembic", "heads"]
+    migration_call = next(call for call in uv_calls if call[:2] == ["run", "python"])
+    assert (
+        Path(migration_call[2]).resolve()
+        == (REPO_ROOT / "scripts" / "self_host_migration_gate.py").resolve()
+    )
+    assert migration_call[3:] == [
+        "--from-revision",
+        previous_revision,
+        "--to-revision",
+        alembic_revision,
+    ]
