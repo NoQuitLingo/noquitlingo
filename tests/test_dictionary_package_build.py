@@ -16,6 +16,7 @@ def test_dictionary_package_builds_wheel(tmp_path: Path):
             "build",
             str(package_dir),
             "--wheel",
+            "--no-isolation",
             "--outdir",
             str(tmp_path),
         ],

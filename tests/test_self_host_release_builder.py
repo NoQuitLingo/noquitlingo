@@ -9,6 +9,8 @@ import stat
 import subprocess
 import sys
 
+from alembic.config import Config
+from alembic.script import ScriptDirectory
 import pytest
 
 
@@ -60,7 +62,13 @@ def _install_fake_docker(fake_bin: Path) -> None:
     shim.chmod(shim.stat().st_mode | stat.S_IXUSR)
 
 
-def _previous_manifest(path: Path) -> None:
+def _current_alembic_head() -> str:
+    scripts = ScriptDirectory.from_config(Config(str(REPO_ROOT / "alembic.ini")))
+    [head] = scripts.get_heads()
+    return head
+
+
+def _previous_manifest(path: Path, *, alembic_revision: str) -> None:
     path.write_text(
         json.dumps(
             {
@@ -87,7 +95,7 @@ def _previous_manifest(path: Path) -> None:
                         "major": 16,
                     },
                 },
-                "database": {"alembic_revision": "9f3c7a1d5e2b"},
+                "database": {"alembic_revision": alembic_revision},
             }
         ),
         encoding="utf-8",
@@ -105,7 +113,8 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
     release_name = f"lumoralingo-self-host-{version}-linux-amd64"
     output_root = tmp_path / "output"
     previous_manifest = tmp_path / "previous-release-manifest.json"
-    _previous_manifest(previous_manifest)
+    alembic_revision = _current_alembic_head()
+    _previous_manifest(previous_manifest, alembic_revision=alembic_revision)
     fake_bin = tmp_path / "fake-bin"
     fake_bin.mkdir()
     _install_fake_docker(fake_bin)
@@ -169,6 +178,7 @@ def test_self_host_builder_produces_manifest_and_one_image_archive(
         "image_id": f"sha256:{'3' * 64}",
         "major": 16,
     }
+    assert manifest["database"] == {"alembic_revision": alembic_revision}
 
     bootstrap = bootstrap_path.read_text(encoding="utf-8")
     assert "RUNTIME_CONTRACT=single-host-v1" in bootstrap
