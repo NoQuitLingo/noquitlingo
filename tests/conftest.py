@@ -3,8 +3,11 @@ import sys
 import pytest
 import asyncio
 
-# Apply nest_asyncio to allow nested event loops (required for TestClient/AsyncClient on Windows)
-nest_asyncio.apply()
+# Apply nest_asyncio only where nested event loops are required for
+# TestClient/AsyncClient. It is incompatible with Python 3.14's task tracking
+# on Linux and is not needed there.
+if sys.platform == "win32":
+    nest_asyncio.apply()
 
 from typing import AsyncGenerator  # noqa: E402
 from httpx import AsyncClient, ASGITransport  # noqa: E402

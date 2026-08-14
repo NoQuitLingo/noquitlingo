@@ -111,6 +111,14 @@ $imageArchive = "$imageTar.gz"
 $appTag = "lumoralingo/app:$Version-$arch"
 $gatewayTag = "lumoralingo/gateway:$Version-$arch"
 
+$proxyBuildArgs = @()
+foreach ($proxyName in @("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")) {
+    $proxyValue = [Environment]::GetEnvironmentVariable($proxyName)
+    if (-not [string]::IsNullOrWhiteSpace($proxyValue)) {
+        $proxyBuildArgs += @("--build-arg", "${proxyName}=${proxyValue}")
+    }
+}
+
 if (Test-Path -LiteralPath $releaseRoot) {
     if (-not $Force) {
         throw "Release output already exists: $releaseRoot"
@@ -128,6 +136,7 @@ docker buildx build `
     --label "org.opencontainers.image.version=$Version" `
     --label "org.opencontainers.image.revision=$sourceCommit" `
     --build-arg "INSTALL_CONTENT_OCR_LOCAL_CPU=false" `
+    @proxyBuildArgs `
     --load `
     $repoRoot
 if ($LASTEXITCODE -ne 0) { throw "App image build failed." }
@@ -140,6 +149,7 @@ docker buildx build `
     --tag $gatewayTag `
     --label "org.opencontainers.image.version=$Version" `
     --label "org.opencontainers.image.revision=$sourceCommit" `
+    @proxyBuildArgs `
     --load `
     $repoRoot
 if ($LASTEXITCODE -ne 0) { throw "Gateway image build failed." }

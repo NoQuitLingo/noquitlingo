@@ -60,7 +60,7 @@ EXPOSE 80 443
 ENTRYPOINT ["/usr/local/bin/lumoralingo-gateway"]
 
 # Stage 2: Python Dependencies
-FROM python:3.11-slim-bookworm AS python-deps
+FROM python:3.14-slim-bookworm AS python-deps
 
 WORKDIR /app
 
@@ -147,7 +147,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     done
 
 # Stage 3: Python Backend (the default final target)
-FROM python:3.11-slim-bookworm AS app
+FROM python:3.14-slim-bookworm AS app
 
 WORKDIR /app
 
@@ -272,7 +272,10 @@ COPY alembic.ini .
 COPY --from=web-builder /app/apps/web/dist /app/apps/web/dist
 
 # Environment variables
-ENV PYTHONUNBUFFERED=1
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONMALLOC=mimalloc \
+    MIMALLOC_PURGE_DELAY=0 \
+    MIMALLOC_PURGE_DECOMMITS=1
 ENV PATH="/app/.venv/bin:$PATH"
 
 # Expose port

@@ -92,6 +92,7 @@ def _create_fixture(path: Path) -> None:
                 file_size INTEGER,
                 duration_seconds INTEGER,
                 chapters JSON,
+                chapters_source_url TEXT,
                 image_url TEXT,
                 published_at TIMESTAMP,
                 transcript_text TEXT,
@@ -175,8 +176,8 @@ def _rss_item(feed_id: int, index: int, description: str) -> str:
         f"<guid>{guid}</guid>"
         f"<description>{description}</description>"
         f"<itunes:duration>1800</itunes:duration>"
-        f"<enclosure url=\"https://cdn.example.com/{feed_id}/{index}.mp3\" "
-        f"type=\"audio/mpeg\" length=\"{1_000_000 + index}\"/>"
+        f'<enclosure url="https://cdn.example.com/{feed_id}/{index}.mp3" '
+        f'type="audio/mpeg" length="{1_000_000 + index}"/>'
         "</item>"
     )
 
@@ -303,6 +304,10 @@ def _assert_budgets(result: dict[str, Any]) -> None:
         )
     if lag >= _EVENT_LOOP_LAG_BUDGET_MS:
         failures.append(f"event-loop lag {lag} >= {_EVENT_LOOP_LAG_BUDGET_MS}")
+    if result["feeds_refreshed"] != _FEED_COUNT:
+        failures.append(
+            f"refreshed feeds: {result['feeds_refreshed']} != {_FEED_COUNT}"
+        )
     if result["failed_feeds"]:
         failures.append(f"failed feeds: {result['failed_feeds']}")
     if result["new_episodes"] != 11:
