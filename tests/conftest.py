@@ -1,20 +1,11 @@
-import nest_asyncio
-import sys
-import pytest
 import asyncio
+import os
+from typing import AsyncGenerator
 
-# Apply nest_asyncio only where nested event loops are required for
-# TestClient/AsyncClient. It is incompatible with Python 3.14's task tracking
-# on Linux and is not needed there.
-if sys.platform == "win32":
-    nest_asyncio.apply()
-
-from typing import AsyncGenerator  # noqa: E402
-from httpx import AsyncClient, ASGITransport  # noqa: E402
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession  # noqa: E402
-from sqlalchemy import text  # noqa: E402
-
-import os  # noqa: E402
+import pytest
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 # FORCE Test Database via Environment Variable (Must be done before app imports)
 # Use SQLite for portable testing in CI/Sandbox
@@ -25,21 +16,6 @@ from app.core.db import Base, get_db  # noqa: E402
 import app.models.orm  # noqa: E402
 from app.main import app  # noqa: E402
 from app.services.aui import timing as aui_timing  # noqa: E402
-
-
-# FORCE Test Database
-# Use SQLite for portable testing in CI/Sandbox
-TEST_DATABASE_URL = "sqlite+aiosqlite:///./test.db"
-
-# Handle Windows Event Loop Policy globally
-if sys.platform == "win32":
-    # Use SelectorEventLoop explicitly to avoid Proactor issues with some drivers/tests
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-    pass
-
-# Override global settings
-# Override global settings
-# settings.DATABASE_URL = TEST_DATABASE_URL (Already handled via env var)
 
 
 @pytest.fixture

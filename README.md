@@ -6,16 +6,16 @@ LumoraLingo is a context-first English learning platform with a local-first appr
 
 ## Current Scope
 
-| Area | What is in the repository today |
-| --- | --- |
-| Hybrid Dictionary | Collins COBUILD and LDOCE structured lookups, local dictionary assets, shared parser package, standalone dictionary service |
-| Reading and Sentence Study | EPUB reading, sentence splitting, word and collocation highlighting, progress tracking, unfamiliar-item flows |
-| Podcast Learning | Feed subscriptions, offline and progress tracking, AI transcription, intensive listening player |
-| Audiobooks | Local audiobook library, subtitle-synced playback, shared resume cursor |
-| Voice Practice | Realtime voice flows, Voice Lab, coach and agent-style interactions |
-| Review and Analytics | SM-2 sentence review, content review queues, weak-points dashboard, study-time and performance stats |
-| Cross-Platform Clients | React web app, Expo mobile app, Electron desktop shell |
-| Additional Content Providers | Comic provider, local content subscriptions, shared content catalog and bundle APIs |
+| Area                         | What is in the repository today                                                                                             |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Hybrid Dictionary            | Collins COBUILD and LDOCE structured lookups, local dictionary assets, shared parser package, standalone dictionary service |
+| Reading and Sentence Study   | EPUB reading, sentence splitting, word and collocation highlighting, progress tracking, unfamiliar-item flows               |
+| Podcast Learning             | Feed subscriptions, offline and progress tracking, AI transcription, intensive listening player                             |
+| Audiobooks                   | Local audiobook library, subtitle-synced playback, shared resume cursor                                                     |
+| Voice Practice               | Realtime voice flows, Voice Lab, coach and agent-style interactions                                                         |
+| Review and Analytics         | SM-2 sentence review, content review queues, weak-points dashboard, study-time and performance stats                        |
+| Cross-Platform Clients       | React web app, Expo mobile app, Electron desktop shell                                                                      |
+| Additional Content Providers | Comic provider, local content subscriptions, shared content catalog and bundle APIs                                         |
 
 ## Architecture Snapshot
 
@@ -58,7 +58,7 @@ LumoraLingo is a context-first English learning platform with a local-first appr
 
 - Node.js 22.12+
 - pnpm 9+
-- Python 3.11+
+- Python 3.13+
 - `uv`
 - PostgreSQL
 
@@ -103,15 +103,15 @@ Provider keys are feature-specific. Add the ones you need from `.env.example`, s
 
 ## Local Development
 
-| Workflow | Command |
-| --- | --- |
-| Full stack development | `pnpm dev` |
-| Backend only | `pnpm --filter @lumoralingo/backend dev` |
-| Web only | `pnpm --filter @lumoralingo/web dev` |
-| Mobile app | `pnpm --filter @lumoralingo/mobile dev` |
-| Desktop app | `pnpm dev:desktop` |
-| PowerShell backend helper | `./scripts/dev.ps1` |
-| PowerShell backend helper with HTTPS | `./scripts/dev.ps1 -Https` |
+| Workflow                             | Command                                  |
+| ------------------------------------ | ---------------------------------------- |
+| Full stack development               | `pnpm dev`                               |
+| Backend only                         | `pnpm --filter @lumoralingo/backend dev` |
+| Web only                             | `pnpm --filter @lumoralingo/web dev`     |
+| Mobile app                           | `pnpm --filter @lumoralingo/mobile dev`  |
+| Desktop app                          | `pnpm dev:desktop`                       |
+| PowerShell backend helper            | `./scripts/dev.ps1`                      |
+| PowerShell backend helper with HTTPS | `./scripts/dev.ps1 -Https`               |
 
 Default local URLs:
 

@@ -80,14 +80,16 @@ Each scheduled pass logs `Podcast subscribed feed refresh run:` with due/checked
 
 Phase 1 still parses in a worker thread inside the API process. A low `parse_ms` does not prove memory reclamation, and the later parser-process/worker phases remain necessary if retained RSS or swap stays high.
 
-The Self-host App image uses Python 3.14 with `PYTHONMALLOC=mimalloc`,
-`MIMALLOC_PURGE_DELAY=0`, and `MIMALLOC_PURGE_DECOMMITS=1`. A frozen
-production-data replay showed that Python 3.14 alone did not reduce feed-parser
-peak or retained RSS. The mimalloc purge policy reduced retained RSS by about
-57% without materially changing peak HWM, so keep the sequential runner,
-circuit breaker, and memory diagnostics: this allocator policy is a retained-
-memory mitigation, not a peak-memory boundary. Re-run the allocator matrix
-before changing the Python base image or removing these settings.
+The Self-host App image uses Python 3.13 with `PYTHONMALLOC=mimalloc`,
+`MIMALLOC_PURGE_DELAY=0`, and `MIMALLOC_PURGE_DECOMMITS=1`. A frozen 53-feed
+production-data replay across Python 3.13 and 3.14 showed that changing the
+interpreter minor alone did not solve feed-parser retention. With eager
+mimalloc purge, both runtimes retained about 63 MiB and peaked near 380 MiB;
+Python 3.13 with pymalloc retained about 149 MiB. Keep the sequential runner,
+circuit breaker, and memory diagnostics: this allocator policy mitigates
+retained memory but does not establish a lower peak-memory boundary. Re-run the
+allocator matrix before changing the Python base image or removing these
+settings.
 
 The deterministic production-shape benchmark contains 51 feeds and 26,733 historical Episode rows:
 

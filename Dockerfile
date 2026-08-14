@@ -60,7 +60,7 @@ EXPOSE 80 443
 ENTRYPOINT ["/usr/local/bin/lumoralingo-gateway"]
 
 # Stage 2: Python Dependencies
-FROM python:3.14-slim-bookworm AS python-deps
+FROM python:3.13-slim-bookworm AS python-deps
 
 WORKDIR /app
 
@@ -147,7 +147,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     done
 
 # Stage 3: Python Backend (the default final target)
-FROM python:3.14-slim-bookworm AS app
+FROM python:3.13-slim-bookworm AS app
 
 WORKDIR /app
 

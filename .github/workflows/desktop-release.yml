@@ -45,7 +45,7 @@ jobs:
         if: steps.signing-secrets.outputs.available == 'true'
         uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
+          python-version: "3.13"
 
       - name: Setup uv
         if: steps.signing-secrets.outputs.available == 'true'
@@ -126,7 +126,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v6
         with:
-          python-version: "3.11"
+          python-version: "3.13"
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v8.2.0
