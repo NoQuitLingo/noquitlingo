@@ -206,9 +206,7 @@ export function getNearestStudyBasketItemKey({
 
     if (playbackTime != null) {
       const timeDistance = getUnclearMarkTimeDistance(item, playbackTime);
-      if (
-        timeDistance <= STUDY_BASKET_AUTO_FOCUS_UNCLEAR_TIME_WINDOW_SECONDS
-      ) {
+      if (timeDistance <= STUDY_BASKET_AUTO_FOCUS_UNCLEAR_TIME_WINDOW_SECONDS) {
         considerCandidate({
           key,
           score: timeDistance,
@@ -397,6 +395,14 @@ export function getStudyBasketSectionStyle() {
   };
 }
 
+const STUDY_BASKET_SECTION_HEADING_CLASS =
+  "flex w-full items-center justify-between gap-2 rounded text-left text-[11px] uppercase tracking-wider text-text-muted transition-colors hover:text-text-secondary lg:sticky lg:top-0 lg:z-10 lg:min-h-8 lg:rounded-none lg:border-b lg:border-border lg:bg-surface-card lg:px-3";
+const STUDY_BASKET_SECTION_BODY_CLASS = "space-y-2 lg:px-3 lg:pb-3";
+
+function getStudyBasketSectionHeadingClass(isExpanded: boolean): string {
+  return `${STUDY_BASKET_SECTION_HEADING_CLASS}${isExpanded ? " mb-2" : ""}`;
+}
+
 export function getStudyBasketItemStyle(estimatedBlockSize = 88) {
   const safeBlockSize = Math.max(1, Math.floor(estimatedBlockSize));
   return {
@@ -444,10 +450,8 @@ const LookupStudyBasketCard = memo(function LookupStudyBasketCard({
       data-study-basket-item-key={selectionKey}
       data-study-basket-hover-target="true"
       onClick={() =>
-        runStudyBasketSelection(
-          selectStudyBasketItem,
-          selectionKey,
-          () => jumpToSentence(item.sentenceIndex),
+        runStudyBasketSelection(selectStudyBasketItem, selectionKey, () =>
+          jumpToSentence(item.sentenceIndex),
         )
       }
       data-selected-study-basket-item={isSelected}
@@ -499,10 +503,8 @@ const SentenceStudyBasketCard = memo(function SentenceStudyBasketCard({
       data-study-basket-item-key={selectionKey}
       data-study-basket-hover-target="true"
       onClick={() =>
-        runStudyBasketSelection(
-          selectStudyBasketItem,
-          selectionKey,
-          () => jumpToSentence(item.sentenceIndex),
+        runStudyBasketSelection(selectStudyBasketItem, selectionKey, () =>
+          jumpToSentence(item.sentenceIndex),
         )
       }
       data-selected-study-basket-item={isSelected}
@@ -693,7 +695,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
 
   return (
     <>
-      <div className="text-[11px] text-text-muted leading-relaxed">
+      <div className="text-[11px] text-text-muted leading-relaxed lg:pt-3">
         Collect lookup history, saved lines, and unclear marks while you study.
       </div>
       {lastJumpPosition && (
@@ -707,12 +709,12 @@ const StudyBasketContent = memo(function StudyBasketContent({
         </button>
       )}
 
-      <section style={getStudyBasketSectionStyle()}>
+      <section className="lg:-mx-3" style={getStudyBasketSectionStyle()}>
         <button
           type="button"
           onClick={() => setLookupsExpanded((expanded) => !expanded)}
           aria-expanded={lookupsExpanded}
-          className="mb-2 flex w-full items-center justify-between gap-2 rounded text-left text-[11px] uppercase tracking-wider text-text-muted transition-colors hover:text-text-secondary"
+          className={getStudyBasketSectionHeadingClass(lookupsExpanded)}
         >
           <span>Lookups ({lookupItems.length})</span>
           {lookupsExpanded ? (
@@ -722,7 +724,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           )}
         </button>
         {lookupsExpanded && (
-          <div className="space-y-2">
+          <div className={STUDY_BASKET_SECTION_BODY_CLASS}>
             {lookupItems.map((item) => (
               <LookupStudyBasketCard
                 key={item.key}
@@ -743,12 +745,15 @@ const StudyBasketContent = memo(function StudyBasketContent({
         )}
       </section>
 
-      <section style={getStudyBasketSectionStyle()}>
+      <section
+        className="lg:-mx-3 lg:!mt-0"
+        style={getStudyBasketSectionStyle()}
+      >
         <button
           type="button"
           onClick={() => setSavedSentencesExpanded((expanded) => !expanded)}
           aria-expanded={savedSentencesExpanded}
-          className="mb-2 flex w-full items-center justify-between gap-2 rounded text-left text-[11px] uppercase tracking-wider text-text-muted transition-colors hover:text-text-secondary"
+          className={getStudyBasketSectionHeadingClass(savedSentencesExpanded)}
         >
           <span>Saved Sentences ({bookmarkedSentences.length})</span>
           {savedSentencesExpanded ? (
@@ -758,7 +763,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           )}
         </button>
         {savedSentencesExpanded && (
-          <div className="space-y-2">
+          <div className={STUDY_BASKET_SECTION_BODY_CLASS}>
             {bookmarkedSentences.map((item) => (
               <SentenceStudyBasketCard
                 key={item.key}
@@ -781,12 +786,15 @@ const StudyBasketContent = memo(function StudyBasketContent({
         )}
       </section>
 
-      <section style={getStudyBasketSectionStyle()}>
+      <section
+        className="lg:-mx-3 lg:!mt-0"
+        style={getStudyBasketSectionStyle()}
+      >
         <button
           type="button"
           onClick={() => setUnclearMarksExpanded((expanded) => !expanded)}
           aria-expanded={unclearMarksExpanded}
-          className="mb-2 flex w-full items-center justify-between gap-2 rounded text-left text-[11px] uppercase tracking-wider text-text-muted transition-colors hover:text-text-secondary"
+          className={getStudyBasketSectionHeadingClass(unclearMarksExpanded)}
         >
           <span>Unclear Marks ({sortedUnclearMarks.length})</span>
           {unclearMarksExpanded ? (
@@ -796,7 +804,7 @@ const StudyBasketContent = memo(function StudyBasketContent({
           )}
         </button>
         {unclearMarksExpanded && (
-          <div className="space-y-2">
+          <div className={STUDY_BASKET_SECTION_BODY_CLASS}>
             {sortedUnclearMarks.map((item) => {
               const showSentence =
                 !focusTranscriptRevealOnDemand ||
@@ -909,11 +917,11 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
     const selectedStudyBasketItemChanged =
       previousSelectedStudyBasketItemKeyRef.current !==
       selectedStudyBasketItemKey;
-    previousSelectedStudyBasketItemKeyRef.current =
-      selectedStudyBasketItemKey;
+    previousSelectedStudyBasketItemKeyRef.current = selectedStudyBasketItemKey;
     const desktopOpened =
       showStudySidebarDesktop && !previousDesktopOpenRef.current;
-    const mobileOpened = showStudySidebarMobile && !previousMobileOpenRef.current;
+    const mobileOpened =
+      showStudySidebarMobile && !previousMobileOpenRef.current;
     previousDesktopOpenRef.current = showStudySidebarDesktop;
     previousMobileOpenRef.current = showStudySidebarMobile;
 
@@ -1052,7 +1060,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
           <div
             ref={desktopDrawerScrollRef}
             data-study-basket-scroll="desktop"
-            className="p-3 overflow-y-scroll overscroll-y-contain custom-scrollbar space-y-4 min-h-0"
+            className="min-h-0 space-y-4 overflow-y-scroll overscroll-y-contain px-3 pb-3 pt-0 custom-scrollbar"
             style={{ contain: "layout paint", scrollbarGutter: "stable" }}
             onScroll={handleDesktopDrawerScroll}
           >
@@ -1071,9 +1079,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
               removeUnclearMark={removeUnclearMark}
               toggleRevealUnclearSentence={toggleRevealUnclearSentence}
               jumpToSentence={jumpToSentence}
-              defaultUnclearMarkRewindSeconds={
-                defaultUnclearMarkRewindSeconds
-              }
+              defaultUnclearMarkRewindSeconds={defaultUnclearMarkRewindSeconds}
               selectedStudyBasketItemKey={selectedStudyBasketItemKey}
               selectStudyBasketItem={resolvedSelectStudyBasketItem}
             />
@@ -1154,9 +1160,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
               removeUnclearMark={removeUnclearMark}
               toggleRevealUnclearSentence={toggleRevealUnclearSentence}
               jumpToSentence={jumpToSentence}
-              defaultUnclearMarkRewindSeconds={
-                defaultUnclearMarkRewindSeconds
-              }
+              defaultUnclearMarkRewindSeconds={defaultUnclearMarkRewindSeconds}
               selectedStudyBasketItemKey={selectedStudyBasketItemKey}
               selectStudyBasketItem={resolvedSelectStudyBasketItem}
             />

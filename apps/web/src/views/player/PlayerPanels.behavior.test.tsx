@@ -79,17 +79,59 @@ describe("StudyBasketPanel", () => {
     for (const section of sections) {
       const toggle = screen.getByRole("button", { name: section.name });
       expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(toggle).toHaveClass("mb-2");
       expect(screen.getByText(section.content)).toBeInTheDocument();
 
       await user.click(toggle);
 
       expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(toggle).not.toHaveClass("mb-2");
       expect(screen.queryByText(section.content)).not.toBeInTheDocument();
 
       await user.click(toggle);
 
       expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(toggle).toHaveClass("mb-2");
       expect(screen.getByText(section.content)).toBeInTheDocument();
+    }
+  });
+
+  it("keeps every section heading flush with the desktop scrollport", () => {
+    const { container } = render(<StudyBasketPanel {...baseProps} />);
+
+    const scrollRoot = container.querySelector(
+      '[data-study-basket-scroll="desktop"]',
+    );
+    expect(scrollRoot).toHaveClass("pt-0");
+    expect(
+      screen.getByText(
+        "Collect lookup history, saved lines, and unclear marks while you study.",
+      ),
+    ).toHaveClass("lg:pt-3");
+
+    const sectionNames = [
+      "Lookups (0)",
+      "Saved Sentences (0)",
+      "Unclear Marks (0)",
+    ];
+
+    for (const name of sectionNames) {
+      const heading = screen.getByRole("button", { name });
+      expect(heading).toHaveClass(
+        "w-full",
+        "lg:sticky",
+        "lg:top-0",
+        "lg:z-10",
+        "lg:bg-surface-card",
+      );
+      expect(heading.parentElement).toHaveClass("lg:-mx-3");
+      expect(heading).not.toHaveClass("sticky");
+    }
+
+    for (const name of sectionNames.slice(1)) {
+      expect(screen.getByRole("button", { name }).parentElement).toHaveClass(
+        "lg:!mt-0",
+      );
     }
   });
 
