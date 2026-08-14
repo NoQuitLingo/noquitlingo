@@ -5,6 +5,7 @@ import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
+  getAdjacentPlayerPlaybackRate,
   getPlayerArrowSeekDelta,
   getPlayerSKeyAction,
   getStudyBasketNavigationDirection,
@@ -57,6 +58,24 @@ describe("getPlayerArrowSeekDelta", () => {
     expect(getPlayerArrowSeekDelta("ArrowUp")).toBeNull();
     expect(getPlayerArrowSeekDelta("ArrowDown")).toBeNull();
   });
+});
+
+describe("getAdjacentPlayerPlaybackRate", () => {
+  it.each([
+    [1, "decrease", 0.75],
+    [1, "increase", 1.25],
+    [0.6, "decrease", 0.5],
+    [0.6, "increase", 0.75],
+    [0.5, "decrease", 0.5],
+    [2, "increase", 2],
+  ] as const)(
+    "steps %sx toward %s and returns %sx",
+    (playbackRate, direction, expectedRate) => {
+      expect(getAdjacentPlayerPlaybackRate(playbackRate, direction)).toBe(
+        expectedRate,
+      );
+    },
+  );
 });
 
 describe("getStudyBasketNavigationDirection", () => {
@@ -129,6 +148,9 @@ describe("usePlayerHotkeys", () => {
       cancelFocusReplayFlow: vi.fn(),
       currentTime: 12,
       isPlaying: true,
+      playbackRate: 1,
+      onPlaybackRateChange: vi.fn(),
+      onToggleSegmentLoop: vi.fn(),
       audioActions: {
         togglePlay: vi.fn(),
         seekTo: vi.fn(),
@@ -177,6 +199,82 @@ describe("usePlayerHotkeys", () => {
       wasPlaying: false,
       positionSeconds: 12,
     });
+  });
+
+  it("toggles the current-sentence loop with bare L only once", () => {
+    const params = renderHotkeys();
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "l", bubbles: true }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "l",
+        repeat: true,
+        bubbles: true,
+      }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "l",
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+
+    expect(params.onToggleSegmentLoop).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["-", 0.75],
+    ["_", 0.75],
+    ["+", 1.25],
+    ["=", 1.25],
+  ] as const)("uses %s to step playback speed to %sx", (key, expectedRate) => {
+    const params = renderHotkeys();
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+    expect(params.onPlaybackRateChange).toHaveBeenCalledWith(expectedRate);
+  });
+
+  it.each([
+    ["-", 0.5],
+    ["+", 2],
+  ] as const)("keeps %s at the playback-rate boundary", (key, playbackRate) => {
+    const params = renderHotkeys({ playbackRate });
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+
+    expect(params.onPlaybackRateChange).not.toHaveBeenCalled();
+  });
+
+  it("leaves modified speed shortcuts available to the browser", () => {
+    const params = renderHotkeys();
+
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "+",
+        ctrlKey: true,
+        bubbles: true,
+      }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "-",
+        metaKey: true,
+        bubbles: true,
+      }),
+    );
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "+",
+        altKey: true,
+        bubbles: true,
+      }),
+    );
+
+    expect(params.onPlaybackRateChange).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -268,9 +366,7 @@ describe("usePlayerHotkeys", () => {
     );
 
     button.blur();
-    expect(button).not.toHaveAttribute(
-      "data-player-shortcut-focus-suppressed",
-    );
+    expect(button).not.toHaveAttribute("data-player-shortcut-focus-suppressed");
   });
 
   it("suppresses clicked button focus chrome before entering quick jump", () => {
@@ -341,16 +437,30 @@ describe("usePlayerHotkeys", () => {
 
   it("ignores shortcuts from editable targets", () => {
     const onKeyboardSeek = vi.fn();
-    const params = renderHotkeys({ onKeyboardSeek });
+    const onPlaybackRateChange = vi.fn();
+    const onToggleSegmentLoop = vi.fn();
+    const params = renderHotkeys({
+      onKeyboardSeek,
+      onPlaybackRateChange,
+      onToggleSegmentLoop,
+    });
     const input = document.createElement("input");
     document.body.append(input);
 
     input.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
     );
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "+", bubbles: true }),
+    );
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "l", bubbles: true }),
+    );
 
     expect(params.audioActions.seekTo).not.toHaveBeenCalled();
     expect(onKeyboardSeek).not.toHaveBeenCalled();
+    expect(onPlaybackRateChange).not.toHaveBeenCalled();
+    expect(onToggleSegmentLoop).not.toHaveBeenCalled();
   });
 
   it("does not scroll the transcript while typing a quick jump label", () => {

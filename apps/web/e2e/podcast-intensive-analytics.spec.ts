@@ -287,6 +287,22 @@ test("podcast intensive interactions emit normalized analytics events", async ({
     }),
   ).toHaveAttribute("aria-pressed", "true");
 
+  const playerControls = page.locator("[data-audio-player-controls]");
+  await expect(
+    playerControls.getByText("Loop: Off", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("l");
+  await expect(
+    playerControls.getByText("Loop: Line", { exact: true }),
+  ).toBeVisible();
+  await expect(playerControls.getByText("1x", { exact: true })).toBeVisible();
+  await page.keyboard.press("Shift+Equal");
+  await expect(
+    playerControls.getByText("1.25x", { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("-");
+  await expect(playerControls.getByText("1x", { exact: true })).toBeVisible();
+
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowUp");

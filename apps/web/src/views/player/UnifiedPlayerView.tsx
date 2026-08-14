@@ -2306,6 +2306,9 @@ export default function UnifiedPlayerView() {
     cancelFocusReplayFlow,
     currentTime: audioState.currentTime,
     isPlaying: audioState.isPlaying,
+    playbackRate: audioState.playbackRate,
+    onPlaybackRateChange: handlePlaybackRateChange,
+    onToggleSegmentLoop: audioActions.toggleSegmentLoop,
     onKeyboardSeek: (event) => {
       trackKeyboardSeek({
         action: classifyPodcastSeekAction(event.deltaSeconds),

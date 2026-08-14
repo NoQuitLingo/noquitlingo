@@ -1278,6 +1278,10 @@ export function HotkeyHelpModal({
             </div>
             <div className="text-text-muted">Seek -/+ 2s</div>
             <div className="font-mono">ArrowLeft / ArrowRight</div>
+            <div className="text-text-muted">Loop current sentence</div>
+            <div className="font-mono">L</div>
+            <div className="text-text-muted">Playback speed</div>
+            <div className="font-mono">- / +</div>
             <div className="text-text-muted">Quick Jump</div>
             <div className="font-mono">
               {keymapMode === "vim" ? "s" : "Ctrl+Enter"}
