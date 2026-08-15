@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -95,6 +102,7 @@ function renderSurface(
     playbackRate?: number;
     togglePlayPause?: () => void;
     skip?: (seconds: number) => void;
+    setPlaybackRate?: (rate: number) => void;
   } = {},
 ) {
   return render(
@@ -113,7 +121,7 @@ function renderSurface(
       skip={playbackOverrides.skip ?? vi.fn()}
       seek={progressOverrides.seek ?? vi.fn()}
       stop={vi.fn()}
-      setPlaybackRate={vi.fn()}
+      setPlaybackRate={playbackOverrides.setPlaybackRate ?? vi.fn()}
       playEpisode={playEpisode}
       loadCurrentList={loadCurrentList}
       startLiveCaptions={vi.fn()}
@@ -150,6 +158,131 @@ describe("PlayerBar behavior", () => {
     reconnectingStatuses.forEach((status) => {
       expect(status).toHaveTextContent("Reconnecting…");
     });
+  });
+
+  it("keeps desktop playback controls centered independently of title and trailing actions", () => {
+    renderSurface(vi.fn(async () => makeCurrentList()));
+
+    const desktopBar = screen.getByTestId("desktop-podcast-player-bar");
+    const centerControls = screen.getByTestId(
+      "desktop-podcast-playback-controls",
+    );
+    const titleScroller = screen.getByTestId("desktop-podcast-title");
+    const trailingControls = screen.getByTestId(
+      "desktop-podcast-trailing-controls",
+    );
+
+    expect(desktopBar).toHaveClass(
+      "grid",
+      "grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]",
+    );
+    expect(centerControls).toHaveClass("justify-self-center");
+    expect(trailingControls).toHaveClass("justify-self-end");
+    expect(titleScroller).toHaveClass(
+      "overflow-x-auto",
+      "overscroll-x-contain",
+      "whitespace-nowrap",
+      "no-scrollbar",
+    );
+    expect(titleScroller).not.toHaveClass("truncate");
+  });
+
+  it("uses matching round icon buttons for desktop list, speed, and Live CC actions", () => {
+    renderSurface(vi.fn(async () => makeCurrentList()));
+
+    const trailingControls = screen.getByTestId(
+      "desktop-podcast-trailing-controls",
+    );
+    const [listButton, speedButton, liveCaptionButton] =
+      within(trailingControls).getAllByRole("button");
+
+    [listButton, speedButton, liveCaptionButton].forEach((button) => {
+      expect(button).toHaveClass("rounded-full", "p-2");
+    });
+  });
+
+  it("expands desktop speed controls inline and adjusts in 0.1x steps", async () => {
+    const user = userEvent.setup();
+    const setPlaybackRate = vi.fn();
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      undefined,
+      undefined,
+      { playbackRate: 1.2, setPlaybackRate },
+    );
+
+    const trailingControls = screen.getByTestId(
+      "desktop-podcast-trailing-controls",
+    );
+    const speedButton = within(trailingControls).getAllByRole("button")[1];
+    await user.click(speedButton);
+
+    expect(
+      within(trailingControls).queryByRole("button", { name: "0.5x" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(trailingControls).getByTestId("desktop-podcast-speed-stepper"),
+    ).toBeInTheDocument();
+
+    await user.click(
+      within(trailingControls).getByRole("button", {
+        name: "Increase playback speed",
+      }),
+    );
+    await user.click(
+      within(trailingControls).getByRole("button", {
+        name: "Decrease playback speed",
+      }),
+    );
+
+    expect(setPlaybackRate).toHaveBeenNthCalledWith(1, 1.3);
+    expect(setPlaybackRate).toHaveBeenNthCalledWith(2, 1.1);
+  });
+
+  it("automatically scrolls an overflowing desktop title", async () => {
+    renderSurface(vi.fn(async () => makeCurrentList()));
+
+    const titleViewport = screen.getByTestId("desktop-podcast-title");
+    const titleTrack = screen.getByTestId("desktop-podcast-title-track");
+    Object.defineProperty(titleViewport, "clientWidth", {
+      configurable: true,
+      value: 180,
+    });
+    Object.defineProperty(titleTrack, "scrollWidth", {
+      configurable: true,
+      value: 420,
+    });
+
+    fireEvent(window, new Event("resize"));
+
+    await waitFor(() => {
+      expect(titleTrack).toHaveClass("podcast-title-marquee");
+    });
+    expect(
+      titleTrack.style.getPropertyValue("--podcast-title-scroll-distance"),
+    ).toBe("-240px");
+    expect(
+      titleTrack.style.getPropertyValue("--podcast-title-scroll-duration"),
+    ).not.toBe("");
+  });
+
+  it("lets the focused title scroller keep horizontal arrows for scrolling", () => {
+    const skip = vi.fn();
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      undefined,
+      undefined,
+      { skip },
+    );
+
+    const titleScroller = screen.getByTestId("desktop-podcast-title");
+    titleScroller.focus();
+    fireEvent.keyDown(titleScroller, { key: "ArrowLeft" });
+    fireEvent.keyDown(titleScroller, { key: "ArrowRight" });
+
+    expect(skip).not.toHaveBeenCalled();
   });
 
   it("shows that playback can be retried after recovery is exhausted", () => {
@@ -334,13 +467,17 @@ describe("PlayerBar behavior", () => {
 
     renderSurface(loadCurrentList);
 
-    await user.click(screen.getByRole("button", { name: "Open current podcast list" }));
+    await user.click(
+      screen.getByRole("button", { name: "Open current podcast list" }),
+    );
 
     expect(loadCurrentList).toHaveBeenCalledTimes(1);
     expect(
       screen.queryByRole("dialog", { name: "Current podcast list" }),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText("Loading current list...")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Loading current list..."),
+    ).not.toBeInTheDocument();
 
     await act(async () => {
       resolveList?.(makeCurrentList());
@@ -350,7 +487,9 @@ describe("PlayerBar behavior", () => {
       name: "Current podcast list",
     });
     expect(within(panel).getByText("Episode one")).toBeInTheDocument();
-    expect(screen.queryByText("Loading current list...")).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Loading current list..."),
+    ).not.toBeInTheDocument();
   });
 
   it("keeps populated current-list content visible across parent rerenders", async () => {
@@ -358,7 +497,9 @@ describe("PlayerBar behavior", () => {
     const firstLoader = vi.fn(async () => makeCurrentList());
     const { rerender } = renderSurface(firstLoader);
 
-    await user.click(screen.getByRole("button", { name: "Open current podcast list" }));
+    await user.click(
+      screen.getByRole("button", { name: "Open current podcast list" }),
+    );
     const panel = await screen.findByRole("dialog", {
       name: "Current podcast list",
     });
@@ -397,8 +538,12 @@ describe("PlayerBar behavior", () => {
     const rerenderedPanel = screen.getByRole("dialog", {
       name: "Current podcast list",
     });
-    expect(within(rerenderedPanel).getByText("Episode one")).toBeInTheDocument();
-    expect(screen.queryByText("Loading current list...")).not.toBeInTheDocument();
+    expect(
+      within(rerenderedPanel).getByText("Episode one"),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText("Loading current list..."),
+    ).not.toBeInTheDocument();
   });
 
   it("preserves current-list source order in channel playback context when selecting an item", async () => {
@@ -408,18 +553,24 @@ describe("PlayerBar behavior", () => {
       progress_filter: "unfinished",
       query: "focus",
     } satisfies PodcastPlaybackSourceOrder;
-    const loadCurrentList = vi.fn(async (): Promise<PodcastCurrentListResponse> => ({
-      ...makeCurrentList(),
-      source_order: sourceOrder,
-    }));
+    const loadCurrentList = vi.fn(
+      async (): Promise<PodcastCurrentListResponse> => ({
+        ...makeCurrentList(),
+        source_order: sourceOrder,
+      }),
+    );
 
     renderSurface(loadCurrentList, playEpisode);
 
-    await user.click(screen.getByRole("button", { name: "Open current podcast list" }));
+    await user.click(
+      screen.getByRole("button", { name: "Open current podcast list" }),
+    );
     const panel = await screen.findByRole("dialog", {
       name: "Current podcast list",
     });
-    await user.click(within(panel).getByRole("button", { name: /Episode two/ }));
+    await user.click(
+      within(panel).getByRole("button", { name: /Episode two/ }),
+    );
 
     expect(playEpisode).toHaveBeenCalledTimes(1);
     expect(playEpisode.mock.calls[0][4]).toEqual(
@@ -536,7 +687,9 @@ describe("PlayerBar behavior", () => {
     const panel = panels[0];
     expect(within(panel).getByText("Episode two")).toBeInTheDocument();
 
-    await user.click(within(panel).getByRole("button", { name: /Episode two/ }));
+    await user.click(
+      within(panel).getByRole("button", { name: /Episode two/ }),
+    );
 
     expect(playEpisode).toHaveBeenCalledWith(
       secondEpisode,
@@ -549,5 +702,4 @@ describe("PlayerBar behavior", () => {
       }),
     );
   });
-
 });
