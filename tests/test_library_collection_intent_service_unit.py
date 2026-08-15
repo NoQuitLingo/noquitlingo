@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import datetime, timezone
 
 import pytest
 from sqlalchemy import select
@@ -343,6 +344,66 @@ async def test_shelf_get_never_invokes_ai_without_manual_request(
 
     assert response.status_code == 200
     assert fake_llm.calls == []
+
+
+@pytest.mark.asyncio
+async def test_pending_state_sync_does_not_write_when_item_ids_are_unchanged(
+    db_session,
+):
+    source = await _add_reading_source(db_session)
+    observed_at = datetime(2026, 1, 2, tzinfo=timezone.utc)
+    state = LibraryCollectionIntent(
+        user_id="default_user",
+        source_db_id=source.id,
+        source_id=source.source_id,
+        instruction="Classify by genre",
+        inventory_fingerprint="f" * 64,
+        status="completed",
+        model="configured-test-model",
+        pending_item_ids_json=[],
+        last_error=None,
+        updated_at=observed_at,
+    )
+    intent_collection = UserLibraryCollection(
+        user_id="default_user",
+        source_db_id=source.id,
+        source_id=source.source_id,
+        collection_key="intent:genre:1",
+        title="Science Fiction",
+        summary="Speculative fiction.",
+        match_rules_json={"item_ids": ["dune"]},
+        origin=library_collection_service.INTENT_COLLECTION_ORIGIN,
+        fingerprint="f" * 64,
+        status="active",
+    )
+    unclassified = UserLibraryCollection(
+        user_id="default_user",
+        source_db_id=source.id,
+        source_id=source.source_id,
+        collection_key=library_collection_service.UNCLASSIFIED_COLLECTION_KEY,
+        title="Unclassified",
+        summary="Books awaiting classification.",
+        match_rules_json={"item_ids": []},
+        origin=library_collection_service.SYSTEM_COLLECTION_ORIGIN,
+        fingerprint="f" * 64,
+        status="active",
+    )
+    db_session.add_all([state, intent_collection, unclassified])
+    await db_session.flush()
+
+    status = await library_collection_intent_service.sync_pending_classification_state(
+        db_session,
+        user_id="default_user",
+        source=source,
+        active_item_ids={"dune"},
+    )
+
+    assert status is not None
+    assert status.status == "completed"
+    assert status.pending_item_count == 0
+    assert status.updated_at == observed_at
+    assert state.updated_at == observed_at
+    assert not db_session.dirty
 
 
 @pytest.mark.asyncio

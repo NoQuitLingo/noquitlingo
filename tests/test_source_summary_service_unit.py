@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
 from app.models.content.source_subscription_schemas import (
     ContentSourceSummaryResponse,
@@ -1329,6 +1329,166 @@ async def test_local_source_library_can_return_counts_without_items(db_session):
     assert source.items == []
     assert source.items_limit == 0
     assert source.has_more_items is True
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_metadata_does_not_hydrate_item_payloads(
+    db_session,
+):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id=f"large-book-{index}",
+                title=f"Large Book {index}",
+                item_type="book",
+                status="active",
+                detail_json={"unused_payload": "x" * 20_000},
+                capabilities_json={"reading": "native"},
+            )
+            for index in range(12)
+        ]
+    )
+    await db_session.flush()
+    db_session.expunge_all()
+
+    loaded_item_ids: list[int] = []
+
+    def record_load(item, _context):
+        loaded_item_ids.append(item.id)
+
+    event.listen(OrmSourceItem, "load", record_load)
+    try:
+        response = await source_summary_service.get_local_source_library(
+            db_session,
+            user_id="default_user",
+            source_id="builtin:reading:local",
+            items_limit=0,
+        )
+    finally:
+        event.remove(OrmSourceItem, "load", record_load)
+
+    assert response.sources[0].item_count == 12
+    assert response.sources[0].items == []
+    assert loaded_item_ids == []
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_hydrates_only_requested_page(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id=f"page-book-{index}",
+                title=f"Page Book {index}",
+                item_type="book",
+                status="active",
+                detail_json={"unused_payload": "x" * 20_000},
+                capabilities_json={"reading": "native"},
+            )
+            for index in range(20)
+        ]
+    )
+    await db_session.flush()
+    db_session.expunge_all()
+
+    loaded_item_ids: list[int] = []
+
+    def record_load(item, _context):
+        loaded_item_ids.append(item.id)
+
+    event.listen(OrmSourceItem, "load", record_load)
+    try:
+        response = await source_summary_service.get_local_source_library(
+            db_session,
+            user_id="default_user",
+            source_id="builtin:reading:local",
+            items_limit=3,
+            items_offset=4,
+        )
+    finally:
+        event.remove(OrmSourceItem, "load", record_load)
+
+    page_item_ids = [item.item_db_id for item in response.sources[0].items]
+    assert response.sources[0].item_count == 20
+    assert len(page_item_ids) == 3
+    assert set(loaded_item_ids) == set(page_item_ids)
+    assert len(loaded_item_ids) == 3
+
+
+@pytest.mark.asyncio
+async def test_local_source_library_search_hydrates_only_matching_page(db_session):
+    local_source = ContentSource(
+        source_id="builtin:reading:local",
+        source_type="reading",
+        title="Local EPUB Library",
+        detail_json={"provider": "builtin_local"},
+        status="active",
+    )
+    db_session.add(local_source)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            SourceItem(
+                source_db_id=local_source.id,
+                item_id=f"search-book-{index}",
+                title=(
+                    f"Course 101 Volume {index}"
+                    if index % 2 == 0
+                    else f"Unrelated Volume {index}"
+                ),
+                item_type="book",
+                status="active",
+                detail_json={"unused_payload": "x" * 20_000},
+                capabilities_json={"reading": "native"},
+            )
+            for index in range(20)
+        ]
+    )
+    await db_session.flush()
+    db_session.expunge_all()
+
+    loaded_item_ids: list[int] = []
+
+    def record_load(item, _context):
+        loaded_item_ids.append(item.id)
+
+    event.listen(OrmSourceItem, "load", record_load)
+    try:
+        response = await source_summary_service.get_local_source_library(
+            db_session,
+            user_id="default_user",
+            source_id="builtin:reading:local",
+            search_query="course 101",
+            items_limit=2,
+        )
+    finally:
+        event.remove(OrmSourceItem, "load", record_load)
+
+    page = response.sources[0]
+    page_item_ids = [item.item_db_id for item in page.items]
+    assert page.item_count == 10
+    assert len(page_item_ids) == 2
+    assert set(loaded_item_ids) == set(page_item_ids)
+    assert len(loaded_item_ids) == 2
 
 
 @pytest.mark.asyncio

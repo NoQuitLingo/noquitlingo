@@ -83,6 +83,7 @@ async def ensure_source_library_collections(
     source: ContentSource,
     items: list[SourceItem],
     folder_counts: dict[str, int] | None = None,
+    item_folder_keys: dict[str, str | None] | None = None,
     schedule_generation: ScheduleCollectionGeneration | None = None,
 ) -> list[LocalSourceLibraryCollection]:
     visible_items = (
@@ -158,11 +159,15 @@ async def ensure_source_library_collections(
             if can_schedule_llm and committed:
                 schedule_generation(user_id, source.source_id, fingerprint, folder_keys)
 
-    item_folder_keys = await _load_active_item_folder_keys(db, source=source)
+    resolved_item_folder_keys = item_folder_keys
+    if resolved_item_folder_keys is None:
+        resolved_item_folder_keys = await _load_active_item_folder_keys(
+            db, source=source
+        )
     return _collection_payloads(
         active_collections,
         folder_counts,
-        item_folder_keys=item_folder_keys,
+        item_folder_keys=resolved_item_folder_keys,
     )
 
 

@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 from uuid import uuid4
 
@@ -305,6 +306,36 @@ async def _load_visible_books(
         for item in result.scalars().all()
         if _is_visible_book(item, source=source, user_id=user_id)
     ]
+
+
+async def _load_visible_book_ids(
+    db: AsyncSession,
+    *,
+    user_id: str,
+    source: ContentSource,
+) -> set[str]:
+    result = await db.execute(
+        select(
+            SourceItem.item_id,
+            SourceItem.item_type,
+            SourceItem.detail_json["local_book_id"].as_string().label("local_book_id"),
+            SourceItem.detail_json["source_format"].as_string().label("source_format"),
+        )
+        .where(SourceItem.source_db_id == source.id)
+        .where(SourceItem.status == "active")
+    )
+    visible_item_ids: set[str] = set()
+    for row in result.all():
+        item = SimpleNamespace(
+            item_type=row.item_type,
+            detail_json={
+                "local_book_id": row.local_book_id,
+                "source_format": row.source_format,
+            },
+        )
+        if _is_visible_book(item, source=source, user_id=user_id):
+            visible_item_ids.add(str(row.item_id))
+    return visible_item_ids
 
 
 def _contexts_for_books(items: list[SourceItem]) -> list[_BookContext]:
@@ -1353,8 +1384,9 @@ async def sync_pending_classification_state(
     *,
     user_id: str,
     source: ContentSource,
+    active_item_ids: set[str] | None = None,
 ) -> LibraryCollectionAIStatus | None:
-    """Detect pending books without ever invoking or scheduling AI work."""
+    """Detect pending books with item identities and write only real changes."""
     if source.source_id != BUILTIN_READING_SOURCE_ID:
         return None
     state = await _get_intent(
@@ -1379,10 +1411,12 @@ async def sync_pending_classification_state(
     if not intent_collections:
         return _status_payload(state)
 
-    books = await _load_visible_books(db, user_id=user_id, source=source)
-    contexts = _contexts_for_books(books)
-    active_item_ids = {context.item_id for context in contexts}
-    fingerprint = _inventory_fingerprint(contexts)
+    resolved_active_item_ids = (
+        set(active_item_ids)
+        if active_item_ids is not None
+        else await _load_visible_book_ids(db, user_id=user_id, source=source)
+    )
+    changed = False
     unclassified = next(
         (
             collection
@@ -1400,36 +1434,44 @@ async def sync_pending_classification_state(
             item_ids=set(),
             fingerprint=state.inventory_fingerprint,
         )
+        changed = True
 
     known_item_ids: set[str] = set()
     for collection in [*intent_collections, unclassified]:
         persisted_item_ids = _rule_item_ids(collection)
-        active_collection_item_ids = persisted_item_ids & active_item_ids
+        active_collection_item_ids = persisted_item_ids & resolved_active_item_ids
         if active_collection_item_ids != persisted_item_ids:
             _set_rule_item_ids(collection, active_collection_item_ids)
+            changed = True
         known_item_ids.update(active_collection_item_ids)
 
     previous_pending_item_ids = set(_clean_string_list(state.pending_item_ids_json))
-    pending_item_ids = previous_pending_item_ids & active_item_ids
-    pending_item_ids.update(active_item_ids - known_item_ids)
+    pending_item_ids = previous_pending_item_ids & resolved_active_item_ids
+    pending_item_ids.update(resolved_active_item_ids - known_item_ids)
 
-    if pending_item_ids:
-        # Detection is deterministic and safe on a shelf read. AI is invoked only by
-        # the explicit pending-preview endpoint.
-        _set_rule_item_ids(
-            unclassified,
-            _rule_item_ids(unclassified) | pending_item_ids,
-        )
-        state.status = "awaiting_manual"
-        state.pending_item_ids_json = sorted(pending_item_ids)
-    else:
-        state.status = "completed"
-        state.pending_item_ids_json = []
-    state.inventory_fingerprint = fingerprint
-    state.last_error = None
-    state.updated_at = utc_now()
-    unclassified.fingerprint = fingerprint
-    await db.commit()
+    desired_unclassified_item_ids = _rule_item_ids(unclassified) | pending_item_ids
+    if desired_unclassified_item_ids != _rule_item_ids(unclassified):
+        _set_rule_item_ids(unclassified, desired_unclassified_item_ids)
+        changed = True
+
+    desired_status = "awaiting_manual" if pending_item_ids else "completed"
+    desired_pending_item_ids = sorted(pending_item_ids)
+    if state.status != desired_status:
+        changed = True
+    if (
+        sorted(_clean_string_list(state.pending_item_ids_json))
+        != desired_pending_item_ids
+    ):
+        changed = True
+    if state.last_error is not None:
+        changed = True
+
+    if changed:
+        state.status = desired_status
+        state.pending_item_ids_json = desired_pending_item_ids
+        state.last_error = None
+        state.updated_at = utc_now()
+        await db.commit()
     return _status_payload(state)
 
 
