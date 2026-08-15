@@ -69,7 +69,9 @@ describe("PodcastChannelDiscovery network behavior", () => {
     fireEvent.change(screen.getByPlaceholderText("Search podcasts..."), {
       target: { value: "science" },
     });
-    fireEvent.submit(screen.getByPlaceholderText("Search podcasts...").closest("form")!);
+    fireEvent.submit(
+      screen.getByPlaceholderText("Search podcasts...").closest("form")!,
+    );
 
     await waitFor(() =>
       expect(api.searchPodcasts).toHaveBeenCalledWith("science", {
@@ -77,6 +79,44 @@ describe("PodcastChannelDiscovery network behavior", () => {
       }),
     );
     expect(await screen.findByText("Science English")).toBeInTheDocument();
+  });
+
+  it("limits concurrent Trending artwork requests and advances after completion", async () => {
+    setOnline(true);
+    const api = createApi();
+    api.getTrendingPodcasts.mockResolvedValue(
+      Array.from({ length: 8 }, (_, index) => ({
+        itunes_id: index + 1,
+        title: `Trending Podcast ${index}`,
+        author: `Host ${index}`,
+        episode_count: index + 1,
+        rss_url: `https://example.test/trending-${index}.xml`,
+        artwork_url: `https://example.test/trending-${index}.jpg`,
+        categories: [],
+        is_subscribed: false,
+      })),
+    );
+
+    const { container } = render(<PodcastChannelDiscovery api={api} />);
+
+    await screen.findByText("Trending Podcast 7");
+    await waitFor(() => {
+      expect(container.querySelectorAll("img[src]")).toHaveLength(3);
+    });
+
+    const initialImages =
+      container.querySelectorAll<HTMLImageElement>("img[src]");
+    fireEvent.error(initialImages[0]);
+
+    await waitFor(() => {
+      expect(container.querySelectorAll("img[src]")).toHaveLength(4);
+    });
+
+    fireEvent.load(initialImages[1]);
+
+    await waitFor(() => {
+      expect(container.querySelectorAll("img[src]")).toHaveLength(5);
+    });
   });
 
   it("subscribes from the artwork action without opening the preview", async () => {
@@ -132,9 +172,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
     ]);
 
     render(<PodcastChannelDiscovery api={api} />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Education" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Education" }));
 
     await waitFor(() =>
       expect(api.getTrendingPodcasts).toHaveBeenLastCalledWith({

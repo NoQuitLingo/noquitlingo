@@ -7,13 +7,11 @@ import {
   type MouseEvent,
 } from "react";
 import { Check, Headphones, Loader2, Plus, Search } from "lucide-react";
-import type {
-  PodcastCategory,
-  PodcastDiscoveryEntry,
-} from "@lumoralingo/api";
+import type { PodcastCategory, PodcastDiscoveryEntry } from "@lumoralingo/api";
 
 import * as podcastApi from "../../api/podcast";
 import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
+import PodcastArtworkImage from "./PodcastArtworkImage";
 
 type NotifyType = "success" | "error" | "info";
 type PodcastSearchItem = PodcastDiscoveryEntry;
@@ -394,11 +392,10 @@ export default function PodcastChannelDiscovery({
                 >
                   <div className="relative aspect-square overflow-hidden">
                     {podcast.artwork_url ? (
-                      <img
+                      <PodcastArtworkImage
                         src={podcast.artwork_url}
                         alt={podcast.title}
                         referrerPolicy="no-referrer"
-                        loading="lazy"
                         className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
                       />
                     ) : (
