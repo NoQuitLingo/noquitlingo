@@ -65,6 +65,7 @@ BUILTIN_READING_SOURCE_ID = "builtin:reading:local"
 EPUB_WORD_COUNT_MODEL_VERSION = 1
 PDF_UNIT_MODEL_VERSION = 1
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
+EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED = "reference_migration_blocked"
 
 
 def _retain_epub_artifact_for_grace(artifact_key: str) -> None:
@@ -453,6 +454,28 @@ def _artifact_activation_report(
     }
 
 
+def _has_current_terminal_epub_candidate_failure(
+    item: SourceItem,
+    current_fingerprint: str,
+) -> bool:
+    if not item.active_epub_artifact_key:
+        return False
+    detail = _detail_dict(item)
+    candidate = detail.get("epub_artifact_candidate")
+    if not isinstance(candidate, dict):
+        return False
+    try:
+        migration_policy_version = int(candidate.get("migration_policy_version") or 0)
+    except (TypeError, ValueError):
+        migration_policy_version = 0
+    return (
+        candidate.get("status") == "failed"
+        and candidate.get("failure_code") == EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED
+        and candidate.get("fingerprint") == current_fingerprint
+        and migration_policy_version == EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+    )
+
+
 def _set_epub_candidate_detail(
     item: SourceItem,
     *,
@@ -460,6 +483,9 @@ def _set_epub_candidate_detail(
     error: str | None = None,
     parse_quality_status: str | None = None,
     parse_report: dict[str, Any] | None = None,
+    failure_code: str | None = None,
+    fingerprint: str | None = None,
+    migration_policy_version: int | None = None,
 ) -> None:
     """Record candidate work without making an existing active index unreadable."""
 
@@ -474,6 +500,12 @@ def _set_epub_candidate_detail(
         candidate["parse_quality_status"] = parse_quality_status
     if parse_report:
         candidate["parse_report"] = parse_report
+    if failure_code:
+        candidate["failure_code"] = failure_code
+    if fingerprint:
+        candidate["fingerprint"] = fingerprint
+    if migration_policy_version is not None:
+        candidate["migration_policy_version"] = migration_policy_version
     detail["epub_artifact_candidate"] = candidate
     item.detail_json = detail
     item.updated_at = utc_now()
@@ -554,6 +586,7 @@ async def index_reading_content(
     *,
     generation: int,
     commit_progress: bool = False,
+    force_candidate_retry: bool = False,
 ) -> dict[str, Any]:
     await db.flush()
     logger.info("Reading index source refresh starting: generation=%s", generation)
@@ -679,6 +712,13 @@ async def index_reading_content(
             continue
 
         current_fingerprint = _fingerprint(item, filename)
+        if not force_candidate_retry and _has_current_terminal_epub_candidate_failure(
+            item,
+            current_fingerprint,
+        ):
+            record_skip("candidate_migration_blocked")
+            stats["failed"] += 1
+            continue
         if _has_current_terminal_index_status(item, filename, "migration_blocked"):
             record_skip("migration_blocked")
             stats["failed"] += 1
@@ -1003,6 +1043,11 @@ async def index_reading_content(
                         error=str(exc),
                         parse_quality_status=parse_quality_status,
                         parse_report=parse_report,
+                        failure_code=EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED,
+                        fingerprint=current_fingerprint,
+                        migration_policy_version=(
+                            EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+                        ),
                     )
                     log_message = (
                         "Reading index rejected unsafe EPUB replacement migration; "

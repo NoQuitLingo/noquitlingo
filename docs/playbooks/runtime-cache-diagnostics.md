@@ -66,11 +66,21 @@ When lag aligns with `Reading index building EPUB units`, compare the next `acti
 Every Podcast player response logs `Podcast player bundle built:` with:
 
 - `query_ms`: ORM query and row materialization.
-- `build_ms`: response construction in a worker thread.
-- `route_ms`: route work before framework serialization and network transfer.
+- `build_ms`: lean response construction in a worker thread.
+- `route_ms`: route work through user-state merge.
 - `segments`: transcript size context.
 
-Compare these fields with the request middleware's `HTTP request duration:` line or `X-App-Process-Time-Ms`. A large remainder after `route_ms` points to framework serialization, event-loop starvation, or paging outside the measured route stages.
+It then logs `Podcast player response encoded:` with `gzip`, `raw_bytes`,
+`body_bytes`, and `encode_ms`. JSON encoding and optional GZip compression run in
+a worker thread; the response sets an explicit content encoding so the global
+GZip middleware does not repeat that CPU work on the event loop.
+
+Compare both stage lines with the request middleware's `HTTP request duration:`
+line or `X-App-Process-Time-Ms`. A large remainder after `encode_ms` points to
+ASGI send delay, event-loop starvation, or paging outside the measured route
+stages. A large `encode_ms` with simultaneous major faults points to the worker
+paging in the process working set; other API requests should nevertheless stay
+responsive.
 
 ### Podcast Feed Refresh Stages
 

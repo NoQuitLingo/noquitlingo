@@ -162,9 +162,10 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 ## Intensive Player Bundle Memory Boundary
 
 - `/api/content/player/podcast/{id}` must not retain its large transcript bundle in a process-local cache.
-- The route selects only required database columns and builds the response in a worker thread so row materialization and Python response construction do not monopolize the event loop.
+- The route selects only required database columns and builds a Podcast-specific lean block payload in a worker thread. Do not expand each transcript segment into the default-heavy generic `ContentBlock` wire shape.
 - User-specific progress is merged after static bundle construction and remains authoritative.
-- Diagnose slow loads with `Podcast player bundle built:`, `Event loop lag:`, and `Runtime census:` logs as described in `docs/playbooks/runtime-cache-diagnostics.md`.
+- Final JSON encoding and optional GZip compression run in a worker thread. The response sets `Content-Encoding: gzip` when negotiated and `identity` otherwise so the global GZip middleware cannot repeat compression on the event loop; always include `Vary: Accept-Encoding`.
+- Diagnose slow loads with `Podcast player bundle built:`, `Podcast player response encoded:`, `Event loop lag:`, and `Runtime census:` logs as described in `docs/playbooks/runtime-cache-diagnostics.md`.
 
 ## Proxy Playback Reliability (Android and Production)
 

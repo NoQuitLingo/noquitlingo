@@ -106,6 +106,7 @@ export interface FeedDetailResponse {
 }
 
 export interface PodcastPlayerSegment {
+  type: "audio_segment";
   text: string;
   start_time: number;
   end_time: number;
@@ -213,10 +214,7 @@ export interface StartMobileTranscriptionJobOptions {
 
 export type ListeningMode = "normal" | "intensive";
 
-export type PodcastEpisodeProgressFilter =
-  | "all"
-  | "unfinished"
-  | "finished";
+export type PodcastEpisodeProgressFilter = "all" | "unfinished" | "finished";
 
 export interface PodcastPlaybackSourceOrder {
   progress_filter?: PodcastEpisodeProgressFilter;
@@ -305,10 +303,7 @@ function normalizePlaybackSourceOrder(context: PodcastPlaybackContext) {
   if (!sourceOrder) return undefined;
 
   const payload: PodcastPlaybackSourceOrder = {};
-  if (
-    sourceOrder.progress_filter &&
-    sourceOrder.progress_filter !== "all"
-  ) {
+  if (sourceOrder.progress_filter && sourceOrder.progress_filter !== "all") {
     payload.progress_filter = sourceOrder.progress_filter;
   }
   const query = sourceOrder.query?.trim();
@@ -667,13 +662,18 @@ export const podcastApi = {
   },
 
   async renamePlaylist(playlistId: string, name: string) {
-    return apiPatch(`/api/podcast/playlists/${encodeURIComponent(playlistId)}`, {
-      name,
-    }) as Promise<PodcastPlaylist>;
+    return apiPatch(
+      `/api/podcast/playlists/${encodeURIComponent(playlistId)}`,
+      {
+        name,
+      },
+    ) as Promise<PodcastPlaylist>;
   },
 
   async deletePlaylist(playlistId: string) {
-    return apiDelete(`/api/podcast/playlists/${encodeURIComponent(playlistId)}`);
+    return apiDelete(
+      `/api/podcast/playlists/${encodeURIComponent(playlistId)}`,
+    );
   },
 
   async importPlaylists(playlists: PodcastPlaylist[]) {
@@ -802,47 +802,56 @@ export const podcastApi = {
     episodeId: number,
     payload: PodcastCompletionSyncPayload,
   ) {
-    return apiPost(`/api/podcast/episode/${episodeId}/position/completion-sync`, {
-      sync_kind: "completion",
-      is_finished: true,
-      position_seconds: payload.position_seconds,
-      duration_seconds: payload.duration_seconds,
-      timestamp: payload.timestamp,
-      device_id: payload.device_id,
-      device_type: payload.device_type ?? "mobile",
-      playback_rate: payload.playback_rate ?? 1,
-    }) as Promise<PositionSyncResponse>;
+    return apiPost(
+      `/api/podcast/episode/${episodeId}/position/completion-sync`,
+      {
+        sync_kind: "completion",
+        is_finished: true,
+        position_seconds: payload.position_seconds,
+        duration_seconds: payload.duration_seconds,
+        timestamp: payload.timestamp,
+        device_id: payload.device_id,
+        device_type: payload.device_type ?? "mobile",
+        playback_rate: payload.playback_rate ?? 1,
+      },
+    ) as Promise<PositionSyncResponse>;
   },
 
   async repairPositionConditional(
     episodeId: number,
     payload: PodcastProgressRepairPayload,
   ) {
-    return apiPost(`/api/podcast/episode/${episodeId}/position/progress-repair`, {
-      sync_kind: "progress_repair",
-      position_seconds: payload.position_seconds,
-      duration_seconds: payload.duration_seconds,
-      device_id: payload.device_id,
-      device_type: payload.device_type ?? "mobile",
-      playback_rate: payload.playback_rate ?? 1,
-      progress_update_policy: "repair_if_unchanged",
-      expected: payload.expected,
-    }) as Promise<PositionSyncResponse>;
+    return apiPost(
+      `/api/podcast/episode/${episodeId}/position/progress-repair`,
+      {
+        sync_kind: "progress_repair",
+        position_seconds: payload.position_seconds,
+        duration_seconds: payload.duration_seconds,
+        device_id: payload.device_id,
+        device_type: payload.device_type ?? "mobile",
+        playback_rate: payload.playback_rate ?? 1,
+        progress_update_policy: "repair_if_unchanged",
+        expected: payload.expected,
+      },
+    ) as Promise<PositionSyncResponse>;
   },
 
   async recordNativeListeningCatchup(
     episodeId: number,
     payload: NativeListeningCatchupPayload,
   ) {
-    return apiPost(`/api/podcast/episode/${episodeId}/listening/native-catchup`, {
-      sync_kind: "native_listening_catchup",
-      idempotency_key: payload.idempotency_key,
-      from_position_seconds: payload.from_position_seconds,
-      to_position_seconds: payload.to_position_seconds,
-      occurred_at: payload.occurred_at,
-      playback_rate: payload.playback_rate ?? 1,
-      listening_mode: payload.listening_mode ?? "normal",
-    }) as Promise<NativeListeningCatchupResponse>;
+    return apiPost(
+      `/api/podcast/episode/${episodeId}/listening/native-catchup`,
+      {
+        sync_kind: "native_listening_catchup",
+        idempotency_key: payload.idempotency_key,
+        from_position_seconds: payload.from_position_seconds,
+        to_position_seconds: payload.to_position_seconds,
+        occurred_at: payload.occurred_at,
+        playback_rate: payload.playback_rate ?? 1,
+        listening_mode: payload.listening_mode ?? "normal",
+      },
+    ) as Promise<NativeListeningCatchupResponse>;
   },
 
   // Session Management
@@ -852,7 +861,10 @@ export const podcastApi = {
       listeningMode: ListeningMode = "normal",
       playbackContext: PodcastPlaybackContext = { mode: "single" },
     ) {
-      const contextPayload = toSessionPlaybackPayload(episodeId, playbackContext);
+      const contextPayload = toSessionPlaybackPayload(
+        episodeId,
+        playbackContext,
+      );
       return apiPost("/api/podcast/session/start-v2", {
         episode_id: episodeId,
         listening_mode: listeningMode,

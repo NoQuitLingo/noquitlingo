@@ -14,6 +14,9 @@ from app.models.orm import (
     SourceItemUnit,
 )
 
+from app.services.content.reading.epub_unit_migration import (
+    EPUB_REFERENCE_MIGRATION_POLICY_VERSION,
+)
 from app.services.content.reading.reading_content_indexer import index_reading_content
 from app.services.core.process_isolation import run_in_fresh_process
 from app.services.core.source_id import build_epub_source_id
@@ -551,9 +554,10 @@ async def test_index_reading_content_isolates_review_migration_conflict(
         ]
     )
     await db_session.flush()
+    calls = []
     patch_epub_indexing(
         monkeypatch,
-        [],
+        calls,
         {
             "remote-book.epub": [
                 {
@@ -599,13 +603,67 @@ async def test_index_reading_content_isolates_review_migration_conflict(
     assert item.detail_json["index_status"] == "indexed"
     candidate = item.detail_json["epub_artifact_candidate"]
     assert candidate["status"] == "failed"
+    assert candidate["failure_code"] == "reference_migration_blocked"
+    assert candidate["fingerprint"]
+    assert (
+        candidate["migration_policy_version"] == EPUB_REFERENCE_MIGRATION_POLICY_VERSION
+    )
     assert "EPUB reference migration cannot commit" in candidate["error"]
     assert old_unit is not None
     assert old_unit.source_id == old_source_id
     assert old_unit.detail_json["artifact_key"] == old_artifact_key
     assert healthy_unit is not None
     assert healthy_unit.title == "Healthy Chapter"
+    assert calls == ["remote-book.epub", "healthy-book.epub"]
     assert "outcome=completed_with_failures" in caplog.text
+
+    retry_stats = await index_reading_content(db_session, generation=2)
+
+    assert calls == ["remote-book.epub", "healthy-book.epub"]
+    assert retry_stats["skipped"] == 2
+    assert retry_stats["failed"] == 1
+
+    forced_stats = await index_reading_content(
+        db_session,
+        generation=3,
+        force_candidate_retry=True,
+    )
+
+    assert calls == ["remote-book.epub", "healthy-book.epub", "remote-book.epub"]
+    assert forced_stats["failed"] == 1
+
+    stale_detail = dict(item.detail_json)
+    stale_candidate = dict(stale_detail["epub_artifact_candidate"])
+    stale_candidate["migration_policy_version"] = (
+        EPUB_REFERENCE_MIGRATION_POLICY_VERSION - 1
+    )
+    stale_detail["epub_artifact_candidate"] = stale_candidate
+    item.detail_json = stale_detail
+    await db_session.flush()
+
+    stale_policy_stats = await index_reading_content(db_session, generation=4)
+
+    assert calls == [
+        "remote-book.epub",
+        "healthy-book.epub",
+        "remote-book.epub",
+        "remote-book.epub",
+    ]
+    assert stale_policy_stats["failed"] == 1
+
+    item.checksum = "changed-checksum"
+    await db_session.flush()
+
+    changed_source_stats = await index_reading_content(db_session, generation=5)
+
+    assert calls == [
+        "remote-book.epub",
+        "healthy-book.epub",
+        "remote-book.epub",
+        "remote-book.epub",
+        "remote-book.epub",
+    ]
+    assert changed_source_stats["failed"] == 1
 
 
 @pytest.mark.asyncio

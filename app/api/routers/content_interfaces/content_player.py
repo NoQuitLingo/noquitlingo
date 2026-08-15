@@ -1,7 +1,10 @@
+import gzip
+import json
 import logging
 import time
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import and_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +20,7 @@ logger = logging.getLogger("app.content_player")
 
 @router.get("/api/content/player/{source_type}/{content_id}")
 async def get_player_content(
+    request: Request,
     source_type: str,
     content_id: str,
     track: int = 0,
@@ -38,7 +42,34 @@ async def get_player_content(
         ContentBundle with audio_url and time-aligned segments
     """
     if source_type == "podcast":
-        return await _get_podcast_player_content(int(content_id), user_id, db)
+        episode_id = int(content_id)
+        bundle = await _get_podcast_player_content(episode_id, user_id, db)
+        use_gzip = _accepts_gzip(request.headers.get("accept-encoding"))
+        encode_started_at = time.perf_counter()
+        body, raw_bytes = await run_in_threadpool(
+            _encode_podcast_player_response,
+            bundle,
+            use_gzip=use_gzip,
+        )
+        encode_ms = (time.perf_counter() - encode_started_at) * 1000
+        logger.info(
+            "Podcast player response encoded: episode_id=%s segments=%s "
+            "gzip=%s raw_bytes=%s body_bytes=%s encode_ms=%.1f",
+            episode_id,
+            len(bundle["blocks"]),
+            use_gzip,
+            raw_bytes,
+            len(body),
+            encode_ms,
+        )
+        return Response(
+            content=body,
+            media_type="application/json",
+            headers={
+                "Content-Encoding": "gzip" if use_gzip else "identity",
+                "Vary": "Accept-Encoding",
+            },
+        )
     if source_type == "audiobook":
         return await _get_audiobook_player_content(content_id, track, user_id, db)
 
@@ -123,6 +154,46 @@ async def _get_podcast_player_content(episode_id: int, user_id: str, db: AsyncSe
     return _merge_podcast_user_state(bundle, user_state)
 
 
+def _accepts_gzip(accept_encoding: str | None) -> bool:
+    if not accept_encoding:
+        return False
+
+    qualities: dict[str, float] = {}
+    for raw_entry in accept_encoding.split(","):
+        parts = [part.strip() for part in raw_entry.split(";")]
+        encoding = parts[0].lower()
+        if not encoding:
+            continue
+        quality = 1.0
+        for parameter in parts[1:]:
+            name, separator, raw_value = parameter.partition("=")
+            if separator and name.strip().lower() == "q":
+                try:
+                    quality = max(0.0, min(1.0, float(raw_value.strip())))
+                except ValueError:
+                    quality = 0.0
+                break
+        qualities[encoding] = quality
+
+    return qualities.get("gzip", qualities.get("*", 0.0)) > 0.0
+
+
+def _encode_podcast_player_response(
+    bundle: dict[str, Any],
+    *,
+    use_gzip: bool,
+) -> tuple[bytes, int]:
+    raw_body = json.dumps(
+        bundle,
+        ensure_ascii=False,
+        allow_nan=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    if not use_gzip:
+        return raw_body, len(raw_body)
+    return gzip.compress(raw_body, compresslevel=6, mtime=0), len(raw_body)
+
+
 def _is_sorted_segments(segments: list[dict]) -> bool:
     previous_start = float("-inf")
     previous_end = float("-inf")
@@ -138,13 +209,8 @@ def _is_sorted_segments(segments: list[dict]) -> bool:
     return True
 
 
-def _build_podcast_player_bundle(episode, feed):
-    from app.models.content.content_schemas import (
-        BlockType,
-        ContentBlock,
-        ContentBundle,
-        SourceType,
-    )
+def _build_podcast_player_bundle(episode, feed) -> dict[str, Any]:
+    from app.models.content.content_schemas import SourceType
 
     raw_segments = list(episode.transcript_segments or [])
     normalized_segments = (
@@ -167,21 +233,21 @@ def _build_podcast_player_bundle(episode, feed):
             end_time = start_time + 0.05
 
         blocks.append(
-            ContentBlock(
-                type=BlockType.AUDIO_SEGMENT,
-                text=seg.get("text", ""),
-                start_time=start_time,
-                end_time=end_time,
-            )
+            {
+                "type": "audio_segment",
+                "text": seg.get("text", ""),
+                "start_time": start_time,
+                "end_time": end_time,
+            }
         )
 
-    return ContentBundle(
-        id=f"podcast:{episode.id}",
-        source_type=SourceType.PODCAST,
-        title=episode.title,
-        audio_url=episode.audio_url,
-        blocks=blocks,
-        metadata={
+    return {
+        "id": f"podcast:{episode.id}",
+        "source_type": SourceType.PODCAST.value,
+        "title": episode.title,
+        "audio_url": episode.audio_url,
+        "blocks": blocks,
+        "metadata": {
             "episode_id": episode.id,
             "feed_id": feed.id,
             "feed_title": feed.title,
@@ -195,11 +261,11 @@ def _build_podcast_player_bundle(episode, feed):
                 SourceType.PODCAST
             ).get_capabilities(),
         },
-    )
+    }
 
 
-def _merge_podcast_user_state(bundle, user_state):
-    metadata = dict(bundle.metadata or {})
+def _merge_podcast_user_state(bundle: dict[str, Any], user_state):
+    metadata = dict(bundle.get("metadata") or {})
     position = float(getattr(user_state, "position_seconds", 0.0) or 0.0)
     duration = float(
         getattr(user_state, "duration_seconds", metadata.get("duration_seconds", 0.0))
@@ -212,7 +278,7 @@ def _merge_podcast_user_state(bundle, user_state):
     metadata["position_seconds"] = position
     metadata["progress_percent"] = progress_percent
     metadata["is_finished"] = bool(getattr(user_state, "is_finished", False))
-    bundle.metadata = metadata
+    bundle["metadata"] = metadata
     return bundle
 
 
