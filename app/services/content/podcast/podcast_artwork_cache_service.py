@@ -5,6 +5,7 @@ import logging
 import os
 import tempfile
 import time
+from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
 from typing import Literal
@@ -42,9 +43,18 @@ PODCAST_ARTWORK_VARIANT_SIZES = {
 PODCAST_ARTWORK_MAX_BYTES = 10 * 1024 * 1024
 PODCAST_ARTWORK_CACHE_CONTROL = "public, max-age=604800, stale-while-revalidate=86400"
 PODCAST_ARTWORK_FAILURE_TTL_SECONDS = 15 * 60
+PODCAST_ARTWORK_TEMP_TTL_SECONDS = 24 * 60 * 60
 _ALLOWED_OUTPUT_MIME = "image/webp"
 _ARTWORK_REDIRECT_CODES = frozenset({301, 302, 303, 307, 308})
 _ARTWORK_MAX_REDIRECTS = 3
+
+
+@dataclass(frozen=True)
+class PodcastArtworkCacheCleanupStats:
+    scanned_files: int = 0
+    deleted_files: int = 0
+    deleted_bytes: int = 0
+    retained_bytes: int = 0
 
 
 async def get_podcast_artwork_asset(
@@ -172,7 +182,9 @@ def _read_cached_podcast_artwork_variant(
     if not asset_path.is_file():
         return None
     try:
-        return asset_path.read_bytes(), _ALLOWED_OUTPUT_MIME
+        image_data = asset_path.read_bytes()
+        _refresh_cache_file_mtime(asset_path)
+        return image_data, _ALLOWED_OUTPUT_MIME
     except OSError as exc:
         logger.warning(
             "Podcast artwork cache read failed: source_host=%s error_type=%s",
@@ -180,6 +192,127 @@ def _read_cached_podcast_artwork_variant(
             type(exc).__name__,
         )
         return None
+
+
+def _refresh_cache_file_mtime(path: Path) -> None:
+    try:
+        now = time.time()
+        os.utime(path, (now, now))
+    except OSError:
+        return
+
+
+def cleanup_podcast_artwork_cache(
+    *,
+    max_age_days: int | None = None,
+    max_bytes: int | None = None,
+    now: float | None = None,
+) -> PodcastArtworkCacheCleanupStats:
+    root = content_paths.cover_cache / "podcast"
+    if not root.exists():
+        return PodcastArtworkCacheCleanupStats()
+
+    current_time = time.time() if now is None else float(now)
+    age_days = max(
+        int(settings.PODCAST_ARTWORK_CACHE_MAX_AGE_DAYS or 0)
+        if max_age_days is None
+        else int(max_age_days or 0),
+        0,
+    )
+    byte_cap = max(
+        int(settings.PODCAST_ARTWORK_CACHE_MAX_BYTES or 0)
+        if max_bytes is None
+        else int(max_bytes or 0),
+        0,
+    )
+    age_cutoff = current_time - age_days * 24 * 60 * 60 if age_days > 0 else None
+    failure_cutoff = current_time - PODCAST_ARTWORK_FAILURE_TTL_SECONDS
+    temp_cutoff = current_time - PODCAST_ARTWORK_TEMP_TTL_SECONDS
+
+    entries = _collect_artwork_cache_files(root)
+    deleted_files = 0
+    deleted_bytes = 0
+    retained_webps: list[tuple[Path, int, float]] = []
+
+    for path, size, mtime in entries:
+        suffix = path.suffix.lower()
+        if suffix == ".webp":
+            if age_cutoff is not None and mtime < age_cutoff:
+                if _delete_artwork_cache_file(path):
+                    deleted_files += 1
+                    deleted_bytes += size
+                    continue
+            retained_webps.append((path, size, mtime))
+            continue
+
+        cutoff = (
+            failure_cutoff
+            if suffix == ".failed"
+            else temp_cutoff
+            if suffix == ".tmp"
+            else None
+        )
+        if cutoff is not None and mtime < cutoff:
+            if _delete_artwork_cache_file(path):
+                deleted_files += 1
+                deleted_bytes += size
+
+    retained_bytes = sum(size for _path, size, _mtime in retained_webps)
+    if byte_cap > 0 and retained_bytes > byte_cap:
+        for path, size, _mtime in sorted(
+            retained_webps,
+            key=lambda item: (item[2], str(item[0])),
+        ):
+            if retained_bytes <= byte_cap:
+                break
+            if _delete_artwork_cache_file(path):
+                deleted_files += 1
+                deleted_bytes += size
+                retained_bytes -= size
+
+    _remove_empty_artwork_cache_dirs(root)
+    return PodcastArtworkCacheCleanupStats(
+        scanned_files=len(entries),
+        deleted_files=deleted_files,
+        deleted_bytes=deleted_bytes,
+        retained_bytes=retained_bytes,
+    )
+
+
+def _collect_artwork_cache_files(root: Path) -> list[tuple[Path, int, float]]:
+    entries: list[tuple[Path, int, float]] = []
+    for path in root.rglob("*"):
+        try:
+            if not path.is_file():
+                continue
+            stat = path.stat()
+        except OSError:
+            continue
+        entries.append((path, int(stat.st_size), float(stat.st_mtime)))
+    return entries
+
+
+def _delete_artwork_cache_file(path: Path) -> bool:
+    try:
+        path.unlink()
+        return True
+    except OSError:
+        return False
+
+
+def _remove_empty_artwork_cache_dirs(root: Path) -> None:
+    if not root.exists():
+        return
+    directories = [path for path in root.rglob("*") if path.is_dir()]
+    for directory in sorted(
+        directories,
+        key=lambda path: len(path.parts),
+        reverse=True,
+    ):
+        try:
+            directory.rmdir()
+        except OSError:
+            continue
 
 
 def _origin_hostname(url: str) -> str:

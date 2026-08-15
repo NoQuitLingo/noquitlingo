@@ -164,6 +164,22 @@ def test_comic_page_cache_cleanup_settings_defaults(monkeypatch):
     assert settings.COMIC_PAGE_CACHE_STARTUP_CLEANUP_ENABLED is True
 
 
+def test_podcast_artwork_cache_cleanup_settings_defaults(monkeypatch):
+    for name in (
+        "PODCAST_ARTWORK_CACHE_MAX_BYTES",
+        "PODCAST_ARTWORK_CACHE_MAX_AGE_DAYS",
+        "PODCAST_ARTWORK_CACHE_CLEANUP_INTERVAL_SECONDS",
+        "PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    settings = Settings(_env_file=None)
+
+    assert settings.PODCAST_ARTWORK_CACHE_MAX_BYTES == 512 * 1024 * 1024
+    assert settings.PODCAST_ARTWORK_CACHE_MAX_AGE_DAYS == 30
+    assert settings.PODCAST_ARTWORK_CACHE_CLEANUP_INTERVAL_SECONDS == 24 * 60 * 60
+    assert settings.PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED is True
+
+
 def test_background_work_cap_settings_defaults(monkeypatch):
     for name in (
         "TRANSCRIPTION_MAX_CONCURRENT_JOBS",

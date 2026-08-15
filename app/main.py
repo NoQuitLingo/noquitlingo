@@ -8,6 +8,9 @@ from uvicorn.config import LOGGING_CONFIG
 
 from app.app_factory import create_app
 from app.config import settings
+from app.services.core.access_log_filter import (
+    install_sensitive_query_access_log_filter,
+)
 from app.services.core.log_collector import setup_logging
 
 
@@ -19,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 load_dotenv()
 setup_logging()
+install_sensitive_query_access_log_filter()
 
 if settings.SECRET_KEY == "dev-secret-key-change-in-production-use-openssl-rand-hex-32":
     logger.warning(

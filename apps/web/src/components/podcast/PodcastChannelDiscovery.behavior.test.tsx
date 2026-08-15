@@ -25,6 +25,7 @@ const createApi = () => ({
       author: "Lumora",
       episode_count: 12,
       rss_url: "https://example.test/feed.xml",
+      artwork_url: "https://example.test/search-artwork.jpg",
       categories: [{ slug: "education", name: "Education" }],
       is_subscribed: false,
     },
@@ -79,6 +80,40 @@ describe("PodcastChannelDiscovery network behavior", () => {
       }),
     );
     expect(await screen.findByText("Science English")).toBeInTheDocument();
+    expect(
+      (await screen.findByAltText("Science English")).getAttribute("src"),
+    ).toBe("https://example.test/search-artwork.jpg");
+  });
+
+  it("prefers the active-backend Trending thumbnail over direct artwork", async () => {
+    setOnline(true);
+    const api = createApi();
+    api.getTrendingPodcasts.mockResolvedValue([
+      {
+        title: "Backend Artwork Show",
+        author: "Lumora",
+        rss_url: "https://example.test/backend-artwork.xml",
+        artwork_url: "https://provider.example/direct.jpg",
+        artwork: {
+          thumbnail_url: "/api/podcast/discovery/artwork?token=scoped-token",
+          image_url: "https://provider.example/direct.jpg",
+          version: null,
+        },
+        categories: [],
+        is_subscribed: false,
+      },
+    ]);
+
+    render(<PodcastChannelDiscovery api={api} />);
+
+    const image = await screen.findByAltText("Backend Artwork Show");
+    const resolved = new URL(
+      image.getAttribute("src")!,
+      window.location.origin,
+    );
+    expect(resolved.pathname).toBe("/api/podcast/discovery/artwork");
+    expect(resolved.searchParams.get("token")).toBe("scoped-token");
+    expect(image.getAttribute("src")).not.toContain("provider.example");
   });
 
   it("limits concurrent Trending artwork requests and advances after completion", async () => {

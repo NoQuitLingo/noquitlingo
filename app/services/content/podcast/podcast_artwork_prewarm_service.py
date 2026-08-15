@@ -14,6 +14,7 @@ logger = logging.getLogger(__name__)
 PODCAST_ARTWORK_PREWARM_TIMEOUT_SECONDS = 6.0
 PODCAST_ARTWORK_PREWARM_MAX_CONCURRENCY = 2
 PODCAST_ARTWORK_PREWARM_MAX_EPISODES = 30
+PODCAST_TRENDING_ARTWORK_PREWARM_MAX_SOURCES = 50
 
 ArtworkLoader = Callable[..., Awaitable[tuple[bytes, str] | None]]
 
@@ -70,6 +71,32 @@ class PodcastArtworkPrewarmCoordinator:
                 break
             add_source(value)
 
+        return self._schedule_sources(sources)
+
+    def schedule_sources(
+        self,
+        source_urls: Iterable[str | None],
+        *,
+        max_sources: int,
+    ) -> int:
+        """Schedule a bounded, deduplicated source batch without Feed semantics."""
+
+        limit = max(int(max_sources), 0)
+        sources: list[str] = []
+        seen: set[str] = set()
+        for value in source_urls:
+            if len(sources) >= limit:
+                break
+            if not isinstance(value, str):
+                continue
+            source = value.strip()
+            if not source or source in seen:
+                continue
+            seen.add(source)
+            sources.append(source)
+        return self._schedule_sources(sources)
+
+    def _schedule_sources(self, sources: Iterable[str]) -> int:
         scheduled = 0
         for source_url in sources:
             if source_url in self._active_sources:
@@ -182,4 +209,13 @@ def schedule_podcast_artwork_prewarm(
     return podcast_artwork_prewarm_coordinator.schedule(
         feed_source_url=feed_source_url,
         episode_source_urls=episode_source_urls,
+    )
+
+
+def schedule_podcast_trending_artwork_prewarm(
+    source_urls: Iterable[str | None],
+) -> int:
+    return podcast_artwork_prewarm_coordinator.schedule_sources(
+        source_urls,
+        max_sources=PODCAST_TRENDING_ARTWORK_PREWARM_MAX_SOURCES,
     )

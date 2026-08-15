@@ -24,6 +24,7 @@ from starlette.requests import ClientDisconnect
 from app.api.router import api_router
 from app.config import settings
 from app.models.core.schemas import ErrorResponse, RemoteLog
+from app.services.core.access_log_filter import redact_sensitive_validation_errors
 from app.services.core.auth import verify_token
 from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.dictionary.managed_service import (
@@ -282,6 +283,9 @@ async def lifespan(app: FastAPI):
         podcast_discovery_service,
     )
     from app.services.content.podcast.podcast_service import podcast_service
+    from app.services.content.podcast.podcast_artwork_cache_service import (
+        cleanup_podcast_artwork_cache,
+    )
     from app.services.content.comic.comic_page_variant_service import (
         cleanup_comic_page_cache,
     )
@@ -442,6 +446,51 @@ async def lifespan(app: FastAPI):
             ("comic_page_cache_cleanup", comic_page_cache_cleanup_task)
         )
 
+    podcast_artwork_cache_cleanup_interval = max(
+        int(settings.PODCAST_ARTWORK_CACHE_CLEANUP_INTERVAL_SECONDS or 0),
+        0,
+    )
+    if (
+        settings.PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED
+        or podcast_artwork_cache_cleanup_interval > 0
+    ):
+
+        async def run_podcast_artwork_cache_cleanup():
+            if settings.PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED:
+                await asyncio.sleep(120)
+            elif podcast_artwork_cache_cleanup_interval > 0:
+                await asyncio.sleep(podcast_artwork_cache_cleanup_interval)
+
+            while True:
+                try:
+                    stats = await asyncio.to_thread(cleanup_podcast_artwork_cache)
+                    if stats.deleted_files or stats.deleted_bytes:
+                        logger.info(
+                            "Podcast artwork cache cleanup finished: scanned=%s deleted=%s bytes=%s retained_bytes=%s",
+                            stats.scanned_files,
+                            stats.deleted_files,
+                            stats.deleted_bytes,
+                            stats.retained_bytes,
+                        )
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:
+                    logger.warning("Podcast artwork cache cleanup failed: %s", e)
+
+                if podcast_artwork_cache_cleanup_interval <= 0:
+                    break
+                await asyncio.sleep(podcast_artwork_cache_cleanup_interval)
+
+        podcast_artwork_cache_cleanup_task = asyncio.create_task(
+            run_podcast_artwork_cache_cleanup()
+        )
+        background_tasks.append(
+            (
+                "podcast_artwork_cache_cleanup",
+                podcast_artwork_cache_cleanup_task,
+            )
+        )
+
     if database_ready and settings.EXPLAIN_CACHE_AUTO_CLEANUP_ENABLED:
         retention_days = max(int(settings.EXPLAIN_CACHE_RETENTION_DAYS or 14), 1)
         interval_days = max(int(settings.EXPLAIN_CACHE_CLEANUP_INTERVAL_DAYS or 14), 1)
@@ -553,7 +602,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         request: Request, exc: RequestValidationError
     ):
         request_id = str(uuid.uuid4())[:8]
-        errors = exc.errors()
+        errors = redact_sensitive_validation_errors(request.url.path, exc.errors())
 
         logger.warning(
             f"[{request_id}] Validation error: {errors} - {request.url.path}"

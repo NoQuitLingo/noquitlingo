@@ -5,6 +5,7 @@ import json
 import logging
 import os
 import re
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
@@ -27,6 +28,13 @@ _SNAPSHOT_SCHEMA_VERSION = 1
 _MAX_SNAPSHOT_BYTES = 16 * 1024 * 1024
 _MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 _DEFAULT_SNAPSHOT_NAME = "podcast-trending-v1.json"
+_GLOBAL_ARTWORK_PREWARM_LIMIT = 50
+
+ArtworkPrewarmScheduler = Callable[[Iterable[str | None]], int]
+
+
+def _noop_artwork_prewarm_scheduler(_source_urls: Iterable[str | None]) -> int:
+    return 0
 
 
 def enrich_trending_results_from_lookup(
@@ -83,13 +91,21 @@ class AppleChartCache:
         "1489",
     )
 
-    def __init__(self, snapshot_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        snapshot_path: Path | None = None,
+        *,
+        artwork_prewarm_scheduler: ArtworkPrewarmScheduler | None = None,
+    ) -> None:
         self._trending_cache: dict[str, dict[str, Any]] = {}
         self.cache_ttl = 12 * 3600
         self.cache_size = 100
         self._snapshot_path = Path(snapshot_path or self._default_snapshot_path())
         self._snapshot_loaded = False
         self._snapshot_lock = asyncio.Lock()
+        self._artwork_prewarm_scheduler = (
+            artwork_prewarm_scheduler or _noop_artwork_prewarm_scheduler
+        )
 
     @staticmethod
     def _default_snapshot_path() -> Path:
@@ -538,18 +554,48 @@ class AppleChartCache:
         # path. This method only remains for old service imports.
         return results
 
+    def _schedule_global_artwork_prewarm(
+        self,
+        results: list[dict[str, Any]],
+        *,
+        country: str,
+    ) -> None:
+        if country != "US":
+            return
+        source_urls = [
+            item.get("artwork_url") for item in results[:_GLOBAL_ARTWORK_PREWARM_LIMIT]
+        ]
+        try:
+            scheduled = self._artwork_prewarm_scheduler(source_urls)
+        except Exception as error:
+            logger.warning(
+                "Apple global artwork prewarm scheduling failed: error_type=%s",
+                type(error).__name__,
+            )
+            return
+        logger.info(
+            "Apple global artwork prewarm scheduled: candidates=%s scheduled=%s",
+            len(source_urls),
+            scheduled,
+        )
+
     async def refresh(self, *, country: str = "US") -> None:
-        await self.fetch(
-            country=country,
+        normalized_country = self._country(country)
+        global_results = await self.fetch(
+            country=normalized_country,
             category_id=None,
             limit=self.cache_size,
             force_refresh=True,
             raise_on_failure=True,
         )
+        self._schedule_global_artwork_prewarm(
+            global_results,
+            country=normalized_country,
+        )
         for category_id in self.category_ids:
             await asyncio.sleep(1.0)
             await self.fetch(
-                country=country,
+                country=normalized_country,
                 category_id=category_id,
                 limit=self.cache_size,
                 force_refresh=True,

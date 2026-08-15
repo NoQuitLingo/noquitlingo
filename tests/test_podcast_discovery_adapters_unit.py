@@ -454,6 +454,93 @@ async def test_apple_chart_cache_owns_lookup_enrichment_and_snapshot(
     assert (tmp_path / "charts.json").is_file()
 
 
+@pytest.mark.asyncio
+async def test_apple_refresh_schedules_only_us_global_top_fifty_artwork(
+    monkeypatch,
+    tmp_path,
+):
+    scheduled_batches: list[list[str | None]] = []
+
+    def schedule_artwork(source_urls):
+        batch = list(source_urls)
+        scheduled_batches.append(batch)
+        return len(batch)
+
+    cache = AppleChartCache(
+        snapshot_path=tmp_path / "charts.json",
+        artwork_prewarm_scheduler=schedule_artwork,
+    )
+    cache.category_ids = ("1301", "1303")
+    fetch_calls: list[tuple[str, str | None]] = []
+
+    async def fake_fetch(**kwargs):
+        country = kwargs["country"]
+        category_id = kwargs["category_id"]
+        fetch_calls.append((country, category_id))
+        if category_id is not None:
+            return [{"artwork_url": f"https://img.example/{category_id}.jpg"}]
+        return [
+            {"artwork_url": f"https://img.example/global-{index}.jpg"}
+            for index in range(60)
+        ]
+
+    async def no_sleep(_seconds):
+        return None
+
+    monkeypatch.setattr(cache, "fetch", fake_fetch)
+    monkeypatch.setattr(apple_charts.asyncio, "sleep", no_sleep)
+
+    await cache.refresh(country="us")
+
+    assert fetch_calls == [("US", None), ("US", "1301"), ("US", "1303")]
+    assert len(scheduled_batches) == 1
+    assert len(scheduled_batches[0]) == 50
+    assert scheduled_batches[0][0] == "https://img.example/global-0.jpg"
+    assert scheduled_batches[0][-1] == "https://img.example/global-49.jpg"
+    assert all("1301" not in value for value in scheduled_batches[0] if value)
+
+
+@pytest.mark.asyncio
+async def test_apple_refresh_isolates_scheduler_failure_and_skips_non_us(
+    monkeypatch,
+    tmp_path,
+):
+    scheduler_calls = 0
+
+    def failing_scheduler(_source_urls):
+        nonlocal scheduler_calls
+        scheduler_calls += 1
+        raise RuntimeError("scheduler unavailable")
+
+    cache = AppleChartCache(
+        snapshot_path=tmp_path / "charts.json",
+        artwork_prewarm_scheduler=failing_scheduler,
+    )
+    cache.category_ids = ("1301",)
+    fetch_calls: list[tuple[str, str | None]] = []
+
+    async def fake_fetch(**kwargs):
+        fetch_calls.append((kwargs["country"], kwargs["category_id"]))
+        return [{"artwork_url": "https://img.example/global.jpg"}]
+
+    async def no_sleep(_seconds):
+        return None
+
+    monkeypatch.setattr(cache, "fetch", fake_fetch)
+    monkeypatch.setattr(apple_charts.asyncio, "sleep", no_sleep)
+
+    await cache.refresh(country="US")
+    await cache.refresh(country="CA")
+
+    assert scheduler_calls == 1
+    assert fetch_calls == [
+        ("US", None),
+        ("US", "1301"),
+        ("CA", None),
+        ("CA", "1301"),
+    ]
+
+
 def test_podcast_index_cache_header_and_retry_after_parsers():
     assert (
         _cache_ttl_from_headers(

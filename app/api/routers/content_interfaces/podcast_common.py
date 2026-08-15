@@ -32,9 +32,13 @@ __all__ = [
     "build_feed_detail_response",
     "build_feed_response",
     "proxy_image",
+    "sign_discovery_artwork_thumb_url",
     "sign_url",
+    "verify_discovery_artwork_thumb_token",
     "verify_signed_url",
 ]
+
+_DISCOVERY_ARTWORK_THUMB_PREFIX = "podcast-discovery-artwork-thumb-v1:"
 
 PODCAST_CATEGORIES = [
     Category(slug=category.slug, id=category.slug, name=category.name)
@@ -236,3 +240,20 @@ def verify_signed_url(signed_token: str) -> Optional[str]:
         return url
     except Exception:
         return None
+
+
+def sign_discovery_artwork_thumb_url(source_url: str) -> str:
+    """Sign one source URL for the fixed Discovery thumbnail capability."""
+    normalized = source_url.strip()
+    if not normalized:
+        return ""
+    return sign_url(f"{_DISCOVERY_ARTWORK_THUMB_PREFIX}{normalized}")
+
+
+def verify_discovery_artwork_thumb_token(signed_token: str) -> Optional[str]:
+    """Return the source URL only for a Discovery thumbnail capability."""
+    payload = verify_signed_url(signed_token)
+    if not payload or not payload.startswith(_DISCOVERY_ARTWORK_THUMB_PREFIX):
+        return None
+    source_url = payload.removeprefix(_DISCOVERY_ARTWORK_THUMB_PREFIX).strip()
+    return source_url or None

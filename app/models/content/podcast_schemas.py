@@ -121,11 +121,18 @@ class PodcastDiscoveryCategory(BaseModel):
     name: str
 
 
+class PodcastArtworkResource(BaseModel):
+    thumbnail_url: Optional[str] = None
+    image_url: Optional[str] = None
+    version: Optional[str] = None
+
+
 class PodcastDiscoveryEntry(BaseModel):
     title: str
     rss_url: str
     author: Optional[str] = None
     artwork_url: Optional[str] = None
+    artwork: Optional[PodcastArtworkResource] = None
     description: Optional[str] = None
     categories: List[PodcastDiscoveryCategory] = Field(default_factory=list)
     language: Optional[str] = None
@@ -138,12 +145,6 @@ class PodcastDiscoveryEntry(BaseModel):
 
 class ItunesSearchResult(PodcastDiscoveryEntry):
     """Deprecated Apple-shaped compatibility wrapper."""
-
-
-class PodcastArtworkResource(BaseModel):
-    thumbnail_url: Optional[str] = None
-    image_url: Optional[str] = None
-    version: Optional[str] = None
 
 
 class Category(BaseModel):

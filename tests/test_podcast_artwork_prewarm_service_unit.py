@@ -133,6 +133,37 @@ async def test_prewarm_caps_episode_sources_at_thirty():
 
 
 @pytest.mark.asyncio
+async def test_prewarm_schedules_deduplicated_generic_batch_up_to_requested_limit():
+    loaded: list[str] = []
+
+    async def loader(source_url: str, *, variant: str):
+        assert variant == "thumb"
+        loaded.append(source_url)
+        return b"thumb", "image/webp"
+
+    coordinator = PodcastArtworkPrewarmCoordinator(
+        loader=loader,
+        max_concurrency=4,
+        timeout_seconds=1,
+    )
+    source_urls = [
+        None,
+        "",
+        "https://cdn.example.com/art-0.jpg",
+        "https://cdn.example.com/art-0.jpg",
+        *(f"https://cdn.example.com/art-{index}.jpg" for index in range(1, 60)),
+    ]
+
+    assert coordinator.schedule_sources(source_urls, max_sources=50) == 50
+    await coordinator.wait_for_idle()
+
+    assert len(loaded) == 50
+    assert len(set(loaded)) == 50
+    assert "https://cdn.example.com/art-49.jpg" in loaded
+    assert "https://cdn.example.com/art-50.jpg" not in loaded
+
+
+@pytest.mark.asyncio
 async def test_prewarm_timeout_is_best_effort_and_does_not_escape():
     cancelled = False
 

@@ -19,6 +19,7 @@ from app.models.content.podcast_schemas import (
     FeedDetailResponse,
     FeedResponse,
     OPMLImportResult,
+    PodcastArtworkResource,
     PodcastDiscoveryCategory,
     PodcastDiscoveryEntry,
     PreviewRequest,
@@ -48,6 +49,7 @@ from app.services.content.podcast.podcast_artwork_cache_service import (
     PODCAST_ARTWORK_VARIANT_SIZES,
     get_cached_podcast_artwork_asset,
     get_episode_artwork_fallback_feed_id,
+    get_or_create_podcast_artwork_variant,
     get_podcast_artwork_asset,
 )
 from app.services.desktop_local_mutation_service import (
@@ -58,6 +60,8 @@ from .podcast_common import (
     build_feed_detail_response,
     build_feed_artwork,
     proxy_image,
+    sign_discovery_artwork_thumb_url,
+    verify_discovery_artwork_thumb_token,
     verify_signed_url,
 )
 
@@ -85,16 +89,29 @@ def _feed_payload(feed: FeedResponse) -> dict:
     return feed.model_dump(mode="json")
 
 
-def _discovery_entry_response(entry: DiscoveryEntry) -> PodcastDiscoveryEntry:
+def _discovery_entry_response(
+    entry: DiscoveryEntry,
+    *,
+    include_backend_artwork: bool = False,
+) -> PodcastDiscoveryEntry:
     categories = [
         PodcastDiscoveryCategory(slug=category.slug, name=category.name)
         for category in entry.categories
     ]
+    artwork = None
+    if include_backend_artwork and entry.artwork_url:
+        token = sign_discovery_artwork_thumb_url(entry.artwork_url)
+        if token:
+            artwork = PodcastArtworkResource(
+                thumbnail_url=f"/api/podcast/discovery/artwork?token={token}",
+                image_url=entry.artwork_url,
+            )
     return PodcastDiscoveryEntry(
         title=entry.title,
         rss_url=entry.rss_url,
         author=entry.author,
         artwork_url=entry.artwork_url,
+        artwork=artwork,
         description=entry.description,
         categories=categories,
         language=entry.language,
@@ -124,6 +141,28 @@ async def proxy_external_image(token: str):
     if not url:
         raise HTTPException(status_code=400, detail="Invalid or expired token")
     return await proxy_image(url, filename="artwork.jpg")
+
+
+@router.get("/discovery/artwork")
+async def get_discovery_artwork(
+    token: Annotated[str, Query(min_length=1, max_length=6144)],
+):
+    source_url = verify_discovery_artwork_thumb_token(token)
+    if not source_url:
+        return _podcast_artwork_unavailable_response()
+
+    result = await get_or_create_podcast_artwork_variant(
+        source_url,
+        variant="thumb",
+    )
+    if result is None:
+        return _podcast_artwork_unavailable_response()
+    image_data, content_type = result
+    return Response(
+        content=image_data,
+        media_type=content_type,
+        headers={"Cache-Control": PODCAST_ARTWORK_CACHE_CONTROL},
+    )
 
 
 @router.get("/feed/{feed_id}/image")
@@ -348,7 +387,10 @@ async def get_trending_podcasts(
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except DiscoveryError as exc:
         _raise_discovery_http_error(exc)
-    return [_discovery_entry_response(item) for item in results]
+    return [
+        _discovery_entry_response(item, include_backend_artwork=True)
+        for item in results
+    ]
 
 
 @router.post("/subscribe")

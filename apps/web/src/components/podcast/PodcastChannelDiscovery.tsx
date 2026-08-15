@@ -10,6 +10,7 @@ import { Check, Headphones, Loader2, Plus, Search } from "lucide-react";
 import type { PodcastCategory, PodcastDiscoveryEntry } from "@lumoralingo/api";
 
 import * as podcastApi from "../../api/podcast";
+import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { coverOverlayActionMenuButtonClass } from "../../views/shared/coverActionStyles";
 import PodcastArtworkImage from "./PodcastArtworkImage";
 
@@ -380,86 +381,89 @@ export default function PodcastChannelDiscovery({
                   : "Search Results"}
             </h2>
             <div className="grid grid-cols-2 gap-4 sm:gap-6 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6">
-              {displayList.map((podcast) => (
-                <div
-                  key={podcast.rss_url}
-                  onClick={() => void handlePreview(podcast)}
-                  className={`group block overflow-hidden rounded-2xl border border-border bg-surface-card/95 backdrop-blur-md transition-all duration-300 ${
-                    onPreview
-                      ? "cursor-pointer hover:-translate-y-1 hover:border-action-primary-bg/50 hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.15)]"
-                      : ""
-                  }`}
-                >
-                  <div className="relative aspect-square overflow-hidden">
-                    {podcast.artwork_url ? (
-                      <PodcastArtworkImage
-                        src={podcast.artwork_url}
-                        alt={podcast.title}
-                        referrerPolicy="no-referrer"
-                        className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-surface-raised to-surface-card">
-                        <Headphones className="h-12 w-12 text-text-muted" />
-                      </div>
-                    )}
-                    <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60" />
-                    {podcast.rss_url ? (
-                      <button
-                        type="button"
-                        aria-label={`${
-                          subscribed[podcast.rss_url] || podcast.is_subscribed
-                            ? "Subscribed to"
-                            : "Subscribe to"
-                        } ${podcast.title}`}
-                        aria-busy={subscribing[podcast.rss_url] || undefined}
-                        onClick={(event) =>
-                          void handleSubscribe(event, podcast)
-                        }
-                        disabled={
-                          subscribing[podcast.rss_url] ||
-                          subscribed[podcast.rss_url] ||
-                          podcast.is_subscribed
-                        }
-                        className={`absolute right-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
-                      >
-                        {subscribing[podcast.rss_url] ? (
-                          <Loader2 className="h-4 w-4 animate-spin" />
-                        ) : subscribed[podcast.rss_url] ||
-                          podcast.is_subscribed ? (
-                          <Check className="h-4 w-4" />
-                        ) : (
-                          <Plus className="h-4 w-4" />
-                        )}
-                      </button>
-                    ) : null}
-                  </div>
-
-                  <div className="p-5">
-                    <h3
-                      className="mb-1.5 line-clamp-1 font-serif text-base font-bold text-text-primary transition-colors group-hover:text-action-primary-bg"
-                      title={podcast.title}
-                    >
-                      {podcast.title}
-                    </h3>
-                    <p className="mb-3 truncate font-mono text-xs text-text-muted">
-                      {podcast.author || "Unknown Author"}
-                    </p>
-                    <div className="flex flex-wrap gap-2">
-                      <span className="rounded border border-border bg-surface-card px-2 py-1 font-mono text-[10px] text-text-muted">
-                        {(podcast.episode_count ?? 0) > 0
-                          ? `${podcast.episode_count} EPS`
-                          : "NEW"}
-                      </span>
-                      {podcast.explicit === true ? (
-                        <span className="rounded border border-border bg-surface-raised px-2 py-1 font-mono text-[10px] text-text-secondary">
-                          EXPLICIT
-                        </span>
+              {displayList.map((podcast) => {
+                const artworkImageUrl = resolveListCoverImageUrl(podcast);
+                return (
+                  <div
+                    key={podcast.rss_url}
+                    onClick={() => void handlePreview(podcast)}
+                    className={`group block overflow-hidden rounded-2xl border border-border bg-surface-card/95 backdrop-blur-md transition-all duration-300 ${
+                      onPreview
+                        ? "cursor-pointer hover:-translate-y-1 hover:border-action-primary-bg/50 hover:shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.15)]"
+                        : ""
+                    }`}
+                  >
+                    <div className="relative aspect-square overflow-hidden">
+                      {artworkImageUrl ? (
+                        <PodcastArtworkImage
+                          src={artworkImageUrl}
+                          alt={podcast.title}
+                          referrerPolicy="no-referrer"
+                          className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-110"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-surface-raised to-surface-card">
+                          <Headphones className="h-12 w-12 text-text-muted" />
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-surface-canvas via-transparent to-transparent opacity-60" />
+                      {podcast.rss_url ? (
+                        <button
+                          type="button"
+                          aria-label={`${
+                            subscribed[podcast.rss_url] || podcast.is_subscribed
+                              ? "Subscribed to"
+                              : "Subscribe to"
+                          } ${podcast.title}`}
+                          aria-busy={subscribing[podcast.rss_url] || undefined}
+                          onClick={(event) =>
+                            void handleSubscribe(event, podcast)
+                          }
+                          disabled={
+                            subscribing[podcast.rss_url] ||
+                            subscribed[podcast.rss_url] ||
+                            podcast.is_subscribed
+                          }
+                          className={`absolute right-2 top-2 z-20 ${coverOverlayActionMenuButtonClass}`}
+                        >
+                          {subscribing[podcast.rss_url] ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : subscribed[podcast.rss_url] ||
+                            podcast.is_subscribed ? (
+                            <Check className="h-4 w-4" />
+                          ) : (
+                            <Plus className="h-4 w-4" />
+                          )}
+                        </button>
                       ) : null}
                     </div>
+
+                    <div className="p-5">
+                      <h3
+                        className="mb-1.5 line-clamp-1 font-serif text-base font-bold text-text-primary transition-colors group-hover:text-action-primary-bg"
+                        title={podcast.title}
+                      >
+                        {podcast.title}
+                      </h3>
+                      <p className="mb-3 truncate font-mono text-xs text-text-muted">
+                        {podcast.author || "Unknown Author"}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <span className="rounded border border-border bg-surface-card px-2 py-1 font-mono text-[10px] text-text-muted">
+                          {(podcast.episode_count ?? 0) > 0
+                            ? `${podcast.episode_count} EPS`
+                            : "NEW"}
+                        </span>
+                        {podcast.explicit === true ? (
+                          <span className="rounded border border-border bg-surface-raised px-2 py-1 font-mono text-[10px] text-text-secondary">
+                            EXPLICIT
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </>
         ) : (

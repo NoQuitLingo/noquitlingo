@@ -9,7 +9,7 @@ import httpx
 
 from app.config import settings
 
-from .apple_charts import AppleChartCache
+from .apple_charts import AppleChartCache, ArtworkPrewarmScheduler
 
 from .categories import (
     category_refs_for_slug,
@@ -51,11 +51,14 @@ class AppleDiscoveryAdapter:
         *,
         client: httpx.AsyncClient | None = None,
         chart_cache: AppleChartCache | None = None,
+        artwork_prewarm_scheduler: ArtworkPrewarmScheduler | None = None,
     ) -> None:
         self._client = client
         self._owns_client = client is None
         self._client_lock = asyncio.Lock()
-        self._chart_cache = chart_cache or AppleChartCache()
+        self._chart_cache = chart_cache or AppleChartCache(
+            artwork_prewarm_scheduler=artwork_prewarm_scheduler,
+        )
 
     @property
     def descriptor(self) -> PodcastDiscoveryProviderDescriptor:

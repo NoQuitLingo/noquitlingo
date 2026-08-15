@@ -1025,6 +1025,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/podcast/discovery/artwork": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Discovery Artwork */
+        get: operations["get_discovery_artwork_api_podcast_discovery_artwork_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/podcast/feed/{feed_id}/image": {
         parameters: {
             query?: never;
@@ -7386,6 +7403,7 @@ export interface components {
             author?: string | null;
             /** Artwork Url */
             artwork_url?: string | null;
+            artwork?: components["schemas"]["PodcastArtworkResource"] | null;
             /** Description */
             description?: string | null;
             /** Categories */
@@ -11433,6 +11451,37 @@ export interface operations {
         };
     };
     proxy_external_image_api_podcast_proxy_image_get: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_discovery_artwork_api_podcast_discovery_artwork_get: {
         parameters: {
             query: {
                 token: string;

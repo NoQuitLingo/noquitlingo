@@ -42,11 +42,18 @@ export interface PodcastDiscoveryCategory {
   name: string;
 }
 
+export interface PodcastArtworkResource {
+  thumbnail_url?: string | null;
+  image_url?: string | null;
+  version?: string | null;
+}
+
 export interface PodcastDiscoveryEntry {
   title: string;
   rss_url: string;
   author?: string | null;
   artwork_url?: string | null;
+  artwork?: PodcastArtworkResource | null;
   description?: string | null;
   categories: PodcastDiscoveryCategory[];
   language?: string | null;

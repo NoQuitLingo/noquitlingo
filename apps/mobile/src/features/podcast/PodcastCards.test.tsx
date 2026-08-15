@@ -92,7 +92,8 @@ describe("PodcastDiscoveryCard artwork", () => {
             title: "Backend Thumb",
             author: "Example",
             artwork: {
-              thumbnail_url: "/api/podcast/feed/7/artwork?variant=thumb",
+              thumbnail_url:
+                "/api/podcast/discovery/artwork?token=scoped-token",
               image_url: "https://cdn.example.com/feed-original.jpg",
             },
           } as any
@@ -104,7 +105,7 @@ describe("PodcastDiscoveryCard artwork", () => {
 
     const image = screen.getByTestId("podcast-artwork-image");
     expect(image.props.source).toEqual({
-      uri: "/api/podcast/feed/7/artwork?variant=thumb",
+      uri: "/api/podcast/discovery/artwork?token=scoped-token",
     });
 
     fireEvent(image, "error");

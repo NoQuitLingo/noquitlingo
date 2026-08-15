@@ -201,6 +201,24 @@ PODCAST_AUTO_REFRESH_INTERVAL_SECONDS=43200
 PODCAST_AUTO_REFRESH_STARTUP_DELAY_SECONDS=300
 ```
 
+Podcast Feed, Episode, and Trending artwork variants share one bounded file
+cache. The scheduled Apple refresh prewarms only US global/ALL ranks 1-50;
+category artwork remains lazy. Successful backend reads and prewarm hits refresh
+a WebP's mtime. Cleanup runs after a 120-second startup delay and then at the
+configured interval:
+
+```env
+PODCAST_ARTWORK_CACHE_MAX_BYTES=536870912
+PODCAST_ARTWORK_CACHE_MAX_AGE_DAYS=30
+PODCAST_ARTWORK_CACHE_CLEANUP_INTERVAL_SECONDS=86400
+PODCAST_ARTWORK_CACHE_STARTUP_CLEANUP_ENABLED=true
+```
+
+Set the age or byte limit to `0` to disable only that constraint. Set the cleanup
+interval to `0` to disable repetition; startup cleanup still runs once when its
+flag is enabled. Cleanup is confined to `CONTENT_ROOT/cache/covers/podcast/` and
+does not delete podcast audio downloads or provider metadata snapshots.
+
 ## Related Playbooks
 
 - Database setup and migrations: `docs/playbooks/database-management.md`

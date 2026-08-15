@@ -1,4 +1,5 @@
 import asyncio
+import os
 import threading
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -102,14 +103,14 @@ async def test_podcast_artwork_lazy_generates_thumbnail(monkeypatch, tmp_path):
 
     monkeypatch.setattr(service, "download_artwork_bytes", fake_download)
 
-    first = await service.get_or_create_podcast_artwork_thumbnail(
-        "https://8.8.8.8/art.jpg"
-    )
-    second = await service.get_or_create_podcast_artwork_thumbnail(
-        "https://8.8.8.8/art.jpg"
-    )
+    source_url = "https://8.8.8.8/art.jpg"
+    first = await service.get_or_create_podcast_artwork_thumbnail(source_url)
+    cache_path = service._podcast_artwork_cache_path(source_url)
+    os.utime(cache_path, (1.0, 1.0))
+    second = await service.get_or_create_podcast_artwork_thumbnail(source_url)
 
     assert calls == 1
+    assert cache_path.stat().st_mtime > 1.0
     assert first == second
     assert first is not None
     assert first[1] == "image/webp"
@@ -235,6 +236,126 @@ async def test_podcast_artwork_caches_generation_failures(monkeypatch, tmp_path)
 
     assert calls == 1
     assert failure_path.stat().st_mtime_ns == first_failure_mtime
+
+
+def test_podcast_artwork_cleanup_removes_expired_auxiliary_files_and_old_webps(
+    monkeypatch,
+    tmp_path,
+):
+    cover_cache = tmp_path / "cache" / "covers"
+    root = cover_cache / "podcast"
+    shard = root / "aa"
+    shard.mkdir(parents=True)
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(cover_cache=cover_cache),
+    )
+    now = 1_800_000_000.0
+
+    old_webp = shard / "old-thumb.webp"
+    fresh_webp = shard / "fresh-thumb.webp"
+    old_failure = shard / "old-thumb.failed"
+    fresh_failure = shard / "fresh-thumb.failed"
+    old_temp = shard / ".old-thumb.webp.dead.tmp"
+    fresh_temp = shard / ".fresh-thumb.webp.live.tmp"
+    unknown = shard / "keep.txt"
+    for path, data in (
+        (old_webp, b"old-webp"),
+        (fresh_webp, b"fresh-webp"),
+        (old_failure, b"old-failure"),
+        (fresh_failure, b"fresh-failure"),
+        (old_temp, b"old-temp"),
+        (fresh_temp, b"fresh-temp"),
+        (unknown, b"unknown"),
+    ):
+        path.write_bytes(data)
+
+    os.utime(old_webp, (now - 31 * 86400, now - 31 * 86400))
+    os.utime(fresh_webp, (now - 2 * 86400, now - 2 * 86400))
+    os.utime(
+        old_failure,
+        (
+            now - service.PODCAST_ARTWORK_FAILURE_TTL_SECONDS - 1,
+            now - service.PODCAST_ARTWORK_FAILURE_TTL_SECONDS - 1,
+        ),
+    )
+    os.utime(fresh_failure, (now - 1, now - 1))
+    os.utime(
+        old_temp,
+        (
+            now - service.PODCAST_ARTWORK_TEMP_TTL_SECONDS - 1,
+            now - service.PODCAST_ARTWORK_TEMP_TTL_SECONDS - 1,
+        ),
+    )
+    os.utime(fresh_temp, (now - 1, now - 1))
+
+    stats = service.cleanup_podcast_artwork_cache(
+        max_age_days=30,
+        max_bytes=0,
+        now=now,
+    )
+
+    assert stats.scanned_files == 7
+    assert stats.deleted_files == 3
+    assert stats.deleted_bytes == len(b"old-webpold-failureold-temp")
+    assert stats.retained_bytes == len(b"fresh-webp")
+    assert not old_webp.exists()
+    assert not old_failure.exists()
+    assert not old_temp.exists()
+    assert fresh_webp.exists()
+    assert fresh_failure.exists()
+    assert fresh_temp.exists()
+    assert unknown.exists()
+
+
+def test_podcast_artwork_cleanup_prunes_oldest_webps_to_byte_cap(
+    monkeypatch,
+    tmp_path,
+):
+    cover_cache = tmp_path / "cache" / "covers"
+    root = cover_cache / "podcast" / "bb"
+    root.mkdir(parents=True)
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(cover_cache=cover_cache),
+    )
+    now = 1_800_000_000.0
+    paths = [root / f"asset-{index}-thumb.webp" for index in range(3)]
+    for index, path in enumerate(paths):
+        path.write_bytes(bytes([index]) * 10)
+        timestamp = now - (3 - index) * 10
+        os.utime(path, (timestamp, timestamp))
+
+    stats = service.cleanup_podcast_artwork_cache(
+        max_age_days=0,
+        max_bytes=20,
+        now=now,
+    )
+
+    assert stats.deleted_files == 1
+    assert stats.deleted_bytes == 10
+    assert stats.retained_bytes == 20
+    assert not paths[0].exists()
+    assert paths[1].exists()
+    assert paths[2].exists()
+
+
+def test_podcast_artwork_cleanup_missing_root_is_noop(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        service,
+        "content_paths",
+        SimpleNamespace(cover_cache=tmp_path / "missing"),
+    )
+
+    stats = service.cleanup_podcast_artwork_cache(
+        max_age_days=30,
+        max_bytes=100,
+        now=1.0,
+    )
+
+    assert stats == service.PodcastArtworkCacheCleanupStats()
 
 
 @pytest.mark.asyncio

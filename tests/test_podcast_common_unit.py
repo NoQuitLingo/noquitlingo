@@ -4,6 +4,10 @@ import pytest
 from fastapi import HTTPException
 
 from app.api.routers.content_interfaces import podcast_common as module
+from app.services.content.podcast.url_policy import (
+    UnsafePodcastUrlError,
+    validate_podcast_url,
+)
 
 
 def test_build_response_helpers_and_sign_verify_roundtrip(monkeypatch):
@@ -40,9 +44,27 @@ def test_build_response_helpers_and_sign_verify_roundtrip(monkeypatch):
     assert detail.feed.title == "Feed"
 
     monkeypatch.setattr(module.settings, "SECRET_KEY", "secret")
-    signed = module.sign_url("https://example.com/img.jpg")
-    assert module.verify_signed_url(signed) == "https://example.com/img.jpg"
+    source_url = "https://example.com/img.jpg"
+    signed = module.sign_url(source_url)
+    assert module.verify_signed_url(signed) == source_url
     assert module.verify_signed_url("bad-token") is None
+
+    scoped = module.sign_discovery_artwork_thumb_url(source_url)
+    assert module.verify_discovery_artwork_thumb_token(scoped) == source_url
+    assert module.verify_discovery_artwork_thumb_token(signed) is None
+    assert module.verify_discovery_artwork_thumb_token(f"{scoped}tampered") is None
+    assert module.sign_discovery_artwork_thumb_url("   ") == ""
+
+    legacy_payload = module.verify_signed_url(scoped)
+    assert legacy_payload is not None
+    with pytest.raises(UnsafePodcastUrlError):
+        validate_podcast_url(legacy_payload)
+
+    monkeypatch.setattr(module.settings, "SECRET_KEY", "rotated-secret")
+    rotated = module.sign_discovery_artwork_thumb_url(source_url)
+    assert rotated != scoped
+    assert module.verify_discovery_artwork_thumb_token(scoped) is None
+    assert module.verify_discovery_artwork_thumb_token(rotated) == source_url
 
 
 @pytest.mark.asyncio

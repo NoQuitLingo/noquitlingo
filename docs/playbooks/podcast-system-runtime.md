@@ -146,6 +146,14 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 - When episode artwork is unavailable, `GET /api/podcast/episode/{episode_id}/artwork` returns a `307 Temporary Redirect` with `Cache-Control: no-store` to the associated feed artwork route. This keeps fallback temporary while allowing the feed asset itself to use normal public caching.
 - An unsupported variant, missing episode/feed artwork, or failed feed artwork still ends as a no-store `404`.
 
+## Trending Artwork Proxy and Cache
+
+- `GET /api/podcast/trending` preserves provider `artwork_url` and adds `artwork.thumbnail_url` only while mapping the HTTP response. Capability tokens and backend paths never enter the Apple/Podcast Index metadata cache or `podcast-trending-v1.json` snapshot. Search continues returning direct provider artwork without a backend thumbnail.
+- Trending thumbnail capabilities sign the fixed `podcast-discovery-artwork-thumb-v1:` payload through the existing HMAC helper. `GET /api/podcast/discovery/artwork` accepts only that capability, strips the prefix, and always requests the existing `thumb` variant. Generic legacy image-proxy tokens are rejected by this route; the scoped payload is not a valid HTTP URL in the legacy proxy. Uvicorn access logging and FastAPI validation logging redact this route's `token` value, while the Self-host Gateway access format already records `$uri` without query arguments.
+- The scheduled US Apple refresh submits only global/ALL ranks 1-50 to the existing best-effort artwork coordinator after global metadata is cached. Missing and duplicate URLs are skipped. Category charts, non-US charts, and global ranks 51-100 remain lazy. The coordinator keeps its existing two-worker and six-second per-source bounds; artwork failures never fail chart refresh.
+- Web resolves `artwork.thumbnail_url` through the active backend and retains its global three-request image window. Mobile preserves its ordered structured-thumbnail-to-original fallback. Older clients continue using `artwork_url`.
+- Feed, Episode, and Trending variants share `CONTENT_ROOT/cache/covers/podcast/`. Successful reads and prewarm hits refresh the WebP mtime. Lifespan cleanup starts after 120 seconds and repeats daily: remove WebPs not read/prewarmed for 30 days, then prune oldest retained WebPs to 512 MiB. Expired `.failed` markers, stale `.tmp` files, and empty hash directories are also removed. Cleanup errors are cache misses/retention until the next pass, not request failures.
+
 ## Podcast Layout and Background Playback (Web)
 
 - Shared layout wrapper: `apps/web/src/components/podcast/PodcastLayout.tsx` with global `AppTopNav` + podcast sub-tabs.

@@ -11,6 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.models.content.podcast_orm import PodcastFeed, PodcastFeedSubscription
+from app.services.content.podcast.podcast_artwork_prewarm_service import (
+    schedule_podcast_trending_artwork_prewarm,
+)
 from app.services.content.podcast.url_policy import (
     UnsafePodcastUrlError,
     normalize_podcast_url_identity,
@@ -426,7 +429,9 @@ class PodcastDiscoveryService:
 
 podcast_discovery_service = PodcastDiscoveryService(
     {
-        "apple": AppleDiscoveryAdapter(),
+        "apple": AppleDiscoveryAdapter(
+            artwork_prewarm_scheduler=schedule_podcast_trending_artwork_prewarm,
+        ),
         "podcast_index": PodcastIndexDiscoveryAdapter(),
     }
 )
