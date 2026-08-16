@@ -1,4 +1,5 @@
-import { Text, View } from "react-native";
+import type { ReactNode } from "react";
+import { StyleSheet, Text, View } from "react-native";
 import type { Collocation } from "@lumoralingo/shared";
 
 import { NativeSentence } from "../../features/reading/native/NativeSentence";
@@ -10,7 +11,8 @@ const meta = {
 
 export default meta;
 
-const sentence = "Careful listeners pay close attention to weak forms instead of memorizing every word.";
+const sentence =
+  "Careful listeners pay close attention to weak forms instead of memorizing every word.";
 const collocations: Collocation[] = [
   {
     text: "pay close attention",
@@ -28,6 +30,31 @@ const collocations: Collocation[] = [
     difficulty: 1,
   },
 ];
+
+const longCjkSentence =
+  "当你第一次听到一段语速很快的对话时不要急着逐字翻译而应该先判断说话人的态度语境以及最重要的信息然后再回到不熟悉的表达。";
+const mixedCjkSentence =
+  "在 shadowing-practice 中，先听完整语境，再标记 stress pattern；不要逐词暂停。";
+const highlightedMixedSentence =
+  "学习者先观察 context，然后用 shadowing 重复整句话，最后检查 rhythm。";
+const latinHighlights = new Set(["context", "shadowing", "rhythm"]);
+
+function NarrowSentenceFixture({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <View style={styles.narrowFrame}>
+      <SurfaceCard variant="default" className="gap-3">
+        <Text className="text-text-primary text-base font-bold">{title}</Text>
+        {children}
+      </SurfaceCard>
+    </View>
+  );
+}
 
 export const HighlightStates = {
   render: () => (
@@ -69,3 +96,42 @@ export const HighlightStates = {
     </View>
   ),
 };
+
+export const LongUnspacedCjk = {
+  render: () => (
+    <NarrowSentenceFixture title="Long unspaced Chinese">
+      <NativeSentence text={longCjkSentence} sentenceIndex={3} />
+    </NarrowSentenceFixture>
+  ),
+};
+
+export const MixedCjkLatinBoundaries = {
+  render: () => (
+    <NarrowSentenceFixture title="Mixed CJK and Latin boundaries">
+      <NativeSentence text={mixedCjkSentence} sentenceIndex={4} />
+    </NarrowSentenceFixture>
+  ),
+};
+
+export const MixedCjkLatinHighlights = {
+  render: () => (
+    <NarrowSentenceFixture title="Eligible Latin highlights">
+      <NativeSentence
+        text={highlightedMixedSentence}
+        sentenceIndex={5}
+        renderMode="interactive"
+        showHighlights
+        highlightSet={latinHighlights}
+        onWordPress={() => {}}
+      />
+    </NarrowSentenceFixture>
+  ),
+};
+
+const styles = StyleSheet.create({
+  narrowFrame: {
+    alignSelf: "center",
+    width: "100%",
+    maxWidth: 320,
+  },
+});

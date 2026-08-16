@@ -18,20 +18,20 @@ Storybook is intentionally biased toward standalone, presentational, and fixture
 Current Web coverage includes:
 
 - Foundations: generated token matrix and typography.
-- Components: UI controls, surfaces, cover overlay action states, podcast cover/swipe controls, podcast episode list states, AUI learning cards.
-- Patterns: source cards, nav/source subscription chrome, reading source/detail panels including learning-migration blockers, reading loading/recovery states, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states, player toolbar/panels, review hub, practice flow, performance widgets including study-time legend toggles, audiobook/comic player shells, auth entry states, library collection cards, podcast grouped favorites, and podcast list shell states.
+- Components: UI controls, surfaces, cover overlay action states, podcast cover/swipe controls, podcast episode list states, Podcast Player playing/recovering/failed states, and AUI learning cards.
+- Patterns: source cards, nav/source subscription chrome, reading source/detail panels including learning-migration blockers, reading loading/recovery/opening states, reading sentence highlights, reading lookup/review panels, reading TOC/confirm dialog, dictionary result and WordInspector shell states, player toolbar/panels, review hub, practice flow, performance widgets including study-time legend toggles, audiobook/comic player shells, auth entry states, library collection cards and AI organizer states, podcast grouped favorites and list shells, and Voice Lab TTS/conversation pipeline states.
 
 Current Mobile coverage includes:
 
 - Foundations: generated RN colors, spacing, radius, surfaces, status, and shadows.
 - Components: mobile surfaces/controls, cover overlay action states, Learning Settings controls, podcast artwork/cards, podcast detail episode rows, podcast player controls, unified player panels, unified article list states, and dictionary/inspector modal pieces.
-- Patterns: learning cards, source subscription/discovery/shelf states, native reading loading/recovery states, native reading sentence highlights, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC sheets, review hub cards, performance widgets including study-time legend toggles, podcast home/playlists/review states, podcast grouped favorites, audiobook library states, visual reading library cards, and nav home loading skeletons.
+- Patterns: learning cards, source subscription/discovery/shelf and AI organizer states, native reading loading/recovery states, native reading sentence highlights including CJK/Latin boundaries, native reading renderer, native reading toolbar/page/image chrome, reading lookup/TOC/review sheets, login and saved-account states including expanded scrolling layouts, review hub cards, performance widgets including study-time legend toggles, podcast home/playlists/review states, podcast grouped favorites, audiobook library states, visual reading library cards, and nav home loading skeletons.
 
 Known intentional gaps:
 
 - Web full `AppTopNav` is still not directly storied because it depends on private Auth context and router state. The extracted tab chrome is covered.
-- Web full auth routes, podcast route views, audiobook library route, comic library route, and weak-points full route still need provider/API mocking or deeper presentational extraction. Current stories cover fixture-friendly entry/list/library surfaces first.
-- Mobile full `ReviewHubScreen`, `PodcastHomeScreen`, hooked dictionary/sentence inspector modals, and full visual-reading screens are store/router/API coupled. Extracted child cards/panels are covered first.
+- Web full auth routes, podcast route views, audiobook library route, comic library route, and weak-points full route still need provider/API mocking or deeper presentational extraction. Current stories cover fixture-friendly entry/list/library surfaces, Podcast Player recovery, and Voice Lab presentation states first.
+- Mobile full `ReviewHubScreen`, `PodcastHomeScreen`, hooked dictionary/sentence inspector modals, and full visual-reading screens are store/router/API coupled. Extracted child cards/panels are covered first; Login, AI organizer, and Reading Review presentation surfaces are covered without mounting their routes.
 - Mobile comic reader zoom and pan gestures need device or emulator verification because React Native Storybook is not a reliable surface for full-screen native gesture arbitration.
 - Mobile on-device Controls and Actions panels are disabled to avoid native package-size impact.
 
@@ -133,6 +133,264 @@ After the app is installed, day-to-day Storybook review normally only needs:
 ```powershell
 pnpm storybook:mobile
 ```
+
+## Mobile Argent Batch Visual Review
+
+Use this workflow when a developer explicitly requests local visual acceptance
+across several Mobile stories. It is a device-review aid, not a CI gate, and does
+not replace `pnpm test:ci`, `pnpm test:storybook`, or Maestro regression flows.
+
+Argent makes the review fast by selecting stories through the running Storybook
+channel instead of tapping through the on-device sidebar for every state. The
+workflow still uses Storybook's normal selection event, so the previous story is
+unmounted and the selected story is rendered through the same path as a sidebar
+selection.
+
+### Preconditions
+
+Before collecting evidence:
+
+1. Start Storybook Metro with `pnpm storybook:mobile`.
+2. Open the Storybook-enabled dev client and navigate to
+   `Settings -> Design System` at least once.
+3. Confirm that `argent` and `adb` are on `PATH` and that Argent can see the
+   target with `argent run list-devices`.
+4. Keep fixtures deterministic. Do not point this workflow at authenticated
+   routes, live APIs, native media services, or screens containing private user
+   data.
+5. Create a timestamped output directory outside the repository. Screenshots and
+   accessibility trees are local review artifacts unless the user explicitly
+   asks to commit them.
+
+A PowerShell setup shape is:
+
+```powershell
+$deviceId = "<argent-device-id>"
+$port = 8081
+$outDir = Join-Path $env:TEMP (
+  "lumoralingo-storybook-argent\" + (Get-Date -Format "yyyyMMdd-HHmmss")
+)
+New-Item -ItemType Directory -Force -Path "$outDir\screenshots" | Out-Null
+New-Item -ItemType Directory -Force -Path "$outDir\trees" | Out-Null
+New-Item -ItemType Directory -Force -Path "$outDir\contact-sheets" | Out-Null
+
+argent run debugger-connect --device_id $deviceId --port $port
+```
+
+Use the stable device ID returned by `argent run list-devices` for both
+`--device_id` and `--udid` arguments.
+
+### Preflight The Storybook Runtime
+
+The current repository-pinned React Native Storybook exposes the story index and
+channel through `globalThis.view`. These are version-sensitive runtime seams, so
+check them before starting a large capture:
+
+```powershell
+argent run debugger-evaluate `
+  --device_id $deviceId `
+  --port $port `
+  --expression "(() => ({ hasChannel: typeof globalThis.view?._channel?.emit === 'function', hasStoryIndex: typeof globalThis.view?._storyIndex?.entries?.keys === 'function', currentStoryId: globalThis.view?._preview?.currentSelection?.storyId ?? null }))()"
+```
+
+Stop if either capability is false. Do not silently fall back to a partial batch.
+Use visible Storybook navigation until the pinned Storybook runtime is understood
+and this playbook is updated.
+
+List all registered story IDs from the running app:
+
+```powershell
+$indexResult = argent run debugger-evaluate `
+  --device_id $deviceId `
+  --port $port `
+  --expression "Array.from(globalThis.view._storyIndex.entries.keys())" |
+  ConvertFrom-Json
+
+$storyIds = @($indexResult.result)
+$storyIds | Where-Object { $_ -like "patterns-mobile-*" }
+```
+
+Prefer an explicit reviewed list or a narrow title prefix over blindly capturing
+every registered story. Explicit lists make special waits and before/after pairs
+visible in review history.
+
+### Select Stories Through The Channel
+
+Select a story with the same core event used by Storybook navigation:
+
+```powershell
+$storyId = "patterns-mobile-login--expanded-panels-long-page"
+$expression = "globalThis.view._channel.emit('setCurrentStory',{storyId:'$storyId',viewMode:'story'}); 'selected'"
+
+argent run debugger-evaluate `
+  --device_id $deviceId `
+  --port $port `
+  --expression $expression
+```
+
+Only use story IDs discovered from the running story index. Generated Storybook
+IDs contain safe lowercase letters, digits, and hyphens; do not interpolate
+arbitrary user input into the JavaScript expression.
+
+Do not use either of these shortcuts:
+
+- `globalThis.view._setStory(...)`: it bypasses required render context and can
+  fail with errors such as `prevMountedDecorators` being undefined.
+- `selectionStore.setSelection(...)` by itself: it can update selection state
+  without causing the preview to render the new story.
+
+After a failed private-runtime experiment, restore a clean renderer before
+continuing:
+
+```powershell
+argent run debugger-reload-metro --device_id $deviceId --port $port
+```
+
+### Capture Loop
+
+Keep the capture list local and explicit. Give each story a stable artifact name
+and a bounded wait:
+
+```powershell
+$stories = @(
+  @{
+    Id = "patterns-mobile-native-reading-sentence--long-unspaced-cjk"
+    Name = "cjk-long"
+    WaitMs = 1200
+  },
+  @{
+    Id = "patterns-mobile-login--expanded-panels-long-page"
+    Name = "login-expanded-long"
+    WaitMs = 1200
+  }
+)
+
+foreach ($story in $stories) {
+  $expression = "globalThis.view._channel.emit('setCurrentStory',{storyId:'$($story.Id)',viewMode:'story'}); 'selected'"
+  argent run debugger-evaluate `
+    --device_id $deviceId `
+    --port $port `
+    --expression $expression | Out-Null
+
+  Start-Sleep -Milliseconds $story.WaitMs
+
+  argent run describe --udid $deviceId |
+    Set-Content -Encoding utf8 "$outDir\trees\$($story.Name).json"
+
+  $screenshotResult = argent run screenshot --udid $deviceId --scale 0.3
+  $savedLine = $screenshotResult |
+    Select-String -Pattern '^Saved screenshot: '
+  if (-not $savedLine) {
+    throw "Argent did not return a screenshot path for $($story.Id)"
+  }
+  $sourcePath = $savedLine.Line -replace '^Saved screenshot: ', ''
+  Copy-Item -LiteralPath $sourcePath `
+    -Destination "$outDir\screenshots\$($story.Name).png"
+}
+```
+
+Use `await-screen-idle` for static states when useful:
+
+```powershell
+argent run await-screen-idle --udid $deviceId --timeoutMs 10000
+```
+
+Do not require screen-idle success for intentional spinners or continuously
+animated states. Use a fixed wait for those stories and record that choice in the
+capture list.
+
+For time-based stories, capture each meaningful phase explicitly. For example,
+an Applying fixture that settles after six seconds should have one immediate
+capture and a second capture after the configured delay. Do not increase one
+global sleep until every story becomes slow.
+
+### Interaction Probes
+
+Static screenshots are insufficient for stateful surfaces. Add focused Argent
+interactions after the batch capture when the component naturally supports them:
+
+- close a native Modal and confirm Storybook navigation or the story trigger is
+  reachable again;
+- tap the trigger and confirm the surface reopens;
+- expand representative rows and scroll to the end of the content;
+- confirm fixed footers and safe-area actions remain visible while body content
+  scrolls;
+- wait for locked async states to reach a dismissible result;
+- inspect the Storybook Tools overlay and fullscreen affordances for collisions
+  with story controls.
+
+Use `argent run describe` before tapping. Derive normalized tap coordinates from
+the reported element bounds instead of keeping device-specific pixel positions.
+
+A native Modal can cover the entire Storybook UI. The story fixture must own a
+real close transition back to `{ phase: "closed" }`; automation cannot compensate
+for a fixture that leaves a Modal permanently mounted.
+
+### Evidence And Error Review
+
+Collect a debugger log baseline before the batch and compare it with the final
+registry:
+
+```powershell
+argent run debugger-log-registry --device_id $deviceId --port $port
+```
+
+Only attribute new entries to the batch. A known error from an earlier failed
+experiment is not evidence of a current story failure, but it should be called out
+rather than hidden.
+
+Search captured trees for redbox and render-failure text, then inspect the images
+for conditions that accessibility data cannot prove:
+
+- blank or stale stories;
+- clipped text and long-word overflow;
+- overlapping controls;
+- unstable fixed footers or unsafe bottom insets;
+- unreachable close, cancel, retry, or trigger actions;
+- incorrect CJK/Latin wrapping and highlight boundaries;
+- loading, disabled, error, and settled states that are visually indistinguishable.
+
+### Contact Sheets And Before/After Comparisons
+
+Use two different image artifacts:
+
+- A batch contact sheet answers "did every state render correctly?" Group related
+  stories together, keep deterministic filename order, and put the story name
+  above each screenshot.
+- A before/after comparison answers "did this fix solve the observed defect?"
+  Use two columns with Before on the left and After on the right. Put one defect
+  per row so several fixes can be reviewed in one image.
+
+Capture the Before image before editing. For every pair, keep the same device,
+orientation, Storybook story ID, viewport, screenshot scale, wait, interaction,
+and scroll position. Preserve the original PNGs and let the compositor normalize
+only the display cell size. Do not compare differently cropped states or imply
+pixel equivalence when the setup changed.
+
+The comparison sheet should include short labels inside the image and should be
+written under the same timestamped output directory as the source screenshots.
+At handoff, report the final contact sheet or comparison sheet using its absolute
+path. Do not make the user reconstruct paths from an Argent temporary-media
+message.
+
+### Local Script Contract
+
+If this command loop is later wrapped in a repository script, keep the interface
+small:
+
+- input: Argent device ID, Metro port, output directory, story prefix or explicit
+  story manifest, screenshot scale, and per-story waits;
+- output: deterministic `screenshots`, `trees`, `contact-sheets`, and
+  `summary.json` paths;
+- behavior: preflight runtime capabilities, fail on unknown story IDs, use only
+  `setCurrentStory`, and preserve partial artifacts on failure;
+- scope: local developer acceptance only, never a required CI dependency;
+- dependencies: declare any image compositor directly instead of relying on a
+  transitive package or an unrecorded global executable.
+
+Keep scenario-specific taps and waits in a small manifest. Do not build a generic
+visual-test DSL, screenshot-diff service, or second Storybook framework around
+this workflow.
 
 ## Mobile Environment Rules
 

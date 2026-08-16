@@ -1,4 +1,5 @@
 import React from "react";
+import { StyleSheet } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { fireEvent, screen, waitFor } from "@testing-library/react-native/pure";
@@ -289,6 +290,30 @@ describe("LoginScreen behavior", () => {
 
     expect(await screen.findByText("active@test.com")).toBeTruthy();
     expect(screen.getByText("reader@test.com")).toBeTruthy();
+
+    const activeAccountRow = screen.getByTestId(
+      "login-saved-account-row-acct-a",
+    );
+    const activeAccountIdentity = screen.getByTestId(
+      "login-saved-account-identity-acct-a",
+    );
+    const activeAccountActions = screen.getByTestId(
+      "login-saved-account-actions-acct-a",
+    );
+    expect(StyleSheet.flatten(activeAccountRow.props.style)).toMatchObject({
+      alignItems: "stretch",
+    });
+    expect(StyleSheet.flatten(activeAccountIdentity.props.style)).toMatchObject(
+      {
+        width: "100%",
+      },
+    );
+    expect(StyleSheet.flatten(activeAccountActions.props.style)).toMatchObject({
+      alignItems: "center",
+      flexDirection: "row",
+      justifyContent: "space-between",
+      marginTop: 10,
+    });
 
     fireEvent.press(screen.getByLabelText("Use reader@test.com"));
 
