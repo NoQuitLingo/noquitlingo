@@ -231,6 +231,9 @@ importers:
       babel-plugin-transform-import-meta:
         specifier: ^2.3.3
         version: 2.3.3(@babel/core@7.29.7)
+      cross-spawn:
+        specifier: 7.0.6
+        version: 7.0.6
       expo-build-disk-cache:
         specifier: ^0.7.4
         version: 0.7.4(@expo/cli@56.1.22(@expo/dom-webview@56.0.5)(@expo/metro-runtime@56.0.18)(expo-constants@56.0.22)(expo-font@56.0.7)(expo-router@56.2.17)(expo@56.0.18)(react-dom@19.2.3(react@19.2.3))(react-native@0.85.3(@babel/core@7.29.7)(@react-native/jest-preset@0.85.3(@babel/core@7.29.7)(react@19.2.3))(@react-native/metro-config@0.85.3(@babel/core@7.29.7))(@types/react@19.2.3)(react@19.2.3))(react@19.2.3)(typescript@5.9.3))(@expo/config@56.0.13(typescript@5.9.3))(typescript@5.9.3)

@@ -42,7 +42,11 @@ Known intentional gaps:
 ```powershell
 pnpm storybook:web
 pnpm storybook:web:build
+pnpm storybook:web:capture
+pnpm storybook:web:capture:running
 pnpm storybook:mobile
+pnpm storybook:mobile:preflight
+pnpm storybook:mobile:capture
 pnpm test:storybook
 ```
 
@@ -56,7 +60,22 @@ Use it for day-to-day Web component, token, desktop viewport, and mobile viewpor
 
 `pnpm storybook:web:build` builds the Web Storybook static output into `apps/web/storybook-static`. Use it before submitting Storybook changes to verify the production Storybook build.
 
+`pnpm storybook:web:capture` builds Web Storybook, enumerates its runtime
+`index.json`, and captures every registered story with Playwright. It writes
+full-resolution PNGs and `summary.json` under the OS temporary directory unless
+`--output` is supplied.
+
+`pnpm storybook:web:capture:running` skips the build and talks to an already
+running Storybook. Pass `--base-url` for a custom port or host; this is useful
+for quick group listings and small review batches.
+
 `pnpm storybook:mobile` starts the Expo/Metro dev server with Storybook enabled. It does not build or install the Android/iOS app. Use it after a Storybook-enabled dev client is already installed.
+
+`pnpm storybook:mobile:preflight` probes the Argent command capabilities, target
+device, ADB state and reverse mapping when applicable, Metro, the connected JS
+runtime, and the live Storybook index without taking screenshots. `pnpm
+storybook:mobile:capture` runs the same preflight and only starts capture when
+all required checks pass.
 
 `pnpm test:storybook` runs the explicit Storybook automation guardrail: Web `build-storybook` plus Mobile generated requires freshness checking. It is intentionally separate from `pnpm test:ci`.
 
@@ -83,6 +102,58 @@ Start the normal Web app separately if needed:
 ```powershell
 pnpm --filter @lumoralingo/web dev
 ```
+
+## Web Batch Capture
+
+The default batch captures every `type: "story"` entry at the repository desktop
+viewport (`1440x1024`) using full-page screenshots:
+
+```powershell
+pnpm storybook:web:capture
+```
+
+The runner uses one structured Storybook URL per entry, waits for the preview
+render state, fonts, and images, records console/page/request diagnostics, and
+validates each PNG signature and dimensions. It preserves successful artifacts
+when another story fails, records failed IDs in `retryStoryIds`, and exits
+nonzero after writing `summary.json`.
+
+Useful bounded variants are:
+
+```powershell
+pnpm storybook:web:capture -- --viewport mobile
+pnpm storybook:web:capture -- --viewport-only
+pnpm storybook:web:capture -- --story-prefix patterns-web-reading-
+pnpm storybook:web:capture -- --include-docs
+pnpm storybook:web:capture -- --limit 3 --output C:\Temp\lumora-storybook
+pnpm storybook:web:capture -- --list-groups
+pnpm storybook:web:capture -- --list-groups --json
+pnpm storybook:web:capture -- --list-stories --group "Patterns/Web/Reading"
+pnpm storybook:web:capture -- --list-stories --json --story-prefix patterns-web-reading-
+pnpm storybook:web:capture -- --story-id patterns-web-reading--loading --story-id patterns-web-reading--error
+pnpm storybook:web:capture -- --group "Patterns/Web/Reading"
+pnpm storybook:web:capture -- --group "Patterns/Web/Reading" --group Foundations
+```
+
+The parser accepts the standalone `--` used by PowerShell/pnpm and Linux shells.
+Use `pnpm storybook:web:capture:running -- --base-url http://127.0.0.1:6006`
+to reuse a running Storybook without rebuilding. The default artifact path is
+outside the repository and is derived from Node's `os.tmpdir()`, so the same
+command works on Windows, macOS, and Linux. An explicit output directory must
+be empty so artifacts from an earlier run cannot be mistaken for current
+results.
+
+Story groups come from the Storybook entry `title`, not from the source
+filesystem directory. A group such as `Patterns/Web/Reading` includes entries
+whose title is that group or a descendant such as
+`Patterns/Web/Reading/Review`. Use `--list-groups --json` when another script
+needs the stable group paths and story/doc counts. Listing does not create a
+screenshot output directory. Use `--list-stories` to print the exact selected
+IDs, title, story name, and entry type before capture; `--story-id` is
+repeatable when a reviewed list is more precise than a whole group. The
+group list includes selectable parent paths and counts matching descendants.
+The commands are shell-neutral; the examples use PowerShell path syntax only
+where a Windows output directory is shown.
 
 ## Web Environment Rules
 
@@ -146,7 +217,91 @@ Argent makes the review fast by selecting stories through the running Storybook
 channel instead of tapping through the on-device sidebar for every state. The
 workflow still uses Storybook's normal selection event, so the previous story is
 unmounted and the selected story is rendered through the same path as a sidebar
-selection.
+selection. Before saving each PNG, the runner verifies that Storybook reports the
+requested story as the active selection.
+
+### Automated Preflight And Capture
+
+Run the non-mutating preflight before a large batch or when setup is uncertain:
+
+```powershell
+pnpm storybook:mobile:preflight
+```
+
+The runner is capability-gated rather than version-gated. A reported Argent
+version is recorded for diagnostics when the installed CLI exposes one, but it
+is never used as a minimum-version or compatibility gate. Treat the installed
+CLI's `argent run <tool> --help` output and real `--json` responses as
+authoritative; checked-in skill examples may lag behind the installed CLI.
+
+The preflight checks, in order:
+
+1. `argent` is on `PATH`; its reported version is optional and recorded only for
+   diagnostics.
+2. Argent discovers a ready non-TV Android/iOS target, or reports the exact
+   `boot-device --avdName` command for an available stopped AVD.
+3. Android targets are authorized in ADB, awake, and unlocked; a missing Metro
+   reverse is reported with the exact `adb -s ... reverse` command but remains
+   a warning until the runtime connectivity check runs. If the device does not
+   expose a recognizable keyguard state, the runner prints a manual check. iOS
+   lock/visibility state is always reported as a manual check because the
+   cross-platform CLI does not expose an equally reliable probe.
+4. Metro responds on the requested port.
+5. Argent `debugger-status` reports a connected runtime for the selected device.
+6. The runtime exposes both the Storybook channel and live story index.
+
+The runner cannot infer whether every fixture is free of private/live data or
+which phase of a time-based story is the intended evidence. It prints these as
+manual checks instead of claiming they passed.
+
+Capture all registered Mobile stories after preflight passes:
+
+```powershell
+pnpm storybook:mobile:capture
+```
+
+Useful options are:
+
+```powershell
+pnpm storybook:mobile:preflight -- --device emulator-5554
+pnpm storybook:mobile:capture -- --story-prefix patterns-mobile-reading-
+pnpm storybook:mobile:capture -- --limit 3 --trees --screen-idle
+pnpm storybook:mobile:capture -- --output C:\Temp\lumora-mobile-storybook
+pnpm storybook:mobile:capture -- --selection-timeout-ms 30000
+pnpm storybook:mobile:capture -- --list-groups
+pnpm storybook:mobile:capture -- --list-groups --json
+pnpm storybook:mobile:capture -- --list-stories --group "Patterns/Mobile/Reading"
+pnpm storybook:mobile:capture -- --list-stories --json --story-prefix patterns-mobile-reading-
+pnpm storybook:mobile:capture -- --story-id patterns-mobile-reading--loading --story-id patterns-mobile-reading--error
+pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading"
+pnpm storybook:mobile:capture -- --group "Patterns/Mobile/Reading" --group Foundations
+```
+
+The automated runner does not boot a device, install/rebuild the dev client,
+start Metro, unlock a device, change ADB reverse mappings, or navigate to the
+Design System route.
+Those actions change local state or may take several minutes, so failed checks
+print the next command or visible action and stop before screenshot capture. The
+runner uses argument-safe process spawning on Windows and requires an explicit
+output directory to be empty. After emitting the normal Storybook selection
+event, it polls the active story and requires two consecutive reads of the
+requested ID before saving a screenshot; `--selection-timeout-ms` bounds this
+wait for slow or still-busy fixtures. If Argent reports a lost CDP/Metro
+connection, the runner stops the batch, records the already captured stories and
+the number skipped, writes explicit `skipped` artifact records plus
+`retryStoryIds`, and prints a restart/preflight command instead of retrying every
+remaining story against a dead runtime.
+
+Mobile group listing performs the normal non-capturing preflight first, then
+reads title metadata from the live Storybook index. It does not take screenshots
+or create an output directory. `--group` is repeatable and selects the union of
+the requested groups and their descendants; `--json` is valid only with
+one listing option (`--list-groups` or `--list-stories`). `--list-stories`
+prints the final filtered set, and `--story-id` is repeatable for exact
+selection. Group listings include selectable parent paths with descendant
+counts. If a runtime exposes IDs but no title metadata, preflight keeps
+ID/prefix capture available and prints a warning that group listing/filtering is
+not reliable.
 
 ### Preconditions
 
@@ -155,8 +310,9 @@ Before collecting evidence:
 1. Start Storybook Metro with `pnpm storybook:mobile`.
 2. Open the Storybook-enabled dev client and navigate to
    `Settings -> Design System` at least once.
-3. Confirm that `argent` and `adb` are on `PATH` and that Argent can see the
-   target with `argent run list-devices`.
+3. Confirm that the current Argent CLI and `adb` are on `PATH`, then verify
+   discovery with `argent run list-devices --json`. `argent --version` is
+   optional diagnostic information, not a compatibility requirement.
 4. Keep fixtures deterministic. Do not point this workflow at authenticated
    routes, live APIs, native media services, or screens containing private user
    data.
@@ -176,28 +332,35 @@ New-Item -ItemType Directory -Force -Path "$outDir\screenshots" | Out-Null
 New-Item -ItemType Directory -Force -Path "$outDir\trees" | Out-Null
 New-Item -ItemType Directory -Force -Path "$outDir\contact-sheets" | Out-Null
 
-argent run debugger-connect --device_id $deviceId --port $port
+argent run debugger-connect --device_id $deviceId --port $port --json
 ```
 
 Use the stable device ID returned by `argent run list-devices` for both
 `--device_id` and `--udid` arguments.
 
+The commands in this playbook are reference examples. Treat the installed CLI's
+`argent run <tool> --help` output as authoritative, and update this playbook only
+when the repository wrapper's capability contract changes.
+
 ### Preflight The Storybook Runtime
 
-The current repository-pinned React Native Storybook exposes the story index and
-channel through `globalThis.view`. These are version-sensitive runtime seams, so
-check them before starting a large capture:
+The React Native Storybook runtime exposes the story index and channel through
+`globalThis.view` in the supported dev client. The index entries may be a plain
+object or a map-like value depending on the installed Storybook runtime, so the
+repository runner checks the capability and normalizes both shapes before a
+batch:
 
 ```powershell
 argent run debugger-evaluate `
   --device_id $deviceId `
   --port $port `
-  --expression "(() => ({ hasChannel: typeof globalThis.view?._channel?.emit === 'function', hasStoryIndex: typeof globalThis.view?._storyIndex?.entries?.keys === 'function', currentStoryId: globalThis.view?._preview?.currentSelection?.storyId ?? null }))()"
+  --expression "(() => { const entries = globalThis.view?._storyIndex?.entries; const storyIds = entries && typeof entries.keys === 'function' ? Array.from(entries.keys()) : entries && typeof entries === 'object' ? Object.keys(entries) : []; return { hasChannel: typeof globalThis.view?._channel?.emit === 'function', hasStoryIndex: Boolean(entries && typeof entries === 'object'), storyIds, currentStoryId: globalThis.view?._preview?.currentSelection?.storyId ?? null }; })()" `
+  --json
 ```
 
 Stop if either capability is false. Do not silently fall back to a partial batch.
-Use visible Storybook navigation until the pinned Storybook runtime is understood
-and this playbook is updated.
+Use visible Storybook navigation until the installed runtime exposes the required
+capabilities.
 
 List all registered story IDs from the running app:
 
@@ -205,7 +368,8 @@ List all registered story IDs from the running app:
 $indexResult = argent run debugger-evaluate `
   --device_id $deviceId `
   --port $port `
-  --expression "Array.from(globalThis.view._storyIndex.entries.keys())" |
+  --expression "(() => { const entries = globalThis.view._storyIndex.entries; return entries && typeof entries.keys === 'function' ? Array.from(entries.keys()) : Object.keys(entries); })()" `
+  --json |
   ConvertFrom-Json
 
 $storyIds = @($indexResult.result)
@@ -227,7 +391,8 @@ $expression = "globalThis.view._channel.emit('setCurrentStory',{storyId:'$storyI
 argent run debugger-evaluate `
   --device_id $deviceId `
   --port $port `
-  --expression $expression
+  --expression $expression `
+  --json
 ```
 
 Only use story IDs discovered from the running story index. Generated Storybook
@@ -272,29 +437,46 @@ foreach ($story in $stories) {
   argent run debugger-evaluate `
     --device_id $deviceId `
     --port $port `
-    --expression $expression | Out-Null
+    --expression $expression `
+    --json | Out-Null
 
   Start-Sleep -Milliseconds $story.WaitMs
 
-  argent run describe --udid $deviceId |
+  # Selection starts an asynchronous render. Require two consecutive reads of
+  # the requested ID before saving evidence.
+  $settledReads = 0
+  for ($attempt = 0; $attempt -lt 150 -and $settledReads -lt 2; $attempt++) {
+    $current = argent run debugger-evaluate `
+      --device_id $deviceId `
+      --port $port `
+      --expression "globalThis.view?._preview?.currentSelection?.storyId ?? null" `
+      --json | ConvertFrom-Json
+    if ($current.result -eq $story.Id) {
+      $settledReads++
+    } else {
+      $settledReads = 0
+    }
+    if ($settledReads -lt 2) { Start-Sleep -Milliseconds 100 }
+  }
+  if ($settledReads -lt 2) {
+    throw "Story selection did not settle: $($story.Id)"
+  }
+
+  argent run describe --udid $deviceId --json |
     Set-Content -Encoding utf8 "$outDir\trees\$($story.Name).json"
 
-  $screenshotResult = argent run screenshot --udid $deviceId --scale 0.3
-  $savedLine = $screenshotResult |
-    Select-String -Pattern '^Saved screenshot: '
-  if (-not $savedLine) {
-    throw "Argent did not return a screenshot path for $($story.Id)"
-  }
-  $sourcePath = $savedLine.Line -replace '^Saved screenshot: ', ''
-  Copy-Item -LiteralPath $sourcePath `
-    -Destination "$outDir\screenshots\$($story.Name).png"
+  argent run screenshot `
+    --udid $deviceId `
+    --scale 1 `
+    --includeImageInContext false `
+    --out "$outDir\screenshots\$($story.Name).png"
 }
 ```
 
 Use `await-screen-idle` for static states when useful:
 
 ```powershell
-argent run await-screen-idle --udid $deviceId --timeoutMs 10000
+argent run await-screen-idle --udid $deviceId --timeoutMs 10000 --json
 ```
 
 Do not require screen-idle success for intentional spinners or continuously
@@ -377,22 +559,27 @@ message.
 
 ### Local Script Contract
 
-If this command loop is later wrapped in a repository script, keep the interface
-small:
+The repository wrapper keeps this interface small:
 
-- input: Argent device ID, Metro port, output directory, story prefix or explicit
-  story manifest, screenshot scale, and per-story waits;
-- output: deterministic `screenshots`, `trees`, `contact-sheets`, and
-  `summary.json` paths;
-- behavior: preflight runtime capabilities, fail on unknown story IDs, use only
-  `setCurrentStory`, and preserve partial artifacts on failure;
+- input: Argent device ID, Metro port, empty output directory, story prefix,
+  repeatable exact story IDs or Storybook title groups, optional story limit,
+  screenshot scale, initial post-selection wait, and a bounded
+  selection-settle timeout;
+- output: deterministic `screenshots`, optional `trees`, and `summary.json`
+  paths under an explicit directory or the OS temporary directory;
+- behavior: preflight runtime capabilities, list groups or the exact selected
+  story set without capturing, filter by IDs/prefix/title groups, fail on
+  unknown story IDs, use only `setCurrentStory`, wait for two consecutive reads
+  of the requested active story, and preserve partial artifacts on failure;
 - scope: local developer acceptance only, never a required CI dependency;
-- dependencies: declare any image compositor directly instead of relying on a
-  transitive package or an unrecorded global executable.
+- dependencies: a current Argent CLI exposing the required tools and structured
+  JSON contract, plus the platform SDK; declare any future image compositor
+  directly instead of relying on a transitive package or an unrecorded global
+  executable.
 
-Keep scenario-specific taps and waits in a small manifest. Do not build a generic
-visual-test DSL, screenshot-diff service, or second Storybook framework around
-this workflow.
+Keep scenario-specific taps and waits outside this batch runner in a small,
+reviewed flow. Do not build a generic visual-test DSL, screenshot-diff service,
+or second Storybook framework around this workflow.
 
 ## Mobile Environment Rules
 

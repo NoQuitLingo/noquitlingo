@@ -23,7 +23,9 @@
     "gen:types": "node ../../scripts/generate-api-types.mjs",
     "preview": "vite preview",
     "storybook": "cross-env STORYBOOK=true storybook dev -p 6006",
-    "build-storybook": "cross-env STORYBOOK=true storybook build"
+    "build-storybook": "cross-env STORYBOOK=true storybook build",
+    "storybook:capture": "pnpm run build-storybook && node ./scripts/capture-storybook.mjs",
+    "storybook:capture:running": "node ./scripts/capture-storybook.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
