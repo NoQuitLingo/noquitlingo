@@ -10,7 +10,11 @@ const STORYBOOK_REQUIRES_PATH = path.join(
 );
 
 export function normalizeGeneratedRequires(source) {
-  return source.replaceAll("[\\\\/]", "\\/").replaceAll("[^\\\\/]", "[^/]");
+  return source
+    .replaceAll("\r\n", "\n")
+    .replaceAll("\r", "\n")
+    .replaceAll("[\\\\/]", "\\/")
+    .replaceAll("[^\\\\/]", "[^/]");
 }
 
 export function areGeneratedRequiresEquivalent(original, generated) {

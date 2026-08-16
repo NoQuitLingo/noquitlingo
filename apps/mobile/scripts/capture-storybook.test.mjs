@@ -186,6 +186,10 @@ describe("capture-storybook mobile runner", () => {
     expect(isInfrastructureFailure("story fixture threw an Error")).toBe(false);
   });
 
+  it("keeps the runtime probe safe for Windows command-line shims", () => {
+    expect(STORYBOOK_RUNTIME_EXPRESSION).not.toMatch(/[\r\n]/);
+  });
+
   it("reads Storybook indexes exposed as either objects or Maps", () => {
     const evaluate = (entries) =>
       vm.runInNewContext(STORYBOOK_RUNTIME_EXPRESSION, {

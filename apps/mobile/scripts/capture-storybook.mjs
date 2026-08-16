@@ -72,7 +72,9 @@ export const STORYBOOK_RUNTIME_EXPRESSION = `(() => {
     storyIds,
     storyEntries,
   };
-})()`;
+})()`
+  .replace(/\r?\n\s*/g, " ")
+  .trim();
 const CURRENT_STORY_EXPRESSION =
   "globalThis.view?._preview?.currentSelection?.storyId ?? null";
 
