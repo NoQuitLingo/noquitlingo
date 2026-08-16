@@ -72,7 +72,6 @@ import { PodcastPlaylistEditorSheet } from "../PodcastPlaylistEditorSheet";
 import { getPodcastSubscriptionErrorMessage } from "../podcastSubscriptionFeedback";
 import { usePodcastIntensiveListeningAction } from "../usePodcastIntensiveListeningAction";
 import {
-  ChevronLeft,
   CheckCircle,
   CloudOff,
   Download,
@@ -95,6 +94,7 @@ import {
   Pause,
 } from "lucide-react-native";
 import {
+  HeaderBackButton,
   IconButton,
   NativeBottomSheet,
   SearchInput,
@@ -1098,15 +1098,12 @@ export function PodcastHomeScreen() {
       >
         <View className="mb-2 flex-row items-start">
           {isFromNavPodcastSource ? (
-            <Pressable
+            <HeaderBackButton
               accessibilityLabel="Back to Home"
-              accessibilityRole="button"
-              className="-ml-2 mr-1 h-10 w-10 items-center justify-center active:opacity-60"
-              hitSlop={4}
+              className="-ml-2 mr-1"
               onPress={() => router.dismissTo(mobileRoutes.tabHome() as never)}
-            >
-              <ChevronLeft size={20} color={colorTokens.text.primary} />
-            </Pressable>
+              testID="podcast-home-back-button"
+            />
           ) : null}
 
           <View className="flex-1">

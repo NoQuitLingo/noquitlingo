@@ -1,5 +1,6 @@
 export * from "./BottomSafeActionBar";
 export * from "./Chip";
+export * from "./HeaderBackButton";
 export * from "./IconButton";
 export * from "./MobileTopHeader";
 export * from "./NativeBottomSheet";

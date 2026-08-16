@@ -279,9 +279,9 @@ vi.mock("lucide-react-native", () => {
   const Icon = (props: Record<string, unknown>) =>
     React.createElement("Icon", props);
   return {
-    ArrowLeft: Icon,
     ArrowRight: Icon,
     BookOpen: Icon,
+    ChevronLeft: Icon,
     Compass: Icon,
     Download: Icon,
     Headphones: Icon,
@@ -385,26 +385,58 @@ describe("mobile nav collection renderers", () => {
   };
 
   it.each([
-    ["Reading Sources", "Loading reading sources"],
-    ["Audiobook Sources", "Loading audiobook sources"],
-    ["Visual Reading", "Loading visual reading sources"],
-  ])("shows %s collection-specific loading", async (title, loadingLabel) => {
-    await renderNavScreen();
+    [
+      "Reading Sources",
+      "Loading reading sources",
+      [
+        "EPUB books and articles",
+        "Choose a source, then open reading or sentence workflows.",
+      ],
+    ],
+    [
+      "Audiobook Sources",
+      "Loading audiobook sources",
+      [
+        "Narrated books",
+        "Use one source for casual listening and timeline study.",
+      ],
+    ],
+    [
+      "Visual Reading",
+      "Loading visual reading sources",
+      [
+        "PDFs, comics, and image stories",
+        "PDFs and image-based stories with saved page progress.",
+      ],
+    ],
+  ])(
+    "shows %s collection-specific loading with a title-only header",
+    async (title, loadingLabel, hiddenHeaderCopy) => {
+      await renderNavScreen();
 
-    const collectionCard = await screen.findByText(title);
-    await act(async () => {
-      fireEvent.press(collectionCard);
-    });
+      const collectionCard = await screen.findByText(title);
+      await act(async () => {
+        fireEvent.press(collectionCard);
+      });
 
-    expect(screen.getByLabelText(loadingLabel)).toBeTruthy();
-    expect(screen.queryByLabelText("Loading source collections")).toBeNull();
-    expect(
-      screen.getAllByTestId("nav-source-grid-skeleton-card").length,
-    ).toBeGreaterThan(0);
-    expect(
-      screen.queryByTestId("nav-home-collection-skeleton-card"),
-    ).toBeNull();
-  });
+      expect(screen.getByLabelText(loadingLabel)).toBeTruthy();
+      expect(screen.getByLabelText("Back to Home")).toBeTruthy();
+      expect(
+        screen.getByTestId("nav-collection-header").props.className,
+      ).toContain("items-center");
+      expect(screen.queryByText("Back to Collections")).toBeNull();
+      for (const copy of hiddenHeaderCopy) {
+        expect(screen.queryByText(copy)).toBeNull();
+      }
+      expect(screen.queryByLabelText("Loading source collections")).toBeNull();
+      expect(
+        screen.getAllByTestId("nav-source-grid-skeleton-card").length,
+      ).toBeGreaterThan(0);
+      expect(
+        screen.queryByTestId("nav-home-collection-skeleton-card"),
+      ).toBeNull();
+    },
+  );
 
   it("opens the Reading Sources collection from the route parameter", async () => {
     navScreenMocks.searchParams = { collection: "reading" };
@@ -430,10 +462,11 @@ describe("mobile nav collection renderers", () => {
       fireEvent.press(screen.getAllByText("Book One")[0]);
       await flushNavScreenMount();
     });
-    expect(screen.getByText("Back to Sources")).toBeTruthy();
+    expect(screen.getByLabelText("Back to Sources")).toBeTruthy();
+    expect(screen.queryByText("Back to Sources")).toBeNull();
 
     await act(async () => {
-      fireEvent.press(screen.getByText("Back to Sources"));
+      fireEvent.press(screen.getByLabelText("Back to Sources"));
       await flushNavScreenMount();
     });
 

@@ -666,7 +666,8 @@ describe("SourcesScreen local library", () => {
 
     expect(screen.getAllByText("PDF One").length).toBeGreaterThan(0);
     fireEvent.press(screen.getByLabelText("Open PDF One details"));
-    expect(screen.getByText("Back to Library")).toBeTruthy();
+    expect(screen.getByLabelText("Back to Library")).toBeTruthy();
+    expect(screen.queryByText("Back to Library")).toBeNull();
     expect(screen.getByText("Study Modes")).toBeTruthy();
     expect(screen.queryByText("Sentence Study")).toBeNull();
     fireEvent.press(screen.getByText("Reading"));
@@ -675,7 +676,7 @@ describe("SourcesScreen local library", () => {
       expect.anything(),
     );
     expect(sourcesScreenMocks.push).toHaveBeenCalledWith("/pdf/pdf-one");
-    fireEvent.press(screen.getByText("Back to Library"));
+    fireEvent.press(screen.getByLabelText("Back to Library"));
 
     fireEvent.press(screen.getByLabelText("Comics shelf, 1 item"));
     expect(screen.getAllByText("Comic One").length).toBeGreaterThan(0);
@@ -696,7 +697,8 @@ describe("SourcesScreen local library", () => {
     expect(screen.queryByText("Open In")).toBeNull();
 
     fireEvent.press(screen.getByLabelText("Open Audio One details"));
-    expect(screen.getByText("Back to Library")).toBeTruthy();
+    expect(screen.getByLabelText("Back to Library")).toBeTruthy();
+    expect(screen.queryByText("Back to Library")).toBeNull();
     expect(screen.getByText("Study Modes")).toBeTruthy();
     fireEvent.press(screen.getByText("Casual"));
 
@@ -1570,9 +1572,10 @@ describe("SourcesScreen local library", () => {
     });
     sourcesScreenMocks.legendListScrollState.scroll = 1800;
     fireEvent.press(screen.getByLabelText("Open Book One details"));
-    expect(screen.getByText("Back to Library")).toBeTruthy();
+    expect(screen.getByLabelText("Back to Library")).toBeTruthy();
+    expect(screen.queryByText("Back to Library")).toBeNull();
 
-    fireEvent.press(screen.getByText("Back to Library"));
+    fireEvent.press(screen.getByLabelText("Back to Library"));
 
     expect(
       screen.getByTestId("source-shelf-grid").props.initialScrollOffset,
@@ -1588,9 +1591,10 @@ describe("SourcesScreen local library", () => {
 
     sourcesScreenMocks.legendListScrollState.scroll = 1750;
     fireEvent.press(screen.getByLabelText("Open Book One details"));
-    expect(screen.getByText("Back to Library")).toBeTruthy();
+    expect(screen.getByLabelText("Back to Library")).toBeTruthy();
+    expect(screen.queryByText("Back to Library")).toBeNull();
 
-    fireEvent.press(screen.getByText("Back to Library"));
+    fireEvent.press(screen.getByLabelText("Back to Library"));
 
     expect(
       screen.getByTestId("source-shelf-grid").props.initialScrollOffset,

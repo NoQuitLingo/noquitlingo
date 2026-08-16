@@ -26,7 +26,6 @@ import { useSourceShelfSearch } from "@lumoralingo/shared";
 import { Image } from "expo-image";
 import {
   BookOpen,
-  ChevronLeft,
   Headphones,
   Images,
   Search,
@@ -38,6 +37,7 @@ import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { HeaderBackButton } from "../../../components/ui";
 import {
   GeneratedCover,
   type GeneratedCoverKind,
@@ -322,15 +322,12 @@ function SourceShelfDetail({
       contentContainerStyle={sourceDetailStyles.content}
       showsVerticalScrollIndicator={false}
     >
-      <Pressable
+      <HeaderBackButton
         accessibilityLabel="Back to Library"
-        accessibilityRole="button"
+        className="-ml-2"
         onPress={onBack}
-        style={sourceDetailStyles.backButton}
-      >
-        <ChevronLeft size={16} color={colorTokens.text.primary} />
-        <Text style={sourceDetailStyles.backButtonText}>Back to Library</Text>
-      </Pressable>
+        testID="source-detail-back-button"
+      />
 
       <View style={sourceDetailStyles.heroRow}>
         <View
@@ -448,23 +445,6 @@ function SourceShelfDetail({
 }
 
 const sourceDetailStyles = StyleSheet.create({
-  backButton: {
-    alignItems: "center",
-    alignSelf: "flex-start",
-    backgroundColor: rgbaToken(colorTokens.surface.cardRgb, 0.96),
-    borderColor: colorTokens.border.default,
-    borderRadius: 999,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: 6,
-    minHeight: 38,
-    paddingHorizontal: 14,
-  },
-  backButtonText: {
-    color: colorTokens.text.primary,
-    fontSize: 13,
-    fontWeight: "700",
-  },
   content: {
     paddingBottom: 140,
     paddingHorizontal: 16,

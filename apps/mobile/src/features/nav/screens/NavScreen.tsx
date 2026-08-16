@@ -58,6 +58,7 @@ import {
   NavSourceResumeDock,
 } from "../components/NavSourceDetail";
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
+import { HeaderBackButton } from "../../../components/ui";
 import { mobileCollectionRenderers } from "../collectionRenderers";
 import {
   NAV_SOURCE_GRID_COLUMN_GAP,
@@ -93,7 +94,6 @@ import {
   shouldShowSourceLoadingState,
 } from "../navDashboardBuilders";
 import {
-  ArrowLeft,
   ArrowRight,
   Download,
   ListMusic,
@@ -111,7 +111,6 @@ import {
 } from "../../sources/coverOverlayActionStyles";
 
 const COLOR_ICON_PRIMARY = colorTokens.text.primary;
-const COLOR_ICON_MUTED = colorTokens.text.secondary;
 const COLOR_ICON_SUBTLE = colorTokens.text.muted;
 
 const COLLECTION_EMPTY_META: Record<
@@ -1145,30 +1144,23 @@ export default function NavScreen() {
     activeCollectionSources.length > 0,
   );
   const collectionHeader = activeCollection ? (
-    <>
-      <TouchableOpacity
-        className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-surface-card flex-row items-center"
-        style={nativeWindFallbacks.borderDefault}
+    <View
+      className="mb-5 mt-3 flex-row items-center"
+      testID="nav-collection-header"
+    >
+      <HeaderBackButton
+        accessibilityLabel="Back to Home"
+        className="-ml-2 mr-1"
         onPress={goBack}
-      >
-        <ArrowLeft size={14} color={COLOR_ICON_MUTED} />
-        <Text className="text-text-secondary text-xs font-bold uppercase ml-1.5">
-          Back to Collections
-        </Text>
-      </TouchableOpacity>
+        testID="nav-collection-back-button"
+      />
 
-      <View className="mb-3">
+      <View className="flex-1">
         <Text className="text-text-primary text-[32px] font-bold tracking-tight">
           {activeCollection.title}
         </Text>
-        <Text className="text-text-secondary text-xs mt-1">
-          {activeCollection.subtitle}
-        </Text>
-        <Text className="text-text-muted text-xs mt-2 leading-5">
-          {activeCollection.description}
-        </Text>
       </View>
-    </>
+    </View>
   ) : null;
 
   return (
@@ -1574,16 +1566,12 @@ export default function NavScreen() {
           !activeSource &&
           activeCollectionId ? (
             <>
-              <TouchableOpacity
-                className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-surface-card flex-row items-center"
-                style={nativeWindFallbacks.borderDefault}
+              <HeaderBackButton
+                accessibilityLabel="Back to Sources"
+                className="-ml-2 mb-1 mt-3"
                 onPress={goBack}
-              >
-                <ArrowLeft size={14} color={COLOR_ICON_MUTED} />
-                <Text className="text-text-secondary text-xs font-bold uppercase ml-1.5">
-                  Back to Sources
-                </Text>
-              </TouchableOpacity>
+                testID="nav-source-back-button"
+              />
 
               {sourceViewLoading ? (
                 activeCollectionRenderer ? (
@@ -1637,16 +1625,12 @@ export default function NavScreen() {
           activeSource &&
           activeCollectionId ? (
             <>
-              <TouchableOpacity
-                className="mt-3 mb-5 self-start px-3 py-2 rounded-full border border-border-default bg-surface-card flex-row items-center"
-                style={nativeWindFallbacks.borderDefault}
+              <HeaderBackButton
+                accessibilityLabel="Back to Sources"
+                className="-ml-2 mb-1 mt-3"
                 onPress={goBack}
-              >
-                <ArrowLeft size={14} color={COLOR_ICON_MUTED} />
-                <Text className="text-text-secondary text-xs font-bold uppercase ml-1.5">
-                  Back to Sources
-                </Text>
-              </TouchableOpacity>
+                testID="nav-source-back-button"
+              />
 
               <NavSourceDetail
                 collectionTitle={COLLECTION_META[activeCollectionId].title}
