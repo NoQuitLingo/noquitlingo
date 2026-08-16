@@ -58,6 +58,57 @@ const defaultProps = {
 };
 
 describe("SourceDetailPanel", () => {
+  it("keeps the icon-only back action in the loaded source header", () => {
+    const onBack = vi.fn();
+
+    render(<SourceDetailPanel {...defaultProps} onBack={onBack} />);
+
+    const backButton = screen.getByRole("button", {
+      name: "Back to Sources",
+    });
+    const header = screen
+      .getByRole("heading", { name: "A Better Book Page" })
+      .closest("header");
+
+    expect(header).not.toBeNull();
+    expect(backButton.closest("header")).toBeNull();
+    expect(
+      within(header as HTMLElement).getByRole("heading", {
+        name: "A Better Book Page",
+      }),
+    ).toBeVisible();
+    const secondary = screen.getByTestId("source-detail-secondary");
+    expect(secondary).toBeVisible();
+    expect(secondary.parentElement).toBe(header);
+    expect(screen.queryByText("Back to Sources")).not.toBeInTheDocument();
+
+    fireEvent.click(backButton);
+
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps missing-source navigation in a collection context header", () => {
+    render(
+      <SourceDetailPanel
+        {...defaultProps}
+        activeSource={null}
+        sourceModes={[]}
+      />,
+    );
+
+    const backButton = screen.getByRole("button", {
+      name: "Back to Sources",
+    });
+    const header = backButton.closest("header");
+
+    expect(header).not.toBeNull();
+    expect(
+      within(header as HTMLElement).getByRole("heading", { name: "Reading" }),
+    ).toBeVisible();
+    expect(screen.getByText("Source not found")).toBeVisible();
+    expect(screen.queryByText("Back to Sources")).not.toBeInTheDocument();
+  });
+
   it("renders Book Jacket with an animated, hover-expandable Resume dock", () => {
     vi.useFakeTimers();
     const onNavigateMode = vi.fn();

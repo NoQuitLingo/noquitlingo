@@ -47,7 +47,7 @@ export function VisualReadingCollectionPanel({
   onOpenSource,
   sourceId,
 }: {
-  collectionDescription: string;
+  collectionDescription?: string;
   collectionTitle: string;
   onBack: () => void;
   onNavigateMode: (path: string) => void;
@@ -59,40 +59,47 @@ export function VisualReadingCollectionPanel({
   const [loading, setLoading] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [openOcrMenuSourceId, setOpenOcrMenuSourceId] = useState<string | null>(null);
+  const [openOcrMenuSourceId, setOpenOcrMenuSourceId] = useState<string | null>(
+    null,
+  );
   const [ocrJobsBySourceId, setOcrJobsBySourceId] = useState<
     Record<string, ContentOcrJobResponse | null>
   >({});
-  const [startingOcrSourceIds, setStartingOcrSourceIds] = useState<Record<string, boolean>>({});
+  const [startingOcrSourceIds, setStartingOcrSourceIds] = useState<
+    Record<string, boolean>
+  >({});
   const requestVersionRef = useRef(0);
   const ocrJobRequestsInFlightRef = useRef(new Set<string>());
 
-  const loadData = useCallback(async (options?: { force?: boolean }) => {
-    if (loaded && options?.force !== true) {
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-    const requestVersion = ++requestVersionRef.current;
-
-    try {
-      const summaryResp = (await getSourceSummary({
-        collection: "visual-reading",
-        previewLimit: COLLECTION_DETAIL_PREVIEW_LIMIT,
-      })) as SourceSummaryResponse;
-      if (requestVersion !== requestVersionRef.current) return;
-      setSourceSummary(summaryResp);
-      setLoaded(true);
-    } catch (e: unknown) {
-      if (requestVersion !== requestVersionRef.current) return;
-      setError(e instanceof Error ? e.message : "Failed to load sources");
-    } finally {
-      if (requestVersion === requestVersionRef.current) {
-        setLoading(false);
+  const loadData = useCallback(
+    async (options?: { force?: boolean }) => {
+      if (loaded && options?.force !== true) {
+        return;
       }
-    }
-  }, [loaded]);
+
+      setLoading(true);
+      setError(null);
+      const requestVersion = ++requestVersionRef.current;
+
+      try {
+        const summaryResp = (await getSourceSummary({
+          collection: "visual-reading",
+          previewLimit: COLLECTION_DETAIL_PREVIEW_LIMIT,
+        })) as SourceSummaryResponse;
+        if (requestVersion !== requestVersionRef.current) return;
+        setSourceSummary(summaryResp);
+        setLoaded(true);
+      } catch (e: unknown) {
+        if (requestVersion !== requestVersionRef.current) return;
+        setError(e instanceof Error ? e.message : "Failed to load sources");
+      } finally {
+        if (requestVersion === requestVersionRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [loaded],
+  );
 
   useEffect(() => {
     void loadData();
@@ -136,9 +143,12 @@ export function VisualReadingCollectionPanel({
 
     const controller = new AbortController();
     for (const sourceId of ocrSourceIds) {
-      void refreshOcrJob(sourceId, { signal: controller.signal }).catch((error) => {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-      });
+      void refreshOcrJob(sourceId, { signal: controller.signal }).catch(
+        (error) => {
+          if (error instanceof DOMException && error.name === "AbortError")
+            return;
+        },
+      );
     }
     return () => controller.abort();
   }, [loaded, ocrSourceIds, refreshOcrJob]);
@@ -164,20 +174,20 @@ export function VisualReadingCollectionPanel({
     return () => window.clearInterval(intervalId);
   }, [hasActiveOcrJob, ocrJobsBySourceId, refreshOcrJob]);
 
-  const startOcrJob = useCallback(
-    async (source: SourceCard) => {
-      const ocrSourceId = `comic:${source.itemId}:0`;
-      setStartingOcrSourceIds((current) => ({ ...current, [ocrSourceId]: true }));
-      try {
-        const job = await startComicOcrItemJob(ocrSourceId);
-        setOcrJobsBySourceId((current) => ({ ...current, [ocrSourceId]: job }));
-        setOpenOcrMenuSourceId(null);
-      } finally {
-        setStartingOcrSourceIds((current) => ({ ...current, [ocrSourceId]: false }));
-      }
-    },
-    [],
-  );
+  const startOcrJob = useCallback(async (source: SourceCard) => {
+    const ocrSourceId = `comic:${source.itemId}:0`;
+    setStartingOcrSourceIds((current) => ({ ...current, [ocrSourceId]: true }));
+    try {
+      const job = await startComicOcrItemJob(ocrSourceId);
+      setOcrJobsBySourceId((current) => ({ ...current, [ocrSourceId]: job }));
+      setOpenOcrMenuSourceId(null);
+    } finally {
+      setStartingOcrSourceIds((current) => ({
+        ...current,
+        [ocrSourceId]: false,
+      }));
+    }
+  }, []);
 
   const activeSource = useMemo(
     () => findSourceCardById(sources, sourceId),
@@ -218,7 +228,8 @@ export function VisualReadingCollectionPanel({
             Add PDFs or local comics to start visual reading.
           </p>
           <p className="mt-2 text-sm leading-relaxed text-text-muted">
-            LumoraLingo scans your local libraries and saves page progress across Web and Mobile.
+            LumoraLingo scans your local libraries and saves page progress
+            across Web and Mobile.
           </p>
           <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-text-muted">
             Supported formats: .pdf, .cbz, .zip, .cbr, .rar, image-page .epub
@@ -328,7 +339,10 @@ export function VisualReadingCollectionPanel({
 
         if (job.status !== "queued" && job.status !== "processing") return null;
 
-        const progress = Math.max(0, Math.min(100, Math.round(job.progress_percent || 0)));
+        const progress = Math.max(
+          0,
+          Math.min(100, Math.round(job.progress_percent || 0)),
+        );
         return (
           <div className="absolute inset-x-3 bottom-3 rounded-lg bg-surface-card/92 p-2 shadow-soft backdrop-blur">
             <div className="mb-1 flex items-center gap-1 text-[11px] font-bold text-text-primary">

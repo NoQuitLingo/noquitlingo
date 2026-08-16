@@ -515,7 +515,12 @@ describe("NavDashboard behavior", () => {
       </MemoryRouter>,
     );
 
-    await screen.findByText("Reading Sources");
+    const collectionHeading = await screen.findByRole("heading", {
+      name: "Reading Sources",
+    });
+    expect(collectionHeading.closest("header")).toHaveTextContent(
+      /^Reading Sources$/,
+    );
     await waitFor(() => {
       expect(screen.getAllByText("Local Book").length).toBeGreaterThan(0);
     });

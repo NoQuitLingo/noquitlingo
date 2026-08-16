@@ -36,6 +36,8 @@ description: Use when changing /nav information architecture, no-history onboard
 ## Navigation and Session Lifecycle
 
 - Secondary pages should use `navigateBackOr` from `apps/web/src/utils/navigation.ts` (history back with `/nav` fallback), not hardcoded `navigate("/nav")`.
+- Nav collection/recovery views use `BackIconButton` in the nearest heading composition. Cover-led source and local-shelf details place the icon at the page content's top-left before the cover/detail grid, so artwork never appears above navigation.
+- Preserve a destination-specific accessible name and do not add a standalone text-style `Back to ...` pill row. This compact rule is scoped to these nested source surfaces; it does not override route-specific contracts such as `ReviewQueue` or full-screen reader controls.
 - Reading/Sentence Study async flows must use per-session stale guards and explicit cleanup on unmount/back-navigation (tracker end, abort controllers, interval teardown).
 
 ## Top Navigation Contracts

@@ -87,14 +87,13 @@ const COLLECTION_META: Record<
   {
     title: string;
     subtitle: string;
-    description: string;
+    description?: string;
     icon: ComponentType<{ className?: string }>;
   }
 > = {
   reading: {
     title: "Reading Sources",
     subtitle: "EPUB books and articles",
-    description: "先选书，再进章节列表选择文章或句子学习。",
     icon: BookOpen,
   },
   podcast: {

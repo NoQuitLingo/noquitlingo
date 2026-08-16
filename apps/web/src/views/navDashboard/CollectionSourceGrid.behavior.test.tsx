@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { CollectionSourceGrid } from "./CollectionSourceGrid";
@@ -19,11 +19,54 @@ const comicSource: SourceCard = {
   summary: "Image-based story with saved page progress.",
   stat: "141 pages",
   coverGlyph: "TG",
-  coverTone: "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
+  coverTone:
+    "from-action-primary-bg/20 via-action-secondary-bg/20 to-status-info-fg/20",
   coverImage: "https://example.com/tokyo-ghost.jpg",
 };
 
 describe("CollectionSourceGrid", () => {
+  it("keeps the icon-only back action in the collection header", () => {
+    const onBack = vi.fn();
+
+    render(
+      <CollectionSourceGrid
+        collectionDescription="Image-based stories and comics with saved page progress."
+        collectionTitle="Visual Reading"
+        emptyContent={null}
+        error={null}
+        loading={false}
+        onBack={onBack}
+        onOpenSource={vi.fn()}
+        onRetry={vi.fn()}
+        renderer={renderer}
+        sources={[comicSource]}
+        sourcesLoaded={true}
+      />,
+    );
+
+    const backButton = screen.getByRole("button", {
+      name: "Back to Collections",
+    });
+    const header = backButton.closest("header");
+
+    expect(header).not.toBeNull();
+    expect(
+      within(header as HTMLElement).getByRole("heading", {
+        name: "Visual Reading",
+      }),
+    ).toBeVisible();
+    const description = screen.getByText(
+      "Image-based stories and comics with saved page progress.",
+    );
+    expect(description).toBeVisible();
+    expect(description.parentElement).toBe(header);
+    expect(screen.queryByText("Back to Collections")).not.toBeInTheDocument();
+
+    fireEvent.click(backButton);
+
+    expect(onBack).toHaveBeenCalledTimes(1);
+  });
+
   it("keeps Visual Reading comic titles readable with two desktop lines", () => {
     render(
       <CollectionSourceGrid

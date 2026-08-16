@@ -84,9 +84,7 @@ import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { createCollocationFilterCache } from "./collocationFilterCache";
 import { extractCustomWordbookHighlights } from "../../utils/customWordbook";
-import {
-  TtsPlaybackSession,
-} from "../../utils/ttsAudio";
+import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import { refreshReadingLibraryAfterExit } from "./libraryRefresh";
 import { requestReviewWorkspaceRefresh } from "../../views/reviewWorkspace/useReviewWorkspaceData";
 import {
@@ -2206,7 +2204,6 @@ const ReadingMode = () => {
     };
     return (
       <ReadingLoadState
-        code={loadFailure.code}
         message={loadFailure.message}
         onRetry={retryLoad}
         onBack={() => navigate(-1)}

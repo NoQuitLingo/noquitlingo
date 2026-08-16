@@ -1,7 +1,8 @@
 import { useEffect, useState, type ComponentType } from "react";
-import { ArrowRight, ChevronLeft, Loader2 } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 
-import { backButtonClass, CoverCard, elevatedCardClass } from "./coverCard";
+import { BackIconButton } from "../../components/ui";
+import { CoverCard, elevatedCardClass } from "./coverCard";
 import type { LearningMode, SourceCard } from "./types";
 
 const RESUME_DOCK_AUTO_COLLAPSE_MS = 1600;
@@ -97,14 +98,17 @@ export function SourceDetailPanel({
   if (!activeSource) {
     return (
       <main className="relative z-10 mx-auto w-full max-w-5xl px-5 pb-20 pt-8 lg:px-10">
-        <button
-          type="button"
-          onClick={onBack}
-          className={`${backButtonClass} mb-6`}
-        >
-          <ChevronLeft className="h-4 w-4" />
-          <span>Back to Sources</span>
-        </button>
+        <header className="mb-6 grid grid-cols-[2.5rem_minmax(0,1fr)] items-start gap-3 sm:gap-4">
+          <BackIconButton label="Back to Sources" onClick={onBack} />
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted sm:text-xs">
+              Collection
+            </p>
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl">
+              {collectionTitle}
+            </h1>
+          </div>
+        </header>
 
         {loading && !sourcesLoaded ? (
           <LoadingSkeleton />
@@ -150,20 +154,10 @@ export function SourceDetailPanel({
   return (
     <>
       <main className="relative z-10 mx-auto w-full max-w-6xl px-5 pb-32 pt-8 lg:px-10">
-        <div className="flex items-center justify-between gap-5">
-          <button type="button" onClick={onBack} className={backButtonClass}>
-            <ChevronLeft className="h-4 w-4" />
-            <span>Back to Sources</span>
-          </button>
-          <span className="text-[10px] font-bold uppercase tracking-[0.15em] text-text-muted sm:text-xs">
-            {collectionTitle}
-          </span>
+        <div className="mb-3 sm:mb-4">
+          <BackIconButton label="Back to Sources" onClick={onBack} />
         </div>
-
-        <section
-          className="mx-auto mt-7 max-w-4xl"
-          data-testid="source-detail-hero"
-        >
+        <section className="mx-auto max-w-4xl" data-testid="source-detail-hero">
           <div className="grid items-center gap-6 sm:grid-cols-[210px_minmax(0,1fr)] sm:gap-8 md:grid-cols-[240px_minmax(0,1fr)] md:gap-10">
             <div
               className="mx-auto w-[180px] overflow-hidden rounded-xl sm:w-full"
@@ -175,22 +169,29 @@ export function SourceDetailPanel({
               />
             </div>
 
-            <div
-              className="min-w-0 text-center sm:text-left"
-              data-testid="source-detail-copy"
-            >
-              <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted sm:text-xs">
-                {activeSource.sourceType} · {activeSource.stat}
-              </p>
-              <h1 className="mt-3 text-3xl font-semibold leading-tight tracking-tight text-text-primary md:text-4xl">
-                {activeSource.title}
-              </h1>
-              <p className="mt-2 text-sm font-semibold leading-6 text-text-secondary sm:text-base">
-                {activeSource.subtitle}
-              </p>
-              <p className="mt-5 text-sm leading-7 text-text-muted">
-                {activeSource.summary}
-              </p>
+            <div className="min-w-0" data-testid="source-detail-copy">
+              <header>
+                <div className="min-w-0 text-left">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-text-muted sm:text-xs">
+                    {collectionTitle} · {activeSource.sourceType} ·{" "}
+                    {activeSource.stat}
+                  </p>
+                  <h1 className="mt-3 text-3xl font-semibold leading-tight tracking-tight text-text-primary md:text-4xl">
+                    {activeSource.title}
+                  </h1>
+                </div>
+                <div
+                  className="mt-2 text-left"
+                  data-testid="source-detail-secondary"
+                >
+                  <p className="text-sm font-semibold leading-6 text-text-secondary sm:text-base">
+                    {activeSource.subtitle}
+                  </p>
+                  <p className="mt-5 text-sm leading-7 text-text-muted">
+                    {activeSource.summary}
+                  </p>
+                </div>
+              </header>
             </div>
           </div>
         </section>

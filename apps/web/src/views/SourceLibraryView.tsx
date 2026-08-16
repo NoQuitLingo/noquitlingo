@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   BookOpen,
-  ChevronLeft,
   Headphones,
   Images,
   Loader2,
@@ -19,16 +25,15 @@ import {
 import { useSourceShelfSearch } from "@lumoralingo/shared";
 
 import AppTopNav from "../components/layout/AppTopNav";
+import { BackIconButton } from "../components/ui";
 import { resolveListCoverImageUrl } from "../utils/coverResource";
 import { sourceLibraryAdapter } from "../utils/sourceLibraryAdapter";
-import {
-  backButtonClass,
-  CoverCard,
-} from "./navDashboard/coverCard";
+import { CoverCard } from "./navDashboard/coverCard";
 import type { LearningMode, SourceCard } from "./navDashboard/types";
 import { LibraryCollectionOrganizer } from "./sourceLibrary/LibraryCollectionOrganizer";
 
-const formatItemCount = (count: number) => `${count} ${count === 1 ? "item" : "items"}`;
+const formatItemCount = (count: number) =>
+  `${count} ${count === 1 ? "item" : "items"}`;
 
 const formatCompactCount = (count: number) => {
   if (count >= 1000) return `${Math.floor(count / 100) / 10}k`;
@@ -146,16 +151,26 @@ const formatShelfModeLabel = (mode: string) => {
 };
 
 const getShelfModeDescription = (mode: string) => {
-  if (mode === "reading") return "Open the local reading workspace for this book.";
-  if (mode === "podcast") return "Open the local podcast library for this feed.";
-  if (mode === "sentence_study") return "Study this book through sentence-level practice.";
-  if (mode === "visual_reading") return "Open the visual reader with saved page progress.";
-  if (mode === "audiobook_casual") return "Listen casually from the audiobook player.";
-  if (mode === "audiobook_timeline") return "Study the audiobook with timeline subtitles.";
+  if (mode === "reading")
+    return "Open the local reading workspace for this book.";
+  if (mode === "podcast")
+    return "Open the local podcast library for this feed.";
+  if (mode === "sentence_study")
+    return "Study this book through sentence-level practice.";
+  if (mode === "visual_reading")
+    return "Open the visual reader with saved page progress.";
+  if (mode === "audiobook_casual")
+    return "Listen casually from the audiobook player.";
+  if (mode === "audiobook_timeline")
+    return "Study the audiobook with timeline subtitles.";
   return "Open this item in the selected learning mode.";
 };
 
-const READING_INDEX_PENDING_STATUSES = new Set(["discovered", "queued", "indexing"]);
+const READING_INDEX_PENDING_STATUSES = new Set([
+  "discovered",
+  "queued",
+  "indexing",
+]);
 const READING_INDEX_BLOCKING_STATUSES = new Set([
   ...READING_INDEX_PENDING_STATUSES,
   "failed",
@@ -205,7 +220,8 @@ const formatIndexedUnitsLabel = (item: SourceShelfItem) => {
 };
 
 const formatReadingIndexProgressLabel = (stats: Record<string, unknown>) => {
-  const totalItems = typeof stats.total_items === "number" ? stats.total_items : null;
+  const totalItems =
+    typeof stats.total_items === "number" ? stats.total_items : null;
   const processedItems =
     typeof stats.processed_items === "number" ? stats.processed_items : null;
   const currentItem =
@@ -217,13 +233,19 @@ const formatReadingIndexProgressLabel = (stats: Record<string, unknown>) => {
       ? currentItem.title.trim()
       : null;
 
-  if (typeof processedItems === "number" && typeof totalItems === "number" && totalItems > 0) {
+  if (
+    typeof processedItems === "number" &&
+    typeof totalItems === "number" &&
+    totalItems > 0
+  ) {
     return `Indexing ${processedItems}/${totalItems}${currentTitle ? ` · ${currentTitle}` : ""}`;
   }
   return currentTitle ? `Indexing · ${currentTitle}` : "Indexing shelf";
 };
 
-const sourcesHavePendingReadingIndexes = (sourceList: LocalSourceLibrarySource[]) =>
+const sourcesHavePendingReadingIndexes = (
+  sourceList: LocalSourceLibrarySource[],
+) =>
   sourceList.some(
     (source) =>
       source.source_type === "reading" &&
@@ -236,7 +258,8 @@ const getShelfIndexPresentation = (item: SourceShelfItem) => {
   if (status === "indexing") {
     return {
       label: "Indexing",
-      detail: "Generating reading units. This book will be available when indexing finishes.",
+      detail:
+        "Generating reading units. This book will be available when indexing finishes.",
       progressLabel: formatIndexedUnitsLabel(item),
       tone: "info",
     };
@@ -244,7 +267,8 @@ const getShelfIndexPresentation = (item: SourceShelfItem) => {
   if (status === "discovered" || status === "queued") {
     return {
       label: "Queued",
-      detail: "Waiting for background indexing before reading modes become available.",
+      detail:
+        "Waiting for background indexing before reading modes become available.",
       tone: "info",
     };
   }
@@ -348,10 +372,13 @@ const formatShelfItemTime = (item: SourceShelfItem) => {
 
 const countAvailableModes = (source: LocalSourceLibrarySource | null) => {
   if (!source) return 0;
-  if (source.source_type === "visual-reading" && source.items.length > 0) return 1;
+  if (source.source_type === "visual-reading" && source.items.length > 0)
+    return 1;
   const modes = new Set<string>();
   for (const item of source.items) {
-    for (const [mode, capability] of Object.entries(item.mode_capabilities ?? {})) {
+    for (const [mode, capability] of Object.entries(
+      item.mode_capabilities ?? {},
+    )) {
       if (capability !== "unsupported") modes.add(mode);
     }
   }
@@ -391,7 +418,9 @@ export function SourceSwitcher({
             }`}
           >
             <Icon className="h-4 w-4 shrink-0" />
-            <span className="truncate">{formatSourceTypeShortLabel(source.source_type)}</span>
+            <span className="truncate">
+              {formatSourceTypeShortLabel(source.source_type)}
+            </span>
             <span
               className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
                 active
@@ -493,7 +522,8 @@ function buildLocalShelfModes(item: SourceShelfItem): LearningMode[] {
   const entries = Object.entries(item.mode_capabilities ?? {});
   return [...entries]
     .sort((a, b) => {
-      const rankDiff = getShelfModeCapabilityRank(b[1]) - getShelfModeCapabilityRank(a[1]);
+      const rankDiff =
+        getShelfModeCapabilityRank(b[1]) - getShelfModeCapabilityRank(a[1]);
       if (rankDiff !== 0) return rankDiff;
       return a[0].localeCompare(b[0]);
     })
@@ -524,29 +554,36 @@ export function LocalShelfDetail({
 
   return (
     <main className="relative z-10 mx-auto w-full max-w-5xl px-3 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] pt-4 sm:px-5 sm:pb-20 sm:pt-8 lg:px-10">
-      <button type="button" onClick={onBack} className={`${backButtonClass} mb-6`}>
-        <ChevronLeft className="h-4 w-4" />
-        <span>Back to Library</span>
-      </button>
-
+      <div className="mb-3 sm:mb-4">
+        <BackIconButton label="Back to Library" onClick={onBack} />
+      </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-8">
         <div className="mx-auto w-full max-w-[128px] lg:mx-0 lg:max-w-none">
-          <CoverCard item={sourceCard} imagePriority={sourceCard.coverImage ? "high" : undefined} />
+          <CoverCard
+            item={sourceCard}
+            imagePriority={sourceCard.coverImage ? "high" : undefined}
+          />
         </div>
-        <div>
-          <p className="mb-3 inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-canvas px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
-            {formatSourceTypeShortLabel(activeSourceType ?? "reading")}
-          </p>
-          <h1 className="mb-2 text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-5xl">
-            {item.title}
-          </h1>
-          <p className="mb-6 max-w-2xl text-sm leading-relaxed text-text-secondary sm:mb-8 sm:text-base">
-            {sourceCard.summary}
-          </p>
+        <div className="min-w-0">
+          <header className="mb-6 sm:mb-8">
+            <div className="min-w-0">
+              <p className="mb-3 inline-flex items-center gap-1 rounded-full border border-border-default bg-surface-canvas px-3 py-1 text-xs font-semibold uppercase tracking-wider text-text-muted">
+                {formatSourceTypeShortLabel(activeSourceType ?? "reading")}
+              </p>
+              <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-5xl">
+                {item.title}
+              </h1>
+            </div>
+            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-text-secondary sm:text-base">
+              {sourceCard.summary}
+            </p>
+          </header>
 
           {indexState ? (
             <div className="mb-6 rounded-2xl border border-border-default bg-surface-card/95 p-4 text-sm text-text-muted shadow-soft">
-              <p className="mb-1 font-semibold text-text-primary">{indexState.label}</p>
+              <p className="mb-1 font-semibold text-text-primary">
+                {indexState.label}
+              </p>
               <p>{indexState.detail}</p>
             </div>
           ) : null}
@@ -576,8 +613,12 @@ export function LocalShelfDetail({
                     <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-surface-canvas text-text-primary transition group-hover:bg-action-primary-bg group-hover:text-text-inverse">
                       <ModeIcon className="h-5 w-5" />
                     </div>
-                    <p className="mb-1 font-bold text-text-primary">{mode.title}</p>
-                    <p className="text-sm text-text-muted">{mode.description}</p>
+                    <p className="mb-1 font-bold text-text-primary">
+                      {mode.title}
+                    </p>
+                    <p className="text-sm text-text-muted">
+                      {mode.description}
+                    </p>
                   </button>
                 );
               })}
@@ -689,20 +730,28 @@ export default function SourceLibraryView() {
   const [activeSourceId, setActiveSourceId] = useState<string | null>(() =>
     getSearchParamValue(searchParams, "source_id"),
   );
-  const [activeLibraryCollectionKey, setActiveLibraryCollectionKey] = useState<string | null>(() =>
-    getSearchParamValue(searchParams, "collection"),
-  );
-  const [loadedLibraryCollectionKey, setLoadedLibraryCollectionKey] = useState<string | null>(null);
+  const [activeLibraryCollectionKey, setActiveLibraryCollectionKey] = useState<
+    string | null
+  >(() => getSearchParamValue(searchParams, "collection"));
+  const [loadedLibraryCollectionKey, setLoadedLibraryCollectionKey] = useState<
+    string | null
+  >(null);
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [shelfSearchQuery, setShelfSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadingMoreShelf, setLoadingMoreShelf] = useState(false);
   const [refreshingShelf, setRefreshingShelf] = useState(false);
   const [shelfIndexingActive, setShelfIndexingActive] = useState(false);
-  const [readingIndexProgressLabel, setReadingIndexProgressLabel] = useState<string | null>(null);
+  const [readingIndexProgressLabel, setReadingIndexProgressLabel] = useState<
+    string | null
+  >(null);
   const [message, setMessage] = useState<string | null>(null);
-  const [collectionConfirmation, setCollectionConfirmation] = useState<string | null>(null);
-  const indexPollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [collectionConfirmation, setCollectionConfirmation] = useState<
+    string | null
+  >(null);
+  const indexPollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null);
   const shelfPageRequestInFlightRef = useRef(false);
   const lastReadingIndexGenerationRef = useRef<number | null>(null);
@@ -734,99 +783,115 @@ export default function SourceLibraryView() {
     [setSearchParams],
   );
 
-  const loadData = useCallback(async (options?: { showLoading?: boolean }) => {
-    const showLoading = options?.showLoading !== false;
-    if (showLoading) setLoading(true);
-    setMessage(null);
-    try {
-      const library = await sourceLibraryAdapter.getLocalSourceLibrary({
-        itemsLimit: 0,
-      });
-      const nextSources = Array.isArray(library.sources)
-        ? library.sources.filter(isBuiltinLocalSource).map((source) => ({
-            ...source,
-            items: source.items,
-          }))
-        : [];
-      const nextHasPendingReadingIndexes = sourcesHavePendingReadingIndexes(nextSources);
-      hasPendingReadingIndexesRef.current = nextHasPendingReadingIndexes;
-      if (nextHasPendingReadingIndexes) {
-        setShelfIndexingActiveValue(true);
-        setReadingIndexProgressLabel((current) => current ?? "Indexing shelf");
+  const loadData = useCallback(
+    async (options?: { showLoading?: boolean }) => {
+      const showLoading = options?.showLoading !== false;
+      if (showLoading) setLoading(true);
+      setMessage(null);
+      try {
+        const library = await sourceLibraryAdapter.getLocalSourceLibrary({
+          itemsLimit: 0,
+        });
+        const nextSources = Array.isArray(library.sources)
+          ? library.sources.filter(isBuiltinLocalSource).map((source) => ({
+              ...source,
+              items: source.items,
+            }))
+          : [];
+        const nextHasPendingReadingIndexes =
+          sourcesHavePendingReadingIndexes(nextSources);
+        hasPendingReadingIndexesRef.current = nextHasPendingReadingIndexes;
+        if (nextHasPendingReadingIndexes) {
+          setShelfIndexingActiveValue(true);
+          setReadingIndexProgressLabel(
+            (current) => current ?? "Indexing shelf",
+          );
+        }
+        setSources(nextSources);
+        setLoadedLibraryCollectionKey(null);
+        setActiveSourceId((current) =>
+          current && nextSources.some((source) => source.source_id === current)
+            ? current
+            : (nextSources[0]?.source_id ?? null),
+        );
+      } catch (error) {
+        setMessage(
+          error instanceof Error ? error.message : "Failed to load sources.",
+        );
+      } finally {
+        if (showLoading) setLoading(false);
       }
-      setSources(nextSources);
-      setLoadedLibraryCollectionKey(null);
-      setActiveSourceId((current) =>
-        current && nextSources.some((source) => source.source_id === current)
-          ? current
-          : nextSources[0]?.source_id ?? null,
-      );
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Failed to load sources.");
-    } finally {
-      if (showLoading) setLoading(false);
-    }
-  }, [setShelfIndexingActiveValue]);
+    },
+    [setShelfIndexingActiveValue],
+  );
 
   useEffect(() => {
     void loadData();
   }, [loadData]);
 
-  const loadSourcePage = useCallback(async ({
-    collectionKey,
-    offset,
-    replace,
-    sourceId,
-  }: {
-    collectionKey: string | null;
-    offset: number;
-    replace: boolean;
-    sourceId: string;
-  }) => {
-    if (shelfPageRequestInFlightRef.current) return;
-    shelfPageRequestInFlightRef.current = true;
-    setLoadingMoreShelf(true);
-    setMessage(null);
-    try {
-      const library = await sourceLibraryAdapter.getLocalSourceLibrary({
-        collectionKey,
-        itemsLimit: LOCAL_LIBRARY_PAGE_SIZE,
-        itemsOffset: offset,
-        sourceId,
-      });
-      const nextSource = Array.isArray(library.sources)
-        ? library.sources.find((source) => source.source_id === sourceId)
-        : null;
-      if (!nextSource || !isBuiltinLocalSource(nextSource)) return;
-      const nextSourceItems = nextSource.items;
-      setSources((current) => {
-        const nextSources = current.map((source) => {
-          if (source.source_id !== sourceId) return source;
-          return {
-            ...source,
-            ...nextSource,
-            item_count: collectionKey == null
-              ? nextSource.item_count
-              : source.item_count ?? nextSource.item_count,
-            items: replace
-              ? nextSourceItems
-              : mergeLocalSourceItems(source.items, nextSourceItems),
-          };
+  const loadSourcePage = useCallback(
+    async ({
+      collectionKey,
+      offset,
+      replace,
+      sourceId,
+    }: {
+      collectionKey: string | null;
+      offset: number;
+      replace: boolean;
+      sourceId: string;
+    }) => {
+      if (shelfPageRequestInFlightRef.current) return;
+      shelfPageRequestInFlightRef.current = true;
+      setLoadingMoreShelf(true);
+      setMessage(null);
+      try {
+        const library = await sourceLibraryAdapter.getLocalSourceLibrary({
+          collectionKey,
+          itemsLimit: LOCAL_LIBRARY_PAGE_SIZE,
+          itemsOffset: offset,
+          sourceId,
         });
-        return nextSources.some((source) => source.source_id === sourceId)
-          ? nextSources
-          : [...nextSources, { ...nextSource, items: nextSourceItems }];
-      });
-      if (replace) {
-        setLoadedLibraryCollectionKey(collectionKey);
+        const nextSource = Array.isArray(library.sources)
+          ? library.sources.find((source) => source.source_id === sourceId)
+          : null;
+        if (!nextSource || !isBuiltinLocalSource(nextSource)) return;
+        const nextSourceItems = nextSource.items;
+        setSources((current) => {
+          const nextSources = current.map((source) => {
+            if (source.source_id !== sourceId) return source;
+            return {
+              ...source,
+              ...nextSource,
+              item_count:
+                collectionKey == null
+                  ? nextSource.item_count
+                  : (source.item_count ?? nextSource.item_count),
+              items: replace
+                ? nextSourceItems
+                : mergeLocalSourceItems(source.items, nextSourceItems),
+            };
+          });
+          return nextSources.some((source) => source.source_id === sourceId)
+            ? nextSources
+            : [...nextSources, { ...nextSource, items: nextSourceItems }];
+        });
+        if (replace) {
+          setLoadedLibraryCollectionKey(collectionKey);
+        }
+      } catch (error) {
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Failed to load shelf items.",
+        );
+      } finally {
+        shelfPageRequestInFlightRef.current = false;
+        setLoadingMoreShelf(false);
       }
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Failed to load shelf items.");
-    } finally {
-      shelfPageRequestInFlightRef.current = false;
-      setLoadingMoreShelf(false);
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => clearIndexPollTimeout, [clearIndexPollTimeout]);
 
@@ -851,12 +916,16 @@ export default function SourceLibraryView() {
       }));
   }, [activeSource]);
   const activeCollection = activeLibraryCollectionKey
-    ? libraryCollectionOptions.find((option) => option.key === activeLibraryCollectionKey) ?? null
+    ? (libraryCollectionOptions.find(
+        (option) => option.key === activeLibraryCollectionKey,
+      ) ?? null)
     : null;
   const collectionFilteredItems = useMemo(() => {
     const items = activeSource?.items ?? [];
     return activeCollection
-      ? items.filter((item) => libraryCollectionMatchesItem(item, activeCollection))
+      ? items.filter((item) =>
+          libraryCollectionMatchesItem(item, activeCollection),
+        )
       : items;
   }, [activeCollection, activeSource]);
   const shelfSearch = useSourceShelfSearch({
@@ -871,7 +940,7 @@ export default function SourceLibraryView() {
     : collectionFilteredItems;
   const activeItemCount = activeCollection
     ? activeCollection.count
-    : activeSource?.item_count ?? collectionFilteredItems.length;
+    : (activeSource?.item_count ?? collectionFilteredItems.length);
   const activeModeCount = useMemo(
     () => countAvailableModes(activeSource),
     [activeSource],
@@ -886,7 +955,8 @@ export default function SourceLibraryView() {
     () =>
       selectedItemId == null
         ? null
-        : filteredItems.find((item) => item.item_db_id === selectedItemId) ?? null,
+        : (filteredItems.find((item) => item.item_db_id === selectedItemId) ??
+          null),
     [filteredItems, selectedItemId],
   );
   useEffect(() => {
@@ -898,7 +968,9 @@ export default function SourceLibraryView() {
     if (!activeSource) return;
     if (
       activeLibraryCollectionKey &&
-      !libraryCollectionOptions.some((option) => option.key === activeLibraryCollectionKey)
+      !libraryCollectionOptions.some(
+        (option) => option.key === activeLibraryCollectionKey,
+      )
     ) {
       setActiveLibraryCollectionKey(null);
       updateLibrarySearchParams(activeSourceId, null);
@@ -917,53 +989,73 @@ export default function SourceLibraryView() {
     }
   }, [selectedItem, selectedItemId]);
 
-  const handleSelectSource = useCallback((sourceId: string) => {
-    setActiveSourceId(sourceId);
-    setActiveLibraryCollectionKey(null);
-    setLoadedLibraryCollectionKey(null);
-    setSelectedItemId(null);
-    setShelfSearchQuery("");
-    setCollectionConfirmation(null);
-    updateLibrarySearchParams(sourceId, null);
-  }, [updateLibrarySearchParams]);
+  const handleSelectSource = useCallback(
+    (sourceId: string) => {
+      setActiveSourceId(sourceId);
+      setActiveLibraryCollectionKey(null);
+      setLoadedLibraryCollectionKey(null);
+      setSelectedItemId(null);
+      setShelfSearchQuery("");
+      setCollectionConfirmation(null);
+      updateLibrarySearchParams(sourceId, null);
+    },
+    [updateLibrarySearchParams],
+  );
 
-  const handleSelectLibraryCollection = useCallback((collectionKey: string | null) => {
-    const nextCollection = collectionKey
-      ? libraryCollectionOptions.find((option) => option.key === collectionKey) ?? null
-      : null;
-    const loadedCollectionCount = nextCollection
-      ? activeSource?.items.filter((item) => libraryCollectionMatchesItem(item, nextCollection)).length ?? 0
-      : activeSource?.items.length ?? 0;
-    const shouldReloadPage = collectionKey == null
-      ? loadedLibraryCollectionKey != null
-      : Boolean(activeSource?.has_more_items || (nextCollection && loadedCollectionCount < nextCollection.count));
-    setActiveLibraryCollectionKey(collectionKey);
-    setSelectedItemId(null);
-    updateLibrarySearchParams(activeSourceId, collectionKey);
-    if (activeSourceId && shouldReloadPage) {
-      void loadSourcePage({
-        collectionKey,
-        offset: 0,
-        replace: true,
-        sourceId: activeSourceId,
-      });
-    }
-  }, [
-    activeLibraryCollectionKey,
-    activeSource,
-    activeSourceId,
-    libraryCollectionOptions,
-    loadedLibraryCollectionKey,
-    loadSourcePage,
-    updateLibrarySearchParams,
-  ]);
+  const handleSelectLibraryCollection = useCallback(
+    (collectionKey: string | null) => {
+      const nextCollection = collectionKey
+        ? (libraryCollectionOptions.find(
+            (option) => option.key === collectionKey,
+          ) ?? null)
+        : null;
+      const loadedCollectionCount = nextCollection
+        ? (activeSource?.items.filter((item) =>
+            libraryCollectionMatchesItem(item, nextCollection),
+          ).length ?? 0)
+        : (activeSource?.items.length ?? 0);
+      const shouldReloadPage =
+        collectionKey == null
+          ? loadedLibraryCollectionKey != null
+          : Boolean(
+              activeSource?.has_more_items ||
+              (nextCollection && loadedCollectionCount < nextCollection.count),
+            );
+      setActiveLibraryCollectionKey(collectionKey);
+      setSelectedItemId(null);
+      updateLibrarySearchParams(activeSourceId, collectionKey);
+      if (activeSourceId && shouldReloadPage) {
+        void loadSourcePage({
+          collectionKey,
+          offset: 0,
+          replace: true,
+          sourceId: activeSourceId,
+        });
+      }
+    },
+    [
+      activeLibraryCollectionKey,
+      activeSource,
+      activeSourceId,
+      libraryCollectionOptions,
+      loadedLibraryCollectionKey,
+      loadSourcePage,
+      updateLibrarySearchParams,
+    ],
+  );
 
   const handleLoadMoreShelfItems = useCallback(() => {
     if (shelfSearch.data.isActive) {
       void shelfSearch.actions.loadMore();
       return;
     }
-    if (!activeSourceId || !activeSource || loadingMoreShelf || !activeSource.has_more_items) return;
+    if (
+      !activeSourceId ||
+      !activeSource ||
+      loadingMoreShelf ||
+      !activeSource.has_more_items
+    )
+      return;
     void loadSourcePage({
       collectionKey: activeLibraryCollectionKey,
       offset: activeSource.items.length,
@@ -982,8 +1074,15 @@ export default function SourceLibraryView() {
 
   useEffect(() => {
     if (shelfSearch.data.isActive) return;
-    if (!activeSourceId || !activeSource || activeSource.items.length > 0 || loadingMoreShelf) return;
-    if (!activeSource.has_more_items && (activeSource.item_count ?? 0) <= 0) return;
+    if (
+      !activeSourceId ||
+      !activeSource ||
+      activeSource.items.length > 0 ||
+      loadingMoreShelf
+    )
+      return;
+    if (!activeSource.has_more_items && (activeSource.item_count ?? 0) <= 0)
+      return;
     void loadSourcePage({
       collectionKey: activeLibraryCollectionKey,
       offset: 0,
@@ -1042,12 +1141,15 @@ export default function SourceLibraryView() {
       let shouldPollActively =
         hasPendingReadingIndexesRef.current || shelfIndexingActiveRef.current;
       try {
-        const status = await sourceLibraryAdapter.getContentIndexStatus({ scope: "reading" });
+        const status = await sourceLibraryAdapter.getContentIndexStatus({
+          scope: "reading",
+        });
         if (cancelled) return;
 
         const isRunning = status.status === "running";
         const statusActive = isRunning || status.rerun_requested;
-        const generation = typeof status.generation === "number" ? status.generation : null;
+        const generation =
+          typeof status.generation === "number" ? status.generation : null;
         const generationKey = generation ?? -1;
         const generationChanged =
           generation !== null &&
@@ -1060,7 +1162,9 @@ export default function SourceLibraryView() {
           lastPendingIdleReloadGenerationRef.current = null;
           setShelfIndexingActiveValue(true);
           setReadingIndexProgressLabel(
-            isRunning ? formatReadingIndexProgressLabel(status.stats ?? {}) : "Indexing shelf",
+            isRunning
+              ? formatReadingIndexProgressLabel(status.stats ?? {})
+              : "Indexing shelf",
           );
         }
 
@@ -1093,17 +1197,26 @@ export default function SourceLibraryView() {
           setReadingIndexProgressLabel(null);
         } else if (!statusActive) {
           setShelfIndexingActiveValue(true);
-          setReadingIndexProgressLabel((current) => current ?? "Indexing shelf");
+          setReadingIndexProgressLabel(
+            (current) => current ?? "Indexing shelf",
+          );
         }
         shouldPollActively =
-          statusActive || hasPendingReadingIndexesRef.current || shelfIndexingActiveRef.current;
+          statusActive ||
+          hasPendingReadingIndexesRef.current ||
+          shelfIndexingActiveRef.current;
         lastReadingIndexStatusActiveRef.current = statusActive;
       } catch {
         if (cancelled) return;
 
-        if (hasPendingReadingIndexesRef.current || shelfIndexingActiveRef.current) {
+        if (
+          hasPendingReadingIndexesRef.current ||
+          shelfIndexingActiveRef.current
+        ) {
           setShelfIndexingActiveValue(true);
-          setReadingIndexProgressLabel((current) => current ?? "Indexing shelf");
+          setReadingIndexProgressLabel(
+            (current) => current ?? "Indexing shelf",
+          );
         }
         shouldPollActively =
           hasPendingReadingIndexesRef.current || shelfIndexingActiveRef.current;
@@ -1123,11 +1236,7 @@ export default function SourceLibraryView() {
       cancelled = true;
       clearIndexPollTimeout();
     };
-  }, [
-    clearIndexPollTimeout,
-    loadData,
-    setShelfIndexingActiveValue,
-  ]);
+  }, [clearIndexPollTimeout, loadData, setShelfIndexingActiveValue]);
 
   const handleRefreshShelf = useCallback(async () => {
     setMessage(null);
@@ -1136,12 +1245,17 @@ export default function SourceLibraryView() {
     setReadingIndexProgressLabel("Indexing shelf");
     setRefreshingShelf(true);
     try {
-      await sourceLibraryAdapter.refreshContentIndex({ scope: "reading", wait: false });
+      await sourceLibraryAdapter.refreshContentIndex({
+        scope: "reading",
+        wait: false,
+      });
       await loadData({ showLoading: false });
     } catch (error) {
       setShelfIndexingActiveValue(false);
       setReadingIndexProgressLabel(null);
-      setMessage(error instanceof Error ? error.message : "Failed to refresh shelf.");
+      setMessage(
+        error instanceof Error ? error.message : "Failed to refresh shelf.",
+      );
     } finally {
       setRefreshingShelf(false);
     }
@@ -1183,7 +1297,9 @@ export default function SourceLibraryView() {
         const query = new URLSearchParams(data.query ?? {}).toString();
         navigate(query ? `${data.path}?${query}` : data.path);
       } catch (error) {
-        setMessage(error instanceof Error ? error.message : "Failed to open mode.");
+        setMessage(
+          error instanceof Error ? error.message : "Failed to open mode.",
+        );
       }
     },
     [navigate],
@@ -1228,206 +1344,235 @@ export default function SourceLibraryView() {
             onOpen={handleOpen}
           />
         ) : (
-        <main className="relative z-10 mx-auto w-full max-w-7xl px-3 py-4 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:px-4 md:px-8 md:py-7 md:pb-12">
-          <header className="mb-3 flex items-start justify-between gap-3 sm:mb-4 lg:mb-5 lg:items-end">
-            <div className="min-w-0">
-              <h1 className="text-[1.8rem] font-serif font-bold leading-none text-text-primary sm:text-3xl md:text-4xl">
-                Local Library
-              </h1>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                aria-label={shelfActionAriaLabel}
-                onClick={() => void handleRefreshShelf()}
-                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-action-primary-bg/40 bg-action-primary-bg text-text-inverse shadow-accent transition-colors hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-70 sm:h-10 sm:w-auto sm:max-w-[18rem] sm:gap-2 sm:px-4 sm:text-sm sm:font-semibold"
-                disabled={shelfActionBusy}
+          <main className="relative z-10 mx-auto w-full max-w-7xl px-3 py-4 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:px-4 md:px-8 md:py-7 md:pb-12">
+            <header className="mb-3 flex items-start justify-between gap-3 sm:mb-4 lg:mb-5 lg:items-end">
+              <div className="min-w-0">
+                <h1 className="text-[1.8rem] font-serif font-bold leading-none text-text-primary sm:text-3xl md:text-4xl">
+                  Local Library
+                </h1>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <button
+                  type="button"
+                  aria-label={shelfActionAriaLabel}
+                  onClick={() => void handleRefreshShelf()}
+                  className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-action-primary-bg/40 bg-action-primary-bg text-text-inverse shadow-accent transition-colors hover:bg-action-primary-bg/90 disabled:cursor-not-allowed disabled:opacity-70 sm:h-10 sm:w-auto sm:max-w-[18rem] sm:gap-2 sm:px-4 sm:text-sm sm:font-semibold"
+                  disabled={shelfActionBusy}
+                >
+                  <span
+                    className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center"
+                    aria-hidden="true"
+                  >
+                    <RefreshCw
+                      className={`absolute inset-0 h-4 w-4 transition-opacity ${
+                        shelfActionBusy ? "opacity-0" : "opacity-100"
+                      }`}
+                    />
+                    <RefreshCw
+                      data-testid="shelf-refresh-spinner"
+                      className={`absolute inset-0 h-4 w-4 animate-spin transition-opacity ${
+                        shelfActionBusy ? "opacity-100" : "opacity-0"
+                      }`}
+                    />
+                  </span>
+                  <span className="hidden min-w-0 truncate sm:block">
+                    {shelfActionLabel}
+                  </span>
+                </button>
+              </div>
+            </header>
+
+            {collectionConfirmation || message ? (
+              <div
+                className="mb-4 rounded-lg border border-border bg-surface-card px-4 py-3 text-sm text-text-muted shadow-soft"
+                role={message ? "alert" : "status"}
               >
-                <span className="relative inline-flex h-4 w-4 shrink-0 items-center justify-center" aria-hidden="true">
-                  <RefreshCw
-                    className={`absolute inset-0 h-4 w-4 transition-opacity ${
-                      shelfActionBusy ? "opacity-0" : "opacity-100"
-                    }`}
-                  />
-                  <RefreshCw
-                    data-testid="shelf-refresh-spinner"
-                    className={`absolute inset-0 h-4 w-4 animate-spin transition-opacity ${
-                      shelfActionBusy ? "opacity-100" : "opacity-0"
-                    }`}
-                  />
+                {message ?? collectionConfirmation}
+              </div>
+            ) : null}
+
+            {loading ? (
+              <div className="flex min-h-[16rem] items-center justify-center rounded-lg border border-border bg-surface-card p-6 text-sm text-text-muted shadow-soft">
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading sources...
                 </span>
-                <span className="hidden min-w-0 truncate sm:block">
-                  {shelfActionLabel}
-                </span>
-              </button>
-            </div>
-          </header>
-
-          {collectionConfirmation || message ? (
-            <div
-              className="mb-4 rounded-lg border border-border bg-surface-card px-4 py-3 text-sm text-text-muted shadow-soft"
-              role={message ? "alert" : "status"}
-            >
-              {message ?? collectionConfirmation}
-            </div>
-          ) : null}
-
-          {loading ? (
-            <div className="flex min-h-[16rem] items-center justify-center rounded-lg border border-border bg-surface-card p-6 text-sm text-text-muted shadow-soft">
-              <span className="inline-flex items-center gap-2">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Loading sources...
-              </span>
-            </div>
-          ) : sources.length > 0 ? (
-            <>
-              <section className="mb-4 sm:mb-5" aria-labelledby="source-shelf-heading">
-                <h2 id="source-shelf-heading" className="sr-only">
-                  Shelves
-                </h2>
-                <SourceSwitcher
-                  activeSourceId={activeSourceId}
-                  sources={sources}
-                  onSelect={handleSelectSource}
-                />
-                {activeSource ? (
-                  <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="flex min-w-0 items-center gap-2 text-xs text-text-muted">
-                      <span className="truncate font-semibold text-text-secondary">
-                        {activeSource.title}
-                      </span>
-                      <span
-                        className="h-1 w-1 shrink-0 rounded-full bg-border-default"
-                        aria-hidden="true"
-                      />
-                      <span className="shrink-0">{formatItemCount(activeItemCount)}</span>
-                      <span
-                        className="h-1 w-1 shrink-0 rounded-full bg-border-default"
-                        aria-hidden="true"
-                      />
-                      <span className="shrink-0">
-                        {activeModeCount} {activeModeCount === 1 ? "mode" : "modes"}
-                      </span>
-                    </p>
-                    <label className="group flex h-10 w-full items-center gap-2.5 rounded-full border border-border-default bg-surface-card px-3 transition-colors focus-within:border-action-primary-bg/45 focus-within:ring-2 focus-within:ring-action-primary-bg/10 sm:h-9 sm:w-72 sm:shrink-0 lg:w-80">
-                      <Search
-                        className="h-4 w-4 shrink-0 text-text-muted transition-colors group-focus-within:text-action-primary-bg"
-                        aria-hidden="true"
-                      />
-                      <input
-                        type="search"
-                        aria-label={`Search ${shelfSearchNoun}`}
-                        value={shelfSearchQuery}
-                        onChange={(event) => setShelfSearchQuery(event.target.value)}
-                        placeholder={`Search ${shelfSearchNoun}...`}
-                        className="no-native-search-cancel h-full min-w-0 flex-1 appearance-none bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
-                      />
-                      {hasShelfSearchQuery ? (
-                        <button
-                          type="button"
-                          aria-label="Clear library search"
-                          title="Clear search"
-                          onClick={() => setShelfSearchQuery("")}
-                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      ) : null}
-                    </label>
-                  </div>
-                ) : null}
-              </section>
-
-              <LibraryCollectionFilter
-                action={
-                  aiOrganizerSource ? (
-                    <LibraryCollectionOrganizer
-                      source={aiOrganizerSource}
-                      onApplied={handleLibraryCollectionsApplied}
-                    />
-                  ) : undefined
-                }
-                activeCollectionKey={activeLibraryCollectionKey}
-                itemCount={activeSource?.item_count ?? activeSource?.items.length ?? 0}
-                onSelect={handleSelectLibraryCollection}
-                options={libraryCollectionOptions}
-              />
-
-              {activeSource ? (
-                <section aria-label={`${activeSource.title} shelf items`}>
-                  {!loadingInitialShelfSearch && filteredItems.length > 0 ? (
-                    <LocalShelfGrid
-                      activeSourceType={activeSource.source_type}
-                      items={filteredItems}
-                      onSelectItem={handleSelectItem}
-                    />
-                  ) : null}
-                  {loadingInitialShelfSearch ? (
-                    <div
-                      className="flex min-h-32 items-center justify-center rounded-2xl border border-border-default bg-surface-card/85 text-sm text-text-muted shadow-soft"
-                      role="status"
-                    >
-                      <span className="inline-flex items-center gap-2">
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        Searching full library...
-                      </span>
-                    </div>
-                  ) : null}
-                  <div ref={loadMoreSentinelRef} className="h-8" aria-hidden="true" />
-                  {loadingMoreDisplayedItems ? (
-                    <div className="mt-2 flex justify-center text-sm text-text-muted" role="status">
-                      <span className="inline-flex items-center gap-2">
-                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                        {shelfSearch.data.isActive
-                          ? "Loading more matches..."
-                          : "Loading shelf items..."}
-                      </span>
-                    </div>
-                  ) : null}
-                  {!loadingInitialShelfSearch && !loadingMoreDisplayedItems && filteredItems.length === 0 ? (
-                    <div
-                      className="rounded-2xl border border-dashed border-border-default bg-surface-card/85 p-6 text-sm text-text-muted shadow-soft"
-                      role="status"
-                    >
-                      {hasShelfSearchQuery ? (
-                        <>
-                          <p className="font-semibold text-text-primary">
-                            No matching {shelfSearchNoun}
-                          </p>
-                          <p className="mt-1">
-                            Try another title, format, or folder name.
-                          </p>
+              </div>
+            ) : sources.length > 0 ? (
+              <>
+                <section
+                  className="mb-4 sm:mb-5"
+                  aria-labelledby="source-shelf-heading"
+                >
+                  <h2 id="source-shelf-heading" className="sr-only">
+                    Shelves
+                  </h2>
+                  <SourceSwitcher
+                    activeSourceId={activeSourceId}
+                    sources={sources}
+                    onSelect={handleSelectSource}
+                  />
+                  {activeSource ? (
+                    <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                      <p className="flex min-w-0 items-center gap-2 text-xs text-text-muted">
+                        <span className="truncate font-semibold text-text-secondary">
+                          {activeSource.title}
+                        </span>
+                        <span
+                          className="h-1 w-1 shrink-0 rounded-full bg-border-default"
+                          aria-hidden="true"
+                        />
+                        <span className="shrink-0">
+                          {formatItemCount(activeItemCount)}
+                        </span>
+                        <span
+                          className="h-1 w-1 shrink-0 rounded-full bg-border-default"
+                          aria-hidden="true"
+                        />
+                        <span className="shrink-0">
+                          {activeModeCount}{" "}
+                          {activeModeCount === 1 ? "mode" : "modes"}
+                        </span>
+                      </p>
+                      <label className="group flex h-10 w-full items-center gap-2.5 rounded-full border border-border-default bg-surface-card px-3 transition-colors focus-within:border-action-primary-bg/45 focus-within:ring-2 focus-within:ring-action-primary-bg/10 sm:h-9 sm:w-72 sm:shrink-0 lg:w-80">
+                        <Search
+                          className="h-4 w-4 shrink-0 text-text-muted transition-colors group-focus-within:text-action-primary-bg"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          aria-label={`Search ${shelfSearchNoun}`}
+                          value={shelfSearchQuery}
+                          onChange={(event) =>
+                            setShelfSearchQuery(event.target.value)
+                          }
+                          placeholder={`Search ${shelfSearchNoun}...`}
+                          className="no-native-search-cancel h-full min-w-0 flex-1 appearance-none bg-transparent text-sm text-text-primary outline-none placeholder:text-text-muted"
+                        />
+                        {hasShelfSearchQuery ? (
                           <button
                             type="button"
+                            aria-label="Clear library search"
+                            title="Clear search"
                             onClick={() => setShelfSearchQuery("")}
-                            className="mt-4 inline-flex rounded-full border border-border-default bg-surface-raised px-3 py-1.5 text-xs font-semibold text-text-primary transition-colors hover:border-action-primary-bg/35 hover:bg-surface-card"
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-action-primary-bg/25"
                           >
-                            Show all items
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
-                        </>
-                      ) : (
-                        "No items in this source shelf yet."
-                      )}
+                        ) : null}
+                      </label>
                     </div>
                   ) : null}
                 </section>
-              ) : (
-                <div className="rounded-lg border border-dashed border-border-default bg-surface-card p-6 text-sm text-text-muted shadow-soft">
-                  No items in this source shelf yet.
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="rounded-lg border border-border bg-surface-card p-5 shadow-soft">
-              <h2 className="text-lg font-semibold text-text-primary">
-                No local library sources
-              </h2>
-              <p className="mt-1 text-sm text-text-muted">
-                Import local text or add content under the configured local library folders, then refresh the shelf.
-              </p>
-            </div>
-          )}
-        </main>
+
+                <LibraryCollectionFilter
+                  action={
+                    aiOrganizerSource ? (
+                      <LibraryCollectionOrganizer
+                        source={aiOrganizerSource}
+                        onApplied={handleLibraryCollectionsApplied}
+                      />
+                    ) : undefined
+                  }
+                  activeCollectionKey={activeLibraryCollectionKey}
+                  itemCount={
+                    activeSource?.item_count ?? activeSource?.items.length ?? 0
+                  }
+                  onSelect={handleSelectLibraryCollection}
+                  options={libraryCollectionOptions}
+                />
+
+                {activeSource ? (
+                  <section aria-label={`${activeSource.title} shelf items`}>
+                    {!loadingInitialShelfSearch && filteredItems.length > 0 ? (
+                      <LocalShelfGrid
+                        activeSourceType={activeSource.source_type}
+                        items={filteredItems}
+                        onSelectItem={handleSelectItem}
+                      />
+                    ) : null}
+                    {loadingInitialShelfSearch ? (
+                      <div
+                        className="flex min-h-32 items-center justify-center rounded-2xl border border-border-default bg-surface-card/85 text-sm text-text-muted shadow-soft"
+                        role="status"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2
+                            className="h-4 w-4 animate-spin"
+                            aria-hidden="true"
+                          />
+                          Searching full library...
+                        </span>
+                      </div>
+                    ) : null}
+                    <div
+                      ref={loadMoreSentinelRef}
+                      className="h-8"
+                      aria-hidden="true"
+                    />
+                    {loadingMoreDisplayedItems ? (
+                      <div
+                        className="mt-2 flex justify-center text-sm text-text-muted"
+                        role="status"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <Loader2
+                            className="h-4 w-4 animate-spin"
+                            aria-hidden="true"
+                          />
+                          {shelfSearch.data.isActive
+                            ? "Loading more matches..."
+                            : "Loading shelf items..."}
+                        </span>
+                      </div>
+                    ) : null}
+                    {!loadingInitialShelfSearch &&
+                    !loadingMoreDisplayedItems &&
+                    filteredItems.length === 0 ? (
+                      <div
+                        className="rounded-2xl border border-dashed border-border-default bg-surface-card/85 p-6 text-sm text-text-muted shadow-soft"
+                        role="status"
+                      >
+                        {hasShelfSearchQuery ? (
+                          <>
+                            <p className="font-semibold text-text-primary">
+                              No matching {shelfSearchNoun}
+                            </p>
+                            <p className="mt-1">
+                              Try another title, format, or folder name.
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => setShelfSearchQuery("")}
+                              className="mt-4 inline-flex rounded-full border border-border-default bg-surface-raised px-3 py-1.5 text-xs font-semibold text-text-primary transition-colors hover:border-action-primary-bg/35 hover:bg-surface-card"
+                            >
+                              Show all items
+                            </button>
+                          </>
+                        ) : (
+                          "No items in this source shelf yet."
+                        )}
+                      </div>
+                    ) : null}
+                  </section>
+                ) : (
+                  <div className="rounded-lg border border-dashed border-border-default bg-surface-card p-6 text-sm text-text-muted shadow-soft">
+                    No items in this source shelf yet.
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="rounded-lg border border-border bg-surface-card p-5 shadow-soft">
+                <h2 className="text-lg font-semibold text-text-primary">
+                  No local library sources
+                </h2>
+                <p className="mt-1 text-sm text-text-muted">
+                  Import local text or add content under the configured local
+                  library folders, then refresh the shelf.
+                </p>
+              </div>
+            )}
+          </main>
         )}
       </div>
     </div>

@@ -5,6 +5,7 @@ import { useState, useEffect, type ChangeEvent, type FormEvent } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { register, checkRegistrationStatus } from "../../api/auth";
 import { useAuth } from "../../context/AuthContext";
+import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
@@ -130,41 +131,8 @@ export default function RegisterPage() {
           <div className="absolute inset-0 bg-[url('/noise.svg')] opacity-[0.03]" />
         </div>
 
-        <div className="relative w-full max-w-md z-10">
-          <div className="backdrop-blur-2xl bg-surface-card/90 border border-border rounded-3xl shadow-2xl p-8 text-center relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-br from-surface-card/40 to-transparent pointer-events-none" />
-
-            <div className="relative z-10">
-              <div className="w-16 h-16 mx-auto mb-6 rounded-2xl bg-status-warning-fg/10 border border-status-warning-fg/20 flex items-center justify-center shadow-[0_0_20px_rgba(var(--color-status-warning-fg-rgb),0.1)]">
-                <svg
-                  className="w-8 h-8 text-status-warning-fg"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                  />
-                </svg>
-              </div>
-              <h1 className="text-2xl font-serif font-bold text-text-primary mb-4 tracking-tight">
-                Registration Closed
-              </h1>
-              <p className="text-text-muted mb-8 text-sm leading-relaxed font-light">
-                Public registration is currently disabled. Please contact the
-                administrator if you need an account.
-              </p>
-              <Link
-                to="/login"
-                className="inline-flex items-center justify-center py-3 px-8 bg-action-primary-bg text-text-inverse font-bold uppercase text-xs tracking-widest rounded-xl hover:bg-action-primary-bg/90 transition-all shadow-[0_0_20px_rgba(var(--color-action-primary-bg-rgb),0.2)] hover:scale-105"
-              >
-                Back to Login
-              </Link>
-            </div>
-          </div>
+        <div className="relative z-10 w-full max-w-md">
+          <RegistrationClosedPanel onBackToLogin={() => navigate("/login")} />
         </div>
       </div>
     );

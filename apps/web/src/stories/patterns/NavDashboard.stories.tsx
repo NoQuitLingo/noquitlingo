@@ -25,7 +25,8 @@ const sources: SourceCard[] = [
     collectionId: "reading",
     title: "The Great Gatsby",
     subtitle: "9 chapters",
-    summary: "Classic prose source with sentence study and reading review support.",
+    summary:
+      "Classic prose source with sentence study and reading review support.",
     stat: "4/9 active",
     coverGlyph: "GG",
     coverTone: withTone(0),
@@ -63,7 +64,8 @@ const sourceModes: LearningMode[] = [
   {
     id: "reading",
     title: "Reading",
-    description: "Open the chapter reader with study highlights and lookup tools.",
+    description:
+      "Open the chapter reader with study highlights and lookup tools.",
     path: "/reading/gatsby",
     icon: BookOpen,
   },
@@ -77,7 +79,8 @@ const sourceModes: LearningMode[] = [
   {
     id: "listen",
     title: "Listen Along",
-    description: "Review difficult paragraphs with synchronized audio where available.",
+    description:
+      "Review difficult paragraphs with synchronized audio where available.",
     path: "/player/epub/gatsby",
     icon: Headphones,
   },
@@ -88,7 +91,6 @@ export const SourceGridStates: Story = {
     <div className="min-h-screen bg-surface-canvas">
       <CollectionSourceGrid
         collectionTitle="Reading Sources"
-        collectionDescription="Choose a source before entering reading, sentence study, or review."
         error={null}
         loading={false}
         onBack={noop}

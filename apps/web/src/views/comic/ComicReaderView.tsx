@@ -19,6 +19,7 @@ import {
 } from "@lumoralingo/shared";
 
 import { ApiError } from "../../api/auth";
+import { BackIconButton } from "../../components/ui";
 import { setLexicalMastery } from "../../api/client";
 import {
   getComicBundle,
@@ -37,9 +38,7 @@ import { navigateBackOr } from "../../utils/navigation";
 import WordInspector from "../../components/reading/WordInspector";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
-import {
-  TtsPlaybackSession,
-} from "../../utils/ttsAudio";
+import { TtsPlaybackSession } from "../../utils/ttsAudio";
 import { useLearningContextSource } from "../../utils/learningContext";
 import {
   COMIC_READER_ROOT_CLASS,
@@ -1801,14 +1800,10 @@ export function ComicReaderShell({
   return (
     <div className={COMIC_READER_ROOT_CLASS}>
       <header className="z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border-default bg-surface-canvas/90 px-3 backdrop-blur-xl sm:h-16 sm:px-5">
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex items-center gap-1.5 rounded-full border border-border bg-surface-card px-3 py-1.5 text-xs font-bold uppercase tracking-wider text-text-secondary shadow-sm transition hover:bg-surface-raised hover:text-text-primary sm:px-4"
-        >
-          <ChevronLeft className="h-4 w-4" />
-          Back
-        </button>
+        <BackIconButton
+          label={error ? "Back to Visual Reading" : "Back"}
+          onClick={error ? onBackToLibrary : onBack}
+        />
 
         <div className="min-w-0 flex-1 text-center">
           <p className="truncate text-sm font-bold text-text-primary sm:text-base">
@@ -1932,13 +1927,6 @@ export function ComicReaderShell({
                   Comic could not be opened
                 </p>
                 <p className="mt-2 text-sm text-text-muted">{error}</p>
-                <button
-                  type="button"
-                  onClick={onBackToLibrary}
-                  className="mt-5 rounded-full bg-action-primary-bg px-4 py-2 text-sm font-semibold text-text-inverse"
-                >
-                  Back to Visual Reading
-                </button>
               </div>
             </div>
           ) : pageCount === 0 || !currentPageData ? (
