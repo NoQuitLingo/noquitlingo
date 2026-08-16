@@ -32,6 +32,26 @@ ALLOW_REGISTRATION=true
   user-owned configuration lives at `/opt/lumoralingo/shared/.env`.
 - For dictionary remote mode in local development, also verify the dictionary runtime env described in `docs/playbooks/dictionary-runtime.md`.
 
+## Content Storage Root
+
+For a backend started directly from the repository, an empty or absent
+`CONTENT_ROOT` resolves to `<USER_HOME>/content`. An empty or absent `USER_HOME`
+resolves to the platform user's `~/.lumoralingo` directory. The application
+creates the resolved directories when they are first used.
+
+A drive-qualified path is never selected as an application default. It comes
+from an explicit source such as the root `.env`, the process environment, or
+the Desktop content-download setting. To restore the direct local default,
+remove or empty `CONTENT_ROOT` in `.env` and restart the backend. Desktop's
+managed sidecar injects its selected content directory; Self-host Compose uses
+`/var/lib/lumoralingo/content` explicitly.
+
+```env
+# Optional direct-local overrides
+USER_HOME=
+CONTENT_ROOT=
+```
+
 ## LLM Request-Body Logging
 
 `LLM_REQUEST_BODY_LOGGING_ENABLED` defaults to `false`. Provider, model, latency,

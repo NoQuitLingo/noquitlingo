@@ -246,7 +246,7 @@ When backend OpenAPI models change, run `pnpm gen:types` to regenerate frontend 
 
 ## Content and Local Resources
 
-Dictionary resources remain under `resources/dictionaries/`. Learning content uses one root configured by `CONTENT_ROOT`.
+Dictionary resources remain under `resources/dictionaries/`. Learning content uses one root configured by `CONTENT_ROOT`; when that override is empty or absent, it defaults to `<USER_HOME>/content` (`~/.lumoralingo/content` with both settings unset).
 
 Backend-owned content layout:
 

@@ -8,6 +8,10 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from app.db.local_schema import DEFAULT_LOCAL_SCHEMA_MARKER
 
 
+def _default_user_home() -> Path:
+    return Path(os.path.expanduser("~/.lumoralingo"))
+
+
 def _parse_string_list(v):
     if not isinstance(v, str):
         return v
@@ -27,7 +31,7 @@ def _parse_string_list(v):
 
 class Settings(BaseSettings):
     # App Paths
-    USER_HOME: Path = Path(os.path.expanduser("~/.lumoralingo"))
+    USER_HOME: Path = Field(default_factory=_default_user_home)
     CONTENT_ROOT: str = ""
     EBOOK_CONVERT_BINARY: str = ""
     EBOOK_CONVERT_TIMEOUT_SECONDS: int = 300
@@ -54,6 +58,13 @@ class Settings(BaseSettings):
     CONTENT_OCR_MAX_CONCURRENT_JOBS: int = 1
     CONTENT_OCR_MAX_QUEUED_JOBS: int = 2
     BAIDU_AISTUDIO_ACCESS_TOKEN: str = ""
+
+    @field_validator("USER_HOME", mode="before")
+    @classmethod
+    def default_user_home_when_blank(cls, value):
+        if value is None or (isinstance(value, str) and not value.strip()):
+            return _default_user_home()
+        return value
 
     # LLM Settings
     LLM_PROVIDER: str = "deepseek"

@@ -5,6 +5,7 @@ import types
 
 import pytest
 
+from app import config as config_module
 from app.core import db as db_module
 from app.config import Settings, check_model_availability
 
@@ -106,10 +107,23 @@ def test_settings_helpers_and_model_availability(tmp_path):
     assert "network" in msg3
 
 
-def test_content_root_defaults_under_user_home(tmp_path):
-    settings = Settings(USER_HOME=tmp_path / "home", CONTENT_ROOT="")
+def test_content_root_defaults_under_user_home_when_unset(monkeypatch, tmp_path):
+    monkeypatch.delenv("CONTENT_ROOT", raising=False)
+
+    settings = Settings(_env_file=None, USER_HOME=tmp_path / "home")
 
     assert settings.content_root == tmp_path / "home" / "content"
+    assert settings.content_root.exists()
+
+
+def test_blank_path_settings_use_platform_user_home(monkeypatch, tmp_path):
+    default_home = tmp_path / "platform-home" / ".lumoralingo"
+    monkeypatch.setattr(config_module, "_default_user_home", lambda: default_home)
+
+    settings = Settings(_env_file=None, USER_HOME="", CONTENT_ROOT="")
+
+    assert settings.USER_HOME == default_home
+    assert settings.content_root == default_home / "content"
     assert settings.content_root.exists()
 
 
