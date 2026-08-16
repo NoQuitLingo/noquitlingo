@@ -1,5 +1,10 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react-native/pure";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react-native/pure";
 import { StyleSheet } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -29,14 +34,17 @@ vi.hoisted(() => {
 
 vi.mock("react-native", async () => {
   const ReactModule = (await import("react")).default;
-  const { createHostComponent, createReactNativeMock } = await import(
-    "../../test/reactNativeTestingMocks"
-  );
+  const { createHostComponent, createReactNativeMock } =
+    await import("../../test/reactNativeTestingMocks");
   const base = createReactNativeMock(ReactModule);
   const unset = Symbol("unset");
 
   const renderOptionalComponent = (
-    component: React.ComponentType<unknown> | React.ReactElement | null | undefined,
+    component:
+      | React.ComponentType<unknown>
+      | React.ReactElement
+      | null
+      | undefined,
   ) => {
     if (!component) return null;
     return typeof component === "function"
@@ -134,10 +142,7 @@ vi.mock("@lumoralingo/shared", () => ({
     subscribe: vi.fn(),
     unsubscribe: vi.fn(),
   }),
-  usePodcastSearch: (
-    _query: string,
-    options: { limit?: number } = {},
-  ) => {
+  usePodcastSearch: (_query: string, options: { limit?: number } = {}) => {
     podcastDiscoveryMocks.searchLimit = options.limit ?? null;
     return { results: [], isLoading: false, error: null };
   },
@@ -174,11 +179,13 @@ vi.mock("@lumoralingo/store", () => {
     isBuffering: false,
     isPlaying: false,
   };
-  const useDownloadStore = (selector?: (state: typeof downloadState) => unknown) =>
-    selector ? selector(downloadState) : downloadState;
+  const useDownloadStore = (
+    selector?: (state: typeof downloadState) => unknown,
+  ) => (selector ? selector(downloadState) : downloadState);
   useDownloadStore.getState = () => downloadState;
-  const usePodcastStore = (selector?: (state: typeof podcastState) => unknown) =>
-    selector ? selector(podcastState) : podcastState;
+  const usePodcastStore = (
+    selector?: (state: typeof podcastState) => unknown,
+  ) => (selector ? selector(podcastState) : podcastState);
 
   return {
     selectCurrentEpisode: (state: typeof podcastState) => state.currentEpisode,
@@ -222,7 +229,11 @@ vi.mock("../../services/DownloadService", () => ({
 
 vi.mock("../../utils/podcastPlaylists", () => ({
   addEpisodeToPlaylist: vi.fn(async () => undefined),
-  createPlaylist: vi.fn(async () => ({ id: "playlist-1", name: "Playlist", items: [] })),
+  createPlaylist: vi.fn(async () => ({
+    id: "playlist-1",
+    name: "Playlist",
+    items: [],
+  })),
   deletePlaylist: vi.fn(async () => undefined),
   getPlaylists: vi.fn(() => new Promise<never>(() => undefined)),
 }));
@@ -405,12 +416,13 @@ describe("PodcastHomeScreen FlatList layout", () => {
     });
   });
 
-  it("returns nav podcast sources to the existing Home tab root", () => {
+  it("returns nav podcast sources through the compact header arrow", () => {
     routerMocks.params = { from: "nav", collection: "podcast" };
 
     render(<PodcastHomeScreen />);
 
-    fireEvent.press(screen.getByText("Back to Podcast Source"));
+    expect(screen.queryByText("Back to Podcast Source")).toBeNull();
+    fireEvent.press(screen.getByLabelText("Back to Home"));
     expect(routerMocks.dismissTo).toHaveBeenCalledWith("/(tabs)/nav");
     expect(routerMocks.push).not.toHaveBeenCalled();
   });
@@ -460,9 +472,7 @@ describe("PodcastHomeScreen FlatList layout", () => {
     expect(screen.getByText("Trending Podcasts")).toBeTruthy();
     expect(screen.getByText("All")).toBeTruthy();
     expect(screen.getByText("Education")).toBeTruthy();
-    expect(
-      screen.getByLabelText("Subscribe to Slow English Lab"),
-    ).toBeTruthy();
+    expect(screen.getByLabelText("Subscribe to Slow English Lab")).toBeTruthy();
     expect(screen.queryByText("Import OPML")).toBeNull();
     expect(screen.getAllByText("Downloads")).toHaveLength(1);
     expect(podcastDiscoveryMocks.trendingLimit).toBe(100);
