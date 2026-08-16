@@ -10,5 +10,11 @@ export const mobileNavBackdropStyles = StyleSheet.create({
 });
 
 export function MobileNavBackdrop() {
-  return <View pointerEvents="none" style={mobileNavBackdropStyles.container} />;
+  return (
+    <View
+      pointerEvents="none"
+      style={mobileNavBackdropStyles.container}
+      testID="mobile-nav-backdrop"
+    />
+  );
 }

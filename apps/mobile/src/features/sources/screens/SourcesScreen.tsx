@@ -37,6 +37,7 @@ import { mapBackendRouteToMobile } from "../../../utils/mobileRouteMapper";
 import { trackEvent, trackScreenView } from "../../../utils/analyticsTracker";
 import { surfaceStyles } from "../../../styles/surfaces";
 import { colorTokens, rgbaToken } from "../../../styles/tokens";
+import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { HeaderBackButton } from "../../../components/ui";
 import {
   GeneratedCover,
@@ -1265,10 +1266,8 @@ export function SourcesScreen({
       className="flex-1 bg-surface-canvas"
       style={surfaceStyles.page}
     >
+      <MobileNavBackdrop />
       <View style={styles.pageShell}>
-        <View style={styles.backgroundGradientTop} />
-        <View style={styles.backgroundGradientMiddle} />
-
         {loading ? (
           <LoadingSourcesCard />
         ) : sources.length === 0 ? (

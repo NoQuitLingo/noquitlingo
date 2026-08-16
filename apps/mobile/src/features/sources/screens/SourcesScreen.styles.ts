@@ -8,18 +8,6 @@ export const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colorTokens.surface.canvas,
   },
-  backgroundGradientTop: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: colorTokens.surface.card,
-  },
-  backgroundGradientMiddle: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    top: "25%",
-    bottom: 0,
-    backgroundColor: rgbaToken(colorTokens.surface.canvasRgb, 0.92),
-  },
   foregroundLayer: {
     flex: 1,
   },

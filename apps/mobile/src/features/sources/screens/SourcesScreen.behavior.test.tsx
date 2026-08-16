@@ -416,6 +416,16 @@ describe("SourcesScreen local library", () => {
     });
   };
 
+  it("uses the shared Home backdrop for a continuous status-bar surface", async () => {
+    await renderSourcesScreen();
+
+    expect(
+      flattenStyle(screen.getByTestId("mobile-nav-backdrop").props.style),
+    ).toMatchObject({
+      backgroundColor: colorTokens.surface.canvas,
+    });
+  });
+
   it("places the icon-only AI action after collection chips without a heading", async () => {
     sourcesScreenMocks.getLocalSourceLibrary.mockResolvedValue({
       ...localLibrary,
