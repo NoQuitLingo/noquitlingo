@@ -1,15 +1,53 @@
+export type EpubContinueStackTransition = "completed_to_next";
+
+export interface EpubNextChapterHandoff {
+  kind: EpubContinueStackTransition;
+  completed_source_id: string;
+  completed_unit_index: number;
+  completed_chapter_title?: string | null;
+  completed_subtitle: string;
+}
+
 export interface EpubContinueGroupingRecord {
   source_type: string;
   content_id?: string | number | null;
   source_card_id?: string | null;
   mode?: string | null;
   updated_at?: string | null;
+  next_chapter_handoff?: EpubNextChapterHandoff | null;
 }
 
 export type StackableContinueItem<T extends object> = T & {
   stackedItems?: T[];
   stackCount?: number;
+  stackTransition?: EpubContinueStackTransition;
 };
+
+export function applyEpubNextChapterHandoff<
+  T extends {
+    id: string;
+    subtitle: string;
+    chapterBadge?: string;
+    progress?: number;
+  },
+>(record: EpubContinueGroupingRecord, nextItem: T): StackableContinueItem<T> {
+  const handoff = record.next_chapter_handoff;
+  if (!handoff || handoff.kind !== "completed_to_next") return nextItem;
+
+  const completedItem = {
+    ...nextItem,
+    id: `${nextItem.id}:completed:${handoff.completed_source_id}`,
+    subtitle: handoff.completed_subtitle,
+    chapterBadge: `Ch ${handoff.completed_unit_index + 1}`,
+    progress: 100,
+  };
+  return {
+    ...nextItem,
+    stackedItems: [completedItem, nextItem],
+    stackCount: 2,
+    stackTransition: handoff.kind,
+  };
+}
 
 type OrderedEntry<T extends object> = {
   item: T;

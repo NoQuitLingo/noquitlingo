@@ -1,4 +1,12 @@
-import { StyleSheet, Text, View } from "react-native";
+import { useEffect, useRef } from "react";
+import {
+  Animated,
+  Easing,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from "react-native";
 
 import { CoverCard } from "../../components/nav/NavCards";
 import { colorTokens, rgbaToken } from "../../styles/tokens";
@@ -50,6 +58,12 @@ const styles = StyleSheet.create({
     transform: [{ translateX: -8 }, { rotate: "-8deg" }],
     zIndex: 2,
   },
+  handoffNextLayer: {
+    zIndex: 1,
+  },
+  handoffCompletedLayer: {
+    zIndex: 2,
+  },
   countPill: {
     backgroundColor: rgbaToken(colorTokens.surface.inverseRgb, 0.82),
     borderColor: rgbaToken(colorTokens.overlay.whiteRgb, 0.35),
@@ -76,6 +90,9 @@ const styles = StyleSheet.create({
 
 const layerItems = (item: ContinueItem): ContinueItem[] =>
   item.stackedItems?.length ? item.stackedItems.slice(0, 3) : [item];
+
+const NEXT_CHAPTER_HANDOFF_DELAY_MS = 650;
+const NEXT_CHAPTER_HANDOFF_DURATION_MS = 500;
 
 export const getVisibleContinueCardCount = (item: ContinueItem) => {
   if ((item.stackCount ?? 1) <= 1) return 1;
@@ -114,6 +131,28 @@ export function StackedContinueCardMobile({
 }: StackedContinueCardProps) {
   const items = layerItems(item);
   const isStacked = (item.stackCount ?? 1) > 1 && items.length > 1;
+  const isNextChapterHandoff =
+    item.stackTransition === "completed_to_next" && items.length === 2;
+  const handoffProgress = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    handoffProgress.stopAnimation();
+    handoffProgress.setValue(0);
+    if (!isNextChapterHandoff) return undefined;
+
+    const timer = setTimeout(() => {
+      Animated.timing(handoffProgress, {
+        duration: NEXT_CHAPTER_HANDOFF_DURATION_MS,
+        easing: Easing.out(Easing.cubic),
+        toValue: 1,
+        useNativeDriver: true,
+      }).start();
+    }, NEXT_CHAPTER_HANDOFF_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      handoffProgress.stopAnimation();
+    };
+  }, [handoffProgress, isNextChapterHandoff, item.id]);
 
   const renderCover = (layerItem: ContinueItem, key: string) => (
     <CoverCard
@@ -133,6 +172,87 @@ export function StackedContinueCardMobile({
 
   if (!isStacked) {
     return renderCover(item, "single");
+  }
+
+  if (isNextChapterHandoff) {
+    const [completed, next] = items;
+    const nextTransform: Animated.WithAnimatedValue<ViewStyle> = {
+      transform: [
+        {
+          translateX: handoffProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [4, 0],
+          }),
+        },
+        {
+          rotate: handoffProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: ["5deg", "0deg"],
+          }),
+        },
+      ],
+    };
+    const completedTransform: Animated.WithAnimatedValue<ViewStyle> = {
+      opacity: handoffProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [1, 0],
+      }),
+      transform: [
+        {
+          translateX: handoffProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [-4, -48],
+          }),
+        },
+        {
+          translateY: handoffProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, -18],
+          }),
+        },
+        {
+          rotate: handoffProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: ["-5deg", "-12deg"],
+          }),
+        },
+      ],
+    };
+
+    return (
+      <View
+        accessibilityLabel={`${completed.chapterBadge || "Chapter"} completed. ${next.chapterBadge || "Next chapter"} ready.`}
+        style={styles.container}
+        testID="stacked-continue-card"
+      >
+        <Animated.View
+          pointerEvents="none"
+          style={[styles.layer, styles.handoffNextLayer, nextTransform]}
+          testID="continue-handoff-next"
+        >
+          {renderCover(next, "handoff-next")}
+        </Animated.View>
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.layer,
+            styles.handoffCompletedLayer,
+            completedTransform,
+          ]}
+          testID="continue-handoff-completed"
+        >
+          {renderCover(completed, "handoff-completed")}
+        </Animated.View>
+
+        <View
+          pointerEvents="none"
+          style={styles.countPill}
+          testID="continue-stack-count"
+        >
+          <Text style={styles.countText}>Next</Text>
+        </View>
+      </View>
+    );
   }
 
   const [front, middle, back] = items;

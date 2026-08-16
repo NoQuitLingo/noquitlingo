@@ -1,12 +1,10 @@
 import {
+  applyEpubNextChapterHandoff,
   canOpenSentenceStudySourceMode,
   getContinueDisplayText,
   groupEpubContinueItems,
 } from "@lumoralingo/shared";
-import {
-  type PodcastFeed,
-  type SourceSummaryResponse,
-} from "@lumoralingo/api";
+import { type PodcastFeed, type SourceSummaryResponse } from "@lumoralingo/api";
 import {
   BookOpen,
   FileText,
@@ -373,7 +371,7 @@ export function buildContinueItems({
         ? `Next: ${record.next_episode_title}`
         : displayText.subtitle;
 
-    return {
+    const nextItem: ContinueItem = {
       id: record.id,
       title: displayText.title,
       type: typeLabel,
@@ -392,6 +390,8 @@ export function buildContinueItems({
       sourceCollectionId: record.source_collection_id,
       sourceId: record.source_card_id,
     };
+
+    return applyEpubNextChapterHandoff(record, nextItem);
   });
 
   return groupEpubContinueItems(continueRecords, items);

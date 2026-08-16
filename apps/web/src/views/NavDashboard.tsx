@@ -365,7 +365,7 @@ export default function NavDashboard() {
 
   useEffect(() => {
     return subscribeContentProgressChanged((event) => {
-      if (event.sourceType !== "podcast") return;
+      if (event.sourceType !== "podcast" && event.sourceType !== "epub") return;
       void loadDashboard({ silent: true });
     });
   }, [loadDashboard]);

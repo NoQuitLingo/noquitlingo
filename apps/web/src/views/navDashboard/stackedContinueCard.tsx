@@ -1,3 +1,5 @@
+import { useEffect, useState } from "react";
+
 import { CoverCard } from "./coverCard";
 import type { ContinueItem } from "./types";
 
@@ -9,12 +11,30 @@ interface StackedContinueCardProps {
 const visibleStackItems = (item: ContinueItem): ContinueItem[] =>
   item.stackedItems?.length ? item.stackedItems.slice(0, 3) : [item];
 
+const NEXT_CHAPTER_HANDOFF_DELAY_MS = 650;
+
 export function StackedContinueCard({
   imagePriority,
   item,
 }: StackedContinueCardProps) {
   const items = visibleStackItems(item);
   const isStacked = (item.stackCount ?? 1) > 1 && items.length > 1;
+  const isNextChapterHandoff =
+    item.stackTransition === "completed_to_next" && items.length === 2;
+  const [completedHandoffId, setCompletedHandoffId] = useState<string | null>(
+    null,
+  );
+  const handoffStarted = completedHandoffId === item.id;
+
+  useEffect(() => {
+    if (!isNextChapterHandoff) return undefined;
+
+    const timer = window.setTimeout(
+      () => setCompletedHandoffId(item.id),
+      NEXT_CHAPTER_HANDOFF_DELAY_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [isNextChapterHandoff, item.id]);
 
   if (!isStacked) {
     return (
@@ -23,6 +43,54 @@ export function StackedContinueCard({
         forceAspectClass="aspect-[2/3]"
         imagePriority={imagePriority}
       />
+    );
+  }
+
+  if (isNextChapterHandoff) {
+    const [completed, next] = items;
+    return (
+      <div
+        className="relative aspect-[2/3] w-[132px] self-center overflow-visible sm:w-[170px]"
+        data-handoff-state={handoffStarted ? "next" : "completed"}
+        data-testid="stacked-continue-card"
+      >
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-10 origin-bottom transition-[transform,opacity] duration-500 ease-out motion-reduce:transition-none ${
+            handoffStarted
+              ? "translate-x-0 rotate-0"
+              : "translate-x-1 rotate-[5deg]"
+          }`}
+          data-continue-handoff-role="next"
+          data-continue-stack-layer="back"
+        >
+          <CoverCard item={next} forceAspectClass="aspect-[2/3]" />
+        </div>
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-20 origin-bottom transition-[transform,opacity] duration-500 ease-out motion-reduce:transition-none ${
+            handoffStarted
+              ? "-translate-x-10 -translate-y-5 -rotate-[12deg] opacity-0"
+              : "-translate-x-1 -rotate-[5deg] opacity-100"
+          }`}
+          data-continue-handoff-role="completed"
+          data-continue-stack-layer="front"
+        >
+          <CoverCard
+            item={completed}
+            forceAspectClass="aspect-[2/3]"
+            imagePriority={imagePriority}
+          />
+        </div>
+
+        <span className="absolute bottom-3 left-3 z-30 rounded-full border border-surface-card/40 bg-surface-inverse/80 px-2 py-1 text-[10px] font-extrabold text-text-inverse shadow-soft backdrop-blur-sm">
+          Next
+        </span>
+        <span className="sr-only">
+          {completed.chapterBadge || "Chapter completed"}.{" "}
+          {next.chapterBadge || "Next chapter"} ready.
+        </span>
+      </div>
     );
   }
 

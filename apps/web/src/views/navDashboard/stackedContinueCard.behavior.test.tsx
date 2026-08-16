@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { BookOpen } from "lucide-react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { StackedContinueCard } from "./stackedContinueCard";
 import type { ContinueItem } from "./types";
@@ -85,6 +85,51 @@ describe("StackedContinueCard", () => {
     expect(screen.getByText("A Test Book, 3 unfinished chapters")).toHaveClass(
       "sr-only",
     );
+  });
+
+  it("hands a completed chapter off to the actionable next chapter", () => {
+    vi.useFakeTimers();
+    const completed = {
+      ...continueItem(1),
+      progress: 100,
+    };
+    const next = {
+      ...continueItem(2),
+      progress: 0,
+    };
+    const rendered = render(
+      <StackedContinueCard
+        item={{
+          ...next,
+          stackedItems: [completed, next],
+          stackCount: 2,
+          stackTransition: "completed_to_next",
+        }}
+      />,
+    );
+
+    try {
+      const stack = screen.getByTestId("stacked-continue-card");
+      const completedLayer = rendered.container.querySelector<HTMLElement>(
+        '[data-continue-handoff-role="completed"]',
+      );
+      const nextLayer = rendered.container.querySelector<HTMLElement>(
+        '[data-continue-handoff-role="next"]',
+      );
+      expect(stack).toHaveAttribute("data-handoff-state", "completed");
+      expect(completedLayer).toHaveClass("opacity-100");
+      expect(nextLayer).toHaveClass("rotate-[5deg]");
+      expect(screen.getByText("Next")).toBeVisible();
+
+      act(() => vi.advanceTimersByTime(650));
+
+      expect(stack).toHaveAttribute("data-handoff-state", "next");
+      expect(completedLayer).toHaveClass("opacity-0");
+      expect(nextLayer).toHaveClass("rotate-0");
+    } finally {
+      rendered.unmount();
+      vi.useRealTimers();
+    }
   });
 
   it("renders a normal cover for a single continue item", () => {

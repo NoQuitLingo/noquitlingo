@@ -1,4 +1,5 @@
 import {
+  applyEpubNextChapterHandoff,
   getContinueDisplayText,
   groupEpubContinueItems,
 } from "@lumoralingo/shared";
@@ -101,7 +102,7 @@ export const buildContinueItems = (
             : "Continue"
       : "Continue";
 
-    return {
+    const nextItem: ContinueItem = {
       id: record.id,
       title: displayText.title,
       type: typeLabel,
@@ -120,5 +121,7 @@ export const buildContinueItems = (
       sourceCollectionId: record.source_collection_id,
       sourceId: record.source_card_id,
     };
+
+    return applyEpubNextChapterHandoff(record, nextItem);
   });
 };

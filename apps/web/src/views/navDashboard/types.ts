@@ -1,4 +1,8 @@
 import type { ComponentType } from "react";
+import type {
+  EpubContinueStackTransition,
+  EpubNextChapterHandoff,
+} from "@lumoralingo/shared";
 
 import type {
   AudiobookAvailability,
@@ -137,6 +141,7 @@ export interface ContinueApiItem {
   playlist_name?: string | null;
   next_episode_id?: number | null;
   next_episode_title?: string | null;
+  next_chapter_handoff?: EpubNextChapterHandoff | null;
 }
 
 export interface SourceCard {
@@ -176,6 +181,7 @@ export interface ContinueItem {
   sourceId?: string;
   stackedItems?: ContinueItem[];
   stackCount?: number;
+  stackTransition?: EpubContinueStackTransition;
 }
 
 export interface LearningMode {

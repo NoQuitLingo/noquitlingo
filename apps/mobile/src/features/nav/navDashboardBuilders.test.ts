@@ -294,6 +294,57 @@ describe("mobile nav visual reading builders", () => {
     });
   });
 
+  it("keeps a completed-to-next EPUB handoff atomic and actionable", () => {
+    const items = buildContinueItems({
+      assetUrlResolver: (value?: string | null) => value || undefined,
+      continueRecords: [
+        {
+          id: "epub:book:chapter-2:next",
+          source_type: "epub",
+          content_id: "book",
+          source_id: "epub:book:1",
+          source_card_id: "epub:book",
+          mode: "reading",
+          title: "A Test Book",
+          subtitle: "Next in Reading - Chapter 2",
+          progress_percent: 0,
+          updated_at: "2026-08-15T12:00:00Z",
+          path: "/reading?source_id=epub%3Abook%3A1",
+          source_collection_id: "reading",
+          next_chapter_handoff: {
+            kind: "completed_to_next",
+            completed_source_id: "epub:book:0",
+            completed_unit_index: 0,
+            completed_chapter_title: "Arrival",
+            completed_subtitle: "Completed - Chapter 1: Arrival",
+          },
+        },
+      ],
+    });
+
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      path: "/reading?source_id=epub%3Abook%3A1",
+      subtitle: "Next in Reading - Chapter 2",
+      progress: 0,
+      chapterBadge: "Ch 2",
+      stackCount: 2,
+      stackTransition: "completed_to_next",
+      stackedItems: [
+        expect.objectContaining({
+          subtitle: "Completed - Chapter 1: Arrival",
+          chapterBadge: "Ch 1",
+          progress: 100,
+        }),
+        expect.objectContaining({
+          subtitle: "Next in Reading - Chapter 2",
+          chapterBadge: "Ch 2",
+          progress: 0,
+        }),
+      ],
+    });
+  });
+
   it("groups unfinished EPUB chapters into one newest-first continue slot", () => {
     const items = buildContinueItems({
       assetUrlResolver: (value?: string | null) => value || undefined,

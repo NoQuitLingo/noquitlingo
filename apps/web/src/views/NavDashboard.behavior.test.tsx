@@ -1,4 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -233,6 +239,29 @@ describe("NavDashboard behavior", () => {
       expect(navMocks.navigate).toHaveBeenCalledWith(
         "/reading?source_id=epub%3Atime-machine%3A0",
       );
+    });
+  });
+
+  it("reloads continue items after EPUB progress changes", async () => {
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(navMocks.getContinueItems).toHaveBeenCalledTimes(1);
+    });
+    const progressListener = navMocks.subscribeContentProgressChanged.mock
+      .calls[0]?.[0] as ((event: { sourceType: string }) => void) | undefined;
+    expect(progressListener).toBeTypeOf("function");
+
+    await act(async () => {
+      progressListener?.({ sourceType: "epub" });
+    });
+
+    await waitFor(() => {
+      expect(navMocks.getContinueItems).toHaveBeenCalledTimes(2);
     });
   });
 

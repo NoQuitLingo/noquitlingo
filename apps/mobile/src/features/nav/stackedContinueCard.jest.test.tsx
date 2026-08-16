@@ -71,6 +71,32 @@ describe("StackedContinueCardMobile", () => {
     expect(screen.getByText("+1")).toBeTruthy();
   });
 
+  it("hands a completed chapter off to the actionable next chapter", () => {
+    const completed = { ...continueItem(1), progress: 100 };
+    const next = { ...continueItem(2), progress: 0 };
+
+    render(
+      <StackedContinueCardMobile
+        item={{
+          ...next,
+          stackedItems: [completed, next],
+          stackCount: 2,
+          stackTransition: "completed_to_next",
+        }}
+        recyclingKey="next-chapter-handoff"
+        resolveCoverUri={(uri) => uri}
+        toneIndex={2}
+      />,
+    );
+
+    expect(screen.getByTestId("continue-handoff-completed")).toBeTruthy();
+    expect(screen.getByTestId("continue-handoff-next")).toBeTruthy();
+    expect(screen.getByLabelText("Ch 1 completed. Ch 2 ready.")).toBeTruthy();
+    expect(screen.getByText("Next")).toBeTruthy();
+    expect(screen.getAllByText("Ch 1")).toHaveLength(1);
+    expect(screen.getAllByText("Ch 2")).toHaveLength(1);
+  });
+
   it("fans same-book chapters into one card with visible labels", () => {
     const resolveCoverUri = jest.fn((uri?: string) => uri);
     const chapters = [continueItem(4), continueItem(3), continueItem(2)];
