@@ -31,9 +31,13 @@ vi.mock("../../utils/offline", () => ({
   getStorageEstimate: vi.fn().mockResolvedValue(null),
 }));
 
-function renderLayout(children: ReactNode, scrollMode?: "page" | "contained") {
+function renderLayout(
+  children: ReactNode,
+  scrollMode?: "page" | "contained",
+  route = "/podcast",
+) {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[route]}>
       <PodcastLayout scrollMode={scrollMode}>{children}</PodcastLayout>
     </MemoryRouter>,
   );
@@ -70,6 +74,18 @@ describe("PodcastLayout", () => {
     expect(
       getByTestId("podcast-background-ambience").style.backgroundImage,
     ).toContain("radial-gradient");
+  });
+
+  it("does not add a local return action for nav podcast entry", () => {
+    const { queryByRole } = renderLayout(
+      <div data-testid="content" />,
+      undefined,
+      "/podcast?from=nav&collection=podcast",
+    );
+
+    expect(
+      queryByRole("button", { name: /back to podcast source/i }),
+    ).toBeNull();
   });
 
   it("reserves the desktop player height plus the normal page gutter while an episode is active", () => {

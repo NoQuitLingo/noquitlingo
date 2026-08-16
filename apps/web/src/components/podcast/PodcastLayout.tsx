@@ -4,7 +4,7 @@
  */
 
 import type { ReactNode } from "react";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import {
   ArrowLeft,
@@ -67,15 +67,6 @@ export default function PodcastLayout({
   const isPlaylists =
     location.pathname === "/podcast/playlists" ||
     location.pathname.startsWith("/podcast/playlist/");
-  const isFromNavPodcastSource = useMemo(() => {
-    const params = new URLSearchParams(location.search);
-    return (
-      params.get("from") === "nav" && params.get("collection") === "podcast"
-    );
-  }, [location.search]);
-  const navOriginQuery = isFromNavPodcastSource
-    ? "?from=nav&collection=podcast"
-    : "";
   const isContainedScroll = scrollMode === "contained";
 
   const activeTabRef = isLibrary
@@ -217,23 +208,13 @@ export default function PodcastLayout({
 
             {/* Nav tabs */}
             <div className="relative">
-              {isFromNavPodcastSource && (
-                <button
-                  type="button"
-                  onClick={() => navigate("/nav")}
-                  className="mb-2 inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-card/95 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-text-secondary transition hover:text-text-primary hover:bg-surface-raised"
-                >
-                  <ArrowLeft className="h-3.5 w-3.5" />
-                  <span>Back to Podcast Source</span>
-                </button>
-              )}
               <nav
                 ref={navRef}
                 className="flex items-center gap-0.5 sm:gap-1 overflow-x-auto w-full no-scrollbar pb-0"
               >
                 <button
                   ref={libraryTabRef}
-                  onClick={() => navigate(`/podcast${navOriginQuery}`)}
+                  onClick={() => navigate("/podcast")}
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isLibrary
                       ? "border-action-primary-bg text-action-primary-bg"
@@ -246,7 +227,7 @@ export default function PodcastLayout({
 
                 <button
                   ref={searchTabRef}
-                  onClick={() => navigate(`/podcast/search${navOriginQuery}`)}
+                  onClick={() => navigate("/podcast/search")}
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isSearch
                       ? "border-action-primary-bg text-action-primary-bg"
@@ -259,9 +240,7 @@ export default function PodcastLayout({
 
                 <button
                   ref={downloadsTabRef}
-                  onClick={() =>
-                    navigate(`/podcast/downloads${navOriginQuery}`)
-                  }
+                  onClick={() => navigate("/podcast/downloads")}
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isDownloads
                       ? "border-action-primary-bg text-action-primary-bg"
@@ -281,9 +260,7 @@ export default function PodcastLayout({
 
                 <button
                   ref={favoritesTabRef}
-                  onClick={() =>
-                    navigate(`/podcast/favorites${navOriginQuery}`)
-                  }
+                  onClick={() => navigate("/podcast/favorites")}
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isFavorites
                       ? "border-action-primary-bg text-action-primary-bg"
@@ -296,9 +273,7 @@ export default function PodcastLayout({
 
                 <button
                   ref={playlistsTabRef}
-                  onClick={() =>
-                    navigate(`/podcast/playlists${navOriginQuery}`)
-                  }
+                  onClick={() => navigate("/podcast/playlists")}
                   className={`flex-shrink-0 flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 sm:py-3 border-b-2 text-[11px] sm:text-xs font-bold uppercase tracking-wider transition-all whitespace-nowrap ${
                     isPlaylists
                       ? "border-action-primary-bg text-action-primary-bg"

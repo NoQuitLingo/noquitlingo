@@ -63,7 +63,7 @@ import type {
   SourceSummaryResponse,
 } from "./navDashboard/types";
 
-const PODCAST_SOURCE_ENTRY_PATH = "/podcast?from=nav&collection=podcast";
+const PODCAST_SOURCE_ENTRY_PATH = "/podcast";
 const HOME_COLLECTION_PREVIEW_LIMIT = 12;
 const COLLECTION_PULL_ENTER_THRESHOLD = 56;
 const COLLECTION_PULL_MAX_OFFSET = 72;

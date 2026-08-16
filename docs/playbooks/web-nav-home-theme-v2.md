@@ -22,8 +22,8 @@ description: Use when changing /nav information architecture, no-history onboard
 ## Podcast Collection Entry from Nav
 
 - `/nav?collection=podcast` should show dedicated `Podcast Hub` source card.
-- Entering podcast collection/source-detail should auto-route to `/podcast`.
-- When entering podcast workspace from `/nav`, preserve `?from=nav&collection=podcast` on podcast tabs and provide `Back to Podcast Source` action.
+- Entering podcast collection/source-detail should auto-route directly to `/podcast`.
+- Podcast workspace navigation should rely on the global `AppTopNav`; do not add a local return-to-source action or preserve nav-origin query parameters across podcast tabs.
 - `/nav` podcast counts should use `/api/podcast/feeds` (real subscribed channels), not `/api/subscriptions` source entries.
 
 ## Resume and Progress Contracts
