@@ -76,6 +76,9 @@ const continueItemSlotClass = (item: ContinueItem) => {
   if (!isStackedContinueItem(item)) {
     return "min-w-[132px] max-w-[132px] sm:min-w-[170px] sm:max-w-[170px]";
   }
+  if (item.stackTransition === "completed_to_next") {
+    return "min-w-[156px] max-w-[156px] sm:min-w-[194px] sm:max-w-[194px]";
+  }
 
   return (item.stackedItems?.length ?? 0) >= 3
     ? "min-w-[208px] max-w-[208px] sm:min-w-[264px] sm:max-w-[264px]"

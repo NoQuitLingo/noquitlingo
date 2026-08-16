@@ -14,6 +14,7 @@ import type { ContinueItem } from "./navTypes";
 
 interface StackedContinueCardProps {
   imageAuthToken?: string | null;
+  isActive: boolean;
   item: ContinueItem;
   recyclingKey: string;
   resolveCoverUri: (uri?: string) => string | undefined;
@@ -99,10 +100,17 @@ export const getVisibleContinueCardCount = (item: ContinueItem) => {
   return Math.max(1, Math.min(item.stackedItems?.length ?? 1, 3));
 };
 
+const isNextChapterHandoffItem = (item: ContinueItem) =>
+  item.stackTransition === "completed_to_next" &&
+  (item.stackCount ?? 1) > 1 &&
+  item.stackedItems?.length === 2;
+
 export const getContinueCardSlotWidth = (
   item: ContinueItem,
   cardWidth: number,
 ) => {
+  if (isNextChapterHandoffItem(item)) return cardWidth + 24;
+
   const layerCount = getVisibleContinueCardCount(item);
   if (layerCount >= 3) return cardWidth + 96;
   if (layerCount === 2) return cardWidth + 56;
@@ -124,6 +132,7 @@ export function ContinueCardCopyMobile({ item }: ContinueCardCopyProps) {
 
 export function StackedContinueCardMobile({
   imageAuthToken,
+  isActive,
   item,
   recyclingKey,
   resolveCoverUri,
@@ -131,14 +140,13 @@ export function StackedContinueCardMobile({
 }: StackedContinueCardProps) {
   const items = layerItems(item);
   const isStacked = (item.stackCount ?? 1) > 1 && items.length > 1;
-  const isNextChapterHandoff =
-    item.stackTransition === "completed_to_next" && items.length === 2;
+  const isNextChapterHandoff = isNextChapterHandoffItem(item);
   const handoffProgress = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     handoffProgress.stopAnimation();
     handoffProgress.setValue(0);
-    if (!isNextChapterHandoff) return undefined;
+    if (!isActive || !isNextChapterHandoff) return undefined;
 
     const timer = setTimeout(() => {
       Animated.timing(handoffProgress, {
@@ -152,7 +160,7 @@ export function StackedContinueCardMobile({
       clearTimeout(timer);
       handoffProgress.stopAnimation();
     };
-  }, [handoffProgress, isNextChapterHandoff, item.id]);
+  }, [handoffProgress, isActive, isNextChapterHandoff, item.id]);
 
   const renderCover = (layerItem: ContinueItem, key: string) => (
     <CoverCard

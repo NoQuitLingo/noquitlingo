@@ -1,6 +1,6 @@
 import React from "react";
-import { StyleSheet } from "react-native";
-import { render, screen } from "@testing-library/react-native";
+import { Animated, StyleSheet } from "react-native";
+import { act, render, screen } from "@testing-library/react-native";
 
 import {
   ContinueCardCopyMobile,
@@ -35,6 +35,7 @@ describe("StackedContinueCardMobile", () => {
           stackedItems: chapters,
           stackCount: chapters.length,
         }}
+        isActive
         recyclingKey="two-card-stack"
         resolveCoverUri={(uri) => uri}
         toneIndex={2}
@@ -83,6 +84,7 @@ describe("StackedContinueCardMobile", () => {
           stackCount: 2,
           stackTransition: "completed_to_next",
         }}
+        isActive
         recyclingKey="next-chapter-handoff"
         resolveCoverUri={(uri) => uri}
         toneIndex={2}
@@ -97,6 +99,47 @@ describe("StackedContinueCardMobile", () => {
     expect(screen.getAllByText("Ch 2")).toHaveLength(1);
   });
 
+  it("replays the handoff when the mounted Home tab becomes active again", () => {
+    jest.useFakeTimers();
+    const completed = { ...continueItem(1), progress: 100 };
+    const next = { ...continueItem(2), progress: 0 };
+    const timingSpy = jest.spyOn(Animated, "timing");
+    const renderCard = (isActive: boolean) => (
+      <StackedContinueCardMobile
+        isActive={isActive}
+        item={{
+          ...next,
+          stackedItems: [completed, next],
+          stackCount: 2,
+          stackTransition: "completed_to_next",
+        }}
+        recyclingKey="focused-next-chapter-handoff"
+        resolveCoverUri={(uri) => uri}
+        toneIndex={2}
+      />
+    );
+    const rendered = render(renderCard(true));
+
+    try {
+      act(() => {
+        jest.advanceTimersByTime(650);
+      });
+      expect(timingSpy).toHaveBeenCalledTimes(1);
+
+      rendered.rerender(renderCard(false));
+      rendered.rerender(renderCard(true));
+      act(() => {
+        jest.advanceTimersByTime(650);
+      });
+
+      expect(timingSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      rendered.unmount();
+      timingSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   it("fans same-book chapters into one card with visible labels", () => {
     const resolveCoverUri = jest.fn((uri?: string) => uri);
     const chapters = [continueItem(4), continueItem(3), continueItem(2)];
@@ -108,6 +151,7 @@ describe("StackedContinueCardMobile", () => {
           stackedItems: chapters,
           stackCount: chapters.length,
         }}
+        isActive
         recyclingKey="book-stack"
         resolveCoverUri={resolveCoverUri}
         toneIndex={2}
@@ -149,6 +193,17 @@ describe("StackedContinueCardMobile", () => {
     ).toBe(221);
     expect(
       getContinueCardSlotWidth(
+        {
+          ...twoCards[0],
+          stackedItems: twoCards,
+          stackCount: 2,
+          stackTransition: "completed_to_next",
+        },
+        165,
+      ),
+    ).toBe(189);
+    expect(
+      getContinueCardSlotWidth(
         { ...threeCards[0], stackedItems: threeCards, stackCount: 3 },
         165,
       ),
@@ -183,6 +238,7 @@ describe("StackedContinueCardMobile", () => {
   it("uses the normal cover path for a single item", () => {
     render(
       <StackedContinueCardMobile
+        isActive
         item={continueItem(1)}
         recyclingKey="book-single"
         resolveCoverUri={(uri) => uri}

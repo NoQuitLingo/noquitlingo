@@ -294,6 +294,7 @@ export default function NavScreen() {
   const [activeCollectionId, setActiveCollectionId] =
     useState<CollectionId | null>(null);
   const [activeSourceId, setActiveSourceId] = useState<string | null>(null);
+  const [isNavScreenFocused, setIsNavScreenFocused] = useState(false);
 
   const [epubDetails, setEpubDetails] = useState<Record<string, EpubDetail>>(
     {},
@@ -322,6 +323,15 @@ export default function NavScreen() {
       source_id: activeSourceId || undefined,
     });
   }, [activeCollectionId, activeSourceId, view]);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsNavScreenFocused(true);
+      return () => {
+        setIsNavScreenFocused(false);
+      };
+    }, []),
+  );
 
   const refreshSourcePreviews = useCallback(() => {
     setSourcePreviewRefreshKey((value) => value + 1);
@@ -1280,6 +1290,7 @@ export default function NavScreen() {
                               <StackedContinueCardMobile
                                 item={item}
                                 imageAuthToken={imageAuthToken}
+                                isActive={isNavScreenFocused && view === "home"}
                                 recyclingKey={item.id}
                                 resolveCoverUri={resolveRenderCoverUri}
                                 toneIndex={index + 1}

@@ -328,6 +328,51 @@ describe("NavDashboard behavior", () => {
     );
   });
 
+  it("keeps next-chapter handoff spacing close to a single cover", async () => {
+    navMocks.getContinueItems.mockResolvedValue({
+      items: [
+        {
+          id: "continue-reading-next-chapter",
+          source_type: "epub",
+          content_id: "time-machine",
+          source_id: "epub:time-machine:1",
+          source_collection_id: "reading",
+          source_card_id: "epub:time-machine",
+          mode: "reading",
+          title: "The Time Machine",
+          subtitle: "Next in Reading - Chapter 2",
+          progress_percent: 0,
+          updated_at: "2026-07-28T12:00:00Z",
+          path: "/reading?source_id=epub%3Atime-machine%3A1",
+          next_chapter_handoff: {
+            kind: "completed_to_next",
+            completed_source_id: "epub:time-machine:0",
+            completed_unit_index: 0,
+            completed_chapter_title: "Chapter 1",
+            completed_subtitle: "Completed - Chapter 1",
+          },
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+
+    const rail = await screen.findByTestId("continue-items-rail");
+    const handoffSlot = rail.querySelector<HTMLElement>(
+      '[data-continue-card-layout="stacked"]',
+    );
+    expect(handoffSlot).toHaveClass(
+      "min-w-[156px]",
+      "max-w-[156px]",
+      "sm:min-w-[194px]",
+      "sm:max-w-[194px]",
+    );
+  });
+
   it("does not load or render Today Practice on the dashboard", async () => {
     render(
       <MemoryRouter>
