@@ -4,6 +4,8 @@ For Android podcast Media3 queue, session, and ledger verification, use the focu
 
 For Storybook-specific story discovery, channel-driven traversal, screenshot and accessibility-tree batches, and before/after contact sheets, use the [Mobile Argent Batch Visual Review](storybook.md#mobile-argent-batch-visual-review). Keep that workflow in the Storybook playbook rather than duplicating it here.
 
+For the shared capture manifest, semantic/geometry gates, diagnostics, and artifact contract, use [Visual Automation Verification](visual-automation-verification.md).
+
 ## 0. Tool Routing Policy
 
 Use an Argent-first workflow for interactive local debugging, but keep ADB/CDP/Maestro as required fallbacks and project-specific evidence collectors.

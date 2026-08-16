@@ -27,6 +27,7 @@
 - [Backend testing](playbooks/backend-testing.md)
 - [API client](playbooks/api-client.md)
 - [Frontend and mobile testing](playbooks/frontend-mobile-testing.md)
+- [Visual automation verification](playbooks/visual-automation-verification.md)
 - [Mobile architecture](playbooks/mobile-architecture.md)
 - [Podcast runtime](playbooks/podcast-system-runtime.md)
 - [Desktop runtime and release](playbooks/desktop-runtime-release.md)

@@ -4,6 +4,8 @@ This playbook explains how to run and verify the LumoraLingo Storybook review su
 
 Storybook is a development-only design review surface. Stories should import real app components and generated design-token outputs. Do not create story-only palettes or copy production styles into stories.
 
+For cross-platform batch visual acceptance, use the [Visual Automation Verification](visual-automation-verification.md) contract for manifests, semantic gates, diagnostics, and artifact validation. This playbook keeps only Storybook-specific runtime and story-selection details.
+
 ## Surfaces
 
 | Surface          | Location                                                | Runtime                                                                               |

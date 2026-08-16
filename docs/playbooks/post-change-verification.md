@@ -44,6 +44,8 @@ update dry-run.
 
 For frontend/mobile changes, first choose the relevant automated layer from [Frontend And Mobile Testing](frontend-mobile-testing.md). Use this post-change flow for health checks and manual visual/interaction verification that automated tests do not cover.
 
+For multi-state or cross-platform visual acceptance, follow [Visual Automation Verification](visual-automation-verification.md). Keep the simple route screenshot below for one-off checks that do not need a capture matrix.
+
 ### Step 1: Wait for HMR (3 seconds)
 
 Give Vite and the backend time to reload after file changes.

@@ -247,6 +247,7 @@ Load these on demand before touching the matching area:
 | Storybook                                | `docs/playbooks/storybook.md`                                |
 | Unified unfamiliar highlights            | `docs/playbooks/unified-unfamiliar-highlights.md`            |
 | User administration                      | `docs/playbooks/user-administration.md`                      |
+| Visual automation verification           | `docs/playbooks/visual-automation-verification.md`           |
 | Voice integrations                       | `docs/playbooks/voice-integrations.md`                       |
 | Web nav/home/theme v2                    | `docs/playbooks/web-nav-home-theme-v2.md`                    |
 
