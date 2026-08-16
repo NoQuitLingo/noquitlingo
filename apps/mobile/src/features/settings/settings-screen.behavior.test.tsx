@@ -774,6 +774,7 @@ describe("SettingsScreen saved accounts", () => {
     focusEffects.callbacks = [];
     storeMockState.listeners.clear();
     storeMockState.settings.ttsRate = 1;
+    storeMockState.settings.podcastSpeed = 1;
     storeMockState.settings.podcastKeymapMode = "default";
     storeMockState.settings.autoPronounce = false;
     storeMockState.settings.collocationDisplayLevel = "core";
@@ -1077,6 +1078,21 @@ describe("SettingsScreen saved accounts", () => {
     });
     expect(screen.getAllByText("Backend")).toHaveLength(1);
     expect(screen.getAllByText("Backend Connection")).toHaveLength(1);
+  });
+
+  it("shows a current podcast speed that is outside the presets", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: null,
+      migratedLegacy: true,
+      accounts: [],
+      tokensByAccountId: {},
+    });
+    storeMockState.settings.podcastSpeed = 1.2;
+
+    renderWithProviders(<PodcastSettingsScreen />);
+
+    expect(await screen.findByText("1.2x")).toBeTruthy();
   });
 
   it("aligns podcast playback cache with the other podcast rows", async () => {

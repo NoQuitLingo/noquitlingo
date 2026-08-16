@@ -214,9 +214,22 @@ const ttsSpeedOptions: ExpoSettingsPickerOption<number>[] = [
   0.5, 0.75, 1, 1.25, 1.5, 2,
 ].map((value) => ({ label: `${value}x`, value }));
 
-const podcastSpeedOptions: ExpoSettingsPickerOption<number>[] = [
-  0.5, 0.75, 1, 1.25, 1.5, 1.75, 2,
-].map((value) => ({ label: `${value}x`, value }));
+const podcastSpeedPresets = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+const buildPodcastSpeedOptions = (
+  currentSpeed: number,
+): ExpoSettingsPickerOption<number>[] => {
+  const speeds = podcastSpeedPresets.includes(currentSpeed)
+    ? podcastSpeedPresets
+    : [...podcastSpeedPresets, currentSpeed].sort(
+        (left, right) => left - right,
+      );
+
+  return speeds.map((value) => ({
+    label: `${Number(value.toFixed(2))}x`,
+    value,
+  }));
+};
 
 const podcastKeymapModeOptions: ExpoSettingsPickerOption<"standard" | "vim">[] =
   [
@@ -537,6 +550,10 @@ function SettingsScreen({
     setContextualLookupMaxTurns,
   } = useSettingsStore();
   const router = useRouter();
+  const podcastSpeedOptions = useMemo(
+    () => buildPodcastSpeedOptions(podcastSpeed),
+    [podcastSpeed],
+  );
 
   const [passwordFormVisible, setPasswordFormVisible] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
