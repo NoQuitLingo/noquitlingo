@@ -30,7 +30,7 @@ LumoraLingo is an AI-powered English learning platform with hybrid dictionaries,
 - Do not use git worktrees unless the user explicitly asks. If needed, use Worktree tools instead of raw `git worktree` commands.
 - Preserve user changes in a dirty worktree. Never revert unrelated edits without explicit instruction.
 - Keep `AGENTS.md` concise. Prefer playbook updates for detailed procedures.
-- Only use ruff to lint and format python code before committing if needed.
+- Keep repository-pinned Prettier/Ruff output within the intended file scope; do not revert it as unrelated or rerun checks solely for formatting-only changes.
 
 ## Common Commands
 
