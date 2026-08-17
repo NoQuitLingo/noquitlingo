@@ -351,10 +351,11 @@ PROXY_URL='http://lumora:REPLACE_WITH_PROXY_PASSWORD@172.17.0.1:7890'
 
 Current Lumora builds preserve the logical TLS SNI and certificate hostname when
 an HTTP CONNECT tunnel targets a DNS-pinned IP. Builds without that compatibility
-fix can fail Podcast RSS, artwork, or audio requests with an IP certificate
-mismatch; keep those deployments on `socks5h://` until the App is upgraded. Do
-not disable `OUTBOUND_SSL_VERIFY`. A normal domain-based proxy probe does not
-exercise this pinned-IP/SNI boundary.
+fix can fail backend Podcast audio proxy/download requests with an IP certificate
+mismatch; keep those deployments on `socks5h://` until the App is upgraded. RSS,
+publisher-chapter, and artwork requests use normal hostname transport. Do not
+disable `OUTBOUND_SSL_VERIFY`. A normal domain-based proxy probe does not exercise
+the pinned-IP/SNI boundary used by backend audio.
 
 Use the actual `DOCKER_BRIDGE_IP` and `PROXY_HOST_PORT` from the proxy project's
 `.env`. Lumora podcast fetchers intentionally ignore ambient `HTTP_PROXY`,

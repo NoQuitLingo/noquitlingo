@@ -14,6 +14,9 @@ from typing import Any
 import httpx
 
 from app.config import settings
+from app.services.content.podcast.podcast_http_client import (
+    get_podcast_ssl_verify,
+)
 
 from .cache import (
     DiscoveryCacheLoad,
@@ -157,7 +160,7 @@ class PodcastIndexDiscoveryAdapter:
                         pool=min(timeout_seconds, 5.0),
                     ),
                     proxy=settings.PROXY_URL or None,
-                    verify=settings.OUTBOUND_SSL_VERIFY,
+                    verify=get_podcast_ssl_verify(),
                     follow_redirects=False,
                     trust_env=False,
                     http2=False,

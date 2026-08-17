@@ -1,7 +1,6 @@
 import asyncio
 import os
 import threading
-from contextlib import asynccontextmanager
 from io import BytesIO
 from types import SimpleNamespace
 
@@ -13,7 +12,6 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from app.models.content.podcast_orm import PodcastEpisode, PodcastFeed
 from app.services.content.podcast import podcast_artwork_cache_service as service
-from app.services.content.podcast.podcast_outbound import PinnedPodcastResponse
 from app.services.content.podcast.url_policy import UnsafePodcastUrlError
 
 
@@ -359,6 +357,45 @@ def test_podcast_artwork_cleanup_missing_root_is_noop(monkeypatch, tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_podcast_artwork_uses_system_hostname_transport(monkeypatch):
+    source_url = "https://cdn.example.com/art.jpg"
+    image_data = _jpeg_bytes()
+
+    async def reject_dns_pinning(*_args, **_kwargs):
+        raise AssertionError("Artwork fetch should not pre-resolve or pin the hostname")
+
+    monkeypatch.setattr(
+        "app.services.content.podcast.podcast_outbound.resolve_podcast_url",
+        reject_dns_pinning,
+    )
+    monkeypatch.setattr(service.settings, "PROXY_URL", "")
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        assert str(request.url) == source_url
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "image/jpeg"},
+            content=image_data,
+        )
+
+    def fake_create_client(*, timeout, proxy_url, headers):
+        assert timeout == 10.0
+        assert proxy_url is None
+        return httpx.AsyncClient(
+            transport=httpx.MockTransport(handler),
+            headers=headers,
+            follow_redirects=False,
+        )
+
+    monkeypatch.setattr(service, "create_podcast_http_client", fake_create_client)
+
+    data, content_type = await service.download_artwork_bytes(source_url)
+
+    assert data == image_data
+    assert content_type == "image/jpeg"
+
+
+@pytest.mark.asyncio
 async def test_podcast_artwork_retries_direct_after_proxy_transport_failure(
     monkeypatch,
 ):
@@ -554,27 +591,26 @@ async def test_podcast_artwork_hostname_validation_does_not_block_event_loop():
 async def test_podcast_artwork_rejects_private_redirect(monkeypatch):
     source_url = "https://example.com/art.jpg"
     redirect_url = "http://127.0.0.1/private.jpg"
-    calls = []
+    calls: list[str] = []
+    monkeypatch.setattr(service.settings, "PROXY_URL", "")
 
-    @asynccontextmanager
-    async def fake_open(client, method, url, **kwargs):
-        calls.append(url)
-        if url == redirect_url:
-            raise UnsafePodcastUrlError("redirect target is unsafe")
-        response = httpx.Response(
+    async def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(str(request.url))
+        return httpx.Response(
             302,
             headers={"location": redirect_url},
-            request=httpx.Request(method, url),
-        )
-        yield PinnedPodcastResponse(
-            response=response,
-            logical_url=url,
-            connected_address="93.184.216.34",
         )
 
-    monkeypatch.setattr(service, "open_pinned_podcast_stream", fake_open)
+    def fake_create_client(*, timeout, proxy_url, headers):
+        return httpx.AsyncClient(
+            transport=httpx.MockTransport(handler),
+            headers=headers,
+            follow_redirects=False,
+        )
 
-    with pytest.raises(UnsafePodcastUrlError, match="redirect target"):
+    monkeypatch.setattr(service, "create_podcast_http_client", fake_create_client)
+
+    with pytest.raises(UnsafePodcastUrlError):
         await service.download_artwork_bytes(source_url)
 
-    assert calls == [source_url, redirect_url]
+    assert calls == [source_url]

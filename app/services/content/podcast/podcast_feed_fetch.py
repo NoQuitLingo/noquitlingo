@@ -12,10 +12,10 @@ from app.config import settings
 from app.services.content.podcast.podcast_http_client import (
     create_podcast_http_client,
 )
-from app.services.content.podcast.podcast_outbound import (
-    open_pinned_podcast_stream,
+from app.services.content.podcast.url_policy import (
+    UnsafePodcastUrlError,
+    validate_podcast_url,
 )
-from app.services.content.podcast.url_policy import UnsafePodcastUrlError
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ def _exception_label(exc: BaseException) -> str:
 
 
 class BoundedPodcastFeedFetcher:
-    """Fetch one RSS document with DNS/redirect validation and a byte limit."""
+    """Fetch one RSS document with URL/redirect validation and a byte limit."""
 
     def __init__(self, *, timeout_seconds: float = 45.0, retry_count: int = 1) -> None:
         self._timeout_seconds = max(float(timeout_seconds), 1.0)
@@ -103,7 +103,7 @@ class BoundedPodcastFeedFetcher:
             except UnsafePodcastUrlError as exc:
                 raise FeedFetchError(
                     "rss_unsafe_url",
-                    "RSS URL or redirect target is not public",
+                    "RSS URL or redirect target is not allowed",
                 ) from exc
             except httpx.HTTPStatusError as exc:
                 raise FeedFetchError(
@@ -134,17 +134,17 @@ class BoundedPodcastFeedFetcher:
         max_body_bytes: int,
     ) -> FetchedFeedDocument:
         current_url = rss_url
-        proxy_url = settings.PROXY_URL or None
         for redirect_count in range(_MAX_REDIRECTS + 1):
-            async with open_pinned_podcast_stream(
-                client,
-                "GET",
+            validated = validate_podcast_url(
                 current_url,
+                allow_private=settings.PODCAST_ALLOW_PRIVATE_FEED_URLS,
+            )
+            async with client.stream(
+                "GET",
+                validated.value,
                 headers=headers,
-                allow_private_feed=settings.PODCAST_ALLOW_PRIVATE_FEED_URLS,
-                proxy_url=proxy_url,
-            ) as pinned:
-                response = pinned.response
+                follow_redirects=False,
+            ) as response:
                 if response.status_code in _REDIRECT_CODES:
                     location = response.headers.get("location")
                     if not location:
@@ -157,7 +157,7 @@ class BoundedPodcastFeedFetcher:
                             "rss_too_many_redirects",
                             "RSS origin redirected too often",
                         )
-                    current_url = urljoin(pinned.logical_url, location)
+                    current_url = urljoin(validated.value, location)
                     continue
 
                 response.raise_for_status()
@@ -194,7 +194,7 @@ class BoundedPodcastFeedFetcher:
 
                 return FetchedFeedDocument(
                     body=b"".join(chunks),
-                    final_url=pinned.logical_url,
+                    final_url=validated.value,
                 )
 
         raise FeedFetchError(

@@ -203,7 +203,7 @@ async def test_outbound_connects_to_pinned_ip_and_preserves_host_and_sni(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_http_proxy_preserves_logical_tls_sni_for_dns_pinned_feed(
+async def test_http_proxy_preserves_logical_tls_sni_for_pinned_request(
     monkeypatch,
     tmp_path,
 ):
@@ -321,8 +321,8 @@ async def test_http_proxy_preserves_logical_tls_sni_for_dns_pinned_feed(
     )
     monkeypatch.setattr(settings, "OUTBOUND_SSL_VERIFY", client_context)
 
-    from app.services.content.podcast.podcast_feed_fetch import (
-        BoundedPodcastFeedFetcher,
+    from app.services.content.podcast.podcast_http_client import (
+        create_podcast_http_client,
     )
 
     trace_events: list[str] = []
@@ -331,13 +331,10 @@ async def test_http_proxy_preserves_logical_tls_sni_for_dns_pinned_feed(
         trace_events.append(event_name)
 
     try:
-        fetcher = BoundedPodcastFeedFetcher(timeout_seconds=5, retry_count=0)
-        async with fetcher.client() as client:
-            document = await fetcher.fetch(
-                client,
-                logical_url,
-                max_body_bytes=1024,
-            )
+        async with create_podcast_http_client(
+            timeout=5,
+            proxy_url=settings.PROXY_URL,
+        ) as client:
             pinned = await outbound.send_pinned_podcast_request(
                 client,
                 "GET",
@@ -353,10 +350,9 @@ async def test_http_proxy_preserves_logical_tls_sni_for_dns_pinned_feed(
         await proxy.wait_closed()
         await origin.wait_closed()
 
-    assert document.body == b'<rss version="2.0"></rss>'
-    assert connect_targets == [f"{LOOPBACK}:{origin_port}"] * 2
-    assert proxy_auth_headers == [expected_proxy_auth] * 2
-    assert observed_sni == [logical_hostname] * 2
+    assert connect_targets == [f"{LOOPBACK}:{origin_port}"]
+    assert proxy_auth_headers == [expected_proxy_auth]
+    assert observed_sni == [logical_hostname]
     assert any(name.endswith("connect_tcp.started") for name in trace_events)
     assert any(name.endswith("start_tls.started") for name in trace_events)
 

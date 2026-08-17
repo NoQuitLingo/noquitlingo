@@ -23,9 +23,6 @@ from app.services.content.core.resource_paths import content_paths
 from app.services.content.podcast.podcast_http_client import (
     create_podcast_http_client,
 )
-from app.services.content.podcast.podcast_outbound import (
-    open_pinned_podcast_stream,
-)
 from app.services.content.podcast.url_policy import (
     UnsafePodcastUrlError,
     validate_podcast_url,
@@ -111,9 +108,8 @@ async def get_or_create_podcast_artwork_variant(
     if max_size is None:
         return None
     try:
-        # This rejects malformed schemes, credentials, and private literal IPs
-        # before cache lookup. The actual download performs DNS validation and
-        # pins the approved address to the TCP connection.
+        # Reject malformed schemes, credentials, and private literal IPs before
+        # cache lookup. The download repeats this check for every redirect.
         validate_podcast_url(source_url)
     except UnsafePodcastUrlError:
         return None
@@ -362,22 +358,20 @@ async def _download_artwork_bytes_once(
     ) as client:
         current_url = source_url
         for redirect_count in range(_ARTWORK_MAX_REDIRECTS + 1):
-            async with open_pinned_podcast_stream(
-                client,
+            validated = validate_podcast_url(current_url)
+            async with client.stream(
                 "GET",
-                current_url,
+                validated.value,
                 headers=headers,
-                allow_private_feed=False,
-                proxy_url=proxy_url,
-            ) as pinned:
-                response = pinned.response
+                follow_redirects=False,
+            ) as response:
                 if response.status_code in _ARTWORK_REDIRECT_CODES:
                     location = response.headers.get("location")
                     if not location:
                         raise ValueError("Artwork redirect omitted Location")
                     if redirect_count >= _ARTWORK_MAX_REDIRECTS:
                         raise ValueError("Artwork origin redirected too often")
-                    current_url = urljoin(pinned.logical_url, location)
+                    current_url = urljoin(validated.value, location)
                     continue
 
                 response.raise_for_status()

@@ -21,44 +21,49 @@ subscription fact sources. After subscription, Publisher RSS plus the persisted
 We use a **Hybrid Strategy** combining Apple's Legacy V1 API and the modern V2 API to achieve the best of both worlds (Category filtering + Stability).
 
 ### 1. The "Genre Filtering" Pitfall
-*   **Problem**: The modern V2 API (`rss.applemarketingtools.com`) **ignores** the `genre` query parameter for Top Charts. It always returns the Global Top Podcasts regardless of the genre ID provided.
-*   **Solution**: We MUST use the **Legacy V1 API** (`itunes.apple.com/us/rss/...`) for category-specific requests.
-*   **Verification**:
-    *   `V2 (Global)`: `https://rss.applemarketingtools.com/api/v2/us/podcasts/top/100/podcasts.json` (Works)
-    *   `V2 (Genre)`: `.../top/100/podcasts.json?genre=1301` (IGNORES GENRE, returns Global)
-    *   `V1 (Genre)`: `https://itunes.apple.com/us/rss/toppodcasts/limit=100/genre=1301/json` (WORKS, returns Arts category)
+
+- **Problem**: The modern V2 API (`rss.applemarketingtools.com`) **ignores** the `genre` query parameter for Top Charts. It always returns the Global Top Podcasts regardless of the genre ID provided.
+- **Solution**: We MUST use the **Legacy V1 API** (`itunes.apple.com/us/rss/...`) for category-specific requests.
+- **Verification**:
+  - `V2 (Global)`: `https://rss.applemarketingtools.com/api/v2/us/podcasts/top/100/podcasts.json` (Works)
+  - `V2 (Genre)`: `.../top/100/podcasts.json?genre=1301` (IGNORES GENRE, returns Global)
+  - `V1 (Genre)`: `https://itunes.apple.com/us/rss/toppodcasts/limit=100/genre=1301/json` (WORKS, returns Arts category)
 
 ### 2. API Limits & Stability
-*   **V2 API Limit**: The V2 API throws a **500 Internal Server Error** if `limit > 100`. Do not request more than 100 items.
-*   **V1 API Limit**: The V1 API supports up to **200** items.
-*   **Recommendation**: We set our internal `CACHE_SIZE = 100` as a safe common denominator.
+
+- **V2 API Limit**: The V2 API throws a **500 Internal Server Error** if `limit > 100`. Do not request more than 100 items.
+- **V1 API Limit**: The V1 API supports up to **200** items.
+- **Recommendation**: We set our internal `CACHE_SIZE = 100` as a safe common denominator.
 
 ### 3. Data Normalization
+
 The two APIs return drastically different JSON structures. The Apple discovery adapter includes a normalization layer to handle both before returning the provider-neutral model:
 
-| Feature | V1 (Legacy) | V2 (Modern) |
-| :--- | :--- | :--- |
-| **Root** | `feed.entry` (List or Dict) | `feed.results` (List) |
-| **Title** | `im:name.label` | `name` |
-| **Artist** | `im:artist.label` | `artistName` |
+| Feature    | V1 (Legacy)                  | V2 (Modern)              |
+| :--------- | :--------------------------- | :----------------------- |
+| **Root**   | `feed.entry` (List or Dict)  | `feed.results` (List)    |
+| **Title**  | `im:name.label`              | `name`                   |
+| **Artist** | `im:artist.label`            | `artistName`             |
 | **Images** | `im:image` (List of objects) | `artworkUrl100` (String) |
-| **ID** | `id.attributes.im:id` | `id` |
+| **ID**     | `id.attributes.im:id`        | `id`                     |
 
 ### 4. RSS URL Lookup (The "Missing Link")
+
 Both Top Charts APIs often **omit the direct RSS Feed URL**, providing only the iTunes ID.
-*   **Solution**: We perform a secondary "Lookup" call.
-*   **Optimization**: We use **Batch Lookup** (comma-separated IDs) to resolve 100+ RSS URLs in a single HTTP request (max ~150 IDs per request safe limit).
-*   **Endpoint**: `https://itunes.apple.com/lookup?id=ID1,ID2,ID3...`
-*   **Actionability Contract**: Trending results must complete lookup enrichment before they are returned or cached. Retry transient lookup failures, discard unresolved entries, and never expose low-resolution cards without an RSS URL because clients cannot open or subscribe to them.
-*   **Artwork Contract**: Prefer `artworkUrl600` from the lookup response over the 100px/170px chart artwork.
+
+- **Solution**: We perform a secondary "Lookup" call.
+- **Optimization**: We use **Batch Lookup** (comma-separated IDs) to resolve 100+ RSS URLs in a single HTTP request (max ~150 IDs per request safe limit).
+- **Endpoint**: `https://itunes.apple.com/lookup?id=ID1,ID2,ID3...`
+- **Actionability Contract**: Trending results must complete lookup enrichment before they are returned or cached. Retry transient lookup failures, discard unresolved entries, and never expose low-resolution cards without an RSS URL because clients cannot open or subscribe to them.
+- **Artwork Contract**: Prefer `artworkUrl600` from the lookup response over the 100px/170px chart artwork.
 
 ## Podcasting 2.0 Chapters
 
 - RSS parsing extracts the `podcast:chapters` URL but performs no network work in the parser.
-- `PodcastChapterResolver` reuses the shared DNS-pinned outbound boundary, checks every redirect, bounds the document to 2 MiB, validates JSON structure, and normalizes the standard fields (`startTime`, `title`, `url`, `img`, `toc`).
+- `PodcastChapterResolver` reuses the RSS system-hostname transport, checks every redirect, bounds the document to 2 MiB, validates JSON structure, and normalizes the standard fields (`startTime`, `title`, `url`, `img`, `toc`).
 - Normalized entries use seconds (`start_time_seconds`) and retain `start` as the existing compatibility field. The source URL is persisted in `PodcastEpisode.chapters_source_url`; the resolved list is persisted in `PodcastEpisode.chapters`.
 - Feed creation and refresh resolve only missing chapters or episodes whose source URL changed, before the reconciliation write transaction. Successful documents and short-lived failures use bounded process-local caching with request single-flight. Chapter UI/UX is a later client phase.
-- Chapter fetching follows `PODCAST_ALLOW_PRIVATE_FEED_URLS`; it does not make discovery or artwork targets private-network capable.
+- Chapter fetching follows `PODCAST_ALLOW_PRIVATE_FEED_URLS` for literal-private and local-host URLs; hostname routing is delegated to the system network path. It does not make discovery or artwork targets private-network capable.
 
 ## Caching Strategy
 
@@ -74,5 +79,5 @@ To ensure instant response times and avoid hitting API rate limits:
 
 ## Development Tips
 
-*   **Proxy Support**: All upstream calls respect the `PROXY_URL` env var.
-*   **SSL Issues**: Legacy iTunes endpoints may have strict/old SSL chains. The service implements retry logic (Standard -> Verify=False) to handle proxy/SSL handshake failures in strict environments.
+- **Proxy Support**: All upstream calls respect the `PROXY_URL` env var.
+- **SSL Issues**: Legacy iTunes endpoints may have strict/old SSL chains. The service implements retry logic (Standard -> Verify=False) to handle proxy/SSL handshake failures in strict environments.

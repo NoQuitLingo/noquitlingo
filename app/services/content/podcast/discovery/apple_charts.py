@@ -14,6 +14,9 @@ import httpx
 
 from app.config import settings
 from app.core.datetime_utils import utc_now
+from app.services.content.podcast.podcast_http_client import (
+    get_podcast_ssl_verify,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -420,7 +423,7 @@ class AppleChartCache:
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(20.0, connect=5.0),
             proxy=settings.PROXY_URL or None,
-            verify=settings.OUTBOUND_SSL_VERIFY,
+            verify=get_podcast_ssl_verify(),
             follow_redirects=False,
             trust_env=False,
             http2=False,

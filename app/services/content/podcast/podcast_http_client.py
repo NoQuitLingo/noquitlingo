@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ssl
 from contextvars import ContextVar
+from functools import cache
 from typing import Any, Iterable
 
 import httpcore
@@ -13,6 +14,26 @@ _REQUEST_SNI_HOSTNAME: ContextVar[str | None] = ContextVar(
     "podcast_request_sni_hostname",
     default=None,
 )
+
+
+@cache
+def _default_podcast_ssl_context() -> ssl.SSLContext:
+    """Build the default CA context once, before request-time event-loop work."""
+
+    return httpx.create_ssl_context(verify=True, trust_env=False)
+
+
+def get_podcast_ssl_verify() -> ssl.SSLContext | str | bool:
+    configured = settings.OUTBOUND_SSL_VERIFY
+    if configured is True:
+        return _default_podcast_ssl_context()
+    return configured
+
+
+# Loading the Windows CA bundle can take more than a second. Do it once while
+# importing the application rather than once per artwork or media request.
+if settings.OUTBOUND_SSL_VERIFY is True:
+    _default_podcast_ssl_context()
 
 
 class _SniPreservingStream(httpcore.AsyncNetworkStream):
@@ -124,8 +145,9 @@ def create_podcast_http_client(
     proxy_url: str | None,
     headers: dict[str, str] | None = None,
 ) -> httpx.AsyncClient:
-    """Build the client shared by DNS-pinned podcast fetches."""
+    """Build a podcast client with the process-shared TLS configuration."""
 
+    ssl_verify = get_podcast_ssl_verify()
     common: dict[str, Any] = {
         "timeout": timeout,
         "follow_redirects": False,
@@ -139,9 +161,9 @@ def create_podcast_http_client(
         # https://github.com/encode/httpcore/issues/934 is fixed and released.
         common["transport"] = _PinnedHTTPProxyTransport(
             proxy_url=proxy_url,
-            verify=settings.OUTBOUND_SSL_VERIFY,
+            verify=ssl_verify,
         )
     else:
         common["proxy"] = proxy_url
-        common["verify"] = settings.OUTBOUND_SSL_VERIFY
+        common["verify"] = ssl_verify
     return httpx.AsyncClient(**common)

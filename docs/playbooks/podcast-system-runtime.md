@@ -45,9 +45,11 @@ Configuration details and URL-fetch boundaries live in [Environment Configuratio
 
 ## Podcast RSS and outbound URL safety
 
-- RSS, artwork, and audio-related outbound fetches use the shared URL policy. HTTP/HTTPS schemes are checked, private/loopback/metadata destinations are blocked by default, redirects are checked hop by hop, and the approved DNS answer is used for the connection while the logical hostname remains in HTTP `Host` and TLS SNI.
-- `PODCAST_ALLOW_PRIVATE_FEED_URLS=true` is a self-host-only opt-in for operator-supplied RSS feeds; discovery and artwork requests remain public-network-only.
-- The backend extracts Podcasting 2.0 `podcast:chapters` references, fetches chapter JSON through the same DNS-pinned/redirect-validated feed boundary, and persists normalized entries in `PodcastEpisode.chapters`. Documents are bounded to an internal 2 MiB limit, structurally validated, cached in memory (including short negative caching), and fetched only for missing data or a changed source URL. Chapter UI/UX remains deferred.
+- RSS, Podcasting 2.0 chapter documents, and artwork use normal hostname transport so operating-system routing remains authoritative. They validate HTTP/HTTPS URL structure, credentials, literal unsafe destinations, and every redirect while retaining request-specific timeout and byte limits. Artwork additionally validates image MIME and decoded bytes. These paths do not pre-resolve hostname destinations for IP classification.
+- Backend audio proxy/download requests retain the strict shared URL policy: private/loopback/metadata DNS answers are blocked, redirects are checked hop by hop, and the approved DNS answer is used for the connection while the logical hostname remains in HTTP `Host` and TLS SNI.
+- Podcast HTTP clients reuse one process-level TLS verification context. On Windows, rebuilding the CA context per artwork or media request can block the event loop for more than a second; do not move default context construction back into request-time client creation.
+- `PODCAST_ALLOW_PRIVATE_FEED_URLS=true` remains a self-host-only opt-in for operator-supplied literal-private or local-host RSS/chapter URLs; discovery and artwork requests remain public-network-only.
+- The backend extracts Podcasting 2.0 `podcast:chapters` references, fetches chapter JSON through the same system-hostname/redirect-validated feed boundary, and persists normalized entries in `PodcastEpisode.chapters`. Documents are bounded to an internal 2 MiB limit, structurally validated, cached in memory (including short negative caching), and fetched only for missing data or a changed source URL. Chapter UI/UX remains deferred.
 - Publisher transcript bodies are still not fetched. Existing episode `transcript_text`, `transcript_segments`, and `transcript_status` remain the AI transcription contract.
 
 ## Subscribed Feed Auto-Refresh

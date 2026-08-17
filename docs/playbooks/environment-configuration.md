@@ -206,12 +206,15 @@ start, title, and optional link/image/TOC metadata. Publisher transcript bodies
 are still not fetched; the existing server-generated AI transcript fields
 remain the transcript contract. Chapter UI/UX is intentionally deferred.
 
-Podcast metadata fetchers honor only explicit `PROXY_URL`; ambient `HTTP_PROXY`
-and related environment variables are disabled. Treat that proxy as a trusted
-egress security boundary. DNS is still resolved locally and the validated IP is
-sent as the proxy target. A domain's `198.18.0.0/15` fake-IP answer is accepted
-only with an explicit proxy; a literal fake-IP URL and direct fallback are
-blocked.
+Podcast fetchers honor only explicit `PROXY_URL`; ambient `HTTP_PROXY` and
+related environment variables are disabled. RSS, publisher-chapter, and artwork
+requests use their logical hostname through the normal system network path,
+including operating-system-managed routing, while validating URL structure,
+literal unsafe destinations, redirects, timeouts, and response sizes. They
+intentionally do not pre-resolve hostnames for IP classification. Backend audio
+proxy/download fetches retain the strict DNS-pinned boundary: a domain's
+`198.18.0.0/15` fake-IP answer is accepted there only with an explicit trusted
+proxy, while literal fake-IP URLs and direct fallback are blocked.
 
 The subscribed-feed scheduler remains independently configurable:
 

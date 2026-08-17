@@ -1,10 +1,8 @@
 import logging
-from contextlib import asynccontextmanager
 
 import httpx
 import pytest
 
-from app.services.content.podcast.podcast_outbound import PinnedPodcastResponse
 from app.services.content.podcast.podcast_feed_fetch import (
     BoundedPodcastFeedFetcher,
     FeedFetchError,
@@ -24,30 +22,79 @@ class _ChunkedStream(httpx.AsyncByteStream):
             yield chunk
 
 
-@pytest.fixture
-def bypass_url_pinning(monkeypatch):
-    @asynccontextmanager
-    async def fake_open(client, method, url, **kwargs):
-        async with client.stream(
-            method,
-            url,
-            headers=kwargs.get("headers"),
-            follow_redirects=False,
-        ) as response:
-            yield PinnedPodcastResponse(
-                response=response,
-                logical_url=url,
-                connected_address="93.184.216.34",
-            )
+@pytest.mark.asyncio
+async def test_feed_fetch_uses_system_hostname_transport(monkeypatch):
+    async def reject_dns_pinning(*_args, **_kwargs):
+        raise AssertionError("RSS fetch should not pre-resolve or pin the hostname")
 
     monkeypatch.setattr(
-        "app.services.content.podcast.podcast_feed_fetch.open_pinned_podcast_stream",
-        fake_open,
+        "app.services.content.podcast.podcast_outbound.resolve_podcast_url",
+        reject_dns_pinning,
     )
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.host == "feeds.example.com"
+        return httpx.Response(200, content=b"<rss />")
+
+    fetcher = BoundedPodcastFeedFetcher(retry_count=0)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        result = await fetcher.fetch(
+            client,
+            "https://feeds.example.com/show.xml",
+            max_body_bytes=1024,
+        )
+
+    assert result.body == b"<rss />"
 
 
 @pytest.mark.asyncio
-async def test_bounded_fetch_rejects_oversized_content_length(bypass_url_pinning):
+async def test_feed_fetch_rejects_literal_private_url_before_transport():
+    requests = 0
+
+    async def handler(_request: httpx.Request) -> httpx.Response:
+        nonlocal requests
+        requests += 1
+        return httpx.Response(200, content=b"<rss />")
+
+    fetcher = BoundedPodcastFeedFetcher(retry_count=0)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(FeedFetchError) as exc_info:
+            await fetcher.fetch(
+                client,
+                "http://127.0.0.1/feed.xml",
+                max_body_bytes=1024,
+            )
+
+    assert exc_info.value.code == "rss_unsafe_url"
+    assert requests == 0
+
+
+@pytest.mark.asyncio
+async def test_feed_fetch_revalidates_redirect_url_before_transport():
+    requested_urls: list[str] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        requested_urls.append(str(request.url))
+        return httpx.Response(
+            302,
+            headers={"Location": "http://169.254.169.254/latest/meta-data"},
+        )
+
+    fetcher = BoundedPodcastFeedFetcher(retry_count=0)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        with pytest.raises(FeedFetchError) as exc_info:
+            await fetcher.fetch(
+                client,
+                "https://feeds.example.com/show.xml",
+                max_body_bytes=1024,
+            )
+
+    assert exc_info.value.code == "rss_unsafe_url"
+    assert requested_urls == ["https://feeds.example.com/show.xml"]
+
+
+@pytest.mark.asyncio
+async def test_bounded_fetch_rejects_oversized_content_length():
     async def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(
             200,
@@ -68,9 +115,7 @@ async def test_bounded_fetch_rejects_oversized_content_length(bypass_url_pinning
 
 
 @pytest.mark.asyncio
-async def test_bounded_fetch_enforces_stream_limit_without_content_length(
-    bypass_url_pinning,
-):
+async def test_bounded_fetch_enforces_stream_limit_without_content_length():
     async def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, stream=_ChunkedStream(b"12345", b"678901"))
 
@@ -87,7 +132,7 @@ async def test_bounded_fetch_enforces_stream_limit_without_content_length(
 
 
 @pytest.mark.asyncio
-async def test_bounded_fetch_returns_bytes(bypass_url_pinning):
+async def test_bounded_fetch_returns_bytes():
     body = b"<rss><channel /></rss>"
 
     async def handler(_request: httpx.Request) -> httpx.Response:
@@ -111,10 +156,7 @@ async def test_bounded_fetch_returns_bytes(bypass_url_pinning):
 
 
 @pytest.mark.asyncio
-async def test_fetch_retry_log_omits_url_query_secret(
-    caplog,
-    bypass_url_pinning,
-):
+async def test_fetch_retry_log_omits_url_query_secret(caplog):
     attempts = 0
 
     async def handler(_request: httpx.Request) -> httpx.Response:
@@ -141,9 +183,7 @@ async def test_fetch_retry_log_omits_url_query_secret(
 
 
 @pytest.mark.asyncio
-async def test_bounded_fetch_follows_valid_redirect_and_returns_final_url(
-    bypass_url_pinning,
-):
+async def test_bounded_fetch_follows_valid_redirect_and_returns_final_url():
     requested_urls = []
 
     async def handler(request: httpx.Request) -> httpx.Response:
