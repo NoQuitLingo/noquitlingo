@@ -5,12 +5,12 @@ import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  getAdjacentPlayerPlaybackRate,
   getPlayerArrowSeekDelta,
   getPlayerSKeyAction,
   getStudyBasketNavigationDirection,
   usePlayerHotkeys,
 } from "./usePlayerHotkeys";
+import { getAdjacentPlayerPlaybackRate } from "../../utils/playbackRate";
 
 afterEach(() => {
   cleanup();

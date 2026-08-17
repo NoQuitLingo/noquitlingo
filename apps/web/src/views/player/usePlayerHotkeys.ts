@@ -1,5 +1,5 @@
-import { PLAYBACK_RATES } from "@lumoralingo/shared";
 import { useEffect, type MutableRefObject } from "react";
+import { getAdjacentPlayerPlaybackRate } from "../../utils/playbackRate";
 import type { StudyBasketNavigationDirection } from "./studyBasketNavigation";
 
 interface QuickJumpTargetLike {
@@ -103,30 +103,6 @@ export function getPlayerArrowSeekDelta(key: string): number | null {
   if (key === "ArrowLeft") return -2;
   if (key === "ArrowRight") return 2;
   return null;
-}
-
-export function getAdjacentPlayerPlaybackRate(
-  playbackRate: number,
-  direction: "decrease" | "increase",
-): number {
-  const safePlaybackRate = Number.isFinite(playbackRate) ? playbackRate : 1;
-  const epsilon = 0.000_001;
-
-  if (direction === "decrease") {
-    for (let index = PLAYBACK_RATES.length - 1; index >= 0; index -= 1) {
-      if (PLAYBACK_RATES[index] < safePlaybackRate - epsilon) {
-        return PLAYBACK_RATES[index];
-      }
-    }
-    return PLAYBACK_RATES[0];
-  }
-
-  for (const rate of PLAYBACK_RATES) {
-    if (rate > safePlaybackRate + epsilon) {
-      return rate;
-    }
-  }
-  return PLAYBACK_RATES[PLAYBACK_RATES.length - 1];
 }
 
 export function getStudyBasketNavigationDirection({

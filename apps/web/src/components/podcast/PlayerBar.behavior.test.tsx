@@ -103,6 +103,8 @@ function renderSurface(
     togglePlayPause?: () => void;
     skip?: (seconds: number) => void;
     setPlaybackRate?: (rate: number) => void;
+    startLiveCaptions?: () => void | Promise<void>;
+    stopLiveCaptions?: () => void | Promise<void>;
   } = {},
 ) {
   return render(
@@ -124,8 +126,8 @@ function renderSurface(
       setPlaybackRate={playbackOverrides.setPlaybackRate ?? vi.fn()}
       playEpisode={playEpisode}
       loadCurrentList={loadCurrentList}
-      startLiveCaptions={vi.fn()}
-      stopLiveCaptions={vi.fn()}
+      startLiveCaptions={playbackOverrides.startLiveCaptions ?? vi.fn()}
+      stopLiveCaptions={playbackOverrides.stopLiveCaptions ?? vi.fn()}
     />,
   );
 }
@@ -238,6 +240,155 @@ describe("PlayerBar behavior", () => {
 
     expect(setPlaybackRate).toHaveBeenNthCalledWith(1, 1.3);
     expect(setPlaybackRate).toHaveBeenNthCalledWith(2, 1.1);
+  });
+
+  it.each([
+    ["-", 0.5],
+    ["_", 0.5],
+    ["+", 0.75],
+    ["=", 0.75],
+  ] as const)(
+    "uses the intensive-listening %s shortcut and playback-rate steps",
+    (key, expectedRate) => {
+      const setPlaybackRate = vi.fn();
+      renderSurface(
+        vi.fn(async () => makeCurrentList()),
+        undefined,
+        undefined,
+        undefined,
+        { playbackRate: 0.6, setPlaybackRate },
+      );
+
+      fireEvent.keyDown(window, {
+        key,
+        shiftKey: key === "+" || key === "_",
+      });
+
+      expect(setPlaybackRate).toHaveBeenCalledWith(expectedRate);
+    },
+  );
+
+  it("shows speed feedback until two seconds after the last shortcut", () => {
+    vi.useFakeTimers();
+    try {
+      renderSurface(
+        vi.fn(async () => makeCurrentList()),
+        undefined,
+        undefined,
+        undefined,
+        { playbackRate: 0.6 },
+      );
+
+      expect(
+        screen.queryByTestId("desktop-podcast-speed-stepper"),
+      ).not.toBeInTheDocument();
+
+      fireEvent.keyDown(window, { key: "+", shiftKey: true });
+      expect(
+        screen.getByTestId("desktop-podcast-speed-stepper"),
+      ).toBeInTheDocument();
+
+      act(() => vi.advanceTimersByTime(1500));
+      fireEvent.keyDown(window, { key: "-" });
+      act(() => vi.advanceTimersByTime(1999));
+      expect(
+        screen.getByTestId("desktop-podcast-speed-stepper"),
+      ).toBeInTheDocument();
+
+      act(() => vi.advanceTimersByTime(1));
+      expect(
+        screen.queryByTestId("desktop-podcast-speed-stepper"),
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cancels automatic speed collapse after manual interaction", () => {
+    vi.useFakeTimers();
+    try {
+      renderSurface(
+        vi.fn(async () => makeCurrentList()),
+        undefined,
+        undefined,
+        undefined,
+        { playbackRate: 0.6 },
+      );
+
+      fireEvent.keyDown(window, { key: "+", shiftKey: true });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Increase playback speed" }),
+      );
+      act(() => vi.advanceTimersByTime(2000));
+
+      expect(
+        screen.getByTestId("desktop-podcast-speed-stepper"),
+      ).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("leaves speed shortcuts available in editable fields and browser combinations", () => {
+    const setPlaybackRate = vi.fn();
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      undefined,
+      undefined,
+      { setPlaybackRate },
+    );
+    const input = document.createElement("input");
+    document.body.append(input);
+
+    fireEvent.keyDown(input, { key: "+" });
+    fireEvent.keyDown(window, { key: "+", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "-", metaKey: true });
+    fireEvent.keyDown(window, { key: "=", altKey: true });
+
+    expect(setPlaybackRate).not.toHaveBeenCalled();
+    input.remove();
+  });
+
+  it("starts Live CC with C and ignores key repeat or browser combinations", () => {
+    const startLiveCaptions = vi.fn();
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      undefined,
+      undefined,
+      { startLiveCaptions },
+    );
+    const input = document.createElement("input");
+    document.body.append(input);
+
+    fireEvent.keyDown(input, { key: "c" });
+    fireEvent.keyDown(window, { key: "c", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "c" });
+    fireEvent.keyDown(window, { key: "c", repeat: true });
+
+    expect(startLiveCaptions).toHaveBeenCalledTimes(1);
+    input.remove();
+  });
+
+  it("stops active Live CC with C", () => {
+    const stopLiveCaptions = vi.fn();
+    renderSurface(
+      vi.fn(async () => makeCurrentList()),
+      undefined,
+      {
+        status: "listening",
+        partialText: "Current caption",
+        recentSegments: [],
+        isAvailable: true,
+      },
+      undefined,
+      { stopLiveCaptions },
+    );
+
+    fireEvent.keyDown(window, { key: "C", shiftKey: true });
+
+    expect(stopLiveCaptions).toHaveBeenCalledTimes(1);
   });
 
   it("automatically scrolls an overflowing desktop title", async () => {
@@ -405,26 +556,80 @@ describe("PlayerBar behavior", () => {
     currentListButton.focus();
     fireEvent.keyDown(currentListButton, { key: "ArrowLeft" });
 
-    expect(skip).toHaveBeenNthCalledWith(1, -15);
-    expect(skip).toHaveBeenNthCalledWith(2, 30);
-    expect(skip).toHaveBeenNthCalledWith(3, -15);
+    expect(skip).toHaveBeenNthCalledWith(1, -5);
+    expect(skip).toHaveBeenNthCalledWith(2, 5);
+    expect(skip).toHaveBeenNthCalledWith(3, -5);
   });
 
-  it("uses speed-adjusted steps for the back and forward buttons", () => {
-    const skip = vi.fn();
-    renderSurface(
-      vi.fn(async () => makeCurrentList()),
-      undefined,
-      undefined,
-      {},
-      { playbackRate: 0.5, skip },
-    );
+  it("accelerates repeated button seeks from 5s to 10s and 30s", () => {
+    vi.useFakeTimers();
+    try {
+      const skip = vi.fn();
+      renderSurface(
+        vi.fn(async () => makeCurrentList()),
+        undefined,
+        undefined,
+        {},
+        { playbackRate: 0.5, skip },
+      );
+      const backButton = screen.getByRole("button", { name: "Back 5s" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Back 7.5s" }));
-    fireEvent.click(screen.getByRole("button", { name: "Forward 15s" }));
+      for (let pressCount = 0; pressCount < 5; pressCount += 1) {
+        fireEvent.click(backButton);
+      }
+      expect(skip.mock.calls.slice(0, 5)).toEqual([
+        [-5],
+        [-5],
+        [-5],
+        [-5],
+        [-5],
+      ]);
+      expect(backButton).toHaveAccessibleName("Back 10s");
 
-    expect(skip).toHaveBeenNthCalledWith(1, -7.5);
-    expect(skip).toHaveBeenNthCalledWith(2, 15);
+      for (let pressCount = 0; pressCount < 3; pressCount += 1) {
+        fireEvent.click(backButton);
+      }
+      expect(skip.mock.calls.slice(5, 8)).toEqual([[-10], [-10], [-10]]);
+      expect(backButton).toHaveAccessibleName("Back 30s");
+
+      fireEvent.click(backButton);
+      expect(skip).toHaveBeenNthCalledWith(9, -30);
+
+      act(() => vi.advanceTimersByTime(1000));
+      expect(backButton).toHaveAccessibleName("Back 5s");
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
+  });
+
+  it("shares seek acceleration across arrows and buttons and resets on direction change", () => {
+    vi.useFakeTimers();
+    try {
+      const skip = vi.fn();
+      renderSurface(
+        vi.fn(async () => makeCurrentList()),
+        undefined,
+        undefined,
+        {},
+        { skip },
+      );
+
+      for (let pressCount = 0; pressCount < 5; pressCount += 1) {
+        fireEvent.keyDown(window, { key: "ArrowRight" });
+      }
+      fireEvent.click(screen.getByRole("button", { name: "Forward 10s" }));
+      fireEvent.keyDown(window, { key: "ArrowLeft" });
+
+      expect(skip).toHaveBeenNthCalledWith(6, 10);
+      expect(skip).toHaveBeenNthCalledWith(7, -5);
+      expect(
+        screen.getByRole("button", { name: "Forward 5s" }),
+      ).toBeInTheDocument();
+    } finally {
+      vi.clearAllTimers();
+      vi.useRealTimers();
+    }
   });
 
   it("does not hijack horizontal arrows in editable controls", () => {
