@@ -32,6 +32,7 @@ from fastapi.concurrency import run_in_threadpool
 from app.config import settings
 from app.services.transcription import (
     AudioInput,
+    BaseTranscriptionEngine,
     TranscriptionError,
     get_default_engine,
 )
@@ -50,6 +51,7 @@ router = APIRouter(prefix="/api/transcribe", tags=["transcription"])
 # Keep finished jobs for a limited time for client polling.
 JOB_TTL = timedelta(hours=6)
 LOCAL_RUNTIME_API_KEY_SENTINEL = "__local_loopback_runtime__"
+TRANSCRIPTION_RUNTIME_UNAVAILABLE_CODE = "transcription_runtime_unavailable"
 
 
 class _JobStatus:
@@ -168,6 +170,20 @@ async def _set_job_state(job_id: str, **updates: Any) -> None:
         _jobs[job_id]["updated_at"] = datetime.now(timezone.utc)
 
 
+def _runtime_unavailable_error(
+    engine: BaseTranscriptionEngine,
+) -> TranscriptionError:
+    return TranscriptionError(
+        (
+            f"Configured transcription engine '{engine.name}' is unavailable. "
+            "Install the local ASR dependencies or configure a transcription "
+            "worker, restart LumoraLingo, and retry."
+        ),
+        engine=engine.name,
+        code=TRANSCRIPTION_RUNTIME_UNAVAILABLE_CODE,
+    )
+
+
 async def _run_job(
     job_id: str,
     audio_input: AudioInput,
@@ -185,9 +201,7 @@ async def _run_job(
             engine = get_default_engine(remote_url=remote_url)
 
             if not engine.is_available():
-                raise RuntimeError(
-                    "Transcription service unavailable on this host (missing dependencies?)"
-                )
+                raise _runtime_unavailable_error(engine)
 
             if not persist_playback_repair:
                 return engine.transcribe(audio_input).to_dict()
@@ -342,10 +356,8 @@ async def transcribe_audio(
 
             # Check availability
             if not engine.is_available():
-                raise HTTPException(
-                    status_code=503,
-                    detail="Transcription service unavailable on this host (missing dependencies?)",
-                )
+                error = _runtime_unavailable_error(engine)
+                raise HTTPException(status_code=503, detail=error.message)
 
             result = engine.transcribe(audio_input)
             return result.to_dict()
@@ -434,7 +446,9 @@ async def submit_transcription_job(
                 raise
             except Exception:
                 _cleanup_temp_dir(temp_dir)
-                raise HTTPException(status_code=500, detail="Failed to save uploaded audio")
+                raise HTTPException(
+                    status_code=500, detail="Failed to save uploaded audio"
+                )
         elif requested_local_file_path:
             try:
                 audio_input = AudioInput.from_file(requested_local_file_path)

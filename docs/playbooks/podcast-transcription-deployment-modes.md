@@ -24,17 +24,17 @@ The main backend then either runs ASR locally or delegates to a worker/provider.
 
 ## Key Environment Variables
 
-| Variable | Meaning |
-| --- | --- |
-| `TRANSCRIPTION_LOCAL_ENGINE` | Local ASR engine for the process that actually transcribes. Use `faster_whisper` or `sensevoice`. |
-| `TRANSCRIPTION_FFMPEG_PATH` | Optional explicit system FFmpeg executable used by faster-whisper workers to recover malformed compressed audio; otherwise resolve `ffmpeg` from `PATH`. |
-| `TRANSCRIPTION_REMOTE_URL` | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`. |
-| `TRANSCRIPTION_REMOTE_API_KEY` | Secret used by the main backend when calling the self-hosted worker. Must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`. |
-| `TRANSCRIPTION_REMOTE_PROVIDER` | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL. |
-| `TRANSCRIPTION_REMOTE_MODEL` | Optional provider-specific model name. |
-| `TRANSCRIPTION_SERVICE_API_KEYS` | Accepted API keys for a process acting as a worker at `/api/transcribe`. |
-| `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` | Base URL that the ASR executor can use to fetch staged mobile-upload audio from the main backend. |
-| `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES` | Max mobile upload size. Current intended default is `536870912` (512 MiB). |
+| Variable                                | Meaning                                                                                                                                                  |
+| --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `TRANSCRIPTION_LOCAL_ENGINE`            | Local ASR engine for the process that actually transcribes. Use `faster_whisper` or `sensevoice`.                                                        |
+| `TRANSCRIPTION_FFMPEG_PATH`             | Optional explicit system FFmpeg executable used by faster-whisper workers to recover malformed compressed audio; otherwise resolve `ffmpeg` from `PATH`. |
+| `TRANSCRIPTION_REMOTE_URL`              | When set on the main backend, delegate ASR to a self-hosted worker base URL, usually ending in `/api/transcribe`.                                        |
+| `TRANSCRIPTION_REMOTE_API_KEY`          | Secret used by the main backend when calling the self-hosted worker. Must match one of the worker's `TRANSCRIPTION_SERVICE_API_KEYS`.                    |
+| `TRANSCRIPTION_REMOTE_PROVIDER`         | When set, use a built-in provider adapter such as `aliyun_official` instead of a self-hosted worker URL.                                                 |
+| `TRANSCRIPTION_REMOTE_MODEL`            | Optional provider-specific model name.                                                                                                                   |
+| `TRANSCRIPTION_SERVICE_API_KEYS`        | Accepted API keys for a process acting as a worker at `/api/transcribe`.                                                                                 |
+| `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` | Base URL that the ASR executor can use to fetch staged mobile-upload audio from the main backend.                                                        |
+| `TRANSCRIPTION_MOBILE_UPLOAD_MAX_BYTES` | Max mobile upload size. Current intended default is `536870912` (512 MiB).                                                                               |
 
 Critical rule: `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` must be reachable by whoever executes ASR, not necessarily by the mobile app.
 
@@ -191,12 +191,12 @@ If provider submission fails with `InvalidApiKey`, fix the provider credential f
 
 ## Configuration Decision Table
 
-| Situation | `TRANSCRIPTION_REMOTE_URL` | `TRANSCRIPTION_REMOTE_PROVIDER` | `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL` |
-| --- | --- | --- | --- |
-| User all-local, one backend does everything | empty | empty | URL reachable from the same backend, usually `http://127.0.0.1:8000` |
-| Production main backend calls developer local worker | worker tunnel `/api/transcribe` | empty | production URL/IP reachable from worker |
-| Main backend and GPU worker are separate machines | worker LAN/public `/api/transcribe` | empty | main backend LAN/public URL reachable from worker |
-| Official provider | empty | provider id, for example `aliyun_official` | public URL reachable by provider |
+| Situation                                            | `TRANSCRIPTION_REMOTE_URL`          | `TRANSCRIPTION_REMOTE_PROVIDER`            | `TRANSCRIPTION_STAGING_PUBLIC_BASE_URL`                              |
+| ---------------------------------------------------- | ----------------------------------- | ------------------------------------------ | -------------------------------------------------------------------- |
+| User all-local, one backend does everything          | empty                               | empty                                      | URL reachable from the same backend, usually `http://127.0.0.1:8000` |
+| Production main backend calls developer local worker | worker tunnel `/api/transcribe`     | empty                                      | production URL/IP reachable from worker                              |
+| Main backend and GPU worker are separate machines    | worker LAN/public `/api/transcribe` | empty                                      | main backend LAN/public URL reachable from worker                    |
+| Official provider                                    | empty                               | provider id, for example `aliyun_official` | public URL reachable by provider                                     |
 
 ## Verification Commands
 
@@ -213,10 +213,14 @@ faster-whisper-...
 True
 ```
 
-Install the minimal faster-whisper runtime if needed:
+Install the engine-specific runtime if needed:
 
 ```bash
-uv pip install "faster-whisper>=1.2.1"
+# faster-whisper
+uv sync --extra local-asr-faster-whisper
+
+# SenseVoice/FunASR
+uv sync --extra local-asr-sensevoice
 ```
 
 Probe worker authentication from the main backend host/container:
@@ -231,7 +235,9 @@ curl -X POST \
 Expected response when auth is accepted but no audio is sent:
 
 ```json
-{"detail":"Missing input. Provide file (multipart), audio_url, or local_file_path"}
+{
+  "detail": "Missing input. Provide file (multipart), audio_url, or local_file_path"
+}
 ```
 
 Probe staged artifact reachability from the worker host/container:
@@ -244,16 +250,25 @@ Expected behavior for a valid token is `200`. Expected behavior after cleanup or
 
 ## Troubleshooting
 
+### Windows/Python 3.13 fails building `editdistance`
+
+- The combined `local-asr` extra installs FunASR even when the worker is configured for faster-whisper.
+- `editdistance==0.8.1` publishes Windows wheels through CPython 3.12, not CPython 3.13, so uv falls back to a native source build that can fail with MSVC syntax errors.
+- For a faster-whisper worker, install only `uv sync --extra local-asr-faster-whisper`.
+- For SenseVoice/FunASR, use `uv sync --extra local-asr-sensevoice` on a Python version supported by the upstream `editdistance` wheel, or use a remote faster-whisper worker.
+
 ### Worker returns `Invalid API Key`
 
 - Confirm `TRANSCRIPTION_REMOTE_API_KEY` on the main backend exactly matches one entry in worker `TRANSCRIPTION_SERVICE_API_KEYS`.
 - Prefer simple comma-separated keys, for example `TRANSCRIPTION_SERVICE_API_KEYS=sk-worker-1`.
 - Do not paste JSON array syntax unless the runtime path is known to parse it the same way.
 
-### Worker job immediately fails with `Transcription service unavailable on this host`
+### Worker job fails with `transcription_runtime_unavailable`
 
-- The worker accepted the request, but local ASR is not available in that worker process.
+- The worker accepted the request, but its configured local ASR engine is not available in that worker process.
+- Desktop clients show this as a missing local transcription runtime instead of a generic audio failure.
 - Run the local ASR verification command on the worker host/container.
+- Install the engine-specific worker extra (`local-asr-faster-whisper` or `local-asr-sensevoice`), or configure a reachable remote transcription worker.
 - Restart the worker after installing `faster-whisper`, `funasr`, GPU libraries, or model dependencies.
 
 ### Desktop/worker requires FFmpeg audio repair

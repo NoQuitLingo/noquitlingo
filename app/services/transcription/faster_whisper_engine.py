@@ -267,7 +267,8 @@ class FasterWhisperEngine(BaseTranscriptionEngine):
             )
         except ImportError as exc:
             raise TranscriptionError(
-                "faster-whisper package not installed. Install with: pip install .[local-asr]",
+                "faster-whisper package not installed. Install with: "
+                "uv sync --extra local-asr-faster-whisper",
                 engine=self.name,
                 cause=exc,
             )

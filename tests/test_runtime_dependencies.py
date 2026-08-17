@@ -23,6 +23,22 @@ def test_epub_reader_uses_no_ebooklib_runtime_dependency():
     )
 
 
+def test_transcription_extras_can_be_installed_per_engine():
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    data = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+    extras = data["project"]["optional-dependencies"]
+
+    assert extras["local-asr-faster-whisper"] == ["faster-whisper>=1.2.1"]
+    assert not any(
+        dependency.lower().startswith("funasr")
+        for dependency in extras["local-asr-faster-whisper"]
+    )
+    assert any(
+        dependency.lower().startswith("funasr")
+        for dependency in extras["local-asr-sensevoice"]
+    )
+
+
 def test_mdict_import_dependencies_are_offline_only():
     repo_root = Path(__file__).resolve().parents[1]
     root_data = tomllib.loads(

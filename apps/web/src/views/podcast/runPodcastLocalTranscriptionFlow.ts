@@ -21,6 +21,10 @@ const LOCAL_TRANSCRIPTION_POLL_INTERVAL_MS = 1500;
 const FFMPEG_RECOVERY_REQUIRED_CODE = "ffmpeg_required_for_audio_recovery";
 const FFMPEG_PLAYBACK_REPAIR_REQUIRED_CODE =
   "ffmpeg_required_for_playback_repair";
+const TRANSCRIPTION_RUNTIME_UNAVAILABLE_CODE =
+  "transcription_runtime_unavailable";
+const TRANSCRIPTION_RUNTIME_UNAVAILABLE_MESSAGE =
+  "Local transcription isn't installed on this device. Install the local ASR dependencies or configure a transcription worker, restart LumoraLingo, and retry.";
 const FFMPEG_INSTALL_GUIDANCE =
   "Install FFmpeg on this device, restart LumoraLingo, and retry transcription. Windows: winget install --id Gyan.FFmpeg -e; Ubuntu/Debian: sudo apt install ffmpeg; macOS: brew install ffmpeg.";
 const FFMPEG_RECOVERY_REQUIRED_MESSAGE = `This audio contains decode errors that require FFmpeg. ${FFMPEG_INSTALL_GUIDANCE}`;
@@ -42,7 +46,9 @@ function createPodcastLocalTranscriptionError(
 ): PodcastLocalTranscriptionError {
   let message =
     fallbackMessage || "Couldn't generate transcript from local audio.";
-  if (code === FFMPEG_RECOVERY_REQUIRED_CODE) {
+  if (code === TRANSCRIPTION_RUNTIME_UNAVAILABLE_CODE) {
+    message = TRANSCRIPTION_RUNTIME_UNAVAILABLE_MESSAGE;
+  } else if (code === FFMPEG_RECOVERY_REQUIRED_CODE) {
     message = FFMPEG_RECOVERY_REQUIRED_MESSAGE;
   } else if (code === FFMPEG_PLAYBACK_REPAIR_REQUIRED_CODE) {
     message = FFMPEG_PLAYBACK_REPAIR_REQUIRED_MESSAGE;
@@ -169,7 +175,9 @@ function parsePlaybackAudioRepair(
     return undefined;
   }
   if (typeof value !== "object") {
-    throw new Error("Local transcription returned invalid repaired audio metadata.");
+    throw new Error(
+      "Local transcription returned invalid repaired audio metadata.",
+    );
   }
 
   const raw = value as Record<string, unknown>;
@@ -200,7 +208,9 @@ function parsePlaybackAudioRepair(
     repairedSizeBytes <= 0 ||
     !validReason
   ) {
-    throw new Error("Local transcription returned invalid repaired audio metadata.");
+    throw new Error(
+      "Local transcription returned invalid repaired audio metadata.",
+    );
   }
 
   return {
@@ -311,7 +321,8 @@ export async function runDesktopLocalTranscription(
 }
 
 export async function resumePendingPodcastLocalTranscriptionJobs({
-  resolveLocalFilePath: resolveLocalFilePathForResume = resolveTranscriptLocalFilePath,
+  resolveLocalFilePath:
+    resolveLocalFilePathForResume = resolveTranscriptLocalFilePath,
   runLocalTranscription = runDesktopLocalTranscription,
   saveTranscriptionResult: persistTranscriptionResult = saveTranscriptionResult,
   onCompleted,
@@ -344,7 +355,8 @@ export async function resumePendingPodcastLocalTranscriptionJobs({
           localAsrJobId && runtimeOrigin
             ? await pollLocalTranscriptionJob(runtimeOrigin, localAsrJobId)
             : await (async () => {
-                const localFilePath = await resolveLocalFilePathForResume(episodeId);
+                const localFilePath =
+                  await resolveLocalFilePathForResume(episodeId);
                 if (!localFilePath) {
                   return null;
                 }

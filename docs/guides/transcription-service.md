@@ -4,11 +4,19 @@ LumoraLingo can run transcription locally or send work to a dedicated GPU worker
 
 ## Server Setup
 
-Install the local ASR extra on the worker:
+Install the extra for the engine that will run on the worker:
 
 ```powershell
-uv sync --extra local-asr
+# faster-whisper (recommended on Windows/Python 3.13)
+uv sync --extra local-asr-faster-whisper
+
+# SenseVoice/FunASR
+uv sync --extra local-asr-sensevoice
 ```
+
+The legacy `local-asr` extra installs both engines. Use it only when both are
+needed; FunASR currently pulls `editdistance==0.8.1`, which has no Windows
+CPython 3.13 wheel and may fail during a native source build.
 
 Configure one or more worker API keys and an optional local engine:
 
@@ -64,7 +72,7 @@ All worker requests require an `x-api-key` header whose value is included in `TR
 }
 ```
 
-Poll `GET /api/transcribe/jobs/{job_id}` with the same API key. A completed response returns `status: "completed"` plus the `TranscriptionResult` in `result`; a failed response returns `status: "failed"` plus an `error` message.
+Poll `GET /api/transcribe/jobs/{job_id}` with the same API key. A completed response returns `status: "completed"` plus the `TranscriptionResult` in `result`; a failed response returns `status: "failed"` plus an `error` message and, when the failure is classifiable, an `error_code`. `transcription_runtime_unavailable` means the worker's configured local ASR engine is not installed or cannot start; install the matching engine-specific extra on that worker or configure a reachable remote worker, then restart the runtime.
 
 ## Related Playbooks
 

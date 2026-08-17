@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../../utils/desktopBridge", () => ({
   getDesktopRuntimeInfo: vi.fn(async () => null),
   isDesktopRuntime: vi.fn(() => false),
-  loadDesktopSettingsSnapshot: vi.fn(async () => ({ desktopRuntimeMode: "cloud" })),
+  loadDesktopSettingsSnapshot: vi.fn(async () => ({
+    desktopRuntimeMode: "cloud",
+  })),
 }));
 
 vi.mock("../../api/auth", () => ({
@@ -117,9 +119,11 @@ describe("runPodcastLocalTranscriptionFlow", () => {
 
   it("registers repaired playback audio before saving its transcript", async () => {
     const events: string[] = [];
-    vi.mocked(applyPodcastPlaybackAudioRepair).mockImplementationOnce(async () => {
-      events.push("repair");
-    });
+    vi.mocked(applyPodcastPlaybackAudioRepair).mockImplementationOnce(
+      async () => {
+        events.push("repair");
+      },
+    );
     const persist = vi.fn(async () => {
       events.push("save");
     });
@@ -334,8 +338,7 @@ describe("runPodcastLocalTranscriptionFlow", () => {
             segments: [],
             playback_audio_repair: {
               source_path: "C:/Downloads/podcasts/42.mp3",
-              repaired_path:
-                "C:/Downloads/podcasts/42.lumora-repaired.mp3",
+              repaired_path: "C:/Downloads/podcasts/42.lumora-repaired.mp3",
               source_duration_seconds: 7007.5,
               repaired_duration_seconds: 6997.3,
               reason: "duration_mismatch",
@@ -401,6 +404,43 @@ describe("runPodcastLocalTranscriptionFlow", () => {
     );
   });
 
+  it("surfaces setup guidance when the local transcription runtime is unavailable", async () => {
+    vi.mocked(isDesktopRuntime).mockReturnValue(true);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ job_id: "asr-job-42" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          status: "failed",
+          error_code: "transcription_runtime_unavailable",
+        }),
+      });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      runPodcastLocalTranscriptionFlow({
+        episodeId: 42,
+        jobId: "podcast-job-42",
+        needsDownload: false,
+        ensureDownloaded: vi.fn(),
+        resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),
+      }),
+    ).rejects.toThrow(
+      "Local transcription isn't installed on this device. Install the local ASR dependencies or configure a transcription worker, restart LumoraLingo, and retry.",
+    );
+
+    expect(failPodcastTranscriptionJob).toHaveBeenCalledWith({
+      jobId: "podcast-job-42",
+      errorCode: "transcription_runtime_unavailable",
+      errorMessage: expect.stringContaining("local ASR dependencies"),
+    });
+    expect(saveTranscriptionResult).not.toHaveBeenCalled();
+  });
+
   it.each([
     {
       errorCode: "ffmpeg_required_for_audio_recovery",
@@ -457,7 +497,9 @@ describe("runPodcastLocalTranscriptionFlow", () => {
       fullText: "resumed transcript",
       segments: [{ text: "resumed transcript" }],
     }));
-    const persistTranscriptionResult = vi.fn(async (payload: unknown) => payload);
+    const persistTranscriptionResult = vi.fn(
+      async (payload: unknown) => payload,
+    );
 
     await resumePendingPodcastLocalTranscriptionJobs({
       resolveLocalFilePath: vi.fn(async () => "D:/podcasts/42.mp3"),

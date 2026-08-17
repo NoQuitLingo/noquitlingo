@@ -2138,6 +2138,17 @@ local-asr = [
     { name = "tiktoken" },
     { name = "transformers" },
 ]
+local-asr-faster-whisper = [
+    { name = "faster-whisper" },
+]
+local-asr-sensevoice = [
+    { name = "funasr" },
+    { name = "huggingface-hub" },
+    { name = "modelscope" },
+    { name = "scipy" },
+    { name = "tiktoken" },
+    { name = "transformers" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -2171,19 +2182,23 @@ requires-dist = [
     { name = "email-validator", specifier = ">=2.3.0" },
     { name = "fastapi", specifier = ">=0.138.0" },
     { name = "faster-whisper", marker = "extra == 'local-asr'", specifier = ">=1.2.1" },
+    { name = "faster-whisper", marker = "extra == 'local-asr-faster-whisper'", specifier = ">=1.2.1" },
     { name = "feedparser", specifier = ">=6.0.12" },
     { name = "fsrs", specifier = "==6.3.2" },
     { name = "funasr", marker = "extra == 'local-asr'", specifier = ">=1.3.14" },
+    { name = "funasr", marker = "extra == 'local-asr-sensevoice'", specifier = ">=1.3.14" },
     { name = "google-genai", specifier = ">=1.53.0" },
     { name = "html5lib", specifier = ">=1.1" },
     { name = "httpx", extras = ["socks"], specifier = ">=0.28.1" },
     { name = "huggingface-hub", marker = "extra == 'local-asr'", specifier = ">=1.4.1" },
+    { name = "huggingface-hub", marker = "extra == 'local-asr-sensevoice'", specifier = ">=1.4.1" },
     { name = "jinja2", specifier = ">=3.1.4" },
     { name = "jsonpatch", specifier = ">=1.33" },
     { name = "lumoralingo-dictionary", editable = "packages/python/lumoralingo_dictionary" },
     { name = "lumoralingo-dictionary", extras = ["mdict-import"], marker = "extra == 'dictionary-build'", editable = "packages/python/lumoralingo_dictionary" },
     { name = "lxml", specifier = ">=6.1.0" },
     { name = "modelscope", marker = "extra == 'local-asr'", specifier = ">=1.34.0" },
+    { name = "modelscope", marker = "extra == 'local-asr-sensevoice'", specifier = ">=1.34.0" },
     { name = "mutagen", specifier = ">=1.47.0" },
     { name = "numpy", specifier = ">=2.0" },
     { name = "openai", specifier = ">=2.8.1" },
@@ -2200,14 +2215,17 @@ requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "rich", specifier = ">=14.2.0" },
     { name = "scipy", marker = "extra == 'local-asr'", specifier = ">=1.14" },
+    { name = "scipy", marker = "extra == 'local-asr-sensevoice'", specifier = ">=1.14" },
     { name = "soundfile", specifier = ">=0.13.1" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.44" },
     { name = "tiktoken", marker = "extra == 'local-asr'", specifier = ">=0.12.0" },
+    { name = "tiktoken", marker = "extra == 'local-asr-sensevoice'", specifier = ">=0.12.0" },
     { name = "transformers", marker = "extra == 'local-asr'", specifier = ">=5.5.0,<5.5.1" },
+    { name = "transformers", marker = "extra == 'local-asr-sensevoice'", specifier = ">=5.5.0,<5.5.1" },
     { name = "uvicorn", specifier = ">=0.30.0" },
     { name = "websockets", specifier = ">=15.0.1" },
 ]
-provides-extras = ["dictionary-build", "local-asr", "content-ocr-local-cpu"]
+provides-extras = ["dictionary-build", "local-asr-faster-whisper", "local-asr-sensevoice", "local-asr", "content-ocr-local-cpu"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -3102,7 +3120,7 @@ name = "pexpect"
 version = "4.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ptyprocess" },
+    { name = "ptyprocess", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/42/92/cc564bf6381ff43ce1f4d06852fc19a2f11d180f23dc32d9588bee2f149d/pexpect-4.9.0.tar.gz", hash = "sha256:ee7d41123f3c9911050ea2c2dac107568dc43b2d3b0c7557a33212c398ead30f", size = 166450, upload-time = "2023-11-25T09:07:26.339Z" }
 wheels = [
