@@ -597,6 +597,7 @@ async def get_content_asset(
         db,
         user_id=user_id,
         item_reference=parsed.item_id,
+        source_id=source_id,
     )
     if not resolved:
         raise HTTPException(status_code=404, detail="EPUB not found or not accessible")
@@ -665,6 +666,7 @@ async def get_article_content(
                 db,
                 user_id=user_id,
                 item_reference=filename,
+                source_id=source_id,
             )
         )
         if not resolved:

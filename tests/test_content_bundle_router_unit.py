@@ -372,6 +372,7 @@ async def test_article_content_overlays_do_not_mutate_cached_core(monkeypatch):
     )
 
     async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        assert _kwargs == {"source_id": "epub:book:1"}
         _ = user_id, item_reference
         return "book.epub"
 
@@ -462,6 +463,7 @@ async def test_get_content_asset_validates_and_dispatches(monkeypatch):
     )
 
     async def _resolve(_db, user_id=None, item_reference=None, **_kwargs):
+        assert _kwargs == {"source_id": "epub:book:1"}
         _ = user_id
         return item_reference
 

@@ -171,14 +171,33 @@ async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
         status="active",
         active_epub_artifact_key="a" * 64,
         detail_json={
-            "local_book_id": "local-book",
+            "local_book_id": "library-record",
+            "indexed_epub_book_id": "stable-book",
+            "book_id": "legacy-book-id",
             "source_format": "epub",
             "epub_filename": "local-cache/local-book.epub",
+            "filename": "legacy-filename.epub",
             "index_status": "failed",
             "index_error": "new candidate failed",
         },
     )
     db_session.add(item)
+    await db_session.flush()
+    db_session.add(
+        SourceItemUnit(
+            source_item_id=item.id,
+            source_id="epub:stable-book@u7:0",
+            source_type="epub",
+            unit_index=0,
+            title="Chapter 1",
+            progress_unit="sentence",
+            progress_total=3,
+            status="active",
+            indexed_generation=1,
+            capabilities_json={},
+            detail_json={},
+        )
+    )
     await db_session.flush()
 
     async def _materialize(*_args, **_kwargs):
@@ -210,11 +229,29 @@ async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
         )
         == "local-cache/local-book.epub"
     )
+    for item_reference in (
+        "local-book",
+        "library-record",
+        "stable-book",
+        "legacy-book-id",
+        "local-cache/local-book.epub",
+        "legacy-filename.epub",
+    ):
+        assert (
+            await source_subscription_service.resolve_user_accessible_epub_filename(
+                db_session,
+                user_id="user-a",
+                item_reference=item_reference,
+            )
+            == "local-cache/local-book.epub"
+        )
+
     assert (
         await source_subscription_service.resolve_user_accessible_epub_filename(
             db_session,
             user_id="user-a",
-            item_reference="local-book",
+            item_reference="unmatched-book-alias",
+            source_id="epub:stable-book@u7:0",
         )
         == "local-cache/local-book.epub"
     )

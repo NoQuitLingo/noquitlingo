@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select, update
+from sqlalchemy import case, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -24,7 +24,7 @@ from app.models.content.source_subscription_schemas import (
     ModeCapabilityState,
     OpenItemResponse,
 )
-from app.models.orm import ContentSource, SourceItem
+from app.models.orm import ContentSource, SourceItem, SourceItemUnit
 from app.services.content.core.resource_paths import content_paths
 from app.services.content.reading.book_conversion_service import (
     LOCAL_BOOK_MATERIALIZATION_VERSION,
@@ -410,11 +410,106 @@ async def get_accessible_local_book_source_item(
     return item
 
 
+async def _find_accessible_local_book_by_identity(
+    db: AsyncSession,
+    item_reference: str,
+) -> tuple[SourceItem, ContentSource] | None:
+    detail = SourceItem.detail_json
+    identity_predicates = (
+        SourceItem.item_id == item_reference,
+        detail["local_book_id"].as_string() == item_reference,
+        detail["indexed_epub_book_id"].as_string() == item_reference,
+        detail["book_id"].as_string() == item_reference,
+        detail["epub_filename"].as_string() == item_reference,
+        detail["filename"].as_string() == item_reference,
+    )
+    identity_rank = case(
+        (identity_predicates[0], 0),
+        (identity_predicates[1], 1),
+        (identity_predicates[2], 2),
+        else_=3,
+    )
+    result = await db.execute(
+        select(SourceItem, ContentSource)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(or_(*identity_predicates))
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.status == "active")
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
+        .where(ContentSource.status == "active")
+        .order_by(identity_rank, SourceItem.id)
+    )
+    return next(
+        (
+            (item, source)
+            for item, source in result.all()
+            if is_instance_library_reading_book(source, item)
+        ),
+        None,
+    )
+
+
+async def _find_accessible_local_book_by_source_id(
+    db: AsyncSession,
+    source_id: str,
+) -> tuple[SourceItem, ContentSource] | None:
+    result = await db.execute(
+        select(SourceItem, ContentSource)
+        .join(SourceItemUnit, SourceItemUnit.source_item_id == SourceItem.id)
+        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
+        .where(SourceItemUnit.source_id == source_id)
+        .where(SourceItemUnit.status == "active")
+        .where(SourceItem.item_type == "book")
+        .where(SourceItem.status == "active")
+        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
+        .where(ContentSource.status == "active")
+        .order_by(SourceItem.updated_at.desc(), SourceItem.id.desc())
+        .limit(1)
+    )
+    row = result.first()
+    if row is None:
+        return None
+    item, source = row
+    return (item, source) if is_instance_library_reading_book(source, item) else None
+
+
+async def _materialize_accessible_local_book(
+    db: AsyncSession,
+    item: SourceItem,
+    *,
+    user_id: str,
+) -> str | None:
+    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
+    if _local_book_index_blocks_reading(
+        detail,
+        has_active_artifact=bool(item.active_epub_artifact_key),
+    ):
+        return None
+    if not isinstance(detail.get("local_book_id"), str):
+        return None
+    try:
+        return await materialize_local_book_epub(db, item, user_id=user_id)
+    except ValueError:
+        return None
+
+
 async def resolve_user_accessible_epub_filename(
     db: AsyncSession,
     user_id: str,
     item_reference: str,
+    *,
+    source_id: str | None = None,
 ) -> Optional[str]:
+    if source_id:
+        source_row = await _find_accessible_local_book_by_source_id(db, source_id)
+        if source_row is not None:
+            item, _source = source_row
+            return await _materialize_accessible_local_book(
+                db,
+                item,
+                user_id=user_id,
+            )
+
     if is_local_epub_filename(item_reference):
         return await _resolve_accessible_local_cache_epub(
             db,
@@ -447,37 +542,15 @@ async def _resolve_user_accessible_local_book_epub_filename(
     user_id: str,
     item_reference: str,
 ) -> Optional[str]:
-    stmt = (
-        select(SourceItem, ContentSource)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(SourceItem.item_id == item_reference)
-        .where(SourceItem.item_type == "book")
-        .where(SourceItem.status == "active")
-        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
-        .where(ContentSource.status == "active")
-        .limit(1)
-    )
-    result = await db.execute(stmt)
-    row = result.first()
+    row = await _find_accessible_local_book_by_identity(db, item_reference)
     if row is None:
         return None
-    item, source = row
-    if not is_instance_library_reading_book(source, item):
-        return None
-
-    detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-    if _local_book_index_blocks_reading(
-        detail,
-        has_active_artifact=bool(item.active_epub_artifact_key),
-    ):
-        return None
-    if not isinstance(detail.get("local_book_id"), str):
-        return None
-
-    try:
-        return await materialize_local_book_epub(db, item, user_id=user_id)
-    except ValueError:
-        return None
+    item, _source = row
+    return await _materialize_accessible_local_book(
+        db,
+        item,
+        user_id=user_id,
+    )
 
 
 async def _resolve_accessible_local_cache_epub(
@@ -486,37 +559,15 @@ async def _resolve_accessible_local_cache_epub(
     *,
     user_id: str,
 ) -> str | None:
-    stmt = (
-        select(SourceItem, ContentSource)
-        .join(ContentSource, ContentSource.id == SourceItem.source_db_id)
-        .where(SourceItem.item_type == "book")
-        .where(SourceItem.status == "active")
-        .where(ContentSource.source_id == BUILTIN_READING_SOURCE_ID)
-        .where(ContentSource.status == "active")
+    row = await _find_accessible_local_book_by_identity(db, filename)
+    if row is None:
+        return None
+    item, _source = row
+    return await _materialize_accessible_local_book(
+        db,
+        item,
+        user_id=user_id,
     )
-    result = await db.execute(stmt)
-    for item, source in result.all():
-        if not is_instance_library_reading_book(source, item):
-            continue
-        detail = item.detail_json if isinstance(item.detail_json, dict) else {}
-        candidates = (item.item_id, detail.get("epub_filename"), detail.get("filename"))
-        if filename in candidates:
-            if _local_book_index_blocks_reading(
-                detail,
-                has_active_artifact=bool(item.active_epub_artifact_key),
-            ):
-                return None
-            if isinstance(detail.get("local_book_id"), str):
-                try:
-                    return await materialize_local_book_epub(
-                        db,
-                        item,
-                        user_id=user_id,
-                    )
-                except ValueError:
-                    return None
-            return None
-    return None
 
 
 def _local_book_index_blocks_reading(
