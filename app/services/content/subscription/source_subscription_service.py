@@ -422,6 +422,14 @@ async def resolve_user_accessible_epub_filename(
             user_id=user_id,
         )
 
+    local_filename = await _resolve_user_accessible_local_book_epub_filename(
+        db,
+        user_id=user_id,
+        item_reference=item_reference,
+    )
+    if local_filename:
+        return local_filename
+
     provider = EpubProvider()
     filename = await run_in_threadpool(provider.resolve_filename, item_reference)
     if filename and is_local_epub_filename(filename):
@@ -430,13 +438,6 @@ async def resolve_user_accessible_epub_filename(
             filename,
             user_id=user_id,
         )
-    local_filename = await _resolve_user_accessible_local_book_epub_filename(
-        db,
-        user_id=user_id,
-        item_reference=item_reference,
-    )
-    if local_filename:
-        return local_filename
     return None
 
 

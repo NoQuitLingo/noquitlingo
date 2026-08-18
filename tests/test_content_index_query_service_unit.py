@@ -190,6 +190,18 @@ async def test_active_artifact_keeps_local_book_readable_during_failed_rebuild(
         _materialize,
     )
 
+    class _ProviderMustNotResolveLocalBookId:
+        def resolve_filename(self, _item_reference):
+            raise AssertionError(
+                "database-owned local-book ids must not scan provider files"
+            )
+
+    monkeypatch.setattr(
+        source_subscription_service,
+        "EpubProvider",
+        _ProviderMustNotResolveLocalBookId,
+    )
+
     assert (
         await content_index_query_service.resolve_indexed_epub_filename(
             db_session,

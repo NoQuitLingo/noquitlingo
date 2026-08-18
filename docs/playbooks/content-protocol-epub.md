@@ -52,6 +52,7 @@ Callers should not access private EPUB internals outside the provider:
 - Load-cache identity includes normalized resolved path, modification time, and file size. A filename alone is never a cache identity.
 - Catalog signature and payload are one snapshot. Never publish them through separate cache assignments.
 - Candidate caches use the source file version; active bundle caches use the artifact key. A filename alone never identifies an active parser generation.
+- Bundle and asset request paths must resolve database-owned local-book ids through the accessible `SourceItem` before falling back to `EpubProvider.resolve_filename()`. A cold provider-id lookup computes byte-derived identities across the EPUB library and must not sit ahead of the indexed database path.
 
 ### Persisted artifact lifecycle
 
