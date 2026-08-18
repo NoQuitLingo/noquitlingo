@@ -79,7 +79,12 @@ def _run(epub_path: Path) -> dict[str, Any]:
         artifact_path = store._path(artifact_key)
         if not artifact_path.is_file():
             raise RuntimeError("production candidate artifact was not published")
+        access_path = store.access_store.access_path(artifact_key)
+        if not access_path.is_file():
+            raise RuntimeError("production candidate access index was not published")
         elapsed_seconds = time.perf_counter() - started
+        artifact_gzip_bytes = artifact_path.stat().st_size
+        artifact_access_bytes = access_path.stat().st_size
         return {
             "schema_version": 1,
             "source_sha256": candidate.parse_report.get("source_sha256"),
@@ -90,8 +95,10 @@ def _run(epub_path: Path) -> dict[str, Any]:
             "parse_quality_status": candidate.parse_quality_status,
             "wall_seconds": elapsed_seconds,
             "peak_rss_bytes": _peak_rss_bytes(),
-            "artifact_gzip_bytes": artifact_path.stat().st_size,
+            "artifact_gzip_bytes": artifact_gzip_bytes,
             "artifact_envelope_bytes": _gzip_uncompressed_size(artifact_path),
+            "artifact_access_bytes": artifact_access_bytes,
+            "artifact_access_ratio": artifact_access_bytes / artifact_gzip_bytes,
         }
 
 

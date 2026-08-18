@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+import logging
 import os
 import re
 import tempfile
@@ -12,8 +13,15 @@ from pathlib import Path
 from typing import Protocol
 
 from app.services.content.core.resource_paths import content_paths
+from app.services.content_providers.epub.artifact_access import (
+    EpubArtifactAccessError,
+    EpubArtifactAccessRead,
+    EpubArtifactAccessStore,
+    EpubArtifactAccessUnavailableError,
+)
 from app.services.content_providers.epub.artifact_codec import (
     EpubArtifactCodecError,
+    EpubArtifactEnvelopeLayout,
     artifact_envelope,
     artifact_from_envelope,
     canonical_json_bytes,
@@ -21,6 +29,8 @@ from app.services.content_providers.epub.artifact_codec import (
 )
 from app.services.content_providers.epub.rich_content import ParsedEpubArtifact
 
+
+logger = logging.getLogger(__name__)
 
 _ARTIFACT_KEY_RE = re.compile(r"^[0-9a-f]{64}$")
 DEFAULT_EPUB_ARTIFACT_GRACE_SECONDS = 24 * 60 * 60
@@ -46,7 +56,12 @@ class EpubArtifactStore(Protocol):
         expected_build_fingerprint: str | None = None,
     ) -> ParsedEpubArtifact | None: ...
 
-    def save(self, artifact: ParsedEpubArtifact) -> None: ...
+    def save(
+        self,
+        artifact: ParsedEpubArtifact,
+        *,
+        publish_access: bool = True,
+    ) -> None: ...
 
     def retain_for_grace(
         self,
@@ -72,6 +87,7 @@ class FilesystemEpubArtifactStore:
     def __init__(self, root: str | Path) -> None:
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
+        self.access_store = EpubArtifactAccessStore(self.root)
 
     def load(
         self,
@@ -109,13 +125,47 @@ class FilesystemEpubArtifactStore:
         )
         return artifact
 
-    def save(self, artifact: ParsedEpubArtifact) -> None:
+    def load_access_article(
+        self,
+        artifact_key: str,
+        chapter_index: int,
+        *,
+        source_path: str | Path,
+        expected_source_sha256: str,
+        expected_source_item_id: str,
+        expected_build_fingerprint: str | None = None,
+    ) -> EpubArtifactAccessRead | None:
+        return self.access_store.load_article(
+            artifact_key,
+            chapter_index,
+            source_path=source_path,
+            expected_source_sha256=expected_source_sha256,
+            expected_source_item_id=expected_source_item_id,
+            expected_build_fingerprint=expected_build_fingerprint,
+        )
+
+    def save(
+        self,
+        artifact: ParsedEpubArtifact,
+        *,
+        publish_access: bool = True,
+    ) -> None:
         path = self._path(artifact.artifact_key)
         path.parent.mkdir(parents=True, exist_ok=True)
 
         if path.exists():
-            expected_digest, expected_size = self._artifact_envelope_digest(artifact)
+            expected_digest, expected_size, layout = self._artifact_envelope_digest(
+                artifact,
+                include_layout=publish_access,
+            )
             self._validate_persisted_digest(path, expected_digest, expected_size)
+            if publish_access:
+                self._publish_access_best_effort(
+                    artifact,
+                    layout,
+                    artifact_path=path,
+                    envelope_digest=expected_digest,
+                )
             return
 
         fd, temporary_name = tempfile.mkstemp(
@@ -126,6 +176,7 @@ class FilesystemEpubArtifactStore:
         temporary_path = Path(temporary_name)
         expected_digest = hashlib.sha256()
         expected_size = 0
+        observed_layouts: list[EpubArtifactEnvelopeLayout] = []
         try:
             with os.fdopen(fd, "wb") as raw_stream:
                 with gzip.GzipFile(
@@ -135,13 +186,27 @@ class FilesystemEpubArtifactStore:
                     fileobj=raw_stream,
                     mtime=0,
                 ) as stream:
-                    for chunk in iter_artifact_envelope_bytes(artifact):
+                    for chunk in iter_artifact_envelope_bytes(
+                        artifact,
+                        layout_callback=(
+                            observed_layouts.append if publish_access else None
+                        ),
+                    ):
                         expected_digest.update(chunk)
                         expected_size += len(chunk)
                         stream.write(chunk)
                 raw_stream.flush()
                 os.fsync(raw_stream.fileno())
             digest = expected_digest.digest()
+            layout = (
+                self._optional_completed_layout(
+                    observed_layouts,
+                    expected_size,
+                    artifact_key=artifact.artifact_key,
+                )
+                if publish_access
+                else None
+            )
             try:
                 # A hard-link publish is create-if-absent across processes. It
                 # never overwrites an addressed artifact and readers can only
@@ -158,17 +223,100 @@ class FilesystemEpubArtifactStore:
         # Validate the published stream without decoding a second full artifact
         # or retaining the canonical envelope in memory.
         self._validate_persisted_digest(path, digest, expected_size)
+        if publish_access:
+            self._publish_access_best_effort(
+                artifact,
+                layout,
+                artifact_path=path,
+                envelope_digest=digest,
+            )
 
     @staticmethod
     def _artifact_envelope_digest(
         artifact: ParsedEpubArtifact,
-    ) -> tuple[bytes, int]:
+        *,
+        include_layout: bool = True,
+    ) -> tuple[bytes, int, EpubArtifactEnvelopeLayout | None]:
         digest = hashlib.sha256()
         size = 0
-        for chunk in iter_artifact_envelope_bytes(artifact):
+        observed_layouts: list[EpubArtifactEnvelopeLayout] = []
+        for chunk in iter_artifact_envelope_bytes(
+            artifact,
+            layout_callback=observed_layouts.append if include_layout else None,
+        ):
             digest.update(chunk)
             size += len(chunk)
-        return digest.digest(), size
+        layout = (
+            FilesystemEpubArtifactStore._optional_completed_layout(
+                observed_layouts,
+                size,
+                artifact_key=artifact.artifact_key,
+            )
+            if include_layout
+            else None
+        )
+        return digest.digest(), size, layout
+
+    @staticmethod
+    def _completed_layout(
+        observed_layouts: list[EpubArtifactEnvelopeLayout],
+        expected_size: int,
+    ) -> EpubArtifactEnvelopeLayout:
+        if len(observed_layouts) != 1:
+            raise EpubArtifactCodecError("artifact stream did not produce one layout")
+        layout = observed_layouts[0]
+        if layout.envelope_size != expected_size:
+            raise EpubArtifactCodecError("artifact stream layout size mismatch")
+        return layout
+
+    @staticmethod
+    def _optional_completed_layout(
+        observed_layouts: list[EpubArtifactEnvelopeLayout],
+        expected_size: int,
+        *,
+        artifact_key: str,
+    ) -> EpubArtifactEnvelopeLayout | None:
+        try:
+            return FilesystemEpubArtifactStore._completed_layout(
+                observed_layouts,
+                expected_size,
+            )
+        except EpubArtifactCodecError:
+            logger.exception(
+                "Unable to record optional EPUB access layout artifact_key=%s",
+                artifact_key,
+            )
+            return None
+
+    def _publish_access_best_effort(
+        self,
+        artifact: ParsedEpubArtifact,
+        layout: EpubArtifactEnvelopeLayout | None,
+        *,
+        artifact_path: Path,
+        envelope_digest: bytes,
+    ) -> None:
+        if layout is None:
+            return
+        try:
+            self.access_store.publish(
+                artifact,
+                layout,
+                artifact_path=artifact_path,
+                envelope_sha256=envelope_digest.hex(),
+            )
+        except EpubArtifactAccessUnavailableError as exc:
+            logger.info("EPUB random access unavailable: %s", exc)
+        except EpubArtifactAccessError:
+            logger.exception(
+                "Unable to publish EPUB access index artifact_key=%s",
+                artifact.artifact_key,
+            )
+        except Exception:
+            logger.exception(
+                "Unexpected EPUB access-index publication failure artifact_key=%s",
+                artifact.artifact_key,
+            )
 
     @staticmethod
     def _validate_persisted_digest(
@@ -206,6 +354,7 @@ class FilesystemEpubArtifactStore:
             os.utime(path, (timestamp, timestamp))
         except FileNotFoundError:
             return False
+        self.access_store.retain_for_grace(artifact_key, now=timestamp)
         return True
 
     def delete(self, artifact_key: str) -> bool:
@@ -213,9 +362,13 @@ class FilesystemEpubArtifactStore:
         try:
             path.unlink()
         except FileNotFoundError:
-            return False
-        self._remove_empty_shard(path.parent)
-        return True
+            canonical_deleted = False
+        else:
+            canonical_deleted = True
+        access_deleted = self.access_store.delete(artifact_key)
+        if canonical_deleted or access_deleted:
+            self._remove_empty_shard(path.parent)
+        return canonical_deleted
 
     def collect_garbage(
         self,
@@ -232,15 +385,39 @@ class FilesystemEpubArtifactStore:
         if max_bytes is not None and max_bytes < 0:
             raise ValueError("max_bytes must be non-negative")
         current_time = time.time() if now is None else now
+        self.access_store.sweep_temporary_files(
+            grace_seconds=grace_seconds,
+            now=current_time,
+        )
         entries: list[tuple[float, int, str, Path]] = []
+        canonical_keys: set[str] = set()
         for path in self.root.glob("[0-9a-f][0-9a-f]/*.json.gz"):
             key = path.name.removesuffix(".json.gz")
             if not _ARTIFACT_KEY_RE.fullmatch(key):
                 continue
             stat = path.stat()
-            entries.append((stat.st_mtime, stat.st_size, key, path))
+            canonical_keys.add(key)
+            access_path = self.access_store.access_path(key)
+            try:
+                access_stat = access_path.stat()
+            except FileNotFoundError:
+                access_size = 0
+            else:
+                access_size = access_stat.st_size
+            artifact_mtime = stat.st_mtime
+            entries.append((artifact_mtime, stat.st_size + access_size, key, path))
 
-        bytes_before = sum(size for _mtime, size, _key, _path in entries)
+        orphan_access_entries: list[tuple[float, int, str, Path]] = []
+        for path in self.root.glob("[0-9a-f][0-9a-f]/*.access.zip"):
+            key = path.name.removesuffix(".access.zip")
+            if not _ARTIFACT_KEY_RE.fullmatch(key) or key in canonical_keys:
+                continue
+            stat = path.stat()
+            orphan_access_entries.append((stat.st_mtime, stat.st_size, key, path))
+
+        bytes_before = sum(
+            size for _mtime, size, _key, _path in [*entries, *orphan_access_entries]
+        )
         bytes_after = bytes_before
         deleted = 0
         retained_protected = 0
@@ -255,22 +432,50 @@ class FilesystemEpubArtifactStore:
             else:
                 eligible.append(entry)
 
-        # Without a budget, every expired unreferenced artifact is garbage. With
-        # a budget, oldest eligible entries are removed only until under budget.
+        orphan_eligible = [
+            entry
+            for entry in orphan_access_entries
+            if entry[2] not in protected_keys
+            and current_time - entry[0] >= grace_seconds
+        ]
+        retained_protected += sum(
+            1 for entry in orphan_access_entries if entry[2] in protected_keys
+        )
+        retained_in_grace += sum(
+            1
+            for entry in orphan_access_entries
+            if entry[2] not in protected_keys
+            and current_time - entry[0] < grace_seconds
+        )
+        # Expired sidecars without canonical artifacts are always garbage. Remove
+        # them even when the combined store is already below its byte budget.
+        for _mtime, size, key, path in sorted(orphan_eligible):
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                continue
+            self.access_store.invalidate(key)
+            deleted += 1
+            bytes_after -= size
+            self._remove_empty_shard(path.parent)
+
+        # Without a budget, every expired unreferenced canonical artifact is
+        # garbage. With a budget, remove oldest eligible pairs until under it.
         target = 0 if max_bytes is None else max_bytes
-        for _mtime, size, _key, path in sorted(eligible):
+        for _mtime, size, key, path in sorted(eligible):
             if bytes_after <= target:
                 break
             try:
                 path.unlink()
             except FileNotFoundError:
                 continue
+            self.access_store.delete(key)
             deleted += 1
             bytes_after -= size
             self._remove_empty_shard(path.parent)
 
         return ArtifactGcResult(
-            scanned=len(entries),
+            scanned=len(entries) + len(orphan_access_entries),
             deleted=deleted,
             retained_protected=retained_protected,
             retained_in_grace=retained_in_grace,
@@ -354,7 +559,13 @@ class InMemoryEpubArtifactStore:
         )
         return artifact
 
-    def save(self, artifact: ParsedEpubArtifact) -> None:
+    def save(
+        self,
+        artifact: ParsedEpubArtifact,
+        *,
+        publish_access: bool = True,
+    ) -> None:
+        del publish_access
         encoded = canonical_json_bytes(artifact_envelope(artifact))
         with self._lock:
             existing = self._encoded.get(artifact.artifact_key)

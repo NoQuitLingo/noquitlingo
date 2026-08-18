@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import importlib
 import json
 import subprocess
@@ -517,8 +518,98 @@ def test_production_candidate_probe_records_artifact_resources(
     assert result["index_entry_count"] == 1
     assert result["artifact_gzip_bytes"] > 0
     assert result["artifact_envelope_bytes"] > result["artifact_gzip_bytes"]
+    assert 0 < result["artifact_access_bytes"] < 1024 * 1024
+    assert result["artifact_access_ratio"] > 0
     assert result["peak_rss_bytes"] > 0
     assert result["wall_seconds"] > 0
+
+
+def test_random_access_probe_records_fresh_process_bundle_hash(
+    ledger_module, tmp_path: Path
+) -> None:
+    del ledger_module
+    from app.services.content_providers.epub.artifact import (
+        build_parsed_epub_artifact,
+        compute_source_item_id,
+        compute_source_sha256,
+    )
+    from app.services.content_providers.epub.artifact_codec import (
+        canonical_json_bytes,
+    )
+    from app.services.content_providers.epub.artifact_store import (
+        FilesystemEpubArtifactStore,
+    )
+    from app.services.content_providers.epub.package_reader import read_epub_package
+    from app.services.content_providers.epub_provider import EpubProvider
+
+    epub = write_epub_fixture(
+        tmp_path / "random-access-probe.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="chapter.xhtml",
+                    title="Chapter",
+                    body="<p>First sentence. Second sentence. Third sentence.</p>",
+                )
+            ]
+        ),
+    )
+    artifact = build_parsed_epub_artifact(
+        read_epub_package(epub),
+        source_sha256=compute_source_sha256(epub),
+        source_item_id=compute_source_item_id(epub),
+    )
+    artifact_root = tmp_path / "artifacts"
+    store = FilesystemEpubArtifactStore(artifact_root)
+    store.save(artifact)
+    provider = EpubProvider(
+        artifact_store=store,
+        indexed_gzip_reads_enabled=False,
+    )
+    provider.EPUB_DIR = epub.parent
+    provider.LOCAL_CACHE_EPUB_DIR = epub.parent
+    expected = provider.fetch_sync(
+        filename=f"local-cache/{epub.name}",
+        chapter_index=0,
+        expected_artifact_key=artifact.artifact_key,
+    )
+    expected_hash = hashlib.sha256(
+        canonical_json_bytes(expected.model_dump(mode="json"))
+    ).hexdigest()
+
+    output = tmp_path / "random-access-probe.json"
+    subprocess.run(
+        [
+            sys.executable,
+            str(BENCHMARK_ROOT / "_epub_random_access_probe.py"),
+            "--input",
+            str(epub),
+            "--artifact-root",
+            str(artifact_root),
+            "--artifact-key",
+            artifact.artifact_key,
+            "--chapter-index",
+            "0",
+            "--mode",
+            "indexed",
+            "--output",
+            str(output),
+        ],
+        cwd=BENCHMARK_ROOT.parents[1],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    result = json.loads(output.read_text(encoding="utf-8"))
+
+    assert result["mode"] == "indexed"
+    assert 0 < result["access_bytes"] < 1024 * 1024
+    assert result["access_ratio"] > 0
+    assert result["results"][0]["bundle_sha256"] == expected_hash
+    assert result["results"][0]["elapsed_seconds"] > 0
+    assert result["results"][0]["peak_rss_bytes"] > 0
 
 
 def test_lumora_ledger_reuses_one_parsed_artifact_for_index_projection(

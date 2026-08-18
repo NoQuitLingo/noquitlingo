@@ -6,6 +6,7 @@ import os
 import posixpath
 import re
 import threading
+import time
 import weakref
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -16,6 +17,7 @@ from bs4 import BeautifulSoup
 from cachetools import TTLCache
 from fastapi.concurrency import run_in_threadpool
 
+from app.config import settings
 from app.models.content.content_schemas import (
     ContentBundle,
     ContentBlock,
@@ -26,9 +28,14 @@ from app.models.content.content_schemas import (
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.base import BaseContentProvider
 from app.services.content_providers.epub.artifact import (
+    build_artifact_fingerprint,
     build_parsed_epub_artifact,
     compute_source_sha256,
     project_artifact_articles,
+)
+from app.services.content_providers.epub.artifact_access import (
+    EpubArtifactAccessError,
+    EpubArtifactAccessRead,
 )
 from app.services.content_providers.epub.artifact_store import (
     EpubArtifactCorruptError,
@@ -97,6 +104,7 @@ class EpubLoadResult:
     articles: Tuple[Dict[str, Any], ...]
     parse_report: Mapping[str, Any]
     artifact: Optional[ParsedEpubArtifact] = None
+    access_metrics: Mapping[str, float | int] | None = None
 
 
 @dataclass(frozen=True)
@@ -121,6 +129,7 @@ _artifact_cache: TTLCache = TTLCache(
     maxsize=_CACHE_MAX_ENTRIES,
     ttl=_CACHE_TTL_SECONDS,
 )
+_source_sha256_cache: Dict[str, Tuple[Tuple[int, int], str]] = {}
 _book_id_cache: Dict[str, Tuple[Tuple[int, int], str]] = {}
 _book_cover_cache: Dict[str, Tuple[Tuple[int, int], Optional[str]]] = {}
 # Dict wrappers retain the existing reset seam while publishing each catalog as
@@ -227,6 +236,28 @@ def _read_versioned_cache(
     with _cache_lock:
         cached = cache.get(resolved)
         return cached[1] if cached and cached[0] == version else None
+
+
+def _compute_source_sha256(filepath: Path) -> str:
+    """Compute and version-cache the source digest used by artifact binding."""
+
+    resolved = _normalized_resolved_path(filepath)
+    version = _file_version(filepath)
+    cached = _read_versioned_cache(_source_sha256_cache, resolved, version)
+    if cached is not None:
+        return str(cached)
+
+    flight = _get_singleflight_lock("source-sha256", resolved, *version)
+    with flight:
+        version = _file_version(filepath)
+        cached = _read_versioned_cache(_source_sha256_cache, resolved, version)
+        if cached is not None:
+            return str(cached)
+
+        source_sha256 = compute_source_sha256(filepath)
+        with _cache_lock:
+            _source_sha256_cache[resolved] = (version, source_sha256)
+        return source_sha256
 
 
 def _compute_book_id(filepath: Path) -> str:
@@ -358,10 +389,20 @@ class EpubProvider(BaseContentProvider):
             "supports_sentence_study": True,
         }
 
-    def __init__(self, artifact_store: EpubArtifactStore | None = None):
+    def __init__(
+        self,
+        artifact_store: EpubArtifactStore | None = None,
+        *,
+        indexed_gzip_reads_enabled: bool | None = None,
+    ):
         self.EPUB_DIR = content_paths.converted_epub_cache
         self.LOCAL_CACHE_EPUB_DIR = content_paths.converted_epub_cache
         self.artifact_store = artifact_store or get_default_epub_artifact_store()
+        self.indexed_gzip_reads_enabled = (
+            settings.ENABLE_EPUB_INDEXED_GZIP_READS
+            if indexed_gzip_reads_enabled is None
+            else indexed_gzip_reads_enabled
+        )
 
     def _iter_epub_roots(self) -> List[tuple[Path, str]]:
         if self.LOCAL_CACHE_EPUB_DIR.resolve() == self.EPUB_DIR.resolve():
@@ -558,6 +599,16 @@ class EpubProvider(BaseContentProvider):
             return []
         return list(load_result.articles)
 
+    def get_articles_for_indexing(self, filename_or_id: str) -> List[Dict[str, Any]]:
+        """Load candidate articles and publish optional access data off-request."""
+
+        if type(self).get_articles is not EpubProvider.get_articles:
+            return self.get_articles(filename_or_id)
+        load_result = self._load_epub(filename_or_id, publish_access=True)
+        if not isinstance(load_result, EpubLoadResult):
+            return []
+        return list(load_result.articles)
+
     def get_toc(self, filename_or_id: str) -> List[Dict[str, Any]]:
         """Return package TOC items mapped to existing EPUB reading units."""
         load_result = self._load_epub(filename_or_id)
@@ -718,11 +769,122 @@ class EpubProvider(BaseContentProvider):
         """Public sentence splitter used by routers/services."""
         return self._split_sentences_lenient(text)
 
+    def _load_access_epub(
+        self,
+        filename_or_id: str,
+        *,
+        expected_artifact_key: str,
+        chapter_index: int,
+    ) -> EpubLoadResult | None:
+        """Load one active logical article through an optional access sidecar."""
+
+        if not self.indexed_gzip_reads_enabled:
+            return None
+        load_access_article = getattr(
+            self.artifact_store,
+            "load_access_article",
+            None,
+        )
+        if not callable(load_access_article):
+            return None
+
+        filename = self.resolve_filename(filename_or_id)
+        if not filename:
+            return None
+        scoped = self._resolve_scoped_filepath(filename)
+        if not scoped:
+            return None
+        _base_dir, filepath, _prefix = scoped
+        try:
+            version = _file_version(filepath)
+        except OSError:
+            return None
+
+        started = time.perf_counter()
+        try:
+            source_identity_started = time.perf_counter()
+            source_sha256 = _compute_source_sha256(filepath)
+            source_item_id = _compute_book_id(filepath)
+            source_identity_ms = (time.perf_counter() - source_identity_started) * 1000
+            access_result = load_access_article(
+                expected_artifact_key,
+                chapter_index,
+                source_path=filepath,
+                expected_source_sha256=source_sha256,
+                expected_source_item_id=source_item_id,
+                expected_build_fingerprint=build_artifact_fingerprint(source_sha256),
+            )
+        except IndexError:
+            raise
+        except EpubArtifactAccessError as exc:
+            logger.warning(
+                "EPUB indexed access artifact_key=%s unit_index=%s "
+                "access_hit=false access_fallback_reason=%s",
+                expected_artifact_key,
+                chapter_index,
+                type(exc).__name__,
+            )
+            return None
+        except Exception:
+            logger.exception(
+                "EPUB indexed access artifact_key=%s unit_index=%s "
+                "access_hit=false access_fallback_reason=unexpected_error",
+                expected_artifact_key,
+                chapter_index,
+            )
+            return None
+        if access_result is None:
+            logger.info(
+                "EPUB indexed access artifact_key=%s unit_index=%s "
+                "access_hit=false access_fallback_reason=missing_sidecar",
+                expected_artifact_key,
+                chapter_index,
+            )
+            return None
+        if not isinstance(access_result, EpubArtifactAccessRead):
+            logger.warning(
+                "EPUB indexed access artifact_key=%s unit_index=%s "
+                "access_hit=false access_fallback_reason=invalid_result",
+                expected_artifact_key,
+                chapter_index,
+            )
+            return None
+        try:
+            if _file_version(filepath) != version:
+                logger.warning(
+                    "EPUB indexed access artifact_key=%s unit_index=%s "
+                    "access_hit=false access_fallback_reason=source_changed",
+                    expected_artifact_key,
+                    chapter_index,
+                )
+                return None
+        except OSError:
+            logger.warning(
+                "EPUB indexed access artifact_key=%s unit_index=%s "
+                "access_hit=false access_fallback_reason=source_unavailable",
+                expected_artifact_key,
+                chapter_index,
+            )
+            return None
+
+        access_metrics = dict(access_result.metrics)
+        access_metrics["source_identity_ms"] = source_identity_ms
+        access_metrics["provider_access_ms"] = (time.perf_counter() - started) * 1000
+        return EpubLoadResult(
+            filename=filename,
+            package=access_result.package,
+            articles=access_result.articles,
+            parse_report=MappingProxyType({}),
+            artifact=None,
+            access_metrics=MappingProxyType(access_metrics),
+        )
+
     def _load_epub(
         self,
         filename_or_id: str,
         *,
         expected_artifact_key: str | None = None,
+        publish_access: bool = False,
     ) -> EpubLoadResult | bool:
         """Load a candidate or one exact active artifact without partial reads.
 
@@ -747,16 +909,20 @@ class EpubProvider(BaseContentProvider):
 
             cached = _get_cached_epub(filename, base_dir, expected_artifact_key)
             if isinstance(cached, EpubLoadResult):
+                if publish_access:
+                    self._publish_candidate_access(cached)
                 return cached
 
             flight = _get_singleflight_lock("epub-load", *cache_key)
             with flight:
                 cached = _get_cached_epub(filename, base_dir, expected_artifact_key)
                 if isinstance(cached, EpubLoadResult):
+                    if publish_access:
+                        self._publish_candidate_access(cached)
                     return cached
 
                 try:
-                    source_sha256 = compute_source_sha256(filepath)
+                    source_sha256 = _compute_source_sha256(filepath)
                     source_item_id = _compute_book_id(filepath)
                     artifact: ParsedEpubArtifact | None = None
                     if expected_artifact_key:
@@ -792,7 +958,11 @@ class EpubProvider(BaseContentProvider):
                                 "rebuilt EPUB artifact does not match active key"
                             )
                         if artifact.parse_report.get("quality_status") != "failed":
-                            self.artifact_store.save(artifact)
+                            self.artifact_store.save(
+                                artifact,
+                                publish_access=publish_access
+                                and expected_artifact_key is None,
+                            )
 
                     if artifact.source_item_id != source_item_id:
                         raise EpubArtifactConsistencyError(
@@ -834,6 +1004,12 @@ class EpubProvider(BaseContentProvider):
 
         logger.warning("EPUB changed repeatedly while loading: %s", filename)
         return False
+
+    def _publish_candidate_access(self, load_result: EpubLoadResult) -> None:
+        artifact = load_result.artifact
+        if artifact is None or artifact.parse_report.get("quality_status") == "failed":
+            return
+        self.artifact_store.save(artifact, publish_access=True)
 
     @staticmethod
     def _bind_artifact_source_path(
@@ -1432,37 +1608,19 @@ class EpubProvider(BaseContentProvider):
                 page_index += 1
         return blocks
 
-    def fetch_sync(
-        self, filename: Optional[str] = None, **kwargs: Any
+    def _bundle_from_load_result(
+        self,
+        load_result: EpubLoadResult,
+        *,
+        file_ref: str,
+        requested_filename: str | None,
+        chapter_index: int,
     ) -> ContentBundle:
-        """
-        Fetch a specific chapter from an EPUB.
-
-        Args:
-            filename: EPUB filename in resources/epub/
-            chapter_index: Index of the chapter to load (0-based)
-        """
-        filename = filename or kwargs.get("filename")
-        chapter_index = kwargs.get("chapter_index", 0)
-        source_item_id = kwargs.get("source_item_id")
-        expected_artifact_key = kwargs.get("expected_artifact_key")
-        file_ref = source_item_id or filename
-        if not file_ref:
-            raise ValueError("filename or source_item_id is required")
-
-        load_result = self._load_epub(
-            file_ref,
-            expected_artifact_key=(
-                str(expected_artifact_key) if expected_artifact_key else None
-            ),
-        )
-        if not isinstance(load_result, EpubLoadResult):
-            raise FileNotFoundError(f"EPUB file not found: {file_ref}")
+        """Project one article identically for whole and random artifact reads."""
 
         articles = load_result.articles
         if not articles:
-            raise ValueError(f"No valid articles found in {filename}")
-
+            raise ValueError(f"No valid articles found in {requested_filename}")
         if chapter_index < 0 or chapter_index >= len(articles):
             raise IndexError(
                 f"Chapter index {chapter_index} out of range (Total: {len(articles)})"
@@ -1548,6 +1706,72 @@ class EpubProvider(BaseContentProvider):
             blocks=blocks,
             metadata=metadata,
         )
+
+    def fetch_sync(
+        self, filename: Optional[str] = None, **kwargs: Any
+    ) -> ContentBundle:
+        """Fetch one logical EPUB chapter through the active artifact key."""
+
+        filename = filename or kwargs.get("filename")
+        chapter_index = kwargs.get("chapter_index", 0)
+        source_item_id = kwargs.get("source_item_id")
+        raw_expected_artifact_key = kwargs.get("expected_artifact_key")
+        expected_artifact_key = (
+            str(raw_expected_artifact_key) if raw_expected_artifact_key else None
+        )
+        file_ref = source_item_id or filename
+        if not file_ref:
+            raise ValueError("filename or source_item_id is required")
+
+        load_result: EpubLoadResult | None = None
+        if expected_artifact_key:
+            load_result = self._load_access_epub(
+                file_ref,
+                expected_artifact_key=expected_artifact_key,
+                chapter_index=chapter_index,
+            )
+        if load_result is None:
+            legacy_result = self._load_epub(
+                file_ref,
+                expected_artifact_key=expected_artifact_key,
+            )
+            if not isinstance(legacy_result, EpubLoadResult):
+                raise FileNotFoundError(f"EPUB file not found: {file_ref}")
+            load_result = legacy_result
+
+        projection_started = time.perf_counter()
+        bundle = self._bundle_from_load_result(
+            load_result,
+            file_ref=str(file_ref),
+            requested_filename=filename,
+            chapter_index=chapter_index,
+        )
+        bundle_projection_ms = (time.perf_counter() - projection_started) * 1000
+        if load_result.access_metrics is not None:
+            metrics = load_result.access_metrics
+            provider_access_ms = float(metrics.get("provider_access_ms") or 0)
+            logger.info(
+                "EPUB indexed access artifact_key=%s unit_index=%s "
+                "access_hit=true access_fallback_reason=none "
+                "source_identity_ms=%.3f gzip_identity_ms=%.3f "
+                "seek_index_import_ms=%.3f pread_ms=%.3f "
+                "fragment_decode_ms=%.3f access_total_ms=%.3f "
+                "bundle_projection_ms=%.3f fragment_bytes=%s "
+                "provider_access_ms=%.3f provider_total_ms=%.3f",
+                expected_artifact_key,
+                chapter_index,
+                float(metrics.get("source_identity_ms") or 0),
+                float(metrics.get("gzip_identity_ms") or 0),
+                float(metrics.get("seek_index_import_ms") or 0),
+                float(metrics.get("pread_ms") or 0),
+                float(metrics.get("fragment_decode_ms") or 0),
+                float(metrics.get("access_total_ms") or 0),
+                bundle_projection_ms,
+                int(metrics.get("fragment_bytes") or 0),
+                provider_access_ms,
+                provider_access_ms + bundle_projection_ms,
+            )
+        return bundle
 
     async def fetch(
         self, filename: Optional[str] = None, **kwargs: Any

@@ -117,7 +117,12 @@ def _artifact_source_item_id(
 def build_epub_index_candidate(provider: Any, filename: str) -> EpubIndexCandidate:
     """Build and validate the production EPUB index projection."""
 
-    raw_articles = provider.get_articles(filename)
+    indexing_loader = getattr(provider, "get_articles_for_indexing", None)
+    raw_articles = (
+        indexing_loader(filename)
+        if callable(indexing_loader)
+        else provider.get_articles(filename)
+    )
     articles = [article for article in raw_articles if isinstance(article, dict)]
     source_item_id = _artifact_source_item_id(provider, filename, articles)
     provider_parse_report = (

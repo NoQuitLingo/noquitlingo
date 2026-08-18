@@ -12,6 +12,7 @@ Use this playbook when changing provider-facing content contracts, especially EP
 - Provider facade: `app/services/content_providers/epub_provider.py`
 - Canonical document parser: `app/services/content_providers/epub/document_parser.py`
 - Whole-book artifact builder and codec: `app/services/content_providers/epub/{artifact,artifact_codec}.py`
+- Optional indexed-gzip access codec: `app/services/content_providers/epub/artifact_access.py`
 - Persistent artifact store: `app/services/content_providers/epub/artifact_store.py`
 - Deterministic logical-unit planning: `app/services/content_providers/epub/logical_units.py`
 
@@ -20,6 +21,7 @@ Use this playbook when changing provider-facing content contracts, especially EP
 - `list_books()`
 - `resolve_filename(filename_or_id)`
 - `get_articles(filename_or_id)`
+- `get_articles_for_indexing(filename_or_id)` (index-candidate worker only)
 - `get_block_sentence_count(article)`
 - `split_sentences(text)`
 
@@ -64,6 +66,18 @@ Callers should not access private EPUB internals outside the provider:
 - `app/services/content/reading/epub_index_builder.py` owns the canonical `EpubIndexCandidate` interface. It returns one artifact source-item identity, article count, immutable entries, parse-quality status, and parse report even when no entries are eligible. Runtime indexers and benchmark gates must consume this interface instead of reconstructing projection rules.
 - Parsed articles with zero index entries are a failed candidate, not a missing-source-id condition. Record article count, quality, and `useful_unit_count`; preserve an active artifact/index when present, and mark a first-time candidate failed without activating an empty index.
 - A per-book parser, candidate, child-process, or reference-migration failure is isolated. The scan continues, records `failed`, and reports `completed_with_failures`; it does not make backend startup unavailable.
+
+### Indexed-gzip access sidecars
+
+- The canonical `<artifact-key>.json.gz` remains the sole content authority. Its bytes, key, envelope, schemas, active database pointer, logical units, locators, and learning references do not depend on random access.
+- A candidate build may publish one disposable sibling `<artifact-key>.access.zip` containing exactly `manifest.json` and `seek.gzidx`. Sidecar creation is best effort and must never block canonical publication or artifact activation.
+- The versioned manifest binds the sidecar to the exact canonical gzip SHA-256 and size, build fingerprint, source identity, indexed-gzip version, envelope bounds, and SHA-256 of every independently readable package, report, and article fragment. Imported indexes disable full-stream CRC checking, so both exact gzip binding and selected-fragment hashing are mandatory.
+- `EpubProvider.fetch_sync()` may use the sidecar only for a concrete database-active `expected_artifact_key` and only when `ENABLE_EPUB_INDEXED_GZIP_READS=true`. Candidate reads and requests without an active key keep the whole-artifact path.
+- Missing, corrupt, incompatible, oversized, or native-unavailable access data falls back to the existing whole-artifact loader. A missing sidecar alone does not schedule reindexing or change database state, and the legacy path remains a permanent compatibility path. Active-key request repair uses canonical-only save; only candidate or controlled backfill work publishes access data.
+- Descriptor caching is bounded by retained bytes and file version, keeps no native file handle, and uses one indexed-gzip reader per operation. Fast-path bundle projection must decode only the package plus selected article; lightweight descriptors may represent other articles for TOC and source-id construction.
+- Canonical retention, deletion, and garbage collection own the sibling sidecar lifecycle. Protect active keys and grace-period pairs together, delete a sidecar with its canonical artifact, delete expired orphan sidecars regardless of byte-budget pressure, and sweep stale temporary ZIPs.
+- `indexed-gzip` is pinned but optional at import time. Desktop PyInstaller builds must include `indexed_gzip.indexed_gzip`; release probes must exercise index build, import, and `pread`, not merely inspect package contents.
+- Rollback is configuration-only: set `ENABLE_EPUB_INDEXED_GZIP_READS=false`. Canonical artifacts and active pointers remain untouched; inert access ZIPs may be retained or collected later.
 
 ## EPUB Contract
 
