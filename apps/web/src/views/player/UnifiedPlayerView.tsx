@@ -1134,6 +1134,18 @@ export default function UnifiedPlayerView() {
     audioState.duration,
   ]);
 
+  const handlePlayInspectorAudio = useCallback(
+    (text: string) => {
+      markPodcastInteraction();
+      if (!text) return;
+      inspectorAudioSessionRef.current!.play(text).catch((error) => {
+        if (error instanceof Error && error.name === "AbortError") return;
+        console.error("[UnifiedPlayer] Failed to play pronunciation:", error);
+      });
+    },
+    [markPodcastInteraction],
+  );
+
   // Handle word click
   const handleWordClick = useCallback(
     (
@@ -1146,6 +1158,10 @@ export default function UnifiedPlayerView() {
       markPodcastInteraction();
       const cleanWord = word.toLowerCase().trim();
       if (!cleanWord) return;
+
+      if (settings.autoPronounce) {
+        handlePlayInspectorAudio(cleanWord);
+      }
 
       const nextHighlights = applyLookupToStudyHighlights(
         cleanWord,
@@ -1266,7 +1282,9 @@ export default function UnifiedPlayerView() {
       });
     },
     [
+      handlePlayInspectorAudio,
       hookOpenLookup,
+      settings.autoPronounce,
       sourceType,
       segments,
       subtitleSyncedSegments,
@@ -1283,18 +1301,6 @@ export default function UnifiedPlayerView() {
       trackLookup,
       trackPodcastControlNow,
     ],
-  );
-
-  const handlePlayInspectorAudio = useCallback(
-    (text: string) => {
-      markPodcastInteraction();
-      if (!text) return;
-      inspectorAudioSessionRef.current!.play(text).catch((error) => {
-        if (error instanceof Error && error.name === "AbortError") return;
-        console.error("[UnifiedPlayer] Failed to play pronunciation:", error);
-      });
-    },
-    [markPodcastInteraction],
   );
 
   useEffect(() => {

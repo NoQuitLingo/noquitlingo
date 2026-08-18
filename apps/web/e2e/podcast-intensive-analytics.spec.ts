@@ -117,6 +117,7 @@ test("podcast intensive interactions emit normalized analytics events", async ({
 }) => {
   test.setTimeout(35_000);
   const analyticsBatches: AnalyticsBatchBody[] = [];
+  const pronunciationRequests: Array<{ text?: string }> = [];
   let sessionStartCount = 0;
 
   await installAuthenticatedSession(page);
@@ -132,6 +133,31 @@ test("podcast intensive interactions emit normalized analytics events", async ({
           deduped: 0,
           rejected: 0,
           errors: [],
+        });
+        return true;
+      }
+
+      if (url.pathname === "/api/speech-synthesis") {
+        pronunciationRequests.push(
+          await readJsonBody<{ text?: string }>(route),
+        );
+        await route.fulfill({
+          status: 200,
+          contentType: "audio/mpeg",
+          body: "",
+        });
+        return true;
+      }
+
+      if (
+        url.pathname === "/api/settings/preferences" &&
+        route.request().method() === "GET"
+      ) {
+        await fulfillJson(route, {
+          revision: 1,
+          preferences: { autoPronounce: true },
+          field_updated_at: {},
+          updated_at: null,
         });
         return true;
       }
@@ -256,7 +282,14 @@ test("podcast intensive interactions emit normalized analytics events", async ({
     );
   });
 
+  const clickedWord = (await activeTranscriptWord.textContent())
+    ?.trim()
+    .toLowerCase();
+  expect(clickedWord).toBeTruthy();
   await activeTranscriptWord.click();
+  await expect
+    .poll(() => pronunciationRequests.map((request) => request.text))
+    .toContain(clickedWord);
   const wordInspector = page.locator("[data-word-inspector]");
   await expect(wordInspector).toBeVisible();
   await expect(wordInspector.locator("..").locator("..")).not.toHaveClass(
