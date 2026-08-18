@@ -39,13 +39,19 @@
 - The Windows PyInstaller executable and Debian native environment both built,
   imported, and exercised the pinned index implementation, including index
   import and positional `pread`.
-- Focused verification passed `325` tests with one fixture-dependent skip. The
-  complete backend gate passed `2,596` tests and reproduced only two known,
-  unrelated baseline failures in SQLite timestamp serialization and Maestro
-  route-wrapper ownership.
-- `ENABLE_EPUB_INDEXED_GZIP_READS` remains disabled by default. No production
-  deployment, production backfill, active-pointer change, or production write
-  was performed.
+- Final focused EPUB/index verification passed `384` tests with one
+  fixture-dependent skip. The complete backend gate passed `2,604` tests and
+  reproduced only two known, unrelated baseline failures in SQLite timestamp
+  serialization and Maestro route-wrapper ownership.
+- Release `v0.5.17` deployed the writer and native dependency with reads disabled.
+  Its startup Reading scan correctly skipped all current projections, which exposed
+  that rollout tooling still required an explicit sidecar backfill.
+- The pre-release follow-up adds an automatic post-index sidecar-only phase for
+  database-active keys. It uses one bounded disposable process per missing
+  sidecar, preserves canonical bytes and database state, and reports optional
+  failures separately. Focused upgrade/fresh-index verification passes, including
+  a real spawned-process backfill. Indexed reads now default on for release builds;
+  `ENABLE_EPUB_INDEXED_GZIP_READS=false` remains the immediate rollback.
 
 ## Decision
 
@@ -74,10 +80,11 @@ The implementation will:
 This is a read-path projection, not a second artifact authority. It may be
 removed and rebuilt without changing user data or durable references.
 
-## Released-Product Constraints
+## Pre-release Production-Data Constraints
 
-LumoraLingo is released and currently has one production user. The small user
-count narrows rollout scope but does not make production state disposable.
+LumoraLingo is not yet publicly released, but its persistent internal production
+environment has one user. Pre-release status narrows rollout scope but does not
+make production state disposable.
 
 The implementation must preserve:
 
@@ -647,18 +654,25 @@ artifact consistency behavior remains authoritative.
 
 **Files:**
 
+- Create: `app/services/content/reading/epub_access_backfill.py`
 - Modify: `app/services/content/reading/reading_content_indexer.py`
 - Modify: `app/services/content_providers/epub/artifact_store.py`
-- Modify as needed: controlled local/production indexing tooling
-- Test: `tests/test_reading_content_indexer_epub_orchestration_unit.py`
-- Test: `tests/test_epub_artifact_store.py`
+- Test: `tests/test_epub_access_backfill.py`
+- Test: `tests/test_reading_content_indexer_flow_unit.py`
+- Test: `tests/test_epub_artifact_access.py`
 
-New successful index builds generate access ZIPs automatically. Existing active
-artifacts receive access ZIPs through a controlled reindex/backfill that must
-reproduce their current artifact key.
+New successful index builds generate access ZIPs automatically. After content
+indexing and database cleanup are persisted, every startup, periodic, or manual
+Reading scan also checks database-active artifact keys and backfills missing
+sidecars. The backfill loads and validates the existing canonical artifact in one
+bounded disposable process per key; it does not reparse source EPUBs, reindex
+units, or update active pointers.
 
 Do not build an access index synchronously in an API request. Missing indexes
-continue through the legacy path until scheduled/manual indexing repairs them.
+continue through the legacy path until the post-index backfill phase repairs
+them. Native unavailability, missing canonical bytes, worker limits, and sidecar
+publication failures remain optional, are visible in index statistics, and retry
+on a later scan without changing the content-index outcome.
 
 Garbage collection must:
 
@@ -680,11 +694,12 @@ Garbage collection must:
 Add one narrow read-path feature flag, for example:
 
 ```text
-ENABLE_EPUB_INDEXED_GZIP_READS=false
+ENABLE_EPUB_INDEXED_GZIP_READS=true
 ```
 
-Writes may be deployed before reads. Emit structured fields through existing
-logging/diagnostics:
+The pre-release product default uses validated sidecars; operators can set the
+flag to `false` for immediate fallback-only rollback. Emit structured fields
+through existing logging and diagnostics:
 
 - `artifact_key`
 - `unit_index`
@@ -768,14 +783,17 @@ new evidence and a product decision.
 ## Production Rollout
 
 1. Build and test the native dependency in all release targets.
-2. Deploy access-index writing and diagnostics with reads disabled.
-3. Run controlled indexing for the production account's active EPUBs.
+2. For the existing internal production environment, explicitly keep
+   `ENABLE_EPUB_INDEXED_GZIP_READS=false` while deploying the automatic backfill.
+3. Let the startup Reading scan backfill only database-active canonical artifacts;
+   monitor its sidecar counts, worker limits, bytes, and failures.
 4. Verify generated access ZIP identities and first/middle/final fragment hashes.
-5. Enable indexed reads for the production account.
+5. Enable indexed reads for the internal production account after verification.
+   Fresh public deployments use the release default and initial content indexing
+   creates sidecars before those books have active traffic.
 6. Compare bundle hashes, cold-open timings, fallback counts, API RSS, restart
    count, and cgroup OOM counters.
 7. Keep the legacy path enabled permanently during the initial release series.
-8. Enable indexed reads by default only after stable production evidence.
 
 Production inspection remains read-only unless deployment or indexing writes are
 explicitly authorized. Follow `docs/playbooks/self-host-release.md` for any
@@ -899,6 +917,8 @@ The plan is complete only when:
 - The canonical artifact remains byte-compatible with the baseline.
 - The access index is atomically generated, bounded, validated, and
   garbage-collected.
+- Fresh indexing and upgrades with existing active canonical artifacts both
+  create sidecars automatically without changing database-owned content state.
 - The fast path reconstructs one selected article without loading the whole
   artifact.
 - Every old/new bundle comparison passes across the frozen corpus.

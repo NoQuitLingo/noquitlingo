@@ -94,6 +94,67 @@ async def test_index_reading_content_summarizes_skipped_items_with_friendly_reas
 
 
 @pytest.mark.asyncio
+async def test_current_epub_backfills_access_without_reindexing_or_pointer_change(
+    db_session, monkeypatch
+):
+    source = await create_reading_source(db_session)
+    item = await create_book_item(db_session, source, item_id="cached-book.epub")
+    mark_instance_library_book(db_session, source, item)
+    artifact_key = "a" * 64
+    item.active_epub_artifact_key = artifact_key
+    detail = dict(item.detail_json)
+    detail.update(
+        {
+            "index_status": "indexed",
+            "epub_word_count_model_version": (
+                reading_content_indexer.EPUB_WORD_COUNT_MODEL_VERSION
+            ),
+        }
+    )
+    item.detail_json = detail
+    detail["index_fingerprint"] = reading_content_indexer._fingerprint(
+        item,
+        "cached-book.epub",
+    )
+    item.detail_json = detail
+    original_detail = dict(detail)
+    candidate_calls = []
+    patch_epub_indexing(monkeypatch, candidate_calls, {})
+    backfill_calls = []
+
+    async def fake_backfill(artifact_keys, *, on_progress=None):
+        observed_keys = set(artifact_keys)
+        backfill_calls.append(observed_keys)
+        summary = reading_content_indexer.EpubAccessSidecarBackfillSummary(
+            active=1,
+            created=1,
+            created_bytes=321,
+        )
+        if on_progress is not None:
+            await on_progress(summary, artifact_key)
+        return summary
+
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "backfill_missing_epub_access_sidecars",
+        fake_backfill,
+    )
+
+    stats = await index_reading_content(db_session, generation=9)
+
+    await db_session.refresh(item)
+    assert candidate_calls == []
+    assert backfill_calls == [{artifact_key}]
+    assert stats["skipped"] == 1
+    assert stats["failed"] == 0
+    assert stats["access_sidecars_active"] == 1
+    assert stats["access_sidecars_created"] == 1
+    assert stats["access_sidecar_bytes_created"] == 321
+    assert item.active_epub_artifact_key == artifact_key
+    assert item.detail_json == original_detail
+
+
+@pytest.mark.asyncio
 async def test_index_reading_content_persists_runtime_progress_snapshot(
     db_session, monkeypatch
 ):
@@ -144,6 +205,11 @@ async def test_index_reading_content_persists_runtime_progress_snapshot(
         and snapshot.get("processed_items") == 0
         and snapshot.get("total_items") == 1
         and snapshot.get("current_item", {}).get("title") == "Book"
+        for snapshot in snapshots
+    )
+    assert any(
+        snapshot.get("phase") == "backfilling_access_sidecars"
+        and snapshot.get("access_sidecars_active") == 1
         for snapshot in snapshots
     )
     state = await db_session.scalar(

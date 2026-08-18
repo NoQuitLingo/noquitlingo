@@ -211,6 +211,72 @@ def test_filesystem_store_publishes_random_access_sidecar_and_reads_every_articl
     assert access_path.read_bytes() == first_access_bytes
 
 
+def test_existing_canonical_artifact_backfills_access_without_mutation(
+    tmp_path: Path,
+) -> None:
+    source = _write_book(tmp_path / "backfill.epub")
+    artifact = _build(source)
+    store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
+    store.save(artifact, publish_access=False)
+    artifact_path = _artifact_path(store, artifact.artifact_key)
+    canonical_bytes = artifact_path.read_bytes()
+    canonical_mtime_ns = artifact_path.stat().st_mtime_ns
+
+    created = store.backfill_access_sidecar(artifact.artifact_key)
+
+    assert created.status == "created"
+    assert created.access_bytes > 0
+    assert artifact_path.read_bytes() == canonical_bytes
+    assert artifact_path.stat().st_mtime_ns == canonical_mtime_ns
+    loaded = store.load_access_article(
+        artifact.artifact_key,
+        1,
+        source_path=source,
+        expected_source_sha256=artifact.source_sha256,
+        expected_source_item_id=artifact.source_item_id,
+        expected_build_fingerprint=artifact.build_fingerprint,
+    )
+    assert loaded is not None
+    assert loaded.selected_index == 1
+
+    existing = store.backfill_access_sidecar(artifact.artifact_key)
+
+    assert existing.status == "already_present"
+    assert existing.access_bytes == created.access_bytes
+    assert artifact_path.read_bytes() == canonical_bytes
+    assert artifact_path.stat().st_mtime_ns == canonical_mtime_ns
+
+
+def test_access_backfill_reports_missing_canonical(tmp_path: Path) -> None:
+    store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
+
+    result = store.backfill_access_sidecar("a" * 64)
+
+    assert result.status == "canonical_missing"
+    assert result.access_bytes == 0
+
+
+def test_access_backfill_reports_unavailable_native_reader(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = _write_book(tmp_path / "backfill-unavailable.epub")
+    artifact = _build(source)
+    store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
+    store.save(artifact, publish_access=False)
+    monkeypatch.setattr(access_module, "_indexed_gzip", None)
+    monkeypatch.setattr(
+        access_module,
+        "_indexed_gzip_import_error",
+        ImportError("native extension unavailable"),
+    )
+
+    result = store.backfill_access_sidecar(artifact.artifact_key)
+
+    assert result.status == "unavailable"
+    assert not _access_path(store, artifact.artifact_key).exists()
+
+
 def test_indexed_and_legacy_provider_bundles_are_exactly_equal(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

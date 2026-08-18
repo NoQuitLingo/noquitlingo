@@ -238,8 +238,8 @@ class Settings(BaseSettings):
     CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES: int = 768 * 1024 * 1024
     CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS: int = 180
     # Additive read optimization. Missing or invalid sidecars always use the
-    # canonical whole-artifact loader.
-    ENABLE_EPUB_INDEXED_GZIP_READS: bool = False
+    # canonical whole-artifact loader; deployments can set false for rollback.
+    ENABLE_EPUB_INDEXED_GZIP_READS: bool = True
     # Podcast discovery. Credentials remain server-side only.
     # Every listed provider participates in podcast search. For example,
     # `apple,podcast_index` enables aggregate discovery across both sources.

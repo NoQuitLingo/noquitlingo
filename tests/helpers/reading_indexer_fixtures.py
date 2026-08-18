@@ -208,8 +208,21 @@ def skip_builtin_reading_refresh(monkeypatch) -> None:
     async def fake_refresh(_db):
         return 0
 
+    async def fake_access_backfill(artifact_keys, *, on_progress=None):
+        del on_progress
+        keys = set(artifact_keys)
+        return reading_content_indexer.EpubAccessSidecarBackfillSummary(
+            active=len(keys),
+            existing=len(keys),
+        )
+
     monkeypatch.setattr(
         reading_content_indexer,
         "refresh_builtin_reading_source_items",
         fake_refresh,
+    )
+    monkeypatch.setattr(
+        reading_content_indexer,
+        "backfill_missing_epub_access_sidecars",
+        fake_access_backfill,
     )

@@ -10,7 +10,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from app.services.content.core.resource_paths import content_paths
 from app.services.content_providers.epub.artifact_access import (
@@ -18,6 +18,7 @@ from app.services.content_providers.epub.artifact_access import (
     EpubArtifactAccessRead,
     EpubArtifactAccessStore,
     EpubArtifactAccessUnavailableError,
+    indexed_gzip_version,
 )
 from app.services.content_providers.epub.artifact_codec import (
     EpubArtifactCodecError,
@@ -81,6 +82,19 @@ class ArtifactGcResult:
     bytes_after: int
 
 
+@dataclass(frozen=True)
+class EpubArtifactAccessBackfillResult:
+    artifact_key: str
+    status: Literal[
+        "created",
+        "already_present",
+        "canonical_missing",
+        "unavailable",
+        "failed",
+    ]
+    access_bytes: int = 0
+
+
 class FilesystemEpubArtifactStore:
     """Immutable content-addressed gzip store with atomic publication."""
 
@@ -88,6 +102,74 @@ class FilesystemEpubArtifactStore:
         self.root = Path(root)
         self.root.mkdir(parents=True, exist_ok=True)
         self.access_store = EpubArtifactAccessStore(self.root)
+
+    def access_sidecar_exists(self, artifact_key: str) -> bool:
+        return self.access_store.access_path(artifact_key).is_file()
+
+    @staticmethod
+    def can_publish_access_sidecars() -> bool:
+        try:
+            indexed_gzip_version()
+        except EpubArtifactAccessUnavailableError:
+            return False
+        return True
+
+    def backfill_access_sidecar(
+        self,
+        artifact_key: str,
+    ) -> EpubArtifactAccessBackfillResult:
+        """Publish optional access data without replacing canonical bytes."""
+
+        access_path = self.access_store.access_path(artifact_key)
+        try:
+            access_bytes = access_path.stat().st_size
+        except FileNotFoundError:
+            pass
+        else:
+            return EpubArtifactAccessBackfillResult(
+                artifact_key=artifact_key,
+                status="already_present",
+                access_bytes=access_bytes,
+            )
+
+        if not self.can_publish_access_sidecars():
+            return EpubArtifactAccessBackfillResult(
+                artifact_key=artifact_key,
+                status="unavailable",
+            )
+
+        artifact = self.load(artifact_key)
+        if artifact is None:
+            return EpubArtifactAccessBackfillResult(
+                artifact_key=artifact_key,
+                status="canonical_missing",
+            )
+
+        artifact_path = self._path(artifact_key)
+        envelope_digest, envelope_size, layout = self._artifact_envelope_digest(
+            artifact,
+            include_layout=True,
+        )
+        self._validate_persisted_digest(
+            artifact_path,
+            envelope_digest,
+            envelope_size,
+        )
+        published = self._publish_access_best_effort(
+            artifact,
+            layout,
+            artifact_path=artifact_path,
+            envelope_digest=envelope_digest,
+        )
+        try:
+            access_bytes = access_path.stat().st_size
+        except FileNotFoundError:
+            access_bytes = 0
+        return EpubArtifactAccessBackfillResult(
+            artifact_key=artifact_key,
+            status="created" if published and access_bytes else "failed",
+            access_bytes=access_bytes,
+        )
 
     def load(
         self,
@@ -295,9 +377,9 @@ class FilesystemEpubArtifactStore:
         *,
         artifact_path: Path,
         envelope_digest: bytes,
-    ) -> None:
+    ) -> bool:
         if layout is None:
-            return
+            return False
         try:
             self.access_store.publish(
                 artifact,
@@ -317,6 +399,9 @@ class FilesystemEpubArtifactStore:
                 "Unexpected EPUB access-index publication failure artifact_key=%s",
                 artifact.artifact_key,
             )
+        else:
+            return True
+        return False
 
     @staticmethod
     def _validate_persisted_digest(

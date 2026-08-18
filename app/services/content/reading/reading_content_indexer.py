@@ -20,6 +20,10 @@ from app.services.content.index.content_index_repository import (
 from app.services.content.reading.book_conversion_service import (
     LOCAL_BOOK_MATERIALIZATION_VERSION,
 )
+from app.services.content.reading.epub_access_backfill import (
+    EpubAccessSidecarBackfillSummary,
+    backfill_missing_epub_access_sidecars,
+)
 from app.services.content.reading.epub_index_builder import (
     EpubIndexCandidate,
     build_epub_index_candidate,
@@ -718,6 +722,7 @@ async def index_reading_content(
         "failed": 0,
         "too_many_units": 0,
         "refreshed_source_items": refreshed_source_items,
+        **EpubAccessSidecarBackfillSummary().as_stats(),
     }
     logger.info(
         "Reading index scan prepared: generation=%s items=%s refreshed_source_items=%s",
@@ -1267,6 +1272,59 @@ async def index_reading_content(
         generation=generation,
     )
     await db.flush()
+
+    active_epub_artifact_keys = {
+        artifact_key
+        for item, _source in items
+        if not _is_pdf_item(item)
+        and isinstance((artifact_key := item.active_epub_artifact_key), str)
+        and artifact_key
+    }
+    access_summary = EpubAccessSidecarBackfillSummary(
+        active=len(active_epub_artifact_keys)
+    )
+    stats.update(access_summary.as_stats())
+    if active_epub_artifact_keys:
+        await _update_runtime_progress(
+            db,
+            generation=generation,
+            stats=stats,
+            phase="backfilling_access_sidecars",
+            processed_items=total_items,
+            total_items=total_items,
+            current_item={
+                "access_sidecars_processed": 0,
+                "access_sidecars_total": len(active_epub_artifact_keys),
+            },
+        )
+        await _persist_index_progress(db, commit=commit_progress)
+
+        async def record_access_progress(
+            summary: EpubAccessSidecarBackfillSummary,
+            artifact_key: str,
+        ) -> None:
+            stats.update(summary.as_stats())
+            await _update_runtime_progress(
+                db,
+                generation=generation,
+                stats=stats,
+                phase="backfilling_access_sidecars",
+                processed_items=total_items,
+                total_items=total_items,
+                current_item={
+                    "artifact_key": artifact_key,
+                    "access_sidecars_processed": summary.processed,
+                    "access_sidecars_total": summary.active,
+                },
+            )
+            await _persist_index_progress(db, commit=commit_progress)
+
+        access_summary = await backfill_missing_epub_access_sidecars(
+            active_epub_artifact_keys,
+            on_progress=record_access_progress,
+        )
+        stats.update(access_summary.as_stats())
+
     await _update_runtime_progress(
         db,
         generation=generation,
