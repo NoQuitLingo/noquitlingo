@@ -233,6 +233,10 @@ class Settings(BaseSettings):
     CONTENT_INDEX_STARTUP_PREWARM_ENABLED: bool = True
     CONTENT_INDEX_SCAN_INTERVAL_SECONDS: int = 60 * 60
     CONTENT_INDEX_STARTUP_DELAY_SECONDS: int = 3
+    # One-shot EPUB candidates run in a disposable process. Keep the guard
+    # high enough for the validated projection, but below host exhaustion.
+    CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES: int = 768 * 1024 * 1024
+    CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS: int = 180
     # Podcast discovery. Credentials remain server-side only.
     # Every listed provider participates in podcast search. For example,
     # `apple,podcast_index` enables aggregate discovery across both sources.

@@ -110,19 +110,13 @@ class FilesystemEpubArtifactStore:
     def save(self, artifact: ParsedEpubArtifact) -> None:
         path = self._path(artifact.artifact_key)
         envelope_bytes = canonical_json_bytes(artifact_envelope(artifact))
-        encoded = gzip.compress(envelope_bytes, compresslevel=6, mtime=0)
         path.parent.mkdir(parents=True, exist_ok=True)
 
         if path.exists():
-            existing = self.load(
-                artifact.artifact_key,
-                expected_source_sha256=artifact.source_sha256,
-                expected_build_fingerprint=artifact.build_fingerprint,
-            )
-            if existing is None:
-                raise EpubArtifactStoreError("artifact disappeared during validation")
+            self._validate_persisted_bytes(path, envelope_bytes)
             return
 
+        encoded = gzip.compress(envelope_bytes, compresslevel=6, mtime=0)
         fd, temporary_name = tempfile.mkstemp(
             prefix=f".{artifact.artifact_key}.",
             suffix=".tmp",
@@ -140,28 +134,39 @@ class FilesystemEpubArtifactStore:
                 # observe the fully written inode.
                 os.link(temporary_path, path)
             except FileExistsError:
-                existing = self.load(
-                    artifact.artifact_key,
-                    expected_source_sha256=artifact.source_sha256,
-                    expected_build_fingerprint=artifact.build_fingerprint,
-                )
-                if existing is None:
-                    raise EpubArtifactStoreError(
-                        "artifact disappeared during concurrent publication"
-                    )
+                self._validate_persisted_bytes(path, envelope_bytes)
             finally:
                 temporary_path.unlink(missing_ok=True)
         except Exception:
             temporary_path.unlink(missing_ok=True)
             raise
 
-        # Re-read through the public interface before treating publication as
-        # successful. This catches truncated writes and codec drift immediately.
-        self.load(
-            artifact.artifact_key,
-            expected_source_sha256=artifact.source_sha256,
-            expected_build_fingerprint=artifact.build_fingerprint,
-        )
+        # Validate the published bytes without decoding a second full artifact.
+        # The canonical envelope was already content-address checked above; a
+        # streaming comparison catches truncation and concurrent corruption
+        # without doubling peak memory for large books.
+        self._validate_persisted_bytes(path, envelope_bytes)
+
+    @staticmethod
+    def _validate_persisted_bytes(path: Path, expected: bytes) -> None:
+        offset = 0
+        try:
+            with gzip.open(path, "rb") as stream:
+                while chunk := stream.read(1024 * 1024):
+                    end = offset + len(chunk)
+                    if end > len(expected) or chunk != expected[offset:end]:
+                        raise EpubArtifactCorruptError(
+                            f"EPUB artifact {path.name} failed publication validation"
+                        )
+                    offset = end
+        except (OSError, EOFError) as exc:
+            raise EpubArtifactCorruptError(
+                f"EPUB artifact {path.name} failed publication validation"
+            ) from exc
+        if offset != len(expected):
+            raise EpubArtifactCorruptError(
+                f"EPUB artifact {path.name} failed publication validation"
+            )
 
     def retain_for_grace(
         self,

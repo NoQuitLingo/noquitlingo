@@ -5,6 +5,8 @@ from typing import Any
 
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select
+
+from app.config import settings
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.datetime_utils import utc_now
@@ -51,7 +53,10 @@ from app.services.content_providers.epub.rich_content import (
 )
 from app.services.content_providers.epub_provider import EpubProvider
 from app.services.content_providers.pdf.provider import PdfProvider
-from app.services.core.process_isolation import run_in_fresh_process
+from app.services.core.process_isolation import (
+    FreshProcessLimitError,
+    run_in_fresh_process,
+)
 from app.services.core.source_id import (
     EPUB_INDEX_SCHEMA_VERSION,
     EPUB_UNIT_MODEL_VERSION,
@@ -66,6 +71,7 @@ EPUB_WORD_COUNT_MODEL_VERSION = 1
 PDF_UNIT_MODEL_VERSION = 1
 MAX_READING_INDEX_UNITS_PER_ITEM = 5000
 EPUB_CANDIDATE_REFERENCE_MIGRATION_BLOCKED = "reference_migration_blocked"
+EPUB_CANDIDATE_WORKER_LIMIT_EXCEEDED = "worker_resource_limit"
 
 
 def _retain_epub_artifact_for_grace(artifact_key: str) -> None:
@@ -342,7 +348,12 @@ def _build_entries_for_filename(filename: str) -> EpubIndexCandidate:
 async def _build_epub_candidate_in_fresh_process(
     filename: str,
 ) -> EpubIndexCandidate:
-    return await run_in_fresh_process(_build_entries_for_filename, filename)
+    return await run_in_fresh_process(
+        _build_entries_for_filename,
+        filename,
+        timeout_seconds=settings.CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS,
+        max_rss_bytes=settings.CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES,
+    )
 
 
 def _zero_indexable_candidate_error(candidate: EpubIndexCandidate) -> str:
@@ -877,12 +888,22 @@ async def index_reading_content(
                 exc,
             )
             preserve_existing_epub_after_candidate_failure()
+            worker_limited = isinstance(exc, FreshProcessLimitError)
             if item.active_epub_artifact_key:
-                _set_epub_candidate_detail(item, status="failed", error=str(exc))
+                _set_epub_candidate_detail(
+                    item,
+                    status="failed",
+                    error=str(exc),
+                    failure_code=(
+                        EPUB_CANDIDATE_WORKER_LIMIT_EXCEEDED if worker_limited else None
+                    ),
+                )
             else:
                 _set_index_detail(
                     item, status="failed", filename=filename, error=str(exc)
                 )
+            if worker_limited:
+                stats["worker_limited"] = int(stats.get("worker_limited") or 0) + 1
             stats["failed"] += 1
             await _persist_index_progress(db, commit=commit_progress)
             continue

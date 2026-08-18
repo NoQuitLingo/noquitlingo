@@ -47,6 +47,7 @@ dependencies = [
     "chardet>=7.0.0",
     "html5lib>=1.1",
     "fsrs==6.3.2",
+    "psutil>=7.2.2",
 ]
 
 # CUDA-enabled PyTorch is platform-specific; choose a tested wheel command from:
@@ -94,7 +95,6 @@ dev = [
     "pytest-cov>=7.0.0",
     "pytest-env>=1.2.0",
     "pytest-playwright>=0.7.2",
-    "psutil>=7.2.2",
     "ruff>=0.14.11",
     "watchfiles>=1.2.0",
 ]

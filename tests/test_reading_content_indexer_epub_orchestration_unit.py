@@ -14,6 +14,7 @@ from app.models.orm import (
     SourceItemUnit,
 )
 
+from app.services.content.reading import reading_content_indexer
 from app.services.content.reading.epub_unit_migration import (
     EPUB_REFERENCE_MIGRATION_POLICY_VERSION,
 )
@@ -42,6 +43,40 @@ async def test_epub_cpu_work_runs_outside_the_api_process():
     worker_pid = await run_in_fresh_process(current_process_id)
 
     assert worker_pid != os.getpid()
+
+
+@pytest.mark.asyncio
+async def test_epub_index_worker_uses_configured_resource_limits(monkeypatch):
+    sentinel = object()
+    observed = {}
+
+    async def fake_run(func, *args, **kwargs):
+        observed.update({"func": func, "args": args, **kwargs})
+        return sentinel
+
+    monkeypatch.setattr(reading_content_indexer, "run_in_fresh_process", fake_run)
+    monkeypatch.setattr(
+        reading_content_indexer.settings,
+        "CONTENT_INDEX_EPUB_WORKER_TIMEOUT_SECONDS",
+        91,
+    )
+    monkeypatch.setattr(
+        reading_content_indexer.settings,
+        "CONTENT_INDEX_EPUB_WORKER_MAX_RSS_BYTES",
+        123_456,
+    )
+
+    result = await reading_content_indexer._build_epub_candidate_in_fresh_process(
+        "book.epub"
+    )
+
+    assert result is sentinel
+    assert observed == {
+        "func": reading_content_indexer._build_entries_for_filename,
+        "args": ("book.epub",),
+        "timeout_seconds": 91,
+        "max_rss_bytes": 123_456,
+    }
 
 
 @pytest.mark.asyncio

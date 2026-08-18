@@ -14,6 +14,7 @@ from app.services.content_providers.epub.artifact import (
     build_parsed_epub_artifact,
     compute_source_item_id,
     compute_source_sha256,
+    project_artifact_articles,
 )
 from app.services.content_providers.epub.artifact_codec import compute_artifact_key
 from app.services.content_providers.epub.artifact_store import (
@@ -96,6 +97,38 @@ def test_filesystem_artifact_round_trip_is_content_addressed_and_path_independen
     assert loaded.articles[0]["blocks"][0].model_dump(mode="json") == (
         artifact.articles[0]["blocks"][0].model_dump(mode="json")
     )
+
+
+def test_project_artifact_articles_shares_one_report_copy_per_projection(
+    tmp_path: Path,
+) -> None:
+    source = _write_book(tmp_path / "shared-report.epub")
+    artifact = _build(source)
+    report = {"quality_status": "ready", "large": "x" * 4096}
+    articles = tuple(
+        {**dict(artifact.articles[0]), "index": index, "parse_report": report}
+        for index in range(8)
+    )
+    artifact = artifact.__class__(
+        artifact_format_version=artifact.artifact_format_version,
+        artifact_key=artifact.artifact_key,
+        build_fingerprint=artifact.build_fingerprint,
+        source_sha256=artifact.source_sha256,
+        source_item_id=artifact.source_item_id,
+        parser_schema_version=artifact.parser_schema_version,
+        unit_model_version=artifact.unit_model_version,
+        index_schema_version=artifact.index_schema_version,
+        package=artifact.package,
+        documents=artifact.documents,
+        articles=articles,
+        parse_report=report,
+    )
+
+    projected = project_artifact_articles(artifact)
+
+    assert len(projected) == 8
+    assert projected[0]["parse_report"] is projected[-1]["parse_report"]
+    assert projected[0]["parse_report"] is not report
 
 
 def test_artifact_round_trip_persists_compacted_wrappers_and_legacy_evidence(
@@ -285,6 +318,20 @@ def test_artifact_store_rejects_tampered_addressed_bytes(tmp_path: Path) -> None
 
     with pytest.raises(EpubArtifactCorruptError, match="failed validation"):
         store.load(artifact.artifact_key, source_path=source)
+
+
+def test_filesystem_store_rejects_tampered_existing_artifact_on_save(
+    tmp_path: Path,
+) -> None:
+    source = _write_book(tmp_path / "book.epub")
+    artifact = _build(source)
+    store = FilesystemEpubArtifactStore(tmp_path / "artifacts")
+    store.save(artifact)
+    path = store.root / artifact.artifact_key[:2] / f"{artifact.artifact_key}.json.gz"
+    path.write_bytes(b"truncated")
+
+    with pytest.raises(EpubArtifactCorruptError, match="publication validation"):
+        store.save(artifact)
 
 
 def test_filesystem_store_concurrent_writers_converge(tmp_path: Path) -> None:

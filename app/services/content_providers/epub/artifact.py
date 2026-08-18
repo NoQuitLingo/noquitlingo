@@ -209,7 +209,15 @@ def build_parsed_epub_artifact(
     ) -> tuple[Mapping[str, Any], ...]:
         frozen: list[Mapping[str, Any]] = []
         for article in logical_articles:
-            copied = copy.deepcopy(article)
+            # Blocks are copied explicitly below. Avoid deep-copying them once
+            # here and then copying every Pydantic block a second time. The
+            # report is deliberately rebound to the one whole-book object;
+            # artifact_codec already stores it once and rebinds it on load.
+            copied = {
+                key: copy.deepcopy(value)
+                for key, value in article.items()
+                if key not in {"blocks", "parse_report"}
+            }
             if artifact_key:
                 copied["artifact_key"] = artifact_key
             copied["source_item_id"] = resolved_source_item_id
@@ -220,7 +228,7 @@ def build_parsed_epub_artifact(
             copied["parse_report"] = report
             copied["parse_quality_status"] = report.get("quality_status")
             copied["blocks"] = tuple(
-                block.model_copy(deep=True) for block in copied.get("blocks") or []
+                block.model_copy(deep=True) for block in article.get("blocks") or []
             )
             frozen.append(copied)
         return tuple(frozen)
@@ -240,6 +248,10 @@ def build_parsed_epub_artifact(
         parse_report=parse_report,
     )
     artifact_key = build_artifact_key(draft)
+    # The draft only exists to calculate the content address. Release its
+    # article tuple before constructing the final keyed copy so a large book
+    # does not retain two complete projections during the peak.
+    del draft
     final_report = copy.deepcopy(parse_report)
     final_report["artifact_key"] = artifact_key
     return ParsedEpubArtifact(
@@ -264,10 +276,16 @@ def project_artifact_articles(
     """Return caller-owned article projections from an immutable artifact."""
 
     articles: list[dict[str, Any]] = []
+    # Parse diagnostics are immutable compatibility metadata for this artifact.
+    # Copy the whole-book mapping once instead of copying a large report once
+    # per logical unit (which is quadratic in memory for large books).
+    shared_parse_report = copy.deepcopy(dict(artifact.parse_report))
     for frozen in artifact.articles:
         payload: dict[str, Any] = {}
         for key, value in frozen.items():
-            if key == "blocks":
+            if key == "parse_report":
+                payload[key] = shared_parse_report
+            elif key == "blocks":
                 payload[key] = [block.model_copy(deep=True) for block in value]
             else:
                 payload[key] = copy.deepcopy(value)
