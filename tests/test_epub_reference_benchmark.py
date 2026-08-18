@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import copy
 import importlib
+import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -427,6 +429,96 @@ def test_lumora_ledger_records_production_image_and_index_projection(
         "ready",
         "ready_with_warnings",
     }
+
+
+def test_lumora_compatibility_snapshot_is_deterministic_and_index_complete(
+    ledger_module, tmp_path: Path
+) -> None:
+    epub = write_epub_fixture(
+        tmp_path / "compatibility.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="chapter.xhtml",
+                    title="Chapter",
+                    body=(
+                        "<h1>Chapter</h1>"
+                        "<p>First sentence. Second sentence. Third sentence.</p>"
+                    ),
+                )
+            ]
+        ),
+    )
+
+    first = ledger_module.build_lumora_ledger(epub)
+    second = ledger_module.build_lumora_ledger(epub)
+    compatibility = first["metadata"]["compatibility"]
+
+    assert compatibility == second["metadata"]["compatibility"]
+    assert compatibility["counts"] == {
+        "article_count": 1,
+        "content_block_count": 2,
+        "index_entry_count": 1,
+        "indexed_sentence_count": 3,
+        "indexed_image_count": 0,
+    }
+    assert compatibility["indexed_unit_text_hashes"][0]["sentence_count"] == 3
+    assert "profile:prose" in compatibility["category_labels"]
+    for field in (
+        "content_block_projection_sha256",
+        "article_projection_sha256",
+        "production_index_projection_sha256",
+        "indexed_text_sha256",
+        "indexed_image_sequence_sha256",
+        "legacy_migration_sha256",
+        "category_labels_sha256",
+    ):
+        assert len(compatibility[field]) == 64
+
+
+def test_production_candidate_probe_records_artifact_resources(
+    ledger_module, tmp_path: Path
+) -> None:
+    del ledger_module
+    epub = write_epub_fixture(
+        tmp_path / "candidate-probe.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="chapter.xhtml",
+                    title="Chapter",
+                    body="<p>First sentence. Second sentence. Third sentence.</p>",
+                )
+            ]
+        ),
+    )
+
+    output = tmp_path / "candidate-probe.json"
+    subprocess.run(
+        [
+            sys.executable,
+            str(BENCHMARK_ROOT / "_epub_candidate_probe.py"),
+            "--input",
+            str(epub),
+            "--output",
+            str(output),
+        ],
+        cwd=BENCHMARK_ROOT.parents[1],
+        check=True,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    result = json.loads(output.read_text(encoding="utf-8"))
+
+    assert result["article_count"] == 1
+    assert result["index_entry_count"] == 1
+    assert result["artifact_gzip_bytes"] > 0
+    assert result["artifact_envelope_bytes"] > result["artifact_gzip_bytes"]
+    assert result["peak_rss_bytes"] > 0
+    assert result["wall_seconds"] > 0
 
 
 def test_lumora_ledger_reuses_one_parsed_artifact_for_index_projection(

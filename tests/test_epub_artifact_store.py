@@ -98,6 +98,49 @@ def test_filesystem_artifact_round_trip_is_content_addressed_and_path_independen
     )
 
 
+def test_artifact_round_trip_persists_compacted_wrappers_and_legacy_evidence(
+    tmp_path: Path,
+) -> None:
+    source = write_epub_fixture(
+        tmp_path / "wrapped.epub",
+        EpubFixtureSpec(
+            documents=[
+                EpubDocument(
+                    item_id="chapter",
+                    href="Text/chapter.xhtml",
+                    title="Chapter",
+                    body=(
+                        "<h1>Chapter</h1><p>"
+                        "<span>First sentence.</span> "
+                        '<span data-wr-id="second">Second sentence.</span>'
+                        "</p>"
+                    ),
+                )
+            ],
+            spine_ids=["chapter"],
+        ),
+    )
+    artifact = _build(source)
+    document = artifact.documents[0]
+    store = InMemoryEpubArtifactStore()
+
+    store.save(artifact)
+    loaded = store.load(artifact.artifact_key, source_path=source)
+
+    assert loaded is not None
+    assert not [item for item in document.dispositions if item.tag == "span"]
+    assert [block.text for block in document.blocks] == [
+        "Chapter",
+        "First sentence. Second sentence.",
+    ]
+    assert document.previous_sentence_count == 2
+    assert document.previous_sentence_anchor_pairs == ((0, 0), (1, 1))
+    assert loaded.documents[0].blocks == document.blocks
+    assert loaded.documents[0].previous_sentence_anchor_pairs == (
+        document.previous_sentence_anchor_pairs
+    )
+
+
 def test_index_and_bundle_are_consistent_projections_of_one_artifact(
     tmp_path: Path,
 ) -> None:

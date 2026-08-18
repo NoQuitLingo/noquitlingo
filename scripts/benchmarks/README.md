@@ -48,15 +48,26 @@ Useful options:
 - `--retain-ledgers all|failures|none` controls compressed normalized ledgers.
 - `--calibre-timeout-seconds <SECONDS>` bounds each external preparation.
 - `--assert-gates` makes every selected execution/fidelity/production-projection failure return non-zero.
+- `--baseline-run <RUN_DIRECTORY>` compares the selected checksums with an
+  archived reference run. Matching baseline exceptions remain expected; any
+  new source, Calibre, Lumora projection, index, category, or resource
+  regression returns non-zero.
+- `--measure-candidate-resources` requires exactly one selected checksum and
+  measures a production `EpubIndexCandidate` in a dedicated fresh process.
 - `--force` intentionally bypasses exact-run reuse.
 
 The report has independent `execution_status`, `fidelity_status`, and production
 projection evidence. In addition to Calibre/source structure, the Lumora ledger
-records retained/projected image provenance, article profiles/raw images, the
-canonical production index-candidate count, and source identity consistency.
+records retained/projected image provenance, identity-neutral block/article/index
+hashes, ordered indexed-text and image hashes, legacy migration evidence,
+category labels, the canonical production index-candidate count, and source
+identity consistency.
 An exploratory known-bad result is archived as `completed_with_failures`; a
-strict red run is `failed`. Expanded Calibre working directories are removed
-after each book; compressed ledgers and reports remain local.
+strict red run is `failed`. An archived comparison writes
+`baseline-comparison.{json,md}` and bases its exit status on regressions relative
+to that run, so a matching corrupt input or Calibre failure does not become a
+new failure. Expanded Calibre working directories are removed after each book;
+compressed ledgers and reports remain local.
 
 To calibrate concurrency, run the same reviewed sample with `--jobs 1`, `2`,
 `4`, and `8` plus `--force`. Compare only runs whose input, candidate, harness,

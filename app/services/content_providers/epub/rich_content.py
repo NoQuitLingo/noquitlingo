@@ -5,7 +5,7 @@ from types import MappingProxyType
 from typing import Any, Mapping
 
 
-EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 3
+EPUB_RICH_DOCUMENT_SCHEMA_VERSION = 4
 
 
 @dataclass(frozen=True)

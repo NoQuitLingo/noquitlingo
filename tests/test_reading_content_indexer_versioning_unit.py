@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 from sqlalchemy import select
 
@@ -25,9 +27,37 @@ def _skip_builtin_reading_refresh(monkeypatch):
 def test_epub_semantic_versions_cover_cjk_and_image_projection_change():
     assert reading_content_indexer.EPUB_UNIT_MODEL_VERSION == 7
     assert epub_artifact.EPUB_ARTIFACT_SCHEMA_VERSION == 3
-    assert epub_artifact.EPUB_PARSER_SCHEMA_VERSION == 3
-    assert epub_artifact.EPUB_RICH_DOCUMENT_SCHEMA_VERSION == 3
-    assert reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION == 4
+    assert epub_artifact.EPUB_PARSER_SCHEMA_VERSION == 4
+    assert epub_artifact.EPUB_RICH_DOCUMENT_SCHEMA_VERSION == 4
+    assert reading_content_indexer.EPUB_INDEX_SCHEMA_VERSION == 5
+
+
+def test_stale_epub_projection_schema_allows_local_rebuild():
+    item = SimpleNamespace(
+        detail_json={
+            "epub_parser_schema_version": 3,
+            "epub_document_schema_version": 3,
+            "epub_index_schema_version": 4,
+        }
+    )
+
+    assert reading_content_indexer._has_stale_epub_projection_schema(item) is True
+
+
+def test_non_stale_epub_projection_keeps_identity_guard():
+    current = SimpleNamespace(
+        detail_json={
+            "epub_parser_schema_version": 4,
+            "epub_document_schema_version": 4,
+            "epub_index_schema_version": 5,
+        }
+    )
+    unversioned = SimpleNamespace(detail_json={})
+    malformed = SimpleNamespace(detail_json={"epub_parser_schema_version": "bad"})
+    newer = SimpleNamespace(detail_json={"epub_index_schema_version": 6})
+
+    for item in (current, unversioned, malformed, newer):
+        assert reading_content_indexer._has_stale_epub_projection_schema(item) is False
 
 
 @pytest.mark.parametrize(

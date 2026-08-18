@@ -149,7 +149,22 @@ instructions from body text. Calibre prepared-DOM special nodes (`s=c`/`s=o`)
 discard their metadata
 payload while preserving visible tail text. Hard gates include retained
 image-event/block conservation, image-profile projection, non-empty index output
-for parsed articles, and source-item identity consistency.
+for parsed articles, and source-item identity consistency. Each completed book
+also records identity-neutral block/article/index hashes, ordered indexed-text
+and image hashes, legacy migration evidence, and structural category labels.
+
+Use `--baseline-run <RUN_DIRECTORY>` after freezing a before-change run. The
+comparator requires the same checksum set, ledger/normalization schema, and
+Calibre version. It writes `baseline-comparison.{json,md}`, accepts only exact
+matches for baseline exception outcomes, and returns non-zero for any new
+source, Calibre, Lumora projection, production-index, category, or measured
+resource regression. This compares archived output; it does not execute a Git
+revision.
+
+For a reviewed single checksum, `--measure-candidate-resources` runs the real
+production `EpubIndexCandidate` in a dedicated fresh process and records wall
+time, peak RSS, and canonical/gzip artifact bytes. Do not use it with a
+multi-book selection.
 
 `execution_status=completed` does not imply `fidelity_status=pass`. An
 exploratory red run archives its report as `completed_with_failures` and exits

@@ -11,6 +11,7 @@ import unicodedata
 import warnings as warnings_module
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 from zipfile import ZipFile
@@ -19,7 +20,7 @@ from bs4 import BeautifulSoup, NavigableString, Tag, XMLParsedAsHTMLWarning
 from bs4.element import Comment, Declaration, Doctype, ProcessingInstruction
 
 
-LEDGER_SCHEMA_VERSION = 1
+LEDGER_SCHEMA_VERSION = 2
 NORMALIZATION_SCHEMA_VERSION = 4
 
 _IGNORED_TAGS = {"head", "script", "style", "template", "noscript"}
@@ -824,6 +825,210 @@ def _sentences_reconstruct_block(block: Any) -> bool:
     return not block.text[cursor:].strip()
 
 
+_ARTICLE_COMPATIBILITY_EXCLUDED_FIELDS = {
+    "artifact_key",
+    "artifact_schema_version",
+    "build_fingerprint",
+    "document_schema_version",
+    "epub_parse_report",
+    "index_schema_version",
+    "parse_report",
+    "parser_schema_version",
+}
+_INDEX_DETAIL_COMPATIBILITY_EXCLUDED_FIELDS = {
+    "artifact_key",
+    "artifact_schema_version",
+    "document_schema_version",
+    "epub_parse_report",
+    "filename",
+    "index_schema_version",
+    "parser_schema_version",
+}
+
+
+def _json_compatible(value: Any) -> Any:
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json")
+    if isinstance(value, Mapping):
+        return {str(key): _json_compatible(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_compatible(item) for item in value]
+    enum_value = getattr(value, "value", None)
+    if enum_value is not None and not isinstance(value, (str, bytes)):
+        return enum_value
+    return value
+
+
+def _identity_neutral_article(article: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        str(key): _json_compatible(value)
+        for key, value in article.items()
+        if key not in _ARTICLE_COMPATIBILITY_EXCLUDED_FIELDS
+    }
+
+
+def _identity_neutral_index_entry(entry: Mapping[str, Any]) -> dict[str, Any]:
+    payload = {
+        str(key): _json_compatible(value)
+        for key, value in entry.items()
+        if key != "detail_json"
+    }
+    detail = entry.get("detail_json")
+    payload["detail_json"] = {
+        str(key): _json_compatible(value)
+        for key, value in (detail.items() if isinstance(detail, Mapping) else ())
+        if key not in _INDEX_DETAIL_COMPATIBILITY_EXCLUDED_FIELDS
+    }
+    return payload
+
+
+def _epub_category_labels(
+    artifact: Any, articles: tuple[Mapping[str, Any], ...]
+) -> list[str]:
+    labels: set[str] = set()
+    document_count = len(artifact.documents)
+    labels.add(
+        "documents:over_100"
+        if document_count > 100
+        else "documents:multi"
+        if document_count > 1
+        else "documents:single"
+    )
+    for document in artifact.documents:
+        labels.add(f"parser:{document.parser_mode}")
+        labels.update(
+            f"semantic:{semantic}"
+            for semantic, count in document.semantic_counts.items()
+            if int(count) > 0
+        )
+    for article in articles:
+        labels.add(f"profile:{article.get('content_profile') or 'unknown'}")
+        if article.get("split_strategy"):
+            labels.add(f"split:{article['split_strategy']}")
+        if article.get("fallback_strategy"):
+            labels.add(f"fallback:{article['fallback_strategy']}")
+        if article.get("start_fragment") or article.get("end_fragment"):
+            labels.add("boundary:fragment")
+    return sorted(labels)
+
+
+def _lumora_compatibility_snapshot(
+    artifact: Any,
+    articles: tuple[Mapping[str, Any], ...],
+    candidate: Any,
+) -> dict[str, Any]:
+    article_payloads = [_identity_neutral_article(article) for article in articles]
+    block_payloads = [
+        {
+            "article_index": article_index,
+            "block_index": block_index,
+            "block": _json_compatible(block),
+        }
+        for article_index, article in enumerate(articles)
+        for block_index, block in enumerate(article.get("blocks") or ())
+    ]
+    index_payloads = [
+        _identity_neutral_index_entry(entry) for entry in candidate.entries
+    ]
+    indexed_unit_texts = [
+        {
+            "source_id": entry.get("source_id"),
+            "sentences": [
+                str(sentence)
+                for sentence in entry.get("_migration_sentence_texts") or []
+            ],
+        }
+        for entry in candidate.entries
+    ]
+    indexed_unit_text_hashes = [
+        {
+            "source_id": payload["source_id"],
+            "sha256": stable_sha256(payload["sentences"]),
+            "sentence_count": len(payload["sentences"]),
+        }
+        for payload in indexed_unit_texts
+    ]
+    indexed_images: list[dict[str, Any]] = []
+    for entry in candidate.entries:
+        detail = entry.get("detail_json")
+        try:
+            article_index = int(
+                detail.get("article_index") if isinstance(detail, Mapping) else -1
+            )
+        except (TypeError, ValueError):
+            continue
+        if article_index < 0 or article_index >= len(articles):
+            continue
+        for block_index, block in enumerate(
+            articles[article_index].get("blocks") or ()
+        ):
+            block_payload = _json_compatible(block)
+            if str(block_payload.get("type") or "") != "image":
+                continue
+            indexed_images.append(
+                {
+                    "source_id": entry.get("source_id"),
+                    "block_index": block_index,
+                    "image_path": block_payload.get("image_path"),
+                    "alt": block_payload.get("alt"),
+                    "caption": block_payload.get("caption"),
+                    "source_fragment": block_payload.get("source_fragment"),
+                }
+            )
+    legacy_payload = {
+        "documents": [
+            {
+                "document": document.document_path,
+                "previous_unit_model_version": document.previous_unit_model_version,
+                "previous_sentence_count": document.previous_sentence_count,
+                "previous_sentence_anchor_pairs": list(
+                    document.previous_sentence_anchor_pairs
+                ),
+            }
+            for document in artifact.documents
+        ],
+        "articles": [
+            {
+                "article_index": index,
+                "sentence_anchor_digest": article.get("sentence_anchor_digest"),
+                "previous_unit_model_version": article.get(
+                    "previous_unit_model_version"
+                ),
+                "previous_sentence_anchor_map": article.get(
+                    "previous_sentence_anchor_map"
+                ),
+                "previous_sentence_anchor_pairs": article.get(
+                    "previous_sentence_anchor_pairs"
+                ),
+                "document_spans": article.get("document_spans"),
+            }
+            for index, article in enumerate(articles)
+        ],
+    }
+    category_labels = _epub_category_labels(artifact, articles)
+    return {
+        "schema_version": 1,
+        "content_block_projection_sha256": stable_sha256(block_payloads),
+        "article_projection_sha256": stable_sha256(article_payloads),
+        "production_index_projection_sha256": stable_sha256(index_payloads),
+        "indexed_text_sha256": stable_sha256(indexed_unit_texts),
+        "indexed_unit_text_hashes": indexed_unit_text_hashes,
+        "indexed_image_sequence_sha256": stable_sha256(indexed_images),
+        "legacy_migration_sha256": stable_sha256(legacy_payload),
+        "category_labels": category_labels,
+        "category_labels_sha256": stable_sha256(category_labels),
+        "counts": {
+            "article_count": len(articles),
+            "content_block_count": len(block_payloads),
+            "index_entry_count": len(candidate.entries),
+            "indexed_sentence_count": sum(
+                len(payload["sentences"]) for payload in indexed_unit_texts
+            ),
+            "indexed_image_count": len(indexed_images),
+        },
+    }
+
+
 def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
     from app.services.content.reading.epub_index_builder import (
         build_epub_index_candidate,
@@ -1098,6 +1303,9 @@ def build_lumora_ledger(epub_path: Path) -> dict[str, Any]:
             "document_dispositions": document_dispositions,
             "sentence_reconstruction_failures": sentence_reconstruction_failures,
             "production_projection": production_projection,
+            "compatibility": _lumora_compatibility_snapshot(
+                artifact, articles, candidate
+            ),
         },
     )
     ledger["elapsed_seconds"] = time.perf_counter() - started

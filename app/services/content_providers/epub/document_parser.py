@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import posixpath
 import re
 import unicodedata
@@ -153,6 +154,7 @@ _TITLE_ABBREVIATIONS = {
 _CORPORATE_ABBREVIATIONS = {"co", "corp", "inc", "ltd"}
 _ALWAYS_PROTECTED_ABBREVIATIONS = {"e.g", "i.e", "vs", "no"}
 _LEGACY_V5_UNIT_MODEL_VERSION = 5
+_TRANSPARENT_SPAN_ATTRIBUTES = frozenset({"data-wr-id", "data-wr-co"})
 _SENTENCE_STARTERS = {
     "a",
     "afterward",
@@ -187,6 +189,19 @@ class ImageProjectionComparison:
     @property
     def conserved(self) -> bool:
         return not self.unprojected_events and not self.unexpected_blocks
+
+
+@dataclass(frozen=True)
+class _CompactionInvariants:
+    visible_text_sha256: str
+    visible_text_length: int
+    fragments: tuple[tuple[str, str], ...]
+    semantics: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...]
+    resources: tuple[tuple[str, tuple[tuple[str, str], ...], str | None], ...]
+
+
+class EpubDocumentCompactionError(RuntimeError):
+    """Raised when neutral-wrapper removal changes retained source evidence."""
 
 
 def compare_image_projection(document: RichDocument) -> ImageProjectionComparison:
@@ -535,6 +550,102 @@ def _ordered_unique_sentence_pairs(
     return tuple(enumerate(forward))
 
 
+def _compact_neutral_spans(root: Tag) -> int:
+    """Unwrap text-only transparent spans with one bottom-up tree scan."""
+
+    tags = list(root.find_all(True))
+    transparent_subtrees: dict[int, bool] = {}
+    candidates: list[Tag] = []
+    for tag in reversed(tags):
+        attributes = {str(key).lower() for key in tag.attrs}
+        is_transparent = (
+            _local_tag_name(tag) == "span"
+            and attributes <= _TRANSPARENT_SPAN_ATTRIBUTES
+            and all(
+                transparent_subtrees.get(id(child), False)
+                for child in tag.children
+                if isinstance(child, Tag)
+            )
+        )
+        transparent_subtrees[id(tag)] = is_transparent
+        if is_transparent:
+            candidates.append(tag)
+
+    compacted = 0
+    for candidate in candidates:
+        if candidate.parent is None:
+            continue
+        candidate.unwrap()
+        compacted += 1
+    if compacted:
+        root.smooth()
+    return compacted
+
+
+def _compaction_invariants(
+    root: Tag,
+    *,
+    document_path: str,
+) -> _CompactionInvariants:
+    visible_text = _raw_visible_text(root, include_image_alt=False)
+    fragments: list[tuple[str, str]] = []
+    semantics: list[tuple[str, str, tuple[tuple[str, str], ...]]] = []
+    resources: list[tuple[str, tuple[tuple[str, str], ...], str | None]] = []
+    for tag in root.find_all(True):
+        name = _local_tag_name(tag)
+        fragment = _tag_fragment(tag)
+        if fragment:
+            fragments.append((name, fragment))
+        semantic = _SEMANTIC_TAGS.get(name)
+        if semantic:
+            semantics.append((name, semantic, tuple(sorted(_attributes(tag).items()))))
+        resource_attributes = tuple(
+            (key, str(tag.get(key)))
+            for key in ("src", "href", "xlink:href")
+            if tag.get(key)
+        )
+        if resource_attributes:
+            resources.append(
+                (
+                    name,
+                    resource_attributes,
+                    _resource_value(tag, document_path=document_path),
+                )
+            )
+    return _CompactionInvariants(
+        visible_text_sha256=hashlib.sha256(visible_text.encode("utf-8")).hexdigest(),
+        visible_text_length=len(visible_text),
+        fragments=tuple(fragments),
+        semantics=tuple(semantics),
+        resources=tuple(resources),
+    )
+
+
+def _assert_compaction_invariants(
+    before: _CompactionInvariants,
+    after: _CompactionInvariants,
+) -> None:
+    if (
+        before.visible_text_length != after.visible_text_length
+        or before.visible_text_sha256 != after.visible_text_sha256
+    ):
+        raise EpubDocumentCompactionError(
+            "neutral span compaction invariant failed: visible text changed"
+        )
+    if before.fragments != after.fragments:
+        raise EpubDocumentCompactionError(
+            "neutral span compaction invariant failed: fragments changed"
+        )
+    if before.semantics != after.semantics:
+        raise EpubDocumentCompactionError(
+            "neutral span compaction invariant failed: semantics changed"
+        )
+    if before.resources != after.resources:
+        raise EpubDocumentCompactionError(
+            "neutral span compaction invariant failed: resources changed"
+        )
+
+
 def parse_epub_document(
     content: bytes,
     *,
@@ -546,7 +657,27 @@ def parse_epub_document(
 
     soup, parser_mode, warnings = _parse_markup(content)
     title_tag = soup.find("title")
+    document_title = normalize_text(title_tag.get_text(" ") if title_tag else "")
     root = soup.find("body") or soup
+
+    # Legacy migration evidence and fragment diagnostics are path-sensitive.
+    # Freeze them before transparent producer wrappers are removed.
+    previous_sentences = _extract_v5_sentence_stream(
+        root,
+        document_path=document_path,
+    )
+    duplicate_fragments = _duplicate_fragments(root)
+    before_compaction = _compaction_invariants(
+        root,
+        document_path=document_path,
+    )
+    _compact_neutral_spans(root)
+    after_compaction = _compaction_invariants(
+        root,
+        document_path=document_path,
+    )
+    _assert_compaction_invariants(before_compaction, after_compaction)
+
     tag_paths = _build_tag_paths(root)
     semantic_counts, resources, events, dispositions = _document_events(
         root,
@@ -574,10 +705,6 @@ def parse_epub_document(
         )
     blocks = _assign_source_ranges(raw_blocks, document_path=document_path)
     document_text = " ".join(block.text for block in blocks if block.text)
-    previous_sentences = _extract_v5_sentence_stream(
-        root,
-        document_path=document_path,
-    )
     current_sentences = tuple(
         sentence for block in blocks for sentence in block.sentences
     )
@@ -587,7 +714,6 @@ def parse_epub_document(
     )
     if previous_sentences and not previous_anchor_pairs:
         warnings.append("v5_sentence_map_not_exact")
-    duplicate_fragments = _duplicate_fragments(root)
     warnings.extend(f"duplicate_fragment:{value}" for value in duplicate_fragments)
     heading_title = next(
         (
@@ -597,11 +723,7 @@ def parse_epub_document(
         ),
         None,
     )
-    title = (
-        heading_title
-        or normalize_text(title_tag.get_text(" ") if title_tag else "")
-        or None
-    )
+    title = heading_title or document_title or None
     return RichDocument(
         document_path=document_path,
         spine_index=spine_index,

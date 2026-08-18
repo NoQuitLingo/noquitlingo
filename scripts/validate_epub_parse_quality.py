@@ -168,7 +168,7 @@ def summarize_parse_result(
             1
             for article in articles
             if provider._is_generated_title(str(article.get("title") or ""))
-            or provider._is_front_matter_unit(article)
+            or article.get("is_toc")
         ),
         "warnings": list(warnings or []),
         "first_titles": titles[:5],

@@ -5,6 +5,7 @@ import json
 import multiprocessing
 import shutil
 import subprocess
+import sys
 import time
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -42,6 +43,20 @@ _WORKER_RECEIPT_FIELDS = frozenset(
         "result_filename",
     }
 )
+_COMPATIBILITY_COMPONENT_FIELDS = (
+    "content_block_projection_sha256",
+    "article_projection_sha256",
+    "production_index_projection_sha256",
+    "indexed_text_sha256",
+    "indexed_unit_text_hashes",
+    "indexed_image_sequence_sha256",
+    "legacy_migration_sha256",
+    "category_labels",
+    "category_labels_sha256",
+    "counts",
+)
+_PATHOLOGICAL_MAX_PEAK_RSS_BYTES = 512 * 1024 * 1024
+_PATHOLOGICAL_MAX_ARTIFACT_BYTES = 40 * 1024 * 1024
 
 
 def _reference_run_outcome(
@@ -53,6 +68,274 @@ def _reference_run_outcome(
     if assert_gates:
         return "failed", 1
     return "completed_with_failures", 0
+
+
+def _run_directory(path: Path) -> Path:
+    resolved = path.expanduser().resolve()
+    if resolved.is_file():
+        resolved = resolved.parent
+    required = ("comparison.json", "books.jsonl")
+    missing = [name for name in required if not (resolved / name).is_file()]
+    if missing:
+        raise BenchmarkConfigurationError(
+            f"EPUB reference run {resolved} is missing: {', '.join(missing)}"
+        )
+    return resolved
+
+
+def _compact_archived_book(book: Mapping[str, Any]) -> dict[str, Any]:
+    source = book.get("source")
+    calibre = book.get("calibre")
+    return {
+        "sha256": str(book.get("sha256") or ""),
+        "aliases": list(book.get("aliases") or []),
+        "execution_status": str(book.get("execution_status") or "unknown"),
+        "fidelity_status": str(book.get("fidelity_status") or "not_run"),
+        "error_type": str(book.get("error_type") or ""),
+        "source_digest": source.get("digest") if isinstance(source, Mapping) else None,
+        "calibre_digest": (
+            calibre.get("digest") if isinstance(calibre, Mapping) else None
+        ),
+        "compatibility": dict(book.get("compatibility") or {}),
+        "candidate_resources": dict(book.get("candidate_resources") or {}),
+    }
+
+
+def _read_archived_books(run_directory: Path) -> dict[str, dict[str, Any]]:
+    books: dict[str, dict[str, Any]] = {}
+    with (run_directory / "books.jsonl").open("r", encoding="utf-8") as stream:
+        for line_number, raw_line in enumerate(stream, start=1):
+            if not raw_line.strip():
+                continue
+            compact = _compact_archived_book(json.loads(raw_line))
+            checksum = compact["sha256"]
+            if not checksum:
+                raise ValueError(
+                    f"missing checksum in {run_directory}/books.jsonl:{line_number}"
+                )
+            if checksum in books:
+                raise ValueError(f"duplicate checksum in archived run: {checksum}")
+            books[checksum] = compact
+    return books
+
+
+def _archived_run_metadata(run_directory: Path) -> dict[str, Any]:
+    return json.loads((run_directory / "comparison.json").read_text(encoding="utf-8"))
+
+
+def _resource_regression_reasons(
+    baseline: Mapping[str, Any], candidate: Mapping[str, Any]
+) -> list[str]:
+    if not candidate:
+        return []
+    reasons: list[str] = []
+    peak_rss = int(candidate.get("peak_rss_bytes") or 0)
+    artifact_bytes = int(candidate.get("artifact_envelope_bytes") or 0)
+    if peak_rss <= 0:
+        reasons.append("candidate_peak_rss_missing")
+    elif peak_rss > _PATHOLOGICAL_MAX_PEAK_RSS_BYTES:
+        reasons.append("candidate_peak_rss_limit")
+    if artifact_bytes <= 0:
+        reasons.append("candidate_artifact_size_missing")
+    elif artifact_bytes > _PATHOLOGICAL_MAX_ARTIFACT_BYTES:
+        reasons.append("candidate_artifact_size_limit")
+    baseline_seconds = float(baseline.get("wall_seconds") or 0)
+    candidate_seconds = float(candidate.get("wall_seconds") or 0)
+    if baseline_seconds > 0 and candidate_seconds >= baseline_seconds:
+        reasons.append("candidate_wall_time_not_improved")
+    return reasons
+
+
+def _archived_comparison_markdown(report: Mapping[str, Any]) -> str:
+    summary = report["summary"]
+    lines = [
+        "# EPUB Archived Baseline Comparison",
+        "",
+        f"- Baseline: `{report['baseline_run']}`",
+        f"- Candidate: `{report['candidate_run']}`",
+        f"- Compared checksums: {summary['compared_checksum_count']}",
+        f"- Unchanged: {summary['unchanged_count']}",
+        f"- Matching baseline exceptions: {summary['matching_exception_count']}",
+        f"- Regressions: {summary['regression_count']}",
+        "",
+        "## Component changes",
+        "",
+    ]
+    component_counts = summary.get("component_change_counts") or {}
+    if component_counts:
+        lines.extend(
+            f"- `{component}`: {count}"
+            for component, count in sorted(component_counts.items())
+        )
+    else:
+        lines.append("None.")
+    lines.extend(["", "## Regressions", ""])
+    regressions = report.get("regressions") or []
+    if regressions:
+        for item in regressions:
+            alias = (item.get("aliases") or [item["sha256"]])[0]
+            lines.append(f"- `{alias}`: {', '.join(item['reasons'])}")
+    else:
+        lines.append("None.")
+    probes = report.get("resource_comparisons") or []
+    lines.extend(
+        [
+            "",
+            "## Production candidate resources",
+            "",
+            "| Book | Baseline time | Candidate time | Candidate peak RSS | Candidate artifact |",
+            "| --- | ---: | ---: | ---: | ---: |",
+        ]
+    )
+    if not probes:
+        lines.append("| Not measured |  |  |  |  |")
+    else:
+        for probe in probes:
+            baseline = probe.get("baseline") or {}
+            candidate = probe.get("candidate") or {}
+            alias = str((probe.get("aliases") or [probe["sha256"]])[0]).replace(
+                "|", "\\|"
+            )
+            lines.append(
+                f"| {alias} | {float(baseline.get('wall_seconds') or 0):.2f}s | "
+                f"{float(candidate.get('wall_seconds') or 0):.2f}s | "
+                f"{int(candidate.get('peak_rss_bytes') or 0) / 1024 / 1024:.2f} MiB | "
+                f"{int(candidate.get('artifact_envelope_bytes') or 0) / 1024 / 1024:.2f} MiB |"
+            )
+    lines.append("")
+    return "\n".join(lines)
+
+
+def compare_archived_reference_runs(
+    baseline_run: Path,
+    candidate_run: Path,
+) -> dict[str, Any]:
+    baseline_directory = _run_directory(baseline_run)
+    candidate_directory = _run_directory(candidate_run)
+    baseline_metadata = _archived_run_metadata(baseline_directory)
+    candidate_metadata = _archived_run_metadata(candidate_directory)
+    for field in (
+        "ledger_schema_version",
+        "normalization_schema_version",
+        "calibre_version",
+    ):
+        if baseline_metadata.get(field) != candidate_metadata.get(field):
+            raise BenchmarkConfigurationError(
+                f"EPUB archived runs have different {field}: "
+                f"{baseline_metadata.get(field)!r} != {candidate_metadata.get(field)!r}"
+            )
+
+    baseline_books = _read_archived_books(baseline_directory)
+    candidate_books = _read_archived_books(candidate_directory)
+    if set(baseline_books) != set(candidate_books):
+        missing = sorted(set(baseline_books) - set(candidate_books))
+        added = sorted(set(candidate_books) - set(baseline_books))
+        raise BenchmarkConfigurationError(
+            "EPUB archived runs selected different checksums: "
+            f"missing={missing[:10]} added={added[:10]}"
+        )
+
+    regressions: list[dict[str, Any]] = []
+    matching_exceptions: list[dict[str, Any]] = []
+    resource_comparisons: list[dict[str, Any]] = []
+    component_change_counts: Counter[str] = Counter()
+    unchanged_count = 0
+    for checksum in sorted(baseline_books):
+        baseline = baseline_books[checksum]
+        candidate = candidate_books[checksum]
+        reasons: list[str] = []
+        baseline_outcome = (
+            baseline["execution_status"],
+            baseline["fidelity_status"],
+            baseline["error_type"],
+        )
+        candidate_outcome = (
+            candidate["execution_status"],
+            candidate["fidelity_status"],
+            candidate["error_type"],
+        )
+        if baseline_outcome != candidate_outcome:
+            reasons.append("outcome_changed")
+
+        for field in ("source_digest", "calibre_digest"):
+            if baseline.get(field) != candidate.get(field):
+                reasons.append(field)
+                component_change_counts[field] += 1
+
+        baseline_compatibility = baseline.get("compatibility") or {}
+        candidate_compatibility = candidate.get("compatibility") or {}
+        if baseline_compatibility or candidate_compatibility:
+            if not baseline_compatibility or not candidate_compatibility:
+                reasons.append("compatibility_snapshot_missing")
+                component_change_counts["compatibility_snapshot_missing"] += 1
+            else:
+                for field in _COMPATIBILITY_COMPONENT_FIELDS:
+                    if baseline_compatibility.get(field) != candidate_compatibility.get(
+                        field
+                    ):
+                        reasons.append(field)
+                        component_change_counts[field] += 1
+
+        baseline_resources = baseline.get("candidate_resources") or {}
+        candidate_resources = candidate.get("candidate_resources") or {}
+        if baseline_resources or candidate_resources:
+            resource_comparisons.append(
+                {
+                    "sha256": checksum,
+                    "aliases": candidate["aliases"],
+                    "baseline": baseline_resources,
+                    "candidate": candidate_resources,
+                }
+            )
+            if not baseline_resources or not candidate_resources:
+                reasons.append("candidate_resource_probe_missing")
+                component_change_counts["candidate_resource_probe_missing"] += 1
+            else:
+                resource_reasons = _resource_regression_reasons(
+                    baseline_resources, candidate_resources
+                )
+                reasons.extend(resource_reasons)
+                component_change_counts.update(resource_reasons)
+
+        is_baseline_exception = baseline_outcome[:2] != ("completed", "pass")
+        item = {
+            "sha256": checksum,
+            "aliases": candidate["aliases"],
+            "baseline_outcome": list(baseline_outcome),
+            "candidate_outcome": list(candidate_outcome),
+        }
+        if reasons:
+            item["reasons"] = sorted(set(reasons))
+            regressions.append(item)
+        elif is_baseline_exception:
+            matching_exceptions.append(item)
+        else:
+            unchanged_count += 1
+
+    summary = {
+        "compared_checksum_count": len(baseline_books),
+        "unchanged_count": unchanged_count,
+        "matching_exception_count": len(matching_exceptions),
+        "regression_count": len(regressions),
+        "component_change_counts": dict(sorted(component_change_counts.items())),
+    }
+    report = {
+        "schema_version": 1,
+        "status": "pass" if not regressions else "fail",
+        "baseline_run": str(baseline_directory),
+        "candidate_run": str(candidate_directory),
+        "summary": summary,
+        "regressions": regressions,
+        "matching_exceptions": matching_exceptions,
+        "resource_comparisons": resource_comparisons,
+    }
+    write_json(candidate_directory / "baseline-comparison.json", report)
+    (candidate_directory / "baseline-comparison.md").write_text(
+        _archived_comparison_markdown(report),
+        encoding="utf-8",
+        newline="\n",
+    )
+    return report
 
 
 class EpubReferenceAdapter:
@@ -69,6 +352,7 @@ class EpubReferenceAdapter:
         self._calibre_debug: Path | None = None
         self._calibre_version = ""
         self._selection_tokens: tuple[str, ...] = ()
+        self._baseline_run: Path | None = None
         self.completion_status = "completed"
         self.exit_code = 0
 
@@ -117,12 +401,25 @@ class EpubReferenceAdapter:
             (version.stdout or version.stderr).strip().splitlines()[0]
         )
         self._selection_tokens = self._read_selection_tokens(args.sample_manifest)
+        self._baseline_run = (
+            _run_directory(args.baseline_run) if args.baseline_run else None
+        )
 
     def add_arguments(self, parser: argparse.ArgumentParser) -> None:
         parser.add_argument("--content-root", type=Path)
         parser.add_argument("--extra-root", type=Path, action="append", default=[])
         parser.add_argument("--calibre-debug", type=Path)
         parser.add_argument("--sample-manifest", type=Path)
+        parser.add_argument(
+            "--baseline-run",
+            type=Path,
+            help="Compare this run with one archived EPUB reference run.",
+        )
+        parser.add_argument(
+            "--measure-candidate-resources",
+            action="store_true",
+            help="Measure one production candidate in a dedicated fresh process.",
+        )
         parser.add_argument("--file", action="append", default=[])
         parser.add_argument("--sha256", action="append", default=[])
         parser.add_argument("--limit", type=int, default=0)
@@ -188,6 +485,8 @@ class EpubReferenceAdapter:
             "calibre_timeout_seconds": float(args.calibre_timeout_seconds),
             "retain_ledgers": str(args.retain_ledgers),
             "assert_gates": bool(args.assert_gates),
+            "baseline_run": str(self._baseline_run) if self._baseline_run else None,
+            "measure_candidate_resources": bool(args.measure_candidate_resources),
         }
 
     def run(
@@ -213,10 +512,27 @@ class EpubReferenceAdapter:
         report = json.loads(
             (run_directory / "comparison.json").read_text(encoding="utf-8")
         )
-        self.completion_status, self.exit_code = _reference_run_outcome(
-            report["summary"],
-            assert_gates=bool(options.get("assert_gates")),
-        )
+        if self._baseline_run is not None:
+            baseline_comparison = compare_archived_reference_runs(
+                self._baseline_run,
+                run_directory,
+            )
+            artifacts.update(
+                {
+                    "baseline_comparison": "baseline-comparison.json",
+                    "baseline_comparison_markdown": "baseline-comparison.md",
+                }
+            )
+            has_regressions = (
+                int(baseline_comparison["summary"]["regression_count"]) > 0
+            )
+            self.completion_status = "failed" if has_regressions else "completed"
+            self.exit_code = 1 if has_regressions else 0
+        else:
+            self.completion_status, self.exit_code = _reference_run_outcome(
+                report["summary"],
+                assert_gates=bool(options.get("assert_gates")),
+            )
         return artifacts
 
     @staticmethod
@@ -336,6 +652,38 @@ def _calibre_command(
     ]
 
 
+def _run_candidate_resource_probe(
+    epub_path: Path,
+    *,
+    output_path: Path,
+    expected_sha256: str,
+    timeout_seconds: float,
+) -> dict[str, Any]:
+    worker = Path(__file__).with_name("_epub_candidate_probe.py")
+    command = [
+        sys.executable,
+        str(worker),
+        "--input",
+        str(epub_path),
+        "--output",
+        str(output_path),
+    ]
+    result = run_command(command, timeout_seconds=timeout_seconds)
+    if result.timed_out:
+        raise TimeoutError(
+            f"production candidate probe exceeded {timeout_seconds} seconds"
+        )
+    if result.returncode != 0:
+        raise RuntimeError(
+            "production candidate probe failed: "
+            f"{(result.stderr or result.stdout)[-2000:]}"
+        )
+    payload = json.loads(output_path.read_text(encoding="utf-8"))
+    if str(payload.get("source_sha256") or "") != expected_sha256:
+        raise RuntimeError("production candidate probe checksum mismatch")
+    return payload
+
+
 def _run_book(
     item: dict[str, Any],
     *,
@@ -344,6 +692,7 @@ def _run_book(
     calibre_version: str,
     timeout_seconds: float,
     retain_ledgers: str,
+    measure_candidate_resources: bool,
 ) -> dict[str, Any]:
     checksum = str(item["sha256"])
     source_path = Path(item["path"])
@@ -411,6 +760,27 @@ def _run_book(
                 if document.get("document")
             },
         )
+        candidate_resources: dict[str, Any] | None = None
+        if measure_candidate_resources:
+            try:
+                candidate_resources = _run_candidate_resource_probe(
+                    source_path,
+                    output_path=work_root / "candidate-resources.json",
+                    expected_sha256=checksum,
+                    timeout_seconds=timeout_seconds,
+                )
+            except Exception as exc:
+                result.update(
+                    {
+                        "execution_status": "candidate_probe_failed",
+                        "fidelity_status": "not_run",
+                        "error_type": type(exc).__name__,
+                        "error": str(exc)[:2000],
+                        "source": source["summary"],
+                        "calibre": calibre["summary"],
+                    }
+                )
+                return result
         try:
             lumora = build_lumora_ledger(source_path)
         except Exception as exc:
@@ -450,6 +820,10 @@ def _run_book(
                 "unit_count": int(
                     (lumora.get("metadata") or {}).get("unit_count") or 0
                 ),
+                "compatibility": dict(
+                    (lumora.get("metadata") or {}).get("compatibility") or {}
+                ),
+                "candidate_resources": candidate_resources,
             }
         )
         if retain_ledgers == "all" or (
@@ -790,6 +1164,10 @@ def run_reference_corpus(
     selected = _selected_inventory(
         inventory, options=options, sample_tokens=sample_tokens
     )
+    if options.get("measure_candidate_resources") and len(selected) != 1:
+        raise BenchmarkConfigurationError(
+            "--measure-candidate-resources requires exactly one selected checksum"
+        )
     sanitized_inventory = [
         {
             "sha256": item["sha256"],
@@ -809,6 +1187,7 @@ def run_reference_corpus(
         "calibre_version": calibre_version,
         "timeout_seconds": float(options["calibre_timeout_seconds"]),
         "retain_ledgers": str(options["retain_ledgers"]),
+        "measure_candidate_resources": bool(options.get("measure_candidate_resources")),
     }
     if jobs == 1:
         for index, item in enumerate(selected, start=1):

@@ -107,6 +107,30 @@ def _source_format(item: SourceItem) -> str:
     return str(_detail_dict(item).get("source_format") or "").lower()
 
 
+def _has_stale_epub_projection_schema(item: SourceItem) -> bool:
+    """Identify explicitly older local projections that must be rebuilt."""
+
+    detail = _detail_dict(item)
+    expected = {
+        "epub_parser_schema_version": EPUB_PARSER_SCHEMA_VERSION,
+        "epub_document_schema_version": EPUB_RICH_DOCUMENT_SCHEMA_VERSION,
+        "epub_index_schema_version": EPUB_INDEX_SCHEMA_VERSION,
+    }
+    found_older = False
+    for key, current in expected.items():
+        stored = detail.get(key)
+        if stored is None:
+            continue
+        try:
+            stored_version = int(stored)
+        except (TypeError, ValueError):
+            return False
+        if stored_version > current:
+            return False
+        found_older = found_older or stored_version < current
+    return found_older
+
+
 def _is_pdf_item(item: SourceItem) -> bool:
     return _source_format(item) == "pdf"
 
@@ -987,7 +1011,9 @@ async def index_reading_content(
                 }
                 if old_index_keys != {old_artifact_key}:
                     raise RuntimeError(
-                        "Active EPUB index rows do not match the active artifact key"
+                        "Active EPUB index rows do not match the active artifact key: "
+                        f"item_id={item.item_id} active_key={old_artifact_key} "
+                        f"index_keys={sorted(old_index_keys)}"
                     )
             old_unit_versions: list[int] = []
             for unit in old_units:
@@ -1005,9 +1031,12 @@ async def index_reading_content(
             )
             if has_legacy_units:
                 alias_payload = build_epub_unit_alias_payload(old_units, entries)
-            elif old_units and build_epub_unit_identity_signatures(
+            elif (
                 old_units
-            ) != build_epub_unit_identity_signatures(entries):
+                and not _has_stale_epub_projection_schema(item)
+                and build_epub_unit_identity_signatures(old_units)
+                != build_epub_unit_identity_signatures(entries)
+            ):
                 raise RuntimeError(
                     "EPUB unit identity changed without a model version bump"
                 )

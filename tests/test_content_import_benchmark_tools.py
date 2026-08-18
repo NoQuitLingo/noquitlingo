@@ -429,6 +429,126 @@ def test_epub_reference_strict_and_exploratory_outcomes(epub_reference_module):
     )
 
 
+def test_epub_reference_archived_comparison_accepts_matching_exceptions_and_rejects_index_change(
+    epub_reference_module,
+    tmp_path: Path,
+) -> None:
+    baseline = tmp_path / "baseline"
+    candidate = tmp_path / "candidate"
+    baseline.mkdir()
+    candidate.mkdir()
+
+    compatibility = {
+        "schema_version": 1,
+        "content_block_projection_sha256": "a" * 64,
+        "article_projection_sha256": "b" * 64,
+        "production_index_projection_sha256": "c" * 64,
+        "indexed_text_sha256": "d" * 64,
+        "indexed_unit_text_hashes": [
+            {"source_id": "epub:book@u7:0", "sha256": "e" * 64}
+        ],
+        "indexed_image_sequence_sha256": "f" * 64,
+        "legacy_migration_sha256": "1" * 64,
+        "category_labels": ["profile:prose"],
+        "category_labels_sha256": "2" * 64,
+        "counts": {"article_count": 1, "index_entry_count": 1},
+    }
+    resource_baseline = {
+        "wall_seconds": 80.0,
+        "peak_rss_bytes": 900 * 1024 * 1024,
+        "artifact_envelope_bytes": 200 * 1024 * 1024,
+    }
+    resource_candidate = {
+        "wall_seconds": 40.0,
+        "peak_rss_bytes": 400 * 1024 * 1024,
+        "artifact_envelope_bytes": 30 * 1024 * 1024,
+    }
+    passing = {
+        "sha256": "a" * 64,
+        "aliases": ["corpus/book.epub"],
+        "execution_status": "completed",
+        "fidelity_status": "pass",
+        "source": {"digest": "source"},
+        "calibre": {"digest": "calibre"},
+        "lumora": {"digest": "provenance-can-change"},
+        "compatibility": compatibility,
+    }
+    exception = {
+        "sha256": "b" * 64,
+        "aliases": ["corpus/broken.epub"],
+        "execution_status": "calibre_failed",
+        "fidelity_status": "not_run",
+        "error_type": "CalibreRenderError",
+    }
+
+    def write_run(path: Path, books: list[dict]) -> None:
+        (path / "comparison.json").write_text(
+            json.dumps(
+                {
+                    "ledger_schema_version": 2,
+                    "normalization_schema_version": 4,
+                    "calibre_version": "calibre 9",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (path / "books.jsonl").write_text(
+            "".join(json.dumps(book, sort_keys=True) + "\n" for book in books),
+            encoding="utf-8",
+        )
+
+    write_run(
+        baseline,
+        [{**passing, "candidate_resources": resource_baseline}, exception],
+    )
+    write_run(
+        candidate,
+        [
+            {
+                **passing,
+                "lumora": {"digest": "different-neutral-provenance"},
+                "candidate_resources": resource_candidate,
+            },
+            exception,
+        ],
+    )
+
+    clean = epub_reference_module.compare_archived_reference_runs(baseline, candidate)
+
+    assert clean["status"] == "pass"
+    assert clean["summary"]["unchanged_count"] == 1
+    assert clean["summary"]["matching_exception_count"] == 1
+    assert clean["summary"]["regression_count"] == 0
+    assert (candidate / "baseline-comparison.md").is_file()
+
+    changed_compatibility = {
+        **compatibility,
+        "production_index_projection_sha256": "9" * 64,
+    }
+    write_run(
+        candidate,
+        [
+            {
+                **passing,
+                "compatibility": changed_compatibility,
+                "candidate_resources": resource_candidate,
+            },
+            exception,
+        ],
+    )
+
+    changed = epub_reference_module.compare_archived_reference_runs(baseline, candidate)
+
+    assert changed["status"] == "fail"
+    assert changed["summary"]["regression_count"] == 1
+    assert changed["summary"]["component_change_counts"] == {
+        "production_index_projection_sha256": 1
+    }
+    assert changed["regressions"][0]["reasons"] == [
+        "production_index_projection_sha256"
+    ]
+
+
 def test_epub_reference_parallel_runner_uses_spawn_processes_and_file_handoff(
     epub_reference_module,
     tmp_path: Path,

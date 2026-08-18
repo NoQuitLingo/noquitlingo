@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
 from app.models.content.content_schemas import BlockType
+from app.services.content_providers.epub import document_parser as parser_module
 from app.services.content_providers.epub.document_parser import (
     compare_image_projection,
     parse_epub_document,
@@ -350,3 +353,134 @@ def test_source_ranges_are_monotonic_non_overlapping_and_match_block_text():
     assert document.text == " ".join(
         block.text for block in document.blocks if block.text
     )
+
+
+def test_parser_compacts_per_character_and_data_wrappers_into_one_text_event():
+    document = _parse(
+        "<p>"
+        "<span>H</span><span>e</span><span>l</span><span>l</span><span>o</span>"
+        ' <span data-wr-id="word-2" data-wr-co="0">world</span>. '
+        "<span><span>Another</span></span> sentence."
+        "</p>"
+    )
+
+    assert [block.text for block in document.blocks] == [
+        "Hello world. Another sentence."
+    ]
+    assert document.blocks[0].sentences == ("Hello world.", "Another sentence.")
+    assert document.semantic_counts == {}
+    assert document.resources == ()
+    assert [event.kind for event in document.events] == ["TEXT"]
+    assert [disposition.tag for disposition in document.dispositions] == [
+        "body",
+        "p",
+        "#text",
+    ]
+    # The legacy extractor deliberately sees the original per-character DOM.
+    assert document.previous_sentence_count == 2
+    assert document.previous_sentence_anchor_pairs == ()
+    assert "v5_sentence_map_not_exact" in document.warnings
+
+
+@pytest.mark.parametrize(
+    "attributes",
+    [
+        'class="marked"',
+        'style="font-variant: small-caps"',
+        'id="fragment"',
+        'xml:lang="fr"',
+        'dir="rtl"',
+        'hidden="hidden"',
+        'title="producer note"',
+        'role="doc-footnote"',
+        'aria-label="annotation"',
+        'epub:type="footnote"',
+        'data-noteref="producer-metadata"',
+        'data-wr-id="word" class="marked"',
+    ],
+)
+def test_parser_retains_spans_with_non_transparent_attributes(attributes: str):
+    document = _parse(f"<p><span {attributes}>Marked text.</span></p>")
+
+    assert any(disposition.tag == "span" for disposition in document.dispositions)
+
+
+@pytest.mark.parametrize(
+    "descendant",
+    [
+        '<a href="#note">link</a>',
+        '<img src="../Images/figure.jpg" alt="Figure"/>',
+        "<ruby>base<rt>annotation</rt></ruby>",
+        "<math><mi>x</mi></math>",
+        '<audio src="../Audio/chapter.mp3">audio</audio>',
+        '<form><label>Name<input name="name"/></label></form>',
+        '<span epub:type="footnote">footnote</span>',
+    ],
+)
+def test_parser_retains_neutral_span_around_identity_bearing_descendant(
+    descendant: str,
+):
+    document = _parse(f"<div><span>{descendant}</span></div>")
+
+    assert any(disposition.tag == "span" for disposition in document.dispositions)
+
+
+def test_parser_retains_fragment_spans_in_structural_semantic_contexts():
+    document = _parse(
+        '<table><tr><td><span id="cell">Cell</span></td></tr></table>'
+        '<ul><li><span id="item">Item</span></li></ul>'
+        '<p><code><span id="code">value()</span></code></p>'
+        '<pre><span id="pre">first\n  second</span></pre>'
+    )
+
+    retained_spans = [
+        disposition
+        for disposition in document.dispositions
+        if disposition.tag == "span" and disposition.disposition == "retained"
+    ]
+    assert len(retained_spans) == 4
+    assert _block(document, "Cell").source_fragment == "cell"
+    assert _block(document, "Item").source_fragment == "item"
+    assert _block(document, "first\n  second").white_space == "pre"
+
+
+def test_parser_captures_v5_evidence_before_compacting(monkeypatch):
+    calls: list[str] = []
+    original_extract = parser_module._extract_v5_sentence_stream
+    original_compact = parser_module._compact_neutral_spans
+
+    def tracked_extract(root, *, document_path):
+        calls.append("legacy")
+        assert root.find("span") is not None
+        return original_extract(root, document_path=document_path)
+
+    def tracked_compact(root):
+        calls.append("compact")
+        assert root.find("span") is not None
+        return original_compact(root)
+
+    monkeypatch.setattr(parser_module, "_extract_v5_sentence_stream", tracked_extract)
+    monkeypatch.setattr(parser_module, "_compact_neutral_spans", tracked_compact)
+
+    document = _parse("<p><span>First sentence.</span> Second sentence.</p>")
+
+    assert calls == ["legacy", "compact"]
+    assert document.previous_sentence_count == 2
+    assert document.previous_sentence_anchor_pairs == ((0, 0), (1, 1))
+
+
+def test_parser_fails_closed_when_compaction_changes_visible_content(monkeypatch):
+    def corrupt_content(root):
+        paragraph = root.find("p")
+        assert paragraph is not None
+        paragraph.clear()
+        paragraph.append("Changed content.")
+        return 0
+
+    monkeypatch.setattr(parser_module, "_compact_neutral_spans", corrupt_content)
+
+    with pytest.raises(
+        parser_module.EpubDocumentCompactionError,
+        match="visible text changed",
+    ):
+        _parse("<p><span>Original content.</span></p>")

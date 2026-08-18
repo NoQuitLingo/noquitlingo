@@ -26,6 +26,7 @@ from app.services.content.reading.epub_unit_migration import (
     migrate_epub_unit_references_or_raise,
     resolve_epub_unit_alias,
 )
+from app.services.content_providers.epub.document_parser import parse_epub_document
 from tests.review_test_factory import reading_review_item, sentence_review_item
 
 
@@ -455,6 +456,52 @@ def test_aliases_use_explicit_previous_model_map_for_changed_document():
     assert shifted.anchor_index == 33
     assert shifted.physical_sentence_index == 4
     assert payload["stats"]["mapped_sentence_anchors"] == 73
+
+
+def test_compacted_wrappers_keep_parser_v5_evidence_usable_for_aliases():
+    document = parse_epub_document(
+        (
+            '<?xml version="1.0" encoding="utf-8"?>'
+            '<html xmlns="http://www.w3.org/1999/xhtml"><body><p>'
+            "<span>First sentence.</span> "
+            '<span data-wr-id="second">Second sentence.</span>'
+            "</p></body></html>"
+        ).encode(),
+        document_path="Text/a.xhtml",
+        spine_index=0,
+    )
+    old = _unit(
+        "epub:book@u5:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=2,
+    )
+    current = _unit(
+        "epub:book@u6:0",
+        0,
+        document_path="Text/a.xhtml",
+        start=0,
+        end=2,
+    )
+    current["detail_json"]["previous_unit_model_version"] = 5
+    current["detail_json"]["previous_sentence_anchor_pairs"] = [
+        list(pair) for pair in document.previous_sentence_anchor_pairs
+    ]
+
+    payload = build_epub_unit_alias_payload([old], [current])
+    resolved = resolve_epub_unit_alias(
+        payload,
+        old["source_id"],
+        1,
+        strict_anchor=True,
+    )
+
+    assert document.previous_sentence_count == 2
+    assert document.previous_sentence_anchor_pairs == ((0, 0), (1, 1))
+    assert resolved is not None
+    assert resolved.source_id == current["source_id"]
+    assert resolved.anchor_index == 1
 
 
 def test_aliases_use_exact_v5_to_v6_pairs_across_changed_split_units():

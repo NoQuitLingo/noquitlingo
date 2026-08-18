@@ -32,9 +32,6 @@ class _Provider:
     def _is_generated_title(self, title):
         return title == "Contents"
 
-    def _is_front_matter_unit(self, article):
-        return article.get("title") == "Contents"
-
 
 class _SessionContext:
     def __init__(self, session):

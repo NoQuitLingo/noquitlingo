@@ -78,7 +78,7 @@ async def test_index_reading_content_creates_units_for_instance_library_book(
     assert item.detail_json["index_status"] == "indexed"
     assert item.detail_json["indexed_epub_book_id"] == "stable-book"
     assert item.detail_json["epub_unit_model_version"] == 7
-    assert item.detail_json["epub_index_schema_version"] == 4
+    assert item.detail_json["epub_index_schema_version"] == 5
     assert item.active_epub_artifact_key == "a" * 64
     assert unit.detail_json["artifact_key"] == item.active_epub_artifact_key
     assert item.detail_json["epub_artifact_activation"]["result"] == "activated"
